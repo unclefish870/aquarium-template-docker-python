@@ -3,23 +3,30 @@ output passed on and kept (DAT-10)."""
 
 import io
 import os
+import signal
+import sqlite3
 import sys
+import threading
 import time
 from collections.abc import Buffer, Sequence
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from app.kernel.events import Event
 from app.modules.jobs.adapters import child_processes
 from app.modules.jobs.adapters.child_processes import (
+    CUT_LINE,
     OUTPUT_BATCH,
     ChildJobProcess,
     ChildJobProcesses,
+    missing_line,
 )
 from app.modules.jobs.application.ports.output_store import Stream
 from app.modules.jobs.domain.job import OUTPUT_LINE_CHARS
 from app.platform import locks
+from app.platform.database import DatabaseError
 
 # A job that starts a grandchild, writes its number down and then waits.
 _FAMILY = """
@@ -80,6 +87,20 @@ def test_a_job_process_leads_its_own_group_and_keeps_the_lock(tmp_path: Path) ->
     process.terminate()
     assert _ended(process) != 0
     assert not locks.is_held(lock_file)
+
+
+def test_a_job_process_another_one_collected_never_counts_as_ended_well(tmp_path: Path) -> None:
+    """Popen takes a child it cannot collect for one with exit code 0; its code is lost."""
+    process, _, _ = _start(tmp_path, 0)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:  # it ends; another collects it before this process does
+        try:
+            if os.waitpid(process.pid, os.WNOHANG)[0]:
+                break
+        except ChildProcessError:
+            break
+        time.sleep(0.01)
+    assert process.poll() == child_processes.CODE_UNKNOWN
 
 
 def test_sigterm_ends_the_job_and_then_what_it_left(tmp_path: Path) -> None:
@@ -222,16 +243,24 @@ def test_what_a_running_job_and_its_children_use_is_measured(tmp_path: Path) -> 
 
 
 class _Kept:
-    """Records what the reader hands over, per call; `fail` makes every call raise."""
+    """Records what the reader hands over, per call.
 
-    def __init__(self, *, fail: bool = False) -> None:
+    `fail` makes every call raise an error that is no refusal of the database; `refuse` makes the
+    first calls raise the database's refusal.
+    """
+
+    def __init__(self, *, fail: bool = False, refuse: int = 0) -> None:
         self.calls: list[list[tuple[str, str]]] = []
         self.fail = fail
+        self.refuse = refuse
 
     def __call__(self, job: int, lines: Sequence[tuple[Stream, str]]) -> None:
         assert job == 1
         if self.fail:
             raise OSError("database is locked")
+        if self.refuse:
+            self.refuse -= 1
+            raise DatabaseError("database_failed", detail="database is locked")
         self.calls.append(list(lines))
 
     @property
@@ -350,6 +379,115 @@ def test_a_store_that_fails_never_blocks_the_job(
     assert len(out) == 2000 * 200
     failed = [record for record in events.records if record.msg == Event.JOB_OUTPUT_FAILED]
     assert len(failed) == 1  # once per job, not per batch
+
+
+def test_lines_the_database_refuses_wait_and_are_stored_with_the_next_batch(
+    tmp_path: Path, events: pytest.LogCaptureFixture
+) -> None:
+    code = "import time\nprint('one', flush=True)\ntime.sleep(1.5)\nprint('two', flush=True)"
+    kept = _Kept(refuse=1)
+    assert _run_writing(tmp_path, code, kept)[0] == 0
+    assert kept.lines == [("stdout", "one"), ("stdout", "two")]
+    assert [r.msg for r in events.records].count(Event.JOB_OUTPUT_FAILED) == 1
+
+
+def test_lines_without_room_while_the_database_refuses_are_named_where_they_are_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(child_processes, "OUTPUT_WAITING_MOST", 3)
+    code = (
+        "import time\n"
+        "for n in range(10): print(n, flush=True)\n"
+        "time.sleep(1.5)\n"
+        "print('last', flush=True)\n"
+    )
+    kept = _Kept(refuse=1)
+    assert _run_writing(tmp_path, code, kept)[0] == 0
+    assert kept.lines == [
+        ("stdout", "0"),
+        ("stdout", "1"),
+        ("stdout", "2"),
+        ("stderr", missing_line(7)),  # where the lines 3 to 9 are missing
+        ("stdout", "last"),
+    ]
+
+
+def test_a_database_that_refuses_for_long_never_keeps_the_reader_from_the_pipes(
+    tmp_path: Path,
+) -> None:
+    """Far more lines than a batch and a pipe hold, all refused: the job still runs to its end."""
+    code = "import sys\nfor _ in range(4000): sys.stdout.write('y' * 199 + '\\n')"
+    kept = _Kept(refuse=10**9)
+    exit_code, out, _err = _run_writing(tmp_path, code, kept)
+    assert exit_code == 0
+    assert len(out) == 4000 * 200  # the container's log has every line
+    assert kept.lines == []
+
+
+def test_lines_the_database_refuses_for_themselves_are_dropped_and_named(tmp_path: Path) -> None:
+    """A constraint the lines break would refuse them every time: they never hold the rest back."""
+    calls: list[list[tuple[str, str]]] = []
+    broken = sqlite3.IntegrityError("CHECK constraint failed")
+    broken.sqlite_errorcode = 275  # SQLITE_CONSTRAINT_CHECK
+
+    def record(_job: int, lines: Sequence[tuple[Stream, str]]) -> None:
+        if not calls and lines[0][1] == "bad":
+            calls.append([])
+            raise DatabaseError("database_failed", detail="CHECK constraint failed") from broken
+        calls.append(list(lines))
+
+    code = "import time\nprint('bad', flush=True)\ntime.sleep(1.2)\nprint('good', flush=True)"
+    assert _run_writing(tmp_path, code, cast("_Kept", record))[0] == 0
+    assert [line for call in calls for line in call] == [
+        ("stderr", missing_line(1)),
+        ("stdout", "good"),
+    ]
+
+
+# A job that leaves a daemon behind: it left the job's group (setsid), holds the pipes and has begun
+# a line on stderr; the job writes its number down once the daemon runs.
+_DAEMON = """
+import subprocess, sys, time
+from pathlib import Path
+pid_file = Path(PID_FILE)
+daemon = (
+    "import sys, time; sys.stderr.write('begun'); sys.stderr.flush();"
+    f"open({str(pid_file)!r}, 'w').write('up'); time.sleep(60)"
+)
+held = subprocess.Popen([sys.executable, "-c", daemon], start_new_session=True)
+while not pid_file.exists() or not pid_file.read_text():
+    time.sleep(0.02)
+pid_file.write_text(str(held.pid))
+print("job done", flush=True)
+"""
+
+
+def test_output_a_daemon_still_holds_after_the_job_ended_is_cut_and_its_threads_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(child_processes, "OUTPUT_WAIT_SECONDS", 0.5)
+    pid_file = tmp_path / "daemon"
+    kept = _Kept()
+    started = time.monotonic()
+    try:
+        code = _DAEMON.replace("PID_FILE", repr(str(pid_file)))
+        exit_code, out, err = _run_writing(tmp_path, code, kept)
+        took = time.monotonic() - started
+    finally:
+        text = pid_file.read_text() if pid_file.exists() else ""
+        daemon = int(text) if text.isdigit() else 0
+        if daemon > 0:
+            os.kill(daemon, signal.SIGKILL)
+    assert exit_code == 0
+    assert daemon > 0  # outside the job's group: ending the group left it alive
+    assert took < 5
+    assert out == b"job done\n"
+    assert err == f"begun\n{CUT_LINE}\n".encode()
+    assert sorted(kept.lines) == sorted(
+        [("stdout", "job done"), ("stderr", "begun"), ("stderr", CUT_LINE)]
+    )
+    names = {thread.name for thread in threading.enumerate()}
+    assert not names & {"job-1-output", "job-1-lines"}
 
 
 def test_without_a_store_the_output_goes_straight_to_the_container(tmp_path: Path) -> None:

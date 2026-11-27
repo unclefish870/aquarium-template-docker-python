@@ -6,6 +6,7 @@ same events and a restart keeps them. An error keeps its masked traceback, which
 shows (LOG-05). The log itself stays the log (LOG-08).
 """
 
+import fcntl
 import json
 import logging
 import os
@@ -18,7 +19,7 @@ from typing import Any, Protocol
 
 from app.kernel.background import Batches
 from app.kernel.events import Event
-from app.platform.database import Database
+from app.platform.database import Database, DatabaseError, of_the_record
 from app.platform.files import parse_json
 from app.platform.log import context_fields, event_name
 from app.platform.orm import (
@@ -287,6 +288,10 @@ class EventSpool:
     as one JSON line to this file, and `serve` takes them into the event table every round
     (`take_spool`).
 
+    A writer appends under a lock on the file that `take_spool` takes as well before it renames
+    the file, and writes only to the file it opened when that is still the spool: no line goes into
+    a file that was taken already.
+
     The file holds at most `most` bytes, so that a spool nobody takes never fills the memory. A
     full spool keeps what it holds, which shows how it began, and drops the newer entries. The
     first drop is reported once on stderr (never through logging, which would write here again);
@@ -321,8 +326,20 @@ class EventSpool:
             lines.insert(0, self._line(self._announcement()))
             self._dropped = 0
         if lines:
+            self._append("".join(lines))
+
+    def _append(self, text: str) -> None:
+        """Appends under the spool's lock to the file `take_spool` has not taken yet."""
+        while True:
             with self._path.open("a", encoding="utf-8") as file:
-                file.write("".join(lines))
+                fcntl.flock(file, fcntl.LOCK_EX)  # released as the file closes
+                try:
+                    current = self._path.stat().st_ino
+                except FileNotFoundError:  # taken meanwhile: a new file
+                    continue
+                if os.fstat(file.fileno()).st_ino == current:
+                    file.write(text)
+                    return
 
     def _drop(self) -> None:
         if not self._dropped:
@@ -358,16 +375,30 @@ class EventSpool:
 def take_spool(path: Path) -> list[StoredEvent]:
     """Takes every entry of a spool: renamed first, so that none is read twice or lost.
 
-    A line that is no entry, such as the half line of a killed writer, is left out.
+    It renames the file under the writers' lock (`EventSpool`), and first reads a taken file that
+    a taker before it left, as it ended between renaming and reading. A line that is no entry,
+    such as the half line of a killed writer, is left out.
     """
     taken = path.with_name(path.name + ".taken")
+    entries = _taken(taken)
     try:
-        path.replace(taken)
+        with path.open("rb") as current:
+            fcntl.flock(current, fcntl.LOCK_EX)
+            path.replace(taken)
+    except FileNotFoundError:
+        return entries
+    return entries + _taken(taken)
+
+
+def _taken(taken: Path) -> list[StoredEvent]:
+    """The entries of a taken spool file, which is removed; none without one."""
+    try:
+        text = taken.read_text(encoding="utf-8")
     except FileNotFoundError:
         return []
     entries = []
     try:
-        for line in taken.read_text(encoding="utf-8").splitlines():
+        for line in text.splitlines():
             try:
                 raw = parse_json(line)
                 entries.append(
@@ -393,8 +424,13 @@ class EventTableHandler(logging.Handler):
 
     The records go to a writer in a thread of its own, right after each record (kernel/
     background.py): a log call inside a write transaction then never waits for its own lock, and
-    a slow disk never slows a request. A record that cannot be stored is reported on stderr, never
-    through logging, which would loop.
+    a slow disk never slows a request. Records the database or the disk refuses stay in the queue
+    and are tried again; the refusal is reported on stderr once until a write succeeds again,
+    never through logging, which would loop. A batch that fails for any other reason, the
+    database's refusal of its records themselves too (`database.of_the_record`), is dropped,
+    reported on stderr each time and counted in the next `event_spool_dropped`, so that one bad
+    record never stops the queue. A level of its own (`logging.log(35, ...)`) is stored as the
+    standard level below it. The container's log has every record anyway.
 
     Args:
         table: The event table.
@@ -426,6 +462,8 @@ class EventTableHandler(logging.Handler):
 
     def _start(self) -> None:
         self._pid = os.getpid()
+        self._dropped = 0  # dropped records not reported in the table yet
+        self._failing = False
         self._batches = Batches(
             "event-table",
             self._store,
@@ -458,7 +496,7 @@ class EventTableHandler(logging.Handler):
             StoredEvent(
                 id=0,
                 at=datetime.fromtimestamp(record.created, UTC),
-                level=record.levelname.lower(),
+                level=_level(record.levelno),
                 event=event_name(record),
                 error_id=None if error_id is None else str(error_id),
                 fields=fields,
@@ -478,8 +516,14 @@ class EventTableHandler(logging.Handler):
         super().close()
 
     def _store(self, batch: list[StoredEvent]) -> None:
-        """A batch that cannot be stored is lost; the error goes to stderr, never to logging."""
-        dropped = self._batches.take_dropped()
+        """Stores a batch; a refused one stays in the queue, its error goes to stderr, not logging.
+
+        Raises:
+            DatabaseError: The database refused the batch; the writer keeps it for the next try.
+            OSError: The disk refused it (a spool); the same.
+        """
+        self._dropped += self._batches.take_dropped()
+        dropped = self._dropped
         if dropped:
             fields = {"spool": "queue", "dropped": dropped}
             now = datetime.now(UTC)
@@ -490,9 +534,33 @@ class EventTableHandler(logging.Handler):
         try:
             self._table.add(batch)
         except Exception as error:
-            params = getattr(error, "params", {})
-            detail = params.get("detail", "") if isinstance(params, dict) else ""
-            detail = detail or str(error)
-            sys.stderr.write(
-                f"level=error event=event_table_failed entries={len(batch)} detail={detail!r}\n"
+            refused = isinstance(error, OSError) or (
+                isinstance(error, DatabaseError) and not of_the_record(error)
             )
+            if not (refused and self._failing):  # a refusal once until a write succeeds again
+                params = getattr(error, "params", {})
+                detail = params.get("detail", "") if isinstance(params, dict) else ""
+                detail = detail or str(error)
+                sys.stderr.write(
+                    f"level=error event=event_table_failed entries={len(batch)} detail={detail!r}\n"
+                )
+            if refused:
+                self._failing = True
+                raise
+            self._dropped = dropped + len(batch) - (1 if dropped else 0)  # its own records too
+            return
+        self._dropped = 0
+        self._failing = False
+
+
+_STANDARD_LEVELS = (
+    (logging.CRITICAL, "critical"),
+    (logging.ERROR, "error"),
+    (logging.WARNING, "warning"),
+    (logging.INFO, "info"),
+)
+
+
+def _level(number: int) -> str:
+    """The standard level of a record, the one below for a level of its own (`LEVELS`)."""
+    return next((name for least, name in _STANDARD_LEVELS if number >= least), "debug")

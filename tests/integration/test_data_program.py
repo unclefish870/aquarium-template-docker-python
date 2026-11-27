@@ -24,13 +24,13 @@ type Cli = Callable[..., Run]
 PROGRAM_TABLES = {
     "django_migrations",
     "program_answer",  # the answers of requests that changed it (DAT-11)
+    "program_audit",  # staged audit entries of changes of the program database (LOG-14)
     "exclude_pattern",  # aquarium:block example
+    "file_fingerprint",  # aquarium:block example
+    "pending_approval",  # aquarium:block example
 }
 # The databases the first start migrates something in.
-MIGRATED = {
-    "core.sqlite",
-    "program.sqlite",  # aquarium:block example
-}
+MIGRATED = {"core.sqlite", "program.sqlite"}
 
 
 @pytest.fixture

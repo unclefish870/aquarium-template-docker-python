@@ -1,11 +1,13 @@
 """Connections to services outside the program (UI-20, block `external-connections`).
 
 What the program needs is fixed when it is built: each service it calls is a need in
-`connections.needs` of app_config.yaml, with its purpose, the ways it may sign in and the path that
-tells whether it answers. Where the service is and its secret belong to the installation: an
-administrator sets them in the app (`edit connection`, `edit connection-secret`), or the secret
-comes from the Docker secret `connection_<name>`, which wins. A connection without its values is
-"not set up"; the adapter that needs it says so when it is called.
+`connections.needs` of app_config.yaml, with its purpose, the ways it may sign in, the path that
+tells whether it answers, and whether it accepts several named connections (`multiple: true`).
+Where a service is and its secret belong to the installation: an administrator sets a single need
+with `edit connection` and `edit connection-secret`, creates named instances of a `multiple` need
+with `new connection <name> --need <need>`, or provides the secret via the Docker secret
+`connection_<name>`, which wins. A connection without its values is "not set up"; the adapter
+that needs it says so when it is called.
 """
 
 import re
@@ -24,6 +26,9 @@ type SecretSource = Literal["docker", "stored", "unreadable", "missing", "none"]
 AUTH_KINDS: tuple[AuthKind, ...] = ("none", "bearer", "header", "basic")
 # A need's name: it is part of the Docker secret's name and of a text key.
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
+# The end of the Docker secret that holds a connection's own CA (`connection_<name>_ca`): no
+# named connection ends so, or its secret would be another one's CA.
+CA_SUFFIX = "_ca"
 # A header of the kind `header`: a token of RFC 9110, never one that a call sets itself.
 _HEADER = re.compile(r"[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}")
 _RESERVED_HEADERS = frozenset(
@@ -39,25 +44,31 @@ class Need:
     """A service the program calls, as it was built.
 
     Attributes:
-        name: The name, for example `home_assistant`.
+        name: The name, for example `home_assistant` or `fints`.
         purpose: What the program does with it, in one sentence.
         auth: The ways it may sign in; the first is the one a new connection starts with.
         probe: The path below the base address whose answer tells that the service is there;
             empty for the base address itself.
+        multiple: Whether administrators may create several named connections for this need.
     """
 
     name: str
     purpose: str
     auth: tuple[AuthKind, ...]
     probe: str
+    multiple: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Connection:
-    """The values of a need in this installation.
+    """The values of one connection in this installation.
+
+    For a single need (`multiple=False`), `name` equals `need`. For a `multiple` need, `name` is
+    the administrator-chosen globally unique name and `need` is the need it belongs to.
 
     Attributes:
-        name: The need's name.
+        name: The connection's unique name.
+        need: The need in `connections.needs` this connection belongs to.
         base_url: Where the service is.
         auth: How a call signs in.
         header: The header of the kind `header`.
@@ -76,14 +87,22 @@ class Connection:
     timeout_seconds: int
     changed: datetime
     secret_readable: bool = True
+    need: str = ""
+
+    def __post_init__(self) -> None:
+        """Defaults `need` to `name` for single-service connections."""
+        if not self.need:
+            object.__setattr__(self, "need", self.name)
 
 
 @dataclass(frozen=True, slots=True)
 class ConnectionSummary:
-    """A need with its values, as `dir connection` lists it; never the secret.
+    """A connection with its values, as `dir connection` lists it; never the secret.
 
     Attributes:
-        name: The need's name.
+        name: The connection's unique name (for a single need, the need's name).
+        need: The need in `connections.needs` this connection belongs to.
+        multiple: Whether the need accepts several named connections.
         purpose: What the program does with it.
         auth_offered: The ways it may sign in.
         set_up: Whether its address is set.
@@ -99,6 +118,8 @@ class ConnectionSummary:
     """
 
     name: str
+    need: str
+    multiple: bool
     purpose: str
     auth_offered: tuple[AuthKind, ...]
     set_up: bool
@@ -116,12 +137,14 @@ class ConnectionSummary:
 
         Args:
             need: The need.
-            connection: Its values, `None` while it is not set up.
+            connection: Its values, `None` while a single need is not set up.
             docker: Whether the Docker secret `connection_<name>` exists.
         """
         if connection is None:
             return cls(
                 need.name,
+                need.name,
+                need.multiple,
                 need.purpose,
                 need.auth,
                 set_up=False,
@@ -134,7 +157,9 @@ class ConnectionSummary:
                 changed=None,
             )
         return cls(
+            connection.name,
             need.name,
+            need.multiple,
             need.purpose,
             need.auth,
             set_up=True,
@@ -159,24 +184,56 @@ class ConnectionSummary:
 
 
 @dataclass(frozen=True, slots=True)
-class ConnectionList:
-    """The result of `dir connection`: every need by name, with its values.
+class NeedOffer:
+    """A `multiple` need that administrators can add named connections to (`new connection`).
 
     Attributes:
-        connections: The needs of this page.
+        name: The need's name in `connections.needs`.
+        purpose: What the program does with it.
+        auth_offered: The ways a connection of this need may sign in.
+    """
+
+    name: str
+    purpose: str
+    auth_offered: tuple[AuthKind, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectionOffer:
+    """What an administrator can do beside the listed connections, for the page and `dir`.
+
+    Attributes:
+        needs: The `multiple` needs `new connection` can create named connections of.
+        orphaned: Named connections stored for a need this version no longer has as
+            `multiple`; they are never called, and `del connection` removes them.
+    """
+
+    needs: tuple[NeedOffer, ...] = ()
+    orphaned: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectionList:
+    """The result of `dir connection`: single needs and named instances by name, with their values.
+
+    Attributes:
+        connections: The connections of this page.
         next: The cursor of the next page (`--after`), `None` on the last.
+        offer: The `multiple` needs that accept new named connections, and the orphaned ones.
     """
 
     connections: tuple[ConnectionSummary, ...]
     next: str | None = None
+    offer: ConnectionOffer = ConnectionOffer()
 
 
 @dataclass(frozen=True, slots=True)
 class ConnectionReport:
-    """The result of `edit connection`, `edit connection-secret` and `del connection`.
+    """The result of `new`/`edit`/`del connection` and `edit connection-secret`.
 
     Attributes:
-        connection: The need with its values after the command.
+        connection: The connection with its values after the command (before for a deleted
+            instance of a `multiple` need).
         changed: Whether something was changed; `False` after `--dry-run`.
     """
 
@@ -216,7 +273,9 @@ def secret_source(
     return "missing"
 
 
-def checked_need(name: str, purpose: str, auth: tuple[str, ...], probe: str) -> Need:
+def checked_need(
+    name: str, purpose: str, auth: tuple[str, ...], probe: str, *, multiple: bool = False
+) -> Need:
     """Returns a need of app_config.yaml after its rules.
 
     Raises:
@@ -230,7 +289,19 @@ def checked_need(name: str, purpose: str, auth: tuple[str, ...], probe: str) -> 
     if "://" in probe or probe.startswith("//") or ".." in probe.split("/") or "?" in probe:
         raise DomainError("connection_need_invalid", connection=name, detail="probe")
     kinds = tuple(k for a in auth for k in AUTH_KINDS if k == a)
-    return Need(name, purpose.strip(), kinds, probe.strip())
+    return Need(name, purpose.strip(), kinds, probe.strip(), multiple=multiple)
+
+
+def checked_connection_name(name: str) -> str:
+    """Returns a named connection's name without surrounding spaces.
+
+    Raises:
+        DomainError: The name breaks the pattern (`connection_name_invalid`).
+    """
+    plain = name.strip()
+    if not NAME.fullmatch(plain) or plain.endswith(CA_SUFFIX):
+        raise DomainError("connection_name_invalid", connection=plain)
+    return plain
 
 
 def same_server(old: str, new: str) -> bool:

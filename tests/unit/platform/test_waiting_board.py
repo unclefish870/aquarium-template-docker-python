@@ -15,6 +15,7 @@ from app.platform.waiting_board import BoardView, board_path
 def no_board(monkeypatch: pytest.MonkeyPatch) -> None:
     """No board before a test, and none after it: the process's board is the test's alone."""
     monkeypatch.setattr(waiting_board, "_board", None)
+    monkeypatch.setattr(waiting_board, "_request_worker", False)
 
 
 @pytest.fixture
@@ -89,3 +90,13 @@ def test_the_steward_sees_a_board_once_the_worker_made_it(tmp_path: Path) -> Non
         waiting_board.left()
     finally:
         found.close()
+
+
+def test_request_worker_flag_marks_web_and_mcp_workers(tmp_path: Path) -> None:
+    assert not waiting_board.is_request_worker()
+    waiting_board.mark_request_worker()
+    assert waiting_board.is_request_worker()
+    waiting_board._request_worker = False
+    assert not waiting_board.is_request_worker()
+    waiting_board.open_board(tmp_path)
+    assert waiting_board.is_request_worker()

@@ -1,10 +1,12 @@
 """The one way to services outside the program (UI-20): every protection, never the network."""
 
+import io
 import logging
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
+import anyio
 import httpx2
 import pytest
 import stamina
@@ -13,12 +15,15 @@ from app.kernel.events import Event
 from app.platform import waiting_board
 from app.platform.log import context_fields
 from app.platform.outgoing import (
+    BUFFER_BYTES,
     Answer,
     Outgoing,
     OutgoingError,
     OutgoingRefusedError,
     Target,
     checked_base_url,
+    httpx2_async_transport,
+    httpx2_transport,
     refused_address,
     without_tls,
 )
@@ -51,7 +56,9 @@ def _caller(
 
 
 @pytest.fixture(autouse=True)
-def _no_waits() -> Iterator[None]:
+def _no_waits(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setattr(waiting_board, "_board", None)
+    monkeypatch.setattr(waiting_board, "_request_worker", False)
     with stamina.set_testing(True, attempts=3, cap=True):
         yield
 
@@ -363,3 +370,291 @@ def test_a_good_address_stays_as_it_is() -> None:
 def test_an_answer_that_is_no_json() -> None:
     with pytest.raises(OutgoingRefusedError):
         Answer(200, {}, b"<html>").json()
+
+
+class _IterStream(httpx2.SyncByteStream):
+    def __init__(self, source: Iterator[bytes]) -> None:
+        self._source = source
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield from self._source
+
+
+def test_relay_checks_origin_and_base_path_and_keeps_query_unchanged() -> None:
+    caller, seen = _caller(lambda r: httpx2.Response(200, text=str(r.url)))
+    ans = caller.relay("GET", "http://ha.lan:8123/api/items?b=2&a=1&sig=x%2By")
+    assert ans.buffered is True
+    assert b"".join(ans.chunks()) == b"http://ha.lan:8123/api/items?b=2&a=1&sig=x%2By"
+    assert str(seen[0].url) == "http://ha.lan:8123/api/items?b=2&a=1&sig=x%2By"
+
+    for bad_origin in (
+        "https://ha.lan:8123/api/items",
+        "http://other.lan:8123/api/items",
+        "http://ha.lan:9000/api/items",
+        "http://user:pw@ha.lan:8123/api/items",
+    ):
+        with pytest.raises(OutgoingRefusedError) as refused:
+            caller.relay("GET", bad_origin)
+        assert refused.value.message_key == "outgoing_host_refused"
+
+    for bad_path in (
+        "http://ha.lan:8123/other",
+        "http://ha.lan:8123/api2/items",
+        "http://ha.lan:8123/api/../secret",
+        "http://ha.lan:8123/api/%2e%2e/secret",
+    ):
+        with pytest.raises(OutgoingRefusedError) as refused_path:
+            caller.relay("GET", bad_path)
+        assert refused_path.value.message_key == "outgoing_path_invalid"
+
+
+def test_relay_passes_status_and_redirects_and_returns_last_busy_after_retries() -> None:
+    caller, _seen = _caller(lambda _r: httpx2.Response(404, text="missing"))
+    ans = caller.relay("GET", "http://ha.lan:8123/api/x")
+    assert ans.status == 404
+    assert b"".join(ans.chunks()) == b"missing"
+
+    caller_redir, seen_redir = _caller(
+        lambda _r: httpx2.Response(302, headers={"location": "http://other.lan/steal"})
+    )
+    redir = caller_redir.relay("GET", "http://ha.lan:8123/api/old")
+    assert redir.status == 302
+    assert redir.headers["location"] == "http://other.lan/steal"
+    assert len(seen_redir) == 1
+    with pytest.raises(OutgoingRefusedError) as refused:
+        caller_redir.relay("GET", redir.headers["location"])
+    assert refused.value.message_key == "outgoing_host_refused"
+
+    caller_busy, seen_busy = _caller(lambda _r: httpx2.Response(503, text="later"))
+    last = caller_busy.relay("GET", "http://ha.lan:8123/api/x")
+    assert last.status == 503
+    assert b"".join(last.chunks()) == b"later"
+    assert len(seen_busy) == 3
+
+    caller_post, seen_post = _caller(lambda _r: httpx2.Response(503, text="once"))
+    once = caller_post.relay("POST", "http://ha.lan:8123/api/x", content=b"{}")
+    assert once.status == 503
+    assert len(seen_post) == 1
+
+
+def test_relay_header_rules_for_auth_and_accept_encoding() -> None:
+    caller_auth, seen_auth = _caller(lambda _r: httpx2.Response(200))
+    for bad in ("Authorization", "Cookie", "Proxy-Authorization"):
+        with pytest.raises(OutgoingRefusedError) as refused:
+            caller_auth.relay("GET", "http://ha.lan:8123/api/x", headers={bad: "mine"})
+        assert refused.value.message_key == "outgoing_header_not_allowed"
+    caller_auth.relay(
+        "GET", "http://ha.lan:8123/api/x", headers={"Accept-Encoding": "gzip, deflate"}
+    )
+    assert seen_auth[0].headers["accept-encoding"] == "identity"
+
+    target_none = Target("open", "http://ha.lan:8123/api/", auth="none")
+    caller_none, seen_none = _caller(lambda _r: httpx2.Response(200), target_none)
+    caller_none.relay(
+        "GET",
+        "http://ha.lan:8123/api/x",
+        headers={"Authorization": "Custom abc", "Cookie": "sid=1"},
+    )
+    assert seen_none[0].headers["authorization"] == "Custom abc"
+    assert seen_none[0].headers["cookie"] == "sid=1"
+    with pytest.raises(OutgoingRefusedError):
+        caller_none.relay(
+            "GET", "http://ha.lan:8123/api/x", headers={"Proxy-Authorization": "Basic x"}
+        )
+
+
+def test_relay_switches_from_buffered_to_streaming_above_threshold_and_logs_bytes(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    chunk = b"z" * (2 * 1024 * 1024)
+    # 6 chunks = 12 MiB without Content-Length: buffers up to 10 MiB, then switches to streaming.
+    caller, _ = _caller(
+        lambda _r: httpx2.Response(200, stream=_IterStream(chunk for _ in range(6))),
+        attempts=1,
+    )
+    answer = caller.relay("GET", "http://ha.lan:8123/api/big?token=secret")
+    assert answer.buffered is False
+    # Log is written only once the stream completes, with total bytes and without query.
+    assert not [r for r in events.records if r.msg == Event.OUTGOING_CALL]
+    total = sum(len(piece) for piece in answer.chunks())
+    assert total == 6 * len(chunk)
+    (record,) = [r for r in events.records if r.msg == Event.OUTGOING_CALL]
+    fields = context_fields(record)
+    assert fields["path"] == "big"
+    assert fields["bytes"] == 6 * len(chunk)
+    assert "token=secret" not in repr(fields)
+
+
+def test_stream_protections_rate_size_idle_and_no_retry_after_first_byte(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr("app.platform.outgoing.time.monotonic", lambda: clock[0])
+    total = BUFFER_BYTES + 1024
+
+    def trickling() -> Iterator[bytes]:
+        for _ in range(70):
+            clock[0] += 1.0
+            yield b"a" * 100
+
+    caller, seen = _caller(
+        lambda _r: httpx2.Response(
+            200, headers={"content-length": str(total)}, stream=_IterStream(trickling())
+        ),
+        attempts=3,
+    )
+    with pytest.raises(OutgoingError) as slow, caller.stream("GET", "slow") as ans:
+        for _ in ans.chunks():
+            pass
+    assert slow.value.message_key == "outgoing_too_slow"
+    assert len(seen) == 1  # never retried after first byte was delivered
+
+    # Lowering min_rate allows the slower transfer.
+    clock[0] = 0.0
+    caller_ok, _ = _caller(
+        lambda _r: httpx2.Response(
+            200, headers={"content-length": str(total)}, stream=_IterStream(trickling())
+        ),
+        attempts=1,
+    )
+    with caller_ok.stream("GET", "slow", min_rate=50.0) as ans:
+        assert sum(len(piece) for piece in ans.chunks()) == 7000
+
+    # Explicit max_bytes still stops oversized streaming answers.
+    caller_cap, _ = _caller(
+        lambda _r: httpx2.Response(
+            200, headers={"content-length": str(total)}, stream=_IterStream(iter([b"x" * 1024]))
+        ),
+        attempts=1,
+    )
+    with (
+        pytest.raises(OutgoingRefusedError) as big,
+        caller_cap.stream("GET", "big", max_bytes=BUFFER_BYTES),
+    ):
+        pass
+    assert big.value.message_key == "outgoing_too_large"
+
+    # Idle read timeout mid-stream maps to outgoing_unreachable without retrying.
+    def stalled() -> Iterator[bytes]:
+        yield b"first"
+        raise httpx2.ReadTimeout("idle")
+
+    caller_idle, seen_idle = _caller(
+        lambda _r: httpx2.Response(
+            200, headers={"content-length": str(total)}, stream=_IterStream(stalled())
+        ),
+        attempts=3,
+    )
+    with pytest.raises(OutgoingError) as idle, caller_idle.stream("GET", "idle") as ans:
+        for _ in ans.chunks():
+            pass
+    assert idle.value.message_key == "outgoing_unreachable"
+    assert idle.value.params["reason"] == "ReadTimeout"
+    assert len(seen_idle) == 1
+
+
+def test_upload_streaming_rewinds_files_but_not_iterators() -> None:
+    seen_sizes: list[int] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen_sizes.append(len(request.read()))
+        return httpx2.Response(503 if len(seen_sizes) == 1 else 200)
+
+    size = BUFFER_BYTES + 4096
+    file_body = io.BytesIO(b"f" * size)
+    caller, _ = _caller(handler, attempts=3)
+    with caller.stream("PUT", "blob", content=file_body) as ans:
+        assert ans.status == 200
+    assert seen_sizes == [size, size]
+
+    # A non-rewindable iterator is tried only once.
+    seen_iter: list[int] = []
+
+    def iter_handler(request: httpx2.Request) -> httpx2.Response:
+        seen_iter.append(len(request.read()))
+        return httpx2.Response(503)
+
+    caller_it, _ = _caller(iter_handler, attempts=3)
+    gen = (b"g" * 1024 for _ in range(4))
+    answer = caller_it.relay("PUT", "http://ha.lan:8123/api/blob", content=gen)
+    assert answer.status == 503
+    assert seen_iter == [4096]
+
+
+def test_streams_above_threshold_are_refused_in_web_and_mcp_workers() -> None:
+    waiting_board.mark_request_worker()
+    big = BUFFER_BYTES + 1024
+
+    # Download with known Content-Length > BUFFER_BYTES
+    caller, _ = _caller(
+        lambda _r: httpx2.Response(
+            200, headers={"content-length": str(big)}, stream=_IterStream(iter([b"x"]))
+        )
+    )
+    with pytest.raises(OutgoingRefusedError) as err:
+        caller.relay("GET", "http://ha.lan:8123/api/big")
+    assert err.value.message_key == "outgoing_stream_in_request"
+
+    # Chunked download crossing BUFFER_BYTES
+    chunk = b"c" * (4 * 1024 * 1024)
+    caller_chunked, _ = _caller(
+        lambda _r: httpx2.Response(200, stream=_IterStream(chunk for _ in range(3)))
+    )
+    with pytest.raises(OutgoingRefusedError) as err_c:
+        caller_chunked.relay("GET", "http://ha.lan:8123/api/chunked")
+    assert err_c.value.message_key == "outgoing_stream_in_request"
+
+    # Oversized uploads as bytes, file, or iterator are all refused.
+    caller_up, _ = _caller(lambda _r: httpx2.Response(200))
+    for body in (
+        b"u" * big,
+        io.BytesIO(b"u" * big),
+        (b"u" * (4 * 1024 * 1024) for _ in range(3)),
+    ):
+        with pytest.raises(OutgoingRefusedError) as err_u:
+            caller_up.relay("POST", "http://ha.lan:8123/api/up", content=body)
+        assert err_u.value.message_key == "outgoing_stream_in_request"
+
+    # Small transfers (<= BUFFER_BYTES) still succeed in request workers.
+    assert caller_up.relay("POST", "http://ha.lan:8123/api/small", content=b"ok").status == 200
+
+
+def test_httpx2_sync_and_async_transports_route_through_outgoing(tmp_path: Path) -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/escape"):
+            return httpx2.Response(302, headers={"location": "http://other.lan/x"})
+        if request.method == "POST":
+            size = len(request.read())
+            return httpx2.Response(201, text=str(size))
+        return httpx2.Response(200, json={"url": str(request.url)})
+
+    caller, _ = _caller(handler, attempts=1)
+    with httpx2.Client(transport=httpx2_transport(caller), follow_redirects=True) as client:
+        assert client.get("http://ha.lan:8123/api/ok?k=1").json() == {
+            "url": "http://ha.lan:8123/api/ok?k=1"
+        }
+        with pytest.raises(OutgoingRefusedError) as refused:
+            client.get("http://ha.lan:8123/api/escape")
+        assert refused.value.message_key == "outgoing_host_refused"
+
+    waiting_board.open_board(tmp_path)
+    view = BoardView(board_path(tmp_path, os.getppid()))
+    view.look()
+
+    async def run_async() -> None:
+        async with httpx2.AsyncClient(transport=httpx2_async_transport(caller)) as aclient:
+            res = await aclient.get("http://ha.lan:8123/api/async?p=2")
+            assert res.json() == {"url": "http://ha.lan:8123/api/async?p=2"}
+
+            async def pieces() -> AsyncIterator[bytes]:
+                yield b"abc"
+                yield b"defg"
+
+            posted = await aclient.post("http://ha.lan:8123/api/up", content=pieces())
+            assert posted.text == "7"
+
+    try:
+        anyio.run(run_async)
+        assert view.waiting() == 0
+    finally:
+        view.close()

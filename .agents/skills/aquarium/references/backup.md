@@ -32,8 +32,10 @@ removing it also removes the backup before migrations.
 
 **Rule.** The backup contains everything the program owns on `/config`, except logs, caches and temporary files:
 
-- SQLite databases, as a consistent snapshot through the SQLite backup API,
-- TinyDB files,
+- SQLite databases, as a consistent snapshot through the SQLite backup API, from a connection of its own that writes
+  nothing, in one step (`pages=-1`, a structural test refuses every other): a step-wise copy begins anew at every
+  commit of another connection and never ends while the program writes; the copy is checked with `integrity_check`,
+- the documents (`documents/`, DAT-07),
 - settings, job status and login data (they live in the databases),
 - generated keys stored on `/config`, except the key that signs the backups (BAK-03),
 - with an external database of the program's own (DAT-13), that database as the **second part**: every table of the
@@ -44,7 +46,8 @@ removing it also removes the backup before migrations.
   or a cycle of them needs `DEFERRABLE`, types of extensions and large objects.
 
 Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the file cache
-`/config/cache`, whatever `backup.exclude` says (DAT-18; a restore leaves it alone too), the read-only reference
+`/config/cache` and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves it alone
+too), the lock files in `/config/locks`, the read-only reference
 database (it ships with the program), the record of which data volume the config volume belongs to (it belongs to the installation,
 CTR-13), the folders of a running or failed update (DAT-04; restored, they would put their old copies over the restored
 databases at the next start, so a restore leaves them alone too), the working data on `/data`, external paths and foreign databases (BAK-08). A backup and an export of a list (DAT-06) stay separate.
@@ -53,7 +56,8 @@ databases at the next start, so a restore leaves them alone too), the working da
 a half-written transaction; the backup API cannot.
 
 **Rejected alternatives.** "Copy the `/config` folder": inconsistent databases. "Back up only the databases": generated
-keys and the files of TinyDB would be lost.
+keys and the documents would be lost. "A step-wise copy that lets writers through": with writers at work it never
+ends.
 
 **Applies when.** Always.
 
@@ -113,10 +117,36 @@ archives it is meant to protect.
 2. warns and requires confirmation (`--yes` for automation, CLI-07),
 3. refuses while jobs are running (exit code 7) and puts the web interface into maintenance mode,
 4. makes a safety copy of the current state with the backup function,
-5. restores atomically through a temporary directory, then switches over,
+5. restores atomically through a temporary directory, then switches over while no process has the databases open,
 6. migrates backups from older versions afterwards (DAT-04) and refuses backups from newer versions (exit code 6),
 7. raises every counter of the table `version` by a random amount, so that no process keeps a cached value of the data
-   before (DAT-18); the web workers and the worker process open the restored file at their next use (DAT-14).
+   before (DAT-18).
+
+The processes of a database share multiwriter's files, named after the database's path (DAT-11): a file switched
+under an open connection would leave that process on the old file and spoil the new one. So a restore runs in two
+halves (`platform/restore_handover.py`):
+
+- **The job** checks and extracts the backup into a staging folder and makes the safety copy while everything runs;
+  then it writes the handover into the run folder in memory and leaves the switch to one that can make sure no process
+  has the databases open. A pending handover is maintenance: no job starts, the web shows the maintenance page, the
+  event table waits.
+- **The switch**, with `serve` running, is `serve`'s: it holds the Steward's requests, ends every process with a
+  database (the web workers, the worker process, `mcp`), empties the rack cache, and runs the switch in a child of its
+  own, which then prepares as at every start; afterwards it starts the processes again, and the held requests go on.
+  The Watcher ends every other registered process after five seconds (reason `restoring`, no fault of a request); a
+  command line's parent starts its child again once the switch is over, with the same request ID. Without `serve`, the
+  process that started the job and waits for it switches, the command line's. When the processes with a database have
+  not ended after two minutes, `serve` gives the switch up, starts them again, and the data stay as they were. The log
+  says `restore_switch` at each step.
+- **The switch itself** takes multiwriter's lock of every database exclusively, so that it runs only while no process,
+  no other thread of its own either, has one open; one that opens meanwhile waits and starts on fresh shared files.
+  After 30 seconds it gives up (`database_in_use`). It holds `locks/documents.lock` exclusively while it moves
+  `documents/`, so that no write of the Scribe lands between the two moves (DAT-07). A connection that still finds a
+  replaced file opens the new one at its next use (DAT-14), a net beside the rule.
+
+The handover lives in memory: a restart of the container forgets it, and the staging folders it names on `/config` are
+removed as left over. A restore without a job, such as the way back of a failed update (DAT-04), switches at once in
+its own process.
 
 The archive is taken into `/config/inbox/` first, through the file gateway from `/data/backups`, from anywhere in
 `/data` or an external path (`restore --from <file>`), from the standard input (`restore -`, with `--yes` or
@@ -137,7 +167,9 @@ page then leads to the sign-in. With `password_setup: terminal` the page names t
 before. The safety copy makes even a wrong restore reversible. Because the backups lie on `/data` (BAK-05), a new
 installation finds them, and its first page is where users look.
 
-**Rejected alternatives.** "Overwrite files in place": an interruption leaves a mix of old and new state. "Restore
+**Rejected alternatives.** "Overwrite files in place": an interruption leaves a mix of old and new state. "Switch the
+files while the processes run and let each open the new one": a process with an open connection stays on the shared
+files of the old database and spoils the new one. "Restore
 newer backups and hope": the old program cannot know the newer schema. "Restore a new installation only from the
 terminal": the users who need it most are the ones without a terminal at hand.
 
@@ -209,10 +241,25 @@ program, the working data on `/data`, external paths and foreign databases (DAT-
 backup too, and the user decides how: through the program (for example with a tool of the external system, called
 through a tool adapter) or through the external system's own backup. The plan records the answer (PLN-05).
 
-**Why.** The program's own backup is worthless if the data it processes is gone. Users assume "backup" covers
-everything unless they are told otherwise.
+When a program keeps working files on `/data` alongside rows in its own database, a backup holds the database as one
+consistent state while `/data` is backed up separately, so the two can diverge after a restore. Every such module
+follows the pattern shown in the example module (`file_check.py`, `transfer_files.py`, `check file`):
 
-**Rejected alternatives.** "External data is the user's business": then the user must at least be asked.
+- **Immutable originals:** incoming files on `/data` are never overwritten (`new_only` in the file gateway, ARC-14).
+- **SHA-256 in the database:** the SHA-256 computed while writing the file (never a second read) is stored with the
+  file's path and size in the program's database.
+- **Idempotent imports:** importing the same bytes under the same name again changes nothing (completing a missing
+  database record if an earlier import ended before writing it); different bytes under an existing name are refused.
+- **A `check` command (CLI-04):** reads the file and compares its SHA-256 with the recorded one, reporting `intact`,
+  `changed` or `unknown` (exit code 5 unless `intact`).
+
+**Why.** The program's own backup is worthless if the data it processes is gone. Users assume "backup" covers
+everything unless they are told otherwise. Recording immutable originals with their SHA-256 makes any mismatch between
+the restored database and `/data` visible instead of silent.
+
+**Rejected alternatives.** "External data is the user's business": then the user must at least be asked. "Pack `/data`
+into the program's own backup": working data can be large and lives on `/data` so that backups of `/config` stay small
+and fast; immutable originals with recorded checksums make divergence after a restore visible instead.
 
 **Applies when.** The program uses external data.
 

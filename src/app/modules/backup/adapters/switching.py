@@ -92,6 +92,7 @@ class RestoreSwitching:
                 safety=pending.safety,
                 exit_code=exit_code,
                 result=result,
+                started="" if serve else restore_handover.start_time(os.getppid()),
             ),
         )
         if not serve:

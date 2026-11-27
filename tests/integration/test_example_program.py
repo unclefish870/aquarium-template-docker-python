@@ -57,7 +57,7 @@ def test_no_checksum_job_starts_while_its_tool_is_missing(
     first = cli("status")
     logged = "event=tool_unusable tool=sha256sum path=/nonexistent/sha256sum state=missing"
     assert logged in capfd.readouterr().err  # the start that records it says so
-    row = f"tool sha256sum NOT READY ? at {missing} \N{MIDDLE DOT} MISSING"
+    row = f"tool sha256sum NOT READY at {missing} \N{MIDDLE DOT} MISSING"
     assert row in [" ".join(line.split()) for line in first.stdout.splitlines()]
     assert cli("status").code == ExitCode.SUCCESS
     assert capfd.readouterr().err == ""  # the next start finds the same
@@ -100,3 +100,57 @@ def test_the_exclusions_are_made_listed_and_deleted_in_the_program_database(
     assert cli("del", "exclusion", "raw", "--yes").code == ExitCode.SUCCESS
     assert cli("del", "exclusion", "raw", "--yes").code == ExitCode.INPUT
     assert cli("dir", "exclusion").stdout == "There are no exclusions.\n"
+
+
+def test_deleting_a_user_clears_their_exclusions_owner(cli: Cli, paths: AppPaths) -> None:
+    """DAT-03: `del user` runs the example module's cleanup hook after the core commit."""
+    phrase = "a long phrase for the test\n"
+    assert cli("new", "user", "anna", "--role", "admin", stdin=phrase).code == ExitCode.SUCCESS
+    assert cli("new", "user", "ben", stdin=phrase).code == ExitCode.SUCCESS
+    assert cli("new", "exclusion", "raw", "*.raw").code == ExitCode.SUCCESS
+    with closing(live(paths.program_db)) as program:
+        program.execute("UPDATE exclude_pattern SET owner = 'ben' WHERE name = 'raw'")
+        program.commit()
+    deleted = cli("del", "user", "ben", "--yes")
+    assert deleted.code == ExitCode.SUCCESS
+    told = deleted.stdout.splitlines()
+    assert told[0] == "The user ben was deleted."
+    assert told[1].startswith("Cleanup runs afterwards: example.exclusions")  # its report names it
+    with closing(live(paths.program_db)) as program:
+        owner = program.execute("SELECT owner FROM exclude_pattern WHERE name = 'raw'").fetchone()
+    assert owner == (None,)
+
+
+def test_check_file_compares_a_file_with_its_recorded_sha256(cli: Cli, paths: AppPaths) -> None:
+    """BAK-08: `check file` reports intact (0), changed (5) or unknown (5)."""
+    assert cli("status").code == ExitCode.SUCCESS
+    folder = paths.data / "files"
+    target = folder / "report.txt"
+    target.write_bytes(b"original")
+    digest = hashlib.sha256(b"original").hexdigest()
+
+    unknown = cli("check", "file", str(target), "--json")
+    assert unknown.code == ExitCode.INPUT
+    assert json.loads(unknown.stdout)["status"] == "unknown"
+
+    with closing(live(paths.program_db)) as program:
+        program.execute(
+            "INSERT INTO file_fingerprint (path, sha256, size, recorded) VALUES (?, ?, ?, ?)",
+            (str(target), digest, 8, "2026-11-27 09:00:00+00:00"),
+        )
+        program.commit()
+
+    intact = cli("check", "file", str(target), "--json")
+    assert intact.code == ExitCode.SUCCESS, intact.stderr
+    assert json.loads(intact.stdout)["status"] == "intact"
+
+    target.write_bytes(b"tampered")
+    changed = cli("check", "file", str(target), "--json")
+    assert changed.code == ExitCode.INPUT
+    body = json.loads(changed.stdout)
+    assert body["status"] == "changed"
+    assert body["sha256"] == hashlib.sha256(b"tampered").hexdigest()
+    assert body["recorded"]["sha256"] == digest
+
+    assert cli("check", "file", str(folder)).code == ExitCode.INPUT
+    assert cli("check", "file", "/etc/passwd").code == ExitCode.INPUT

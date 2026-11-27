@@ -4,13 +4,16 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.kernel.errors import ChangedMeanwhileError
 from app.platform.document_record import (
     Changeset,
     Delete,
+    Operation,
     Put,
     abort,
     from_wire,
     transaction,
+    version_of,
 )
 from app.platform.documents import DocumentsError, Tables
 
@@ -23,6 +26,14 @@ changes = st.lists(
             st.dictionaries(st.text(max_size=3), st.integers(0, 9), max_size=2),
         ),
         st.builds(Delete, st.sampled_from(["a", "b"]), st.integers(1, 4)),
+    ),
+    max_size=8,
+)
+versions = st.none() | st.integers(0, 3)
+conditional = st.lists(
+    st.one_of(
+        st.builds(Put, st.sampled_from(["a", "b"]), st.integers(1, 4), st.just({}), versions),
+        st.builds(Delete, st.sampled_from(["a", "b"]), st.integers(1, 4), versions),
     ),
     max_size=8,
 )
@@ -57,7 +68,7 @@ def test_a_put_replaces_the_whole_document() -> None:
     assert tables == {"a": {"1": {"new": 3}}}
 
 
-@given(changes)
+@given(conditional)
 def test_a_changeset_travels_as_json(record: list[Put | Delete]) -> None:
     assert from_wire(Changeset(list(record)).wire()).record == record
 
@@ -73,6 +84,9 @@ def test_a_changeset_travels_as_json(record: list[Put | Delete]) -> None:
         {"op": "put", "table": "a", "id": "1", "document": {}},
         {"op": "put", "table": "a", "id": 1, "document": [1]},
         {"op": "delete", "table": 3, "id": 1},
+        {"op": "delete", "table": "a", "id": 1, "version": -1},
+        {"op": "put", "table": "a", "id": 1, "document": {}, "version": "2"},
+        {"op": "put", "table": "a", "id": 1, "document": {}, "version": False},
         "put",
     ],
 )
@@ -80,6 +94,42 @@ def test_a_change_the_scribe_does_not_know_is_refused(entry: object) -> None:
     with pytest.raises(DocumentsError) as raised:
         from_wire([entry])
     assert raised.value.message_key == "documents_change_refused"
+
+
+def test_a_change_with_a_version_applies_only_while_the_document_has_it() -> None:
+    tables: Tables = {"a": {"1": {"version": 2, "n": 1}}}
+    Changeset([Put("a", 1, {"version": 3, "n": 2}, 2)]).execute(tables)
+    assert tables == {"a": {"1": {"version": 3, "n": 2}}}
+    with pytest.raises(ChangedMeanwhileError) as raised:
+        Changeset([Put("a", 1, {"version": 3, "n": 9}, 2), Put("b", 1, {})]).execute(tables)
+    assert raised.value.params == {"version": 2, "current": 3}
+    assert tables == {"a": {"1": {"version": 3, "n": 2}}}  # none of its changes
+
+
+def test_a_missing_document_has_version_0() -> None:
+    tables: Tables = {}
+    Changeset([Put("a", 1, {"version": 1}, 0)]).execute(tables)
+    assert tables == {"a": {"1": {"version": 1}}}
+    with pytest.raises(ChangedMeanwhileError):
+        Changeset([Delete("a", 1, 0)]).execute(tables)
+    Changeset([Delete("a", 1, 1)]).execute(tables)
+    assert tables == {}
+    assert version_of(None) == 0
+    assert version_of({"version": True}) == 0
+
+
+@pytest.mark.parametrize(
+    "record",
+    [[Put("a", 1, {"version": 3}, 2)], [Delete("a", 1, 2)], [Put("a", 1, {"version": 3}, 2)] * 2],
+)
+def test_a_conditional_changeset_sent_again_after_its_write_passes(
+    record: list[Operation],
+) -> None:
+    tables: Tables = {"a": {"1": {"version": 2}}}
+    Changeset(record).execute(tables)
+    after = {name: dict(table) for name, table in tables.items()}
+    Changeset(record).execute(tables)  # the scribe ended before its answer
+    assert tables == after
 
 
 def test_only_a_list_of_changes_is_taken() -> None:

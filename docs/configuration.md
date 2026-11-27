@@ -18,7 +18,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `src/app/platform/reference/migrations/*.py`, `reference/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | |
 | `/config/core.sqlite` | the program's own data: users, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.sqlite` | the data of the program's own modules, such as parameters, lists, rules and states | the program, through its modules' commands, and `manage migrate --database program` | migrated at the next start, after a backup; never replaced; part of every backup | |
-| `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile (docs/data.md, Documents), and the program's own | the program, through its scribe | the start replaces the tool directory when the tools or the system changed | |
+| `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile (docs/data.md, Documents), and the program's own | the program, through its Scribe | the start replaces the tool directory when the tools or the system changed | |
 | `/data` | the backups in `backups/`, your working data and what the program produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
 | `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to (docs/operations.md) | the program | written by the program | |
 | `/config/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
@@ -118,7 +118,6 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ui.language` | `en`, `de` | `en` | system, role, user | – | at once | Language of messages and pages. | |
 | `ui.theme` | `system`, `light`, `dark` | `system` | system, role, user | – | at once | Light, dark, or as the device is set. | |
-| `ui.dashboard` | text | `{}` | user | – | at once | Where the tiles of the dashboards stand, by dashboard; the dashboards store it themselves. | <!-- aquarium:block dashboard --> |
 | `ui.sounds` | `true`, `false` | `false` | user | – | at once | A short tone when one of your jobs finished or failed. | <!-- aquarium:block feedback --> |
 | `ui.speech` | `true`, `false` | `false` | user | – | at once | Says aloud when one of your jobs finished or failed. | <!-- aquarium:block feedback --> |
 | `ui.notifications` | `true`, `false` | `false` | user | – | at once | A notification of the system when one of your jobs finished or failed while the page is not shown. | <!-- aquarium:block feedback --> |
@@ -171,11 +170,11 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `config.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/config`, so that the databases never run out of space; a write that would eat into them stops with a message | |
 | `data.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/data` and on each external folder the program writes to; a write that would eat into them stops with a message | |
 | `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the file cache in `/config/cache` holds; the clean-up removes the oldest entries first | |
-| `transfer.chunk_mb` | whole number, 1 to 8 | `8` | the largest piece of an upload in megabytes (MiB), at most the 8 MiB the steward takes; the web server accepts a body this large only for the pieces of an upload, every other request stays below `web.max_request_bytes` | |
+| `transfer.chunk_mb` | whole number, 1 to 8 | `8` | the largest piece of an upload in megabytes (MiB), at most the 8 MiB the Steward takes; the web server accepts a body this large only for the pieces of an upload, every other request stays below `web.max_request_bytes` | |
 | `transfer.unfinished_hours` | whole number, at least 1 | `24` | hours an upload may get no piece before the clean-up removes it with its bytes | |
 | `protection.originals` | absolute path | `/data/originals` | copies of files before a job changes them, for `undo job` | |
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | |
-| `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused` | the events that send a notification | |
+| `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused`, `audit_failed`, `audit_lost`, `account_cleanup_failed` | the events that send a notification | |
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | seconds per service, and how long the program waits for them at its end | |
 | `connections.needs` | services by name | none | the services the program calls, written when it is built: what it does with each, the ways it may sign in, and the path that tells whether it answers (Connections, below) | <!-- aquarium:block external-connections --> |
 | `connections.webhook_events` | list of log events | `job_finished`, `backup_created`, `backup_failed`, `schedule_failed`, `process_failed`, `memory_stage` | the only events a webhook may get; nothing else ever leaves through one | <!-- aquarium:block external-connections --> |
@@ -183,7 +182,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
 | `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow (docs/operations.md) | <!-- aquarium:block external-db --> |
 | `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
-| `web.max_request_bytes` | whole number, 1 to 8388608 | `1000000` | the largest request body the web server accepts, at most the 8 MiB the steward takes | |
+| `web.max_request_bytes` | whole number, 1 to 8388608 | `1000000` | the largest request body the web server accepts, at most the 8 MiB the Steward takes | |
 
 ## Notifications
 
@@ -200,13 +199,15 @@ and nothing else changes.
 ## Connections
 
 The program calls the services it was built for, for example Home Assistant or Paperless (UI-20). Each is a need in
-`connections.needs`, which the program brings; where the service is and how a call signs in belong to your
-installation, and an administrator sets them on the page "Connections" or with `edit connection` and
-`edit connection-secret`. The secret can also be the Docker secret `connection_<name>`, which wins. Every call goes
+`connections.needs`, which the program brings; where a service is and how a call signs in belong to your
+installation, and an administrator sets a single need on the page "Connections" or with `edit connection` and
+`edit connection-secret`. A need marked `multiple: true` accepts several named connections created with
+`new connection <name> --need <need>` (globally unique `<name>`), for example several bank servers of the same
+protocol. The secret can also be the Docker secret `connection_<name>`, which wins. Every call goes
 only to the host of that address and follows no redirect to another one; addresses in the home network are allowed,
 the container itself and the metadata of a cloud never. An address with `http://` works, and the page and the status
-warn that calls and their secret travel readable on the network. `dir connection` shows what is set up, the status
-page whether each service answers.
+warn that calls and their secret travel readable on the network. `dir connection` shows what is set up (with
+`--need <need>` to filter by need), the status page whether each service or instance answers.
 
 A webhook sends chosen events to another service, for example n8n or Home Assistant, signed after
 [Standard Webhooks](https://www.standardwebhooks.com/); its secret is shown once when it is created. Only the events of
@@ -217,16 +218,18 @@ it uses the external API.
 connections:
   needs:
     home_assistant: {purpose: "switches the lights", auth: [bearer], probe: "api/"}
+    fints: {purpose: "fetches bank statements", auth: [none], probe: "", multiple: true}
 ```
 
 The needs are written when the program is built, not by the person who installs it:
 
 | Key | Meaning |
 | --- | --- |
-| the need's name | lowercase letters, digits and `_`, at most 40, starting with a letter; part of the secret's name `connection_<name>`; the status page shows the text `status.connection_name.<name>`, which the start requires |
+| the need's name | lowercase letters, digits and `_`, at most 40, starting with a letter; for a single need also the secret's name `connection_<name>`; the status page shows the text `status.connection_name.<name>`, which the start requires |
 | `purpose` | what the program does with the service, in one sentence; shown on the page "Connections" |
 | `auth` | the ways a call may sign in, the first preselected: `none`, `bearer` (`Authorization: Bearer <secret>`), `header` (a header of your own, such as `X-Api-Key`), `basic` (`user:password`); never a secret in the query |
 | `probe` | the path below the address whose answer tells that the service is there, empty for the address itself; no other host, no `..`, no query |
+| `multiple` | optional (`false` without it); `true` lets administrators create several named connections for this need (`new connection <name> --need <need>`), each with its own Docker secret `connection_<name>` and `connection_<name>_ca` |
 
 A wrong need, or an unknown event in `connections.webhook_events`, stops the start with its key.
 
@@ -272,8 +275,9 @@ Commands read paths only below `/config`, `/data` and these folders, and write o
 
 ## Values for Compose: .env
 
-A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone and,
-with an external database, where that database is (`.env.example` shows every variable with its default;
+A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone, the
+two optional caps on web workers and jobs (`WEB_WORKERS_MAX`, `JOBS_MAX_PARALLEL`, docs/operations.md, Capacity and
+memory) and, with an external database, where that database is (`.env.example` shows every variable with its default;
 `config/build/environment.toml` explains each). It holds only values that may be seen: never a password, a token or
 a key, which are secrets (below), with one exception: the external database's password `DB_PASSWORD`, when you chose
 it as a variable (docs/operations.md, External database; then `chmod 600 .env`). Without `.env` the defaults apply.

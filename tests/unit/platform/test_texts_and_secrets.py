@@ -8,7 +8,7 @@ import pytest
 
 from app.kernel.errors import ConfigError, InvocationError
 from app.kernel.events import Event
-from app.platform.i18n import Translator, load_texts
+from app.platform.i18n import Translator, fill, load_texts
 from app.platform.secrets import SecretRegistry, SecretsReader
 
 TEXTS = {
@@ -29,6 +29,47 @@ def test_texts_are_looked_up_by_dotted_key() -> None:
 
 def test_placeholders_may_share_names_with_parameters() -> None:
     assert Translator(TEXTS, "en").text("key", key="k", language="l") == "k and l"
+
+
+FILES = "{count, plural, one {# file} other {# files}}"
+
+
+@pytest.mark.parametrize(("count", "shown"), [(0, "0 files"), (1, "1 file"), (2, "2 files")])
+def test_a_counted_word_takes_the_form_of_its_number(count: int, shown: str) -> None:
+    """UI-15: ICU's plural forms, `#` for the number; 1 is `one` in English and German."""
+    assert fill(FILES, {"count": count}) == shown
+
+
+def test_an_exact_number_wins_over_the_category_and_other_takes_the_rest() -> None:
+    text = "{n, plural, =0 {nothing} one {# thing} other {# things}}"
+    assert [fill(text, {"n": n}) for n in (0, 1, 2)] == ["nothing", "1 thing", "2 things"]
+    assert fill(text, {"n": 1.0}).endswith(" thing")  # a whole number as float, as JSON gives it
+    assert fill(text, {"n": "?"}) == "? things"  # no number: other
+    assert fill(text, {"n": True}) == "True things"  # yes/no counts nothing
+
+
+def test_several_counted_numbers_and_placeholders_in_one_text() -> None:
+    text = (
+        "{who}: {queue, plural, one {# change waits} other {# changes wait}}, "
+        "{freezes, plural, one {# freeze} other {# freezes}}"
+    )
+    assert fill(text, {"who": "Scribe", "queue": 1, "freezes": 3}) == (
+        "Scribe: 1 change waits, 3 freezes"
+    )
+    assert Translator({"en": {"k": FILES}}, "en").text("k", count=1) == "1 file"
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "{n, plural, one {# file}}",
+        "{n, plural, one {# file} other {# files}",
+        "{n, plural, other {x",
+    ],
+)
+def test_a_plural_block_without_other_or_unclosed_is_refused(broken: str) -> None:
+    with pytest.raises(ValueError, match="plural"):
+        fill(broken, {"n": 1})
 
 
 def test_an_unknown_language_is_rejected() -> None:

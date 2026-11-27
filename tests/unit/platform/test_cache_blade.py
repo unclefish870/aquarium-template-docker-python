@@ -8,17 +8,17 @@ from typing import Any
 
 import pytest
 
-from app.platform import cache_local, memory_share
-from app.platform.cache_local import LocalCache, decode, encode
-from app.platform.memory_regulator import LOCAL
+from app.platform import cache_blade, memory_share
+from app.platform.cache_blade import BladeCache, decode, encode
+from app.platform.memory_regulator import BLADE
 
 _NAMES = count()
 _LIMIT = 16 * 1024 * 1024
 
 
-def _cache(limit: int = _LIMIT, timeout: float | None = None) -> LocalCache:
+def _cache(limit: int = _LIMIT, timeout: float | None = None) -> BladeCache:
     """A cache of its own name: the backends of every thread with one name share the entries."""
-    return LocalCache(f"test-{next(_NAMES)}", {"TIMEOUT": timeout, "OPTIONS": {"MAX_BYTES": limit}})
+    return BladeCache(f"test-{next(_NAMES)}", {"TIMEOUT": timeout, "OPTIONS": {"MAX_BYTES": limit}})
 
 
 def test_django_s_api() -> None:
@@ -74,7 +74,7 @@ def test_kept_bytes_are_json_or_bytes_never_pickle() -> None:
     assert encode({"a": 1}) == b'J{"a":1}'
     assert encode(b"\x80\x04") == b"B\x80\x04"  # a pickle's first bytes stay mere bytes
     assert decode(b"B\x80\x04") == b"\x80\x04"
-    assert cache_local.copy((1, "a")) == [1, "a"]
+    assert cache_blade.copy((1, "a")) == [1, "a"]
 
 
 def test_the_limit_counts_bytes_and_the_least_recently_used_goes_first() -> None:
@@ -114,8 +114,8 @@ def test_a_value_ends_with_its_time() -> None:
 def test_the_backends_of_every_thread_share_the_entries() -> None:
     """Django makes a backend per thread; the entries belong to the cache's name."""
     name = f"shared-{next(_NAMES)}"
-    first = LocalCache(name, {"TIMEOUT": None})
-    second = LocalCache(name, {"TIMEOUT": None})
+    first = BladeCache(name, {"TIMEOUT": None})
+    second = BladeCache(name, {"TIMEOUT": None})
     first.set("value", 1)
     assert second.get("value") == 1
 
@@ -199,12 +199,12 @@ def test_a_failed_build_lets_the_next_thread_build() -> None:
     assert cache.get("value") == 0
 
 
-def test_the_process_cache_is_sized_by_the_memory_regulator() -> None:
+def test_the_blade_cache_is_sized_by_the_memory_regulator() -> None:
     """CTR-16: without `MAX_BYTES` it starts with the budget and takes each new one at once."""
-    share = cache_local.SHARE
+    share = cache_blade.SHARE
     location = f"test-{next(_NAMES)}"
-    regulated = LocalCache(location, {"TIMEOUT": None})
-    assert regulated.limit == memory_share.limit(LOCAL)
+    regulated = BladeCache(location, {"TIMEOUT": None})
+    assert regulated.limit == memory_share.limit(BLADE)
     hits, misses = share.hits()
     for number in range(20):
         regulated.set(f"entry-{number}", "x" * 1000)
@@ -221,7 +221,7 @@ def test_the_process_cache_is_sized_by_the_memory_regulator() -> None:
         assert regulated.get("entry-19") is not None  # the least recently used went
         assert regulated.get("entry-0") is None
         # Another thread's backend shares the resized entries; it does not start them anew.
-        assert LocalCache(location, {"TIMEOUT": None}).get("entry-19") is not None
+        assert BladeCache(location, {"TIMEOUT": None}).get("entry-19") is not None
     finally:
         share.set_limit(before)
     given = _cache(4096)

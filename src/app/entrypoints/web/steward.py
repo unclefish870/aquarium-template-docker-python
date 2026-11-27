@@ -24,7 +24,10 @@ database. For every request it:
   writer, a restore), is sent again with the same ID, so that the program changes nothing twice
   (entrypoints/web/once.py): a worker never runs a request twice itself;
 - sends again at once when the program has not begun the request after `DELIVERY_SECONDS` (the
-  worker marks each request it runs, `in_flight`): it never arrived;
+  worker marks each request it runs, `in_flight`): it never arrived. Only once per request: it may
+  only be late (a worker short of CPU), and a second copy that ran besides changes nothing twice
+  (its commit loses) and counts once (platform/once.py), but more copies would add to the load
+  that made it late. The next try waits for its answer without that limit;
 - gives up after `DEADLINE_SECONDS` with 503, `Retry-After` and the request ID, and on a request
   that ended a worker `WORKER_ENDS` times (a poison request) with 500 and the request ID, sending
   it no more; a worker the watcher ended after a freeze, or because it answered no more, does not
@@ -613,7 +616,7 @@ class Steward:
         self, call: Call, came: float, place: _Place
     ) -> tuple[httpx2.Response, Worker] | HTTPStatus:
         tries = ends = memory = 0
-        held = False
+        held = undelivered = False
         while True:
             now = self._clock()
             if now - came >= DEADLINE_SECONDS:
@@ -635,9 +638,10 @@ class Steward:
             tries += 1
             began = self._clock()
             try:
-                answer = await self._try(worker, call)
+                answer = await self._try(worker, call, came, patient=undelivered)
             except _LostError as lost:
                 self.counts.lose(lost.why)
+                undelivered = undelivered or lost.why == UNDELIVERED
                 if lost.why != UNAVAILABLE:  # a 503 is a conflict or a restore, not the worker's
                     worker.shunned_until = self._clock() + SHUN_SECONDS
                 ends += lost.why == ENDED
@@ -678,20 +682,28 @@ class Steward:
         if self._queue.line:
             self._queue.wake(self.workers.free())
 
-    async def _try(self, worker: Worker, call: Call) -> httpx2.Response:
-        """Sends the request once; the answer, or `_LostError` why there is none."""
+    async def _try(
+        self, worker: Worker, call: Call, came: float, *, patient: bool
+    ) -> httpx2.Response:
+        """Sends the request once; the answer, or `_LostError` why there is none.
+
+        `patient`: it was sent again as undelivered once; it waits without `DELIVERY_SECONDS`,
+        but a request its worker has not begun still ends at `DEADLINE_SECONDS` after `came`.
+        """
         worker.open += 1
         workers = self.workers.all()
         self._busy = max(self._busy, sum(w.open for w in workers))
         self._short_busy = max(self._short_busy, sum(w.short() for w in workers))
         try:
-            return await self._sent(worker, call)
+            return await self._sent(worker, call, came, patient=patient)
         except BaseException:
             worker.open -= 1
             self._freed()
             raise
 
-    async def _sent(self, worker: Worker, call: Call) -> httpx2.Response:
+    async def _sent(
+        self, worker: Worker, call: Call, came: float, *, patient: bool
+    ) -> httpx2.Response:
         request = httpx2.Request(
             call.method,
             f"http://worker{call.target}",
@@ -707,9 +719,11 @@ class Steward:
                     break
                 if not self.workers.current(worker):
                     raise _LostError(await self._why_ended(call))
-                if self._clock() - began >= DELIVERY_SECONDS and not self._in_flight.begun(
-                    call.key
-                ):
+                now = self._clock()
+                late = (
+                    now - came >= DEADLINE_SECONDS if patient else now - began >= DELIVERY_SECONDS
+                )
+                if late and not self._in_flight.begun(call.key):
                     raise _LostError(UNDELIVERED)
             response = sending.result()
         except _LostError:

@@ -6,7 +6,7 @@ without importing the store that writes into it.
 
 import re
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -101,3 +101,12 @@ class Meter:
         with self._lock:
             taken, self._tallies = self._tallies, {}
         return taken
+
+    def give_back(self, taken: Mapping[Series, Tally]) -> None:
+        """Adds counts that could not be written back to what was counted since."""
+        with self._lock:
+            for series, tally in taken.items():
+                mine = self._tallies.setdefault(series, Tally())
+                mine.count += tally.count
+                mine.total_ms += tally.total_ms
+                mine.max_ms = max(mine.max_ms, tally.max_ms)

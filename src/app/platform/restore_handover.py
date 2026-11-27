@@ -18,8 +18,10 @@ page, the event table waits. It lives in the run folder in memory, so that a res
 container forgets it; the staging folders it names on /config are then removed as left over.
 """
 
+import contextlib
 import json
 import os
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -30,8 +32,10 @@ from app.platform.files import parse_json
 SERVE = "serve"
 CALLER = "caller"
 _FILE = "restore.json"
-# The jobs command lines queued for a restore, by request ID (`remember_call`).
+# The jobs command lines queued for a restore, by request ID (`remember_call`), and how long a
+# note stays: far longer than a command line waits to be started again after the switch.
 _CALLS = "restore-calls"
+CALL_KEPT_SECONDS = 24 * 3600
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +54,8 @@ class Handover:
         safety: The name of the safety backup.
         exit_code: The job's exit code once switched.
         result: The job's result as JSON text, as `--json` writes it.
+        started: When the process `pid` started (`start_time`), so that another process that
+            got its number later is never taken for it; empty for `serve`.
     """
 
     by: str
@@ -63,6 +69,7 @@ class Handover:
     safety: str
     exit_code: int
     result: str
+    started: str = ""
 
 
 def path_of(run: Path) -> Path:
@@ -105,8 +112,21 @@ def alive(handover: Handover, instance_lock: Path) -> bool:
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
-    return True
+        pass
+    return not handover.started or start_time(handover.pid) == handover.started
+
+
+def start_time(pid: int) -> str:
+    """When a process started, in clock ticks since boot (`/proc/<pid>/stat`); empty if unknown.
+
+    With its number it names one process: a later one that gets the same number starts later.
+    """
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+    except OSError:
+        return ""
+    fields = stat.rpartition(")")[2].split()  # the name in brackets may hold spaces
+    return fields[19] if len(fields) > 19 else ""  # noqa: PLR2004 - field 22 of proc(5)
 
 
 def pending(run: Path, instance_lock: Path) -> Handover | None:
@@ -125,7 +145,16 @@ def remember_call(run: Path, call: str, job: int) -> None:
     """
     folder = run / _CALLS
     folder.mkdir(parents=True, exist_ok=True)
+    _forget_old(folder, time.time() - CALL_KEPT_SECONDS)
     (folder / call).write_text(str(job), encoding="utf-8")
+
+
+def _forget_old(folder: Path, before: float) -> None:
+    """Removes the notes of calls older than `before`: their command lines waited long ago."""
+    for note in folder.iterdir():
+        with contextlib.suppress(OSError):
+            if note.stat().st_mtime < before:
+                note.unlink()
 
 
 def job_of_call(run: Path, call: str) -> int | None:

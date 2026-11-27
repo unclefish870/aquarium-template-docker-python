@@ -8,6 +8,7 @@ with the time limit of their command and the schedule's name.
 import argparse
 import shlex
 from collections.abc import Callable
+from typing import Protocol
 
 from app.catalog.model import Kind
 from app.entrypoints.application import Application, call_command
@@ -15,7 +16,7 @@ from app.entrypoints.cli.parser import UsageError, build_parser, global_options
 from app.entrypoints.cli.render import RENDERERS
 from app.kernel.errors import InvocationError
 from app.kernel.requester import Requester
-from app.modules.jobs import QueueStore, SubmitJob
+from app.modules.jobs import JobStore, QueueStore, SubmitJob
 from app.modules.schedules import LastRun, Planned
 from app.platform.audit import Way
 
@@ -82,6 +83,10 @@ def _plain(value: object) -> str | int | bool | None:
     return value if value is None or isinstance(value, bool | int | str) else str(value)
 
 
+class _Queue(QueueStore, JobStore, Protocol):
+    """The queue with its job table: one store serves both."""
+
+
 class QueueRuns:
     """Queues a schedule's runs and reads their jobs.
 
@@ -91,9 +96,7 @@ class QueueRuns:
         app: The wired program, once it is built, for the commands' time limits.
     """
 
-    def __init__(
-        self, submit: SubmitJob, queue: QueueStore, app: Callable[[], Application]
-    ) -> None:
+    def __init__(self, submit: SubmitJob, queue: _Queue, app: Callable[[], Application]) -> None:
         self._submit = submit
         self._queue = queue
         self._app = app
@@ -110,6 +113,11 @@ class QueueRuns:
             time_limit=limit,
             schedule=schedule,
         )
+
+    def newest(self, schedule: str) -> LastRun | None:
+        """The schedule's newest job, `None` if it has none."""
+        found = self._queue.jobs(None, 1, schedule=schedule)
+        return self.last(found[0].id) if found else None
 
     def last(self, job: int) -> LastRun | None:
         """The run's job, `None` if it no longer exists."""

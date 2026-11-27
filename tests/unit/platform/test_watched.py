@@ -151,11 +151,11 @@ def test_the_budget_of_the_memory_regulator_comes_back_from_the_state_file(
 ) -> None:
     """CTR-16: what every process applies; a budget of the wrong types is no state."""
     path = tmp_path / "state.json"
-    WatcherState(pid=3, memory=MemoryState(generation=2, budget={"local": 5})).write(path)
+    WatcherState(pid=3, memory=MemoryState(generation=2, budget={"blade": 5})).write(path)
     state = read_watcher_state(path)
     assert state is not None
-    assert (state.memory.generation, state.memory.budget) == (2, {"local": 5})
-    for budget in ({"local": "5"}, {"local": 0}, {"local": True}, ["local"]):
+    assert (state.memory.generation, state.memory.budget) == (2, {"blade": 5})
+    for budget in ({"blade": "5"}, {"blade": 0}, {"blade": True}, ["blade"]):
         raw = json.loads(path.read_text(encoding="utf-8"))
         raw["memory"]["budget"] = budget
         path.write_text(json.dumps(raw), encoding="utf-8")

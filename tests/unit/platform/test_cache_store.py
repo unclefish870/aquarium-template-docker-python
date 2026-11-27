@@ -1,4 +1,4 @@
-"""The shared cache's folder: each process checks it at its start; with it or not at all."""
+"""The rack cache's folder: each process checks it at its start; with it or not at all."""
 
 import gc
 import os
@@ -18,7 +18,7 @@ import pytest
 from app.kernel.errors import ConfigError
 from app.kernel.paths import CACHE_MOUNT
 from app.platform import cache_shards, cache_store
-from app.platform.cache_backend import SharedCache
+from app.platform.cache_backend import RackCache
 
 
 def _mounts(tmp_path: Path, kind: str) -> Path:
@@ -127,14 +127,14 @@ def test_a_shard_that_does_not_open_stops_the_start(tmp_path: Path) -> None:
 
 def test_serve_empties_it_and_every_cache_object_opens_the_new_files(tmp_path: Path) -> None:
     folder = tmp_path / "cache"
-    cache = SharedCache(str(folder), {"TIMEOUT": None})
+    cache = RackCache(str(folder), {"TIMEOUT": None})
     cache.set("text", "a")
     (folder / "left-over").write_text("x")
     cache_store.empty(folder)
     assert list(folder.iterdir()) == []
     assert cache.get("text") is None
     cache.set("text", "b")
-    assert SharedCache(str(folder), {"TIMEOUT": None}).get("text") == "b"
+    assert RackCache(str(folder), {"TIMEOUT": None}).get("text") == "b"
 
 
 def test_a_connection_closes_when_its_thread_ends_or_its_shards_go(
@@ -152,7 +152,7 @@ def test_a_connection_closes_when_its_thread_ends_or_its_shards_go(
         return opened[-1]
 
     monkeypatch.setattr(sqlite3, "connect", recorded)
-    cache = SharedCache(str(folder), {"TIMEOUT": None})
+    cache = RackCache(str(folder), {"TIMEOUT": None})
     in_thread = len(opened)
     thread = threading.Thread(target=cache.set, args=("text", "a"))
     thread.start()
@@ -175,8 +175,8 @@ def test_a_connection_closes_when_its_thread_ends_or_its_shards_go(
 # while it does: Python warns of a fork beside other threads, and the warning is an error here.
 _FORK = """
 import gc, os, sys
-from app.platform.cache_backend import SharedCache
-cache = SharedCache(sys.argv[1], {"TIMEOUT": None})
+from app.platform.cache_backend import RackCache
+cache = RackCache(sys.argv[1], {"TIMEOUT": None})
 cache.set("text", "a")
 shard = cache._current().of(cache.make_key("text"), count=False)
 inherited = shard._con
@@ -212,8 +212,8 @@ def test_a_forked_child_never_closes_what_it_inherited(tmp_path: Path) -> None:
 # One process that counts: each adds the key if it is missing, then counts it up.
 _COUNT = """
 import sys
-from app.platform.cache_backend import SharedCache
-cache = SharedCache(sys.argv[1], {"TIMEOUT": None})
+from app.platform.cache_backend import RackCache
+cache = RackCache(sys.argv[1], {"TIMEOUT": None})
 won = cache.add("first", sys.argv[3])
 for _ in range(int(sys.argv[2])):
     cache.add("calls", 0)
@@ -236,15 +236,15 @@ def test_every_process_counts_into_the_same_number(tmp_path: Path) -> None:
     outputs = [process.communicate(timeout=120)[0].strip() for process in started]
     assert [process.returncode for process in started] == [0] * 6
     assert sorted(outputs) == ["lost"] * 5 + ["won"]
-    cache = SharedCache(str(folder), {"TIMEOUT": None})
+    cache = RackCache(str(folder), {"TIMEOUT": None})
     assert cache.get("calls") == 1200
     assert cache.get("first") == str(outputs.index("won"))
 
 
 _WRITE = """
 import sys
-from app.platform.cache_backend import SharedCache
-cache = SharedCache(sys.argv[1], {"TIMEOUT": None})
+from app.platform.cache_backend import RackCache
+cache = RackCache(sys.argv[1], {"TIMEOUT": None})
 cache.add("calls", 0)
 number = 0
 while True:
@@ -275,7 +275,7 @@ def test_kill_9_under_load_leaves_nothing_locked_or_broken(tmp_path: Path) -> No
         for writer in writers:
             writer.kill()
             writer.wait()
-    cache = SharedCache(str(folder), {"TIMEOUT": None})
+    cache = RackCache(str(folder), {"TIMEOUT": None})
     begun = time.monotonic()
     cache.incr("calls")
     cache.set("after", 1)

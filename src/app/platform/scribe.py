@@ -8,10 +8,17 @@ queue in the order the changes came (fair: none overtakes another), takes what w
 lock (platform/locks.py), read as it is now, every change applied in order, written atomically
 with `fsync` (platform/config_files.py). Only then does each sender get its answer.
 
-A change sets or deletes a document under its ID (platform/document_record.py). When the scribe
+A change sets or deletes a document under its ID (platform/document_record.py). A changeset that
+names a version the document no longer has is left out of the write, and only its sender hears
+`changed_meanwhile`; the others of the bundle are written. When the scribe
 ends in the middle, its senders get no answer and send the same change again, to the scribe
-`serve` starts anew: whether the first one was written or not, the result is the same. A sender
-waits at most `HOLD_SECONDS` for a scribe that answers.
+`serve` starts anew: whether the first one was written or not, the result is the same. Each
+changeset carries an ID, the same in every try, and the file notes the IDs written within
+`APPLIED_SECONDS` in its table `_scribe` (`JOURNAL`), in the same write: a changeset sent again
+that was written already is confirmed without being applied again, so that changesets of one
+bundle, sent again in another order, never undo the order in which they were written, and one
+with a version that another changed since hears that it was written, not `changed_meanwhile`. A
+sender waits at most `HOLD_SECONDS` for a scribe that answers.
 
 A process without a scribe writes itself, through the same code under the same lock: the
 preparing child of `serve` (it runs while the scribe does not, also for a restore's switch), a
@@ -35,6 +42,7 @@ import json
 import logging
 import os
 import queue
+import secrets
 import socket
 import socketserver
 import threading
@@ -46,7 +54,7 @@ from typing import Any
 
 import orjson
 
-from app.kernel.errors import AppError
+from app.kernel.errors import AppError, ChangedMeanwhileError
 from app.kernel.events import Event
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
@@ -60,6 +68,15 @@ logger = logging.getLogger(__name__)
 SCRIBE_VARIABLE = "AQUARIUM_SCRIBE"
 # How long a sender waits for a scribe that answers.
 HOLD_SECONDS = 60.0
+# The table of a file that notes the IDs of the changesets written to it, and how long each stays:
+# longer than any sender sends the same changeset again.
+JOURNAL = "_scribe"
+APPLIED_SECONDS = 5 * HOLD_SECONDS
+# The most IDs a file notes; beyond, the oldest go. A changeset sent again after its ID went still
+# names the versions it read, so that it is refused instead of written twice.
+APPLIED_MOST = 1_000
+_JOURNAL_ID = "1"
+_ID_MOST = 2**63 - 1
 # The largest changeset in one request, as the largest request body the stewards take.
 MOST_BYTES = 8 * 1024 * 1024
 # The most changesets in one bundle.
@@ -76,6 +93,8 @@ _RETRY_SECONDS = 0.05
 _LOOK_SECONDS = 0.2
 _ANSWER_MOST = 64 * 1024
 _MARK = "documents"
+# The message of a changeset left out for another version, which its sender raises as such.
+_CHANGED = "changed_meanwhile"
 # The lock in the lock folder that every write holds shared and a restore's switch exclusively.
 WRITERS_LOCK = "documents.lock"
 
@@ -92,13 +111,27 @@ class DocumentFiles:
         locks: The lock folder, `AppPaths.locks`.
     """
 
-    def __init__(self, folder: Path, config: ConfigFiles, locks: Path) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        config: ConfigFiles,
+        locks: Path,
+        wall: Callable[[], float] = time.time,
+    ) -> None:
         self._folder = folder
         self._config = config
         self._locks = locks
+        self._wall = wall
 
-    def write(self, group: str, changesets: Sequence[Changeset]) -> None:
+    def write(
+        self, group: str, changesets: Sequence[Changeset]
+    ) -> list[ChangedMeanwhileError | None]:
         """Applies changesets to a group's file in one write, under the file's lock.
+
+        Returns:
+            For each changeset `None`, or why it was left out: a document it names has another
+            version (document_record.py). One whose ID the file notes as written is `None`
+            without being applied again.
 
         Raises:
             DocumentsError: `documents_damaged`, the file is damaged; `documents_unwritable`,
@@ -106,22 +139,73 @@ class DocumentFiles:
             AdapterError: `config_volume_full` and other errors of the writer of /config.
         """
         path = group_file(self._folder, group)
+        refused: list[ChangedMeanwhileError | None] = []
         with (
             locks.held(writers_lock(self._locks), shared=True),
             locks.held(self._locks / f"{path.name}.lock"),
         ):
             tables, _ = read_file(path)
+            applied = _applied(tables, self._wall())
+            changed = False
             for changes in changesets:
-                changes.execute(tables)
+                if changes.id is not None and str(changes.id) in applied:
+                    refused.append(None)  # written before the scribe ended: confirmed only
+                    continue
+                try:
+                    changes.execute(tables)
+                except ChangedMeanwhileError as error:
+                    refused.append(error)
+                    continue
+                refused.append(None)
+                changed = True
+                if changes.id is not None:
+                    applied[str(changes.id)] = self._wall()
+            if not changed:
+                return refused  # nothing to write
+            if applied:
+                tables[JOURNAL] = {
+                    _JOURNAL_ID: {"applied": _newest(applied)}
+                }  # beyond, the oldest go
+            else:
+                tables.pop(JOURNAL, None)
             content = encode(tables)
             try:
                 self._config.write(self._config.relative(path), content)
             except OSError as error:
                 raise DocumentsError("documents_unwritable", file=str(path)) from error
+        return refused
 
     def write_one(self, group: str, changes: Changeset) -> None:
-        """Applies one changeset, for a process that writes itself (`Write`)."""
-        self.write(group, [changes])
+        """Applies one changeset, for a process that writes itself (`Write`).
+
+        Raises:
+            ChangedMeanwhileError: A document it names has another version.
+        """
+        refused = self.write(group, [changes])[0]
+        if refused is not None:
+            raise refused
+
+
+def _applied(tables: Mapping[str, Any], now: float) -> dict[str, float]:
+    """The IDs of the changesets the file notes as written within `APPLIED_SECONDS`.
+
+    The journal counts by the wall clock, which the file keeps across processes: an entry stays
+    while it is less than `APPLIED_SECONDS` away from now either way, so that a clock set back
+    keeps no entry longer than that.
+    """
+    noted = tables.get(JOURNAL, {}).get(_JOURNAL_ID, {}).get("applied")
+    if not isinstance(noted, dict):
+        return {}
+    return {
+        key: at
+        for key, at in noted.items()
+        if isinstance(at, int | float) and abs(now - at) < APPLIED_SECONDS
+    }
+
+
+def _newest(applied: Mapping[str, float]) -> dict[str, float]:
+    """The journal to write: the newest `APPLIED_MOST` IDs."""
+    return dict(sorted(applied.items(), key=lambda item: item[1])[-APPLIED_MOST:])
 
 
 def writers_lock(locks: Path) -> Path:
@@ -164,8 +248,12 @@ class ScribeClient:
         Raises:
             DocumentsError: The scribe refused it or could not write it, with its reason; or
                 `documents_scribe_unreachable`, no answer within `hold`.
+            ChangedMeanwhileError: A document it names has another version.
         """
-        payload = orjson.dumps({"group": group, "changes": changes.wire()}) + b"\n"
+        if changes.id is None:  # the same in every try: sent again, it is written once
+            changes.id = secrets.randbelow(_ID_MOST) + 1
+        wired = {"group": group, "changes": changes.wire(), "id": changes.id}
+        payload = orjson.dumps(wired) + b"\n"
         deadline = self._clock() + self._hold
         while True:
             answer = self._send(payload, deadline)
@@ -179,7 +267,10 @@ class ScribeClient:
         key, params = answer.get("error"), answer.get("params")
         if not isinstance(key, str) or not isinstance(params, dict):
             raise DocumentsError("documents_scribe_unreachable", socket=str(self.socket))
-        raise DocumentsError(key, **{str(k): str(v) for k, v in params.items()})
+        given = {str(k): str(v) for k, v in params.items()}
+        if key == _CHANGED:
+            raise ChangedMeanwhileError(key, **given)
+        raise DocumentsError(key, **given)
 
     def _send(self, payload: bytes, deadline: float) -> dict[str, Any] | None:
         """One try: the scribe's answer, `None` without one (not there, ended in the middle)."""
@@ -367,7 +458,9 @@ class Scribe:
         began = self._clock()
         mark = self._mark()
         try:
-            self._files.write(group, [wish.changes for wish in wishes])
+            refused = self._files.write(group, [wish.changes for wish in wishes])
+            for wish, error in zip(wishes, refused, strict=True):
+                wish.error = error
         except Exception as error:  # a fault of its own too: the senders never hear "written"
             unexpected = not isinstance(error, AppError)
             known = (
@@ -493,4 +586,9 @@ def _request(line: bytes) -> tuple[str, Changeset]:
     group = given.get("group")
     if not isinstance(group, str) or not GROUP.fullmatch(group):
         raise DocumentsError("documents_change_refused", detail="no group")
-    return group, from_wire(given.get("changes"))
+    changes = from_wire(given.get("changes"))
+    key = given.get("id")
+    if key is not None and (not isinstance(key, int) or isinstance(key, bool) or key < 1):
+        raise DocumentsError("documents_change_refused", detail="no changeset ID")
+    changes.id = key
+    return group, changes

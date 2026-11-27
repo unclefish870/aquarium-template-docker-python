@@ -60,6 +60,14 @@ class DjangoExclusionStore:
         with translated(PROGRAM):
             return tuple(_rows().order_by("name").values_list("pattern", flat=True))
 
+    def forget_owner(self, owner: str) -> int:
+        """Clears `owner` on every exclusion of a deleted account (DAT-03)."""
+        changed = 0
+        for attempt in retrying(PROGRAM):
+            with translated(PROGRAM), attempt:
+                changed = int(_rows().filter(owner=owner).update(owner=None))
+        return changed
+
 
 def _rows() -> Any:  # Any (QUA-02): Django's manager, known once Django is set up
     from app.modules.example.adapters.models import ExcludePattern

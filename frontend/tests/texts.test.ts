@@ -8,14 +8,16 @@ const english: Texts = {
   language: "en",
   texts: {
     "a.count": "{level}: {count}",
-    "a.files.one": "{count} file",
-    "a.files.other": "{count} files",
+    "a.files": "{count, plural, one {# file} other {# files}}",
+    "a.things": "{n, plural, =0 {nothing} one {# thing} other {# things}}",
+    "a.watch":
+      "{queue, plural, one {# change waits} other {# changes wait}}, {freezes, plural, one {# freeze} other {# freezes}} in {name}",
     "a.left": "{shown} of {total}",
   },
 };
 const german: Texts = {
   language: "de",
-  texts: { "a.files.one": "{count} Datei", "a.files.other": "{count} Dateien" },
+  texts: { "a.files": "{count, plural, one {# Datei} other {# Dateien}}" },
 };
 
 describe("translate", () => {
@@ -33,10 +35,30 @@ describe("translate", () => {
     expect(formatted("de", 1234.5)).toBe("1.234,5");
   });
 
-  it("picks the plural form of count", () => {
+  it("gives a counted word the form of its number, in the language's plural rules", () => {
     expect(translate(english, "a.files", { count: 1 })).toBe("1 file");
     expect(translate(english, "a.files", { count: 3 })).toBe("3 files");
+    expect(translate(english, "a.files", { count: 1200 })).toBe("1,200 files");
+    expect(translate(german, "a.files", { count: 1 })).toBe("1 Datei");
     expect(translate(german, "a.files", { count: 0 })).toBe("0 Dateien");
+  });
+
+  it("takes an exact number before the category, and other without a number", () => {
+    expect([0, 1, 2].map((n) => translate(english, "a.things", { n }))).toEqual([
+      "nothing",
+      "1 thing",
+      "2 things",
+    ]);
+    expect(translate(english, "a.things", { n: "?" })).toBe("? things");
+  });
+
+  it("chooses each counted number of a text on its own", () => {
+    expect(translate(english, "a.watch", { queue: 1, freezes: 3, name: "x" })).toBe(
+      "1 change waits, 3 freezes in x",
+    );
+    expect(translate(english, "a.watch", { queue: 2, freezes: 1, name: "x" })).toBe(
+      "2 changes wait, 1 freeze in x",
+    );
   });
 
   it("writes a date in local time with the language's order", () => {
@@ -59,6 +81,10 @@ describe("segments", () => {
       { text: " of {total}" },
     ]);
     expect(segments(german, "a.files", { count: 1 })).toEqual([{ number: 1 }, { text: " Datei" }]);
+    expect(segments(german, "a.files", { count: 2 })).toEqual([
+      { number: 2 },
+      { text: " Dateien" },
+    ]);
     expect(segments(english, "a.missing")).toEqual([{ text: "a.missing" }]);
   });
 });

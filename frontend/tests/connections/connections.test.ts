@@ -5,6 +5,8 @@ import {
   editForm,
   editInput,
   emptyWebhook,
+  newConnectionForm,
+  newConnectionInput,
   stateOf,
   webhookInput,
 } from "../../src/connections/connections";
@@ -12,6 +14,8 @@ import {
 function connection(changes: Partial<Connection> = {}): Connection {
   return {
     name: "home_assistant",
+    need: "home_assistant",
+    multiple: false,
     purpose: "switches the lights",
     auth_offered: ["bearer", "none"],
     set_up: true,
@@ -79,6 +83,38 @@ describe("the form of a connection", () => {
       timeout: 60,
     });
     expect(editInput("docs", { ...form, auth: "bearer" })).not.toHaveProperty("header");
+  });
+
+  it("builds a new named connection for a multiple need", () => {
+    const form = newConnectionForm({
+      name: "fints",
+      purpose: "fetches bank statements",
+      auth_offered: ["none", "bearer"],
+    });
+    expect(form).toEqual({
+      name: "",
+      need: "fints",
+      url: "",
+      auth: "none",
+      header: "",
+      timeout: 30,
+    });
+    expect(
+      newConnectionInput({
+        ...form,
+        name: " sparkasse ",
+        url: " https://fints.sparkasse.example/ ",
+        auth: "header",
+        header: " X-Bank-Key ",
+      }),
+    ).toEqual({
+      name: "sparkasse",
+      need: "fints",
+      url: "https://fints.sparkasse.example/",
+      auth: "header",
+      header: "X-Bank-Key",
+      timeout: 30,
+    });
   });
 });
 

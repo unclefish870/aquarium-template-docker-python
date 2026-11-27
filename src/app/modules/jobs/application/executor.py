@@ -23,7 +23,14 @@ from app.modules.jobs.application.ports.capacity import Capacity
 from app.modules.jobs.application.ports.processes import JobProcess, JobProcesses
 from app.modules.jobs.application.ports.queue_store import QueueStore, Taken
 from app.modules.jobs.application.slots import Demand, Load, admit, fair_order
-from app.modules.jobs.domain.job import JobFailure, JobState, Policy, QueuedJob, Usage
+from app.modules.jobs.domain.job import (
+    JobFailure,
+    JobRunningError,
+    JobState,
+    Policy,
+    QueuedJob,
+    Usage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -148,11 +155,20 @@ class JobExecutor:
         """Queues the interrupted jobs of repeatable commands again; returns them (DAT-10)."""
         requeued = []
         for job in self._queue.interrupted():
-            if self._policy(job).repeatable:
-                self._queue.requeue(job.id, retry=False)
-                logger.info(Event.JOB_REQUEUED, extra={"job": job.id, "command": job.command})
+            if self._requeue_interrupted(job):
                 requeued.append(job.id)
         return tuple(requeued)
+
+    def _requeue_interrupted(self, job: QueuedJob) -> bool:
+        """Queues an interrupted repeatable job again; `False` if not repeatable or taken."""
+        if not self._policy(job).repeatable:
+            return False
+        try:
+            self._queue.requeue(job.id, retry=False)
+        except JobRunningError:
+            return False
+        logger.info(Event.JOB_REQUEUED, extra={"job": job.id, "command": job.command})
+        return True
 
     def round(self) -> None:
         """Watches the running jobs and starts the next ones while there is room.
@@ -184,25 +200,46 @@ class JobExecutor:
             self.waiting = None
             self._start(taken)
 
-    def run_one(self, job: int, stop: Callable[[], bool], tick: float = TICK_SECONDS) -> bool:
+    def run_one(
+        self,
+        job: int,
+        stop: Callable[[], bool],
+        tick: float = TICK_SECONDS,
+        *,
+        restarted: bool = False,
+    ) -> bool:
         """Takes this job and watches it until it ends, for a CLI without `serve`.
 
         A job that fails with exit code 4 and may be retried waits for its next attempt here,
-        as it would in the queue; `stop` meanwhile takes it out of the queue.
+        as it would in the queue; `stop` meanwhile takes it out of the queue. When a restarted
+        CLI meets its repeatable job interrupted before its process started, it queues it again
+        once and runs it (DAT-10, DAT-11).
 
         Args:
             job: The job.
             stop: Tells whether the caller wants the job stopped, for example after Ctrl+C.
             tick: Seconds between two looks.
+            restarted: Whether this call is a restart of an interrupted CLI command.
 
         Returns:
             Whether this executor ran it; `False` if another took it first.
         """
         ran = False
+        requeued = False
         while True:
             taken = self._queue.take(job)
             if taken is None:
                 waiting = self._queue.get(job)
+                if (
+                    restarted
+                    and not ran
+                    and not requeued
+                    and waiting is not None
+                    and waiting.state is JobState.INTERRUPTED
+                    and self._requeue_interrupted(waiting)
+                ):
+                    requeued = True
+                    continue
                 if not ran or waiting is None or waiting.state is not JobState.QUEUED:
                     return ran
                 if stop():

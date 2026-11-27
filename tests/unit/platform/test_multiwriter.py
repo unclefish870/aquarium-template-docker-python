@@ -187,3 +187,13 @@ def test_a_process_that_opens_during_the_switch_reads_the_file_now_in_place(
         assert opener.poll() is None  # it waits for the lock
     out, _ = opener.communicate(timeout=30)
     assert out.decode().strip() == "5"
+
+
+def test_exclusive_creates_a_missing_sidecar_folder(tmp_path: Path) -> None:
+    """DAT-11: an update rollback may run before `load()` created the sidecar folder."""
+    path = _database(tmp_path)
+    missing = tmp_path / "sidecars"
+    with multiwriter.exclusive([path], wait=1, folder=missing):
+        assert stat.S_IMODE(missing.stat().st_mode) == 0o770
+        assert multiwriter.sidecar(path, "mwlock", missing).exists()
+    assert not multiwriter.sidecar(path, "mwlock", missing).exists()

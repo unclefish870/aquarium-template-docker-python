@@ -6,7 +6,17 @@ command needs.
 
 What a job process writes to stdout and stderr goes through a pipe: a thread per job passes every
 byte on to this process's own stream unchanged, so the container's log stays as it was (LOG-08),
-and hands the lines in batches to the output store, so the interface can show them.
+and hands the lines in batches to the output store, so the interface can show them. The thread
+never writes the database itself: a thread of the batches does, so that a database that refuses or
+waits never keeps it from draining the pipes. Lines the database refuses wait, `OUTPUT_WAITING_MOST`
+at most, and are stored with the next batch; those that found no room are counted, and a line in
+the output says how many are missing, where they are missing. Lines still waiting when the job
+ends while the database refuses are not stored. The container's log has them all.
+
+A process that left the job's group, for example a daemon with `setsid`, can hold the pipe open
+after the job ended. Collecting the job waits `OUTPUT_WAIT_SECONDS` for the rest of the output, then
+the thread closes its read ends, names the cut in a line of the output and ends with the thread of
+the batches; what that process writes later goes nowhere.
 """
 
 import contextlib
@@ -16,6 +26,7 @@ import selectors
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -26,18 +37,25 @@ from app.kernel.events import Event
 from app.kernel.threads import ProgramThread
 from app.modules.jobs.application.ports.output_store import Stream
 from app.modules.jobs.domain.job import OUTPUT_LINE_CHARS
+from app.platform.database import DatabaseError, of_the_record
 
 logger = logging.getLogger(__name__)
 
 # How long a group may take to end after SIGKILL before end_left stops waiting.
 KILL_WAIT_SECONDS = 5.0
 POLL_SECONDS = 0.1
+# The exit code of a job process another process collected first, so that none is known (255).
+CODE_UNKNOWN = 255
 # Lines one transaction stores at most, and seconds at most before kept-back lines are stored.
 OUTPUT_BATCH = 200
 OUTPUT_FLUSH_SECONDS = 0.5
-# How long collecting a job waits for the rest of its output; a process outside the job's group
-# that still holds the pipe, for example a daemon, keeps only the thread waiting.
+# Lines that wait at most while the database refuses them; newer ones are counted as missing.
+OUTPUT_WAITING_MOST = 2_000
+# How long collecting a job waits for the rest of its output; then the output of a process outside
+# the job's group that still holds the pipe, for example a daemon, is cut.
 OUTPUT_WAIT_SECONDS = 5.0
+# The line in the output where it was cut.
+CUT_LINE = "[output cut here: a process outside the job still held it open after the job ended]"
 _CHUNK = 65_536
 # Bytes of a line without a line break after which a piece of it is kept already.
 _PARTIAL_BYTES = 4 * OUTPUT_LINE_CHARS
@@ -186,22 +204,49 @@ class OutputReader(ProgramThread):
         self._passes = dict(passes)
         self._partial: dict[Stream, bytes] = dict.fromkeys(self._pipes, b"")
         self._lines = Batches(
-            f"job-{job}-lines", self._store, seconds=OUTPUT_FLUSH_SECONDS, size=OUTPUT_BATCH
+            f"job-{job}-lines",
+            self._store,
+            seconds=OUTPUT_FLUSH_SECONDS,
+            size=OUTPUT_BATCH,
+            most=OUTPUT_WAITING_MOST,
+            wakes_when_full=True,  # never blocks the pipes on the database
+            gap=lambda count: ("stderr", missing_line(count)),
         )
         self._failed = False
+        self._missing = 0  # lines lost since the last batch that was stored
+        self._cut = threading.Event()
+
+    def cut(self) -> None:
+        """Stops reading at the next wake: the job ended, another process still holds a pipe."""
+        self._cut.set()
 
     def work(self) -> None:
-        """Reads until both pipes are closed, then stores the rest."""
+        """Reads until both pipes are closed or the output is cut, then stores the rest."""
         self._lines.start()
         try:
             with selectors.DefaultSelector() as selector:
                 for name, pipe in self._pipes.items():
                     os.set_blocking(pipe.fileno(), False)
                     selector.register(pipe, selectors.EVENT_READ, name)
-                while selector.get_map():
+                while selector.get_map() and not self._cut.is_set():
                     self._read_ready(selector)
+                if selector.get_map():
+                    self._close_held(selector)
         finally:
             self._lines.stop()
+
+    def _close_held(self, selector: selectors.BaseSelector) -> None:
+        """Closes the pipes still held open, with what they had begun and a line on the cut."""
+        for key in list(selector.get_map().values()):
+            stream: Stream = key.data
+            selector.unregister(key.fileobj)
+            self._pipes[stream].close()
+            partial, self._partial[stream] = self._partial[stream], b""
+            if partial:
+                self._pass(stream, partial + b"\n")
+                self._line(stream, partial)
+        self._pass("stderr", (CUT_LINE + "\n").encode())
+        self._lines.add(("stderr", CUT_LINE))
 
     def _read_ready(self, selector: selectors.BaseSelector) -> None:
         """Reads the pipes that have data, waiting at most until the next batch is due."""
@@ -253,15 +298,35 @@ class OutputReader(ProgramThread):
             self._lines.add((stream, text[start : start + OUTPUT_LINE_CHARS]))
 
     def _store(self, batch: list[tuple[Stream, str]]) -> None:
-        """A batch that cannot be stored is lost, so that the pipes keep flowing; logged once."""
+        """Stores a batch; one the database refuses stays for the next try (`Batches`).
+
+        The first refusal is logged once; a batch that fails for any other reason, the database's
+        refusal of these lines themselves too (`of_the_record`), is dropped, so that it never
+        stops the output, and counted as missing before the next batch.
+
+        Raises:
+            DatabaseError: The database refused every write.
+        """
+        missing = self._missing
+        stored = [("stderr", missing_line(missing)), *batch] if missing else batch
         try:
-            self._record(self._job, batch)
-        except Exception as error:  # the database, for example locked too long; the log has it
+            self._record(self._job, stored)
+        except Exception as error:
             if not self._failed:
                 self._failed = True
                 logger.warning(
                     Event.JOB_OUTPUT_FAILED, extra={"job": self._job, "detail": str(error)}
                 )
+            if isinstance(error, DatabaseError) and not of_the_record(error):
+                raise
+            self._missing += len(batch)
+            return
+        self._missing = 0
+
+
+def missing_line(count: int) -> str:
+    """The line in a job's output where lines are missing that the database refused."""
+    return f"[{count} lines of output are missing here; the container's log has them]"
 
 
 class ChildJobProcess:
@@ -288,11 +353,15 @@ class ChildJobProcess:
     def poll(self) -> int | None:
         """The exit code once it ended; its group's leftovers are killed before it is collected.
 
-        Once it ended, the rest of its output is stored before the code comes back.
+        Once it ended, the rest of its output is stored before the code comes back; output still
+        held open by a process outside the group after `OUTPUT_WAIT_SECONDS` is cut.
         """
         code = self._collect()
         if code is not None and self._reader is not None:
             self._reader.join(OUTPUT_WAIT_SECONDS)
+            if self._reader.is_alive():
+                self._reader.cut()
+                self._reader.join(OUTPUT_WAIT_SECONDS)
             self._reader = None
         return code
 
@@ -301,8 +370,8 @@ class ChildJobProcess:
             return self._process.returncode
         try:
             ended = os.waitid(os.P_PID, self.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-        except ChildProcessError:  # collected elsewhere, for example by PID 1
-            ended = None
+        except ChildProcessError:  # collected elsewhere, for example by PID 1: its code is lost
+            return self._lost()
         if ended is None:
             if self._process.poll() is None:
                 return None
@@ -316,6 +385,21 @@ class ChildJobProcess:
         # ru_maxrss is in kibibytes on Linux.
         self._usage = (resources.ru_utime + resources.ru_stime, resources.ru_maxrss * 1024)
         return self._process.returncode
+
+    def _lost(self) -> int | None:
+        """The code of a process another one collected: `None` while it runs, else unknown.
+
+        Popen would take such a process for one that ended well (0); `CODE_UNKNOWN` says what is
+        known instead, and the job's state comes from what it handed over (DAT-10).
+        """
+        try:
+            os.kill(self.pid, 0)
+        except ProcessLookupError:
+            self._process.returncode = CODE_UNKNOWN
+            return CODE_UNKNOWN
+        except PermissionError:
+            return None
+        return None
 
     def usage(self) -> tuple[float, int] | None:
         """CPU seconds and peak bytes, once the process was collected here."""

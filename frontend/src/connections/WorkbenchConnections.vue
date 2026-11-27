@@ -25,6 +25,8 @@ const NAMES: Readonly<Record<string, string>> = {
 const CONNECTIONS: readonly Connection[] = [
   {
     name: "home_assistant",
+    need: "home_assistant",
+    multiple: false,
     purpose: "Switches the pump and reads the water temperature.",
     auth_offered: ["bearer"],
     set_up: true,
@@ -38,6 +40,8 @@ const CONNECTIONS: readonly Connection[] = [
   },
   {
     name: "paperless",
+    need: "paperless",
+    multiple: false,
     purpose: "Files the monthly report.",
     auth_offered: ["header", "basic"],
     set_up: true,
@@ -51,6 +55,8 @@ const CONNECTIONS: readonly Connection[] = [
   },
   {
     name: "printer",
+    need: "printer",
+    multiple: false,
     purpose: "Prints the labels of new tanks.",
     auth_offered: ["header"],
     set_up: true,
@@ -64,6 +70,8 @@ const CONNECTIONS: readonly Connection[] = [
   },
   {
     name: "weather",
+    need: "weather",
+    multiple: false,
     purpose: "Reads the forecast for the pond.",
     auth_offered: ["none"],
     set_up: false,

@@ -1,4 +1,4 @@
-"""Django's backend of the cache every process of the container shares (DAT-18).
+"""Django's backend of Halo 2, the rack cache, which every process of the container shares (DAT-18).
 
 Django's cache `default`: the web workers, the worker process, every command and `mcp` keep the
 sessions (`cached_db`, platform/sessions.py) and the counts of the API calls (UI-18) and of the
@@ -22,7 +22,7 @@ it ends, by the first process whose draw says so, while the others still take th
 the rule of Vattani, Chierichetti and Lowenstein (2015, "Optimal Probabilistic Cache Stampede
 Prevention"), built anew the longer the value took to build and the nearer its end is.
 
-The cache is one participant of the memory regulator, kind `shared` (`SharedShare`): each process
+The cache is one participant of the memory regulator, kind `rack` (`RackShare`): each process
 counts its hits and misses and gives its open shards each new budget (`cache_shards.resize`); what
 the cache holds the watcher measures on the tmpfs itself.
 """
@@ -51,7 +51,7 @@ from app.platform.cache_disk import UnsafeEntry
 from app.platform.cache_shards import Shards, shards_of
 from app.platform.cache_store import COUNT, WAIT_SECONDS, CacheError
 from app.platform.files import parse_json
-from app.platform.memory_regulator import SHARED
+from app.platform.memory_regulator import RACK
 from app.platform.meter import Meter, labels
 
 logger = logging.getLogger(__name__)
@@ -73,15 +73,15 @@ _PAUSES = (0.002, 0.05)
 _MISSING = object()
 
 
-class SharedShare(memory_share.Participant):
-    """The shared cache as one participant of the memory regulator, kind `shared`.
+class RackShare(memory_share.Participant):
+    """The rack cache as one participant of the memory regulator, kind `rack`.
 
     It counts this process's hits and misses; what the cache holds, over every process, the
     watcher measures on the tmpfs, so a process reports none.
     """
 
     def __init__(self) -> None:
-        super().__init__(SHARED)
+        super().__init__(RACK)
         self._lock = threading.Lock()
         self._counts = [0, 0]
 
@@ -111,11 +111,11 @@ class SharedShare(memory_share.Participant):
         """Nothing: diskcache drops entries above the limit on every write."""
 
 
-SHARE = memory_share.join(SharedShare())
+SHARE = memory_share.join(RackShare())
 
 
-class SharedCache(DjangoCache):  # type: ignore[misc]  # diskcache brings no types
-    """Django's backend for the shared cache: diskcache's, waiting and failing as above.
+class RackCache(DjangoCache):  # type: ignore[misc]  # diskcache brings no types
+    """Django's backend for the rack cache: diskcache's, waiting and failing as above.
 
     diskcache's `cache`, `deque`, `index`, `memoize`, `read` and `pop` are not offered: they
     could bring another `Disk` or file handles.
@@ -351,7 +351,7 @@ def _due(took: float, ends: float | None, beta: float) -> bool:
 
 
 def counted(key: str, seconds: int, first: Callable[[], int] = lambda: 0) -> int:
-    """Counts one up in the shared cache and returns the sum, atomic over every process.
+    """Counts one up in the rack cache and returns the sum, atomic over every process.
 
     Args:
         key: The count's name, starting with `COUNT`: in the shards that never drop an entry.

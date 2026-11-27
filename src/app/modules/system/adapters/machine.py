@@ -15,12 +15,12 @@ from app.modules.system.domain.status import ServerStatus
 from app.platform import cache_store, capacity, host, system
 from app.platform.data_volume import is_in_place
 from app.platform.database import reading
-from app.platform.memory_regulator import SHARED
+from app.platform.memory_regulator import RACK
 from app.platform.scribe import read_scribe_counts
 from app.platform.serve_state import STEWARD, read_state
 from app.platform.watcher_state import read_watcher_state
 
-# How long the process keeps the count of the shared cache's entries: counting opens every shard,
+# How long the process keeps the count of the rack cache's entries: counting opens every shard,
 # and `status` is asked often (DAT-18).
 ENTRIES_SECONDS = 2.0
 
@@ -28,12 +28,12 @@ ENTRIES_SECONDS = 2.0
 def kept_entries(folder: Path) -> int | None:
     """`cache_store.entries`, kept in the process's own cache for `ENTRIES_SECONDS` (DAT-18).
 
-    Every count opens each shard of the shared cache; a busy status page would count it many
+    Every count opens each shard of the rack cache; a busy status page would count it many
     times a second, each time in every web worker.
     """
-    from app.platform.versions import local  # noqa: PLC0415 - Django is set up by then
+    from app.platform.versions import blade  # noqa: PLC0415 - Django is set up by then
 
-    found: int | None = local().get_or_compute(
+    found: int | None = blade().get_or_compute(
         f"cache_entries:{folder}", lambda: cache_store.entries(folder), ENTRIES_SECONDS
     )
     return found
@@ -78,12 +78,12 @@ class ServerFiles:
     Attributes:
         watcher_state: The watcher's state file.
         scribe_counts: The scribe's counts.
-        shared_cache: The folder of the shared cache on its tmpfs.
+        rack_cache: The folder of the rack cache on its tmpfs.
     """
 
     watcher_state: Path | None = None
     scribe_counts: Path | None = None
-    shared_cache: Path | None = None
+    rack_cache: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,10 +108,10 @@ class ServeStateServer:
         state_file: Where `serve` writes its state.
         cores: Measures the usable cores and the quota, for when `serve` does not run.
         memory: Reads the memory, for when `serve` does not run.
-        files: Where the watcher, the scribe and the shared cache leave what they counted.
+        files: Where the watcher, the scribe and the rack cache leave what they counted.
         ceilings: The caps of the environment.
         shared_memory: Measures `/dev/shm`.
-        entries: Counts the entries of the shared cache.
+        entries: Counts the entries of the rack cache.
     """
 
     def __init__(  # noqa: PLR0913 - the parts tests replace
@@ -158,7 +158,7 @@ class ServeStateServer:
                 regulator_why=state.regulator_why or None,
                 caches_used=state.caches_used,
                 caches_budget=state.caches_budget,
-                shared_most=state.shared_most,
+                rack_most=state.rack_most,
                 cache_tmpfs=state.cache_tmpfs,
                 draining=len(state.draining),
                 steward_requests=state.steward_requests or None,
@@ -186,7 +186,7 @@ class ServeStateServer:
         return self._operation(found)
 
     def _operation(self, found: ServerStatus) -> ServerStatus:
-        """Adds the caps, `/dev/shm`, the shared cache, the scribe and the watcher."""
+        """Adds the caps, `/dev/shm`, the rack cache, the scribe and the watcher."""
         ceilings = self._ceilings
         most = found.workers_by_cores
         if ceilings.workers is not None:
@@ -198,8 +198,8 @@ class ServeStateServer:
         files = self._files
         watcher = None if files.watcher_state is None else read_watcher_state(files.watcher_state)
         scribe = None if files.scribe_counts is None else read_scribe_counts(files.scribe_counts)
-        shared = None if watcher is None else watcher.memory.caches.get(SHARED, {}).get("used")
-        entries = None if files.shared_cache is None else self._entries(files.shared_cache)
+        shared = None if watcher is None else watcher.memory.caches.get(RACK, {}).get("used")
+        entries = None if files.rack_cache is None else self._entries(files.rack_cache)
         return replace(
             found,
             workers_most=most,
@@ -208,7 +208,7 @@ class ServeStateServer:
             jobs_ceiling=ceilings.jobs if ceilings.jobs_capped else None,
             shm_size=None if shm is None else shm.size,
             shm_used=None if shm is None else shm.ours,
-            cache_shared=shared,
+            cache_rack=shared,
             cache_entries=entries,
             scribe_queue=None if scribe is None else scribe.queue,
             scribe_failed=None if scribe is None else scribe.failed,

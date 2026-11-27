@@ -96,6 +96,7 @@ describe("the users", () => {
     role: "operate",
     changed: true,
     signed_out: 0,
+    cleanups_due: [],
   });
 
   it("are listed with their role, second factor and last sign-in", async () => {
@@ -162,7 +163,7 @@ describe("the users", () => {
     server.use(
       http.delete("/api/v1/del/user", ({ request }) => {
         calls.push(new URL(request.url).search);
-        return HttpResponse.json(report("ben"));
+        return HttpResponse.json({ ...report("ben"), cleanups_due: ["example.exclusions"] });
       }),
     );
     const { wrapper } = await mountApp("/admin/users");
@@ -177,6 +178,12 @@ describe("the users", () => {
     await confirmWith("Delete");
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(calls).toEqual(["?name=ben&dry_run=true", "?name=ben&confirm=true"]);
+    // The cleanups run once the deletion committed; the message names them.
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(
+        "The user ben was deleted. Cleanup runs afterwards: example.exclusions.",
+      ),
+    );
   });
 
   // aquarium:begin block two-factor
@@ -228,7 +235,7 @@ describe("the roles", () => {
     expect(rows.map((row) => row.split(" ")[0])).toEqual(["read", "operate", "admin", "auditor"]);
     expect(rows[0]).toContain("fixed");
     expect(rows[2]).toContain("every command");
-    expect(rows[3]).toContain("1 command(s)");
+    expect(rows[3]).toContain("1 command");
     expect(button(wrapper, "Rename")).toBeDefined();
   });
 
@@ -322,7 +329,12 @@ describe("the roles", () => {
 
   it("are given to an account after the own password, never to the own one", async () => {
     confirming();
-    const changed = recording("/api/v1/edit/user", { name: "ben", role: "auditor", signed_out: 0 });
+    const changed = recording("/api/v1/edit/user", {
+      name: "ben",
+      role: "auditor",
+      signed_out: 0,
+      cleanups_due: [],
+    });
     const { wrapper } = await mountApp("/admin/users");
     const rows = wrapper.findAll("tbody tr");
     expect(rows[0]?.findAll("button").map((found) => found.text())).not.toContain("Change role");

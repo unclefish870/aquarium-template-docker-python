@@ -1,6 +1,6 @@
-"""Django's backend of each process's own cache, the first level (DAT-18, SEC-04).
+"""Django's backend of Halo 1, the blade cache: each process has its own (DAT-18, SEC-04).
 
-Django's cache `local` (platform/versions.py): what every request needs, kept per process, which
+Django's cache `blade` (platform/versions.py): what every request needs, kept per process, which
 its threads share and no other process reads. cachetools' `TLRUCache` holds it, bounded in bytes:
 the least recently used entry goes first, an entry with a time goes when it ends.
 
@@ -18,9 +18,9 @@ itself, so a hanging build never stops the others.
 Django makes a backend per thread; the entries, the lock and the keys being built belong to the
 cache's `LOCATION`, so all threads share them, as with Django's LocMemCache.
 
-Its size is the memory regulator's (platform/memory_regulator.py, kind `local`): it starts with the
+Its size is the memory regulator's (platform/memory_regulator.py, kind `blade`): it starts with the
 kind's start and takes each new budget while it runs, dropping the least recently used entries at
-once when the budget is smaller (`LocalShare`); a cache whose `OPTIONS` give `MAX_BYTES` keeps
+once when the budget is smaller (`BladeShare`); a cache whose `OPTIONS` give `MAX_BYTES` keeps
 that size.
 """
 
@@ -38,7 +38,7 @@ from django.db.models import Model
 from django.utils.encoding import is_protected_type
 
 from app.platform import memory_share
-from app.platform.memory_regulator import LOCAL
+from app.platform.memory_regulator import BLADE
 
 # How long a thread waits for another that builds the same value before it builds it itself.
 WAIT_SECONDS = 5.0
@@ -123,11 +123,11 @@ def copy(value: object) -> Any:  # Any (QUA-02): whatever JSON holds
     return decode(encode(value))
 
 
-class LocalShare(memory_share.Participant):
-    """The process's own caches as one participant of the memory regulator, kind `local`."""
+class BladeShare(memory_share.Participant):
+    """The process's own caches as one participant of the memory regulator, kind `blade`."""
 
     def __init__(self) -> None:
-        super().__init__(LOCAL)
+        super().__init__(BLADE)
 
     def current_bytes(self) -> int:
         """The bytes every regulated cache of the process holds."""
@@ -164,10 +164,10 @@ def _regulated() -> list[_Store]:
         return [store for store in _STORES.values() if store.given is None]
 
 
-SHARE = memory_share.join(LocalShare())
+SHARE = memory_share.join(BladeShare())
 
 
-class LocalCache(BaseCache):
+class BladeCache(BaseCache):
     """Django's backend for the process's own cache: cachetools, JSON values, bounded in bytes.
 
     Args:
@@ -183,7 +183,7 @@ class LocalCache(BaseCache):
         with _STORES_LOCK:
             store = _STORES.get(location)
             if store is None or store.given != given:
-                limit = memory_share.limit(LOCAL) if given is None else given
+                limit = memory_share.limit(BLADE) if given is None else given
                 store = _Store(_Entries(limit, _expires, time.monotonic, _size), given)
                 _STORES[location] = store
         self._store = store

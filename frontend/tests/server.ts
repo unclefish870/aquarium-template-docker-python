@@ -12,6 +12,7 @@ import {
   type JobDetails,
   type JobList,
   type JobOutput,
+  type LayoutReport, // aquarium:block dashboard
   type PolledEvents,
   type RoleList,
   type ScheduleList,
@@ -148,6 +149,7 @@ export const STATUS: StatusReport = {
   same_device: false,
   backup_key: "3f2a 91bc 0d4e 77a1",
   waiting_backups: 0,
+  cleanups_due: [],
   connections: [],
   system: {
     architecture: "x86_64",
@@ -178,7 +180,7 @@ export const STATUS: StatusReport = {
     regulator_why: "cpu",
     caches_used: 64_000_000,
     caches_budget: 128_000_000,
-    shared_most: 512_000_000,
+    rack_most: 512_000_000,
     cache_tmpfs: 1_024_000_000,
     workers_most: 3,
     workers_ceiling: 3,
@@ -189,7 +191,7 @@ export const STATUS: StatusReport = {
     mcp_steward_requests: 12,
     shm_size: 1_073_741_824,
     shm_used: 2_000_000,
-    cache_shared: 8_000_000,
+    cache_rack: 8_000_000,
     cache_entries: 120,
     scribe_queue: 0,
     scribe_failed: 0,
@@ -469,6 +471,16 @@ export const ACCOUNTS: AccountList = {
   next: null,
 };
 
+// aquarium:begin block dashboard
+const LAYOUTS: LayoutReport = {
+  schema_version: 1,
+  account: "ada",
+  version: 0,
+  dashboards: [],
+  changed: false,
+};
+// aquarium:end block dashboard
+
 const json = (body: object) => () => HttpResponse.json(body);
 
 export const answers = {
@@ -490,6 +502,9 @@ export const answers = {
   settings: (view: SettingsView = SETTINGS) => http.get("/api/v1/set", json(view)),
   accounts: (list: AccountList = ACCOUNTS) => http.get("/api/v1/dir/user", json(list)),
   roles: (list: RoleList = ROLES) => http.get("/api/v1/dir/role", json(list)),
+  // aquarium:begin block dashboard
+  layouts: (report: LayoutReport = LAYOUTS) => http.get("/api/v1/type/layout", json(report)),
+  // aquarium:end block dashboard
 };
 
 export const server = setupServer(
@@ -507,4 +522,5 @@ export const server = setupServer(
   answers.settings(),
   answers.accounts(),
   answers.roles(),
+  answers.layouts(), // aquarium:block dashboard
 );

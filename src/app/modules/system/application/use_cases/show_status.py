@@ -10,9 +10,20 @@ from app.kernel.program import ProgramInfo
 from app.kernel.requester import TERMINAL, Requester
 from app.kernel.settings import Settings
 from app.modules.system.application.ports.activity import ActivityStore, JobHistory
-from app.modules.system.application.ports.probes import ConnectionProbe, ServerProbe, VolumeProbe
+from app.modules.system.application.ports.probes import (
+    ConnectionListProbe,
+    ConnectionProbe,
+    ServerProbe,
+    VolumeProbe,
+)
 from app.modules.system.domain.activity import DAY, LastDay, hour_of, hours, last_day
-from app.modules.system.domain.status import DataPart, StatusReport, VolumeStatus
+from app.modules.system.domain.status import (
+    CleanupDue,
+    ConnectionStatus,
+    DataPart,
+    StatusReport,
+    VolumeStatus,
+)
 from app.modules.system.domain.tool_directory import ToolDirectory
 
 
@@ -30,6 +41,7 @@ class ShowStatus:
         ended_jobs: How many jobs ended per hour.
         now: The current time, with time zone.
         waiting_backups: How many backups wait on /config for the data volume.
+        cleanups_due: The deleted accounts whose module cleanups have not all run yet (DAT-03).
         connections: The connections to services outside the program, such as its external
             database.
         directory: Returns the tool directory with the system profile, as the last start
@@ -49,7 +61,8 @@ class ShowStatus:
         ended_jobs: JobHistory,
         now: Callable[[], datetime],
         waiting_backups: Callable[[], int] = lambda: 0,
-        connections: Sequence[ConnectionProbe] = (),
+        cleanups_due: Callable[[], tuple[CleanupDue, ...]] = tuple,
+        connections: Sequence[ConnectionProbe | ConnectionListProbe] = (),
         directory: Callable[[], ToolDirectory | None] = lambda: None,
     ) -> None:
         self._program = program
@@ -62,19 +75,26 @@ class ShowStatus:
         self._ended_jobs = ended_jobs
         self._now = now
         self._waiting_backups = waiting_backups
+        self._cleanups_due = cleanups_due
         self._connections = connections
         self._directory = directory
 
     def __call__(self, *, requester: Requester = TERMINAL) -> StatusReport:
         """Returns the current state.
 
-        Where the connections go, hosts and ports of the network, an administrator sees alone:
-        every role reads the status, from outside too.
+        Where the connections go, hosts and ports of the network, and the names of deleted
+        accounts an administrator sees alone: every role reads the status, from outside too.
         """
         settings = self._settings()
-        connections = tuple(probe.status() for probe in self._connections)
+        connections = tuple(
+            state
+            for probe in self._connections
+            for state in (
+                probe.statuses() if isinstance(probe, ConnectionListProbe) else (probe.status(),)
+            )
+        )
         if not requester.admin:
-            connections = tuple(replace(c, target=None) for c in connections)
+            connections = _anonymous(connections)
         directory = self._recorded()
         return StatusReport(
             program=self._program.name,
@@ -93,6 +113,7 @@ class ShowStatus:
             last_day=self._last_day(),
             backup_key=self._key(),
             waiting_backups=self._waiting_backups(),
+            cleanups_due=self._due(requester),
             connections=connections,
             system=None if directory is None else directory.system,
             tools=() if directory is None else directory.tools,
@@ -104,6 +125,19 @@ class ShowStatus:
             return self._directory()
         except AppError:
             return None
+
+    def _due(self, requester: Requester) -> tuple[CleanupDue, ...]:
+        """The cleanups still due; without the names for who is no administrator.
+
+        Empty when they cannot be read: the overview stays usable.
+        """
+        try:
+            due = self._cleanups_due()
+        except AppError:
+            return ()
+        if requester.admin:
+            return due
+        return tuple(replace(entry, user=None) for entry in due)
 
     def _volume_list(self) -> tuple[VolumeStatus, ...]:
         """`/config`, `/data`, then each external path by its name (DAT-01).
@@ -149,3 +183,20 @@ class ShowStatus:
         first_hour = hour_of(now) - timedelta(hours=23)
         jobs = hours(now, self._ended_jobs(first_hour))
         return last_day(self._activity.samples(now - DAY), jobs)
+
+
+def _anonymous(connections: tuple[ConnectionStatus, ...]) -> tuple[ConnectionStatus, ...]:
+    """The connections without where they go, and named ones of a need only by number.
+
+    An administrator names the connections of a `multiple` need, for example after a bank; who is
+    no administrator sees `<need>_1`, `<need>_2`, … in the order of the names.
+    """
+    numbers: dict[str, int] = {}
+    shown = []
+    for connection in connections:
+        name = connection.name
+        if connection.need is not None and connection.need != name:
+            numbers[connection.need] = numbers.get(connection.need, 0) + 1
+            name = f"{connection.need}_{numbers[connection.need]}"
+        shown.append(replace(connection, name=name, target=None))
+    return tuple(shown)

@@ -49,7 +49,9 @@ class ConnectionStatus:
     """A connection of the program to a service outside it, such as its external database.
 
     Attributes:
-        name: What it connects to; its label is the text `status.connection_name.<name>`.
+        name: What it connects to; its label is the text `status.connection_name.<name>`, or
+            `status.connection_name.<need>` with `<name>` for a named instance of a `multiple`
+            need.
         target: Where, for example `aquarium on db:5432`; never a user or a password, and only
             for an administrator.
         configured: The program has this connection; without it the rest is `None`.
@@ -60,6 +62,8 @@ class ConnectionStatus:
             for other connections and while it cannot be read.
         capabilities: For a database: what it can do, known without connecting; `None` for
             other connections and without one set up.
+        need: The need this connection belongs to when it comes from `connections.needs`; `None`
+            for fixed connections such as the external database.
     """
 
     name: str
@@ -69,6 +73,20 @@ class ConnectionStatus:
     seconds: float | None
     migrations: Literal["current", "outdated", "too_new"] | None = None
     capabilities: DatabaseCapabilities | None = None
+    need: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CleanupDue:
+    """A deleted account whose module cleanups have not all run yet (DAT-03).
+
+    Attributes:
+        user: The retired user name; `None` for who is no administrator.
+        cleanups: The cleanups still to run, for example `example`.
+    """
+
+    user: str | None
+    cleanups: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,8 +115,8 @@ class ServerStatus:
             `memory`, `emergency`), `None` before the first.
         caches_used: What the caches hold together, `None` before the memory regulator decided.
         caches_budget: What the memory regulator allows them together.
-        shared_most: The most the shared cache may hold: half its tmpfs.
-        cache_tmpfs: The size of the shared cache's tmpfs, its ceiling.
+        rack_most: The most the rack cache may hold: half its tmpfs.
+        cache_tmpfs: The size of the rack cache's tmpfs, its ceiling.
         workers_most: The most web workers the regulator starts now: `workers_by_cores`, or
             fewer with `WEB_WORKERS_MAX` (`workers_ceiling`).
         workers_ceiling: The cap of `WEB_WORKERS_MAX`, `None` without one.
@@ -109,7 +127,7 @@ class ServerStatus:
         mcp_steward_requests: The same for MCP's steward, `None` without it.
         shm_size: The size of `/dev/shm`, where the database engine maps its shared files.
         shm_used: What those files take of it now.
-        cache_shared: What the shared cache holds now, `None` before the watcher measured it.
+        cache_rack: What the rack cache holds now, `None` before the watcher measured it.
         cache_entries: Its entries, `None` when they cannot be counted.
         scribe_queue: The writes of documents waiting for the scribe, `None` without it.
         scribe_failed: The scribe's writes that failed since it started.
@@ -135,7 +153,7 @@ class ServerStatus:
     regulator_why: str | None = None
     caches_used: int | None = None
     caches_budget: int | None = None
-    shared_most: int | None = None
+    rack_most: int | None = None
     cache_tmpfs: int | None = None
     workers_most: int | None = None
     workers_ceiling: int | None = None
@@ -146,7 +164,7 @@ class ServerStatus:
     mcp_steward_requests: int | None = None
     shm_size: int | None = None
     shm_used: int | None = None
-    cache_shared: int | None = None
+    cache_rack: int | None = None
     cache_entries: int | None = None
     scribe_queue: int | None = None
     scribe_failed: int | None = None
@@ -170,6 +188,8 @@ class StatusReport:
             loss of `/config` a restore asks for it (BAK-03); `None` when the key cannot be read.
         waiting_backups: Backups made on `/config` that wait for `/data` to be reached (the
             outbox); the worker delivers them, but until then they are not on the NAS.
+        cleanups_due: Deleted accounts whose module cleanups have not all run yet, oldest first;
+            each stays until its cleanups ran (DAT-03).
         connections: The connections to services outside the program, each probed now.
         system: The system profile the last start recorded (DAT-07); `None` without a record.
         tools: The external programs as the last start found them, by name.
@@ -188,6 +208,7 @@ class StatusReport:
     last_day: LastDay
     backup_key: str | None
     waiting_backups: int = 0
+    cleanups_due: tuple[CleanupDue, ...] = ()
     connections: tuple[ConnectionStatus, ...] = ()
     system: SystemProfile | None = None
     tools: tuple[ToolEntry, ...] = ()

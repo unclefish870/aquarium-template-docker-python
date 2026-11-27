@@ -42,6 +42,9 @@ _WAIT_STEP_SECONDS = 0.0002
 _WAIT_STEPS = 8
 # SQLite's primary result code for a busy database; `SQLITE_BUSY_SNAPSHOT` is 517, also 5 below.
 _SQLITE_BUSY = 5
+# SQLite's primary result codes that refuse one record, not the database (`of_the_record`):
+# too big, a constraint, a type mismatch, a parameter out of range.
+_OF_THE_RECORD = frozenset({18, 19, 20, 25})
 # How many errors back `is_busy` looks for SQLite's own.
 _CHAIN = 8
 # The files multiwriter keeps next to a database while it is open: its log and its segments.
@@ -69,6 +72,28 @@ def is_busy(error: BaseException) -> bool:
         if isinstance(seen, sqlite3.Error) and isinstance(code, int):
             return code & 0xFF == _SQLITE_BUSY
         # Django's errors name SQLite's as their cause; its sessions raise one while handling it.
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
+def of_the_record(error: BaseException) -> bool:
+    """Whether the database refused only this record, not every write.
+
+    A constraint it breaks, a value too large or of the wrong type: the same record is refused
+    every time, while the next one goes in. A busy, locked, read-only, full or damaged database
+    refuses every record alike, and the same record goes in once it takes writes again. Whoever
+    keeps refused records to write them again keeps only these, so that one bad record never
+    stops the ones behind it.
+    """
+    seen: BaseException | None = error
+    for _ in range(_CHAIN):
+        if seen is None:
+            break
+        code = getattr(seen, "sqlite_errorcode", None)
+        if isinstance(seen, sqlite3.Error) and isinstance(code, int):
+            return code & 0xFF in _OF_THE_RECORD
+        if isinstance(seen, sqlite3.IntegrityError | sqlite3.DataError):
+            return True
         seen = seen.__cause__ or seen.__context__
     return False
 

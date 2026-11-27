@@ -1,4 +1,4 @@
-"""Django's backend of the shared cache: Django's whole API, waiting on locks, failing loudly."""
+"""Django's backend of the rack cache: Django's whole API, waiting on locks, failing loudly."""
 
 import asyncio
 import math
@@ -16,14 +16,14 @@ import pytest
 
 from app.kernel.events import Event
 from app.platform import cache_backend, cache_shards, cache_store, locks, memory_share
-from app.platform.cache_backend import COMPUTED, LOCK_FILE, SharedCache, counted
+from app.platform.cache_backend import COMPUTED, LOCK_FILE, RackCache, counted
 from app.platform.cache_store import SHARDS, WAIT_SECONDS, CacheError
-from app.platform.memory_regulator import SHARED
+from app.platform.memory_regulator import RACK
 from app.platform.meter import Meter
 
 
-def _cache(folder: Path, meter: Meter | None = None) -> SharedCache:
-    return SharedCache(str(folder), {"TIMEOUT": None, "OPTIONS": {"meter": meter}})
+def _cache(folder: Path, meter: Meter | None = None) -> RackCache:
+    return RackCache(str(folder), {"TIMEOUT": None, "OPTIONS": {"meter": meter}})
 
 
 def test_django_s_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -181,7 +181,7 @@ def test_the_cache_takes_the_memory_regulators_budget_and_culls_at_once(tmp_path
     assert (share.current_bytes(), share.units()) == (0, 0)  # the watcher measures the tmpfs
     shards = cache_shards.shards_of(folder)
     volume = sum(shard.volume() for shard in shards.entries)
-    before = memory_share.limit(SHARED)
+    before = memory_share.limit(RACK)
     try:
         share.set_limit(SHARDS * 64 * 1024)
         assert {shard.size_limit for shard in shards.entries} == {64 * 1024}
@@ -289,8 +289,8 @@ def test_the_draw_builds_anew_the_nearer_the_end_and_the_longer_the_build(
 _COMPUTE = """
 import sys, time
 from pathlib import Path
-from app.platform.cache_backend import SharedCache
-cache = SharedCache(sys.argv[1], {"TIMEOUT": None})
+from app.platform.cache_backend import RackCache
+cache = RackCache(sys.argv[1], {"TIMEOUT": None})
 def build():
     Path(sys.argv[2]).joinpath(str(time.monotonic_ns())).touch()
     time.sleep(float(sys.argv[3]))

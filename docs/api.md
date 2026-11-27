@@ -252,14 +252,24 @@ the log, and `argument` names the argument the error is about, so that a form ca
 | `404` | the object the call names does not exist |
 | `405` | the command does not take this method; `Allow` names those it takes |
 | `409` | the command cannot run now, or the data is from a newer version (exit codes `6`, `7`, `130`) |
+| `411` | the body comes without a length (`chunked`) |
 | `412` | the record changed since it was read |
+| `413` | the body is larger than the program takes: `web.max_request_bytes`, at most 8 MiB; an upload comes in pieces (Uploads and downloads) |
 | `415` | the body of a `POST` is not JSON |
 | `422` | a rule of the program refuses the input (exit code `5`) |
 | `428` | `If-Match` is missing |
 | `429` | too many calls; `Retry-After` says when to try again |
-| `500` | an unexpected error; `error_id` names it in the log |
+| `500` | an unexpected error; `error_id` names it in the log; or a poison request, one that ended a web worker twice and is not tried again |
 | `502` | an external tool or another system boundary failed (exit code `4`) |
-| `503` | a restore runs; `Retry-After` says when to try again |
+| `503` | a restore runs, or no web worker answered within a minute; `Retry-After` says when to try again |
+
+Every answer carries the request ID the program gave the call (`X-Request-Id`); name it when you report a problem.
+A call that changes data runs exactly once, even when the web worker that ran it ended in the middle: the program
+sends it again to another worker itself, and a change made already gives back its stored answer. A call the client
+sends anew is a new call. The program's own answers of `413`, of `500` for a poison request and of `503` without a
+worker are problem details (RFC 9457, `application/problem+json`) instead of an `ErrorOutput`, with `type`
+`urn:aquarium:too-large`, `urn:aquarium:poison-request` or `urn:aquarium:recovering`, the `status`, a translated
+`detail` and the `request_id`.
 
 ## Dry run and confirmation
 
@@ -280,6 +290,9 @@ a change of what the answer shows beside the record). A call that changes it sen
 again. Without `If-Match` it answers `428`. In this program the settings (`set`) and the schedules (`edit schedule`,
 `hold schedule`, `unhold schedule`, `del schedule`) carry a version. The settings carry one per subject: the program's, each role's and each account's
 own values; two accounts changing their own theme at once never refuse each other.
+<!-- aquarium:begin block dashboard -->
+The layout of an account's dashboards carries one as well (`type layout`, `edit layout`, `del layout`).
+<!-- aquarium:end block dashboard -->
 
 ## Pages
 
@@ -375,7 +388,9 @@ one that gets no piece for `transfer.unfinished_hours` is removed. The largest u
 
 `GET /api/v1/downloads/<purpose>/<key>` sends a file as a stream, for example `/api/v1/downloads/backup/<name>`: a
 plain link, which the browser saves itself. One `Range` continues a download (`206`), `If-Range` with the `ETag` makes
-sure both parts are of the same file; several ranges get the whole file, a range outside it `416`. A purpose for
+sure both parts are of the same file; several ranges get the whole file, a range outside it `416`. When the web
+worker that sends a download ends in the middle, the program continues it itself on another worker the same way, and
+the client sees one unbroken answer. A purpose for
 administrators may name a command whose right opens it to other roles too: whoever may run `dir backup` downloads
 backups, whoever may run `export setting` the exported settings.
 An access from outside downloads the same way, with its role. <!-- aquarium:block external-access -->

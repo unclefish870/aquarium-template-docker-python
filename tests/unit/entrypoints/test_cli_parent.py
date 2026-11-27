@@ -4,9 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from app.entrypoints.cli.calls import COMMAND, SESSION
-from app.entrypoints.cli.parent import Plan, plan, serve_runs
+from app.entrypoints.cli.calls import COMMAND, SESSION, Call
+from app.entrypoints.cli.parent import Plan, _unmarked, plan, serve_runs
+from app.entrypoints.web.steward_state import CLI, places_of
+from app.kernel.events import Event
 from app.kernel.paths import AppPaths
+from app.platform import request_ids
+from app.platform.event_table import take_spool
 
 
 @pytest.mark.parametrize(
@@ -73,3 +77,21 @@ def test_serve_runs_from_its_first_moment_as_the_containers_first_process(
     first.write_bytes(b"python3\0-m\0app\0restore\0b.tar\0")  # the way back after an update
     assert not serve_runs(paths, first)
     assert not serve_runs(paths, tmp_path / "none")  # outside a container
+
+
+def test_a_command_its_steward_could_not_mark_runs_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = AppPaths(tmp_path / "app", tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
+    spool = places_of(paths, CLI).spool
+    spool.parent.mkdir(parents=True)
+    key = request_ids.new_key()
+    _unmarked(paths, Call(key, 1, tmp_path / "cli.sock"), 4242, "no steward")
+    assert "event=steward_call_unmarked" in capsys.readouterr().err
+    (entry,) = take_spool(spool)
+    assert (entry.level, entry.event) == ("warning", Event.STEWARD_CALL_UNMARKED.value)
+    assert entry.fields == {
+        "request_id": request_ids.text(key),
+        "pid": 4242,
+        "detail": "no steward",
+    }

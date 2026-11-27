@@ -88,7 +88,6 @@ class UiSettings:
 
     language: Language
     theme: ThemeChoice
-    dashboard: str  # aquarium:block dashboard
     sounds: bool  # aquarium:block feedback
     speech: bool  # aquarium:block feedback
     notifications: bool  # aquarium:block feedback

@@ -100,12 +100,14 @@ provide it.
 | Stage | Does |
 | --- | --- |
 | `uv` | uv from its official image by digest (CTR-02); later stages copy only its binary |
+| `toolchain` | the local toolchain folder as a build context (`additional_contexts`), from which `fetch` takes the files without a dependable source (REL-01) |
 | `fetch` | the only stage with network: loads Python and the tools from their vendors and checks each SHA-256, installs the Python packages of `uv.lock` with uv into two copies of the runtime (without and with the dev group), installs the npm packages of `package-lock.json` with `npm ci`, loads the Debian packages from the fixed snapshot with apt, and takes the few files without a dependable source from the local toolchain (REL-01), which `scripts/dev` fills before every build; very large packages and model files come from their source (REL-03) |
 | `system` | the base image with the Debian runtime packages, installed with `dpkg` (CTR-05) |
+| `native` | `system` with the C compiler, which builds the SQLite extension sqlite-multiwriter (DAT-11) from its source archive for the target architecture, without network; only the extension, its license and NOTICE and an SPDX SBOM go on, the compiler never reaches the image or the dev stage, and the extension may need nothing but the C library (ldd gate, CTR-10) |
 | `deps` | `system` with the runtime and the runtime packages from `fetch` |
 | `frontend` | builds the Vue app, the stylesheet and `icons.svg` with Node.js and the npm packages from `fetch`; only the built files with hashed names and the manifest go on (UI-10) |
-| `build` | precompiles bytecode, builds the reference database, takes the built frontend files and removes pip |
-| `dev` | `system` with the runtime that has the dev group, uv, the tools, the other Debian packages and the browser; used by the dev container (CTR-11) |
+| `build` | precompiles bytecode, builds the reference database, takes the built frontend files and the extension from `native`, and removes pip |
+| `dev` | `system` with the runtime that has the dev group, the extension from `native`, uv, the tools, the other Debian packages and the browser; used by the dev container (CTR-11) |
 | `runtime` | the final image: only `COPY` from earlier stages, the non-root user, `HEALTHCHECK` for web containers |
 
 Only `fetch` may reach the network; every later stage builds with the network disabled and installs only what `fetch`
@@ -139,9 +141,10 @@ in something unchecked would multiply.
 
 - **Waiting time.** A package that is added or updated takes only versions published at least 5 days earlier:
   `exclude-newer = "5 days"` in `[tool.uv]` of `pyproject.toml` and `min-release-age=5` in `frontend/.npmrc`. The lock
-  files themselves are installed as they are. A security update may skip the wait for its one package (uv: an entry in
-  `exclude-newer-package` of `[tool.uv]`; npm: one `npm install --min-release-age=0` of that package), with the reason
-  in `records/decisions.md`.
+  files themselves are installed as they are (`uv sync --frozen`, `npm ci`). A security update or other deliberate
+  decision may skip the wait for one package with a one-time command-line switch (`uv add` or `uv lock --upgrade-package`
+  with `--exclude-newer-package <name>=false`; npm: `npm install --save-exact --min-release-age=0`), never by leaving a
+  temporary exception in `pyproject.toml`, with the reason in `records/decisions.md`.
 - **No fallback.** The snapshot is apt's only source, uv uses only PyPI and npm only its registry. A source that cannot
   be reached stops the build (apt with `--error-on=any`); nothing falls back to a moving archive or another index.
 - **Debian runtime packages.** What the program needs from Debian at runtime (for example the CA certificates) is in
@@ -250,12 +253,22 @@ running, and when the web does not answer its `/health` over HTTP within two sec
 same checks without asking itself. The ldd gate in the full gates checks every bundled binary against the libraries of
 the base image.
 
+One container works with the data of a config volume at a time: a second container on the same `/config`, also one
+of `docker compose run`, is refused while a process of the first works with the databases (DAT-11). Every process that
+opens a database checks the host first and refuses to start with a clear message: a kernel of at least 5.3 (the
+Watcher learns of every ended process through a `pidfd`, CTR-15), and a `/dev/shm` that holds the shared files of three
+databases whole (DAT-11; `shm_size: 1g` in the deployment files, CTR-12). `scripts/doctor` checks the kernel of the
+host's Docker engine before the first start.
+
 **Why.** Every program has a web interface and schedules (UI-01), so it is always a running service; one container per
 program keeps the data, the schedules and the queue in one place. The ldd gate catches a tool binary that needs a
-library the base image does not have before a user does.
+library the base image does not have before a user does. A host that lacks what the processes need fails at the
+start with its reason, not later in the middle of a write.
 
 **Rejected alternatives.** "A container per CLI job": schedules and the queue would need a second scheduler on the
-host. "curl in the health check": a tool in the image only for that.
+host, and two containers on the same volume do not share the files of the databases in memory. "curl in the health
+check": a tool in the image only for that. "Poll for ended processes instead of `pidfd`": an end is noticed late, and
+a new process with the same number could be taken for the old one.
 
 **Applies when.** Always.
 ---
@@ -303,18 +316,19 @@ file runs the program as `compose.yaml` does and meets the same list:
 | External paths | every entry of `external_paths`, a `read_only` one with `:ro` (`Mode` `ro` on Unraid) |
 | Secrets | every secret as a read-only file at `/run/secrets/<name>` (SEC-05), never as a variable; only the password of the external database as the user chose (`db_password_way`) |
 | User | the user ID and group ID that own the folders on the system (table below) |
-| Variables | `TZ`, and only names listed in `config/build/environment.toml` |
-| Hardening | as `compose.yaml`: read-only root file system, `tmpfs` `/tmp` of 128 MiB, all capabilities dropped, `no-new-privileges`, 60 seconds to stop |
+| Variables | `TZ`, the two caps below, and only names listed in `config/build/environment.toml` |
+| Hardening | as `compose.yaml`: read-only root file system, `tmpfs` `/tmp` of 128 MiB and `/run/aquarium` of a third of the host's memory (`size=33%`, `mode=1777`, the rack cache, DAT-18), `/dev/shm` of 1 GiB (`shm_size`, the shared files of the databases, DAT-11), all capabilities dropped, `no-new-privileges`, 60 seconds to stop; the sizes are ceilings that reserve nothing |
 | Health check | the image's `HEALTHCHECK`, never switched off |
 | Web UI link | wherever the system knows one |
 | Restart | `unless-stopped` or the system's equivalent |
 | Memory limit | only when the user wants one (below) |
+| Caps | `WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL` as optional fields, empty, among the system's advanced settings (on Unraid a `Config` with `Display="advanced"`), each with one line on what it does (CTR-16); empty means the program decides alone |
 
 Per system:
 
 | System | File | Installed through | Specifics |
 | --- | --- | --- | --- |
-| Unraid | `deploy/unraid/<program>.xml`, `<Container version="2">` | Docker → Add Container, with `TemplateURL` pointing to the raw file in the repository | `Name`, `Repository`, `Network` `bridge`, `WebUI` `http://[IP]:[PORT:8080]/`, `Icon`, `Overview`, `Category`, `Support`, `Project`; one `Config` per port, path and variable; `/config` defaults to `/mnt/cache/appdata/<program>` (the pool path, never `/mnt/user`), `/data` to a share; secrets as `Path` with `Mode` `ro`; `ExtraParams` with `--user 99:100`, the hardening, `--stop-timeout 60` and `--sysctl net.ipv4.tcp_migrate_req=1` |
+| Unraid | `deploy/unraid/<program>.xml`, `<Container version="2">` | Docker → Add Container, with `TemplateURL` pointing to the raw file in the repository | `Name`, `Repository`, `Network` `bridge`, `WebUI` `http://[IP]:[PORT:8080]/`, `Icon`, `Overview`, `Category`, `Support`, `Project`; one `Config` per port, path and variable; `/config` defaults to `/mnt/cache/appdata/<program>` (the pool path, never `/mnt/user`), `/data` to a share; secrets as `Path` with `Mode` `ro`; `ExtraParams` with `--user 99:100`, the hardening and `--stop-timeout 60` |
 | TrueNAS SCALE | `deploy/truenas/compose.yaml` | Apps → Discover Apps → Custom App → Install via YAML | host paths below a dataset, `/mnt/<pool>/…`; user `568:568` (`apps`), which must own the datasets |
 | Synology | `deploy/synology/compose.yaml` | Container Manager → Project → Create | host paths below `/volume1/docker/<program>/` and a shared folder; user: the IDs of a DSM user (`id <user>`); Container Manager creates no folder, so the documentation lists every folder to create first |
 | Portainer | `deploy/portainer/compose.yaml` | Stacks → Add stack | variables in the stack's environment, no `.env` |
@@ -426,68 +440,219 @@ target.
 
 ---
 
-## CTR-15 `serve` supervises the processes
+## CTR-15 `serve` supervises the processes; the Steward and the Watcher
 
-**Rule.** `myprog serve` is PID 1 and supervises exactly two child processes: Granian with Django (UI-02) and the
-worker process (clock loop and job runner, DAT-10). It:
+**Rule.** `myprog serve` is PID 1. It holds the instance lock (`flock` on `/config/.instance.lock`), so that a second
+`serve` on the same config volume does not start; it starts the Watcher first and runs a short-lived child, which
+brings the databases up to date and makes the one-time setup code, so that PID 1 never loads Django (an error there
+ends `serve` with the child's exit code). Then it supervises its children:
 
-- passes SIGTERM and SIGINT on to both; the worker process stops taking jobs and gives running jobs
-  `jobs.shutdown_grace` (45 s, below the `stop_grace_period` of the Compose files) before they are stopped and
-  marked interrupted,
-- collects orphaned processes (it is PID 1; no `tini`),
-- restarts a crashed child with a pause and an upper limit, so it never restarts in a loop, and reports it in the log,
-  as an event and on the status page; Granian restarts its own crashed workers and workers above a memory limit,
-- holds the instance lock (`flock` on `/config/.instance.lock`): a second instance on the same config volume does not start,
-- handles SIGTERM from its first moment, also during the migrations of its start, which roll back,
-- runs a short-lived child first, which brings Django's database up to date and makes the one-time setup code, so
-  that PID 1 never loads Django; an error there ends `serve` with the child's exit code,
-- writes a state file into the temporary folder, one per config volume, with the children, the port and what it
-  measured, for `health`, `status`, `/metrics` and the job slots; the children find the program's paths in an
-  environment variable that the program itself never reads,
-- measures the cores at start for the number of web workers (UI-02) and runs the memory emergency mode (CTR-16).
+| Child | Does |
+| --- | --- |
+| the Watcher | watches every process with a database and runs the regulators (CTR-16); opens no database |
+| the command line's Steward | announces the calls of the command lines, the lines of the shell, the jobs and the runs of schedules, on a Unix socket |
+| the Scribe | the one writer of the documents (DAT-07) |
+| `web-1`, `web-2` … | one Granian with Django per web worker, WSGI, each on a Unix socket of its own (UI-02) |
+| the worker process | the clock loop and the job runner (DAT-10) |
+| MCP, with the block `external-access` | a Granian with MCP over the network on its socket (ASGI), and MCP's Steward on port 8081 (MCP-05) |
+| the web's Steward | the one listener on the published port 8080 |
 
-**Why.** One supervisor that knows both processes keeps the web interface available when a job crashes, and the
-instance lock prevents two schedulers from running the same schedule twice.
+`serve`:
+
+- passes SIGTERM and SIGINT on, from its first moment, also during the migrations of its start, which roll back: the
+  Stewards on the ports first, so that they take no more requests while the workers finish theirs, the Watcher, the
+  Scribe and the command line's Steward last; the worker process gives running jobs `jobs.shutdown_grace` (45 s,
+  below the `stop_grace_period` of 60 s of the deployment files) before they are stopped and marked interrupted,
+- collects every child that ended, orphans too (it is PID 1; no `tini`),
+- restarts a crashed child with a growing pause, and ends after five restarts within ten minutes, so that Docker's
+  restart policy takes over; a child the Watcher ended starts again at once and counts as no crash,
+- starts and drains the web workers as the capacity regulator decides (CTR-16, UI-02), and switches the files of a
+  restore while no process has them open (BAK-04),
+- writes a state file into the run folder in memory, for `health`, `status`, `/metrics`, the job slots, the Stewards
+  and the Watcher; the children find the program's paths in an environment variable that the program itself never
+  reads. The run folder (the sockets, the marks, the spools, the state files) lies on the tmpfs `/run/aquarium` with
+  the rights of `/config`'s group (folders `0770`, sockets `0660`), so that a command of another user ID of the group
+  reaches the Stewards and no other user does.
+
+While `serve` does not run, as with `docker compose run --rm app <command>`, the command line's parent starts a
+deputy for the length of the command: the command line's Steward, the Watcher and the Scribe. Several commands share
+one deputy; the last that ends stops it.
+
+**The Steward.** One per way in, a Granian with one worker: the web's on the published port, sending to the web
+workers, MCP's on its port, sending to MCP's Granian. It never opens a database: its counts go to a file for
+`/metrics` (label `door`), its warnings and errors to a spool (LOG-09). For every request it:
+
+- takes the whole body first, at most 8 MiB in memory; a larger one gets 413 at once and never half. An upload comes
+  in pieces of at most 8 MiB (UI-19), and the worker refuses a body without a length (`chunked`) with 411 (SEC-08),
+- gives it a new request ID (`X-Request-Id`, a random number of 63 bits, as 16 hexadecimal digits, so that the rows of
+  requests at the same time land on different pages) and the caller's address; the caller can set neither,
+- sends it to the worker with the fewest short requests open, and holds it while no worker has a place, for example
+  while one restarts. A worker gets at most four short requests, whose answers do not flow yet, and at most one fewer
+  than its threads in all, so that the Watcher's `/health` always gets through; answers that flow take the other
+  places, and short requests never wait behind them. A place that frees goes to the request that waited longest, and
+  the first ones in line are woken at once. A drained worker gets nothing new,
+- counts a request whose thread waits outside the program, at a gateway, not as a short one: every gateway to the
+  outside, the relational database gateway, `outgoing` and every one that comes, reports its waits on the worker's
+  waiting board (`platform/waiting_board.py`), so that a worker whose requests wait for another service takes further
+  ones instead of the regulator starting workers only to wait,
+- passes on only an answer the program marked as its own that is not 503. Any other end, a worker that ended or a 503
+  of a worker (a commit that lost, a restore), is sent again with the same ID, and so is a request the program has
+  not begun after two seconds, once per request (it may only be late, and its copies would add to the load); a worker
+  never runs a request twice itself,
+- gives up after 60 seconds without the beginning of an answer with 503, `Retry-After` and the request ID; a request
+  that ended a worker twice, a poison request, gets 500 with the request ID and is not sent again. Its own errors are
+  problem details (RFC 9457) of the types `urn:aquarium:recovering` (503), `urn:aquarium:poison-request` (500) and
+  `urn:aquarium:too-large` (413), which the Vue app recognizes. A worker the Watcher ended because it froze, answered
+  no more or was frozen meanwhile (`halted`) does not count towards a poison request, nor does an end by the kernel's
+  OOM killer; after three of those the Steward answers 503 with `Retry-After`. When the connection to a worker breaks
+  while it still seems to run, the Steward looks for up to a second whether it ends, so that the Watcher's judgement
+  counts,
+- streams an answer that has begun to the caller as it comes, without a limit of its length: a program may send for
+  days. When the worker ends in the middle, the Steward continues a download with `Range` and `If-Match` on its strong
+  `ETag`, and a stream of events with `Last-Event-ID`, on another worker; every answer that flows must allow one of the
+  two (`test_streams.py`), and what cannot, such as an export made while it is sent, is a job that writes a file,
+  which is then downloaded (DAT-06). The Steward holds at most 1 MiB of one event: a stream with a longer one is
+  passed on as it comes and no longer continued.
+
+The Steward holds as many requests at once as their bodies fit into a share of the container's memory: the web's
+10 %, between 32 and 256, MCP's 2.5 %, between 8 and 64, the most of each without a limit; the memory regulator keeps
+that much free (CTR-16), and further requests wait in the kernel.
+
+**Exactly once.** Every request that may change data (`POST`, `PUT`, `PATCH`, `DELETE`) and every tool call of MCP over
+the network runs as one transaction with its answer: the answer, with every header and cookie, is stored under its ID
+in the commit of its change, in its main database (the program database when it wrote there, else the core
+database), and what it writes into the other one follows the commit (`platform/once.py`, DAT-03). A request that comes
+again finds its answer and gets it as it was, without running again; an answer of 500 or more rolls everything back
+and stores nothing; a commit that lost answers 503 with `Retry-After: 0`, and the Steward sends it again. Such a
+request runs on the thread's second connections (DAT-14). The answers are kept for an hour (DAT-17).
+
+The command line works the same way. Its parent announces each command to the command line's Steward, gets a request
+ID and runs the command as its child in the same terminal; jobs and the runs of schedules are announced too. A command
+that changes data stores its exit code and its result in the commit of its change. When the child ends in the middle,
+killed by a signal, the parent starts it again with the same ID, and a change made already shows its stored answer.
+It is not started again when what went out cannot be taken back: a command that reads the standard input or a secret
+from a pipe, an export without `--json` that wrote its file to the standard output, or a call that ended its process
+twice. While `serve` switches the files of a restore, a new call waits (503) until the switch is over. A command line
+that is PID 1 itself, as in `docker run --rm`, handles SIGTERM, which the kernel would otherwise ignore for PID 1. Without
+announcement run only `--help`, `--version`, `health`, `serve`, and `restore` while `serve` is stopped.
+
+**The Watcher.** Every process with a database registers itself before it opens one (`platform/watched.py`), with its
+start time, so that a process ID used again is never taken for it. The Watcher watches each four ways:
+
+1. a `pidfd`: the kernel tells it at once that a registered process ended (CTR-10);
+2. every tenth of a second it looks whether each still runs, a second net;
+3. a heartbeat every two seconds: a probe process reads the databases within a second, and every web worker's Granian
+   answers `/health` over its own socket within two seconds; a worker whose answers delivered bytes since the last
+   heartbeat counts as answering, as its `/health` may wait behind a worker the Steward keeps full;
+4. the request watch: every request and every call has its mark; one that runs longer than ten seconds, or a call
+   longer than its limit, has its stacks written to the log, and exactly its process is ended hard. A process that
+   froze, stopped by a signal or writing no stacks when asked, ran nothing of the request meanwhile (`halted`); once
+   a process ended as frozen, the other overdue requests get five seconds more, as they may wait behind the write
+   lock it held.
+
+A hard end has its stacks logged and the database probed at once; a probe that gets no answer means a frozen
+database, and the Watcher ends every registered process (multiwriter finishes the commits of dead processes itself)
+for their owners to start again. A web worker whose Granian answers no more is ended, but never one that has not
+answered once since its start, nor one `serve` drains. As a last net it ends a web worker that ran for 25 hours, also
+while its answers flow: the regulator renews workers after a day, but only while the load lets it. The marks of a
+process that ended stay 30 seconds, so that the Steward reads which requests it ran. Five freezes within ten minutes
+end `serve` (`failed`), so that Docker's restart policy takes over. While a restore switches the files, the Watcher
+probes nothing and ends every registered process that is still there after five seconds (`restoring`, BAK-04).
+
+**Why.** One supervisor that knows every process keeps the web interface available when a job crashes, and the
+instance lock prevents two schedulers from running the same schedule twice. With every process writing the databases
+at once (DAT-11), a process may end or freeze in the middle of a request; the Steward makes that invisible to the
+caller, the request IDs make sending again harmless, and the Watcher notices a process that hangs within seconds
+instead of never. The caller only waits longer.
 
 **Rejected alternatives.** "A process manager such as supervisord or s6": a further program in the image for what a
 small, tested supervisor does. "Threads instead of processes": a crash or a stuck job would take the web interface with
-it.
+it. "Granian alone on the port": a worker that ends takes its requests with it, and the caller gets an error for a
+fault that is not the caller's. "A limit on how long an answer may flow": a program may send for days; the workers are
+protected instead (the 25 hours, the heartbeat). "Send a request again without its ID": a change would be made twice.
 
 **Applies when.** Always.
 
 ---
 
-## CTR-16 Memory emergency mode
+## CTR-16 The Regulator: web workers, jobs and memory fitted to the machine
 
-**Rule.** `serve` measures memory continuously (cgroup v2: `memory.current` without the page cache the kernel can drop at
-once, `inactive_file` from `memory.stat`, against `memory.max`, and `memory.pressure`; without a limit `MemAvailable`)
-and switches in stages:
+**Rule.** The Watcher measures once a second what the container has and uses, and runs the Regulator on it: the
+capacity regulator (`platform/regulator.py`) and inside it the memory regulator (`platform/memory_regulator.py`,
+DAT-18) and the emergency mode. Both are pure code without clock or files, tested with readings alone. The Watcher
+writes what they decided into its state file; `serve` starts and drains the web workers by it, the job slots read the
+cores it leaves them (DAT-10), and every process applies the budgets of its caches itself.
 
-| Stage | When (constants in the code) | Measure |
-| --- | --- | --- |
-| normal | – | workers by cores (UI-02), jobs by the slots (DAT-10) |
-| 1 | memory above about 85 % of the limit, or noticeable pressure, for 60 s | new jobs start only one at a time; running jobs go on |
-| 2 | still short | Granian is restarted with one worker less (4 → 3, after a waiting time 3 → 2); running requests finish, new connections are refused for the seconds of the restart |
-| 3 | still critical with 2 workers | no new jobs start; a clear warning |
+**What it reads.** The usable cores are the CPU affinity and the cgroup quota, the smaller value, rounded up; a
+hyperthread counts as a core. The memory used is what the container cannot give back, `anon` and `shmem` of its
+cgroup (the tmpfs and `/dev/shm` count in full, the page cache of files does not); the limit is the container's, and
+without one what the container uses and what the host has available, so that the other services of the host come
+first. The pressure of CPU, memory and I/O comes from the container's cgroup, else from `/proc/pressure`. On hosts with
+cgroup v1 (older NAS systems) it reads the v1 files (`memory.limit_in_bytes`, `cpu.cfs_quota_us`); only without them
+does it work with the machine's memory and cores.
 
-Never fewer than 2 workers. The mode returns only after lasting relief, one stage at a time, and changes at most once
-every 10 minutes. It never stops running jobs itself; if memory still runs out, the kernel ends a process and `serve`
-restarts it (CTR-15). On hosts with cgroup v1 (older NAS systems) the program reads the container's limit and CPU
-quota from the v1 files (`memory.limit_in_bytes`, `cpu.cfs_quota_us`); only without them does it work with the memory
-and the cores of the machine. The pressure of CPU and I/O for the job slots comes from the container's cgroup, else
-from `/proc/pressure`. Every change is an event, a log entry, visible on
-the status page and in `/metrics`, and a notification when the event is among `notifications.events` (UI-16). Thresholds and waiting times are
-constants in the code, backed by the load test (QUA-14).
+**The web workers** run between two and one per usable core, each with 32 threads (UI-02); the program starts with
+two:
 
-**Why.** Small NAS devices run many containers with little memory; stepping down in a controlled way keeps the program
-alive where the kernel would otherwise end it at an arbitrary moment. Jobs come first because they use the most memory.
+- **Up**, one worker at a time, for one of two reasons. The places: requests waited for a free worker longer than two
+  seconds, or more than 80 % of the places are busy, of the short ones (four per worker, CTR-15) or of all of them
+  (its threads less one), either way at most as many as the Steward holds. Or the CPU, slow to rise: the web workers
+  used 0.9 cores each for 30 seconds, and the next step for the CPU waits a minute. Either way only while the CPU has
+  room and the memory stays below 70 % with one more worker. Then it waits until the new worker answers and ten seconds
+  more; only the first step after the start needs no such pause.
+- **A full CPU** gets no further worker: less than one core free for 15 seconds, the quota throttling more than 10 %
+  of the time, or, as an emergency brake, a pressure on the CPU above 60 %.
+- **Down**, one worker at a time and quickly: when the load fits into one worker fewer by every measure (half of the
+  others' places of each kind, none waiting, the CPU of the web below 0.6 cores per worker on one fewer) for
+  15 seconds, and 15 seconds after the last step. The oldest worker is drained: the Steward sends it nothing new,
+  `serve` ends it once its requests are done, and the answers that flow continue on another worker (CTR-15).
+- **Renewal:** a worker that ran a day, or whose memory grew beyond 768 MiB, is replaced, a new one first and the old
+  one drained once the new one answers, five minutes apart; the Watcher's 25 hours are the net behind it (CTR-15).
+- **The web first:** the jobs get the cores the web does not use now, and none beside those that run while the web
+  wants more workers and the CPU is full.
 
-**Rejected alternatives.** "Only a warning": the program would still be ended by the kernel. "Change the number of
-workers without a restart": Granian cannot do it. "Hand open connections over with `net.ipv4.tcp_migrate_req`": it
-moves waiting connections only to another worker's socket, and a restart of Granian closes them all; set in the image,
-it stops the container from starting on kernels older than 5.14. The deployment may set it for the restart of a single
-worker over its memory limit (docs/operations.md). "Settings for the thresholds": values that are hard to choose and easy
-to get wrong; the load test backs the constants.
+**Optional caps.** Two variables of the deployment, empty by default, lower a limit and change nothing else:
+`WEB_WORKERS_MAX` (`web.workers_max`) the most web workers, never below two, and `JOBS_MAX_PARALLEL`
+(`jobs.max_parallel`) the most jobs at a time, never below one; a value above what the program measured changes
+nothing, and the regulator goes on up and down within the cap. The first choice for a smaller share of the host stays
+Docker's own limit (`cpus:`, `mem_limit:`), which the program measures. The deployment files of every target carry
+both as optional fields, empty (CTR-12).
+
+**The memory regulator** gives every cache its budget (DAT-18): the aim lies between 75 and 80 % of the limit, less
+what the Stewards may hold at once (CTR-15). Above it, or while tasks wait for memory, it frees at once what lies above
+the aim, from the caches in their order (Halo 1, the documents' caches, SQLite's page cache, Halo 2), each down to its
+least, and steps again only after five seconds, by when the processes applied it. Below 75 % it grows the caches that
+are full, by at most 1 % of the limit every ten seconds, shared by their hits per byte. What the caches hold above
+their least counts as room for one more web worker or job, since they give it back.
+
+**The emergency mode** follows only when every cache holds its least and the memory is still short: above 85 % of the
+limit, or 10 % of the time tasks waited for memory, for a minute:
+
+| Stage | Measure |
+| --- | --- |
+| normal | workers and jobs as above |
+| 1 | new jobs start only one at a time; running jobs go on |
+| 2 | one web worker fewer than run now, and one fewer with each further step, never fewer than two; the drained worker finishes its requests |
+| 3 | no new jobs start; a clear warning |
+
+It changes one stage at a time and at most once every ten minutes, and returns only after ten minutes of relief (below
+70 %); while only two web workers run, stage 2 has none to take, and stage 1 steps down to 3 at once. It never stops running jobs itself; if memory still runs out, the kernel ends a process and `serve` or Granian
+starts it again (CTR-15), whose requests the Steward sends again. Every change is an event, a log entry, visible on the
+status page and in `/metrics`, and a notification when the event is among `notifications.events` (UI-16).
+
+Thresholds and waiting times are constants in the code, backed by the load test and the measurements (QUA-14), never
+settings beyond the two caps.
+
+**Why.** Small NAS devices run many containers with little memory; large servers have cores to spare. A fixed number of
+workers is wrong for both, and for the same host at another hour. Measuring every second fits the program to what the
+machine gives now: caches give back memory first, workers come and go by the load, and only when nothing is left to
+give does the program step down in a controlled way instead of being ended by the kernel at an arbitrary moment.
+
+**Rejected alternatives.** "A fixed number of workers, or one measured at start": wrong for every host but one, and for
+the same host under another load. "Settings for the thresholds": values that are hard to choose and easy to get wrong;
+the measurements back the constants. "Only a warning": the program would still be ended by the kernel. "Hand open
+connections over with `net.ipv4.tcp_migrate_req`": the Steward holds the requests instead, and the setting stops the
+container from starting on kernels older than 5.14. "A cap that also raises the limit": a value above the machine only
+makes workers wait for the CPU.
 
 **Applies when.** Always.
-

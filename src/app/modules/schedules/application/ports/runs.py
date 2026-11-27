@@ -16,3 +16,7 @@ class Runs(Protocol):
     def last(self, job: int) -> LastRun | None:
         """The run's job, `None` if it no longer exists (for example after a restore)."""
         ...
+
+    def newest(self, schedule: str) -> LastRun | None:
+        """The schedule's newest job, `None` if it has none."""
+        ...

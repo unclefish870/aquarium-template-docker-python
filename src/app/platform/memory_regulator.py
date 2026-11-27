@@ -3,26 +3,26 @@
 Part of the capacity regulator in the watcher (platform/regulator.py), which feeds it one reading a
 second. Every cache that holds memory is a participant, of four kinds:
 
-- `local`: each process's own cache (platform/cache_local.py), per process;
+- `blade`: Halo 1, the blade cache, each process's own (platform/cache_blade.py), per process;
 - `documents`: the query caches and indexes of the documents (platform/documents.py), per process;
 - `sqlite`: SQLite's page cache (platform/sqlite_backend/base.py), per connection;
-- `shared`: the cache every process shares on the tmpfs (platform/cache_backend.py), once.
+- `rack`: Halo 2, the rack cache all processes share on the tmpfs (platform/cache_backend.py), once.
 
 Each process reports what its caches hold and how often they were hit (platform/memory_share.py);
 the regulator answers with a budget per unit of each kind, which each process applies itself.
 
 - **The need** is the memory the container cannot give back: `anon` and `shmem` of its cgroup
-  (`capacity.read_memory`); the tmpfs of the shared cache and multiwriter's files in `/dev/shm`
+  (`capacity.read_memory`); the tmpfs of the rack cache and multiwriter's files in `/dev/shm`
   count in full, the page cache of files does not.
 - **The aim** lies between `GROW_BELOW` (75 %) and `SHRINK_ABOVE` (80 %) of the limit, less the
   reserve of the stewards, which may hold that much at once (`steward_requests`).
 - **Shrinking is fast:** above the aim, or while tasks wait for memory, it frees at once what lies
-  above it, from the caches in their order (`ORDER`: the process's own first, the shared one
+  above it, from the caches in their order (`ORDER`: the blade cache first, the rack cache
   last), each down to its least; the next step only after `SHRINK_SECONDS`, by when the processes
   applied the budget and reported again (otherwise it would free the same bytes twice).
 - **Growing is slow:** below `GROW_BELOW`, every `GROW_SECONDS` at most `GROW_SHARE` of the limit,
   only to caches that are full, shared by their hits per byte, smoothed over time, each up to its
-  most (the shared cache: half its tmpfs), and never more than half again of what a cache has.
+  most (the rack cache: half its tmpfs), and never more than half again of what a cache has.
 - **The limit** is the container's; without one, what it needs and what the host has available,
   so that the other services of the host come first (`capacity.read_memory`).
 - **When every cache holds its least** and the memory is still short, the caches are exhausted:
@@ -37,12 +37,14 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
-# The kinds of caches, in the order they shrink: the process's own first, the shared one last.
-LOCAL = "local"
+# The kinds of caches, in the order they shrink: the blade cache first, the rack cache last.
+BLADE = "blade"
 DOCUMENTS = "documents"
 SQLITE = "sqlite"
-SHARED = "shared"
-ORDER = (LOCAL, DOCUMENTS, SQLITE, SHARED)
+RACK = "rack"
+ORDER = (BLADE, DOCUMENTS, SQLITE, RACK)
+# The caches that are levels of Halo (DAT-18), by kind: `/metrics` names their level as `halo`.
+HALO = {BLADE: "1", RACK: "2"}
 
 _MIB = 1024 * 1024
 # Above this share of the limit the caches shrink at once, down to between the two marks.
@@ -67,8 +69,8 @@ GROW_LEAST = _MIB
 # The cache every process shares holds at most half its tmpfs, whose size is a third of the host's
 # memory (compose.yaml), with room for the logs of its shards and the counts; this much while the
 # tmpfs cannot be measured.
-SHARED_TMPFS_SHARE = 0.5
-SHARED_UNMEASURED = 512 * _MIB
+RACK_TMPFS_SHARE = 0.5
+RACK_UNMEASURED = 512 * _MIB
 # Why the budget changed.
 GROW = "grow"
 SHRINK = "shrink"
@@ -79,7 +81,7 @@ class Kind:
     """One kind of cache.
 
     Attributes:
-        name: `local`, `documents`, `sqlite` or `shared`.
+        name: `blade`, `documents`, `sqlite` or `rack`.
         unit: What its budget is for: `process`, `connection`, or `container` for one in all.
         least: The least it holds, per unit.
         most: The most it holds, per unit.
@@ -96,18 +98,18 @@ class Kind:
 
 
 KINDS: Mapping[str, Kind] = {
-    LOCAL: Kind(LOCAL, "process", 2 * _MIB, 256 * _MIB, 16 * _MIB, 1),
+    BLADE: Kind(BLADE, "process", 2 * _MIB, 256 * _MIB, 16 * _MIB, 1),
     DOCUMENTS: Kind(DOCUMENTS, "process", _MIB, 64 * _MIB, 8 * _MIB, 2),
     SQLITE: Kind(SQLITE, "connection", 512 * 1024, 64 * _MIB, 2 * _MIB, 3),
-    SHARED: Kind(SHARED, "container", 4 * _MIB, SHARED_UNMEASURED, 32 * _MIB, 4),
+    RACK: Kind(RACK, "container", 4 * _MIB, RACK_UNMEASURED, 32 * _MIB, 4),
 }
 
 
-def shared_most(tmpfs: int | None) -> int:
-    """The most the shared cache may hold: half its tmpfs, `SHARED_UNMEASURED` without a size."""
+def rack_most(tmpfs: int | None) -> int:
+    """The most the rack cache may hold: half its tmpfs, `RACK_UNMEASURED` without a size."""
     if not tmpfs:
-        return SHARED_UNMEASURED
-    return max(KINDS[SHARED].least, int(tmpfs * SHARED_TMPFS_SHARE))
+        return RACK_UNMEASURED
+    return max(KINDS[RACK].least, int(tmpfs * RACK_TMPFS_SHARE))
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +120,7 @@ class CacheReading:
         used: Bytes they hold now.
         hits: Hits since the watcher started, counted up only.
         misses: Misses since the watcher started, counted up only.
-        units: Processes or connections that hold one; 1 for the shared cache.
+        units: Processes or connections that hold one; 1 for the rack cache.
     """
 
     used: int = 0
@@ -138,8 +140,8 @@ class MemoryReading:
         pressure: PSI "some" of memory, percent over 60 seconds.
         reserve: What the stewards may hold at once, kept free.
         caches: What each kind holds, by its name; a kind without a reading keeps its budget.
-        shared_most: The most the shared cache may hold (`shared_most`).
-        tmpfs: The size of the shared cache's tmpfs, `None` when unknown.
+        rack_most: The most the rack cache may hold (`rack_most`).
+        tmpfs: The size of the rack cache's tmpfs, `None` when unknown.
     """
 
     now: float
@@ -148,7 +150,7 @@ class MemoryReading:
     pressure: float = 0.0
     reserve: int = 0
     caches: Mapping[str, CacheReading] = field(default_factory=dict)
-    shared_most: int = SHARED_UNMEASURED
+    rack_most: int = RACK_UNMEASURED
     tmpfs: int | None = None
 
 
@@ -290,7 +292,7 @@ class MemoryRegulator:
         return state, state._step(reading, aim=aim, change=change)
 
     def _most(self, name: str, reading: MemoryReading) -> int:
-        return reading.shared_most if name == SHARED else KINDS[name].most
+        return reading.rack_most if name == RACK else KINDS[name].most
 
     def _changed(self, budget: dict[str, int]) -> MemoryRegulator:
         if budget == dict(self.budget):

@@ -188,9 +188,16 @@ class Calls:
         Raises:
             CallsError: The steward did not answer in time or refused the call.
         """
-        answer = self._exchange(
-            "/calls", {"kind": kind, "what": what, "pid": pid, "restartable": restartable}
-        )
+        announced: dict[str, object] = {
+            "kind": kind,
+            "what": what,
+            "pid": pid,
+            "restartable": restartable,
+        }
+        # The announcing process: until the call's own process runs, the steward watches this one,
+        # so that a call whose announcer ended before is given up as well.
+        announced["parent"] = os.getpid()
+        answer = self._exchange("/calls", announced)
         key = request_ids.key_of(str(answer.get("id")))
         if key is None:
             raise CallsError(f"the steward at {self.socket} answered without a request ID")

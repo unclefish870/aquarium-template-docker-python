@@ -4,7 +4,7 @@ Every request of a signed-in browser asks for its account. Django's `ModelBacken
 anew each time; this one keeps it per version of the accounts (platform/versions.py), which every
 change of an account raises, so that a new password, a new role or a deleted account counts at
 the next request in every process. The cache keeps the account's row, never the object
-(platform/cache_local.py). Signing in still checks the password against the database.
+(platform/cache_blade.py). Signing in still checks the password against the database.
 """
 
 from typing import Any
@@ -12,7 +12,7 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import ModelBackend
 
-from app.platform.cache_local import model_from_row, model_row
+from app.platform.cache_blade import model_from_row, model_row
 from app.platform.versions import ACCOUNTS, cached
 
 

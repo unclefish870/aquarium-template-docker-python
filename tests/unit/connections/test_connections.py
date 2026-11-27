@@ -16,6 +16,7 @@ from app.modules.connections import (
     CheckConnection,
     Connection,
     Connections,
+    CreateConnection,
     CreateWebhook,
     DeleteConnection,
     DeleteWebhook,
@@ -32,13 +33,14 @@ from app.modules.connections import (
     RunWebhook,
     ShowWebhook,
     Webhooks,
+    checked_connection_name,
     checked_need,
     signature,
 )
 from app.modules.connections.adapters import spool
 from app.modules.connections.adapters.http_outside import HttpOutside
-from app.modules.connections.adapters.sealed import Sealer
 from app.modules.connections.domain.connection import (
+    ConnectionCheck,
     ConnectionSummary,
     checked_header,
     checked_secret,
@@ -54,41 +56,13 @@ from app.modules.connections.domain.webhook import (
     next_try,
 )
 from app.platform.config_files import ConfigFiles
+from app.platform.sealed import Sealer
+from fakes.connections import FakeConnections
 
 NOW = datetime(2026, 11, 15, 8, 0, tzinfo=UTC)
 HA = Need("home_assistant", "switches the lights", ("bearer", "none"), "api/")
 DOCS = Need("docs", "files the documents", ("header",), "")
-
-
-class FakeConnections:
-    """The connection store in memory."""
-
-    def __init__(self) -> None:
-        self.rows: dict[str, Connection] = {}
-        self.secrets: dict[str, str] = {}
-
-    def connections(self) -> tuple[Connection, ...]:
-        return tuple(self.rows[n] for n in sorted(self.rows))
-
-    def get(self, name: str) -> Connection | None:
-        return self.rows.get(name)
-
-    def save(self, connection: Connection, *, keep_secret: bool) -> None:
-        self.rows[connection.name] = connection
-        if not keep_secret:
-            self.secrets.pop(connection.name, None)
-            self.rows[connection.name] = replace(connection, stored_secret=False)
-
-    def save_secret(self, name: str, secret: str) -> None:
-        self.secrets[name] = secret
-        self.rows[name] = replace(self.rows[name], stored_secret=True)
-
-    def secret(self, name: str) -> str | None:
-        return self.secrets.get(name)
-
-    def delete(self, name: str) -> bool:
-        self.secrets.pop(name, None)
-        return self.rows.pop(name, None) is not None
+FINTS = Need("fints", "fetches bank statements", ("none", "bearer"), "hbci", multiple=True)
 
 
 class FakeOutside:
@@ -448,6 +422,150 @@ def test_del_connection_forgets_the_values_but_the_need_stays(
     assert [r.msg for r in events.records if r.msg == Event.CONNECTION_DELETED]
 
 
+def test_multiple_need_creates_lists_and_reaches_named_instances(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    given: dict[str, str] = {
+        "connection_dkb": "docker-token",
+        "connection_dkb_ca": "DKB-CA-PEM",
+    }
+    connections = Connections({"home_assistant": HA, "fints": FINTS}, FakeConnections(), given.get)
+    outside = FakeOutside()
+    create = CreateConnection(connections, outside, lambda: NOW)
+    listing = ListConnections(connections)
+
+    # Before any instance exists: only the single need is listed, and `offer` names `fints`.
+    initial = listing()
+    assert [c.name for c in initial.connections] == ["home_assistant"]
+    assert [n.name for n in initial.offer.needs] == ["fints"]
+    assert connections.for_need("fints") == ()
+    assert [c.name for c in connections.for_need("home_assistant")] == ["home_assistant"]
+
+    # Dry run validates without storing.
+    dry = create("sparkasse", need="fints", url="https://fints.sparkasse.example/", dry_run=True)
+    assert not dry.changed
+    assert (dry.connection.name, dry.connection.need, dry.connection.multiple) == (
+        "sparkasse",
+        "fints",
+        True,
+    )
+    assert connections.store.get("sparkasse") is None
+
+    # Create two named instances for the same `multiple` need.
+    created_sp = create("sparkasse", need="fints", url="https://fints.sparkasse.example/")
+    assert created_sp.changed
+    assert (created_sp.connection.auth, created_sp.connection.ready) == ("none", True)
+    created_dkb = create(
+        "dkb", need="fints", url="https://fints.dkb.example/", auth="bearer", timeout=45
+    )
+    assert (created_dkb.changed, created_dkb.connection.secret) == (True, "docker")
+    assert [r.msg for r in events.records if r.msg == Event.CONNECTION_CREATED]
+
+    # Filtering by need and module lookup `for_need` / `reach(name, need=...)`.
+    assert [c.name for c in listing().connections] == ["dkb", "home_assistant", "sparkasse"]
+    assert [c.name for c in listing(need="fints").connections] == ["dkb", "sparkasse"]
+    assert [c.name for c in connections.for_need("fints")] == ["dkb", "sparkasse"]
+    dkb_reach = connections.reach("dkb", need="fints")
+    assert (dkb_reach.name, dkb_reach.secret, dkb_reach.ca_pem) == (
+        "dkb",
+        "docker-token",
+        "DKB-CA-PEM",
+    )
+    # A module asking with its own `need` cannot reach a connection of another need.
+    EditConnection(connections, outside, lambda: NOW)(
+        "home_assistant", url="https://ha.lan/", auth="none"
+    )
+    with pytest.raises(NotFoundError):
+        connections.reach("home_assistant", need="fints")
+    with pytest.raises(NotFoundError):
+        connections.reach("dkb", need="home_assistant")
+
+
+def test_multiple_need_edits_probes_and_deletes_named_instances() -> None:
+    no_secret: dict[str, str] = {}
+    connections = Connections(
+        {"home_assistant": HA, "fints": FINTS}, FakeConnections(), no_secret.get
+    )
+    outside = FakeOutside()
+    CreateConnection(connections, outside, lambda: NOW)(
+        "sparkasse", need="fints", url="https://fints.sparkasse.example/"
+    )
+    EditConnection(connections, outside, lambda: NOW)("sparkasse", auth="bearer", timeout=60)
+    assert connections.summary("sparkasse").secret == "missing"
+    EditConnectionSecret(connections)("sparkasse", secret="sp-secret")
+    assert connections.reach("sparkasse", need="fints").secret == "sp-secret"
+    checked = CheckConnection(connections, outside)("sparkasse")
+    assert checked.reachable
+    assert outside.probes[-1][1] == "hbci"
+
+    deleted = DeleteConnection(connections)("sparkasse")
+    assert (deleted.changed, deleted.connection.name) == (True, "sparkasse")
+    assert connections.for_need("fints") == ()
+    with pytest.raises(NotFoundError):
+        connections.summary("sparkasse")
+
+
+def test_new_connection_refuses_invalid_names_single_needs_unknown_needs_and_duplicates() -> None:
+    assert checked_connection_name(" bank_1 ") == "bank_1"
+    with pytest.raises(DomainError) as bad_name:
+        checked_connection_name("Bank-1")
+    assert bad_name.value.message_key == "connection_name_invalid"
+
+    no_secret: dict[str, str] = {}
+    connections = Connections(
+        {"home_assistant": HA, "fints": FINTS}, FakeConnections(), no_secret.get
+    )
+    create = CreateConnection(connections, FakeOutside(), lambda: NOW)
+    with pytest.raises(NotFoundError) as unknown_need:
+        create("x", need="other", url="https://example.org/")
+    assert unknown_need.value.message_key == "connection_need_unknown"
+    with pytest.raises(DomainError) as single:
+        create("ha2", need="home_assistant", url="https://ha.lan/")
+    assert single.value.message_key == "connection_need_single"
+    # Colliding with a declared single need name is refused even before it is set up.
+    with pytest.raises(DomainError) as collides_single:
+        create("home_assistant", need="fints", url="https://fints.example/")
+    assert collides_single.value.message_key == "connection_exists"
+    create("sparkasse", need="fints", url="https://fints.example/")
+    with pytest.raises(DomainError) as duplicate:
+        create("sparkasse", need="fints", url="https://fints2.example/")
+    assert duplicate.value.message_key == "connection_exists"
+    with pytest.raises(NotFoundError):
+        ListConnections(connections)(need="unknown_need")
+
+
+def test_no_named_connection_ends_like_the_secret_of_another_ones_ca() -> None:
+    """`bank_ca` would share the Docker secret `connection_bank_ca` with the CA of `bank`."""
+    with pytest.raises(DomainError) as ca:
+        checked_connection_name("bank_ca")
+    assert ca.value.message_key == "connection_name_invalid"
+    assert checked_connection_name("bank_cash") == "bank_cash"
+
+
+def test_a_named_connection_whose_need_is_no_longer_multiple_is_listed_and_can_go() -> None:
+    no_secret: dict[str, str] = {}
+    store = FakeConnections()
+    before = Connections({"fints": FINTS}, store, no_secret.get)
+    CreateConnection(before, FakeOutside(), lambda: NOW)(
+        "sparkasse", need="fints", url="https://fints.sparkasse.example/"
+    )
+    single = replace(FINTS, multiple=False)
+    after = Connections({"fints": single}, store, no_secret.get)  # an update of the program
+    listing = ListConnections(after)()
+    assert [c.name for c in listing.connections] == ["fints"]
+    assert listing.offer.orphaned == ("sparkasse",)
+    with pytest.raises(NotFoundError):
+        after.reach("sparkasse")  # never called
+    dry = DeleteConnection(after)("sparkasse", dry_run=True)
+    assert (dry.changed, store.get("sparkasse") is not None) == (False, True)
+    deleted = DeleteConnection(after)("sparkasse")
+    assert (deleted.changed, deleted.connection.name) == (True, "sparkasse")
+    assert store.get("sparkasse") is None
+    assert ListConnections(after)().offer.orphaned == ()
+    with pytest.raises(NotFoundError):
+        DeleteConnection(after)("sparkasse")
+
+
 # Webhooks
 
 
@@ -652,16 +770,13 @@ def test_the_spool_keeps_only_offered_events(tmp_path: Path) -> None:
     assert spool.take(ConfigFiles(tmp_path / "none")) == []
 
 
-def test_a_sealed_secret_opens_only_for_its_owner_and_key(
-    events: pytest.LogCaptureFixture,
-) -> None:
-    sealer = Sealer(lambda: b"k" * 50)
+def test_a_sealed_secret_opens_only_for_its_owner_and_key() -> None:
+    sealer = Sealer(lambda: b"k" * 50, "connections")
     sealed = sealer.seal("token", "connection:ha")
     assert b"token" not in sealed
     assert sealer.open(sealed, "connection:ha") == "token"
     assert sealer.open(sealed, "connection:other") is None
-    assert Sealer(lambda: b"x" * 50).open(sealed, "connection:ha") is None
-    assert [r for r in events.records if r.msg == Event.CONNECTION_SECRET_UNREADABLE]
+    assert Sealer(lambda: b"x" * 50, "connections").open(sealed, "connection:ha") is None
 
 
 def test_the_http_adapter_checks_addresses_and_never_raises() -> None:
@@ -685,3 +800,98 @@ def test_the_http_adapter_checks_addresses_and_never_raises() -> None:
     )
     away = unreachable.probe(reach, "")
     assert (away.reachable, away.status, away.error) == (False, None, "outgoing_unreachable")
+
+
+class _Instances:
+    """`Connections` with `count` named instances of the need `bank`, all set up."""
+
+    def __init__(self, count: int) -> None:
+        self.needs: dict[str, object] = {}
+        self.names = [f"bank_{n:02d}" for n in range(count)]
+
+    def all_summaries(self) -> tuple[ConnectionSummary, ...]:
+        return tuple(
+            ConnectionSummary(
+                name,
+                "bank",
+                True,
+                "",
+                ("none",),
+                True,
+                "https://bank.example",
+                "none",
+                None,
+                "none",
+                False,
+                5,
+                None,
+            )
+            for name in self.names
+        )
+
+
+def test_many_slow_instances_never_keep_the_status_past_its_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """UI-20: probes run eight at a time; a status waits for them a bounded time only."""
+    import threading  # noqa: PLC0415
+    import time  # noqa: PLC0415
+
+    from app import bootstrap  # noqa: PLC0415
+
+    monkeypatch.setattr(bootstrap, "_PROBE_WAIT", 0.5)
+    release = threading.Event()
+    asked: list[str] = []
+
+    def check(name: str) -> ConnectionCheck:
+        asked.append(name)
+        release.wait(5)
+        return ConnectionCheck(None, reachable=True, ms=7)  # type: ignore[arg-type]
+
+    instances = _Instances(20)
+    status = bootstrap._ConnectionStatus(instances, check)  # type: ignore[arg-type]
+    began = time.monotonic()
+    first = status.statuses()
+    assert time.monotonic() - began < 2
+    assert len(first) == 20
+    assert {s.reachable for s in first} == {None}  # being checked
+    assert len(asked) == 8  # eight at a time
+    release.set()
+    deadline = time.monotonic() + 5
+    while len(asked) < 20 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    second = status.statuses()
+    assert {(s.reachable, s.seconds) for s in second} == {(True, 0.007)}
+    assert len(asked) == 20  # answered from what the probes kept
+
+
+def test_statuses_asked_at_once_after_an_instance_went_never_fail() -> None:
+    """UI-20: the status never raises, also when two requests clear the same instance."""
+    import threading  # noqa: PLC0415
+
+    from app import bootstrap  # noqa: PLC0415
+
+    instances = _Instances(3)
+    status = bootstrap._ConnectionStatus(
+        instances,  # type: ignore[arg-type]
+        lambda _name: ConnectionCheck(None, reachable=True, ms=1),  # type: ignore[arg-type]
+    )
+    status.statuses()
+    instances.names.pop()
+    barrier = threading.Barrier(4)
+    failures: list[BaseException] = []
+
+    def ask() -> None:
+        barrier.wait()
+        try:
+            status.statuses()
+        except BaseException as error:
+            failures.append(error)
+
+    workers = [threading.Thread(target=ask) for _ in range(4)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(5)
+    assert failures == []
+    assert [s.name for s in status.statuses()] == ["bank_00", "bank_01"]

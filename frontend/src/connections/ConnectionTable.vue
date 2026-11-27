@@ -25,7 +25,18 @@ const emit = defineEmits<{
 const { t } = useTexts();
 
 function named(connection: Connection): string {
+  if (connection.multiple) {
+    return connection.name;
+  }
   return props.label?.(connection.name) ?? t(`status.connection_name.${connection.name}`);
+}
+
+function details(connection: Connection): string {
+  if (!connection.multiple) {
+    return connection.purpose;
+  }
+  const need = props.label?.(connection.need) ?? t(`status.connection_name.${connection.need}`);
+  return `${need} · ${connection.purpose}`;
 }
 
 function answer(connection: Connection): { tone: "success" | "danger"; label: string } | null {
@@ -66,7 +77,7 @@ function answer(connection: Connection): { tone: "success" | "danger"; label: st
           <td>
             {{ named(connection) }}
             <div class="text-secondary small">
-              {{ connection.purpose }}
+              {{ details(connection) }}
             </div>
           </td>
           <td>
@@ -126,7 +137,7 @@ function answer(connection: Connection): { tone: "success" | "danger"; label: st
                 :disabled="busy"
                 @click="emit('forget', connection)"
               >
-                {{ t("vue.connections.forget") }}
+                {{ t(connection.multiple ? "vue.connections.delete" : "vue.connections.forget") }}
               </BButton>
             </div>
           </td>

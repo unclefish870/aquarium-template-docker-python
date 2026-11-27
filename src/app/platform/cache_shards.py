@@ -6,7 +6,7 @@ so only processes with Django import this module; the check of every process is
 platform/cache_store.py.
 
 What the entries may hold together is the memory regulator's budget (platform/memory_regulator.py,
-kind `shared`), split evenly over the shards: each process gives its open shards each new budget
+kind `rack`), split evenly over the shards: each process gives its open shards each new budget
 (`resize`), as diskcache keeps the limit per `Cache` object and drops entries on its own writes;
 a smaller budget is culled at once, so that the tmpfs gives the memory back. The shards of the
 counts are never resized: they drop nothing to make room.
@@ -35,7 +35,7 @@ from app.platform.cache_store import (
     emptied,
 )
 from app.platform.database import shared_file
-from app.platform.memory_regulator import SHARED
+from app.platform.memory_regulator import RACK
 from app.platform.volumes import MOUNTS
 
 logger = logging.getLogger(__name__)
@@ -120,7 +120,7 @@ class Shards:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.emptied = emptied(folder)
-        settings = {**_SETTINGS, "size_limit": shard_limit(memory_share.limit(SHARED))}
+        settings = {**_SETTINGS, "size_limit": shard_limit(memory_share.limit(RACK))}
         self.entries = tuple(_shard(folder / f"{number:03d}", settings) for number in range(SHARDS))
         counts = folder / "counts"
         group_folder.make(counts)

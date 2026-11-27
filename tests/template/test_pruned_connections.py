@@ -83,8 +83,14 @@ def test_a_program_without_the_block_calls_nothing_outside(tmp_path: Path) -> No
 
     root = pruned(tmp_path / "copy", gone)
     pins = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert "httpx2" in {pin.split("==")[0] for pin in pins["project"]["dependencies"]}
+    runtime_pins = {pin.split("==")[0] for pin in pins["project"]["dependencies"]}
+    dev_pins = {pin.split("==")[0] for pin in pins["dependency-groups"]["dev"]}
+    assert "httpx2" in runtime_pins
+    assert "requests" not in runtime_pins
+    assert not ({"httpx", "httpcore"} & dev_pins)
     assert not (root / "src" / "app" / "platform" / "outgoing.py").exists()
+    assert not (root / "src" / "app" / "platform" / "outgoing_requests.py").exists()
+    assert not (root / "src" / "app" / "platform" / "outgoing_httpx.py").exists()
     importing = [
         path.relative_to(root).as_posix()
         for path in sorted((root / "src").rglob("*.py"))

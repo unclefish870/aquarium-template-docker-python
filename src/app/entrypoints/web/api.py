@@ -70,7 +70,7 @@ from app.platform.event_table import StoredEvent
 from app.platform.files import parse_json, parse_received_json
 from app.platform.meter import labels
 from app.platform.system import read_banner
-from app.platform.versions import local
+from app.platform.versions import blade
 
 logger = logging.getLogger(__name__)
 
@@ -463,7 +463,7 @@ def document(request: HttpRequest) -> HttpResponseBase:
         return JsonResponse(body, json_dumps_params=COMPACT).content
 
     key = f"openapi:{translator.language}:{base}"
-    content = local().get_or_compute(key, build, None)
+    content = blade().get_or_compute(key, build, None)
     return _conditional(request, HttpResponse(content, content_type="application/json"))
 
 

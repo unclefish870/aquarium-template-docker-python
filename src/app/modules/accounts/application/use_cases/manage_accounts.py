@@ -6,13 +6,14 @@ own password first; the terminal counts as an administrator.
 """
 
 import logging
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Sequence
 
 from app.kernel.errors import DomainError, InvocationError, NotAllowedError, NotFoundError
 from app.kernel.events import Event
 from app.kernel.paging import cut, position
 from app.kernel.requester import ADMIN, DEFAULT_ROLE, Requester
-from app.modules.accounts.application.ports.account_store import AccountStore
+from app.modules.accounts.application.ports.account_store import AccountCleanup, AccountStore
 from app.modules.accounts.application.ports.preference_store import PreferenceStore
 from app.modules.accounts.domain.account import (
     AccountList,
@@ -104,6 +105,8 @@ class CreateAccount:
             raise NotFoundError("role_unknown", role=role)
         if self._store.get(name) is not None:
             raise DomainError("account_exists", user=name)
+        if self._store.is_retired(name):
+            raise DomainError("account_name_retired", user=name)
         self._store.check_password(name, password)
         if dry_run:
             return AccountReport(name, role, changed=False)
@@ -151,20 +154,105 @@ class ChangePassword:
         return AccountReport(account.name, account.role, changed=True, signed_out=ended)
 
 
+def _run_now(work: Callable[[], None]) -> None:
+    """Default commit hook outside `run_once`: runs the follow-up right away."""
+    work()
+
+
+class FinishAccountCleanups:
+    """Runs the module cleanups of deleted accounts that have not all run yet (DAT-03).
+
+    `del user` keeps the cleanups still due with the retired name, in the transaction that deletes
+    the account; they run once that commits. A process that ended before, or a cleanup that
+    failed, leaves them due: the worker's upkeep runs them again until each one ran. A cleanup is
+    idempotent, so a second run changes nothing. A failure is logged as `account_cleanup_failed`
+    once per process, account and cleanup, until it runs; a cleanup this version no longer has is
+    dropped.
+
+    Args:
+        store: The accounts.
+        cleanups: What modules registered to clear their references to a deleted account.
+    """
+
+    def __init__(self, store: AccountStore, cleanups: Sequence[AccountCleanup] = ()) -> None:
+        self._store = store
+        self._cleanups = cleanups
+        self._lock = threading.Lock()
+        self._failed: set[tuple[str, str]] = set()
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """The registered cleanups, in their order."""
+        return tuple(cleanup.name for cleanup in self._cleanups)
+
+    def __call__(self, name: str | None = None) -> int:
+        """Runs the cleanups still due, of one account or of all.
+
+        Returns:
+            How many ran.
+        """
+        by_name = {cleanup.name: cleanup for cleanup in self._cleanups}
+        ran = 0
+        for pending in self._store.unclean(name):
+            for due in pending.cleanups:
+                cleanup = by_name.get(due)
+                if cleanup is not None and not self._ran(pending.name, cleanup):
+                    continue
+                self._store.cleaned(pending.name, due)
+                ran += cleanup is not None
+        return ran
+
+    def _ran(self, name: str, cleanup: AccountCleanup) -> bool:
+        """Runs one cleanup; logs a failure the first time in this process."""
+        try:
+            cleanup.forget_account(name)
+        except Exception as error:
+            with self._lock:
+                first = (name, cleanup.name) not in self._failed
+                self._failed.add((name, cleanup.name))
+            if first:
+                logger.error(
+                    Event.ACCOUNT_CLEANUP_FAILED,
+                    extra={"user": name, "cleanup": cleanup.name, "detail": str(error)},
+                )
+            return False
+        with self._lock:
+            self._failed.discard((name, cleanup.name))
+        return True
+
+
 class DeleteAccount:
-    """`del user <name>`: removes an account, never the last administrator.
+    """`del user <name>`: removes an account, retires its name, runs module cleanups.
+
+    Never deletes the last administrator. Deleting the account, retiring its name and keeping the
+    cleanups due commit in the core database first (SEC-09); the cleanups then run through
+    `after_commit`, each in its own database (DAT-03), so no transaction spans two databases. A
+    cleanup that fails, or one a process that ended never ran, stays due and runs again in the
+    worker's upkeep (`FinishAccountCleanups`). The answer is kept before the cleanups run, so the
+    report names those that run afterwards (`cleanups_due`); one still due shows in `status`.
 
     Args:
         store: The accounts.
         preferences: What the accounts chose; a deleted account's choices go with it.
+        finish: Runs the cleanups due, with what other modules registered.
+        after_commit: Schedules the module cleanups to run once the core deletion commits.
     """
 
-    def __init__(self, store: AccountStore, preferences: PreferenceStore) -> None:
+    def __init__(
+        self,
+        store: AccountStore,
+        preferences: PreferenceStore,
+        finish: FinishAccountCleanups | None = None,
+        *,
+        after_commit: Callable[[Callable[[], None]], None] = _run_now,
+    ) -> None:
         self._store = store
         self._preferences = preferences
+        self._finish = finish or FinishAccountCleanups(store)
+        self._after_commit = after_commit
 
     def __call__(self, name: str, *, requester: Requester, dry_run: bool = False) -> AccountReport:
-        """Deletes the account and ends its sessions.
+        """Deletes the account, ends its sessions and schedules registered module cleanups.
 
         Raises:
             NotAllowedError: The requester is no administrator.
@@ -176,10 +264,19 @@ class DeleteAccount:
         if dry_run:
             return AccountReport(account.name, account.role, changed=False)
         ended = self._store.end_sessions(account.name, reason=SignOut.REMOVED)
-        self._store.delete(account.name)
+        cleanups = self._finish.names
+        self._store.delete(account.name, cleanups)
         self._preferences.forget(account.name)
+        if cleanups:
+            self._after_commit(lambda: self._cleaned(account.name))
         logger.info(Event.ACCOUNT_DELETED, extra={"user": account.name, "signed_out": ended})
-        return AccountReport(account.name, account.role, changed=True, signed_out=ended)
+        return AccountReport(
+            account.name, account.role, changed=True, signed_out=ended, cleanups_due=cleanups
+        )
+
+    def _cleaned(self, name: str) -> None:
+        """Runs the account's cleanups once the deletion committed."""
+        self._finish(name)
 
 
 def _admin_only(requester: Requester) -> None:

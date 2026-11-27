@@ -502,7 +502,7 @@ def test_the_program_backs_up_and_restores_both_parts(
     _sql(environ, insert)
     made = cli("backup", environ=environ)
     assert made.code == ExitCode.SUCCESS, made.stderr
-    assert "external database too: 1 tables" in made.stdout
+    assert "external database too: 1 table" in made.stdout
     name = made.stdout.split()[1].rstrip(":")
     _sql(environ, "DELETE FROM checksum_run")
     _sql(environ, insert.replace("/data/files", "/data/later"))
@@ -515,7 +515,7 @@ def test_the_program_backs_up_and_restores_both_parts(
     assert restored.code == ExitCode.SUCCESS, restored.stderr
     assert _sql(environ, "SELECT folder FROM checksum_run") == [("/data/files",)]
     replaced = f"external database {environ['DB_NAME']} on {environ['DB_HOST']}:5432 was replaced"
-    assert f"{replaced}: 1 tables" in restored.stdout
+    assert f"{replaced}: 1 table" in restored.stdout
 
 
 def test_without_the_database_a_backup_fails_and_internal_only_restores(

@@ -34,6 +34,7 @@ dependencies = [
     "psutil==7.2.2",
     "psycopg==3.3.7",
     "pyyaml==6.0.3",
+    "requests==2.34.2",  # aquarium:block external-connections
     "rich==15.0.0",
     "segno==1.6.6",
     "sortedcontainers==2.4.0",
@@ -57,6 +58,8 @@ dev = [
     "deptry==0.25.1",
     "django-stubs==6.1.2",
     "git-cliff==2.14.2",
+    "httpcore==1.0.9",
+    "httpx==0.29.0",
     "hypothesis==6.170.2",
     "import-linter==2.15",
     "linkify-it-py==2.2.0",
@@ -83,7 +86,8 @@ dev = [
 # Python packages come from PyPI only, through uv.lock (CTR-05): resolved for Linux on the architectures of
 # [toolchain] in config/build/targets.toml (forced duplicate, kept equal by a consistency test), only wheels, and only
 # versions published at least 5 days ago, so that a compromised release is usually found and pulled before it reaches
-# a build (REL-02). A security fix may skip the wait for one package with exclude-newer-package.
+# a build (REL-02). A deliberate exception skips the wait once on the command line with
+# `--exclude-newer-package <name>=false`, keeping this file free of temporary entries.
 [tool.uv]
 package = false
 environments = [
@@ -172,7 +176,7 @@ mypy_path = "src:scripts:tests"
 files = ["src", "scripts", "tests"]
 warn_unreachable = true
 
-# diskcache brings no types (DAT-18): the shared cache's modules take what they use of it as Any.
+# diskcache brings no types (DAT-18): the rack cache's modules take what they use of it as Any.
 [[tool.mypy.overrides]]
 module = ["diskcache", "diskcache.*"]
 ignore_missing_imports = true
@@ -199,11 +203,18 @@ known_first_party = ["app"]
 # database address (DAT-13), and `zoneinfo` reads tzdata.
 DEP002 = ["granian", "psycopg", "tzdata"]
 # Scripts of the dev container: the app icons are drawn with the browser, the toolchain update reads certifi's version.
-DEP004 = ["certifi", "playwright"]
-# aquarium:begin block external-access
-# Comes with Django: the MCP tools reach the synchronous use cases through its `sync_to_async` (MCP-05).
-DEP003 = ["asgiref"]
-# aquarium:end block external-access
+DEP004 = [
+    "certifi",
+    "playwright",
+    # Optional bridge for libraries that ship classic httpx; installed only in dev for tests (STK-06).
+    "httpx",  # aquarium:block external-connections
+]
+DEP003 = [
+    # Comes with Django: the MCP tools reach the synchronous use cases through its `sync_to_async` (MCP-05).
+    "asgiref",  # aquarium:block external-access
+    # Comes with httpx2: async outgoing transports run the synchronous relay in a thread (UI-20).
+    "anyio",  # aquarium:block external-connections
+]
 
 # Unused code (vulture, QUA-14) in `src/` and `scripts/`; the tests do not count as a use. Code that is used without
 # being named in the code is listed here with the reason, never a name that only waits for a use (PRI-11).
@@ -214,16 +225,19 @@ min_confidence = 60
 exclude = ["*/apps.py", "*/migrations/*"]
 ignore_names = [
     # Django: named as a text in its settings, or looked up by a fixed name
-    "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware", "SharedCache",
+    "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware", "RackCache",
     "allow_relation", "db_for_read", "db_for_write", "process_exception", "process_view", "csrf_failure",
     "handler400", "handler403", "handler404", "handler500", "page_values", "urlpatterns",
     "has_key", "touch", "validate_key", "cache_key_prefix", "session_data", "transaction_mode", "_csp_config",
     "supports_async_task", "supports_defer", "supports_get_result", "supports_priority",
     # Django's database backend: the suffix of each key column's type, and the factory of its cursors
     "data_types_suffix", "create_cursor",
-    # diskcache and Django call these by name: the shared cache's `Disk`, its shards' connection, `decr`, `aload`
-    "fetch", "_con", "decr", "aload",
-    # cachetools keeps the size of a cache in this private name, without a setter (platform/cache_local.py)
+    # diskcache and Django call these by name: the rack cache's `Disk`, its shards' connection, `decr`, and the
+    # sessions' asynchronous calls and the key Django reads after an ended one
+    "fetch", "_con", "decr", "aload", "asave", "adelete", "_session_key",
+    # an `atexit` hook, which Python calls by itself; a column only the database and the restore read
+    "_wait_unended", "retired_at",
+    # cachetools keeps the size of a cache in this private name, without a setter (platform/cache_blade.py)
     "_Cache__maxsize",
     # Django models: the classes are found through the app registry, the options of `Meta` by name
     "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
@@ -250,9 +264,10 @@ ignore_names = [
     # http.client reads the socket a connection over a Unix socket sets; the tests take back `forbid` and the claims
     # of the databases
     "sock", "allow_again", "release_all",
-    # socketserver reads the scribe's options by name; the tests close the files of documents and the shared cache's
+    # socketserver reads the scribe's options by name; the tests close the files of documents and the rack cache's
     # shards; tinyrecord's `abort`
     "daemon_threads", "block_on_close", "request_queue_size", "forget_all", "close_all", "abort",
+    "DjangoApprovalStore",  # aquarium:block example - the reference store of a decision, shown by its contract test
     "steward_mcp",  # aquarium:block external-access
     # fields that leave through the serializers of the API, the settings and the CLI, and columns only SQL reads
     "background", "copyright", "cpu_quota", "extension", "foreground", "joined", "license", "media_type",
@@ -265,9 +280,16 @@ ignore_names = [
     "backup_mismatches", "external_mismatches", "folder_mismatches", "is_known", "known_files", "table_mismatches",
     "yaml_only_keys",
     # offered to the program's own modules, which the base does not use itself: tasks queued for an account, the
-    # shipped documents (DAT-03), the reader of a foreign database
+    # shipped documents (DAT-03), the reader of a foreign database, the approval state machine (DAT-10)
     "on_behalf", "reference_documents",
     "SqlForeignCatalog",  # aquarium:block example-db
+    "approve", "reject", "lapse", "forgettable",  # aquarium:block example
+    # aquarium:begin block external-connections
+    # outgoing library bridges offered to business module adapters (STK-06), plus transport and
+    # `requests.Response` protocol hooks called by `httpx`/`httpx2`/`requests`
+    "httpx2_transport", "httpx2_async_transport", "RequestsAdapter", "HttpxTransport",
+    "AsyncHttpxTransport", "handle_request", "_original_response", "release_conn",
+    # aquarium:end block external-connections
 ]
 
 # Spelling (typos, QUA-14) in every text file Git knows. German texts, files of others and lock files are left out;
@@ -415,6 +437,7 @@ modules = [
     "app.modules.protection",
     "app.modules.example",  # aquarium:block example
     "app.modules.connections",  # aquarium:block external-connections
+    "app.modules.dashboard",  # aquarium:block dashboard
 ]
 
 # Mutation testing (QUA-11): domain and application layers of every module, and the kernel. scripts/gates full runs
@@ -423,12 +446,13 @@ modules = [
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
 # Files the unit tests read besides the code: frontend/src/styles/ and frontend/build/tokens.ts for the check that the
-# styles use only tokens of ui.json, frontend/stryker.config.json for the files Stryker leaves out;
+# styles use only tokens of ui.json, frontend/stryker.config.json for the files Stryker leaves out, .agents/ for the
+# verb rule tests of test_catalog.py;
 # .git/, so that the copy counts as the dev checkout and the program skips the mount check of /data (CTR-13).
 # mutmut copies a single file only into a folder that is already there: frontend/build/ goes as a whole.
 also_copy = [
-    "config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/", "frontend/package-lock.json",
-    "frontend/stryker.config.json", ".git/",
+    ".agents/", "config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/",
+    "frontend/package-lock.json", "frontend/stryker.config.json", ".git/",
 ]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]
 # Every mutant meets the tests in the same order, so that two runs give the same score.

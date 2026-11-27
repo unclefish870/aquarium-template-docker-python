@@ -25,6 +25,7 @@ from app.modules.system import (
     ActivityList,
     CheckHealth,
     CheckResult,
+    CleanupDue,
     ConnectionStatus,
     DataPart,
     JobHour,
@@ -164,28 +165,83 @@ class _Connection:
         return self._status
 
 
+class _ConnectionGroup:
+    def __init__(self, *items: ConnectionStatus) -> None:
+        self._items = items
+
+    def statuses(self) -> tuple[ConnectionStatus, ...]:
+        return self._items
+
+
 def test_show_status_probes_each_connection_once() -> None:
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
     settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "en")
     mail = _Connection(ConnectionStatus("mail", "smtp:25", True, reachable=True, seconds=0.01))
     queue = _Connection(ConnectionStatus("queue", None, False, reachable=None, seconds=None))
+    banks = _ConnectionGroup(
+        ConnectionStatus(
+            "dkb", "https://dkb.lan/", True, reachable=True, seconds=0.02, need="fints"
+        ),
+        ConnectionStatus(
+            "sparkasse", "https://sk.lan/", True, reachable=False, seconds=None, need="fints"
+        ),
+    )
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
     volumes = FakeVolumes({}, writable=set())
     show = ShowStatus(
-        program, lambda: settings, paths, volumes, SERVER, connections=(mail, queue), **_history()
+        program,
+        lambda: settings,
+        paths,
+        volumes,
+        SERVER,
+        connections=(mail, queue, banks),
+        **_history(),
     )
     report = show()
-    assert report.connections == (mail.status(), queue.status())
+    assert report.connections == (mail.status(), queue.status(), *banks.statuses())
     assert (mail.asked, queue.asked) == (2, 2)  # once by the status, once by this test
     none = ShowStatus(program, lambda: settings, paths, volumes, SERVER, **_history())
     assert none().connections == ()
-    # Every role reads the status, from outside too; where a connection goes, admin alone.
+    # Every role reads the status, from outside too; where a connection goes and the names an
+    # administrator chose, admin alone.
     reader = Requester(account="ben", role="read", commands=frozenset({"status"}))
     shown = show(requester=reader).connections
     assert [(c.name, c.target, c.reachable) for c in shown] == [
         ("mail", None, True),
         ("queue", None, None),
+        ("fints_1", None, True),
+        ("fints_2", None, False),
     ]
+
+
+def test_the_status_names_the_deleted_users_with_cleanups_due_to_administrators_alone() -> None:
+    """DAT-03: a cleanup still due stays in the status; its user name, administrators alone."""
+    paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "en")
+    program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
+    volumes = FakeVolumes({}, writable=set())
+    due = (CleanupDue("ben", ("example.exclusions",)), CleanupDue("cara", ("a", "b")))
+    show = ShowStatus(
+        program, lambda: settings, paths, volumes, SERVER, cleanups_due=lambda: due, **_history()
+    )
+    assert show().cleanups_due == due
+    reader = Requester(account="ben", role="read", commands=frozenset({"status"}))
+    assert show(requester=reader).cleanups_due == (
+        CleanupDue(None, ("example.exclusions",)),
+        CleanupDue(None, ("a", "b")),
+    )
+    assert (
+        ShowStatus(program, lambda: settings, paths, volumes, SERVER, **_history())().cleanups_due
+        == ()
+    )
+
+    def unreadable() -> tuple[CleanupDue, ...]:
+        raise AdapterError("documents_damaged", file="core.sqlite")
+
+    broken = ShowStatus(
+        program, lambda: settings, paths, volumes, SERVER, cleanups_due=unreadable, **_history()
+    )
+    assert broken().cleanups_due == ()  # the overview stays usable
 
 
 NOW = datetime(2026, 10, 29, 12, 30, tzinfo=UTC)

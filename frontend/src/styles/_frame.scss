@@ -6,15 +6,18 @@
 // its dark mode: the dark surface, white text at 70 %, white for the active view and the name. Hovering moves the text
 // towards the active colour as far as Tabler does (70 % to 75 % white). Its focus ring has its own colour, since the
 // page's might not stand out on the sidebar (3:1, UI-14). The colour scheme (scroll bar) follows the background.
+$sidebar-background: var(--color-sidebar-background, #{t.$dark-color-surface});
+$sidebar-border: var(--color-sidebar-border, #{t.$dark-color-border});
+
 .navbar-vertical {
-  --bs-navbar-bg: var(--color-sidebar-background, #{t.$dark-color-surface});
+  --bs-navbar-bg: #{$sidebar-background};
   --bs-navbar-color: var(--color-sidebar-text, color-mix(in oklab, var(--bs-white) 70%, transparent));
   --bs-navbar-active-color: var(--color-sidebar-active, var(--bs-white));
   --bs-navbar-hover-color: color-mix(in srgb, var(--bs-navbar-color), var(--bs-navbar-active-color) 17%);
   --bs-navbar-active-bg: var(--color-sidebar-active-background, var(--bs-navbar-bg));
   --bs-navbar-brand-color: var(--bs-navbar-active-color);
   --bs-navbar-brand-hover-color: var(--bs-navbar-active-color);
-  --bs-navbar-border-color: var(--color-sidebar-border, #{t.$dark-color-border});
+  --bs-navbar-border-color: #{$sidebar-border};
   --color-focus: var(--color-sidebar-focus, #{t.$dark-color-focus});
   --bs-focus-ring-color: var(--color-focus);
 
@@ -37,6 +40,22 @@
 
 [data-bs-theme="dark"] .navbar-vertical {
   color-scheme: t.$dark-sidebar-scheme;
+}
+
+// Tabler fixes the sidebar of a wide screen to the window: it stays in view while the page scrolls, but it is only as
+// tall as the window. Behind it the page draws a strip of its colour and its border down to its end, so that an image
+// of the whole page, or a page longer than the window, shows the sidebar all the way down; the sidebar itself and how
+// it scrolls stay Tabler's.
+@media (width >= 992px) {
+  .page:has(> .navbar-vertical.navbar-expand-lg)::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--bs-sidebar-width);
+    content: "";
+    background: $sidebar-background;
+    box-shadow: inset calc(-1 * var(--bs-border-width)) 0 0 0 $sidebar-border;
+  }
 }
 
 // The field in the bar that opens the command palette looks like Tabler's search field, with the shortcut at its end;

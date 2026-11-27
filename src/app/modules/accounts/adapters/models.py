@@ -7,6 +7,7 @@ too, whose commands follow from the catalog's levels; an own role holds one of D
 permissions per command it grants.
 """
 
+from datetime import datetime
 from typing import Any
 
 from django.contrib.auth.models import AbstractUser, Group
@@ -62,3 +63,41 @@ class CommandRight(models.Model):
 
         managed = False
         default_permissions = ()
+
+
+class RetiredAccount(models.Model):
+    """A user name that belonged to a deleted account and may never be used again (SEC-09).
+
+    Modules in the program database or an external database name accounts by text (DAT-03):
+    giving a retired name to another person could tie old rows or audit entries to them.
+    """
+
+    username: models.CharField[str, str] = models.CharField(max_length=150, primary_key=True)
+    retired_at: models.DateTimeField[datetime, datetime] = models.DateTimeField()
+
+    class Meta:
+        """The table keeps its name and grows only when an account is deleted."""
+
+        db_table = "web_retired_account"
+
+
+class AccountCleanupDue(models.Model):
+    """A module cleanup that has still to run for a deleted account (DAT-03).
+
+    `del user` writes one row per registered cleanup in the transaction that deletes the account;
+    a row goes once its cleanup ran. A process that ends before, or a cleanup that fails, leaves
+    it for the worker's upkeep, which runs it again.
+    """
+
+    username: models.CharField[str, str] = models.CharField(max_length=150)
+    cleanup: models.CharField[str, str] = models.CharField(max_length=100)
+
+    class Meta:
+        """One row per account and cleanup; empty while every cleanup ran."""
+
+        db_table = "web_account_cleanup"
+        constraints = (
+            models.UniqueConstraint(
+                fields=("username", "cleanup"), name="web_account_cleanup_once"
+            ),
+        )

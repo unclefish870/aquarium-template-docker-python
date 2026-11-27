@@ -1,7 +1,7 @@
 """`/metrics` (LOG-13): the program's measurements as plain text, for administrators.
 
 The text format is the one Prometheus reads (`# TYPE` lines, one sample per line), written by hand
-without a metrics library. The counters of requests, SQLite commits and the shared cache's waits
+without a metrics library. The counters of requests, SQLite commits and the rack cache's waits
 come from the core database, summed over every process (platform/metrics.py); the queue from the
 job table; cores, workers, threads and the memory emergency mode from the state file of `serve`
 (CTR-15, CTR-16); what each steward sent again, held and gave up on from its counts, by way in
@@ -31,6 +31,7 @@ from app.modules.jobs import QueueFigures
 from app.modules.system import ConnectionStatus, ServerStatus
 from app.platform import system
 from app.platform.capacity import MIN_WORKERS
+from app.platform.memory_regulator import HALO
 from app.platform.meter import Tally, labels, parsed_labels
 from app.platform.scribe import ScribeCounts, read_scribe_counts
 from app.platform.serve_state import ServeState, read_state, state_path
@@ -57,11 +58,11 @@ _COUNTED = {
     ),
     "cache_wait": (
         "cache_waits",
-        "Operations of the shared cache that waited for a locked shard, and their time.",
+        "Operations of the rack cache that waited for a locked shard, and their time.",
     ),
     "cache_refused": (
         "cache_refused",
-        "Entries of the shared cache the program never wrote, refused and removed (DAT-18).",
+        "Entries of the rack cache the program never wrote, refused and removed (DAT-18).",
     ),
 }
 
@@ -336,8 +337,8 @@ def _memory(prefix: str, memory: MemoryState) -> Iterator[str]:
         ("memory_budget_generation", "Counts up with every new budget.", memory.generation),
         ("memory_aim_bytes", "The need the memory regulator aims at.", memory.aim),
         ("memory_reserve_bytes", "Kept free for the web's steward.", memory.reserve),
-        ("cache_tmpfs_bytes", "The tmpfs of the shared cache: its ceiling.", memory.tmpfs),
-        ("cache_shared_most_bytes", "The most the shared cache may hold.", memory.shared_most),
+        ("cache_tmpfs_bytes", "The tmpfs of the rack cache: its ceiling.", memory.tmpfs),
+        ("cache_rack_most_bytes", "The most the rack cache may hold.", memory.rack_most),
         (
             "memory_reclaimable_bytes",
             "What the caches hold above their least.",
@@ -360,7 +361,7 @@ def _memory(prefix: str, memory: MemoryState) -> Iterator[str]:
     for name, kind, description, field in per_kind:
         yield from _header(f"{prefix}_{name}", kind, description)
         yield from (
-            f"{prefix}_{name}{{{labels(cache=cache)}}} {values.get(field, 0)}"
+            f"{prefix}_{name}{{{_cache_labels(cache)}}} {values.get(field, 0)}"
             for cache, values in sorted(memory.caches.items())
         )
     steps = f"{prefix}_memory_budget_steps_total"
@@ -453,7 +454,7 @@ def _regulator(prefix: str, capacity: CapacityState) -> Iterator[str]:
 
 
 def _operation(prefix: str, server: ServerStatus | None) -> Iterator[str]:
-    """The caps of the environment, `/dev/shm` and the entries of the shared cache (CTR-16)."""
+    """The caps of the environment, `/dev/shm` and the entries of the rack cache (CTR-16)."""
     if server is None:
         return
     values: list[tuple[str, str, float | None]] = [
@@ -467,7 +468,7 @@ def _operation(prefix: str, server: ServerStatus | None) -> Iterator[str]:
         ("jobs_ceiling", "The cap of JOBS_MAX_PARALLEL.", server.jobs_ceiling),
         ("shm_bytes", "The size of /dev/shm, where the database engine maps.", server.shm_size),
         ("shm_used_bytes", "What the database engine's files take of it.", server.shm_used),
-        ("cache_shared_entries", "The entries of the shared cache.", server.cache_entries),
+        ("cache_rack_entries", "The entries of the rack cache.", server.cache_entries),
     ]
     for name, description, value in values:
         if value is not None:
@@ -483,7 +484,7 @@ def _config(prefix: str, sizes: dict[str, int]) -> Iterator[str]:
 
 
 def _connections(prefix: str, connections: tuple[ConnectionStatus, ...]) -> Iterator[str]:
-    configured = [connection for connection in connections if connection.configured]
+    configured = [c for c in connections if c.configured and c.reachable is not None]
     if not configured:
         return
     up = f"{prefix}_connection_up"
@@ -493,6 +494,11 @@ def _connections(prefix: str, connections: tuple[ConnectionStatus, ...]) -> Iter
     seconds = f"{prefix}_connection_seconds"
     yield from _header(seconds, "gauge", "How long connecting to it and its answer took.")
     yield from (f"{seconds}{{{labels(name=c.name)}}} {c.seconds:.6f}" for c in answered)
+
+
+def _cache_labels(cache: str) -> str:
+    """A kind of cache, and its level of Halo where it is one (DAT-18)."""
+    return labels(cache=cache, halo=HALO[cache]) if cache in HALO else labels(cache=cache)
 
 
 def _header(name: str, kind: str, description: str) -> Iterator[str]:

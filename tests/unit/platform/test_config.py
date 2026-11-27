@@ -79,7 +79,6 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "log.audit_keep_max",
         "ui.language",
         "ui.theme",
-        "ui.dashboard",  # aquarium:block dashboard
         "ui.sounds",  # aquarium:block feedback
         "ui.speech",  # aquarium:block feedback
         "ui.notifications",  # aquarium:block feedback
@@ -203,6 +202,28 @@ def test_external_paths_are_read(tmp_path: Path) -> None:
         True,
         "photos",
     )
+
+
+# aquarium:begin block external-connections
+def test_connection_needs_allow_optional_multiple_and_check_its_type(tmp_path: Path) -> None:
+    from app.modules.connections import ConnectionsSettings  # noqa: PLC0415
+
+    content = _valid()
+    content["connections"]["needs"] = {  # type: ignore[index]
+        "ha": {"purpose": "lights", "auth": ["bearer"], "probe": "api/"},
+        "fints": {"purpose": "banks", "auth": ["none"], "probe": "", "multiple": True},
+    }
+    loaded = load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
+    needs = loaded.defaults.modules.of(ConnectionsSettings).needs
+    assert needs["ha"].multiple is False
+    assert needs["fints"].multiple is True
+    content["connections"]["needs"]["fints"]["multiple"] = "yes"  # type: ignore[index]
+    with pytest.raises(ConfigError) as raised:
+        load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
+    assert raised.value.params["key"] == "connections.needs.fints.multiple"
+
+
+# aquarium:end block external-connections
 
 
 def test_later_sources_win(shipped: AppConfig) -> None:

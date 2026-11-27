@@ -38,11 +38,16 @@ from app.modules.connections import (
 )
 
 # aquarium:end block external-connections
+# aquarium:begin block dashboard
+from app.modules.dashboard import LayoutReport
+
+# aquarium:end block dashboard
 # aquarium:begin block example
 from app.modules.example import (
     ChecksumRunList,  # aquarium:block example-db
     ExclusionList,
     ExclusionReport,
+    FileCheck,
     FileEntry,
     FileList,
     SortKey,
@@ -230,6 +235,62 @@ IMPORT_PREFERENCE = Command(
     requester=True,
 )
 
+# aquarium:begin block dashboard
+# Where the tiles of the dashboards stand (UI-14): every account arranges its own, by --user
+# <itself>, administrators and the terminal any account's. A change names the version it was made
+# on (If-Match), so that two tabs never overwrite each other unseen; it travels with the account's
+# preferences (`export preference`).
+_DASHBOARD = Argument("dashboard", Kind.TEXT, positional=True, required=True)
+
+TYPE_LAYOUT = Command(
+    verb="type",
+    object="layout",
+    arguments=(Argument("user", Kind.TEXT),),
+    examples=("type layout --user anna",),
+    result=LayoutReport,
+    exit_codes=(*_COMMON, ExitCode.INPUT),  # a user that does not exist
+    level=Level.READ,
+    grant=Grant.OWN,
+    requester=True,
+)
+
+EDIT_LAYOUT = Command(
+    verb="edit",
+    object="layout",
+    arguments=(
+        _DASHBOARD,
+        Argument("places", Kind.TEXT, positional=True, required=True),
+        Argument("user", Kind.TEXT),
+    ),
+    examples=(
+        'edit layout workbench \'[{"id": "jobs", "x": 0, "y": 0, "w": 6, "h": 2}]\' --user anna',
+    ),
+    result=LayoutReport,
+    exit_codes=(*_COMMON, ExitCode.INPUT),
+    level=Level.READ,
+    grant=Grant.OWN,
+    changes_data=True,
+    idempotent=True,
+    versioned=True,
+    requester=True,
+)
+
+DEL_LAYOUT = Command(
+    verb="del",
+    object="layout",
+    arguments=(_DASHBOARD, Argument("user", Kind.TEXT)),
+    examples=("del layout workbench --user anna",),
+    result=LayoutReport,
+    exit_codes=(*_COMMON, ExitCode.INPUT),
+    level=Level.READ,
+    grant=Grant.OWN,
+    changes_data=True,
+    idempotent=True,
+    versioned=True,
+    requester=True,
+)
+
+# aquarium:end block dashboard
 # What the program recorded about itself, for administrators: the audit log (LOG-14) and the
 # counted series of /metrics (LOG-13), as the administration pages show them.
 DIR_AUDIT = Command(
@@ -567,6 +628,23 @@ TYPE_FILE = Command(
     result=FileEntry,
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.READ,
+)
+
+# The reference for state that fits together with `/data` (BAK-08): the file is read whole, which
+# can take longer than a request, so it is a job (DAT-10), and the calls are limited like those of
+# `dir file`.
+CHECK_FILE = Command(
+    verb="check",
+    object="file",
+    arguments=(Argument("path", Kind.PATH, positional=True, required=True),),
+    examples=("check file /data/files/report.pdf", "check file /data/files/report.pdf --json"),
+    result=FileCheck,
+    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
+    level=Level.READ,
+    calls_per_minute=60,
+    queued=True,
+    time_limit=_ITEM_MINUTES,
+    repeatable=True,
 )
 
 RUN_CHECKSUM = Command(
@@ -947,8 +1025,8 @@ _OUTSIDE_CODES = (*_COMMON, ExitCode.INPUT, ExitCode.TOOL)
 DIR_CONNECTION = Command(
     verb="dir",
     object="connection",
-    arguments=(_LIMIT, _AFTER),
-    examples=("dir connection", "dir connection --json"),
+    arguments=(Argument("need", Kind.TEXT), _LIMIT, _AFTER),
+    examples=("dir connection", "dir connection --need bank", "dir connection --json"),
     result=ConnectionList,
     exit_codes=_CONNECTION_CODES,
     level=Level.ADMIN,
@@ -966,6 +1044,29 @@ TYPE_CONNECTION = Command(
     exit_codes=_OUTSIDE_CODES,
     level=Level.ADMIN,
     open_world=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+NEW_CONNECTION = Command(
+    verb="new",
+    object="connection",
+    arguments=(
+        _CONNECTION,
+        Argument("need", Kind.TEXT, required=True),
+        Argument("url", Kind.TEXT, required=True),
+        Argument("auth", Kind.CHOICE, choices=AUTH_KINDS),
+        Argument("header", Kind.TEXT),
+        Argument("timeout", Kind.INTEGER),
+    ),
+    examples=(
+        "new connection bank_a --need bank --url https://api.bank-a.example/ --auth bearer",
+        "new connection sparkasse --need fints --url https://fints.sparkasse.de/ --auth none",
+    ),
+    result=ConnectionReport,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    changes_data=True,
+    reauthenticate=True,
     inside_only=True,  # aquarium:block external-access
 )
 
@@ -1281,6 +1382,9 @@ COMMANDS: tuple[Command, ...] = (
     IMPORT_SETTING,
     EXPORT_PREFERENCE,
     IMPORT_PREFERENCE,
+    TYPE_LAYOUT,  # aquarium:block dashboard
+    EDIT_LAYOUT,  # aquarium:block dashboard
+    DEL_LAYOUT,  # aquarium:block dashboard
     HEALTH,
     STATUS,
     DIR_AUDIT,
@@ -1307,6 +1411,7 @@ COMMANDS: tuple[Command, ...] = (
     DIR_FILE,  # aquarium:block example
     EXPORT_FILE,  # aquarium:block example
     TYPE_FILE,  # aquarium:block example
+    CHECK_FILE,  # aquarium:block example
     RUN_CHECKSUM,  # aquarium:block example
     DIR_EXCLUSION,  # aquarium:block example
     EXPORT_EXCLUSION,  # aquarium:block example
@@ -1337,6 +1442,7 @@ COMMANDS: tuple[Command, ...] = (
     DIR_CONNECTION,  # aquarium:block external-connections
     EXPORT_CONNECTION,  # aquarium:block external-connections
     TYPE_CONNECTION,  # aquarium:block external-connections
+    NEW_CONNECTION,  # aquarium:block external-connections
     EDIT_CONNECTION,  # aquarium:block external-connections
     EDIT_CONNECTION_SECRET,  # aquarium:block external-connections
     DEL_CONNECTION,  # aquarium:block external-connections

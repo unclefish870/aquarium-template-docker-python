@@ -1,0 +1,56 @@
+"""The fake and the SQLite fingerprint store behave the same (QUA-09, BAK-08)."""
+
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from app.modules.example import FileFingerprint, FingerprintStore
+from app.modules.example.adapters.django_fingerprints import DjangoFingerprintStore
+from databases import core_database, live, program_beside
+from fakes.fingerprints import InMemoryFingerprintStore
+
+NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
+DIGEST = "a" * 64
+
+
+@pytest.fixture(params=["fake", "real"])
+def store(request: pytest.FixtureRequest, tmp_path: Path) -> FingerprintStore:
+    if request.param == "fake":
+        return InMemoryFingerprintStore()
+    core_database(tmp_path / "core.sqlite", tmp_path)
+    return DjangoFingerprintStore()
+
+
+def _fingerprint(path: str = "/data/files/a.txt", digest: str = DIGEST) -> FileFingerprint:
+    return FileFingerprint(path, digest, 5, NOW)
+
+
+def test_a_recorded_file_is_found_as_recorded(store: FingerprintStore) -> None:
+    assert store.get("/data/files/a.txt") is None
+    store.put(_fingerprint())
+    assert store.get("/data/files/a.txt") == _fingerprint()
+    assert store.get("/data/files/b.txt") is None
+
+
+def test_recording_a_path_again_replaces_the_record(store: FingerprintStore) -> None:
+    store.put(_fingerprint())
+    store.put(_fingerprint(digest="b" * 64))
+    store.put(_fingerprint("/data/files/b.txt"))
+    assert store.get("/data/files/a.txt") == _fingerprint(digest="b" * 64)
+    assert store.get("/data/files/b.txt") == _fingerprint("/data/files/b.txt")
+
+
+def test_the_rows_lie_in_the_program_database(tmp_path: Path) -> None:
+    """DAT-03: a program app's table is in `program.sqlite`, never in the core database."""
+    core = tmp_path / "core.sqlite"
+    core_database(core, tmp_path)
+    DjangoFingerprintStore().put(_fingerprint())
+    with closing(live(program_beside(core))) as program:
+        assert program.execute("SELECT path, sha256, size FROM file_fingerprint").fetchall() == [
+            ("/data/files/a.txt", DIGEST, 5)
+        ]
+    with closing(live(core)) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
+    assert "file_fingerprint" not in tables

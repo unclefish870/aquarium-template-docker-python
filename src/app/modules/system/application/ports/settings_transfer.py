@@ -58,6 +58,41 @@ class SettingsTransfer(Protocol):
         ...
 
 
+class AccountDocuments(Protocol):
+    """What accounts keep beside their settings, of one kind, such as their dashboards' layouts.
+
+    It travels in the section `documents` of a preference document (FMT-07), under `section`, as
+    an object of JSON; a module or building block that keeps something per account registers one.
+    """
+
+    section: str
+    """The kind's name in the document, for example `layouts`."""
+
+    def exported(self, account: str) -> Mapping[str, object] | None:
+        """What the account keeps, for its document; `None` while it keeps nothing."""
+        ...
+
+    def check(self, given: object) -> None:
+        """Refuses what a document holds when it cannot be kept.
+
+        Raises:
+            DomainError: Why, with its message key.
+        """
+        ...
+
+    def replace(self, account: str, given: object) -> bool:
+        """Replaces what the account keeps with a document's; whether it changed.
+
+        Raises:
+            DomainError: It cannot be kept.
+        """
+        ...
+
+    def forget(self, account: str) -> None:
+        """Removes what the account keeps, when the account is deleted (module accounts)."""
+        ...
+
+
 class DocumentText(Protocol):
     """A settings document as the text of JSON; the parser stays in its loader module (FMT-12)."""
 

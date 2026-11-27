@@ -237,6 +237,19 @@ describe("the frame's own tokens", () => {
     );
   });
 
+  it("draws the sidebar's colour and border behind it down to the end of the page, on a wide screen", () => {
+    const strip =
+      /@media \(width >= 992px\) \{\s*\.page:has\(> \.navbar-vertical\.navbar-expand-lg\)::before \{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(strip).toContain("position: absolute;");
+    expect(strip).toContain("width: var(--bs-sidebar-width);");
+    expect(strip).toContain("background: var(--color-sidebar-background, #262626);");
+    expect(strip).toMatch(
+      /box-shadow: inset calc\(-1 \* var\(--bs-border-width\)\) 0 0 0 var\(--color-sidebar-border,/,
+    );
+  });
+
   it("fixes no part of the interface to one colour mode, but the workbench's panes", () => {
     const fixed = readdirSync(resolve(FRONTEND, "src"), { recursive: true, encoding: "utf-8" })
       .filter((path) => path.endsWith(".vue") && !path.startsWith("workbench/"))

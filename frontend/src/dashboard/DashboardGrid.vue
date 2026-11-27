@@ -89,6 +89,7 @@ function say(step: Step, key: string): void {
       row: at.y + 1,
       width: at.w,
       height: at.h,
+      cells: at.w * at.h, // the word for the cells takes the form of their number
     });
   }
 }

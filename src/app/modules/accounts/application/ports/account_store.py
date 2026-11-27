@@ -1,8 +1,9 @@
 """Port of the accounts module: the accounts with their passwords and sessions (UI-04)."""
 
+from collections.abc import Sequence
 from typing import Protocol
 
-from app.modules.accounts.domain.account import AccountSummary, SignOut
+from app.modules.accounts.domain.account import AccountSummary, PendingCleanup, SignOut
 
 
 class AccountStore(Protocol):
@@ -21,6 +22,10 @@ class AccountStore(Protocol):
 
     def get(self, name: str) -> AccountSummary | None:
         """Returns one account, `None` if it does not exist."""
+        ...
+
+    def is_retired(self, name: str) -> bool:
+        """Tells whether `name` belonged to a deleted account and may never be used again."""
         ...
 
     def check_password(self, name: str, password: str) -> None:
@@ -43,8 +48,9 @@ class AccountStore(Protocol):
                 of two first setups at once only one succeeds.
 
         Raises:
-            DomainError: The name is taken (`account_exists`), or with `first` an account exists
-                already (`accounts_exist`).
+            DomainError: The name is taken (`account_exists`), belonged to a deleted account
+                (`account_name_retired`), or with `first` an account exists already
+                (`accounts_exist`).
         """
         ...
 
@@ -62,6 +68,38 @@ class AccountStore(Protocol):
         """
         ...
 
-    def delete(self, name: str) -> None:
-        """Deletes an account and everything that belongs to it, its sessions too."""
+    def delete(self, name: str, cleanups: Sequence[str] = ()) -> None:
+        """Deletes an account and retires its name in the same transaction so it is never reused.
+
+        Args:
+            name: The account.
+            cleanups: The module cleanups still to run for it, kept in the same transaction
+                (DAT-03), so that a process that ends before they ran loses none.
+        """
+        ...
+
+    def unclean(self, name: str | None = None, most: int = 100) -> tuple[PendingCleanup, ...]:
+        """Deleted accounts whose cleanups have not all run, oldest first; of one name or all."""
+        ...
+
+    def cleaned(self, name: str, cleanup: str) -> None:
+        """Records that one cleanup ran for a deleted account."""
+        ...
+
+
+class AccountCleanup(Protocol):
+    """What a module registers to clear its references when an account is deleted (DAT-03).
+
+    Accounts live in the core database; tables in `program.sqlite` or an external database name
+    an account by text, without a foreign key. Each module with such tables registers a use case
+    here so that `del user` clears or anonymises those references.
+    """
+
+    @property
+    def name(self) -> str:
+        """Identifies this cleanup in logs, errors and the report, for example `example`."""
+        ...
+
+    def forget_account(self, name: str) -> int:
+        """Clears or removes references to the deleted account; returns how many rows changed."""
         ...

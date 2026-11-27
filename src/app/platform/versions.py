@@ -1,12 +1,12 @@
 """What a process keeps in its memory, and the versions that keep every process current (DAT-18).
 
 Every request needs the stored settings, its session and the signed-in account. A process keeps
-the settings and the accounts in its own cache (Django's cache `local`, platform/cache_local.py),
-the sessions in the cache of the container (platform/cache_backend.py), each under the version that
-was current when it was read. The process's cache keeps JSON, never objects: each caller turns its
-value into JSON and back (`cached`). The table `version` holds one counter per kind; every change
-raises the counter of its kind in the same transaction, so that the next look in any process
-misses the cache and reads anew.
+the settings and the accounts in its own cache (Halo 1, the blade cache: Django's cache `blade`,
+platform/cache_blade.py), the sessions in the cache of the container (Halo 2, the rack cache,
+platform/cache_backend.py), each under the version that was current when it was read. The blade
+cache keeps JSON, never objects: each caller turns its value into JSON and back (`cached`). The
+table `version` holds one counter per kind; every change raises the counter of its kind in the
+same transaction, so that the next look in any process misses the cache and reads anew.
 Nothing has to tell the other processes, and nothing in the cache is ever the only copy.
 
 Within one web request the counters are read once, in one query; outside a request at every
@@ -32,7 +32,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from app.platform.cache_local import LocalCache
+    from app.platform.cache_blade import BladeCache
 
 KINDS = ("settings", "accounts", "sessions")
 """What the counters stand for: the stored settings (FMT-07), the accounts and their sessions
@@ -41,7 +41,7 @@ SETTINGS, ACCOUNTS, SESSIONS = KINDS
 # The names of the tokens begin with this: the stored settings of one subject.
 TOKENS = f"{SETTINGS}/"
 # Django's cache alias of the process's own cache.
-LOCAL = "local"
+BLADE = "blade"
 # The least and the most a restore adds to a counter.
 _JUMP = (2**32, 2**40)
 
@@ -115,7 +115,7 @@ def latest(kind: str) -> int:
 def cached[T](kind: str, key: str, build: Callable[[], object], restore: Callable[[Any], T]) -> T:
     """The value under `key` as of the current version of its kind; built once per version.
 
-    The process's cache keeps JSON (platform/cache_local.py): `build` returns what JSON holds,
+    The process's cache keeps JSON (platform/cache_blade.py): `build` returns what JSON holds,
     `restore` turns it back, such as a list into a tuple. Inside a transaction the value goes the
     same way, without the cache, so that a caller always gets the same form.
 
@@ -130,20 +130,20 @@ def cached[T](kind: str, key: str, build: Callable[[], object], restore: Callabl
     """
     from django.db import connection  # noqa: PLC0415 - Django is set up
 
-    from app.platform.cache_local import copy  # noqa: PLC0415
+    from app.platform.cache_blade import copy  # noqa: PLC0415
 
     if connection.in_atomic_block:
         return restore(copy(build()))
     # The key holds names users chose (a role's); its digest keeps the cache's key short and plain.
     name = f"{kind}:{current(kind)}:{hashlib.sha256(key.encode()).hexdigest()}"
-    return restore(local().get_or_compute(name, build, None))
+    return restore(blade().get_or_compute(name, build, None))
 
 
-def local() -> LocalCache:
-    """The process's own cache (platform/cache_local.py), Django's cache `LOCAL`."""
+def blade() -> BladeCache:
+    """The process's own cache (platform/cache_blade.py), Django's cache `BLADE`."""
     from django.core.cache import caches  # noqa: PLC0415 - Django is set up
 
-    return cast("LocalCache", caches[LOCAL])
+    return cast("BladeCache", caches[BLADE])
 
 
 def raise_version(kind: str) -> int:

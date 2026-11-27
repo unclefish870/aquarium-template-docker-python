@@ -7,15 +7,17 @@ second commit after the first may still fail. So each request has one main datab
 its change, and stores its answer there. What it writes into the other one besides the change
 follows after the commit, in a small transaction of its own that is tried again alone:
 
-- `after_change(write)`: a write that belongs to the change but lies in the core database, such
-  as the audit entry of a command (LOG-14). In a request whose change lies in the core database it
-  runs at once, in the same transaction; in one that changed the program database it follows the
-  commit.
-- `after_commit(write)`: a write that is no part of the change at all, such as when an access was
-  last used (UI-18); it always follows the commit.
+- `after_commit(write)`: a write that follows the change, such as when an access was last used
+  (UI-18), or moving the audit entry of a change of the program database into the core database:
+  that entry is written into the change's own transaction first (platform/audit.py), so that no
+  end of the process between the commit and its follow-ups loses it. `changed(alias)` tells
+  which database a request has written.
+- `after_end(write)`: a write that stays whether the request commits or rolls back, such as the
+  audit entry of a call that failed (LOG-14); it runs once the transaction has ended either way.
 
 A follow-up runs only after the commit of a request that ran; a request sent again gets its stored
-answer and runs none, so none happens twice. If the process ends between the commit and its
+answer and runs none, so none happens twice. After a commit that lost, neither kind runs: the
+request comes again and writes them then. If the process ends between the commit and its
 follow-ups, they are lost: the change itself stays exactly once.
 
 Outside such a request (the CLI, jobs, a request that only reads) every write runs at once. The
@@ -41,15 +43,19 @@ class Scope:
     """One request that may change data.
 
     Attributes:
+        key: The request ID, `None` for a request without one.
         written: The databases the request has written so far, by alias.
         tables: The tables it has written so far, as `alias.table`, for the log of a conflict.
         followups: The writes that run after the commit, in their order.
+        ended: The writes that run once the transaction ended, committed or rolled back.
         answered: What runs once its answer goes out, such as its log line and its counts.
     """
 
+    key: int | None = None
     written: set[str] = field(default_factory=set)
     tables: set[str] = field(default_factory=set)
     followups: list[Write] = field(default_factory=list)
+    ended: list[Write] = field(default_factory=list)
     answered: list[Callable[[], None]] = field(default_factory=list)
 
 
@@ -57,14 +63,24 @@ _SCOPE: ContextVar[Scope | None] = ContextVar("once_scope", default=None)
 
 
 @contextmanager
-def scope() -> Iterator[Scope]:
-    """Marks the code inside as one request that may change data."""
-    current = Scope()
+def scope(key: int | None = None) -> Iterator[Scope]:
+    """Marks the code inside as one request that may change data, with its request ID."""
+    current = Scope(key)
     token = _SCOPE.set(current)
     try:
         yield current
     finally:
         _SCOPE.reset(token)
+
+
+def request() -> int | None:
+    """The ID of the request that runs now; `None` outside one or for one without an ID.
+
+    A request the steward sends again has the same ID: what it counts outside the transaction,
+    such as an API call (platform/call_limit.py), counts once for all its tries.
+    """
+    current = _SCOPE.get()
+    return None if current is None else current.key
 
 
 def wrote(alias: str, table: str) -> None:
@@ -95,18 +111,14 @@ def answer(current: Scope) -> None:
     current.answered.clear()
 
 
-def after_change(write: Write, program: str) -> None:
-    """Runs a core write of the change now, or after the commit when the change lies in `program`.
+def changed(alias: str) -> bool:
+    """Whether a request that may change data runs now and has written the database `alias`.
 
     Args:
-        write: The write into the core database.
-        program: The alias of the program database (`routers.PROGRAM`).
+        alias: The database, `routers.CORE` or `routers.PROGRAM`.
     """
     current = _SCOPE.get()
-    if current is not None and program in current.written:
-        current.followups.append(write)
-    else:
-        write()
+    return current is not None and alias in current.written
 
 
 def after_commit(write: Write) -> None:
@@ -118,11 +130,29 @@ def after_commit(write: Write) -> None:
         current.followups.append(write)
 
 
+def after_end(write: Write) -> None:
+    """Runs a write once the request has ended, committed or rolled back; at once outside one."""
+    current = _SCOPE.get()
+    if current is None:
+        write()
+    else:
+        current.ended.append(write)
+
+
 def follow(current: Scope) -> None:
     """Runs the follow-ups of a committed request, each on its own; an error is only logged."""
-    for write in current.followups:
+    _each(current.followups)
+
+
+def end(current: Scope) -> None:
+    """Runs what waited for the request to end (`after_end`); never after a commit that lost."""
+    _each(current.ended)
+
+
+def _each(writes: list[Write]) -> None:
+    for write in writes:
         try:
             write()
         except Exception as error:  # one failing follow-up never keeps the others back
             logger.warning(Event.FOLLOWUP_FAILED, extra={"detail": str(error)})
-    current.followups.clear()
+    writes.clear()

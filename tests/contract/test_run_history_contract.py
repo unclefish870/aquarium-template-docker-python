@@ -97,8 +97,21 @@ def test_without_an_external_database_nothing_is_kept_and_the_list_says_so() -> 
     silent = ExternalDatabase(replace(SETTINGS, host=""), lambda: pytest.fail("the secret is read"))
     history = SqlRunHistory(silent)
     assert history.record(_run(7)) == _run(7)
+    assert history.forget_account("anna") == 0
     with pytest.raises(ExternalDatabaseMissingError):
         history.page(None)
+
+
+def test_forgetting_an_account_clears_only_that_accounts_runs(history: RunHistory) -> None:
+    """DAT-03: deleting an account clears its name on kept runs in the external database."""
+    history.record(_run(1, "anna"))
+    history.record(_run(2, "ben"))
+    history.record(_run(3, "anna"))
+    history.record(_run(4, None))
+    assert history.forget_account("anna") == 2
+    assert history.forget_account("anna") == 0
+    accounts_by_job = {run.job: run.account for run in history.page(None)}
+    assert accounts_by_job == {1: None, 2: "ben", 3: None, 4: None}
 
 
 def test_the_table_is_the_one_its_revision_builds(tmp_path: Path) -> None:

@@ -1,7 +1,9 @@
 // Texts from the server's i18n files (UI-15), loaded once through GET /api/v1/texts with their placeholders.
 // `t()` fills in `{name}` as the server does; numbers and dates in the language of the texts through the
-// browser's Intl. A key with forms per plural category (`key.one`, `key.other`) picks the form of `count`. The app and
-// the islands provide them to their components under `TEXTS`; `useTexts()` reads them there.
+// browser's Intl. A number that names something counted takes its words in its plural form, as ICU writes it:
+// `{files, plural, one {# file} other {# files}}`, `#` for the number, `=0` and the like for an exact number before the
+// category, `other` always there; the CLI does the same (platform/i18n.py). The app and the islands provide the texts to
+// their components under `TEXTS`; `useTexts()` reads them there.
 import { type ComputedRef, computed, type InjectionKey, inject, type Ref } from "vue";
 
 /** The texts of one language by dotted key, as GET /api/v1/texts delivers them. */
@@ -45,15 +47,53 @@ export function segments(texts: Texts, key: string, params: Params = {}): Segmen
 }
 
 function template(texts: Texts, key: string, params: Params): string {
-  return texts.texts[key] ?? pluralForm(texts, key, params.count) ?? key;
+  const text = texts.texts[key];
+  return text === undefined ? key : plurals(texts.language, text, params);
 }
 
-function pluralForm(texts: Texts, key: string, count: Value | undefined): string | undefined {
-  if (typeof count !== "number") {
-    return undefined;
+const PLURAL = /\{(\w+), plural,/;
+const FORM = /\s*(=\d+|zero|one|two|few|many|other)\s*\{/y;
+
+/** Each `{name, plural, …}` replaced by the form of `name`, `#` in it by `{name}`. */
+function plurals(language: string, text: string, params: Params): string {
+  let done = "";
+  let rest = text;
+  for (let found = PLURAL.exec(rest); found !== null; found = PLURAL.exec(rest)) {
+    const name = found[1] ?? "";
+    const [forms, end] = pluralForms(rest, found.index + found[0].length);
+    const value = params[name];
+    const chosen =
+      typeof value === "number"
+        ? (forms[`=${value}`] ?? forms[formatters(language).plural.select(value)] ?? forms.other)
+        : forms.other;
+    done += rest.slice(0, found.index) + (chosen ?? "").replaceAll("#", `{${name}}`);
+    rest = rest.slice(end);
   }
-  const category = formatters(texts.language).plural.select(count);
-  return texts.texts[`${key}.${category}`] ?? texts.texts[`${key}.other`];
+  return done + rest;
+}
+
+/** The forms of a plural block whose selectors begin at `start`, and the index after the block. */
+function pluralForms(text: string, start: number): [Record<string, string>, number] {
+  const forms: Record<string, string> = {};
+  let position = start;
+  for (;;) {
+    FORM.lastIndex = position;
+    const form = FORM.exec(text);
+    if (form === null) {
+      break;
+    }
+    const begin = FORM.lastIndex;
+    let depth = 1;
+    let index = begin;
+    while (depth > 0 && index < text.length) {
+      depth += text[index] === "{" ? 1 : text[index] === "}" ? -1 : 0;
+      index += 1;
+    }
+    forms[form[1] ?? "other"] = text.slice(begin, index - 1);
+    position = index;
+  }
+  const closing = text.indexOf("}", position);
+  return [forms, closing < 0 ? text.length : closing + 1];
 }
 
 /** A value as the language writes it: numbers with its separators, dates and times in local time. */

@@ -170,6 +170,13 @@
         "path": "die Datei oder der Ordner"
       }
     },
+    "check_file": {
+      "summary": "prüfen, ob eine Datei noch das Original ist",
+      "description": "Liest eine Datei unter /data oder in einem konfigurierten externen Ordner und vergleicht ihre SHA-256 mit der, die beim Hochladen festgehalten wurde: unverändert, verändert oder unbekannt, wenn nichts festgehalten wurde. Exit-Code 5, wenn sie nicht unverändert ist. Liest die ganze Datei, als Job, weil eine große länger dauern kann als eine Anfrage. Beispielbefehl der Vorlage für einen Stand, der mit /data zusammenpasst.",
+      "arguments": {
+        "path": "die Datei"
+      }
+    },
     "migrate_external": {
       "summary": "die externe Datenbank migrieren",
       "description": "Spielt die Revisionen dieser Version ein, die der externen Datenbank des Programms fehlen, alle in einer Transaktion und nach einer Sicherung; --dry-run nennt sie nur. Der Start tut das selbst, außer external_db.migrate steht auf command."
@@ -448,8 +455,9 @@
     },
     "dir_connection": {
       "summary": "die Dienste auflisten, die das Programm aufruft",
-      "description": "Listet jeden Dienst, den das Programm aufruft, so wie es gebaut wurde (connections.needs in app_config.yaml), je mit dem Stand der Einrichtung: Adresse, wie sich ein Aufruf anmeldet, woher das Geheimnis kommt (Docker-Secret connection_<name>, die App oder fehlt) und ob Aufrufe ohne TLS laufen; nie das Geheimnis. Nur für Administratoren, nie von außen oder über MCP.",
+      "description": "Listet jeden Dienst, den das Programm aufruft (connections.needs in app_config.yaml), sowie jede benannte Verbindung für einen Mehrfach-Bedarf, je mit dem Stand der Einrichtung: Adresse, wie sich ein Aufruf anmeldet, woher das Geheimnis kommt (Docker-Secret connection_<name>, die App oder fehlt) und ob Aufrufe ohne TLS laufen; nie das Geheimnis. Nur für Administratoren, nie von außen oder über MCP.",
       "arguments": {
+        "need": "nur die Verbindungen dieses Bedarfs zeigen",
         "limit": "nur so viele Verbindungen zeigen",
         "after": "nach diesem Cursor fortsetzen: next der Seite davor"
       }
@@ -460,16 +468,28 @@
     },
     "type_connection": {
       "summary": "eine Verbindung zeigen und ihren Dienst jetzt fragen",
-      "description": "Zeigt einen Dienst, den das Programm aufruft, mit seinen Werten und fragt ihn jetzt einmal unter dem Pfad seines Bedarfs, ob er antwortet; eine Verbindung, die nicht eingerichtet ist oder der ihr Geheimnis fehlt, wird nicht gefragt. Statusseite und /metrics fragen dasselbe höchstens alle halbe Minute. Nur für Administratoren, nie von außen oder über MCP.",
+      "description": "Zeigt eine Verbindung mit ihren Werten und fragt ihren Dienst jetzt einmal unter dem Pfad ihres Bedarfs, ob er antwortet; eine Verbindung, die nicht eingerichtet ist oder der ihr Geheimnis fehlt, wird nicht gefragt. Statusseite und /metrics fragen dasselbe höchstens alle halbe Minute. Nur für Administratoren, nie von außen oder über MCP.",
       "arguments": {
-        "name": "der Name des Bedarfs, wie dir connection ihn listet"
+        "name": "der Name der Verbindung, wie dir connection ihn listet"
+      }
+    },
+    "new_connection": {
+      "summary": "eine benannte Verbindung für einen Mehrfach-Bedarf anlegen",
+      "description": "Legt eine neue benannte Verbindung für einen als multiple markierten Bedarf in connections.needs an. Der Name ist über alle Verbindungen eindeutig und benennt auch das optionale Docker-Secret connection_<name>. Erlaubt sind nur die Anmeldewege, die der Bedarf anbietet; jeder Aufruf geht nur an den Host dieser Adresse, folgt keiner Weiterleitung auf einen anderen Host und erreicht nie den Container selbst oder die Metadaten einer Cloud. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "ein eindeutiger Name für diese Verbindung: Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben, höchstens 40",
+        "need": "der Mehrfach-Bedarf in connections.needs, zu dem diese Verbindung gehört",
+        "url": "die Basis-Adresse, zum Beispiel https://api.bank.example/; ohne Benutzer, Passwort, Query oder Fragment",
+        "auth": "wie sich ein Aufruf anmeldet: none, bearer, header oder basic",
+        "header": "der Header von --auth header, zum Beispiel X-Api-Key",
+        "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 120; ohne Angabe 30"
       }
     },
     "edit_connection": {
       "summary": "festlegen, wo ein Dienst ist und wie sich ein Aufruf anmeldet",
-      "description": "Legt die Adresse eines Dienstes fest, den das Programm aufruft, und wie sich seine Aufrufe anmelden: none, bearer (Authorization: Bearer), header (ein eigener Header wie X-Api-Key) oder basic (Benutzer:Passwort); nur die Wege, die sein Bedarf anbietet. Was nicht angegeben ist, bleibt; eine noch nicht eingerichtete Verbindung braucht --url. Jeder Aufruf geht nur an den Host dieser Adresse, folgt keiner Weiterleitung auf einen anderen Host und erreicht nie den Container selbst oder die Metadaten einer Cloud; Adressen im Heimnetz sind erlaubt. Eine Adresse mit http:// geht, und das Programm warnt, dass Aufrufe und ihr Geheimnis lesbar durchs Netz laufen. Ein anderer Weg der Anmeldung oder ein anderes Schema, ein anderer Host oder Port der Adresse vergisst ein in der App gesetztes Geheimnis; ein Docker-Geheimnis geht an jede Adresse, die die Verbindung hat. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "description": "Legt die Adresse eines Dienstes fest, den das Programm aufruft, und wie sich seine Aufrufe anmelden: none, bearer (Authorization: Bearer), header (ein eigener Header wie X-Api-Key) oder basic (Benutzer:Passwort); nur die Wege, die sein Bedarf anbietet. Was nicht angegeben ist, bleibt; ein noch nicht eingerichteter Einzel-Bedarf braucht --url. Jeder Aufruf geht nur an den Host dieser Adresse, folgt keiner Weiterleitung auf einen anderen Host und erreicht nie den Container selbst oder die Metadaten einer Cloud; Adressen im Heimnetz sind erlaubt. Eine Adresse mit http:// geht, und das Programm warnt, dass Aufrufe und ihr Geheimnis lesbar durchs Netz laufen. Ein anderer Weg der Anmeldung oder ein anderes Schema, ein anderer Host oder Port der Adresse vergisst ein in der App gesetztes Geheimnis; ein Docker-Geheimnis geht an jede Adresse, die die Verbindung hat. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
       "arguments": {
-        "name": "der Name des Bedarfs, wie dir connection ihn listet",
+        "name": "der Name der Verbindung, wie dir connection ihn listet",
         "url": "die Basis-Adresse, zum Beispiel https://paperless.lan/api/; ohne Benutzer, Passwort, Query oder Fragment",
         "auth": "wie sich ein Aufruf anmeldet: none, bearer, header oder basic",
         "header": "der Header von --auth header, zum Beispiel X-Api-Key",
@@ -480,15 +500,15 @@
       "summary": "das Geheimnis einer Verbindung setzen",
       "description": "Setzt das Token, den Schlüssel oder Benutzer:Passwort, mit dem sich eine Verbindung anmeldet. Die CLI fragt es ohne Echo ab oder liest eine Zeile von der Standardeingabe; es wird mit einem aus dem geheimen Schlüssel des Programms abgeleiteten Schlüssel verschlüsselt gespeichert und nie wieder angezeigt. Das Docker-Secret connection_<name> hat Vorrang. Nach einer Wiederherstellung auf einem anderen Rechner ohne web.backup_key lässt es sich nicht entschlüsseln, und Sie setzen es neu. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
       "arguments": {
-        "name": "der Name des Bedarfs, wie dir connection ihn listet",
+        "name": "der Name der Verbindung, wie dir connection ihn listet",
         "secret": "das Geheimnis, abgefragt, nie auf der Kommandozeile"
       }
     },
     "del_connection": {
       "summary": "vergessen, wo ein Dienst ist, und sein Geheimnis",
-      "description": "Vergisst Adresse, Anmeldeweg und ein in der App gesetztes Geheimnis einer Verbindung; das Docker-Secret bleibt. Auch der Bedarf bleibt: Das Programm ruft den Dienst weiter auf und sagt, dass er nicht eingerichtet ist. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "description": "Vergisst Adresse, Anmeldeweg und ein in der App gesetztes Geheimnis einer Verbindung; das Docker-Secret bleibt. Ein Einzel-Bedarf bleibt und gilt wieder als nicht eingerichtet; eine benannte Verbindung eines Mehrfach-Bedarfs wird gelöscht. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
       "arguments": {
-        "name": "der Name des Bedarfs, wie dir connection ihn listet"
+        "name": "der Name der Verbindung, wie dir connection ihn listet"
       }
     },
     "dir_webhook": {
@@ -626,6 +646,30 @@
         "user": "der Benutzer; ein Benutzer ohne Administratorrechte nennt nur sich selbst, das Terminal nennt immer einen"
       }
     },
+    "type_layout": {
+      "summary": "zeigen, wo die Kacheln der Dashboards stehen",
+      "description": "Zeigt die Anordnungen der Dashboards eines Benutzers: je Dashboard den Platz jeder Kachel, ihre Spalte und Zeile, ihre Breite und Höhe, und die Version, die eine Änderung nennt. In der Weboberfläche speichern die Dashboards, wohin der Benutzer seine Kacheln stellt.",
+      "arguments": {
+        "user": "der Benutzer; wer kein Administrator ist, nennt nur sich selbst, das Terminal nennt immer einen"
+      }
+    },
+    "edit_layout": {
+      "summary": "festlegen, wo die Kacheln eines Dashboards stehen",
+      "description": "Legt die Anordnung eines Dashboards eines Benutzers fest; seine anderen Dashboards bleiben, wie sie sind. Die Plätze sind eine JSON-Liste der Kacheln, jede mit id, x, y, w und h auf einem Raster von 12 Spalten. Eine Änderung auf einer älteren Version wird abgelehnt, damit sich zwei Fenster nie unbemerkt überschreiben. Die Anordnung reist mit den Vorlieben des Benutzers (export preference).",
+      "arguments": {
+        "dashboard": "das Dashboard, wie die Weboberfläche es nennt, zum Beispiel workbench",
+        "places": "die Plätze als JSON: eine Liste von Objekten mit id, x, y, w und h, zum Beispiel die Kachel jobs in Spalte 0, Zeile 0, 6 breit und 2 hoch",
+        "user": "der Benutzer; wer kein Administrator ist, nennt nur sich selbst, das Terminal nennt immer einen"
+      }
+    },
+    "del_layout": {
+      "summary": "die Kacheln eines Dashboards wieder in ihre Reihenfolge stellen",
+      "description": "Entfernt die Anordnung eines Dashboards eines Benutzers, sodass seine Kacheln wieder in ihrer Reihenfolge stehen; seine anderen Dashboards bleiben, wie sie sind.",
+      "arguments": {
+        "dashboard": "das Dashboard, wie die Weboberfläche es nennt, zum Beispiel workbench",
+        "user": "der Benutzer; wer kein Administrator ist, nennt nur sich selbst, das Terminal nennt immer einen"
+      }
+    },
     "mcp": {
       "summary": "den MCP-Server für einen KI-Agenten starten",
       "description": "Stellt die Befehle des Programms als MCP-Werkzeuge über Standardein- und -ausgabe bereit, für einen KI-Client auf diesem Rechner, der ihn mit docker exec -i startet. Ohne Anmeldung: das Profil legt fest, was der Agent höchstens darf. read listet und zeigt, operate führt auch Jobs und Sicherungen aus, admin alles. Passwörter, Zwei-Faktor-Anmeldung und Zugänge sind nie Werkzeuge.",
@@ -643,13 +687,14 @@
       "argument": "(von der Befehlszeile für diesen Aufruf; Standard: {default})"
     },
     "saved": "Gespeichert.",
-    "exported": "{values} Werte nach {file} geschrieben.",
-    "export_planned": "Würde {values} Werte nach {file} schreiben.",
+    "exported": "{values, plural, one {# Wert} other {# Werte}} nach {file} geschrieben.",
+    "export_planned": "Würde {values, plural, one {# Wert} other {# Werte}} nach {file} schreiben.",
     "export_waiting": "Das Dokument wartet auf /config: /data ist gerade nicht erreichbar. Es wird ausgeliefert, sobald /data wieder da ist, ohne Ihr Zutun.",
-    "imported": "{values} Werte aus {file} übernommen.",
-    "import_planned": "Würde {values} Werte aus {file} übernehmen.",
+    "imported": "{values, plural, one {# Wert} other {# Werte}} aus {file} übernommen.",
+    "import_planned": "Würde {values, plural, one {# Wert} other {# Werte}} aus {file} übernehmen.",
     "change": "{whom} {key}: {before} → {after}",
     "skipped": "ausgelassen: {whom} {key} ({reason})",
+    "document": "{kind}: wie im Dokument",
     "group": {
       "ui": "Oberfläche",
       "log": "Protokoll",
@@ -668,7 +713,6 @@
       "ui": {
         "language": "Sprache",
         "theme": "Darstellung",
-        "dashboard": "Anordnung der Dashboards",
         "sounds": "Töne",
         "speech": "Sprachausgabe",
         "notifications": "Benachrichtigungen"
@@ -710,7 +754,6 @@
       "ui": {
         "language": "Sprache der Meldungen und Seiten.",
         "theme": "Hell, dunkel oder wie das Gerät eingestellt ist.",
-        "dashboard": "Wo die Kacheln der Dashboards stehen, je Dashboard; die Dashboards speichern sie selbst.",
         "sounds": "Ein kurzer Ton, wenn ein eigener Job fertig oder fehlgeschlagen ist.",
         "speech": "Sagt an, wenn ein eigener Job fertig oder fehlgeschlagen ist.",
         "notifications": "Eine Benachrichtigung des Systems, wenn ein eigener Job fertig oder fehlgeschlagen ist, während die Seite nicht zu sehen ist."
@@ -755,8 +798,8 @@
     "unit": {
       "gb": "GB"
     },
-    "preferences_exported": "Die {values} Vorlieben von {account} nach {file} geschrieben.",
-    "preferences_export_planned": "Würde die {values} Vorlieben von {account} schreiben."
+    "preferences_exported": "{values, plural, one {Die # Vorliebe} other {Die # Vorlieben}} von {account} nach {file} geschrieben.",
+    "preferences_export_planned": "Würde {values, plural, one {die # Vorliebe} other {die # Vorlieben}} von {account} schreiben."
   },
   "health": {
     "healthy": "gesund",
@@ -770,7 +813,9 @@
     "log_files_off": "Log-Dateien: aus (Log in docker logs)",
     "not_writable": "NICHT beschreibbar",
     "same_device": "Warnung: /data liegt auf derselben Platte wie /config; eine ausfallende Platte nimmt die Sicherungen mit.",
-    "backups_waiting": "{count} Sicherungen warten auf /config auf /data, das nicht erreichbar ist; sie werden ausgeliefert, sobald es wieder da ist.",
+    "backups_waiting": "{count, plural, one {# Sicherung wartet} other {# Sicherungen warten}} auf /config auf /data, das nicht erreichbar ist; {count, plural, one {sie wird} other {sie werden}} ausgeliefert, sobald es wieder da ist.",
+    "cleanup_due": "Aufräumen offen für den gelöschten Benutzer {user}: {cleanups}; der Worker wiederholt es, bis es gelaufen ist.",
+    "cleanup_due_anonymous": "Aufräumen offen für einen gelöschten Benutzer: {cleanups}; der Worker wiederholt es, bis es gelaufen ist.",
     "data": "/config belegt {total}: {parts}",
     "connection_none": "{name}: keine eingerichtet",
     "migrations": {
@@ -785,7 +830,7 @@
     "regulator": "Capacity Regulator: {state}",
     "regulator_last": "Letzter Schritt des Capacity Regulators: {change} ({why})",
     "caches": "Caches: {used} von {budget}, die der Memory Regulator zulässt",
-    "cache_ceiling": "Cache-Decke: {tmpfs} (tmpfs), Shared Cache höchstens {most}",
+    "cache_ceiling": "Cache-Decke: {tmpfs} (tmpfs), Rack Cache höchstens {most}",
     "workers_most": "Web-Worker: höchstens {most} ({source})",
     "workers_source": {
       "cores": "einer je Kern",
@@ -796,12 +841,13 @@
       "program": "Grenze des Programms",
       "environment": "JOBS_MAX_PARALLEL"
     },
-    "stewards": "Web-Steward: höchstens {web} Anfragen gleichzeitig, nach dem Speicher",
-    "mcp_steward": "MCP-Steward: höchstens {mcp} Anfragen gleichzeitig, nach dem Speicher",
+    "stewards": "Web-Steward: höchstens {web, plural, one {# Anfrage} other {# Anfragen}} gleichzeitig, nach dem Speicher",
+    "mcp_steward": "MCP-Steward: höchstens {mcp, plural, one {# Anfrage} other {# Anfragen}} gleichzeitig, nach dem Speicher",
     "shm": "Gemeinsamer Speicher (/dev/shm): {used} von {size} belegt",
-    "shared_cache": "Shared Cache: {used} belegt, {entries} Einträge",
-    "scribe": "Scribe: {queue} Änderungen warten, {failed} fehlgeschlagen",
-    "watcher": "Watcher: {watched} Prozesse überwacht, {crashes} ohne sauberes Ende beendet, die Datenbank fror {freezes}-mal ein",
+    "rack_cache": "Rack Cache: {used} belegt, {entries, plural, one {# Eintrag} other {# Einträge}}",
+    "rack_cache_uncounted": "Rack Cache: {used} belegt",
+    "scribe": "Scribe: {queue, plural, one {# Änderung wartet} other {# Änderungen warten}}, {failed} fehlgeschlagen",
+    "watcher": "Watcher: {watched, plural, one {# Prozess überwacht} other {# Prozesse überwacht}}, {crashes} ohne sauberes Ende beendet, die Datenbank fror {freezes}-mal ein",
     "regulator_state": {
       "steady": "ruhig",
       "starting": "wartet auf einen neuen Web-Worker",
@@ -825,7 +871,12 @@
       "memory": "sein Speicher wuchs zu stark",
       "emergency": "der Notbetrieb bei Speicherknappheit"
     },
-    "last_day": "Letzte 24 Stunden: {minutes} Minuten gemessen, Speicher höchstens {memory}, Notbetrieb höchstens Stufe {stage}, höchstens {jobs} Jobs gleichzeitig, {requests} Anfragen",
+    "last_day": "Letzte 24 Stunden: {parts}",
+    "last_day_minutes": "{minutes, plural, one {# Minute} other {# Minuten}} gemessen",
+    "last_day_memory": "Speicher höchstens {memory}",
+    "last_day_stage": "Notbetrieb höchstens Stufe {stage}",
+    "last_day_jobs": "höchstens {jobs, plural, one {# Job} other {# Jobs}} gleichzeitig",
+    "last_day_requests": "{requests, plural, one {# Anfrage} other {# Anfragen}}",
     "last_day_none": "Letzte 24 Stunden: nichts gemessen; serve misst einmal pro Minute, solange es läuft",
     "jobs_day": "In den letzten 24 Stunden beendete Jobs: {finished} fertig, {failed} fehlgeschlagen, {stopped} gestoppt",
     "backup_key": "Signaturschlüssel der Sicherungen: {fingerprint} (notieren Sie ihn: nach dem Verlust von /config fragt eine Wiederherstellung danach)",
@@ -845,7 +896,8 @@
       "online": "ONLINE",
       "offline": "OFFLINE",
       "ready": "BEREIT",
-      "not_ready": "NICHT BEREIT"
+      "not_ready": "NICHT BEREIT",
+      "checking": "PRÜFT"
     },
     "row": {
       "volume": "Volume {name}",
@@ -870,12 +922,16 @@
     },
     "detail": {
       "volume": "{path} · {free} frei",
+      "volume_missing": "{path} · fehlt · NICHT beschreibbar",
       "volume_read_only": "{path} · {free} frei · NICHT beschreibbar",
-      "web": "{workers} Worker ({least} bis {by_cores} nach Last), je bis zu {limit} Threads, jetzt {threads} Threads",
+      "web": "{workers} Worker ({least} bis {by_cores} nach Last), je bis zu {limit, plural, one {# Thread} other {# Threads}}, jetzt {threads, plural, one {# Thread} other {# Threads}}",
+      "web_uncounted": "{workers} Worker ({least} bis {by_cores} nach Last), je bis zu {limit, plural, one {# Thread} other {# Threads}}",
       "web_stopped": "serve läuft nicht ({least} bis {by_cores} Worker nach Last)",
       "connection": "{target} · antwortete in {ms} ms",
       "connection_down": "{target} · nur die Befehle, die sie brauchen, schlagen fehl",
-      "tool": "{version} unter {path}"
+      "tool": "{version} unter {path}",
+      "tool_unversioned": "unter {path}",
+      "connection_checking": "{target} · wird geprüft, ein späterer Status zeigt die Antwort"
     }
   },
   "audit": {
@@ -903,6 +959,13 @@
     "kind_folder": "Ordner",
     "size": "Größe: {size}",
     "modified": "Geändert: {modified}",
+    "check": {
+      "intact": "Die Datei ist das Original: ihre SHA-256 ist die, die beim Hochladen festgehalten wurde.",
+      "changed": "Die Datei ist nicht das Original: ihre SHA-256 weicht von der beim Hochladen festgehaltenen ab.",
+      "unknown": "Für diese Datei wurde nichts festgehalten; nichts belegt, dass sie das Original ist.",
+      "recorded": "Festgehalten: {sha256} ({time})",
+      "found": "Jetzt:        {sha256}"
+    },
     "exclusion": {
       "none": "Es gibt keine Ausnahmen.",
       "made": "angelegt von {owner} am {time}",
@@ -915,7 +978,7 @@
   },
   "checksum_run": {
     "none": "Es ist noch kein Lauf von run checksum festgehalten.",
-    "line": "{started}  {folder}  {files} Datei(en), {changed} geschrieben, {failed} fehlgeschlagen, von {account} (Job {job})",
+    "line": "{started}  {folder}  {files, plural, one {# Datei} other {# Dateien}}, {changed} geschrieben, {failed} fehlgeschlagen, von {account} (Job {job})",
     "terminal": "dem Terminal"
   },
   "migrate_external": {
@@ -925,8 +988,8 @@
     "current": "{database} ist aktuell; es gibt nichts zu migrieren."
   },
   "export": {
-    "planned": "{rows} Zeilen der Liste {list} würden exportiert.",
-    "written": "{rows} Zeilen der Liste {list} als {file} exportiert."
+    "planned": "{rows, plural, one {# Zeile} other {# Zeilen}} der Liste {list} {rows, plural, one {würde} other {würden}} exportiert.",
+    "written": "{rows, plural, one {# Zeile} other {# Zeilen}} der Liste {list} als {file} exportiert."
   },
   "jobs": {
     "none": "Es gibt keine Jobs.",
@@ -953,7 +1016,7 @@
     "attempt": "Versuch {attempt}, {time}: {message}",
     "output": "Ausgabe:",
     "output_none": "Der Job hat nichts geschrieben.",
-    "output_dropped": "… {count} frühere Zeilen sind nicht mehr aufbewahrt.",
+    "output_dropped": "… {count, plural, one {# frühere Zeile ist} other {# frühere Zeilen sind}} nicht mehr aufbewahrt.",
     "output_removed": "Die Ausgabe ist nicht mehr aufbewahrt.",
     "report": "Job {job} ({task}): {state}",
     "preview": "Die Aufgabe {task} würde diese Elemente ändern:",
@@ -978,16 +1041,16 @@
     "would_skip": "Würde belassen, seit dem Job geändert: {path}"
   },
   "backup": {
-    "created": "{name} angelegt: {files} Dateien, {size}.",
-    "planned": "Würde {name} anlegen: {files} Dateien, {size} vor der Komprimierung.",
+    "created": "{name} angelegt: {files, plural, one {# Datei} other {# Dateien}}, {size}.",
+    "planned": "Würde {name} anlegen: {files, plural, one {# Datei} other {# Dateien}}, {size} vor der Komprimierung.",
     "removed": "{name} entfernt (backup.keep).",
     "would_remove": "Würde {name} entfernen (backup.keep).",
     "waiting": "Sie wartet auf /config: /data ist gerade nicht erreichbar. Sie wird ausgeliefert, sobald /data wieder da ist, ohne Ihr Zutun; bis dahin bleiben die älteren Sicherungen.",
-    "external_created": "Sie enthält auch die externe Datenbank: {tables} Tabellen.",
+    "external_created": "Sie enthält auch die externe Datenbank: {tables, plural, one {# Tabelle} other {# Tabellen}}.",
     "waiting_marker": "wartet auf /data",
     "none": "Es gibt keine Sicherungen in {folder}.",
     "same_device": "Warnung: /data mit den Sicherungen liegt auf derselben Platte wie /config. Fällt diese Platte aus, sind die Sicherungen mit verloren. Binden Sie /data auf einer anderen Platte oder einer NAS-Freigabe ein.",
-    "sound": "{name} ist in Ordnung: {files} Dateien passen zu ihren Prüfsummen.",
+    "sound": "{name} ist in Ordnung: {files, plural, one {# Datei passt zu ihrer Prüfsumme} other {# Dateien passen zu ihren Prüfsummen}}.",
     "signed_own": "Signiert mit dem Schlüssel dieser Installation.",
     "signed_other": "Signiert mit einem anderen Schlüssel, Fingerabdruck {fingerprint}. Eine Wiederherstellung fragt danach: Vergleichen Sie ihn mit dem Fingerabdruck, den Sie notiert haben.",
     "damaged": "{name} ist beschädigt:",
@@ -995,17 +1058,17 @@
     "checked_damaged": "beschädigt, geprüft {time}",
     "unchecked": "nicht geprüft",
     "restore_preview": "{name}, angelegt von Version {version} am {created}:",
-    "restore_files": "Sie holt {count} Dateien zurück:",
-    "restore_replaced": "Sie ersetzt oder entfernt {count} Dateien auf /config. Vorher wird der jetzige Stand gesichert.",
-    "restore_external": "Sie ersetzt die externe Datenbank {database}: {count} Tabellen, in einer Transaktion, die ein Fehler zurücknimmt; vorher wird ihr jetziger Stand gesichert.",
+    "restore_files": "Sie holt {count, plural, one {# Datei} other {# Dateien}} zurück:",
+    "restore_replaced": "Sie ersetzt oder entfernt {count, plural, one {# Datei} other {# Dateien}} auf /config. Vorher wird der jetzige Stand gesichert.",
+    "restore_external": "Sie ersetzt die externe Datenbank {database}: {count, plural, one {# Tabelle} other {# Tabellen}}, in einer Transaktion, die ein Fehler zurücknimmt; vorher wird ihr jetziger Stand gesichert.",
     "restore_external_kept": "Sie lässt die externe Datenbank, wie sie ist (--internal-only).",
     "restore_external_missing": "Sie enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Ein Ja stellt nur die Daten auf /config wieder her (--internal-only).",
     "restore_other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; ein Ja bestätigt ihn.",
     "restore_other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert; der Stand davor bleibt in einer Sicherung.",
     "other_key": "anderer Schlüssel",
-    "restored": "{name} wiederhergestellt: {files} Dateien.",
+    "restored": "{name} wiederhergestellt: {files, plural, one {# Datei} other {# Dateien}}.",
     "safety": "Der Stand vor der Wiederherstellung liegt in {name}.",
-    "restored_external": "Die externe Datenbank {database} wurde ersetzt: {count} Tabellen.",
+    "restored_external": "Die externe Datenbank {database} wurde ersetzt: {count, plural, one {# Tabelle} other {# Tabellen}}.",
     "more": "… und {count} weitere"
   },
   "notification": {
@@ -1013,12 +1076,15 @@
     "event": "{event}: {details}",
     "job_finished": "Job {job} ({task}) ist {state}: {done} erledigt, {skipped} übersprungen, {failed} fehlgeschlagen, {pending} offen.",
     "backup_failed": "Die Sicherung {backup} ist fehlgeschlagen: {error}",
-    "backup_created": "Die Sicherung {backup} wurde angelegt: {files} Dateien.",
+    "backup_created": "Die Sicherung {backup} wurde angelegt: {files, plural, one {# Datei} other {# Dateien}}.",
     "backup_restored": "Die Sicherung {backup} wurde wiederhergestellt; der Stand davor liegt in {safety_backup}.",
     "backup_other_key": "Die Sicherung {backup} wurde wiederhergestellt, aber ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Wurde die Installation nicht neu aufgesetzt, prüfen Sie, woher die Sicherung kam.",
     "unexpected_error": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
-    "memory_stage": "Arbeitsspeicher: Der Notbetrieb steht jetzt auf Stufe {stage} (0 = normal), mit {workers} Web-Workern.",
+    "memory_stage": "Arbeitsspeicher: Der Notbetrieb steht jetzt auf Stufe {stage} (0 = normal), mit {workers, plural, one {# Web-Worker} other {# Web-Workern}}.",
     "process_failed": "Der Prozess {child} ist zu oft abgestürzt (Exit-Code {exit_code}); das Programm hat sich beendet.",
+    "audit_failed": "Das Audit-Log konnte den Befehl {command} nicht festhalten; das Programm behält den Eintrag und schreibt ihn erneut: {detail}",
+    "audit_lost": "Der Audit-Eintrag des Befehls {command} vom {at} konnte nicht geschrieben werden; der ganze Eintrag steht im Container-Log.",
+    "account_cleanup_failed": "Der Benutzer {user} wurde gelöscht, aber die Modul-Aufräumung {cleanup} ist fehlgeschlagen: {detail}",
     "name": {
       "unexpected_error": "unerwarteter Fehler",
       "job_finished": "Job beendet",
@@ -1027,7 +1093,10 @@
       "backup_restored": "Sicherung wiederhergestellt",
       "backup_other_key": "Sicherung eines anderen Schlüssels",
       "memory_stage": "Speicher-Notbetrieb",
-      "process_failed": "Prozess ausgefallen"
+      "process_failed": "Prozess ausgefallen",
+      "audit_failed": "Audit-Eintrag nicht geschrieben",
+      "audit_lost": "Audit-Eintrag verloren",
+      "account_cleanup_failed": "Benutzer-Aufräumung fehlgeschlagen"
     }
   },
   "shell": {
@@ -1040,6 +1109,7 @@
     "account_exists": "Einen Benutzer namens {user} gibt es schon.",
     "account_last_admin": "{user} ist der letzte Administrator und kann nicht gelöscht werden; machen Sie zuerst einen anderen Benutzer zum Administrator.",
     "account_name_invalid": "{user} ist kein gültiger Benutzername: bis zu 150 Buchstaben, Ziffern und @ . + - _.",
+    "account_name_retired": "Der Benutzername {user} gehörte zu einem gelöschten Benutzer und kann nicht erneut vergeben werden.",
     "account_needed": "Das Terminal ist kein Benutzer; nennen Sie einen: {command}",
     "account_unknown": "Es gibt keinen Benutzer {user}.",
     "accounts_exist": "Es gibt schon einen Benutzer; die Ersteinrichtung ist erledigt.",
@@ -1054,10 +1124,10 @@
     "api_password_wrong": "Das Passwort ist falsch.",
     "api_setup_done": "Es gibt schon einen Benutzer; melden Sie sich damit an.",
     "api_setup_terminal": "Dieses Programm legt seinen ersten Benutzer nur in einem Terminal des Containers an.",
-    "api_throttled": "Zu viele Aufrufe dieses Befehls; versuchen Sie es in {seconds} Sekunden erneut.",
+    "api_throttled": "Zu viele Aufrufe dieses Befehls; versuchen Sie es in {seconds, plural, one {# Sekunde} other {# Sekunden}} erneut.",
     "api_version_invalid": "If-Match nennt keine Version dieses Programms.",
     "api_version_needed": "Diese Änderung braucht If-Match mit der Version, die der Datensatz beim Lesen hatte.",
-    "api_wait": "Zu viele falsche Passwörter; versuchen Sie es in {seconds} Sekunden erneut.",
+    "api_wait": "Zu viele falsche Passwörter; versuchen Sie es in {seconds, plural, one {# Sekunde} other {# Sekunden}} erneut.",
     "backup_damaged": "Die Sicherung ist beschädigt: {detail}",
     "backup_other_key": "Die Sicherung {name} hat ein anderer Schlüssel als der dieser Installation signiert, Fingerabdruck {fingerprint}. Ist es Ihre eigene Sicherung (vergleichen Sie mit dem notierten Fingerabdruck), bestätigen Sie ihn: restore {name} --signed-by {confirm}",
     "backup_database_damaged": "{path} ist beschädigt ({detail}); es wurde keine Sicherung angelegt. Stellen Sie die letzte gute Sicherung wieder her.",
@@ -1090,12 +1160,12 @@
     "config_volume_network": "Der Konfigurationsordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /config auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/data).",
     "config_volume_not_writable": "Das Programm kann im Konfigurationsordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
     "config_volume_unsafe": "Der Konfigurationsordner {folder} ({type}) besteht den Selbsttest nicht: Dateisperren oder gemeinsamer Speicher funktionieren dort nicht, das kann die Datenbanken beschädigen. Legen Sie /config auf ein lokales Volume.",
-    "cache_not_tmpfs": "Der Shared Cache braucht ein tmpfs unter {folder}, und dort ist keines. Hängen Sie eines ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777. Das Programm arbeitet mit diesem Cache oder gar nicht.",
-    "cache_tmpfs_too_small": "Das tmpfs {folder} des Shared Caches hat {size}, das Programm braucht mindestens {needed}. Hängen Sie es ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777.",
-    "cache_folder_foreign": "Der Shared Cache {folder} gehört dem Nutzer {owner}, und dieser Prozess läuft als {user}, der weder Besitzer noch in dessen Gruppe ist. Starten Sie den Befehl als Nutzer des Containers, zum Beispiel docker exec ohne --user. Das Programm arbeitet mit diesem Cache oder gar nicht.",
-    "cache_folder_unsafe": "Der Shared Cache {folder} ist kein einfacher Ordner mit den Rechten 0770 ({mode}). Starten Sie den Container neu; sein tmpfs beginnt leer.",
-    "cache_unusable": "Der Shared Cache {folder} lässt sich nicht benutzen ({detail}). Starten Sie den Container neu; sein tmpfs beginnt leer. Das Programm arbeitet mit diesem Cache oder gar nicht.",
-    "cache_failed": "Der Shared Cache {folder} ließ sich nicht lesen oder schreiben ({detail}); die Anfrage oder der Befehl wurde abgebrochen. Starten Sie den Container neu, wenn es wieder geschieht; sein tmpfs beginnt leer.",
+    "cache_not_tmpfs": "Der Rack Cache braucht ein tmpfs unter {folder}, und dort ist keines. Hängen Sie eines ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777. Das Programm arbeitet mit diesem Cache oder gar nicht.",
+    "cache_tmpfs_too_small": "Das tmpfs {folder} des Rack Caches hat {size}, das Programm braucht mindestens {needed}. Hängen Sie es ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777.",
+    "cache_folder_foreign": "Der Rack Cache {folder} gehört dem Nutzer {owner}, und dieser Prozess läuft als {user}, der weder Besitzer noch in dessen Gruppe ist. Starten Sie den Befehl als Nutzer des Containers, zum Beispiel docker exec ohne --user. Das Programm arbeitet mit diesem Cache oder gar nicht.",
+    "cache_folder_unsafe": "Der Rack Cache {folder} ist kein einfacher Ordner mit den Rechten 0770 ({mode}). Starten Sie den Container neu; sein tmpfs beginnt leer.",
+    "cache_unusable": "Der Rack Cache {folder} lässt sich nicht benutzen ({detail}). Starten Sie den Container neu; sein tmpfs beginnt leer. Das Programm arbeitet mit diesem Cache oder gar nicht.",
+    "cache_failed": "Der Rack Cache {folder} ließ sich nicht lesen oder schreiben ({detail}); die Anfrage oder der Befehl wurde abgebrochen. Starten Sie den Container neu, wenn es wieder geschieht; sein tmpfs beginnt leer.",
     "multiwriter_missing": "Die SQLite-Erweiterung {file} fehlt im Image. Das Programm schreibt seine Datenbanken nur über sie; bauen Sie das Image mit dem Dockerfile dieser Version neu.",
     "kernel_too_old": "Der Kernel des Hosts ist {found}; das Programm braucht mindestens {needed}, weil sein Watcher über einen pidfd von beendeten Prozessen erfährt. Aktualisieren Sie das Betriebssystem des Hosts.",
     "shm_too_small": "Der gemeinsame Speicher {folder} hat {size}, davon {free} nutzbar, und das Programm braucht {needed}: Seine Datenbank-Engine legt dort ihre gemeinsamen Dateien ab, und ein volles {folder} würde Prozesse sofort beenden. Geben Sie dem Container mehr, wie compose.yaml: shm_size: 1g (docker run --shm-size 1g); das ist eine Obergrenze und reserviert nichts.",
@@ -1126,6 +1196,8 @@
     "exclusion_exists": "Eine Ausnahme {exclusion} gibt es schon.",
     "exclusion_name_invalid": "{name} ist kein Name für eine Ausnahme: Kleinbuchstaben, Ziffern, - und _, höchstens 64.",
     "exclusion_pattern_invalid": "{pattern} ist kein Muster für eine Ausnahme: ein relatives Glob-Muster mit höchstens 256 Zeichen, etwa *.raw oder cache/**.",
+    "approval_not_waiting": "Die Anfrage {approval} wartet nicht mehr auf eine Entscheidung.",
+    "approval_expired": "Die Anfrage {approval} ist abgelaufen; reichen Sie sie erneut ein.",
     "foreign_table_invalid": "Der fremden Datenbank fehlt {missing} in ihrer Tabelle {table}; ihr System hat sie vielleicht geändert.",
     "id": "Fehler-ID {error_id}",
     "instance_running": "Eine andere Instanz des Programms arbeitet schon mit den Daten in {folder}; es darf nur eine laufen (CTR-15).",
@@ -1138,7 +1210,7 @@
     "job_restored": "Durch eine Wiederherstellung angehalten: Der Job kam mit den Daten der Sicherung zurück und läuft nicht von selbst.",
     "job_running": "Job {job} läuft. Halten Sie ihn mit stop job {job} an oder warten Sie, bis er endet.",
     "job_task_unknown": "Job {job} gehört zur Aufgabe {task}, die diese Programmversion nicht hat.",
-    "job_time_limit": "Der Job wurde angehalten: Er lief länger als sein Zeitlimit von {minutes} Minuten.",
+    "job_time_limit": "Der Job wurde angehalten: Er lief länger als sein Zeitlimit von {minutes, plural, one {# Minute} other {# Minuten}}.",
     "job_unexpected": "Im Job ist ein unerwarteter Fehler aufgetreten.",
     "language_unknown": "Es gibt keine Texte in der Sprache {language}. Vorhanden: {available}",
     "database_in_use": "Die Datenbank {file} ist noch in einem anderen Prozess geöffnet; die Wiederherstellung wartet, bis alle Prozesse sie geschlossen haben. Es wurde nichts geändert.",
@@ -1180,7 +1252,7 @@
     "tool_failed": "Das Programm {tool} ist fehlgeschlagen (Exit-Code {returncode}).",
     "tool_not_found": "Das Programm {tool} fehlt im Image.",
     "tool_output_invalid": "Das Programm {tool} hat eine Ausgabe geschrieben, die dieses Programm nicht versteht.",
-    "tool_timeout": "Das Programm {tool} wurde nicht innerhalb von {seconds} Sekunden fertig und wurde beendet.",
+    "tool_timeout": "Das Programm {tool} wurde nicht innerhalb von {seconds, plural, one {# Sekunde} other {# Sekunden}} fertig und wurde beendet.",
     "tool_unusable": "Das Programm {tool} ist im Image, hat aber beim Start dieses Programms nicht wie erwartet geantwortet; das Log des Starts nennt den Grund.",
     "tool_unfit": "Das Programm {tool} {version} im Image passt nicht zu diesem Programm.",
     "tool_not_recorded": "Das Programm {tool} steht nicht im Werkzeug-Verzeichnis; dieses Programm neu starten und `status` ansehen.",
@@ -1207,7 +1279,7 @@
     "settings_document_exists": "{file} gibt es schon; wählen Sie mit --name einen anderen Namen.",
     "settings_document_unwritable": "{file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data/exports schreiben darf.",
     "settings_document_unknown": "In /data/exports gibt es kein Einstellungsdokument {name}.",
-    "download_range_invalid": "Der angefragte Teil liegt außerhalb der Datei mit {size} Bytes.",
+    "download_range_invalid": "Der angefragte Teil liegt außerhalb der Datei mit {size, plural, one {# Byte} other {# Bytes}}.",
     "transfer_purpose_unknown": "Für {purpose} gibt es nichts hoch- oder herunterzuladen.",
     "transfer_purpose_not_allowed": "Sie dürfen für {purpose} nichts hoch- oder herunterladen.",
     "upload_not_found": "Diesen Upload gibt es nicht (mehr); starten Sie ihn neu.",
@@ -1223,7 +1295,7 @@
     "external_db_missing": "Dafür braucht es die externe Datenbank, aber es ist keine eingerichtet: DB_HOST ist leer.",
     "external_db_unavailable": "Die externe Datenbank {database} auf {host} ist nicht erreichbar. Das Programm arbeitet weiter; versuchen Sie es erneut, sobald sie wieder da ist.",
     "external_db_refused": "Die externe Datenbank {database} hat eine Anweisung abgelehnt ({detail}).",
-    "external_db_outdated": "Der externen Datenbank {database} fehlen {pending} Migration(en) dieser Version. Ein Administrator spielt sie mit migrate external ein, sonst der nächste Start.",
+    "external_db_outdated": "Der externen Datenbank {database} {pending, plural, one {fehlt # Migration} other {fehlen # Migrationen}} dieser Version. Ein Administrator spielt sie mit migrate external ein, sonst der nächste Start.",
     "backup_external_missing": "Die Sicherung {name} enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Richten Sie sie ein oder stellen Sie nur die Daten auf /config wieder her: restore {name} --internal-only",
     "external_backup_unsupported": "Die externe Datenbank kann nicht gesichert werden: Die Sicherung ihrer Tabellen braucht PostgreSQL, nicht {dialect}.",
     "external_backup_failed": "Die externe Datenbank {database} konnte nicht exportiert werden: Sie hat eine Anweisung abgelehnt ({detail}).",
@@ -1235,22 +1307,22 @@
     "command_not_granted": "Ihre Rolle erlaubt {command} nicht.",
     "api_not_granted": "Ihre Rolle erlaubt diesen Befehl nicht.",
     "access_token_invalid": "Das Zugangstoken fehlt, ist falsch, abgelaufen oder widerrufen; fragen Sie seinen Benutzer nach einem neuen.",
-    "access_wait": "Zu viele falsche Zugangs-Token von dieser Adresse; versuchen Sie es in {seconds} Sekunden erneut.",
+    "access_wait": "Zu viele falsche Zugangs-Token von dieser Adresse; versuchen Sie es in {seconds, plural, one {# Sekunde} other {# Sekunden}} erneut.",
     "access_closed": "Ein Zugang von außen erreicht diese Adresse nie: Melden Sie sich dafür mit Passwort an.",
     "access_name_invalid": "{access} ist kein gültiger Name für einen Zugang: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40.",
     "access_exists": "{user} hat schon einen Zugang {access}.",
     "access_unknown": "{user} hat keinen Zugang {access}.",
     "access_role_not_allowed": "Ein Zugang von {user} kann die Rolle {role} nicht haben; möglich: {roles}. Ein Zugang bekommt nie admin und nie mehr als die Rolle seines Benutzers.",
     "access_expiry_twice": "Geben Sie entweder --days oder --never an, nicht beides.",
-    "access_days_invalid": "Ein Zugang läuft nach 1 bis {most} Tagen ab, nicht nach {days}; für länger --never.",
+    "access_days_invalid": "Ein Zugang läuft nach 1 bis {most, plural, one {# Tag} other {# Tagen}} ab, nicht nach {days}; für länger --never.",
     "access_for_other": "Jeder Benutzer legt seine eigenen Zugänge an; niemand legt einen für einen anderen Benutzer an, auch Administratoren nicht.",
     "schedule_not_granted": "Die Rolle des Besitzers erlaubt {command} nicht.",
     "role_unknown": "Es gibt keine Rolle {role}.",
     "role_exists": "Eine Rolle {role} gibt es schon.",
     "role_fixed": "{role} ist eine feste Rolle: Sie folgt den Stufen der Befehle und ändert sich nie.",
     "role_name_invalid": "{role} ist kein gültiger Rollenname: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40.",
-    "role_in_use": "{accounts} Benutzer haben noch die Rolle {role}; geben Sie ihnen zuerst eine andere (edit user).",
-    "role_held": "{accesses} Zugänge von außen haben noch die Rolle {role}; widerrufen Sie sie zuerst (del access).",
+    "role_in_use": "{accounts, plural, one {# Benutzer hat} other {# Benutzer haben}} noch die Rolle {role}; geben Sie {accounts, plural, one {ihm} other {ihnen}} zuerst eine andere (edit user).",
+    "role_held": "{accesses, plural, one {# Zugang von außen hat} other {# Zugänge von außen haben}} noch die Rolle {role}; widerrufen Sie {accesses, plural, one {ihn} other {sie}} zuerst (del access).",
     "role_command_unknown": "{command} ist kein Befehl, den eine Rolle erlauben kann: Die Verwaltung von Benutzern und Rollen, eine Wiederherstellung und ein Import von Einstellungen bleiben bei admin.",
     "role_own_account": "Niemand ändert seine eigene Rolle; das tut ein anderer Administrator.",
     "mcp_tool_unknown": "Für diesen Agenten gibt es kein Werkzeug {tool}.",
@@ -1260,7 +1332,7 @@
     "schedule_changes_off": "Agenten dürfen hier keine Zeitpläne ändern; ein Administrator erlaubt es mit der Einstellung mcp.schedule_changes.",
     "setting_not_for_agents": "Die Einstellung {key} ändert nur ein Administrator, nie ein Agent.",
     "registration_off": "MCP-Clients können sich hier nicht selbst registrieren; ein Administrator erlaubt es mit der Einstellung mcp.open_registration.",
-    "registration_wait": "Diese Adresse hat in der letzten Stunde {most} Clients registriert; versuchen Sie es später erneut.",
+    "registration_wait": "Diese Adresse hat in der letzten Stunde {most, plural, one {# Client} other {# Clients}} registriert; versuchen Sie es später erneut.",
     "registration_grant": "Ein MCP-Client registriert sich nur für den Autorisierungscode (grant_types authorization_code und refresh_token).",
     "registration_redirect": "Eine Rückrufadresse braucht https, oder http zu localhost oder einer Loopback-Adresse.",
     "outgoing_address_invalid": "{address} ist keine Adresse für eine Verbindung: Sie braucht http:// oder https:// und einen Host und enthält weder Benutzer, Passwort, Query noch Fragment.",
@@ -1273,12 +1345,19 @@
     "outgoing_busy": "Der Dienst von {connection} ist gerade ausgelastet oder weg (HTTP {status}); versuchen Sie es später.",
     "outgoing_unreachable": "Der Dienst von {connection} ist nicht erreichbar ({reason}).",
     "outgoing_answer": "Der Dienst von {connection} antwortete mit HTTP {status}.",
-    "outgoing_too_large": "Die Antwort des Dienstes ist größer als {most} Bytes und wurde abgebrochen.",
+    "outgoing_too_large": "Die Antwort des Dienstes ist größer als {most, plural, one {# Byte} other {# Bytes}} und wurde abgebrochen.",
     "outgoing_packed": "Der Dienst hat gepackt geantwortet ({encoding}), obwohl das Programm eine ungepackte Antwort verlangt hat; es liest keine, die es erst entpacken müsste.",
     "outgoing_not_json": "Die Antwort des Dienstes ist kein JSON.",
+    "outgoing_too_slow": "Die Übertragung mit {connection} fiel unter die Mindestrate und wurde abgebrochen.",
+    "outgoing_stream_in_request": "Die Übertragung mit {connection} ist größer als 10 MiB und muss in einem Job oder auf der Kommandozeile laufen, nicht in einer Web- oder MCP-Anfrage.",
+    "outgoing_option_refused": "Der Aufruf von {connection} wollte die unzulässige Option {option} setzen.",
     "connection_need_invalid": "Der Bedarf {connection} in connections.needs ist ungültig ({detail}).",
+    "connection_name_invalid": "{connection} ist kein Name für eine Verbindung: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und _, höchstens 40.",
+    "connection_need_unknown": "Das Programm hat keinen Bedarf namens {need} in connections.needs.",
+    "connection_need_single": "Der Bedarf {need} hat eine feste Verbindung: Richten Sie sie mit edit connection {need} ein.",
+    "connection_exists": "Es gibt schon eine Verbindung namens {connection}.",
     "connection_header_invalid": "Der Header von {connection} ist ungültig: --header nur mit --auth header, ein Header-Name wie X-Api-Key, nie einer, den ein Aufruf selbst setzt.",
-    "connection_timeout_invalid": "Das Zeitlimit von {connection} muss zwischen 1 und {most} Sekunden liegen.",
+    "connection_timeout_invalid": "Das Zeitlimit von {connection} muss zwischen 1 und {most, plural, one {# Sekunde} other {# Sekunden}} liegen.",
     "connection_secret_invalid": "Dieses Geheimnis passt nicht zu {connection} ({auth}): eine Zeile, bei basic Benutzer:Passwort; eine Verbindung ohne Anmeldung hat keins.",
     "connection_unknown": "Das Programm ruft keinen Dienst namens {connection} auf; dir connection listet die, die es aufruft.",
     "connection_not_ready": "Die Verbindung {connection} ist nicht eingerichtet, oder ihr fehlt das Geheimnis; dir connection zeigt, was fehlt.",
@@ -1289,7 +1368,13 @@
     "webhook_event_invalid": "Ein Webhook darf nur diese Ereignisse bekommen: {offered}.",
     "webhook_exists": "Es gibt schon einen Webhook namens {webhook}.",
     "webhook_unknown": "Es gibt keinen Webhook namens {webhook}.",
-    "webhook_secret_unreadable": "Das Geheimnis des Webhooks lässt sich nicht entschlüsseln, nach einer Wiederherstellung ohne web.backup_key; löschen Sie den Webhook und legen Sie ihn neu an."
+    "webhook_secret_unreadable": "Das Geheimnis des Webhooks lässt sich nicht entschlüsseln, nach einer Wiederherstellung ohne web.backup_key; löschen Sie den Webhook und legen Sie ihn neu an.",
+    "layout_invalid": "Die Anordnung kann nicht gespeichert werden: {detail}.",
+    "layout_name_invalid": "{name} ist kein Name eines Dashboards: Kleinbuchstaben, Ziffern, - und _, bis zu 64.",
+    "layout_needs_user": "Das Terminal ist kein Benutzer: Nennen Sie den Benutzer mit --user.",
+    "document_unknown": "Dieses Programm speichert nichts dieser Art.",
+    "document_only_preference": "Das übernimmt nur import preference.",
+    "approval_not_found": "Keine Anfrage hat die ID {approval}."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -1321,7 +1406,8 @@
     "serve": "den Web-Server starten",
     "shell": "die interaktive Shell starten",
     "mcp": "den MCP-Server starten",
-    "manage": "Django-Verwaltung"
+    "manage": "Django-Verwaltung",
+    "check": "Objekte gegen ihre Regeln prüfen, ohne sie zu ändern"
   },
   "web": {
     "skip": "Zum Inhalt springen",
@@ -1464,10 +1550,7 @@
       "closed": "Gleich welche Rolle: Eine Verbindung verwaltet nie Benutzer, Rollen oder Zugänge, ändert nie Passwörter oder die Zwei-Faktor-Anmeldung, lädt nie hoch und führt nie einen Befehl aus, der nach dem Passwort fragt.",
       "admin_level": "Diese Rolle enthält Befehle der Stufe admin, und der Client führt sie von außen aus. Trotzdem geschlossen: Benutzer, Rollen und Zugänge verwalten, Passwörter, Zwei-Faktor-Anmeldung, Hochladen und jeder Befehl, der nach dem Passwort fragt.",
       "expiry": "Läuft ab",
-      "days": {
-        "one": "nach {count} Tag",
-        "other": "nach {count} Tagen"
-      },
+      "days": "nach {count, plural, one {# Tag} other {# Tagen}}",
       "never": "nie",
       "password": "Ihr Passwort",
       "password_help": "Erlauben legt einen Zugang in Ihrem Namen an: Bestätigen Sie zuerst Ihr Passwort.",
@@ -1482,7 +1565,7 @@
     "events": {
       "search": "Ereignisse durchsuchen",
       "levels": "Stufen",
-      "shown": "{shown} von {total} Ereignissen angezeigt",
+      "shown": "{shown} von {total, plural, one {# Ereignis} other {# Ereignissen}} angezeigt",
       "none_match": "Kein Ereignis passt zum Filter.",
       "failed": "Die Ereignisse konnten nicht geladen werden.",
       "all": "Alle Ereignisse"
@@ -1596,7 +1679,7 @@
       "rights_title": "Befehle von {role}",
       "fixed_rights": "Eine feste Rolle folgt den Stufen der Befehle und ändert sich nie.",
       "own_rights": "Kreuzen Sie die Befehle an, die diese Rolle erlaubt. Die Änderung gilt für ihre Benutzer ab deren nächster Anfrage.",
-      "rights_question": "Ändern, was {role} erlaubt: {allowed} Befehl(e) mehr, {denied} weniger?",
+      "rights_question": "Ändern, was {role} erlaubt: {allowed, plural, one {# Befehl} other {# Befehle}} mehr, {denied, plural, one {# Befehl} other {# Befehle}} weniger?",
       "command": "Befehl",
       "level": "Stufe",
       "save": "Speichern",
@@ -1641,7 +1724,7 @@
         "FCP": "Erster Inhalt sichtbar",
         "TTFB": "Erstes Byte"
       },
-      "measured": "{count} Messungen, größte {largest}",
+      "measured": "{count, plural, one {# Messung} other {# Messungen}}, größte {largest}",
       "ratings": "Bewertungen",
       "rating": {
         "good": "gut: {count}",
@@ -1651,8 +1734,8 @@
       "requests": "Anfragen",
       "waits": "Datenbank-Commits",
       "retries": "Verlorene Versuche von Datenbank-Commits",
-      "cache_waits": "Wartezeiten des Shared Caches",
-      "cache_refused": "Abgelehnte Einträge des Shared Caches",
+      "cache_waits": "Wartezeiten des Rack Caches",
+      "cache_refused": "Abgelehnte Einträge des Rack Caches",
       "series": "Reihe",
       "count": "Anzahl",
       "average": "Durchschnitt",
@@ -1721,7 +1804,8 @@
       "cores": "Kerne",
       "quota": "CPU-Kontingent {quota}",
       "web": "Web",
-      "workers": "{workers} von {by_cores} Workern, je bis zu {limit} Threads, jetzt {threads} Threads",
+      "workers": "{workers} von {by_cores, plural, one {# Worker} other {# Workern}}, je bis zu {limit, plural, one {# Thread} other {# Threads}}, jetzt {threads, plural, one {# Thread} other {# Threads}}",
+      "workers_uncounted": "{workers} von {by_cores, plural, one {# Worker} other {# Workern}}, je bis zu {limit, plural, one {# Thread} other {# Threads}}",
       "web_stopped": "serve läuft nicht ({by_cores} Worker nach den Kernen)",
       "memory": "Speicher",
       "memory_used": "{used} von {limit} belegt, Druck {pressure} %",
@@ -1730,12 +1814,15 @@
       "emergency_stage": "Stufe {stage}",
       "emergency_unknown": "unbekannt ohne serve",
       "free": "{free} frei",
+      "missing": "fehlt",
       "writable": "beschreibbar",
       "not_writable": "NICHT beschreibbar",
       "proxy_not_trusted": "Diese Seite kam über HTTPS, das Programm sah aber einfaches HTTP: Sein Reverse-Proxy steht nicht in web.trusted_proxies oder sendet kein X-Forwarded-For und X-Forwarded-Proto. Bis dahin ist das Anmelde-Cookie nicht als sicher markiert, und die Anmeldebremse zählt jeden Client als den Proxy.",
       "same_device": "/data mit den Sicherungen liegt auf demselben Datenträger wie /config; fällt er aus, sind auch die Sicherungen weg.",
       "without_https": "Diese Seite wurde ohne HTTPS aufgerufen. Zugänge von außen senden ihr Token oder Client-Geheimnis mit jedem Aufruf, lesbar für jeden im Netz: Richten Sie HTTPS ein, etwa mit einem Reverse-Proxy.",
-      "backups_waiting": "{count} Sicherungen warten auf /config auf /data, das gerade nicht erreichbar ist; sie werden ausgeliefert, sobald es wieder da ist.",
+      "backups_waiting": "{count, plural, one {# Sicherung wartet} other {# Sicherungen warten}} auf /config auf /data, das gerade nicht erreichbar ist; {count, plural, one {sie wird} other {sie werden}} ausgeliefert, sobald es wieder da ist.",
+      "cleanup_due": "Aufräumen offen für den gelöschten Benutzer {user}: {cleanups}. Der Worker wiederholt es, bis es gelaufen ist; das Ereignis account_cleanup_failed im Log nennt den Grund.",
+      "cleanup_due_anonymous": "Aufräumen offen für einen gelöschten Benutzer: {cleanups}. Der Worker wiederholt es, bis es gelaufen ist.",
       "backup_key": "Fingerabdruck des Schlüssels, der die Sicherungen signiert. Notieren Sie ihn: Nach dem Verlust von /config fragt eine Wiederherstellung danach.",
       "jobs": "Jobs",
       "no_jobs": "Kein Job läuft oder wartet.",
@@ -1761,24 +1848,26 @@
       "op_jobs_value": "höchstens {most} gleichzeitig ({source})",
       "op_web_steward": "Web-Steward",
       "op_mcp_steward": "MCP-Steward",
-      "op_steward_value": "höchstens {requests} Anfragen gleichzeitig",
+      "op_steward_value": "höchstens {requests, plural, one {# Anfrage} other {# Anfragen}} gleichzeitig",
       "op_caches": "Caches",
       "op_caches_value": "{used} von {budget}",
-      "op_shared_cache": "Shared Cache",
-      "op_shared_cache_value": "{used}, {entries} Einträge, höchstens {most}",
+      "op_rack_cache": "Rack Cache",
+      "op_rack_cache_entries": "{entries, plural, one {# Eintrag} other {# Einträge}}",
+      "op_rack_cache_most": "höchstens {most}",
       "op_shm": "Gemeinsamer Speicher (/dev/shm)",
       "op_shm_value": "{used} von {size}",
       "op_scribe": "Scribe",
-      "op_scribe_value": "{queue} Änderungen warten, {failed} fehlgeschlagen",
+      "op_scribe_value": "{queue, plural, one {# Änderung wartet} other {# Änderungen warten}}, {failed} fehlgeschlagen",
       "op_watcher": "Watcher",
-      "op_watcher_value": "{watched} Prozesse, {crashes} ohne sauberes Ende beendet, {freezes}-mal eingefroren",
+      "op_watcher_value": "{watched, plural, one {# Prozess} other {# Prozesse}}, {crashes} ohne sauberes Ende beendet, {freezes}-mal eingefroren",
       "tools": "Werkzeuge",
       "tool_ok": "bereit",
       "tool_missing": "fehlt",
       "tool_failed": "antwortet nicht",
       "tool_unfit": "passt nicht",
       "migrations_outdated": "Migrationen fehlen: migrate external",
-      "migrations_too_new": "von einer neueren Version"
+      "migrations_too_new": "von einer neueren Version",
+      "connection_checking": "wird geprüft"
     },
     "jobs": {
       "title": "Jobs",
@@ -1792,7 +1881,7 @@
       "every_hour": "Jede Zeit zeigen",
       "job": "Job",
       "progress_column": "Fortschritt",
-      "progress": "{handled} von {total} Elementen",
+      "progress": "{handled} von {total, plural, one {# Element} other {# Elementen}}",
       "created": "Gestartet",
       "updated": "Letzte Änderung",
       "account": "Benutzer",
@@ -1889,7 +1978,7 @@
       "restore_from": "Sicherung {name} der Version {version}, angelegt {time}",
       "replaces": "ersetzt {file}",
       "safety": "Vorher wird eine Sicherung des jetzigen Stands angelegt.",
-      "external": "ersetzt die externe Datenbank {database}: {count} Tabellen",
+      "external": "ersetzt die externe Datenbank {database}: {count, plural, one {# Tabelle} other {# Tabellen}}",
       "external_kept": "die externe Datenbank bleibt, wie sie ist",
       "external_missing": "die Sicherung enthält die externe Datenbank, aber hier ist keine eingerichtet: wiederhergestellt werden nur die Daten auf /config",
       "internal_only": "Nur die Daten auf /config; die externe Datenbank lassen, wie sie ist",
@@ -2053,7 +2142,7 @@
       "import_title": "Vorlieben einspielen",
       "import_question": "Die Vorlieben aus {name} übernehmen?",
       "import": "Einspielen",
-      "imported": "{values} Vorlieben übernommen."
+      "imported": "{values, plural, one {# Vorliebe} other {# Vorlieben}} übernommen."
     },
     "about": {
       "title": "Über",
@@ -2069,8 +2158,8 @@
       "granian": "Granian",
       "base_image": "Basis-Image",
       "cores": "CPU-Grenze",
-      "cores_value": "{cores} Kerne",
-      "cores_quota": "{cores} Kerne (Quota {quota})",
+      "cores_value": "{cores, plural, one {# Kern} other {# Kerne}}",
+      "cores_quota": "{cores, plural, one {# Kern} other {# Kerne}} (Quota {quota})",
       "memory": "Speichergrenze",
       "tools": "Werkzeuge",
       "tool_path": "Pfad",
@@ -2116,10 +2205,7 @@
       "role": "Rolle",
       "no_role": "Ihre Rolle erlaubt keine Rolle für einen neuen Zugang.",
       "expiry": "Läuft ab",
-      "days": {
-        "one": "nach {count} Tag",
-        "other": "nach {count} Tagen"
-      },
+      "days": "nach {count, plural, one {# Tag} other {# Tagen}}",
       "never": "nie",
       "expired": "abgelaufen",
       "created": "Angelegt",
@@ -2169,6 +2255,13 @@
       "forget": "Vergessen",
       "forget_title": "Verbindung vergessen",
       "forget_question": "Adresse und Geheimnis von {connection} vergessen? Das Programm braucht den Dienst weiter.",
+      "delete_connection_title": "Verbindung löschen",
+      "delete_connection_question": "Die Verbindung {connection} und ihr Geheimnis löschen?",
+      "new_connection": "Neue Verbindung",
+      "new_question": "Die Verbindung {connection} anlegen?",
+      "need": "Bedarf",
+      "connection_name": "Name",
+      "connection_name_help": "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; benennt auch das Docker-Secret connection_<name>.",
       "edit_title": "{connection} einrichten",
       "edit_question": "Festlegen, wo {connection} ist und wie sich ein Aufruf anmeldet?",
       "secret_title": "Geheimnis von {connection}",
@@ -2429,7 +2522,7 @@
         },
         "dashboard": {
           "title": "Anordenbares Dashboard",
-          "rule": "DashboardGrid, wo der Benutzer Kacheln anordnet: am Griff verschoben, an der Ecke in der Größe geändert, genauso mit Leertaste, Pfeiltasten und Umschalt, jeder Schritt angesagt. Die Anordnung gehört dem Benutzer und liegt auf dem Server (ui.dashboard); ein schmaler Bildschirm zeigt eine Spalte."
+          "rule": "DashboardGrid, wo der Benutzer Kacheln anordnet: am Griff verschoben, an der Ecke in der Größe geändert, genauso mit Leertaste, Pfeiltasten und Umschalt, jeder Schritt angesagt. Die Anordnung gehört dem Benutzer und liegt auf dem Server (edit layout); ein schmaler Bildschirm zeigt eine Spalte."
         },
         "panes": {
           "title": "Verstellbare Bereiche",
@@ -2525,7 +2618,7 @@
         "table": "Benutzer des Beispiels",
         "names": "Namen des Beispiels",
         "remove": "{name} entfernen",
-        "waiting": "{count} Jobs warten.",
+        "waiting": "{count, plural, one {# Job wartet} other {# Jobs warten}}.",
         "more": "Mehr Jobs",
         "day": "Tag {number}",
         "series": "Reihe {number}",
@@ -2588,19 +2681,20 @@
       "export": {
         "label": "CSV exportieren",
         "busy": "Exportiere …",
-        "ready": "{rows} Zeilen als CSV exportiert.",
+        "ready": "{rows, plural, one {# Zeile} other {# Zeilen}} als CSV exportiert.",
         "failed": "Der Export (Job {job}) wurde nicht fertig."
       }
     },
     "dashboard": {
       "how": "Drücken Sie die Leertaste, um die Kachel aufzunehmen; die Pfeiltasten verschieben sie, mit Umschalt ändern sie ihre Größe; die Leertaste legt sie ab und Escape bricht ab.",
       "handle": "{name} verschieben oder Größe ändern",
-      "picked": "{name} aufgenommen, Spalte {column}, Zeile {row}, {width} mal {height} Felder.",
+      "picked": "{name} aufgenommen, Spalte {column}, Zeile {row}, {width} mal {height} {cells, plural, one {Feld} other {Felder}}.",
       "moved": "{name} auf Spalte {column}, Zeile {row}.",
-      "resized": "{name} ist {width} mal {height} Felder groß.",
+      "resized": "{name} ist {width} mal {height} {cells, plural, one {Feld} other {Felder}} groß.",
       "dropped": "{name} abgelegt auf Spalte {column}, Zeile {row}.",
       "cancelled": "Verschieben abgebrochen, {name} wieder auf Spalte {column}, Zeile {row}.",
-      "reset": "Zurück zur Standardanordnung"
+      "reset": "Zurück zur Standardanordnung",
+      "changed_elsewhere": "Dieses Dashboard wurde in einem anderen Fenster geändert: Es zeigt jetzt diese Anordnung, Ihre letzte Änderung wurde nicht übernommen."
     },
     "panes": {
       "splitter": "Zwischen {before} und {after}"
@@ -2650,7 +2744,8 @@
     "would_password": "Das Passwort von {user} würde geändert.",
     "deleted": "Der Benutzer {user} wurde gelöscht.",
     "would_deleted": "Der Benutzer {user} würde gelöscht.",
-    "signed_out": "{count} andere Sitzung(en) abgemeldet.",
+    "signed_out": "{count, plural, one {# andere Sitzung} other {# andere Sitzungen}} abgemeldet.",
+    "cleanups_due": "Danach läuft das Aufräumen: {cleanups}. Scheitert eines, bleibt es offen und steht im Status, bis es gelaufen ist.",
     "two_factor_setup": "Tragen Sie dieses Geheimnis für {user} in die Authenticator-App ein:",
     "two_factor_next": "Dann einschalten mit: edit two-factor --code <die sechs Ziffern>",
     "two_factor_on": "Die Zwei-Faktor-Anmeldung ist für {user} eingeschaltet.",
@@ -2667,11 +2762,16 @@
     "role_changed": "{user} hat jetzt die Rolle {role}.",
     "would_role_changed": "{user} bekäme die Rolle {role}."
   },
+  "dashboard": {
+    "layouts": "Anordnungen von {user}, Version {version}:",
+    "none": "keine; die Kacheln stehen in ihrer Reihenfolge",
+    "changed": "Gespeichert."
+  },
   "roles": {
     "none": "Es gibt keine Rollen.",
     "fixed": "fest",
     "accounts": "{count} Benutzer",
-    "commands": "{count} Befehl(e)",
+    "commands": "{count, plural, one {# Befehl} other {# Befehle}}",
     "every": "jeder Befehl",
     "grants": "{role} erlaubt:",
     "grants_nothing": "{role} erlaubt keinen eigenen Befehl; jeder Benutzer ändert weiterhin sein eigenes Passwort und seine Vorlieben.",
@@ -2711,18 +2811,24 @@
   },
   "connections": {
     "none": "Das Programm ruft keine Dienste außerhalb auf.",
+    "none_set_up": "Es sind noch keine Verbindungen eingerichtet.",
+    "offered_needs": "Bedarfe für benannte Verbindungen: {needs}",
     "not_set_up": "nicht eingerichtet",
     "offered": "Anmeldearten: {ways}",
     "not_ready": "Nicht gefragt: Die Verbindung ist nicht eingerichtet, oder ihr fehlt das Geheimnis.",
     "reachable": "Antwortet: HTTP {status} in {ms} ms.",
     "unreachable": "Antwortet nicht wie erwartet: HTTP {status}. {reason}",
     "without_tls": "ohne TLS: Aufrufe und ihr Geheimnis laufen lesbar durchs Netz",
+    "created": "Die Verbindung {connection} wurde angelegt.",
+    "would_created": "Die Verbindung {connection} würde angelegt.",
     "changed": "Die Verbindung {connection} wurde gesetzt.",
     "would_changed": "Die Verbindung {connection} würde gesetzt.",
     "secret_set": "Das Geheimnis von {connection} wurde gesetzt.",
     "would_secret_set": "Das Geheimnis von {connection} würde gesetzt.",
     "deleted": "Die Verbindung {connection} wurde vergessen; das Programm braucht sie weiter.",
     "would_deleted": "Die Verbindung {connection} würde vergessen.",
+    "deleted_instance": "Die Verbindung {connection} wurde gelöscht.",
+    "would_deleted_instance": "Die Verbindung {connection} würde gelöscht.",
     "auth": {
       "none": "keine Anmeldung",
       "bearer": "Bearer-Token",
@@ -2735,7 +2841,8 @@
       "unreadable": "in der App gesetztes Geheimnis, aber unlesbar: neu setzen",
       "missing": "Geheimnis fehlt",
       "none": "kein Geheimnis nötig"
-    }
+    },
+    "orphaned": "Gespeichert für einen Bedarf, den diese Version nicht mehr anbietet, nie aufgerufen: {connections} (del connection <name> entfernt sie)"
   },
   "webhooks": {
     "none": "Es gibt keine Webhooks.",
@@ -2743,7 +2850,7 @@
     "no_deliveries": "Noch keine Zustellungen.",
     "counts": "{waiting} wartend, {failed} gescheitert",
     "last": "zuletzt zugestellt {time}",
-    "attempts": "{attempts} Versuche",
+    "attempts": "{attempts, plural, one {# Versuch} other {# Versuche}}",
     "next": "nächster Versuch {time}",
     "state": {
       "waiting": "wartet",
@@ -2805,30 +2912,30 @@
     "too_large": "Die Anfrage ist größer als 8 MiB; größere Dateien gehen in Teilen hoch."
   },
   "warning": {
-    "restore": "{count} Datei(en) auf /config werden ersetzt oder entfernt!",
-    "undo_job": "{count} Datei(en) werden wiederhergestellt oder entfernt!",
-    "run_checksum": "{count} Datei(en) werden geändert!",
-    "import": "{count} Wert(e) werden ersetzt!"
+    "restore": "{count, plural, one {# Datei auf /config wird} other {# Dateien auf /config werden}} ersetzt oder entfernt!",
+    "undo_job": "{count, plural, one {# Datei wird} other {# Dateien werden}} wiederhergestellt oder entfernt!",
+    "run_checksum": "{count, plural, one {# Datei wird} other {# Dateien werden}} geändert!",
+    "import": "{count, plural, one {# Wert wird} other {# Werte werden}} ersetzt!"
   },
   "footer": {
-    "jobs": "{count} Job(s)",
-    "audit": "{count} Einträge",
-    "metrics": "{count} Reihen",
-    "events": "{count} Ereignis(se)",
-    "backups": "{count} Sicherung(en) · {size}",
-    "files": "{count} Datei(en) · {size}",
+    "jobs": "{count, plural, one {# Job} other {# Jobs}}",
+    "audit": "{count, plural, one {# Eintrag} other {# Einträge}}",
+    "metrics": "{count, plural, one {# Reihe} other {# Reihen}}",
+    "events": "{count, plural, one {# Ereignis} other {# Ereignisse}}",
+    "backups": "{count, plural, one {# Sicherung} other {# Sicherungen}} · {size}",
+    "files": "{count, plural, one {# Datei} other {# Dateien}} · {size}",
     "folders": "{count} Ordner",
-    "exclusions": "{count} Ausschluss/Ausschlüsse",
-    "runs": "{count} Lauf/Läufe",
+    "exclusions": "{count, plural, one {# Ausschluss} other {# Ausschlüsse}}",
+    "runs": "{count, plural, one {# Lauf} other {# Läufe}}",
     "users": "{count} Benutzer",
-    "schedules": "{count} Zeitplan/Zeitpläne",
-    "roles": "{count} Rolle(n)"
+    "schedules": "{count, plural, one {# Zeitplan} other {# Zeitpläne}}",
+    "roles": "{count, plural, one {# Rolle} other {# Rollen}}"
   },
   "mcp": {
-    "queued": "Job {job} steht in der Warteschlange. Fragen Sie in etwa {seconds} Sekunden mit type_job {job} nach; nach seinem Ende zeigt es das Ergebnis.",
-    "job_running": "Der Job ist noch nicht zu Ende; fragen Sie in etwa {seconds} Sekunden erneut.",
+    "queued": "Job {job} steht in der Warteschlange. Fragen Sie in etwa {seconds, plural, one {# Sekunde} other {# Sekunden}} mit type_job {job} nach; nach seinem Ende zeigt es das Ergebnis.",
+    "job_running": "Der Job ist noch nicht zu Ende; fragen Sie in etwa {seconds, plural, one {# Sekunde} other {# Sekunden}} erneut.",
     "preview": "Noch ist nichts geändert: so sähe es aus. Zeigen Sie es dem Benutzer und rufen Sie das Werkzeug mit yes: true erneut auf, um es auszuführen.",
-    "export_too_large": "Die Datei {file} hat {size} Bytes, mehr als die {maximum}, die eine Antwort mitnimmt. Grenzen Sie den Export mit seinen Optionen ein oder lesen Sie die Liste seitenweise mit ihrem dir-Werkzeug; die Datei wartet einige Minuten auf die Weboberfläche oder die CLI.",
+    "export_too_large": "Die Datei {file} hat {size, plural, one {# Byte} other {# Bytes}}, mehr als die {maximum}, die eine Antwort mitnimmt. Grenzen Sie den Export mit seinen Optionen ein oder lesen Sie die Liste seitenweise mit ihrem dir-Werkzeug; die Datei wartet einige Minuten auf die Weboberfläche oder die CLI.",
     "export_gone": "Die Datei {file} wurde schon übergeben oder ist gelöscht; exportieren Sie erneut.",
     "error_details": "Fehler-ID {error_id}: type_error {error_id} zeigt die Einzelheiten (Profil operate)."
   }

@@ -416,7 +416,7 @@ const remove = (role: Role) =>
               {{
                 role.fixed
                   ? t(`vue.roles.fixed_${role.name}`)
-                  : t("roles.commands", { count: String(role.commands.length) })
+                  : t("roles.commands", { count: role.commands.length })
               }}
             </td>
             <td>{{ role.accounts }}</td>

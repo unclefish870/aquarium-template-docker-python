@@ -36,8 +36,8 @@ def test_the_busiest_calls_read_a_known_number_of_times(web: WebFactory) -> None
     # a setting from the process's cache and the version of its subject, which a change names
     # (If-Match, UI-18); reading it writes no audit entry (LOG-14)
     assert _queries(browser, "/api/v1/set?key=log.level") == SIGNED_IN + 1
-    # the jobs per hour, the activity
-    assert _queries(browser, "/api/v1/status") == SIGNED_IN + 2
+    # the jobs per hour, the activity, the account cleanups still due
+    assert _queries(browser, "/api/v1/status") == SIGNED_IN + 3
 
 
 def test_the_fair_order_reads_twice_whatever_waits(web: WebFactory, paths: AppPaths) -> None:

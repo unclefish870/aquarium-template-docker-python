@@ -71,6 +71,13 @@ STORES = (
         BOOTSTRAP,
     ),
     Store(
+        "audit entries of changes of the program database on their way into the audit log",
+        ("program_audit",),
+        ("constant:app.platform.audit:AGAIN_SECONDS", "constant:app.platform.audit:MOVE_MOST"),
+        ("app.platform.audit:AuditLog.move_staged",),
+        BOOTSTRAP,
+    ),
+    Store(
         "answers of requests by their ID",
         ("request_answer", "program_answer"),
         ("constant:app.platform.request_ids:KEEP",),
@@ -143,6 +150,15 @@ STORES = (
         "modules/connections/application/use_cases/manage_webhooks.py",
     ),
     # aquarium:end block external-connections
+    # aquarium:begin block example
+    Store(
+        "requests of the example module that waited for a decision",
+        ("pending_approval",),
+        ("constant:app.modules.example.domain.pending_approval:ENDED_KEEP",),
+        ("app.modules.example.adapters.django_approvals:DjangoApprovalStore.forget_ended",),
+        BOOTSTRAP,
+    ),
+    # aquarium:end block example
     # aquarium:begin block external-access
     Store(
         "ended OAuth tokens, codes and the clients nobody used",
@@ -222,6 +238,8 @@ FIXED = {
     "setting": "one row per setting a user changed from its default",
     "version": "one counter per kind of what the processes keep in memory",
     "web_account": "one row per user",
+    "web_retired_account": "one row per deleted user name, never pruned so the name stays retired",
+    "web_account_cleanup": "one row per cleanup still due for a deleted account, gone once it ran",
     # aquarium:begin block two-factor
     "web_twofactor": "one row per user",
     # aquarium:end block two-factor
@@ -229,11 +247,12 @@ FIXED = {
     "access": "one row per access from outside, until the user deletes it",
     # aquarium:end block external-access
     # aquarium:begin block external-connections
-    "connection": "one row per service the program calls, until `del connect`",
+    "connection": "one row per service or named instance the program calls, until `del connection`",
     "webhook": "one row per webhook, until `del webhook`",
     # aquarium:end block external-connections
     # aquarium:begin block example
     "exclude_pattern": "one row per exclusion a user entered",
+    "file_fingerprint": "one row per file an administrator uploaded; the file is never replaced",
     # aquarium:end block example
     "media_type": "shipped reference data, replaced with each update",
 }

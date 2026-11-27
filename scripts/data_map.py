@@ -117,8 +117,12 @@ def _problems(place: Place) -> list[str]:
     found += [f"{label} lacks {name}" for name in _TEXTS if not getattr(place, name).strip()]
     folder = f"program/{place.module}/"
     own = place.kind == "config-folder" and place.name.startswith(folder)
-    if place.where == "/config" and place.module != KERNEL and not own:
-        found.append(f"{label}: a module keeps its files on /config only in {folder}")
+    documents = place.kind == "config-file" and place.name == f"documents/{place.module}.tinydb"
+    if place.where == "/config" and place.module != KERNEL and not (own or documents):
+        found.append(
+            f"{label}: a module keeps its files on /config only in {folder}"
+            f" or as documents/{place.module}.tinydb"
+        )
     if place.where != "/config" and place.backup and place.kind != "external-db":
         found.append(f"{label}: a backup holds only /config and the own external database")
     return found

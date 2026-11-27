@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The metrics (LOG-13), for administrators: the Core Web Vitals the browsers measured of this interface, each with
 // how often it was good, needed improvement or was poor, then the requests by URL pattern, the commits of SQLite and
-// the tries lost against other writers, the waits for the shared cache and the cache entries it refused, the most
+// the tries lost against other writers, the waits for the rack cache and the cache entries it refused, the most
 // measured first. The same numbers as /metrics, summed over every process; polled.
 import { Gauge } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";

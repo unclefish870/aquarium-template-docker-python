@@ -25,6 +25,7 @@ from app.entrypoints.cli.parent import Deputy
 from app.entrypoints.cli.run import main
 from app.entrypoints.web.steward_state import (
     CLI,
+    STEWARD_VARIABLE,
     places_of,
     read_counts,
     scribe_counts,
@@ -38,6 +39,7 @@ from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset, Put
 from app.platform.documents import Documents, group_file
 from app.platform.scribe import DocumentFiles, read_scribe_counts
+from app.stewards import log_settings
 from conftest import Run
 from databases import live
 from fakes.documents import send_until
@@ -242,3 +244,14 @@ def test_a_restore_beside_the_core_brings_back_the_backups_documents_while_other
 
 def _popen(command: Sequence[str], environ: Mapping[str, str]) -> subprocess.Popen[bytes]:
     return subprocess.Popen(list(command), env=dict(environ))  # noqa: S603 - the program's own
+
+
+def test_the_deputy_logs_with_the_shipped_settings_when_the_program_refuses_its_own(
+    paths: AppPaths, cli: Callable[..., Run], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert cli("set", "log.level", "error").code == ExitCode.SUCCESS
+    monkeypatch.delenv(STEWARD_VARIABLE, raising=False)  # `serve` does not run
+    monkeypatch.delenv("LOG_LEVEL", raising=False)
+    assert log_settings(paths).level == "error"  # the stored ones, read without changing them
+    monkeypatch.setenv("LOG_LEVEL", "loud")  # refused; the command reports it itself
+    assert log_settings(paths) == Bootstrap(paths).shipped_log()

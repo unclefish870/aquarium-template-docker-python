@@ -35,7 +35,7 @@ from typing import Any
 from app.kernel import threads
 from app.kernel.errors import UnsupportedVersionError
 from app.kernel.events import Event
-from app.kernel.paths import shared_cache_for
+from app.kernel.paths import rack_cache_for
 from app.platform import change_connections, locks, versions
 from app.platform.database import reading
 from app.platform.meter import Meter
@@ -62,7 +62,7 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
     languages: Sequence[str],
     waits: Meter | None,
     more_databases: Mapping[str, Mapping[str, object]] | None = None,
-    shared_cache: Path | None = None,
+    rack_cache: Path | None = None,
 ) -> dict[str, object]:
     """Django's settings every process needs, the web left out.
 
@@ -77,7 +77,7 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
         waits: Counts the write transactions and their lost tries, and the waits of the shared
             cache (LOG-13); `None` counts nothing.
         more_databases: Further database aliases, such as the read-only `reference`.
-        shared_cache: The folder of the cache every process of the container shares; by
+        rack_cache: The folder of the cache every process of the container shares; by
             default the one of the database's folder.
 
     Returns:
@@ -95,21 +95,21 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
         "CACHES": {
             # The sessions and the counts of the API calls, shared by every process (DAT-18).
             "default": {
-                "BACKEND": f"{_PACKAGE}.cache_backend.SharedCache",
-                "LOCATION": str(shared_cache or shared_cache_for(database.parent)),
+                "BACKEND": f"{_PACKAGE}.cache_backend.RackCache",
+                "LOCATION": str(rack_cache or rack_cache_for(database.parent)),
                 "TIMEOUT": None,
                 "OPTIONS": {"meter": waits},
             },
             # What every request needs, per version (platform/versions.py), as JSON, bounded in
-            # bytes (platform/cache_local.py).
-            versions.LOCAL: {
-                "BACKEND": f"{_PACKAGE}.cache_local.LocalCache",
-                "LOCATION": "local",
+            # bytes (platform/cache_blade.py).
+            versions.BLADE: {
+                "BACKEND": f"{_PACKAGE}.cache_blade.BladeCache",
+                "LOCATION": "blade",
                 "TIMEOUT": None,
             },
         },
         "AUTH_USER_MODEL": user_model,
-        # Django's sessions, read from the shared cache (platform/sessions.py).
+        # Django's sessions, read from the rack cache (platform/sessions.py).
         "SESSION_ENGINE": f"{_PACKAGE}.sessions",
         "AUTH_PASSWORD_VALIDATORS": [
             {"NAME": f"{_VALIDATION}.UserAttributeSimilarityValidator"},
@@ -178,7 +178,7 @@ def _new_caches() -> None:
     """The caches of the program before go; the next use opens those of the new settings."""
     from django.core.cache import caches  # noqa: PLC0415 - Django is set up
 
-    caches[versions.LOCAL].clear()
+    caches[versions.BLADE].clear()
     handler: Any = caches  # Any (QUA-02): its inner parts are not in the stubs
     handler.__dict__.pop("settings", None)  # Django keeps them from their first use
     handler._settings = None

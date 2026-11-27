@@ -256,6 +256,12 @@ def test_short_memory_steps_down_one_stage_at_a_time_and_never_below_two_workers
     assert seen == [(0, 0), (1, 0), (2, 3), (2, 2), (3, 2), (3, 2), (3, 2)]
 
 
+def test_with_two_web_workers_stage_one_steps_down_to_three_at_once() -> None:
+    """Stage 2 would take a web worker, and two is the least: it has none to take."""
+    readings = [(SHORT, 0.0)] + [(SHORT, HOLD_SECONDS + i * CHANGE_SECONDS) for i in range(3)]
+    assert _run(EmergencyMode(), readings, workers=2) == [(0, 0), (1, 0), (3, 2), (3, 2)]
+
+
 def test_stage_two_allows_one_less_than_run_now_however_many_the_cores_allow() -> None:
     mode = EmergencyMode(stage=1, changed_at=0.0)
     assert _run(mode, [(SHORT, CHANGE_SECONDS)], workers=9) == [(1, 0)]  # short since now

@@ -27,6 +27,9 @@ _RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
 # The end of an event: an empty line, with any of the three line ends of the format.
 _EVENT_END = re.compile(rb"\r\n\r\n|\n\n|\r\r")
 _EVENT_ID = re.compile(rb"^id:[ ]?(\d+)\r?$", re.MULTILINE)
+# The most bytes of one event the steward holds; a stream with a longer one is passed on as it
+# comes and is not resumed, so that a stream without blank lines never fills the memory.
+EVENT_MOST = 1024 * 1024
 
 type Headers = Sequence[tuple[str, str]]
 
@@ -119,19 +122,29 @@ class Download(Stream):
 
 
 class Events(Stream):
-    """A stream of events (`text/event-stream`), passed on whole event by whole event."""
+    """A stream of events (`text/event-stream`), passed on whole event by whole event.
+
+    An event longer than `EVENT_MOST` ends that: the rest is passed on as it comes, and the
+    stream is no longer resumed after its worker ended.
+    """
 
     def __init__(self) -> None:
         self.last: int | None = None
         self._skip_to: int | None = None
         self._buffer = b""
+        self._looked = 0  # the bytes of the buffer that hold no event end
+        self._plain = False  # an event was too long: pass the bytes on as they come
 
     def passed(self, chunk: bytes) -> bytes:
         """The whole events the chunk completes; those passed on before are left out."""
+        if self._plain:
+            return chunk
         self._buffer += chunk
         out: list[bytes] = []
-        while (end := _EVENT_END.search(self._buffer)) is not None:
+        # An end of an event is at most four bytes; it may begin in the part looked at before.
+        while (end := _EVENT_END.search(self._buffer, max(0, self._looked - 3))) is not None:
             event, self._buffer = self._buffer[: end.end()], self._buffer[end.end() :]
+            self._looked = 0
             number = _EVENT_ID.search(event)
             if number is not None:
                 found = int(number.group(1))
@@ -140,11 +153,19 @@ class Events(Stream):
                 self._skip_to = None
                 self.last = found
             out.append(event)
+        self._looked = len(self._buffer)
+        if len(self._buffer) > EVENT_MOST:
+            self._plain = True
+            out.append(self._buffer)
+            self._buffer = b""
         return b"".join(out)
 
     def continuation(self, headers: Headers) -> tuple[tuple[str, str], ...] | None:
-        """The same request with the number of the last event passed on."""
+        """The same request with the number of the last event passed on; `None` once plain."""
+        if self._plain:
+            return None
         self._buffer = b""  # half an event: it comes again whole
+        self._looked = 0
         self._skip_to = self.last
         kept = tuple((name, value) for name, value in headers if name.lower() not in _ASKING)
         if self.last is None:

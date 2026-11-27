@@ -540,3 +540,54 @@ def test_the_worker_loop_requeues_runs_and_shuts_down() -> None:
     assert calls == 1
     assert processes.started[interrupted].signals == ["TERM"]
     assert store.summary(interrupted).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+
+
+def test_run_one_requeues_an_interrupted_repeatable_job_when_restarted(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    """DAT-10, DAT-11: a CLI killed between take and Popen leaves the job interrupted."""
+    store, processes, clock, _ = _setup()
+    repeatable = _backup(store)
+    non_repeatable = _job(store, "restore")
+    for number in (repeatable, non_repeatable):
+        assert store.take(number) is not None
+        store.release(number)
+
+    def sleep(seconds: float) -> None:
+        clock.sleep(seconds)
+        if repeatable in processes.started:
+            processes.started[repeatable].end(0)
+
+    executor = JobExecutor(
+        store,
+        processes,
+        policies=POLICIES,
+        grace=GRACE,
+        capacity=FakeCapacity(),
+        paused=lambda: False,
+        now=lambda: store.now,
+        clock=clock,
+        sleep=sleep,
+    )
+    assert not executor.run_one(repeatable, lambda: False)
+    assert store.summary(repeatable).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert not executor.run_one(non_repeatable, lambda: False, restarted=True)
+    assert store.summary(non_repeatable).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert executor.run_one(repeatable, lambda: False, restarted=True)
+    assert list(processes.started) == [repeatable]
+    assert logged(events, Event.JOB_REQUEUED) == {"job": repeatable, "command": "backup"}
+
+
+def test_run_one_yields_when_another_process_takes_an_interrupted_job() -> None:
+    store, _, _, executor = _setup()
+    job_id = _backup(store)
+    assert store.take(job_id) is not None
+    store.release(job_id)
+    original_requeue = store.requeue
+
+    def taken_meanwhile(job: int, *, retry: bool) -> int:
+        store.alive.add(job)
+        return original_requeue(job, retry=retry)
+
+    store.requeue = taken_meanwhile  # type: ignore[method-assign]
+    assert not executor.run_one(job_id, lambda: False, restarted=True)

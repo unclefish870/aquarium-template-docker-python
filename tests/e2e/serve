@@ -207,11 +207,11 @@ download_survives_its_worker() {  # DAT-11: a web worker killed in the middle of
   [[ $code -eq 0 ]]
 }
 
-quiet_granian() {  # CTR-16: web_started tells the state of tcp_migrate_req; Granian's warning about it stays out
+quiet_granian() {  # Granian's warning about the threads of a web worker is noise and stays out (granian_log.py)
   local log
   log=$(docker logs "$1" 2>&1)
-  grep -o 'event=web_started.*tcp_migrate_req=[a-z]*' <<<"$log"
-  ! grep -q 'Workers respawn is configured' <<<"$log"
+  grep -o 'event=web_started' <<<"$log"
+  ! grep -q 'Python threads, which seems quite high' <<<"$log"
 }
 
 cache_headers() {  # over HTTP through Granian and WhiteNoise: pages and the API never kept, hashed files for good
@@ -562,11 +562,11 @@ check "a command line in the container is announced to serve's steward of the co
   '"requests": [1-9]' cli_announced "$web"
 check "a command in a second container on the same volumes is refused (DAT-11)" 7 "another container" \
   second_container "$web"
-check "another user ID of the group works with the shared cache" 0 '"workers": [2-4],' \
+check "another user ID of the group works with the rack cache" 0 '"workers": [2-4],' \
   docker exec --user 4242:0 "$web" python3 -m app status --json
 check "a user ID outside the group gets no function, not even health" 1 "cannot write|belongs to user" \
   docker exec --user 4242:4242 "$web" python3 -m app health
-check "the log tells tcp_migrate_req, without Granian's warning" 0 "tcp_migrate_req=(on|off)" quiet_granian "$web"
+check "the log has web_started, without Granian's warning about the threads" 0 "event=web_started" quiet_granian "$web"
 check "health notices a web that does not answer" 0 "" web_stopped "$web"
 check "a frozen web worker is bypassed: every request answers" 0 "request 7 200" worker_frozen "$web"
 check "the watcher ends a web worker that answers no more, serve starts it again" 0 "" \
@@ -717,13 +717,13 @@ serve memory --memory 1g --memory-swap 1g
 short=$run_id-memory
 check "serve starts with a memory limit" 0 "" ready "$short"
 check "short memory shrinks the caches first, then steps down to stage 1 and stays healthy" 0 \
-  "emergency mode: stage 1.*Caches: .* the memory regulator allows.*Cache ceiling: .* \(tmpfs\), shared cache at most " \
+  "emergency mode: stage 1.*Caches: .* the memory regulator allows.*Cache ceiling: .* \(tmpfs\), rack cache at most " \
   memory_short "$short"
 check "health still passes in the emergency mode" 0 "^healthy$" in_container "$short" health
 check "no process of the container was killed for its memory" 0 $'oom=false running=true\n0$' \
   never_killed "$short"
 check "the watcher's state names the steps down and the budget of every cache" 0 \
-  '"budget": \{"documents": [0-9]+, "local": [0-9]+, "shared": [0-9]+, "sqlite": [0-9]+\}.*"shrink": [1-9]' \
+  '"budget": \{"blade": [0-9]+, "documents": [0-9]+, "rack": [0-9]+, "sqlite": [0-9]+\}.*"shrink": [1-9]' \
   docker exec "$short" cat /run/aquarium/watcher/state.json
 check "a web worker the kernel's OOM killer ends under load costs no caller an error and is no poison request" 0 \
   'statuses: +[0-9]+ 200 .*"lost": \{[^}]*"memory": [1-9]' worker_out_of_memory "$short"

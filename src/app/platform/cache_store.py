@@ -27,7 +27,8 @@ from app.kernel.paths import CACHE_MOUNT
 from app.platform import group_folder
 from app.platform.volumes import MOUNTS, file_system
 
-# Writers of one shard wait for each other; more shards, fewer waits (MW8 measures them).
+# Writers of one shard wait for each other; more shards, fewer waits (`cache_waits` in /metrics
+# counts them).
 SHARDS = 16
 # How long SQLite waits for a lock before diskcache tries again.
 WAIT_SECONDS = 0.1
@@ -50,11 +51,11 @@ _EMPTIED: dict[Path, int] = {}
 
 
 class CacheError(AdapterError):
-    """The shared cache cannot be read or written: the request or command fails (DAT-18)."""
+    """The rack cache cannot be read or written: the request or command fails (DAT-18)."""
 
 
 def check(folder: Path, mounts: Path = MOUNTS) -> None:
-    """Refuses to start without a usable shared cache, in every process (DAT-18, CTR-13).
+    """Refuses to start without a usable rack cache, in every process (DAT-18, CTR-13).
 
     Creates the folder when it is missing, as the first process of a container does.
 

@@ -9,7 +9,7 @@ from app.entrypoints.application import StartOptions
 from app.entrypoints.web.interface import DjangoInterface
 from app.kernel.errors import DomainError
 from app.kernel.paths import AppPaths
-from app.modules.accounts import AccountStore, SignOut
+from app.modules.accounts import AccountStore, PendingCleanup, SignOut
 from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
 from fakes.accounts import InMemoryAccountStore
 
@@ -117,3 +117,42 @@ def test_a_deleted_account_is_gone(store: tuple[AccountStore, SignIn]) -> None:
     accounts.delete("anna")
     assert accounts.get("anna") is None
     assert accounts.accounts() == ()
+
+
+def test_a_deleted_accounts_name_stays_retired(store: tuple[AccountStore, SignIn]) -> None:
+    """SEC-09: deleting an account retires its name in the same transaction; never reused."""
+    accounts, _ = store
+    accounts.create("anna", "a long phrase for anna", role="admin")
+    assert not accounts.is_retired("anna")
+    accounts.delete("anna")
+    assert accounts.is_retired("anna")
+    assert not accounts.is_retired("ben")
+    with pytest.raises(DomainError) as retired:
+        accounts.create("anna", "another long phrase", role="operate")
+    assert retired.value.message_key == "account_name_retired"
+    assert accounts.create("ben", "a long phrase for ben", role="operate").name == "ben"
+
+
+def test_the_cleanups_due_are_kept_with_the_deletion_until_each_ran(
+    store: tuple[AccountStore, SignIn],
+) -> None:
+    """DAT-03: the cleanups still due for a deleted account wait in the core database."""
+    accounts, _ = store
+    for name in ("anna", "ben"):
+        accounts.create(name, f"a long phrase for {name}", role="admin")
+    accounts.delete("anna", ("example", "example_db"))
+    accounts.delete("ben", ("example",))
+    assert accounts.unclean() == (
+        PendingCleanup("anna", ("example", "example_db")),
+        PendingCleanup("ben", ("example",)),
+    )
+    assert accounts.unclean("ben") == (PendingCleanup("ben", ("example",)),)
+    assert accounts.unclean(most=1) == (PendingCleanup("anna", ("example",)),)
+    accounts.cleaned("anna", "example")
+    accounts.cleaned("anna", "example")  # once is enough
+    assert accounts.unclean() == (
+        PendingCleanup("anna", ("example_db",)),
+        PendingCleanup("ben", ("example",)),
+    )
+    accounts.delete("cara", ("example",))  # no such account: nothing is due
+    assert [p.name for p in accounts.unclean()] == ["anna", "ben"]

@@ -10,6 +10,10 @@ never goes there: it lives on the volume `/data` (a local volume or a NAS share)
 list in `external_paths`, or in an external database. The program writes working data only below `/data` and the
 external folders that are not read-only.
 
+The two never mix (docs/architecture.md, The Glass Wall): the program's own data stay inside, and the working data pass
+only through the Aquarium Gateways, the file gateway for `/data` and the external folders and the relational database
+gateway for an external database.
+
 Every place the program keeps something is an entry of the data map, `config/build/data_map.toml`: its kind, its
 module, what it holds, how long it is kept and whether a backup holds it. The tables below come from it, and the
 tests check that the program keeps nothing anywhere else, that `data.folders` and `external_paths` match it, and that
@@ -35,6 +39,12 @@ alone: a restore replaces everything in its schema. How to set it up: docs/opera
   it, `health` stays healthy, and only the commands that need it fail (exit code `4`).
 - **A database another system owns** is only read, never migrated and never backed up; the program reads its tables
   as they are.
+- **What it can.** Every supported database states its capabilities, and the program follows them, never the name of
+  the database: whether a failed migration takes its changes back (transactional DDL), whether it holds a lock while
+  one process migrates, whether a backup exports and restores it, and whether a column changes in its table. `status`
+  names the database with them, for example `postgresql: transactional DDL, migration lock, backup, columns altered in
+  place`. A further database comes as an adapter behind the relational database gateway and passes the same contract
+  tests (`tests/contract/test_relational_gateway_contract.py`).
 
 <!-- aquarium:end block external-db -->
 ### What /config holds
@@ -53,6 +63,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `core.sqlite` | the core database, with the files of SQLite and multiwriter next to it (`-wal`, `-shm`, `-mw*`) | its tables as listed below | yes |
 | `program.sqlite` | the program database, with the files of SQLite and multiwriter next to it; there even while no module keeps data in it | its tables as listed below | yes |
 | `documents/` | the program's documents in TinyDB, one file per group (`<group>.tinydb`): `system.tinydb` with the tool directory and the system profile, and the program's own; only the scribe writes them | bounded by their content: a document is set or deleted under its ID, never appended; the start replaces the tool directory | yes |
+| `documents/dashboard.tinydb` | where each account put the tiles of the dashboards: one document per account with its layouts and their version, written by `edit layout` and `del layout` and taken over by `import preference` | one document per account, at most 50 dashboards of 200 tiles; deleted with the account | yes | <!-- aquarium:block dashboard -->
 | `.instance.lock` | the lock of the running `serve` | one file | no |
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
 | `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
@@ -112,6 +123,13 @@ eight digits, such as the unfinished download of a browser.
 | `/config/program.sqlite` | the program database: the data of the program's own modules, such as parameters, lists, rules and states | read and write |
 | `/app/reference/reference.sqlite` | data shipped with the program, for example mappings and master data | read only |
 
+Every process of the container writes the core and the program database at the same time, through the SQLite extension
+sqlite-multiwriter: each transaction works on a snapshot of its own, and none waits for a lock held by another. Its
+files lie next to the database (`-mw*`) and, shared by the processes, in memory in `/dev/shm/aquarium`, which is why
+the container needs `shm_size` (docs/operations.md, Capacity and memory) and why only one container may work with a
+`/config` at a time. The image builds the extension for the SQLite of its Python, and every start checks both; without
+it the program does not start. The reference database, which is only read, is plain SQLite.
+
 Django reads the core database as `default`, the program database as `program` and the reference database as
 `reference`, read only; a query that joins the core and the reference database attaches it. Each app's tables live in
 exactly one database: an app whose `AppConfig` derives from `ProgramApp` (`platform/apps.py`) in the program
@@ -135,22 +153,27 @@ for pending migrations.
 | `event` | core | warnings, errors and job events of every process, each error with its error ID and its masked traceback, for the status page, `dir event` and `type error` (LOG-09) | `log.events_keep_days` (90) days, at most `log.events_keep_max` (100 000) entries | |
 | `audit` | core | who changed what, when, through which way and, for an access from outside (UI-18), which access, and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days, at most `log.audit_keep_max` (1 000 000) entries | |
 | `api_call` | core | how often each user called an expensive API command in the current minute | the current minute | |
-| `request_answer` | core | the answer of each request that changed the core database, with its headers and cookies, by its random request ID, stored in the transaction of the change: a request the steward sends again with the same ID gets it and changes nothing twice | one hour | |
+| `request_answer` | core | the answer of each request that changed the core database, with its headers and cookies, by its random request ID, stored in the transaction of the change: a request the Steward sends again with the same ID gets it and changes nothing twice | one hour | |
 | `program_answer` | program | the same for each request that changed the program database: the answer lies in the database of the change, whose commit it shares | one hour | |
+| `program_audit` | program | the audit entry of a change of the program database, written in the transaction of the change and moved into `audit` right after its commit; one a process left behind as it ended is moved by the next one that writes the audit log, the worker's clean-up too, and arrives once (`audit.origin`) | seconds, until it is moved | |
 | `setting` | core | the values users stored for the settings of `config/settings/settings.xml`: scope, subject (a role or a user), key and value; only those that differ from what applies anyway | until changed back with `set --reset`; a user's values go with the user | |
 | `version` | core | one counter per kind of what the processes keep in memory, `settings`, `accounts` and `sessions`; every change raises its counter in the same transaction, and a process reads anew when it moved; a restore makes them jump | one row per kind | |
 | `activity` | core | the program's last day, one row per minute: memory in use and its limit, memory pressure, the stage of the emergency mode, jobs running and waiting, requests; the status page draws it (UI-13) | 24 hours; each minute removes the older rows | |
 | `metric` | core | the counters of `/metrics`: requests per URL pattern, method and status, SQLite's write transactions with their lost tries and the Core Web Vitals the browsers reported, summed over every process (LOG-13) | one row per series; only its counts grow | |
 | `web_account` | core | a user: name, password hash (scrypt), its one role (a group of Django: `read`, `operate`, `admin` or an own role, whose commands are permissions of Django; `is_staff` follows `admin`), when it joined and last signed in (UI-04) | until `del user` | |
+| `web_retired_account` | core | user names of deleted accounts, retired in the same transaction as `del user` so that no new account ever receives a name previously tied to another person (SEC-09) | without end | |
+| `web_account_cleanup` | core | the module cleanups still due for a deleted account, written in the same transaction as `del user`; a row goes once its cleanup ran, and the worker's upkeep runs the rest again (DAT-03); `status` shows the rows still there | until the cleanup ran | |
 | `web_signinthrottle` | core | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |
 | `web_twofactor` | core | a user's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its user | <!-- aquarium:block two-factor --> |
 | `access` | core | an access from outside of a user (UI-18): its name, role, kind (a personal access token or an OAuth client), when it was created, used last (written every five minutes at most) and expires; its token or client is a row of django-oauth-toolkit | with its user, until revoked | <!-- aquarium:block external-access --> |
-| `connection` | core | where a service the program calls is (UI-20): its need's name, base address, how a call signs in, its header, the secret set in the app (encrypted with a key derived from the program's secret key) and its time limit | until `del connection` | <!-- aquarium:block external-connections --> |
+| `connection` | core | where a service the program calls is (UI-20): its unique connection name, the need it belongs to (`connections.needs`), base address, how a call signs in, its header, the secret set in the app (encrypted with a key derived from the program's secret key) and its time limit | until `del connection` | <!-- aquarium:block external-connections --> |
 | `webhook` | core | a webhook (UI-20): its name, address, events and its secret (encrypted) | until `del webhook` | <!-- aquarium:block external-connections --> |
 | `webhook_delivery` | core | one event for one webhook: its `webhook-id`, event, body, tries, state, next try and the last HTTP status; never the answer | ended ones `connections.deliveries_keep_days` (7) days; waiting ones until delivered or failed | <!-- aquarium:block external-connections --> |
 | `oauth2_provider_*` | core | django-oauth-toolkit's tables: the OAuth clients with the hash of their secret (scrypt), and the tokens only as their SHA-256 (SEC-09) | a client with its access; a token until it expires or is revoked | <!-- aquarium:block external-access --> |
 | `undo_change` | core | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | |
-| `exclude_pattern` | program | an exclusion of the example module: its name, the glob pattern `run checksum` leaves out, the user who made it (its name only, no relation into the core database) and when | until `del exclusion` | <!-- aquarium:block example --> |
+| `exclude_pattern` | program | an exclusion of the example module: its name, the glob pattern `run checksum` leaves out, the user who made it (its name only, no relation into the core database; cleared on `del user` via `AccountCleanup`) and when | until `del exclusion` | <!-- aquarium:block example -->
+| `file_fingerprint` | program | a file that came in through the upload `files` of the example module: its absolute path, the SHA-256 the writing computed, its size and when; `check file` compares the file with it (BAK-08) | one row per file an administrator uploaded, replaced when a new file is written at the same path | <!-- aquarium:block example --> |
+| `pending_approval` | program | a request of the example module that waits for a decision (DAT-10): its random ID, what it is about, when it was submitted and expires, and its state, which only one conditional change moves, so that of two `approve` calls exactly one wins | the clean-up marks a waiting request whose time is over as expired and removes an ended one a week after its time was over; one in `sending` stays until a person resolves it | <!-- aquarium:block example --> |
 | `media_type` | reference | sample reference data: file extensions and their media types | replaced with each update | |
 
 ## Django and the tables
@@ -159,7 +182,16 @@ Every table belongs to a Django app: one per module with tables (`jobs`, `schedu
 `protection`), one per building block with tables (`two_factor`) and `platform` for what every module shares. The program reads
 and writes them through Django's ORM; the few queries the ORM cannot express, such as the fair order of the queue or
 the counts that add up, are SQL on Django's connection. The web interface's tables keep their names (`web_account`,
-`web_signinthrottle`, `web_twofactor`). Each thread keeps its connection open, so that SQLite's cache stays warm.
+`web_signinthrottle`, `web_twofactor`). Each thread keeps its connection open, so that SQLite's cache stays warm; a
+thread of a web worker has a second one to each database for the requests that may change data, so that the requests
+that only read never wait behind them.
+
+**Writing.** A commit that lost against another one on the same page fails, and the whole transaction runs again: every
+write transaction runs in `retrying()` (`src/app/platform/orm.py`), which waits a short, growing random time and runs
+the block again, for at most five seconds. Whatever a transaction does besides the database, a file or a message, comes
+after the commit (`transaction.on_commit()`), so that it happens once. No table counts its IDs up with `AUTOINCREMENT`,
+which every insert would write in the same row; counters are kept per process and written in batches. `/metrics` counts
+the write transactions and their lost tries (`sqlite_commits_*`, `sqlite_retries_*`).
 
 ```mermaid
 erDiagram
@@ -205,12 +237,22 @@ version. Removing a building block removes its app with its migrations.
 
 ## Caches
 
-Three caches stand in front of the database, each holding copies only (DAT-18). Each process keeps what every request
-reads, the settings, the users and their roles, in its own memory, under the version of the table `version` it read
-them at; every change raises that version, so that every process reads anew. The processes of one container share a
-SQLite file in `/tmp` for the sessions and the counts of the API calls; it lives in memory and starts empty with the
-container, and the sessions stay in the database. `/config/cache` keeps results that are expensive to compute, such as
-the last check of each backup, as JSON files below `cache.files_max_mb`. An empty or removed cache is never an error.
+The program's caches are Aquarium Halo, and each holds copies only (DAT-18): a record goes to the database at once,
+and a missing or removed entry is read or computed anew, never an error.
+
+| Cache | Where | Holds |
+| --- | --- | --- |
+| Halo 1, the blade cache | the memory of each process, shared by its threads | the settings, the users with their roles and rights, the OpenAPI document |
+| Halo 2, the rack cache | SQLite files of diskcache on the tmpfs `/run/aquarium/cache`, shared by every process of the container | the sessions, the counts of the API calls and of the registrations of MCP clients |
+| the file cache | JSON files in `/config/cache`, below `cache.files_max_mb` | what is expensive to compute and cheap to keep across starts: the last check of each backup, the version and checksum of each external program |
+| the documents' caches | each process, per file | the query caches and indexes of TinyDB |
+| SQLite's page cache | each connection | every other table |
+
+Each kind of data has exactly one of them, fixed in the code. A copy is kept under the version the table `version`
+held when it was read; every change raises that version in the same transaction, so that the next look in any process
+misses and reads anew. Halo 2 takes plain JSON and raw numbers only and refuses any other entry; nothing is pickled.
+`serve` empties Halo 2 at its start, and neither Halo 2 nor the file cache is ever backed up. The memory regulator
+gives each cache its share of the memory (docs/operations.md, Capacity and memory).
 
 ## Exports
 
@@ -236,9 +278,12 @@ with `scripts/dev scripts/reference.py dump`; then commit the CSV files.
 Program information without a fixed structure that is mostly read, for example the descriptions of a tool, lives in
 `/config/documents/`, one TinyDB file per group of documents (`<group>.tinydb`). Everything relational, counters and
 values that change often belong in the program database. Every process reads the files itself and reads one again
-when it changed; only the scribe writes them, a process of its own that bundles the changes of all processes into
-one write per file, under the file's lock. A change sets a document under its ID or deletes it, so that a change sent
-again does no harm. Documents shipped with the program, once it has some, are read from
+when it changed, with a query cache and indexes in memory; only the Scribe writes them, a process of its own that
+bundles the changes of all processes into one write per file, under the file's lock, atomically. A change sets a
+document under its ID or deletes it, so that a change sent again does no harm. A change may name the version of the
+document it was made for, and is written only while the document still has it; otherwise its sender alone gets
+`changed_meanwhile` (`412` in the API) and the other changes of the bundle are written. A restore holds the lock
+`locks/documents.lock` while it switches `documents/`, so that no change lands in between. Documents shipped with the program, once it has some, are read from
 `reference/seed/reference.tinydb` and never changed.
 
 The program itself keeps one document there, the **tool directory with the system profile**. Every start describes

@@ -1,6 +1,6 @@
-"""Django's sessions in the database, read from the container's shared cache (DAT-18, SEC-08).
+"""Django's sessions in the database, read from the container's rack cache (DAT-18, SEC-08).
 
-Django's `cached_db`: a session is written to the core database and to the shared cache
+Django's `cached_db`: a session is written to the core database and to the rack cache
 (platform/cache_backend.py), and read from the cache while it is there, so that a signed-in
 request reads no session from the database. Every web worker sees the same cache: signing out in
 one counts at once in the others.
@@ -15,16 +15,35 @@ version in the database.
 
 Django writes a session in a transaction of its own; it runs in `retrying()` here, so that a
 conflict with another writer runs it again instead of ending the request (DAT-11).
+
+A request that may change data runs in one transaction (platform/once_run.py), and signing in and
+out are such requests: what they write to the database is not there for the other workers until
+the commit, and may still roll back. So the cache never holds what a transaction wrote or read
+before its commit: writing a session puts it into the cache after the commit (`on_commit`), and
+reading one inside a transaction puts it there only then. Signing out removes the entry at once
+and, after the commit, leaves a short mark that the session ended (`ENDED`): a worker that read
+the session from the database just before the commit and puts it into the cache only now adds it
+(`add`), which never replaces the mark, so that a signed-out session never comes back. A session
+read as ended is like one the database no longer has: writing to it makes a new one. The
+asynchronous calls run the same code in a thread, so that the same rules hold for them.
 """
 
 from typing import Any, cast
 
+from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.sessions.backends import cached_db, db
 from django.core.cache import caches
+from django.db import transaction
 
 from app.platform.orm import retrying
+from app.platform.routers import CORE
 from app.platform.versions import SESSIONS, current, latest
+
+# What the cache holds for a session that ended, instead of its data; no session is a string.
+ENDED = "ended"
+# How long the mark stays: longer than any read of the database before its cache entry is added.
+ENDED_SECONDS = 60
 
 
 class SessionStore(cached_db.SessionStore):
@@ -43,33 +62,29 @@ class SessionStore(cached_db.SessionStore):
         """
         store: Any = self  # Any (QUA-02): Django's inner parts are not in the stubs
         cache = caches[settings.SESSION_CACHE_ALIAS]
-        data = cache.get(self.cache_key)
+        name = self.cache_key
+        data = cache.get(name)
+        if data == ENDED:  # like a session the database no longer has: a new one comes
+            store._session_key = None
+            return {}
         if data is not None:
             return cast("dict[str, Any]", data)
         stored = store._get_session_from_db()
         if not stored:
             return {}
         decoded = self.decode(stored.session_data)
-        cache.set(self.cache_key, decoded, self.get_expiry_age(expiry=stored.expire_date))
+        age = self.get_expiry_age(expiry=stored.expire_date)
+        transaction.on_commit(lambda: cache.add(name, decoded, age), using=CORE)
         return decoded
 
     async def aload(self) -> dict[str, Any]:
-        """`load` for an asynchronous view."""
-        store: Any = self  # Any (QUA-02): Django's inner parts are not in the stubs
-        cache = caches[settings.SESSION_CACHE_ALIAS]
-        key = await self.acache_key()
-        data = await cache.aget(key)
-        if data is not None:
-            return cast("dict[str, Any]", data)
-        stored = await store._aget_session_from_db()
-        if not stored:
-            return {}
-        decoded = self.decode(stored.session_data)
-        await cache.aset(key, decoded, await self.aget_expiry_age(expiry=stored.expire_date))
-        return decoded
+        """`load` for an asynchronous view: the same rules, in a thread (`sync_to_async`)."""
+        return await sync_to_async(self.load)()
 
     def save(self, must_create: bool = False) -> None:
         """Writes the session to the database, run again after a conflict, then to the cache.
+
+        The cache gets it after the commit of the transaction it is written in.
 
         Raises:
             CacheError: The cache failed.
@@ -78,25 +93,36 @@ class SessionStore(cached_db.SessionStore):
         for attempt in retrying():
             with attempt:
                 db.SessionStore.save(self, must_create)
-        caches[settings.SESSION_CACHE_ALIAS].set(
-            self.cache_key, store._session, self.get_expiry_age()
-        )
+        cache = caches[settings.SESSION_CACHE_ALIAS]
+        name, data, age = self.cache_key, store._session, self.get_expiry_age()
+        transaction.on_commit(lambda: cache.set(name, data, age), using=CORE)
 
     async def asave(self, must_create: bool = False) -> None:
-        """`save` for an asynchronous view, as Django's, without its leniency to the cache."""
-        store: Any = self  # Any (QUA-02): Django's inner parts are not in the stubs
-        await db.SessionStore.asave(self, must_create)
-        await caches[settings.SESSION_CACHE_ALIAS].aset(
-            await self.acache_key(), store._session, await self.aget_expiry_age()
-        )
+        """`save` for an asynchronous view: the same rules, in a thread (`sync_to_async`)."""
+        await sync_to_async(self.save)(must_create)
 
     def delete(self, session_key: str | None = None) -> None:
         """Removes the session, also the entry another worker made since the version moved.
 
         A request reads the version once; when another process raised it meanwhile, a parallel
-        request of the same session may have cached it under the new one.
+        request of the same session may have cached it under the new one. After the commit both
+        names hold `ENDED` for `ENDED_SECONDS`.
         """
         key = session_key if session_key is not None else self.session_key
         super().delete(session_key)
-        if key is not None:
-            caches[settings.SESSION_CACHE_ALIAS].delete(f"session:{latest(SESSIONS)}:{key}")
+        if key is None:
+            return
+        cache = caches[settings.SESSION_CACHE_ALIAS]
+        names = {f"session:{current(SESSIONS)}:{key}", f"session:{latest(SESSIONS)}:{key}"}
+        for name in names:
+            cache.delete(name)
+
+        def ended() -> None:
+            for name in names:
+                cache.set(name, ENDED, ENDED_SECONDS)
+
+        transaction.on_commit(ended, using=CORE)
+
+    async def adelete(self, session_key: str | None = None) -> None:
+        """`delete` for an asynchronous view: the same rules, in a thread (`sync_to_async`)."""
+        await sync_to_async(self.delete)(session_key)

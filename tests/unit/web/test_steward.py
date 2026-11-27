@@ -250,6 +250,47 @@ def test_a_request_the_program_never_began_is_sent_again_after_the_delivery_wait
     assert steward.counts.lost == {"undelivered": 1}
 
 
+def test_a_request_late_at_every_worker_is_sent_again_as_undelivered_only_once(
+    places: Places, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worker short of CPU may begin a request late; more copies would only add to the load."""
+    monkeypatch.setattr(steward_module, "DELIVERY_SECONDS", 0.2)
+    monkeypatch.setattr(steward_module, "DEADLINE_SECONDS", 2.0)  # it answers before
+    _run_workers(places, {"web-1": 101, "web-2": 102})
+
+    async def handler(_name: str, _request: httpx2.Request) -> httpx2.Response:
+        await asyncio.sleep(0.5)  # late everywhere, never marked as running in time
+        return _answer(200, body={})
+
+    workers = Workers(handler)
+    steward = _steward(places, workers)
+    sent = asyncio.run(_call(steward))
+    assert sent.status == 200
+    assert [name for name, _ in workers.seen] == ["web-1", "web-2"]
+    assert steward.counts.lost == {"undelivered": 1}
+
+
+def test_a_request_sent_again_that_no_worker_begins_still_ends_at_the_deadline(
+    places: Places, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The patient second try waits without the delivery wait, never past the deadline."""
+    monkeypatch.setattr(steward_module, "DELIVERY_SECONDS", 0.1)
+    monkeypatch.setattr(steward_module, "DEADLINE_SECONDS", 0.6)
+    _run_workers(places, {"web-1": 101, "web-2": 102})
+
+    async def handler(_name: str, _request: httpx2.Request) -> httpx2.Response:
+        await asyncio.sleep(30)  # accepted, never begun, never answered
+        return _answer(200, body={})
+
+    workers = Workers(handler)
+    steward = _steward(places, workers)
+    began = time.monotonic()
+    sent = asyncio.run(_call(steward))
+    assert sent.status == 503
+    assert time.monotonic() - began < 5
+    assert steward.counts.gave_up == 1
+
+
 def test_a_request_the_program_runs_is_not_sent_again_while_it_runs(places: Places) -> None:
     _run_workers(places, {"web-1": 101})
 

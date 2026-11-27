@@ -4,6 +4,7 @@ The registrations and marks are real files; the processes, their ends and the ki
 stand-in's. tests/integration/test_watcher_program.py runs the real watcher with real processes.
 """
 
+import gc
 import json
 import os
 import signal
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -32,7 +34,7 @@ from app.kernel.events import Event
 from app.platform import watched
 from app.platform.capacity import Cpu, Memory, Usage
 from app.platform.log import context_fields
-from app.platform.memory_regulator import KINDS, LOCAL, SHARED
+from app.platform.memory_regulator import BLADE, KINDS, RACK
 from app.platform.serve_state import ServeState
 from app.platform.watcher_state import (
     FROZEN,
@@ -48,6 +50,7 @@ from app.platform.watcher_state import (
 from conftest import logged
 
 PARENT = 4000
+SELF = 4001
 
 
 class Kernel(System):
@@ -180,8 +183,15 @@ def clock() -> Clock:
     return Clock()
 
 
-@pytest.fixture
-def watcher(places: WatchPlaces, kernel: Kernel, clock: Clock) -> Iterator[Watcher]:
+def _watcher(
+    places: WatchPlaces,
+    kernel: Kernel,
+    clock: Clock,
+    *,
+    gauges: Gauges | None = None,
+    workers_max: int | None = None,
+) -> Watcher:
+    """A watcher with stand-in PIDs: a container worker can land on a small test PID like 511."""
     found = Watcher(
         places,
         Probe(),
@@ -190,8 +200,17 @@ def watcher(places: WatchPlaces, kernel: Kernel, clock: Clock) -> Iterator[Watch
         wall=lambda: clock.now,
         sleep=clock.advance,
         parent=PARENT,
-        gauges=Meter(),
+        gauges=gauges or Meter(),
+        workers_max=workers_max,
     )
+    found.state.pid = SELF
+    found._spared = {1, SELF, PARENT}
+    return found
+
+
+@pytest.fixture
+def watcher(places: WatchPlaces, kernel: Kernel, clock: Clock) -> Iterator[Watcher]:
+    found = _watcher(places, kernel, clock)
     yield found
     found._probe.close()
 
@@ -1052,6 +1071,55 @@ def test_the_watcher_runs_until_stopped_and_removes_its_state(
     assert logged(events, Event.WATCHER_STARTED) == {"generation": 1}
 
 
+def test_a_beat_that_fails_never_ends_the_heartbeat(
+    watcher: Watcher, monkeypatch: pytest.MonkeyPatch, events: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(watching, "HEARTBEAT_SECONDS", 0.02)
+    beats: list[int] = []
+
+    def beat(_pool: object) -> None:
+        beats.append(1)
+        if len(beats) <= 2:  # such as a fork that fails under memory pressure
+            raise OSError("Cannot allocate memory")
+
+    monkeypatch.setattr(watcher, "_beat", beat)
+    stop = threading.Event()
+    beating = threading.Thread(target=watcher._heartbeat, args=(stop,))
+    beating.start()
+    deadline = time.monotonic() + 5
+    while len(beats) < 4 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    stop.set()
+    watcher._beat_now.set()
+    beating.join(5)
+    assert len(beats) >= 4  # it went on beating
+    failed = [r for r in events.records if r.msg is Event.WATCHER_HEARTBEAT_FAILED]
+    assert len(failed) == 1  # once until a beat succeeds again
+
+
+def test_an_error_of_a_round_ends_the_watcher_and_its_heartbeat_never_hangs(
+    watcher: Watcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_wait: float) -> None:
+        raise RuntimeError("a fault of the round")
+
+    monkeypatch.setattr(watcher, "round", broken)
+    ended: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            watcher.run(threading.Event())
+        except RuntimeError as error:
+            ended.append(error)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    thread.join(5)
+    assert not thread.is_alive()  # serve starts it again
+    assert [str(error) for error in ended] == ["a fault of the round"]
+    assert not [t for t in threading.enumerate() if t.name == "heartbeat"]
+
+
 PROBE = """
 import sys, time
 print("ready", flush=True)
@@ -1095,7 +1163,19 @@ def test_an_error_of_the_probe_is_a_failure_and_no_freeze(tmp_path: Path) -> Non
 def test_a_probe_that_does_not_start_is_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(watching, "PROBE_START_SECONDS", 2.0)
     broken = ProbeProcess([sys.executable, "-c", "pass"], dict(os.environ))
-    assert broken.check(1) == (Verdict.FAILED, "the probe process did not start")
+    try:
+        assert broken.check(1) == (Verdict.FAILED, "the probe process did not start")
+    finally:
+        broken.close()
+
+    def no_fork(*_args: object, **_kwargs: object) -> subprocess.Popen[bytes]:
+        raise OSError(12, "Cannot allocate memory")
+
+    unforked = ProbeProcess([sys.executable, "-c", "pass"], dict(os.environ), start=no_fork)
+    try:
+        assert unforked.check(1) == (Verdict.FAILED, "the probe process did not start")
+    finally:
+        unforked.close()
 
 
 ONCE = """
@@ -1149,6 +1229,42 @@ def test_a_killed_probe_that_has_not_ended_is_kept_until_its_end_is_read(tmp_pat
     probe.close()
     assert killed.poll() is not None  # its end was read
     assert probe._ending == []
+
+
+class _NeverEnds(subprocess.Popen[bytes]):
+    """A process stuck in the kernel: a kill does not end it within any of the watcher's waits."""
+
+    def kill(self) -> None:
+        """It stays."""
+
+    def wait(self, timeout: float | None = None) -> int:
+        raise subprocess.TimeoutExpired(self.args, timeout or 0.0)
+
+
+def test_a_probe_that_never_ends_is_kept_and_never_dropped_while_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, events: pytest.LogCaptureFixture
+) -> None:
+    """`subprocess … is still running` as a `Popen` of a running process is collected, once seen
+    as a rare warning under load: the watcher must never drop one."""
+    monkeypatch.setattr(watching, "_END_SECONDS", 0.05)
+    script = tmp_path / "probe.py"
+    script.write_text(PROBE.format(answer="ok", hang="yes"))
+    probe = ProbeProcess([sys.executable, str(script)], dict(os.environ), start=_NeverEnds)
+    assert probe.check(0.3)[0] is Verdict.FROZEN
+    pid = probe._ending[0].pid
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            probe.close()
+            gc.collect()
+        assert [str(w.message) for w in caught if "still running" in str(w.message)] == []
+        assert logged(events, Event.WATCHER_PROBE_UNENDED) == {"pid": pid}
+        assert [process.pid for process in watching._UNENDED] == [pid]
+    finally:
+        for process in watching._UNENDED:
+            subprocess.Popen.kill(process)
+            subprocess.Popen.wait(process, 5)
+        watching._UNENDED.clear()
 
 
 def test_the_heartbeat_asks_each_granian_over_its_socket(tmp_path: Path) -> None:
@@ -1240,10 +1356,7 @@ def test_a_queue_with_room_in_the_cpu_and_the_memory_asks_serve_for_one_more_wor
 def test_web_workers_max_caps_the_most_workers_and_the_load_still_decides_below_it(
     places: WatchPlaces, kernel: Kernel, clock: Clock
 ) -> None:
-    capped = Watcher(
-        places, Probe(), system=kernel, clock=clock, wall=lambda: clock.now,
-        sleep=clock.advance, parent=PARENT, gauges=Meter(), workers_max=3,
-    )  # fmt: skip
+    capped = _watcher(places, kernel, clock, workers_max=3)
     try:
         _serving(places, 1, 2)
         _answered(capped, clock, 1, 2)
@@ -1365,7 +1478,7 @@ def test_a_long_low_load_drains_a_worker_and_awaits_serve_s_drain(
 
 def _reported(places: WatchPlaces, pid: int, used: int, hits: int) -> None:
     values = {"used": used, "hits": hits, "misses": 1, "units": 1}
-    content = {"pid": pid, "applied": [0, 0], "caches": {LOCAL: values}}
+    content = {"pid": pid, "applied": [0, 0], "caches": {BLADE: values}}
     watched.memory_path(places.registered, pid).write_text(json.dumps(content))
 
 
@@ -1376,20 +1489,11 @@ def test_the_memory_regulator_reads_the_reports_and_writes_the_budget(
     tmp_path: Path,
     events: pytest.LogCaptureFixture,
 ) -> None:
-    """CTR-16: what every process's caches hold, and the shared cache on its tmpfs."""
+    """CTR-16: what every process's caches hold, and the rack cache on its tmpfs."""
     events.set_level("INFO")
     meter = Meter()
     meter.shared = 30 << 20
-    watcher = Watcher(
-        replace(places, shared_cache=tmp_path / "cache"),
-        Probe(),
-        system=kernel,
-        clock=clock,
-        wall=lambda: clock.now,
-        sleep=clock.advance,
-        parent=PARENT,
-        gauges=meter,
-    )
+    watcher = _watcher(replace(places, rack_cache=tmp_path / "cache"), kernel, clock, gauges=meter)
     for pid in (601, 602):
         _register(places, kernel, pid)
         _reported(places, pid, 16 << 20, 10)
@@ -1400,20 +1504,20 @@ def test_the_memory_regulator_reads_the_reports_and_writes_the_budget(
     assert state is not None
     memory = state.memory
     assert memory.generation == 1
-    assert memory.budget[LOCAL] == KINDS[LOCAL].least
-    assert memory.caches[LOCAL] == {
+    assert memory.budget[BLADE] == KINDS[BLADE].least
+    assert memory.caches[BLADE] == {
         "used": 32 << 20,
-        "budget": 2 * KINDS[LOCAL].least,
+        "budget": 2 * KINDS[BLADE].least,
         "units": 2,
         "hits": 20,
         "misses": 2,
     }
-    assert memory.caches[SHARED]["used"] == 30 << 20
+    assert memory.caches[RACK]["used"] == 30 << 20
     assert memory.exhausted  # far more than the caches hold
     assert memory.need == int(0.9 * (8 << 30))
     assert memory.other == memory.need - (62 << 20)
     assert memory.steps == {"shrink": 1}
-    assert (memory.tmpfs, memory.shared_most) == (1 << 30, 512 << 20)  # half the ceiling
+    assert (memory.tmpfs, memory.rack_most) == (1 << 30, 512 << 20)  # half the ceiling
     budget = logged(events, Event.MEMORY_BUDGET)
     assert (budget["change"], budget["exhausted"]) == ("shrink", True)
     assert state.capacity.caches_reclaimable == 0
@@ -1423,11 +1527,11 @@ def test_the_memory_regulator_reads_the_reports_and_writes_the_budget(
     clock.advance(1.0)
     watcher.round(0)
     assert not watched.memory_path(places.registered, 602).exists()
-    assert watcher.state.memory.caches[LOCAL]["hits"] == 25
-    assert watcher.state.memory.caches[LOCAL]["units"] == 1
+    assert watcher.state.memory.caches[BLADE]["hits"] == 25
+    assert watcher.state.memory.caches[BLADE]["units"] == 1
 
 
-def test_a_shared_cache_near_its_ceiling_is_reported_once_until_it_fell_again(
+def test_a_rack_cache_near_its_ceiling_is_reported_once_until_it_fell_again(
     places: WatchPlaces,
     kernel: Kernel,
     clock: Clock,
@@ -1437,10 +1541,7 @@ def test_a_shared_cache_near_its_ceiling_is_reported_once_until_it_fell_again(
     """DAT-18: 80 % of half the tmpfs (1 GiB here, so 512 MiB), again only after 70 %."""
     meter = Meter()
     meter.reading = Memory(1 << 30, 8 << 30)  # plenty of memory: no step of the budget
-    watcher = Watcher(
-        replace(places, shared_cache=tmp_path / "cache"), Probe(), system=kernel, clock=clock,
-        wall=lambda: clock.now, sleep=clock.advance, parent=PARENT, gauges=meter,
-    )  # fmt: skip
+    watcher = _watcher(replace(places, rack_cache=tmp_path / "cache"), kernel, clock, gauges=meter)
     _serving(places, 1, 2)
 
     def warned_after(shared: int) -> int:

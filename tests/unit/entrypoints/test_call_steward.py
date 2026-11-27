@@ -198,6 +198,23 @@ def test_a_call_whose_process_ended_without_a_word_is_given_up(
     assert steward.counts.lost == {"ended": 1}
 
 
+def test_a_call_whose_announcer_ended_before_its_process_ran_is_given_up(places: Places) -> None:
+    """The parent announced the call and was killed before it started the command (`docker exec`
+    lost its connection): the call must not count as a worker for as long as `serve` runs."""
+    clock = _Clock()
+    alive = {40: True}
+    steward = CallSteward(places, clock=clock, alive=lambda pid: alive[pid])
+    key = steward.begin({"kind": COMMAND, "what": "new user", "parent": 40})
+    steward.sweep()
+    assert key in steward.calls  # its announcer lives: it may start the process yet
+    alive[40] = False
+    steward.sweep()
+    clock.now += steward_module.LOST_SECONDS
+    steward.sweep()
+    assert key not in steward.calls
+    assert steward.counts.lost == {"ended": 1}
+
+
 def test_the_counts_name_the_calls_that_run_as_workers(places: Places) -> None:
     steward = CallSteward(places)
     steward.begin({"kind": COMMAND, "what": "status"})

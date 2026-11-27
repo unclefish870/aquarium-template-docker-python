@@ -36,32 +36,39 @@ over the API are the same access from outside, signed in the same way.
 
 **Rule.**
 
-- `myprog serve` is the container's main process (PID 1) and supervises two child processes: **Granian** (WSGI) with
-  Django, and the **worker process** with the clock loop for schedules and the job runner. The two talk only through
-  the database; no Python objects are shared.
-- Granian runs **2 to 4 workers**: at every start `serve` measures the usable cores (CPU affinity and the cgroup quota,
-  the smaller value) and starts `max(2, min(cores, 4))` workers; each worker grows its thread pool under load up to
-  **32 threads** and shrinks it when idle. These limits are constants in the code, never settings. A project raises the
-  maximum of 4 only when its load test shows the benefit, recorded as an ADR with the measurements.
+- `myprog serve` is the container's main process (PID 1) and supervises its children (CTR-15): one **Granian** (WSGI)
+  with Django per web worker, each with one worker on a Unix socket of its own, the **worker process** with the clock
+  loop for schedules and the job runner, the Scribe for the documents, and the **Steward**, the one listener on the
+  published port, which sends every request to a web worker and again until an answer comes. The processes talk only
+  through the databases and the files of the run folder; no Python objects are shared.
+- **Web workers from 2 to the logical cores**, each with up to **32 threads**, which grow under load and shrink when
+  idle. The program starts with two; the capacity regulator in the Watcher adds one at a time by the load, up to one
+  per usable core (the CPU affinity and the cgroup quota, the smaller value), and drains them again (CTR-16). These
+  limits are constants in the code, never settings; the one exception is the optional cap `WEB_WORKERS_MAX`, empty by
+  default, which only lowers the most, never below two (CTR-16).
 - No state that must hold for all users lives in a worker's memory (ARC-01); sessions, sign-in protection, events and
-  the queue are in the database, so any worker can answer any request.
+  the queue are in the databases, so any worker can answer any request.
 - Live updates use **polling**: endpoints with `after=<id>` and ETag, `304 Not Modified` when nothing changed; the
   Vue app polls through Pinia Colada and pauses in a hidden tab. No Server-Sent Events, no WebSockets.
-- Inside the container the server binds to `0.0.0.0`, so **authentication is always on**. The Compose templates
+- Inside the container the Steward binds to `0.0.0.0`, so **authentication is always on**. The Compose templates
   publish the port on `127.0.0.1` unless `network_access` says otherwise; reverse proxy and HTTPS follow SEC-07.
-- With the block `external-access`, `serve` supervises a third child: a second Granian process with
-  `--interface asgi` on port 8081 for MCP over the network (MCP-05), restarted like the others; Django stays WSGI.
+- With the block `external-access`, `serve` also supervises a Granian with `--interface asgi` on its own socket for MCP
+  over the network (MCP-05), and MCP's Steward on port 8081; Django stays WSGI.
 - `/health` answers without login and reports every child process; the container health check uses the `health`
   command (CTR-10).
-- Process supervision (CTR-15), the memory emergency mode (CTR-16) and the limits of the request body (SEC-08) have
-  their own rules.
+- Process supervision, the Steward and the Watcher (CTR-15), the Regulator and the memory emergency mode (CTR-16) and
+  the limits of the request body (SEC-08) have their own rules.
 
-**Why.** Granian runs several Django processes with dynamic threads in one small binary; the worker process keeps long
-work away from the requests. Measuring at start fits the program to the machine without a setting to get wrong.
+**Why.** Granian runs Django with dynamic threads in one small binary; one Granian per worker lets the regulator add,
+drain and renew a single worker without touching the others, and the Steward in front keeps every request alive while
+that happens. The worker process keeps long work away from the requests. Measuring all the time fits the program to
+the machine without a setting to get wrong.
 Polling with ETag costs almost nothing when idle and needs no long-lived connections, which would tie up a thread each.
 
 **Rejected alternatives.** "Waitress": one process only, so one slow request or a crash affects everyone. "Gunicorn
-or Uvicorn": a second server type for no gain. "WebSockets or Server-Sent Events": with several processes they need a
+or Uvicorn": a second server type for no gain. "One Granian with several workers": Granian cannot change their number
+while it runs, and a restart for it closes every connection. "A number of workers measured once at start": wrong for
+the same host under another load. "WebSockets or Server-Sent Events": with several processes they need a
 shared channel layer (Redis, STK-07), and progress every few seconds does not need them. "A SharedWorker that polls once
 for all tabs": hidden tabs pause anyway, so mostly one tab asks; it needs a fallback where browsers lack it (Chrome on
 Android until 2026), a second data path next to Pinia Colada and exceptions in the CSP.
@@ -287,8 +294,9 @@ well. "Bootstrap's own JavaScript next to Vue": two owners of the same DOM.
 - **Server state** comes only from Pinia Colada queries and mutations over the generated client (UI-18): caching,
   merging identical requests, refreshing after a change, and polling (UI-02). No hand-written `fetch`.
 - **Interface state** (open panels, selections) lives in Pinia stores; **device comfort** (a folded sidebar) in
-  `useStorage`; **user preferences** that should follow the user (theme, language, table columns, dashboard layout)
-  are stored on the server through the API: settings of scope `user` (FMT-07), changed with `set … --user`.
+  `useStorage`; **user preferences** that should follow the user (theme, language, table columns) are stored on the
+  server through the API: settings of scope `user` (FMT-07), changed with `set … --user`; the layout of a dashboard is
+  a document of the account (`edit layout`, DAT-07), which travels with its preferences.
   The server answers each signed-in account in its own language: pages, messages and texts.
 - **Forms** use the own composable `useForm` on BootstrapVueNext fields: values, validation with the Zod schemas the
   generator writes from the catalog, field errors, and server errors mapped from `ErrorReport` to their fields. The
@@ -561,8 +569,11 @@ and was barely readable.
 **Rule.** Every text a user sees (CLI messages, Django pages, the Vue app, notifications, error messages) comes from
 the i18n JSON files in `config/frontend/i18n/`. The Vue app loads them once at start through `GET /api/v1/texts` and
 uses its own small `t()` with the same placeholder syntax (`{name}`); numbers, dates and plurals are formatted with the
-browser's `Intl` (a text with plural forms has one key per category of `Intl.PluralRules`, `<key>.one`,
-`<key>.other`, chosen by `count`). The texts under `offline` go into the build instead, in every UI language: the app
+browser's `Intl`. A word counted by a number takes the form of that number in ICU's notation, in the CLI and the Vue
+app alike: `{files, plural, one {# file} other {# files}}`, `#` for the number, `=0` and the like for an exact number,
+`other` always; several numbers in one text each choose their own form, and the caller passes the number itself, never
+a formatted string. Never a word in both forms such as `file(s)`; a structural test checks every plural block and
+these forms. The texts under `offline` go into the build instead, in every UI language: the app
 says with them that the program cannot be reached, when the API cannot deliver texts either; it takes the language of
 the texts it loaded last. A structural test checks that every key used in `frontend/src` exists in every UI language.
 The only exception are Swagger UI's own labels on the API page (UI-18). The UI
@@ -572,6 +583,14 @@ tests that switch to German (SET-11). Command
 descriptions in `--help --json` are always in English plus the UI languages (CLI-06). Django's built-in translations
 stay gettext (FMT-13). A new `ui.language` applies at once in every process, wherever it was set: each one reads the
 stored settings again when their version changed (FMT-07, ARC-01).
+
+The names of Aquarium's parts are never translated: in every language a text says Steward, Watcher, Scribe, Regulator
+(the capacity regulator, the memory regulator), Halo with the blade cache and the rack cache, the gateways, Sanctum,
+The Glass Wall, The Aquarium Principles, Aquarium Core, Aquarium CLI and Deputy. A German sentence writes them by its
+own rules (capitalized, declined: „des Watchers“), compounds with a hyphen („Web-Steward“); everyday words stay
+German. So the interface, the CLI, the logs and the docs name each part the same, and a name from the screen is found
+in the docs.
+
 
 **Why.** Texts in code cannot be translated or corrected without a code change, and they drift between interfaces. One
 source for every interface keeps the wording identical.
@@ -758,7 +777,10 @@ A module that takes or gives files registers a **purpose** in `bootstrap.py` and
 write, never by reading the file again; the purpose `files` of the example module is the reference (ARC-08), the
 backups the first purpose of the template. Pieces lie in `/config/inbox/` until the upload is complete; the free space
 is checked before an upload starts and for every piece, an upload that got no piece for `transfer.unfinished_hours` is
-removed (DAT-17), and only the account that started an upload continues or sees it. On its pages the program uses the
+removed (DAT-17), and only the account that started an upload continues or sees it. With the last piece, `take` gets
+the complete file under a second name (`<id>.taken`, a hard link), while the pieces' file stays until the upload is
+finished: when the worker ends in the middle of `take`, the last piece comes again, and an upload that is complete but
+has no result yet is taken again, so that no complete upload is lost. On its pages the program uses the
 components of `frontend/src/transfer/`: `UploadZone` (drop zone and file choice, progress, pause, cancel, continue) and
 `DownloadButton`, and `ExportButton` for the CSV export of a list (DAT-06, purpose `export`); the workbench shows them
 (UI-12). The CLI takes a file by its path in `/data` or an external path, or from the standard input, and gives an
@@ -782,36 +804,67 @@ file would have to be copied there first.
 
 **Rule.** A program that calls other services, sending them commands and reading their state over their APIs, has
 the asked block `external-connections` (BLK-02, PLN-05). Every call goes the one way of `app.platform.outgoing`, the
-only module that imports `httpx2`; an adapter of a business module builds the request of the other API (a path below
-the connection's base address, its parameters and body) and reads the answer, and the one way does the rest (ARC-08):
+only module that imports `httpx2`, or through its library bridges `app.platform.outgoing_requests` (`RequestsAdapter`)
+and `app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`, imported only by module adapters whose
+library ships classic `httpx`; see STK-06); an adapter of a business module builds the request of the other API (a path
+below the connection's base address, its parameters and body) and reads the answer, and the one way does the rest
+(ARC-08):
 
 - **Need and values.** What the program calls is fixed when it is built: each service is a need in
   `connections.needs` of `app_config.yaml`, with its purpose, the ways it may sign in (`none`, `bearer`, `header`,
-  `basic`) and the path that tells whether it answers, and a text `status.connection_name.<need>` in every UI
-  language. Where the service is and its secret belong to the installation: an administrator sets them on the page
-  "Connections" or with `edit connection` and `edit connection-secret`; the Docker secret `connection_<need>` wins over
-  a secret set in the app, which is kept encrypted with a key derived from the program's secret key (SEC-05). The
-  composition root hands the adapter the caller of its need; a need without its values is "not set up", and the
-  adapter's command says so.
+  `basic`), the path that tells whether it answers, an optional `multiple: true` when an installation connects to
+  several endpoints of the same kind (for example several bank servers or printers), and a text
+  `status.connection_name.<need>` in every UI language. Where a service is and its secret belong to the installation:
+  an administrator sets a single need on the page "Connections" or with `edit connection` and
+  `edit connection-secret`, and adds named instances of a `multiple` need with `new connection <name> --need <need>`
+  (globally unique `<name>`, never ending in `_ca`, the end of a connection's CA secret `connection_<name>_ca`); a
+  named connection whose need an update no longer has as `multiple` is never called, `dir connection` lists it, and
+  `del connection` removes it; the Docker secret `connection_<name>` wins over a secret set in the app, which is kept
+  encrypted through `Sealer` (`app.platform.sealed`, purpose `"connections"`, SEC-05). The composition root hands the
+  adapter the caller of its need (or `Connections.for_need` and `Connections.reach(name, need=...)` so a module
+  chooses only among instances of its own need); a connection without its values is "not set up", and the adapter's
+  command says so.
 - **Only the connection's host.** A request goes to the scheme, host and port of the base address, its path below the
   base path; an absolute URL, `//`, `..` or a query in the path is refused. Redirects are followed only for `GET` and
   `HEAD`, at most three, to the same origin and never from HTTPS to HTTP. Loopback (the container itself), link-local
   (a cloud's metadata), multicast, unspecified and reserved addresses are refused after the name is resolved; private
   networks are allowed, since home services live there.
-- **Limits always.** Connecting 5 seconds, reading 30 (per connection up to 120), an answer of at most 10 MiB unless
-  the adapter asks for more; the certificate is always checked, against the system's certificates or the service's
-  own authority (`connection_<need>_ca`), never switched off; no proxy or `.netrc` from the environment.
+- **Limits always, buffered up to 10 MiB and streamed above.** Connecting 5 seconds, reading 30 (per connection up to
+  120). `call` reads buffered answers up to `MAX_BYTES` (10 MiB by default). `stream` (context manager returning
+  `StreamedAnswer` with `status`, `headers` and `chunks()`) and `relay` (for the library bridges) buffer transfers up to
+  `BUFFER_BYTES` (10 MiB) in memory with the whole-answer deadline as before; transfers above 10 MiB in either direction
+  stream piece by piece without growing in memory (for chunked answers that cross 10 MiB, the buffered prefix is
+  delivered first), protected by the idle read timeout (`outgoing_unreachable`) and a minimum average rate of 64 KiB/s
+  over 60 seconds (`STREAM_MIN_RATE`, `outgoing_too_slow`, overridable per call or adapter). Streaming transfers have no
+  default size ceiling so large files work (an adapter may set `max_bytes`, raising `outgoing_too_large`), and packed
+  responses remain refused (`Accept-Encoding: identity`, `outgoing_packed`). Streaming above 10 MiB is allowed only in
+  jobs and the CLI: web and MCP workers refuse it with `outgoing_stream_in_request` (DAT-10). A large download in a job
+  passes `answer.chunks()` straight to the file gateway (`FileArea.write`), which writes atomically via a `.part` file,
+  checks the disk reserve and renames on completion. The certificate is always checked, against the system's
+  certificates or the service's own authority (`connection_<name>_ca`), never switched off; no proxy or `.netrc` from
+  the environment. `RequestsAdapter` refuses `verify=False`, `cert` and `proxies` with `outgoing_option_refused` and
+  ignores a library's CA path.
 - **Tries again only what does no harm twice.** `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`, and a `POST` or `PATCH`
   with an `Idempotency-Key`, after a failed connection, a timeout or 429, 502, 503, 504, through stamina, waiting for
-  `Retry-After` up to a minute; a command to another program is never sent twice by accident.
+  `Retry-After` up to a minute; a command to another program is never sent twice by accident. Streaming transfers retry
+  only before the first byte is delivered, and streaming uploads only when rewindable (such as a seekable file); in
+  `relay`, after retries are exhausted a remaining 429/502/503/504 is returned to the calling library, redirects are
+  left to the library so each hop is checked again, and the library may set its own auth headers only when the
+  connection uses `auth: none` (otherwise `outgoing_header_not_allowed`).
 - **The secret never shows.** It is masked in the log (LOG-11), sent only in its header, and no answer, export, audit
-  entry or MCP result holds it; the log names connection, method, path without query, status, time and tries
-  (`outgoing_call`, `outgoing_failed`).
+  entry or MCP result holds it; the log names connection, method, path without query, status, time, tries and (for
+  streamed transfers, at the end) bytes (`outgoing_call`, `outgoing_failed`).
 - **Plain HTTP with a warning.** An `http://` address works, since many services in a home network have no TLS; the
   page, `dir connection` and the status say that calls and their secret travel readable.
-- **Long calls are jobs.** A command whose calls can take longer than a request is `queued` (DAT-10).
-- **Reachable or not.** Every need is a connection of the status page, `status` and `/metrics` (UI-13), asked at
-  most every half minute; `type connection` asks now. The program's health never depends on another service.
+- **Long calls and large transfers are jobs.** A command whose calls can take longer than a request or transfer more
+  than 10 MiB is `queued` (DAT-10).
+- **Reachable or not.** Every single need and every named instance of a `multiple` need is a connection of the status
+  page, `status` and `/metrics` (UI-13), asked at most every half minute (a `multiple` need with no instances shows as
+  none set up); `type connection` asks now. The probes run eight at a time and a status waits five seconds for them:
+  one not done by then shows its last state, or that it is being checked (no `connection_up` in that scrape), so many
+  instances that do not answer never keep the status past its time. A named instance shows as `<name> (<need>)`;
+  who is no administrator sees neither where a connection goes nor the names an administrator chose, only
+  `<need>_1`, `<need>_2`, … The program's health never depends on another service.
 - **Webhooks** send chosen events to other services: an administrator names an address and its events, from
   `connections.webhook_events` only; every delivery is signed after Standard Webhooks (`webhook-id`,
   `webhook-timestamp`, `webhook-signature`), its secret shown once. Every process spools the events, the worker posts
@@ -820,8 +873,10 @@ the connection's base address, its parameters and body) and reads the answer, an
 - **Only administrators, never from outside.** The commands of connections and webhooks are for administrators and
   are never reachable through an access from outside or MCP (UI-18): whoever sets an address decides where the
   program's calls go. A webhook opens no door; a service that controls the program uses the external API.
-- **Tests never reach the network:** `httpx2.MockTransport` and a resolver of their own; a structural test keeps
-  `httpx2` in `outgoing.py` and `verify=False` out of the code.
+- **Tests never reach the network:** `httpx2.MockTransport` and a resolver of their own (plus a local loopback server
+  with a test resolver for streaming RSS checks); structural tests keep `httpx2`, `requests` and `httpx` in their
+  three bridge files (`outgoing.py`, `outgoing_requests.py`, `outgoing_httpx.py`), `outgoing_httpx` in module adapters
+  only, and `verify=False` out of the code.
 
 **Why.** Calling another service is the most common way a self-hosted program becomes a bridge into the home network:
 an address that leads to the router, a redirect to a cloud's metadata, a token in a log line, a command sent twice by

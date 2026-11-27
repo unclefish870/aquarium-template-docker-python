@@ -1,11 +1,18 @@
 """Users and roles in memory, for the use cases' tests (QUA-09); contract tests check them."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.kernel.errors import DomainError
 from app.kernel.requester import FIXED_ROLES
-from app.modules.accounts import AccountSummary, Preferences, RoleSummary, SignOut
+from app.modules.accounts import (
+    AccountSummary,
+    PendingCleanup,
+    Preferences,
+    RoleSummary,
+    SignOut,
+)
 
 JOINED = datetime(2026, 10, 26, 12, tzinfo=UTC)
 
@@ -17,6 +24,8 @@ class InMemoryAccountStore:
     passwords: dict[str, str] = field(default_factory=dict)
     roles: dict[str, str] = field(default_factory=dict)
     sessions: dict[str, set[str]] = field(default_factory=dict)
+    retired: set[str] = field(default_factory=set)
+    due: list[tuple[str, str]] = field(default_factory=list)
 
     def accounts(
         self, *, after: str | None = None, limit: int | None = None
@@ -26,6 +35,9 @@ class InMemoryAccountStore:
 
     def get(self, name: str) -> AccountSummary | None:
         return self._summary(name) if name in self.passwords else None
+
+    def is_retired(self, name: str) -> bool:
+        return name in self.retired
 
     def check_password(self, name: str, password: str) -> None:
         if len(password) < 8 or password == name:
@@ -38,6 +50,8 @@ class InMemoryAccountStore:
             raise DomainError("accounts_exist")
         if name in self.passwords:
             raise DomainError("account_exists", user=name)
+        if name in self.retired:
+            raise DomainError("account_name_retired", user=name)
         self.passwords[name] = password
         self.roles[name] = role
         return self._summary(name)
@@ -51,10 +65,22 @@ class InMemoryAccountStore:
         self.sessions[name] = self.sessions.get(name, set()) & {keep}
         return len(ended)
 
-    def delete(self, name: str) -> None:
-        self.passwords.pop(name, None)
+    def delete(self, name: str, cleanups: Sequence[str] = ()) -> None:
+        if self.passwords.pop(name, None) is not None:
+            self.retired.add(name)
+            self.due.extend((name, c) for c in cleanups if (name, c) not in self.due)
         self.roles.pop(name, None)
         self.sessions.pop(name, None)
+
+    def unclean(self, name: str | None = None, most: int = 100) -> tuple[PendingCleanup, ...]:
+        found: dict[str, list[str]] = {}
+        for user, cleanup in [d for d in self.due if name in {None, d[0]}][:most]:
+            found.setdefault(user, []).append(cleanup)
+        return tuple(PendingCleanup(user, tuple(names)) for user, names in found.items())
+
+    def cleaned(self, name: str, cleanup: str) -> None:
+        if (name, cleanup) in self.due:
+            self.due.remove((name, cleanup))
 
     def _summary(self, name: str) -> AccountSummary:
         return AccountSummary(name, self.roles[name], False, JOINED, None)

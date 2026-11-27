@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
-from app.kernel.errors import ChangedMeanwhileError, InvocationError
+from app.kernel.errors import AppError, ChangedMeanwhileError, InvocationError
 from app.kernel.requester import Requester
 from app.modules.schedules import (
     LastRun,
@@ -146,15 +146,24 @@ class FakeRuns:
     def __init__(self) -> None:
         self.submitted: list[tuple[str, str, str | None, str]] = []
         self.states: dict[int, LastRun] = {}
+        self.refusing: dict[str, AppError] = {}
+        self.now = MOMENT
 
     def submit(self, schedule: str, planned: Planned, *, actor: str | None, way: str) -> int:
+        refusal = self.refusing.get(schedule)
+        if refusal is not None:
+            raise refusal
         self.submitted.append((schedule, planned.command, actor, way))
         job = len(self.submitted)
-        self.states[job] = LastRun(job, "queued", MOMENT)
+        self.states[job] = LastRun(job, "queued", self.now)
         return job
 
     def last(self, job: int) -> LastRun | None:
         return self.states.get(job)
+
+    def newest(self, schedule: str) -> LastRun | None:
+        jobs = [n for n, (name, *_rest) in enumerate(self.submitted, 1) if name == schedule]
+        return self.states.get(jobs[-1]) if jobs else None
 
     def end(self, job: int, state: str, **fields: object) -> None:
         """The job's run ended in this state."""

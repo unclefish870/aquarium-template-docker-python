@@ -23,6 +23,10 @@ from app.entrypoints.web.serve import WebServer
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
+from app.modules.example import ApprovalState, PendingApproval  # aquarium:block example
+from app.modules.example.adapters.django_approvals import (  # aquarium:block example
+    DjangoApprovalStore,  # aquarium:block example
+)  # aquarium:block example
 from app.platform import log as log_module
 from app.platform.orm import stored_datetime
 from blocks import ROOT
@@ -138,6 +142,41 @@ def test_the_upkeep_removes_old_entries_and_updates_the_statistics(
     assert failed == []
 
 
+# aquarium:begin block example
+def _approvals_to_clean() -> dict[str, PendingApproval]:
+    """Requests of the example module that the clean-up finds, by what it does with them."""
+    store = DjangoApprovalStore()
+    now, old = datetime.now(UTC), datetime(2020, 1, 1, tzinfo=UTC)
+    approvals = {
+        name: PendingApproval.submit("pay", old, timedelta(hours=1))
+        for name in ("lapsed", "rejected", "sending")
+    }
+    approvals["fresh"] = PendingApproval.submit("pay", now, timedelta(days=1))
+    approvals["recent"] = PendingApproval.submit(
+        "pay", now - timedelta(hours=2), timedelta(hours=1)
+    )
+    for approval in approvals.values():
+        store.add(approval)
+    assert store.change(approvals["rejected"].reject(old), was=ApprovalState.WAITING)
+    assert store.change(approvals["sending"].approve(old), was=ApprovalState.WAITING)
+    return approvals
+
+
+def _check_approvals_cleaned(
+    approvals: dict[str, PendingApproval], events: pytest.LogCaptureFixture
+) -> None:
+    """Expired and ended long ago: gone. `sending` stays until a person resolves it."""
+    store = DjangoApprovalStore()
+    states = {name: store.get(approval.id) for name, approval in approvals.items()}
+    assert states["lapsed"] is None
+    assert states["rejected"] is None
+    assert states["sending"].state is ApprovalState.SENDING  # type: ignore[union-attr]
+    assert states["fresh"] == approvals["fresh"]
+    assert states["recent"].state is ApprovalState.EXPIRED  # type: ignore[union-attr]
+    assert logged(events, Event.DATA_PRUNED)["approvals"] == 2
+
+
+# aquarium:end block example
 def test_the_clean_up_removes_old_jobs_exports_and_leftovers(
     cli: Cli, paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
@@ -169,8 +208,10 @@ def test_the_clean_up_removes_old_jobs_exports_and_leftovers(
         os.utime(file, (0, 0))
     app = _start(paths)
     parts = cast("WebServer", app.sessions["serve"]).parts
+    approvals = _approvals_to_clean()  # aquarium:block example
     parts.housekeeping()
     parts.tidy_exports()
+    _check_approvals_cleaned(approvals, events)  # aquarium:block example
     assert [path.exists() for path in exported] == [False, True]
     # The waiting job and the newest stay, whatever their age.
     assert _rows(paths, "SELECT id FROM job ORDER BY id") == [(jobs[1],), (jobs[-1],)]

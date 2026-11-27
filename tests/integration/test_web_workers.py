@@ -42,7 +42,6 @@ class Serving:
 
     base: str
     config: Path
-    workers: tuple[int, ...]
 
     def code(self) -> str:
         return (self.config / "web" / "setup_code").read_text(encoding="ascii").strip()
@@ -91,21 +90,20 @@ def serving(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Serving]:
     command = [sys.executable, str(ROOT / "tests" / "serving.py"), str(port)]
     process = subprocess.Popen(command, env=environ)  # noqa: S603 - the test's own script
     try:
-        workers = _wait_for_workers(folders["config"], process)
-        yield Serving(f"http://127.0.0.1:{port}", folders["config"], workers)
+        _wait_for_workers(folders["config"], process)
+        yield Serving(f"http://127.0.0.1:{port}", folders["config"])
     finally:
         process.send_signal(signal.SIGTERM)
         process.wait(60)
 
 
-def _wait_for_workers(config: Path, process: subprocess.Popen[bytes]) -> tuple[int, ...]:
+def _wait_for_workers(config: Path, process: subprocess.Popen[bytes]) -> None:
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         assert process.poll() is None, "serve ended"
-        workers = _running(config) if (config / "web" / "setup_code").exists() else None
-        if workers is not None:
+        if (config / "web" / "setup_code").exists() and _running(config) is not None:
             time.sleep(1)  # until every worker has built its application
-            return workers
+            return
         time.sleep(0.2)
     raise AssertionError("serve did not start its web workers")
 
@@ -121,12 +119,22 @@ def _running(config: Path) -> tuple[int, ...] | None:
     return workers if len(workers) == state.workers >= 2 else None
 
 
-def _spread[T](serving: Serving, request: Callable[[int], T]) -> list[T]:
-    """Runs the requests in parallel; asserts that two workers or more answered them.
+def _current(config: Path) -> tuple[int, ...]:
+    """The worker processes that run now, once each web worker has its own.
 
-    The workers that run now: a restore's switch starts them anew (BAK-04).
+    Never those of an earlier moment: a restore's switch starts them anew (BAK-04), and while
+    the regulator starts one more, its Granian runs a moment before its worker process does.
     """
-    workers = _running(serving.config) or serving.workers
+    deadline = time.monotonic() + 30
+    while (workers := _running(config)) is None:
+        assert time.monotonic() < deadline, "the web workers did not settle"
+        time.sleep(0.1)
+    return workers
+
+
+def _spread[T](serving: Serving, request: Callable[[int], T]) -> list[T]:
+    """Runs the requests in parallel; asserts that two workers or more answered them."""
+    workers = _current(serving.config)
     before = {pid: _context_switches(pid) for pid in workers}
     with ThreadPoolExecutor(PARALLEL) as pool:
         answers = list(pool.map(request, range(REQUESTS)))

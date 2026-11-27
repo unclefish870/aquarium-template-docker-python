@@ -4,9 +4,10 @@ Each process counts what it measures, the requests of a web worker and the write
 SQLite with their time to the commit and their lost tries, in a `Meter` in its memory, and a
 `Flusher` adds the counts to the table `metric` every few seconds and when the process ends. So
 no request waits for a write of its own, and `/metrics` shows the sum over all web workers, the
-worker process and the job processes. What a process counted in its last seconds is lost when it
-is killed; the numbers are measurements, not records (ARC-01 keeps records in the database at
-once).
+worker process and the job processes. Counts the database refuses go back into the meter and
+are written with the next ones; the warning `metrics_failed` comes once until a write succeeds
+again. What a process counted in its last seconds is lost when it is killed; the numbers are
+measurements, not records (ARC-01 keeps records in the database at once).
 
 A series is a name and its labels, for example `request` with
 `route="api/v1/status",method="GET",status="200"`; each has a count, the sum and the largest
@@ -98,6 +99,7 @@ class Flusher:
     ) -> None:
         self.meter = meter
         self.store = store
+        self._failing = False
         self._periodic = Periodic("metrics", self._write, seconds=seconds, paused=paused)
 
     def start(self) -> None:
@@ -109,7 +111,7 @@ class Flusher:
         self._periodic.stop()
 
     def flush(self) -> None:
-        """Writes what was counted; on an error the counts are lost and the error is logged.
+        """Writes what was counted; on an error the counts wait in the meter for the next write.
 
         During a restore nothing is written: the counts wait for the restored database.
         """
@@ -120,4 +122,9 @@ class Flusher:
         try:
             self.store.add(taken)
         except DatabaseError as error:
-            logger.warning(Event.METRICS_FAILED, extra={"detail": str(error)})
+            self.meter.give_back(taken)
+            if not self._failing:  # once until a write succeeds again
+                self._failing = True
+                logger.warning(Event.METRICS_FAILED, extra={"detail": str(error)})
+            return
+        self._failing = False

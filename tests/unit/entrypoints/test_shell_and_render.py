@@ -10,6 +10,7 @@ import pytest
 
 from app.entrypoints.application import Application, Terminal
 from app.entrypoints.cli import render
+from app.entrypoints.cli.render_accounts import render_account
 from app.entrypoints.cli.render_backup import render_restore
 from app.entrypoints.cli.render_records import render_audit_list, render_metric_list
 from app.entrypoints.shell.shell import run_shell
@@ -20,12 +21,14 @@ from app.kernel.files import Reach, StorageCapabilities
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import LogSettings, Source
+from app.modules.accounts import AccountReport
 from app.modules.backup import RestoreReport
 from app.modules.system import (
     AuditList,
     AuditRecord,
     ChangedValue,
     CheckResult,
+    CleanupDue,
     ConnectionStatus,  # aquarium:block external-db
     DataPart,
     HealthReport,
@@ -230,7 +233,7 @@ SERVING = ServerStatus(
     regulator_why="cpu",
     caches_used=40_000_000,
     caches_budget=60_000_000,
-    shared_most=2_500_000_000,
+    rack_most=2_500_000_000,
     cache_tmpfs=5_000_000_000,
 )
 
@@ -276,7 +279,7 @@ def test_status_lists_the_volumes() -> None:
         "Language: en",
         "Log files: on (/config/logs)",
         "\N{HEAVY CHECK MARK} volume config  READY      /config \N{MIDDLE DOT} 2.5 MB free",
-        "\N{HEAVY BALLOT X} volume data    NOT READY  /data \N{MIDDLE DOT} ? free "
+        "\N{HEAVY BALLOT X} volume data    NOT READY  /data \N{MIDDLE DOT} missing "
         "\N{MIDDLE DOT} NOT writable \N{MIDDLE DOT} mounted share: folders, atomic rename, range "
         "reads",
         "\N{HEAVY CHECK MARK} volume photos  READY      /mnt/p \N{MIDDLE DOT} 1.0 MB free "
@@ -295,7 +298,7 @@ def test_status_lists_the_volumes() -> None:
         "Last step of the capacity regulator: one more web worker (the web workers kept the CPU "
         "busy)",
         "Caches: 40.0 MB of 60.0 MB the memory regulator allows",
-        "Cache ceiling: 5.0 GB (tmpfs), shared cache at most 2.5 GB",
+        "Cache ceiling: 5.0 GB (tmpfs), rack cache at most 2.5 GB",
         "Last 24 hours: 812 minutes measured, memory at most 63.2 %, emergency mode at most "
         "stage 1, at most 3 jobs at once, 12400 requests",
         "Jobs ended in the last 24 hours: 40 finished, 2 failed, 1 stopped",
@@ -321,9 +324,9 @@ def test_status_shows_what_the_start_recorded_of_the_system_and_the_tools() -> N
     ok, bad = "\N{HEAVY CHECK MARK} ", "\N{HEAVY BALLOT X} "
     assert [line for line in lines if "tool " in line] == [
         f"{ok}tool exiftool  READY      13.25 at /opt/tools/exiftool/exiftool",
-        f"{bad}tool ffmpeg    NOT READY  ? at /usr/bin/ffmpeg {dot} MISSING",
+        f"{bad}tool ffmpeg    NOT READY  at /usr/bin/ffmpeg {dot} MISSING",
         f"{bad}tool jq        NOT READY  1.5 at /usr/bin/jq {dot} does NOT fit this program",
-        f"{bad}tool magick    NOT READY  ? at /usr/bin/magick {dot} does NOT answer as expected",
+        f"{bad}tool magick    NOT READY  at /usr/bin/magick {dot} does NOT answer as expected",
     ]
     system_line = (
         "Recorded at the start: Django 6.0, Granian 2.5, base image debian:13-slim@sha256:ab12"
@@ -359,6 +362,16 @@ def test_status_names_the_external_database_and_whether_it_answers() -> None:
         f"app on db:5432 {dot} only the commands that need it fail {dot} sqlite: transactional DDL",
         "External database: none set up",
     ]
+    instance = ConnectionStatus(
+        "sparkasse",
+        "https://fints.example/",
+        True,
+        reachable=True,
+        seconds=0.011,
+        need="external_db",
+    )
+    rendered = render.render_status(replace(report, connections=(instance,)), T)
+    assert any("sparkasse (External database)" in line and "11 ms" in line for line in rendered)
 
 
 # aquarium:end block external-db
@@ -374,7 +387,7 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
         regulator=None,
         caches_used=None,
         caches_budget=None,
-        shared_most=None,
+        rack_most=None,
         cache_tmpfs=None,
     )
     report = StatusReport(
@@ -387,6 +400,51 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
         "Jobs ended in the last 24 hours: 0 finished, 0 failed, 0 stopped",
     ]
     assert "  web  OFFLINE  serve does not run (2 to 3 workers by the load)" in lines[4]
+
+
+def test_status_shows_no_placeholder_for_what_is_not_counted_or_measured_yet() -> None:
+    """Right after the start: no threads counted, the rack cache's entries not countable, a
+    day without a memory limit; what is missing stays out of the line, never a `?`."""
+    server = replace(SERVING, threads=None, cache_rack=8_000_000, cache_entries=None)
+    day = replace(BUSY_DAY, memory_peak=None, stage_peak=None)
+    report = StatusReport(
+        "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, server, (), day, None
+    )
+    lines = render.render_status(report, T)
+    assert not [line for line in lines if "?" in line]
+    assert "2 workers (2 to 3 by the load), up to 32 threads each" in lines[4]
+    assert "Rack cache: 8.0 MB in use" in lines
+    assert "Last 24 hours: 812 minutes measured, at most 3 jobs at once, 12400 requests" in lines
+    counted = render.render_status(replace(report, server=replace(server, cache_entries=5)), T)
+    assert "Rack cache: 8.0 MB in use, 5 entries" in counted
+    one = render.render_status(replace(report, server=replace(server, cache_entries=1)), T)
+    assert "Rack cache: 8.0 MB in use, 1 entry" in one
+
+
+def test_status_and_del_user_name_the_cleanups_of_deleted_accounts() -> None:
+    """DAT-03: `del user` names the cleanups that run after it; `status` those still due."""
+    report = StatusReport(
+        "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, SERVING, (), BUSY_DAY, None
+    )
+    due = (CleanupDue("ben", ("example.exclusions", "example.files")), CleanupDue(None, ("a",)))
+    lines = render.render_status(replace(report, cleanups_due=due), T)
+    assert (
+        "Cleanup still due for the deleted user ben: example.exclusions, example.files;"
+        " the worker runs it again until it ran."
+    ) in lines
+    assert (
+        "Cleanup still due for a deleted user: a; the worker runs it again until it ran." in lines
+    )
+    assert not [line for line in render.render_status(report, T) if "Cleanup" in line]
+    deleted = AccountReport("ben", "operate", changed=True, cleanups_due=("example.exclusions",))
+    assert render_account(deleted, T, "deleted") == [
+        "The user ben was deleted.",
+        "Cleanup runs afterwards: example.exclusions. One that fails stays due and shows in status"
+        " until it ran.",
+    ]
+    assert render_account(replace(deleted, cleanups_due=()), T, "deleted") == [
+        "The user ben was deleted."
+    ]
 
 
 def test_a_restore_preview_says_what_happens_to_the_external_database() -> None:
@@ -407,7 +465,7 @@ def test_a_restore_preview_says_what_happens_to_the_external_database() -> None:
     missing = replace(preview, external=True, external_missing=True)
     lines = [render_restore(report, T)[-1] for report in (preview, replaced, kept, missing)]
     assert lines[0].startswith("It replaces or removes 0 files")
-    assert lines[1].startswith("It replaces the external database aquarium on db:5432: 1 tables")
+    assert lines[1].startswith("It replaces the external database aquarium on db:5432: 1 table")
     assert lines[2] == "It leaves the external database as it is (--internal-only)."
     assert lines[3].startswith("It holds the external database, but none is set up here")
     assert lines[3].endswith("A yes restores only the data on /config (--internal-only).")

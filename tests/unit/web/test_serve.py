@@ -50,7 +50,7 @@ from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.requester import TERMINAL
 from app.modules.system.adapters.machine import ServeProbe
 from app.platform import capacity, locks, watched
-from app.platform.memory_regulator import shared_most
+from app.platform.memory_regulator import rack_most
 from app.platform.scribe import SCRIBE_VARIABLE
 from app.platform.serve_state import state_path
 from app.platform.watcher_state import WatcherState
@@ -130,7 +130,6 @@ def _server(
         run_child=run_child,
         start_child=_watcher_started(app.paths, forbidden),
         forbid=forbidden.append,
-        handover=lambda: False,
     )
     return server, supervisors, children
 
@@ -179,7 +178,7 @@ def test_serve_runs_the_scribe_of_the_documents_after_the_command_lines_steward(
 def _web_started(events: pytest.LogCaptureFixture) -> dict[str, object]:
     """What `web_started` logged, without the cache's ceiling, measured here (its own test)."""
     started = logged(events, Event.WEB_STARTED)
-    return {k: v for k, v in started.items() if k not in {"cache_tmpfs", "shared_cache_most"}}
+    return {k: v for k, v in started.items() if k not in {"cache_tmpfs", "rack_cache_most"}}
 
 
 def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
@@ -197,7 +196,6 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
         "threads": 32,
         "steward_requests": 51,  # 10 % of 4 GiB, a whole body of 8 MiB each
         "mcp_steward_requests": 12,  # aquarium:block external-access
-        "tcp_migrate_req": "off",
     }
     assert logged(events, Event.WEB_STOPPED) == {}
     # The watcher first, started before the migrations, then the command line's steward: the
@@ -456,11 +454,16 @@ def test_serve_sizes_the_web_steward_by_the_memory(
     """4 GiB: 51 requests at once, MCP's 12; what they may hold the regulator keeps free."""
     code, (supervisor,) = _serve(_program(paths), cores=3)
     assert code == ExitCode.SUCCESS
-    # The ceiling of the shared cache: the tmpfs the kernel measured, half of it for the entries.
+    # The ceiling of the rack cache: the tmpfs the kernel measured, half of it for the entries.
     started = logged(events, Event.WEB_STARTED)
     tmpfs = started["cache_tmpfs"]
     assert isinstance(tmpfs, int)
-    assert started["shared_cache_most"] == shared_most(tmpfs)
+    assert started["rack_cache_most"] == rack_most(tmpfs)
+    # And in the state from the start, so that `status` knows it before the first budget.
+    assert (supervisor.facts.cache_tmpfs, supervisor.facts.rack_most) == (
+        tmpfs,
+        rack_most(tmpfs),
+    )
     steward = list(supervisor.children[-1].command())
     assert steward[steward.index("--backpressure") + 1] == "51"
     facts = supervisor.facts
@@ -592,17 +595,7 @@ def test_granian_runs_mcp_as_asgi_with_one_worker_on_its_socket(tmp_path: Path) 
 # aquarium:end block external-access
 
 
-@pytest.mark.parametrize(("content", "on"), [("1\n", True), ("0\n", False), (None, False)])
-def test_web_started_tells_whether_the_kernel_hands_over_waiting_connections(
-    tmp_path: Path, content: str | None, *, on: bool
-) -> None:
-    setting = tmp_path / "tcp_migrate_req"
-    if content is not None:  # None: a kernel older than 5.14 has no such setting
-        setting.write_text(content, encoding="ascii")
-    assert serve.connections_handed_over(setting) is on
-
-
-def test_granian_leaves_out_only_its_warnings_about_tcp_migrate_req_and_the_threads() -> None:
+def test_granian_leaves_out_only_its_warning_about_the_threads() -> None:
     """Granian's logging with granian_log.json, in a process of its own (dictConfig is global)."""
     script = (
         "import json, logging, sys\n"
@@ -610,9 +603,8 @@ def test_granian_leaves_out_only_its_warnings_about_tcp_migrate_req_and_the_thre
         "config = json.loads(open(sys.argv[1], encoding='utf-8').read())\n"
         "configure_logging(LogLevels.warning, config)\n"
         "logger = logging.getLogger('_granian')\n"
-        "logger.warning(sys.argv[2] + ' is not enabled: queued connections may be reset.')\n"
-        "logger.warning(sys.argv[3] + ' 32 Python threads, ' + sys.argv[4] + '. Consider it.')\n"
-        "logger.warning(sys.argv[3] + ' 32 Python threads.')\n"
+        "logger.warning(sys.argv[2] + ' 32 Python threads, ' + sys.argv[3] + '. Consider it.')\n"
+        "logger.warning(sys.argv[2] + ' 32 Python threads.')\n"
         "logger.warning('Configured number of workers appears to be higher')\n"
     )
     command = [
@@ -620,7 +612,6 @@ def test_granian_leaves_out_only_its_warnings_about_tcp_migrate_req_and_the_thre
         "-c",
         script,
         str(granian_log.CONFIG),
-        granian_log.RESPAWN_WARNING,
         granian_log.THREADS_WARNING,
         granian_log.THREADS_WARNING_REASON,
     ]
@@ -707,7 +698,6 @@ def test_a_worker_runs_when_the_processes_cannot_be_read(tmp_path: Path) -> None
 def test_the_left_out_warnings_are_still_the_ones_granian_writes() -> None:
     """After an update of Granian, the filter must still match its texts."""
     server = Path(granian.__file__).parent / "server"
-    assert granian_log.RESPAWN_WARNING in (server / "common.py").read_text(encoding="utf-8")
     threads = (server / "mp.py").read_text(encoding="utf-8")
     assert f"'{granian_log.THREADS_WARNING} {{self.blocking_threads}} Python threads, '" in threads
     assert granian_log.THREADS_WARNING_REASON in threads

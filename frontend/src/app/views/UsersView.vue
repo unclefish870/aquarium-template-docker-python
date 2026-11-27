@@ -158,7 +158,14 @@ const remove = (account: Account) =>
       (flags) => delUser({ name: account.name, ...flags }),
       () => [t("accounts.would_deleted", { user: account.name })],
     );
-    return report === null ? null : t("accounts.deleted", { user: account.name });
+    if (report === null) {
+      return null;
+    }
+    const deleted = t("accounts.deleted", { user: account.name });
+    // The cleanups run once the deletion committed; one that fails shows in the status.
+    return report.cleanups_due.length === 0
+      ? deleted
+      : `${deleted} ${t("accounts.cleanups_due", { cleanups: report.cleanups_due.join(", ") })}`;
   });
 
 function openRole(account: Account): void {

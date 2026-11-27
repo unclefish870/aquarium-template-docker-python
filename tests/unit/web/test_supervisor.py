@@ -50,6 +50,8 @@ def _supervisor(  # noqa: PLR0913 - every part a test may set
     web: Callable[[int], Child] | None = None,
     steward_counts: Path | None = None,
     restore: RestoreStep | None = None,
+    facts: ServeState | None = None,
+    threads: Callable[[int], int | None] = lambda _pid: 7,
 ) -> Supervisor:
     supervisor: Supervisor
 
@@ -65,10 +67,10 @@ def _supervisor(  # noqa: PLR0913 - every part a test may set
         children,
         environ={},
         state_file=tmp_path / "serve.json",
-        facts=ServeState(port=8080, cores=4, workers_by_cores=4, threads_limit=32),
+        facts=facts or ServeState(port=8080, cores=4, workers_by_cores=4, threads_limit=32),
         web=web,
         steward_counts=steward_counts,
-        threads=lambda _pid: 7,
+        threads=threads,
         watcher_state=watcher_state,
         restore=restore,
         clock=clock,
@@ -188,8 +190,8 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
         decided=True, target=4, status="starting", stage=1, job_cores=3, caches_reclaimable=7,
         last={"change": "up", "reason": "cpu", "worker": ""},
     )  # fmt: skip
-    caches = {"local": {"used": 10, "budget": 30}, "shared": {"used": 5, "budget": 8}}
-    memory = MemoryState(generation=2, caches=caches, tmpfs=900, shared_most=450)
+    caches = {"blade": {"used": 10, "budget": 30}, "rack": {"used": 5, "budget": 8}}
+    memory = MemoryState(generation=2, caches=caches, tmpfs=900, rack_most=450)
     _watcher_wrote(watching, capacity=capacity, memory=memory)
     starts: list[str] = []
     make = _web(starts)
@@ -208,7 +210,7 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
     assert (last["regulator_change"], last["regulator_why"]) == ("up", "cpu")
     # And the memory regulator's: what the caches give back for a job, what they hold.
     assert (last["memory_reclaimable"], last["caches_used"], last["caches_budget"]) == (7, 15, 38)
-    assert (last["cache_tmpfs"], last["shared_most"]) == (900, 450)
+    assert (last["cache_tmpfs"], last["rack_most"]) == (900, 450)
 
 
 def test_a_drained_worker_ends_once_the_steward_has_nothing_open_at_it_and_never_again(
@@ -390,6 +392,51 @@ def test_the_state_carries_the_watchers_generation_and_its_recovery(tmp_path: Pa
     supervisor._write_state = write_state  # type: ignore[method-assign]
     assert supervisor.run()
     assert (states[0]["generation"], states[0]["recovering"]) == (3, True)
+
+
+def test_the_threads_are_counted_every_round_until_granian_has_workers_then_every_ten_seconds(
+    tmp_path: Path,
+) -> None:
+    counted: list[int | None] = [None, None, 5, 6]
+
+    def threads(_pid: int) -> int | None:
+        return counted.pop(0) if counted else 9
+
+    supervisor = _supervisor(
+        tmp_path,
+        [Child("web-1", lambda: SLEEPER, web=1)],
+        rounds=5,
+        clock=Clock(step=supervision.TICK_SECONDS),
+        threads=threads,
+    )
+    states = _states(supervisor, tmp_path)
+    assert supervisor.run()
+    # No "?" for ten seconds after the start: counted again each round until there is a number,
+    # then only after THREADS_SECONDS.
+    assert [state["threads"] for state in states[:5]] == [None, None, 5, 5, 5]
+    assert counted == [6]
+
+
+def test_the_rack_cache_s_ceiling_is_known_from_the_start_before_the_first_budget(
+    tmp_path: Path,
+) -> None:
+    watching = tmp_path / "watcher" / "state.json"
+    _watcher_wrote(watching, memory=MemoryState(generation=0))  # no budget yet
+    facts = ServeState(
+        port=8080, cores=4, workers_by_cores=4, threads_limit=32, rack_most=450, cache_tmpfs=900
+    )
+    supervisor = _supervisor(
+        tmp_path,
+        [Child("worker", lambda: SLEEPER)],
+        rounds=2,
+        clock=Clock(),
+        watcher_state=watching,
+        facts=facts,
+    )
+    states = _states(supervisor, tmp_path)
+    assert supervisor.run()
+    assert (states[0]["cache_tmpfs"], states[0]["rack_most"]) == (900, 450)
+    assert states[0]["caches_used"] is None  # what the caches hold waits for the first budget
 
 
 def test_a_child_started_before_the_supervisor_runs_is_taken_as_it_is(tmp_path: Path) -> None:

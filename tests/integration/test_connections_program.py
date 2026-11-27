@@ -148,7 +148,7 @@ def test_a_webhook_is_created_tested_shown_and_deleted(cli: Cli) -> None:
     tested = cli("run", "webhook", "n8n")
     assert tested.code == ExitCode.SUCCESS, tested.stderr
     shown = cli("type", "webhook", "n8n").stdout
-    assert "webhook_test  waiting  1 tries" in shown
+    assert "webhook_test  waiting  1 try" in shown
     refused = cli("new", "webhook", "x", "--url", "http://localhost/", "--events", "secret_read")
     assert refused.code == ExitCode.INPUT
     assert cli("del", "webhook", "n8n", "--yes").code == ExitCode.SUCCESS
@@ -160,3 +160,162 @@ def test_an_offered_event_is_spooled_for_the_worker(cli: Cli, paths: AppPaths) -
     spooled = list((paths.config / "program" / "connections" / "spool").glob("*.json"))
     events = [json.loads(path.read_text(encoding="utf-8"))["event"] for path in spooled]
     assert "backup_created" in events
+
+
+def _multiple_program(tmp_path: Path) -> tuple[AppPaths, Cli]:
+    import io  # noqa: PLC0415
+
+    from app.bootstrap import Bootstrap  # noqa: PLC0415
+    from app.entrypoints.application import Terminal  # noqa: PLC0415
+    from app.entrypoints.cli.run import main  # noqa: PLC0415
+
+    needs = (
+        "  needs:\n"
+        '    home_assistant: {purpose: "switches the lights", auth: [bearer, none],'
+        ' probe: "api/"}\n'
+        '    fints: {purpose: "fetches bank statements", auth: [none, bearer],'
+        ' probe: "", multiple: true}'
+    )
+    paths = program_with(tmp_path, "  needs: {}", needs)
+    for language in ("en", "de"):
+        texts = paths.program / "config" / "frontend" / "i18n" / f"{language}.json"
+        data = json.loads(texts.read_text(encoding="utf-8"))
+        data["status"]["connection_name"].update(
+            {"home_assistant": "Home Assistant", "fints": "FinTS"}
+        )
+        texts.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def cli(*args: str, stdin: str = "") -> Run:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        code = main(list(args), Bootstrap(paths, {}), Terminal(io.StringIO(stdin), stdout, stderr))
+        return Run(code, stdout.getvalue(), stderr.getvalue())
+
+    return paths, cli
+
+
+def test_multiple_need_instances_work_through_cli_and_secrets(tmp_path: Path) -> None:
+    """UI-20: administrators create, list, filter, secret-set and delete named instances."""
+    paths, cli = _multiple_program(tmp_path)
+    listed = cli("dir", "connection")
+    assert listed.code == ExitCode.SUCCESS, listed.stderr
+    assert "home_assistant  not set up" in listed.stdout
+    assert "Needs that accept named connections: fints" in listed.stdout
+
+    sp = cli(
+        "new",
+        "connection",
+        "sparkasse",
+        "--need",
+        "fints",
+        "--url",
+        "http://localhost:9001/",
+        "--auth",
+        "none",
+    )
+    assert (sp.code, "The connection sparkasse was created." in sp.stdout) == (
+        ExitCode.SUCCESS,
+        True,
+    )
+    dkb = cli(
+        "new",
+        "connection",
+        "dkb",
+        "--need",
+        "fints",
+        "--url",
+        "http://localhost:9002/",
+        "--auth",
+        "bearer",
+    )
+    assert dkb.code == ExitCode.SUCCESS, dkb.stderr
+    (paths.secrets / "connection_dkb").write_text("dkb-docker-secret\n", encoding="utf-8")
+    filtered = json.loads(cli("dir", "connection", "--need", "fints", "--json").stdout)
+    rows = [(c["name"], c["need"], c["multiple"], c["secret"]) for c in filtered["connections"]]
+    assert rows == [("dkb", "fints", True, "docker"), ("sparkasse", "fints", True, "none")]
+    assert [n["name"] for n in filtered["offer"]["needs"]] == ["fints"]
+
+    assert (
+        cli("new", "connection", "ha2", "--need", "home_assistant", "--url", "http://ha.lan/").code
+        == ExitCode.INPUT
+    )
+    assert (
+        cli("new", "connection", "dkb", "--need", "fints", "--url", "http://localhost:9003/").code
+        == ExitCode.INPUT
+    )
+
+    deleted = cli("del", "connection", "sparkasse", "--yes")
+    assert (deleted.code, "The connection sparkasse was deleted." in deleted.stdout) == (
+        ExitCode.SUCCESS,
+        True,
+    )
+    remaining = json.loads(cli("dir", "connection", "--need", "fints", "--json").stdout)
+    assert [c["name"] for c in remaining["connections"]] == ["dkb"]
+
+
+def test_multiple_need_instances_appear_in_status_and_metrics(tmp_path: Path) -> None:
+    """UI-20: status and /metrics report each named instance and an unconfigured multiple need."""
+    from app.entrypoints.web.metrics import _connections  # noqa: PLC0415
+    from app.modules.system import ConnectionStatus  # noqa: PLC0415
+
+    paths, cli = _multiple_program(tmp_path)
+    status_before = cli("status")
+    assert status_before.code == ExitCode.SUCCESS, status_before.stderr
+    assert "FinTS: none set up" in status_before.stdout
+
+    assert (
+        cli(
+            "new",
+            "connection",
+            "sparkasse",
+            "--need",
+            "fints",
+            "--url",
+            "http://localhost:9001/",
+            "--auth",
+            "none",
+        ).code
+        == ExitCode.SUCCESS
+    )
+    assert (
+        cli(
+            "new",
+            "connection",
+            "dkb",
+            "--need",
+            "fints",
+            "--url",
+            "http://localhost:9002/",
+            "--auth",
+            "bearer",
+        ).code
+        == ExitCode.SUCCESS
+    )
+    (paths.secrets / "connection_dkb").write_text("dkb-docker-secret\n", encoding="utf-8")
+
+    checked = cli("type", "connection", "sparkasse")
+    assert (checked.code, "may not call this host" in checked.stdout) == (ExitCode.SUCCESS, True)
+    status_after = cli("status")
+    assert "dkb (FinTS)" in status_after.stdout
+    assert "sparkasse (FinTS)" in status_after.stdout
+    status_json = json.loads(cli("status", "--json").stdout)
+    by_name = {c["name"]: c for c in status_json["connections"]}
+    assert (by_name["dkb"]["need"], by_name["sparkasse"]["need"]) == ("fints", "fints")
+
+    metric_lines = list(
+        _connections(
+            "aquarium",
+            tuple(
+                ConnectionStatus(
+                    c["name"],
+                    c["target"],
+                    configured=c["configured"],
+                    reachable=c["reachable"],
+                    seconds=c["seconds"],
+                    need=c["need"],
+                )
+                for c in status_json["connections"]
+            ),
+        )
+    )
+    assert 'aquarium_connection_up{name="dkb"} 0' in metric_lines
+    assert 'aquarium_connection_up{name="sparkasse"} 0' in metric_lines

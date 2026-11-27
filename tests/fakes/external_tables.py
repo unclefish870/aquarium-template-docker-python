@@ -26,6 +26,14 @@ class InMemoryRunHistory:
         found = [run for run in reversed(self._runs) if before is None or run.id < before]
         return tuple(found if limit is None else found[:limit])
 
+    def forget_account(self, account: str) -> int:
+        changed = 0
+        for index, run in enumerate(self._runs):
+            if run.account == account:
+                self._runs[index] = replace(run, account=None)
+                changed += 1
+        return changed
+
 
 class InMemoryForeignCatalog:
     """A foreign catalogue in memory, by path."""

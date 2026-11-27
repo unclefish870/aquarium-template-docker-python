@@ -58,6 +58,8 @@ snapshot.debian.org, nodejs.org, a vendor's release page with checksums. What ha
 toolchain release of the repository (REL-01):
 
 - **The Playwright browser** of the dev stage: its download server makes no promise to keep old builds.
+- **The source archive of sqlite-multiwriter**, which the stage `native` builds the SQLite extension from: GitHub makes
+  its archive of a tag anew on request and gives no checksum for it, so the archive is kept with its own.
 - **What a project adds without a dependable source**, such as a program from a personal server (REL-03).
 - **The sources release** with the Debian source packages and SBOMs, because distributing an image brings source
   obligations, whichever way a package entered it (REL-04).
@@ -112,7 +114,7 @@ rest. Python and npm packages are not part of it; their lock files pin them.
 | Kind | Content | Folder |
 | --- | --- | --- |
 | `browser` | the Chrome Headless Shell for Playwright, per architecture | `browsers/` |
-| `tool`, `model` | programs and model files the project adds without a dependable source (`from = "release"`) | `tools/`, `models/` |
+| `tool`, `model` | the source archive of sqlite-multiwriter, and programs and model files the project adds without a dependable source (`from = "release"`) | `tools/`, `models/` |
 | `source`, `sbom` | source packages and SBOMs for the licenses; never read by the build | `sources/` |
 
 Every file is stored exactly as its vendor delivers it, checked against the checksum the vendor publishes: the GitHub
@@ -128,7 +130,8 @@ it is first loaded. A file whose source address did not change must keep its che
   version goes into a new release.
 - **The local cache `toolchain/`.** Git ignores it except its `README.md` and `.dockerignore`.
   `scripts/update_toolchain fetch` fills it from the releases, with `gh` (private repositories too) or `curl`, and
-  loads a damaged file again. For the template that is the browser of this computer's architecture, about 120 MB.
+  loads a damaged file again. For the template that is the browser of this computer's architecture, about 120 MB, and the source archive of
+  sqlite-multiwriter, about 3 MB.
 
 ### How the build uses it
 
@@ -214,17 +217,14 @@ A new package also goes into the list of its block in `config/build/blocks.toml`
 start, because `scripts/dev` builds the image again. Dependabot proposes updates of both lock files, with a cooldown
 of 5 days; its pull requests build as they are (REL-02).
 
-**A security update that cannot wait** skips the waiting time for its one package, with the reason in
-`records/decisions.md`. For Python, an entry in `[tool.uv]` of `pyproject.toml` names the package and a point in time
-after the fixed release, then the lock is updated; the entry can go once the version is older than 5 days. For npm,
-the one install runs without the waiting time:
-
-```toml
-exclude-newer-package = { <name> = "<time in RFC 3339, for example 2026-11-02T12:00:00Z>" }
-```
+**Skipping the 5-day wait for one package** (a security update that cannot wait, or another deliberate decision;
+record the reason in `records/decisions.md`) uses a one-time command-line switch instead of editing `pyproject.toml`
+or `frontend/.npmrc`, so nothing temporary has to be removed later. The lock file pins the chosen version with its
+checksums and the build installs from it as it is (`uv sync --frozen`, `npm ci`):
 
 ```bash
-scripts/dev uv lock --upgrade-package <name>
+scripts/dev uv add --exclude-newer-package <name>=false <name>==<version>
+scripts/dev uv lock --upgrade-package <name> --exclude-newer-package <name>=false
 scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0 <name>@<version>'
 ```
 

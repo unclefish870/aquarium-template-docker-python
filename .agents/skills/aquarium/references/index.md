@@ -14,7 +14,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [closing-milestone.md](closing-milestone.md) | FIN | FIN-01–FIN-12 | together with `review.md`, `documentation.md`, `git-workflow.md` and `security.md` |
 | [git-workflow.md](git-workflow.md) | GIT | GIT-01–GIT-12 | when writing the plan, during the build and in the closing milestone |
 | [review.md](review.md) | REV | REV-01–REV-05 | at every milestone check and in the closing milestone |
-| [architecture.md](architecture.md) | ARC | ARC-01–ARC-14 | when writing the plan (module cut) and throughout the build |
+| [architecture.md](architecture.md) | ARC | ARC-01–ARC-15 | when writing the plan (module cut) and throughout the build |
 | [blocks.md](blocks.md) | BLK | BLK-01–BLK-05 | for the start round, discovery, the plan and the setup step |
 | [cli.md](cli.md) | CLI | CLI-01–CLI-12 | whenever a command is planned, added or changed |
 | [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change and the block is kept |
@@ -30,7 +30,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 294 rules in 24 files.
+Total: 295 rules in 24 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -199,7 +199,8 @@ Total: 294 rules in 24 files.
 | ARC-11 | Fixed exit codes |
 | ARC-12 | Repository layout |
 | ARC-13 | Entry points are thin; program functions come through the catalog |
-| ARC-14 | Engine and gateways: one writer inside, two gateways outside |
+| ARC-14 | The Glass Wall: the Sanctum inside, the gateways outside |
+| ARC-15 | The Aquarium Principles |
 
 ## Building blocks (BLK) – [blocks.md](blocks.md)
 
@@ -293,18 +294,18 @@ Total: 294 rules in 24 files.
 | DAT-04 | Migrations: Django's, backup first, automatic at start |
 | DAT-05 | Program data lives on the local `/config` volume |
 | DAT-06 | Every list exports as CSV |
-| DAT-07 | TinyDB for document-like program information, with one writer |
+| DAT-07 | TinyDB for document-like program information, written by the Scribe |
 | DAT-08 | Stream data that grows with the input |
 | DAT-09 | Seeds as CSV; the reference database is a build artifact |
 | DAT-10 | Jobs: one queue, child processes, resumable |
-| DAT-11 | Parallelism: measure, don't assume |
+| DAT-11 | Many writers at once; parallel work measured |
 | DAT-12 | Protecting user data in mutating operations |
 | DAT-13 | External databases: the relational database gateway with SQLAlchemy |
 | DAT-14 | SQLite at its best |
 | DAT-15 | Database first for the program's own information |
 | DAT-16 | Schedules |
 | DAT-17 | Internal data has a bound |
-| DAT-18 | Caches in three layers, never the only copy |
+| DAT-18 | Aquarium Halo: one cache per kind of data, never the only copy |
 
 ## Backup and restore (BAK) – [backup.md](backup.md)
 
@@ -396,8 +397,8 @@ Total: 294 rules in 24 files.
 | CTR-12 | Deployment targets: files written by fixed rules |
 | CTR-13 | Volumes: `/config` local, `/data` with the backups, secrets under `/run/secrets` |
 | CTR-14 | Delivery: Dockerfile, `ghcr.io` image, `.tar` archive |
-| CTR-15 | `serve` supervises the processes |
-| CTR-16 | Memory emergency mode |
+| CTR-15 | `serve` supervises the processes; the Steward and the Watcher |
+| CTR-16 | The Regulator: web workers, jobs and memory fitted to the machine |
 
 ## Release (REL) – [release.md](release.md)
 

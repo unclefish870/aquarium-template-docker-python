@@ -579,10 +579,10 @@ comes from, and a structural test keeps it so.
 | unknown command | `Error: Bad command or file name: 'dri'`, then `Hint: Did you mean 'myprog dir'?` |
 | unknown option | `Error: Invalid switch: --frobnicate` |
 | confirmation (CLI-07) | `Are you sure (Y/N)?` (German: `Sind Sie sicher (J/N)?`), Y and J in capitals like N |
-| what the answer would do | above the question, if the preview counts: `Warning: 17 file(s) will be changed!` |
+| what the answer would do | above the question, if the preview counts: `Warning: 17 files will be changed!` |
 | `--version` at a terminal | `myprog Version 1.4.2 (…)` below the banner |
 | `status` | one row per part that can be up or down: `✔ volume data  READY  /data · 12.4 GB free`, `✖ …  NOT READY`, `✔ web  ONLINE`; a part that is off by design (the web interface without `serve`) has no mark and says `OFFLINE` |
-| after a `dir` list | on stderr: `214 file(s) · 1.2 GB` (a count, and the size where there is one) |
+| after a `dir` list | on stderr: `214 files · 1.2 GB` (a count, and the size where there is one) |
 | a long job at a terminal | a bar on stderr: `64 percent completed  1,532/2,391`, gone when the job ends |
 | job ended | `✔ Job 61 is finished.` / `✖ Job 61 failed; type job 61 shows why.` |
 | a job that did not go through | `Hint:` lines for `cont job`, `retry job` and, once something changed, `undo job` |

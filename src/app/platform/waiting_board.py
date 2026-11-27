@@ -74,6 +74,18 @@ class _Board:
 
 
 _board: _Board | None = None
+_request_worker = False
+
+
+def mark_request_worker() -> None:
+    """Marks this process as a web or MCP request worker (DAT-10)."""
+    global _request_worker  # noqa: PLW0603 - one process is one worker kind
+    _request_worker = True
+
+
+def is_request_worker() -> bool:
+    """Whether this process serves web or MCP requests rather than a job or CLI call."""
+    return _request_worker or _board is not None
 
 
 def open_board(sockets: Path) -> None:

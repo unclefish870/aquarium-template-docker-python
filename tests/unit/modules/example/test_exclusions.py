@@ -17,6 +17,7 @@ from app.modules.example import (
     ExclusionList,
     ExclusionNotFoundError,
     ExclusionReport,
+    ForgetAccountExclusions,
     ListExclusions,
 )
 from app.modules.example.domain.exclusion import check_name, check_pattern, excluded
@@ -186,3 +187,14 @@ def test_new_and_del_say_what_was_done_or_would_be(report: ExclusionReport, firs
         f"The exclusion raw {first}.",
         "  raw  *.raw  made by anna at 2026-11-08 09:30",
     ]
+
+
+def test_forgetting_a_deleted_account_clears_its_exclusions_owner() -> None:
+    store = InMemoryExclusionStore()
+    CreateExclusion(store, lambda: NOW)("raw", "*.raw", requester=ANNA)
+    cleanup = ForgetAccountExclusions(store)
+    assert cleanup.name == "example.exclusions"
+    assert cleanup.forget_account("anna") == 1
+    found = store.get("raw")
+    assert found is not None
+    assert found.owner is None

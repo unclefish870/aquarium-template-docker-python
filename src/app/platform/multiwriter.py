@@ -195,9 +195,11 @@ def exclusive(
             their transactions ended.
 
     Raises:
+        ConfigError: The folder of the sidecars cannot be made or used by this process.
         AdapterError: A database is still open after `wait` (`database_in_use`), or its lock file
             cannot be made.
     """
+    _check_sidecars(folder)
     held: list[tuple[Path, int]] = []
     try:
         for database in databases:

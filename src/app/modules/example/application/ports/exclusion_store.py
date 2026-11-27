@@ -35,3 +35,7 @@ class ExclusionStore(Protocol):
     def patterns(self) -> tuple[str, ...]:
         """The patterns of every exclusion, for one run."""
         ...
+
+    def forget_owner(self, owner: str) -> int:
+        """Clears `owner` on every exclusion of a deleted account; returns how many changed."""
+        ...

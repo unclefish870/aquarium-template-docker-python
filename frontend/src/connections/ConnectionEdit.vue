@@ -1,54 +1,135 @@
 <script setup lang="ts">
-// The dialog that sets a connection (UI-20, block `external-connections`): its address, the way a call signs in of
-// those its need offers, the header of the way `header`, and the time limit; or, on its own, its secret, which is
-// sent once and never shown again. Both ask for the own password first (`reauthenticate`). An address without TLS
-// works, and the dialog says plainly that calls and their secret then travel readable.
+// The dialog that creates or edits a connection (UI-20, block `external-connections`): its address, the way a call
+// signs in of those its need offers, the header of the way `header`, and the time limit; or, on its own, its secret,
+// which is sent once and never shown again. Every change asks for the own password first (`reauthenticate`). An
+// address without TLS works, and the dialog says plainly that calls and their secret then travel readable.
 import { BAlert, BButton, BFormGroup, BFormInput, BFormSelect, BModal } from "bootstrap-vue-next";
 import { computed, reactive, ref, useId, watch } from "vue";
-import { commands, editConnection, editConnectionSecret } from "../api/generated";
+import { commands, editConnection, editConnectionSecret, newConnection } from "../api/generated";
 import { ApiError } from "../api/http";
 import { problem, runConfirmed, useFeedback } from "../app/feedback";
 import { useTexts } from "../texts";
-import { type Connection, type EditForm, editForm, editInput } from "./connections";
+import {
+  type Connection,
+  type NewConnectionForm,
+  type OfferedNeed,
+  editForm,
+  editInput,
+  newConnectionForm,
+  newConnectionInput,
+} from "./connections";
 
-const props = defineProps<{ connection: Connection | null; secret: boolean }>();
+const props = withDefaults(
+  defineProps<{
+    connection: Connection | null;
+    secret: boolean;
+    needs?: readonly OfferedNeed[];
+    creating?: boolean;
+  }>(),
+  { needs: () => [], creating: false },
+);
 const emit = defineEmits<{ saved: []; cancel: [] }>();
 
 const { t } = useTexts();
 const id = useId();
 const feedback = useFeedback();
-const form = reactive<EditForm>({ url: "", auth: "none", header: "", timeout: 30 });
+const form = reactive<NewConnectionForm>({
+  name: "",
+  need: "",
+  url: "",
+  auth: "none",
+  header: "",
+  timeout: 30,
+});
 const secretValue = ref("");
 const wrong = ref<string | undefined>(undefined);
+const wrongField = ref<string | null>(null);
 const busy = ref(false);
+
+const selectedNeed = computed<OfferedNeed | null>(
+  () => props.needs.find((item) => item.name === form.need) ?? props.needs[0] ?? null,
+);
+const needOptions = computed(() =>
+  props.needs.map((item) => ({ value: item.name, text: t(`status.connection_name.${item.name}`) })),
+);
+
 watch(
-  () => props.connection,
-  (connection) => {
-    if (connection !== null) {
-      Object.assign(form, editForm(connection));
+  () => [props.connection, props.creating] as const,
+  ([connection, creating]) => {
+    if (creating && props.needs[0] !== undefined) {
+      Object.assign(form, newConnectionForm(props.needs[0]));
+    } else if (connection !== null) {
+      Object.assign(form, { name: connection.name, need: connection.need, ...editForm(connection) });
     }
     secretValue.value = "";
     wrong.value = undefined;
+    wrongField.value = null;
   },
 );
 
+watch(
+  () => form.need,
+  () => {
+    if (!props.creating || selectedNeed.value === null) {
+      return;
+    }
+    if (!selectedNeed.value.auth_offered.includes(form.auth)) {
+      form.auth = selectedNeed.value.auth_offered[0] ?? "none";
+    }
+  },
+);
+
+const open = computed(() => props.creating || props.connection !== null);
+const purpose = computed(() =>
+  props.creating ? (selectedNeed.value?.purpose ?? "") : (props.connection?.purpose ?? ""),
+);
+const authOffered = computed(() =>
+  props.creating ? (selectedNeed.value?.auth_offered ?? []) : (props.connection?.auth_offered ?? []),
+);
 const ways = computed(() =>
-  (props.connection?.auth_offered ?? []).map((value) => ({ value, text: t(`connections.auth.${value}`) })),
+  authOffered.value.map((value) => ({ value, text: t(`connections.auth.${value}`) })),
 );
 const plain = computed(() => form.url.trim().startsWith("http://"));
 const title = computed(() => {
-  const name = props.connection === null ? "" : t(`status.connection_name.${props.connection.name}`);
+  if (props.creating) {
+    return t("vue.connections.new_connection");
+  }
+  const connection = props.connection;
+  if (connection === null) {
+    return "";
+  }
+  const name = connection.multiple ? connection.name : t(`status.connection_name.${connection.name}`);
   return t(props.secret ? "vue.connections.secret_title" : "vue.connections.edit_title", { connection: name });
 });
 
 async function save(): Promise<void> {
-  const connection = props.connection;
-  if (connection === null) {
+  if (!open.value) {
     return;
   }
-  const named = { connection: connection.name };
   busy.value = true;
   try {
+    if (props.creating) {
+      const input = newConnectionInput(form);
+      const report = await runConfirmed(
+        commands.newConnection,
+        {
+          title: title.value,
+          question: t("vue.connections.new_question", { connection: input.name }),
+          action: t("vue.connections.create"),
+        },
+        () => newConnection(input),
+      );
+      if (report !== null) {
+        feedback.notify(t("connections.created", { connection: report.connection.name }));
+        emit("saved");
+      }
+      return;
+    }
+    const connection = props.connection;
+    if (connection === null) {
+      return;
+    }
+    const named = { connection: connection.name };
     const report = props.secret
       ? await runConfirmed(
           commands.editConnectionSecret,
@@ -67,6 +148,7 @@ async function save(): Promise<void> {
   } catch (error) {
     if (error instanceof ApiError && error.report?.argument) {
       wrong.value = problem(error, t);
+      wrongField.value = error.report.argument;
     } else {
       feedback.notify(problem(error, t), "danger");
     }
@@ -78,22 +160,22 @@ async function save(): Promise<void> {
 
 <template>
   <BModal
-    :model-value="connection !== null"
+    :model-value="open"
     :title="title"
     centered
     @hidden="emit('cancel')"
   >
     <form
-      v-if="connection !== null"
+      v-if="open"
       :id="`${id}-form`"
       class="vstack gap-3"
       novalidate
       @submit.prevent="save"
     >
-      <p class="text-secondary mb-0">
-        {{ connection.purpose }}
+      <p v-if="purpose" class="text-secondary mb-0">
+        {{ purpose }}
       </p>
-      <template v-if="secret">
+      <template v-if="secret && !creating">
         <BFormGroup
           :label="t('vue.connections.secret_label')"
           :label-for="`${id}-secret`"
@@ -113,11 +195,35 @@ async function save(): Promise<void> {
       </template>
       <template v-else>
         <BFormGroup
+          v-if="creating && needOptions.length > 1"
+          :label="t('vue.connections.need')"
+          :label-for="`${id}-need`"
+          class="mb-0"
+        >
+          <BFormSelect :id="`${id}-need`" v-model="form.need" :options="needOptions" />
+        </BFormGroup>
+        <BFormGroup
+          v-if="creating"
+          :label="t('vue.connections.connection_name')"
+          :label-for="`${id}-name`"
+          :description="t('vue.connections.connection_name_help')"
+          :invalid-feedback="wrongField === 'name' ? wrong : undefined"
+          :state="wrongField === 'name' ? false : null"
+          class="mb-0"
+        >
+          <BFormInput
+            :id="`${id}-name`"
+            v-model="form.name"
+            autocomplete="off"
+            :state="wrongField === 'name' ? false : null"
+          />
+        </BFormGroup>
+        <BFormGroup
           :label="t('vue.connections.url')"
           :label-for="`${id}-url`"
           :description="t('vue.connections.url_help')"
-          :invalid-feedback="wrong"
-          :state="wrong ? false : null"
+          :invalid-feedback="wrongField !== 'name' ? wrong : undefined"
+          :state="wrong && wrongField !== 'name' ? false : null"
           class="mb-0"
         >
           <BFormInput
@@ -125,7 +231,7 @@ async function save(): Promise<void> {
             v-model="form.url"
             type="url"
             autocomplete="off"
-            :state="wrong ? false : null"
+            :state="wrong && wrongField !== 'name' ? false : null"
           />
         </BFormGroup>
         <BAlert
@@ -174,7 +280,7 @@ async function save(): Promise<void> {
         variant="primary"
         :disabled="busy"
       >
-        {{ t("vue.connections.save") }}
+        {{ t(creating ? "vue.connections.create" : "vue.connections.save") }}
       </BButton>
     </template>
   </BModal>

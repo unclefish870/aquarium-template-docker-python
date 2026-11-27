@@ -2,13 +2,14 @@
 
 import threading
 from pathlib import Path
+from typing import cast
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kernel.events import Event
-from app.platform.database import Database
+from app.platform.database import Database, DatabaseError
 from app.platform.meter import Meter, Tally, labels, parsed_labels
 from app.platform.metrics import Flusher, MetricStore
 from conftest import logged
@@ -129,15 +130,44 @@ def test_the_flusher_writes_at_intervals_and_when_it_stops() -> None:
     assert [tally.count for _, tally in MetricStore().read()] == [1]
 
 
-def test_a_store_that_cannot_be_written_loses_the_counts_and_says_so(
+def test_a_store_that_cannot_be_written_keeps_the_counts_and_says_so_once(
     tmp_path: Path, events: pytest.LogCaptureFixture
 ) -> None:
     empty_database(tmp_path / "old.sqlite")
     meter = Meter()
     meter.add("request", "a", 1.0)
-    Flusher(meter, MetricStore()).flush()
-    assert "metric" in str(logged(events, Event.METRICS_FAILED)["detail"])
-    assert meter.take() == {}
+    flusher = Flusher(meter, MetricStore())
+    flusher.flush()
+    meter.add("request", "a", 3.0)
+    flusher.flush()
+    assert "metric" in str(logged(events, Event.METRICS_FAILED)["detail"])  # one record
+    assert meter.take() == {("request", "a"): Tally(2, 4.0, 3.0)}  # for the next write
+
+
+class _Answering:
+    """A store that answers each write with the next of `refusals`: refused or stored."""
+
+    def __init__(self, *refusals: bool) -> None:
+        self.refusals = list(refusals)
+        self.stored: list[object] = []
+
+    def add(self, taken: object) -> None:
+        if self.refusals.pop(0):
+            raise DatabaseError("database_failed", detail="database is locked")
+        self.stored.append(taken)
+
+
+def test_a_refusal_is_logged_again_once_a_write_succeeded_in_between(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    store = _Answering(True, False, True)
+    flusher = Flusher(Meter(), cast("MetricStore", store))
+    for _ in store.refusals[:]:
+        flusher.meter.add("request", "a", 1.0)
+        flusher.flush()
+    failed = [record for record in events.records if record.msg is Event.METRICS_FAILED]
+    assert len(failed) == 2  # once per stretch of refusals
+    assert len(store.stored) == 1
 
 
 @pytest.mark.usefixtures("database")

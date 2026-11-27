@@ -171,23 +171,23 @@ def file_state(path: Path) -> FileState | None:
 
 # smartcache brings no types, so mypy sees `Any` as the base class.
 class DocumentTable(SmartCacheTable):  # type: ignore[misc]
-    """tinydb-smartcache's table, mended for TinyDB 4.9.
+    """TinyDB with smartcache, Aquarium edition: TinyDB 4.9's table with a query cache.
 
-    smartcache keeps the query cache up to date on a change instead of emptying it. Its version
-    2.0.0 was written for TinyDB 4.0 and fails with 4.9; every method below mends one fault:
+    The query cache stays up to date on a change instead of being emptied. tinydb-smartcache 2.0.0
+    is written for TinyDB 4.0; with the methods below the table works with 4.9:
 
-    - `insert`, `insert_multiple`, `update` put the bare mapping into the cache, without its
-      `doc_id`, so a later search returned documents without an ID; `insert_multiple` lost a
-      generator's documents, which it read twice;
-    - `update` failed with `ValueError` when a cached result list lacked the document;
-    - `remove` changed a result list while it went through it and skipped documents;
-    - `get` did not know `doc_ids` (TinyDB 4.8) and returned the cached document itself;
-    - `search` cached queries that say they cannot be cached (`is_cacheable`), and returned the
-      cached documents, which a caller could change;
-    - `update_multiple` left the cache as it was (its `_update_table` empties nothing).
+    - `insert`, `insert_multiple`, `update` put each document into the cached results with its
+      `doc_id`, and `insert_multiple` reads a generator once;
+    - `update` takes an updated document out of every cached result and puts it into those it
+      matches now, also where a result did not hold it before;
+    - `remove` drops documents from the cached results without skipping one;
+    - `get` knows `doc_ids` (TinyDB 4.8) and returns a copy;
+    - `search` caches only the queries that say they can be cached (`is_cacheable`), and returns
+      copies, which a caller may change;
+    - `update_multiple` empties the cache, which then fills again.
 
-    The program's readers never change a table (their storage refuses it); the mended writing
-    methods keep the class right for anyone who uses it with a writable storage.
+    The program's readers never change a table (their storage refuses it); the writing methods
+    keep the class right for anyone who uses it with a writable storage.
     """
 
     def insert(self, document: Mapping[str, Any]) -> int:

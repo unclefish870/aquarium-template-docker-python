@@ -10,8 +10,13 @@ from pathlib import Path
 from blocks import ROOT
 
 ONE_WAY = "src/app/platform/outgoing.py"
+BRIDGES = (
+    ONE_WAY,
+    "src/app/platform/outgoing_requests.py",
+    "src/app/platform/outgoing_httpx.py",
+)
 # Ways to the network, of the standard library and the usual packages; the program calls services
-# only through the one way.
+# only through the one way (and its library bridges, STK-06).
 OTHER_WAYS = (
     "urllib.request",
     "http.client",
@@ -29,14 +34,17 @@ OTHER_WAYS = (
 # the program's own web server on the loopback; the command line speaks to its own steward over a
 # Unix socket, the watcher to each Granian of its own program over its socket, every process to the
 # scribe of its documents over its Unix socket, where the scribe listens; the one way resolves
-# names itself; notifications go through Apprise to the services
-# of `notifications` (docs/security.md names each way).
+# names itself; its library bridges adapt `requests` and classic `httpx` through `Outgoing.relay`;
+# notifications go through Apprise to the services of `notifications` (docs/security.md names each
+# way).
 OWN_SERVER = {
     "src/app/modules/system/adapters/machine.py": {"http.client"},
     "src/app/entrypoints/cli/calls.py": {"http.client", "socket"},
     "src/app/entrypoints/watcher.py": {"http.client", "socket"},
     "src/app/platform/scribe.py": {"socket"},
     ONE_WAY: {"socket"},
+    "src/app/platform/outgoing_requests.py": {"requests"},
+    "src/app/platform/outgoing_httpx.py": {"httpx"},
     "src/app/platform/notify.py": {"apprise"},
 }
 
@@ -61,16 +69,19 @@ def test_the_program_has_no_other_way_to_the_network() -> None:
         for path in _program()
         for name in _imports(path)
         if any(name == way or name.startswith(f"{way}.") for way in OTHER_WAYS)
-        and name not in OWN_SERVER.get(str(path.relative_to(ROOT)), ())
+        and not any(
+            name == allowed or name.startswith(f"{allowed}.")
+            for allowed in OWN_SERVER.get(str(path.relative_to(ROOT)), ())
+        )
     ]
     assert found == []
 
 
 def test_no_call_switches_off_the_certificate_check() -> None:
-    one_way = ast.parse((ROOT / ONE_WAY).read_text(encoding="utf-8"))
     off = [
-        node.value.lineno
-        for node in ast.walk(one_way)
+        f"{bridge}:{node.value.lineno}"
+        for bridge in BRIDGES
+        for node in ast.walk(ast.parse((ROOT / bridge).read_text(encoding="utf-8")))
         if isinstance(node, ast.keyword)
         and node.arg == "verify"
         and isinstance(node.value, ast.Constant)

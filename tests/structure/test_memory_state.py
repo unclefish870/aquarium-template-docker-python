@@ -12,6 +12,10 @@ from conftest import ROOT
 
 # Module-level names that are changed at run time, by file, with the reason.
 ALLOWED = {
+    ("src/app/entrypoints/watcher.py", "_UNENDED"): (
+        "probe processes of this watcher that outlived their close, kept until the kernel ends "
+        "them, so that none is dropped while it runs; nothing about users or data"
+    ),
     ("src/app/entrypoints/web/startup.py", "_KEYED"): (
         "the database files for which the secret key was handed to Django's settings in this "
         "process, like the settings themselves"

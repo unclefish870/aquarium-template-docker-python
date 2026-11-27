@@ -43,7 +43,7 @@ many web workers `serve` runs, which one it drains, the stage of the memory emer
 cores left to the jobs. The watcher starts and ends no worker for it; `serve` does
 (entrypoints/web/supervisor.py). Before it, the memory regulator (platform/memory_regulator.py)
 reads what the caches of every registered process hold (their reports beside the registrations,
-platform/memory_share.py) and what the shared cache holds on the tmpfs, and writes the budget each
+platform/memory_share.py) and what the rack cache holds on the tmpfs, and writes the budget each
 process applies itself; only once the caches have nothing left to give does the emergency mode
 step down.
 
@@ -57,6 +57,7 @@ process is ended (`restoring`): a command line's parent starts its child again o
 over, as its steward holds it until then.
 """
 
+import atexit
 import contextlib
 import http.client
 import logging
@@ -89,13 +90,13 @@ from app.platform.capacity import MIN_WORKERS, Cpu, Memory, Usage
 from app.platform.files import parse_json
 from app.platform.memory_regulator import (
     KINDS,
-    SHARED,
+    RACK,
     SHRINK,
     CacheReading,
     MemoryReading,
     MemoryRegulator,
     MemoryStep,
-    shared_most,
+    rack_most,
 )
 from app.platform.regulator import (
     CPU_FULL,
@@ -185,7 +186,7 @@ READY = "ready"
 OK = "ok"
 # How often the capacity regulator takes a reading.
 REGULATE_SECONDS = 1.0
-# The share of its ceiling at which the shared cache is reported nearly full, and the share below
+# The share of its ceiling at which the rack cache is reported nearly full, and the share below
 # which a later fill is reported again.
 CACHE_FULL_SHARE = 0.80
 CACHE_RELIEF_SHARE = 0.70
@@ -234,7 +235,7 @@ class WatchPlaces:
         maintenance: The flag of a running restore.
         complaints: The complaint files of the stewards.
         counts: The counts of the web's steward: its queue and open requests, for the regulator.
-        shared_cache: The folder of the shared cache on its tmpfs, for the memory regulator.
+        rack_cache: The folder of the rack cache on its tmpfs, for the memory regulator.
     """
 
     registered: Path
@@ -245,7 +246,7 @@ class WatchPlaces:
     maintenance: Path
     complaints: tuple[Path, ...]
     counts: Path | None = None
-    shared_cache: Path | None = None
+    rack_cache: Path | None = None
 
 
 class Gauges:
@@ -264,7 +265,7 @@ class Gauges:
         return capacity.read_pressure("memory")
 
     def folder_bytes(self, folder: Path) -> int:
-        """What the shards of the shared cache's entries take on its tmpfs."""
+        """What the shards of the rack cache's entries take on its tmpfs."""
         return _shards_bytes(folder)
 
     def file_system_bytes(self, folder: Path) -> int | None:
@@ -491,12 +492,17 @@ class Watcher:
         self._memory = MemoryRegulator()
         self._cache_counts: dict[int, dict[str, tuple[int, int]]] = {}
         self._cache_totals: dict[str, tuple[int, int]] = {}
-        self._cache_full = False  # warned that the shared cache is near its ceiling
+        self._cache_full = False  # warned that the rack cache is near its ceiling
 
     # -- the loop -----------------------------------------------------------------------------
 
     def run(self, stop: threading.Event) -> None:
-        """Watches until `stop` is set; the heartbeat runs in a thread of its own."""
+        """Watches until `stop` is set; the heartbeat runs in a thread of its own.
+
+        An error of a round ends the watcher with it, after the heartbeat: `serve` starts it again
+        with a fresh state, as after any end (entrypoints/web/supervisor.py), instead of a
+        watcher that lives on and watches nothing.
+        """
         logger.info(Event.WATCHER_STARTED, extra={"generation": self.state.generation})
         beating = threading.Thread(  # no database: the probe reads in a process of its own
             target=self._heartbeat, args=(stop,), name="heartbeat"
@@ -506,6 +512,7 @@ class Watcher:
             while not stop.is_set():
                 self.round(LOOK_SECONDS)
         finally:
+            stop.set()  # the heartbeat ends with the loop, also after an error
             self._beat_now.set()
             beating.join()
             self._probe.close()
@@ -666,29 +673,48 @@ class Watcher:
     # -- net 3: the heartbeat ----------------------------------------------------------------
 
     def _heartbeat(self, stop: threading.Event) -> None:
-        """Probes every `HEARTBEAT_SECONDS`, and at once when the loop asks for it."""
+        """Probes every `HEARTBEAT_SECONDS`, and at once when the loop asks for it.
+
+        An error of one beat never ends the heartbeat: it is logged once until a beat succeeds
+        again (`watcher_heartbeat_failed`), and the next beat comes as usual.
+        """
+        failing = False
         with ThreadPoolExecutor(max_workers=8, thread_name_prefix="http") as pool:  # no database
             while not stop.is_set():
                 self._beat_now.wait(HEARTBEAT_SECONDS)
                 self._beat_now.clear()
                 if stop.is_set():
                     return
-                beat = _Beat(None)
-                if self._restoring():  # no process may hold a database open now
-                    self._probe.close()
-                    continue
-                if not self.places.maintenance.exists():
-                    beat.database = self._probe.check(DATABASE_SECONDS)
-                asked = {
-                    (name, pid): pool.submit(
-                        self._http, socket_path(self.places.sockets, name), HTTP_SECONDS
-                    )
-                    for name, pid in self._asking
-                }
-                for instance, future in asked.items():
-                    beat.answers[instance] = bool(future.result())
-                with self._beat_lock:
-                    self._beats.append(beat)
+                failing = self._beaten(pool, failing=failing)
+
+    def _beaten(self, pool: ThreadPoolExecutor, *, failing: bool) -> bool:
+        """Beats once; whether it failed, logged only as the first of a row."""
+        try:
+            self._beat(pool)
+        except Exception:  # anything: the database's and the workers' watch go on
+            if not failing:
+                logger.exception(Event.WATCHER_HEARTBEAT_FAILED)
+            return True
+        return False
+
+    def _beat(self, pool: ThreadPoolExecutor) -> None:
+        """One beat: the database's probe and the workers' `/health`, for the loop to judge."""
+        beat = _Beat(None)
+        if self._restoring():  # no process may hold a database open now
+            self._probe.close()
+            return
+        if not self.places.maintenance.exists():
+            beat.database = self._probe.check(DATABASE_SECONDS)
+        asked = {
+            (name, pid): pool.submit(
+                self._http, socket_path(self.places.sockets, name), HTTP_SECONDS
+            )
+            for name, pid in self._asking
+        }
+        for instance, future in asked.items():
+            beat.answers[instance] = bool(future.result())
+        with self._beat_lock:
+            self._beats.append(beat)
 
     def _on_beat(self, beat: _Beat) -> None:
         if beat.database is not None and not self._on_database(*beat.database):
@@ -1062,10 +1088,10 @@ class Watcher:
                 before[kind] = (hits, misses)
         for pid in [p for p in self._cache_counts if p not in self._watched]:
             del self._cache_counts[pid]
-        folder = self.places.shared_cache
+        folder = self.places.rack_cache
         tmpfs = None
         if folder is not None:
-            used[SHARED], units[SHARED] = self._gauges.folder_bytes(folder), 1
+            used[RACK], units[RACK] = self._gauges.folder_bytes(folder), 1
             tmpfs = self._gauges.file_system_bytes(folder)
         caches = {
             kind: CacheReading(used.get(kind, 0), *self._cache_totals.get(kind, (0, 0)), count)
@@ -1079,7 +1105,7 @@ class Watcher:
             memory.pressure,
             reserve=serve.steward_reserve,
             caches=caches,
-            shared_most=shared_most(tmpfs),
+            rack_most=rack_most(tmpfs),
             tmpfs=tmpfs,
         )
 
@@ -1094,7 +1120,7 @@ class Watcher:
         state.aim = step.aim
         state.reserve = reading.reserve
         state.tmpfs = reading.tmpfs
-        state.shared_most = reading.shared_most
+        state.rack_most = reading.rack_most
         state.reclaimable = step.reclaimable
         state.exhausted = step.exhausted
         state.caches = {
@@ -1130,12 +1156,12 @@ class Watcher:
         )
 
     def _watch_cache_fill(self, reading: MemoryReading) -> None:
-        """Warns once when the shared cache reaches `CACHE_FULL_SHARE` of its ceiling (DAT-18).
+        """Warns once when the rack cache reaches `CACHE_FULL_SHARE` of its ceiling (DAT-18).
 
         Its budget is the memory regulator's and it fills that by design; near its ceiling, half
         the tmpfs, it can grow no further whatever the memory allows.
         """
-        shared, most = reading.caches.get(SHARED), reading.shared_most
+        shared, most = reading.caches.get(RACK), reading.rack_most
         if shared is None or not most:
             return
         if shared.used >= CACHE_FULL_SHARE * most and not self._cache_full:
@@ -1537,6 +1563,18 @@ class _OomKills:
         return True
 
 
+# Probe processes that outlived `ProbeProcess.close`, kept until they end: a `Popen` dropped
+# while its process runs leaves a zombie and warns as it is collected.
+_UNENDED: list[subprocess.Popen[bytes]] = []
+
+
+@atexit.register
+def _wait_unended() -> None:
+    for process in _UNENDED:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(_END_SECONDS)
+
+
 class ProbeProcess:
     """The database probe in a process of its own (`python -m app.watching probe`).
 
@@ -1593,13 +1631,15 @@ class ProbeProcess:
             return self._process
         self.restart()  # one that ended by itself: its pipes are closed too
         self._ending = [process for process in self._ending if process.poll() is None]
-        # A fixed command line of the program itself; no shell.
-        process = self._start(
-            self._command,
-            env=self._environ,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-        )
+        try:  # a fixed command line of the program itself; no shell
+            process = self._start(
+                self._command,
+                env=self._environ,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+        except OSError:  # no fork under memory pressure or at the limit of processes
+            return None
         if process.stdout is None or _line(process.stdout, PROBE_START_SECONDS) != READY:
             self._end(process)
             return None
@@ -1613,11 +1653,20 @@ class ProbeProcess:
             self._end(process)
 
     def close(self) -> None:
-        """Ends the probe process for good, and reads the end of every one killed before."""
+        """Ends the probe process for good, and reads the end of every one killed before.
+
+        One that has still not ended (stuck in the kernel, such as on a page of `/dev/shm` under
+        memory pressure) is never dropped while it runs: it waits in `_UNENDED` for a later
+        close or the end of the watcher, and `watcher_probe_unended` says so.
+        """
         self.restart()
         for process in self._ending:
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.wait(_END_SECONDS)
+        left = [process for process in self._ending if process.poll() is None]
+        for process in left:
+            logger.warning(Event.WATCHER_PROBE_UNENDED, extra={"pid": process.pid})
+        _UNENDED[:] = [process for process in (*_UNENDED, *left) if process.poll() is None]
         self._ending = []
 
     def _end(self, process: subprocess.Popen[bytes]) -> None:

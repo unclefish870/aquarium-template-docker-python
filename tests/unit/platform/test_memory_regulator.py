@@ -6,21 +6,21 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.platform.memory_regulator import (
+    BLADE,
     DOCUMENTS,
     GROW,
     GROW_SECONDS,
     GROW_SHARE,
     KINDS,
-    LOCAL,
-    SHARED,
-    SHARED_UNMEASURED,
+    RACK,
+    RACK_UNMEASURED,
     SHRINK,
     SHRINK_SECONDS,
     SQLITE,
     CacheReading,
     MemoryReading,
     MemoryRegulator,
-    shared_most,
+    rack_most,
 )
 
 MIB = 1024 * 1024
@@ -29,11 +29,11 @@ LIMIT = GIB  # the least step down, 2.5 % of it, then takes some caches, not all
 
 
 def _full(budget: dict[str, int] | None = None, units: int = 2) -> dict[str, CacheReading]:
-    """Every kind holds its whole budget: `units` processes or connections, the shared one once."""
+    """Every kind holds its whole budget: `units` processes or connections, the rack cache once."""
     budget = budget or {name: kind.start for name, kind in KINDS.items()}
     return {
         name: CacheReading(
-            budget[name] * (1 if name == SHARED else units), 0, 0, 1 if name == SHARED else units
+            budget[name] * (1 if name == RACK else units), 0, 0, 1 if name == RACK else units
         )
         for name in KINDS
     }
@@ -60,26 +60,26 @@ def test_above_80_percent_the_caches_shrink_at_once_down_to_the_aim() -> None:
     assert step.generation == 1
     freed = need - int(0.775 * LIMIT)
     # The process's own caches (2 processes of 16 MiB) go first, down to their least (28 MiB) …
-    assert step.budget[LOCAL] == KINDS[LOCAL].least
-    # … then the documents give the rest; SQLite and the shared cache keep theirs.
+    assert step.budget[BLADE] == KINDS[BLADE].least
+    # … then the documents give the rest; SQLite and the rack cache keep theirs.
     assert step.budget[DOCUMENTS] < KINDS[DOCUMENTS].start
     assert step.budget[SQLITE] == KINDS[SQLITE].start
-    assert step.budget[SHARED] == KINDS[SHARED].start
-    taken = sum((KINDS[n].start - step.budget[n]) * 2 for n in (LOCAL, DOCUMENTS))
+    assert step.budget[RACK] == KINDS[RACK].start
+    taken = sum((KINDS[n].start - step.budget[n]) * 2 for n in (BLADE, DOCUMENTS))
     assert freed - 2 <= taken <= freed + 2  # rounding over the units
     assert abs(step.freed - freed) <= 1  # the aim lies between two bytes
     assert not step.exhausted
 
 
-def test_the_order_is_own_documents_sqlite_shared() -> None:
+def test_the_order_is_own_documents_sqlite_rack() -> None:
     order = sorted(KINDS, key=lambda name: KINDS[name].priority)
-    assert order == [LOCAL, DOCUMENTS, SQLITE, SHARED]
+    assert order == [BLADE, DOCUMENTS, SQLITE, RACK]
     # Just above the mark: only the first gives.
     need = int(0.80 * LIMIT) + MIB
     _, step = MemoryRegulator().observe(_reading(0.0, need))
-    assert step.budget[LOCAL] < KINDS[LOCAL].start
+    assert step.budget[BLADE] < KINDS[BLADE].start
     assert step.budget[DOCUMENTS] == KINDS[DOCUMENTS].start
-    assert step.budget[SHARED] == KINDS[SHARED].start
+    assert step.budget[RACK] == KINDS[RACK].start
 
 
 def test_when_every_cache_holds_its_least_the_caches_are_exhausted() -> None:
@@ -127,20 +127,20 @@ def test_the_reserve_of_the_steward_counts_as_used() -> None:
 
 def test_below_75_percent_full_caches_grow_slowly_by_their_hits_per_byte() -> None:
     caches = _full()
-    caches[LOCAL] = replace(caches[LOCAL], hits=1000)
-    caches[SHARED] = replace(caches[SHARED], hits=1000)
+    caches[BLADE] = replace(caches[BLADE], hits=1000)
+    caches[RACK] = replace(caches[RACK], hits=1000)
     regulator, first = MemoryRegulator().observe(_reading(0.0, LIMIT // 2, caches=caches))
     assert first.change == GROW  # no hits counted yet: each the same
     caches = _full(dict(first.budget))
-    caches[LOCAL] = replace(caches[LOCAL], hits=1000 + 9000)  # 9000 hits on twice its budget
-    caches[SHARED] = replace(caches[SHARED], hits=1000 + 100)
+    caches[BLADE] = replace(caches[BLADE], hits=1000 + 9000)  # 9000 hits on twice its budget
+    caches[RACK] = replace(caches[RACK], hits=1000 + 100)
     regulator, step = regulator.observe(_reading(GROW_SECONDS, LIMIT // 2, caches=caches))
     assert step.change == GROW
     grown = {name: step.budget[name] - first.budget[name] for name in KINDS}
-    assert grown[LOCAL] > grown[SHARED] >= 0
+    assert grown[BLADE] > grown[RACK] >= 0
     assert grown[DOCUMENTS] == grown[SQLITE] == 0  # no hits: no share of the room
     room = GROW_SHARE * LIMIT
-    total = sum(grown[n] * (1 if n == SHARED else 2) for n in KINDS)
+    total = sum(grown[n] * (1 if n == RACK else 2) for n in KINDS)
     assert 0 < total <= room
 
 
@@ -162,35 +162,35 @@ def test_a_cache_grows_at_most_half_again_at_once_and_never_beyond_its_most() ->
     for name, kind in KINDS.items():
         assert step.budget[name] <= max(kind.start * 3 // 2, kind.start + MIB)
     most = {name: kind.most for name, kind in KINDS.items()}
-    most[SHARED] = 64 * MIB
+    most[RACK] = 64 * MIB
     _, step = MemoryRegulator(budget=most).observe(
-        _reading(0.0, 0, caches=_full(most), shared_most=64 * MIB)
+        _reading(0.0, 0, caches=_full(most), rack_most=64 * MIB)
     )
     assert step.change == ""  # every cache at its most
     assert step.budget == most
 
 
-def test_the_shared_cache_holds_at_most_half_its_tmpfs() -> None:
-    assert shared_most(None) == SHARED_UNMEASURED
-    assert shared_most(GIB) == 512 * MIB
-    assert shared_most(48 * GIB) == 24 * GIB  # no fixed most: a third of the host, halved
-    assert shared_most(64 * MIB) == 32 * MIB
-    assert shared_most(4 * MIB) == KINDS[SHARED].least
+def test_the_rack_cache_holds_at_most_half_its_tmpfs() -> None:
+    assert rack_most(None) == RACK_UNMEASURED
+    assert rack_most(GIB) == 512 * MIB
+    assert rack_most(48 * GIB) == 24 * GIB  # no fixed most: a third of the host, halved
+    assert rack_most(64 * MIB) == 32 * MIB
+    assert rack_most(4 * MIB) == KINDS[RACK].least
 
 
 def test_what_the_caches_hold_above_their_least_is_reclaimable() -> None:
     _, step = MemoryRegulator().observe(_reading(0.0, int(0.77 * LIMIT)))
     expected = sum(
-        (kind.start - kind.least) * (1 if name == SHARED else 2) for name, kind in KINDS.items()
+        (kind.start - kind.least) * (1 if name == RACK else 2) for name, kind in KINDS.items()
     )
     assert step.reclaimable == expected
 
 
 def test_a_kind_without_a_reading_keeps_its_budget() -> None:
-    caches = {LOCAL: CacheReading(16 * MIB * 2, 0, 0, 2)}
+    caches = {BLADE: CacheReading(16 * MIB * 2, 0, 0, 2)}
     _, step = MemoryRegulator().observe(_reading(0.0, int(0.95 * LIMIT), caches=caches))
-    assert step.budget[LOCAL] == KINDS[LOCAL].least
-    assert step.budget[SHARED] == KINDS[SHARED].start
+    assert step.budget[BLADE] == KINDS[BLADE].least
+    assert step.budget[RACK] == KINDS[RACK].start
     assert step.exhausted
 
 

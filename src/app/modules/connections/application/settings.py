@@ -14,11 +14,14 @@ class NeedSettings:
         purpose: What the program does with it, in one sentence.
         auth: The ways it may sign in: `none`, `bearer`, `header`, `basic`.
         probe: The path below the base address that tells whether it answers.
+        multiple: Whether administrators may create several named connections for this need
+            (`new connection <name> --need <need>`); `False` for one fixed service.
     """
 
     purpose: str
     auth: tuple[str, ...]
     probe: str
+    multiple: bool = False
 
 
 @dataclass(frozen=True, slots=True)

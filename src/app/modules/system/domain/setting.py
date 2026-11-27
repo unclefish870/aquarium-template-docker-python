@@ -123,11 +123,14 @@ class PreferencesExport:
         values: How many values the document holds: every preference of the account.
         file: The file to download through `transfer` (purpose `export`), which removes it;
             `None` for a dry run. The terminal gets it on stdout.
+        documents: What the account keeps beside its settings that the document holds, by
+            kind, such as `layouts`.
     """
 
     account: str
     values: int
     file: str | None
+    documents: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,8 +142,11 @@ class SettingsImport:
         values: How many of its values apply.
         changes: The values that differ from those in effect, in the document's order; what a
             dry run shows before one confirms.
-        skipped: The values left out, with the reason.
+        skipped: The values left out, with the reason; a kind of what accounts keep beside
+            their settings that is left out has the kind as its key and no value.
         changed: Whether the stored settings changed; `False` for a dry run.
+        documents: What the account keeps beside its settings that the document replaces, by
+            kind, such as `layouts` (`import preference`).
     """
 
     file: Path
@@ -148,6 +154,7 @@ class SettingsImport:
     changes: tuple[ChangedValue, ...]
     skipped: tuple[SkippedValue, ...]
     changed: bool
+    documents: tuple[str, ...] = ()
 
     def audit_changes(self) -> tuple[Change, ...]:
         """Every value that differs from the one in effect, once it is stored (LOG-14)."""

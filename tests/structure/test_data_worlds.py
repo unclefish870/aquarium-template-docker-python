@@ -37,6 +37,8 @@ TOOLS = {
     "tinydb": "the documents",
     "tinydb_smartcache": "the documents",
     "httpx2": "the one way out",
+    "requests": "the requests bridge of the one way out",
+    "httpx": "the httpx bridge of the one way out",
     "apprise": "the notifications",
 }
 _FILES = frozenset({"fsspec", "boltons", "pathvalidate"})
@@ -51,6 +53,8 @@ PLACES: dict[str, frozenset[str]] = {
     "src/app/entrypoints/web/steward.py": frozenset({"httpx2"}),
     # aquarium:begin block external-connections
     "src/app/platform/outgoing.py": frozenset({"httpx2"}),
+    "src/app/platform/outgoing_requests.py": frozenset({"requests"}),
+    "src/app/platform/outgoing_httpx.py": frozenset({"httpx"}),
     # aquarium:end block external-connections
     # aquarium:begin block external-db
     "src/app/platform/gateways/relational_gateway/": _DATABASES,
@@ -133,10 +137,55 @@ def test_the_tool_check_finds_each_breach() -> None:
     assert tool_findings("src/app/platform/scribe.py", {"tinydb.table"})
     assert tool_findings("src/app/modules/system/adapters/json.py", {"tinydb_smartcache"})
     assert tool_findings("src/app/modules/connections/adapters/http.py", {"httpx2"})
+    assert tool_findings("src/app/modules/connections/adapters/http.py", {"requests"})
+    assert tool_findings("src/app/modules/connections/adapters/http.py", {"httpx"})
     assert tool_findings("src/app/platform/log.py", {"apprise"})
     assert tool_findings("src/app/platform/notify.py", {"httpx2"})
     assert tool_findings("src/app/platform/documents.py", {"tinydb.storages"}) == []
     assert tool_findings("src/app/platform/notify.py", {"apprise"}) == []
+    # aquarium:begin block external-connections
+    assert tool_findings("src/app/platform/outgoing_requests.py", {"requests"}) == []
+    assert tool_findings("src/app/platform/outgoing_httpx.py", {"httpx"}) == []
+    # aquarium:end block external-connections
+
+
+# aquarium:begin block external-connections
+def outgoing_httpx_findings(relative: str, names: set[str]) -> list[str]:
+    """Files outside module adapters that import `app.platform.outgoing_httpx` (STK-06)."""
+    if PurePosixPath(relative).full_match("src/app/modules/*/adapters/*.py"):
+        return []
+    hits = sorted(
+        name
+        for name in names
+        if name == "app.platform.outgoing_httpx" or name.startswith("app.platform.outgoing_httpx.")
+    )
+    return [f"{relative}: {name}" for name in hits]
+
+
+def test_outgoing_httpx_is_imported_only_by_module_adapters() -> None:
+    """Classic `httpx` is not in the runtime image unless a module's library brings it in."""
+    found = [
+        finding
+        for relative, tree in _modules().items()
+        for finding in outgoing_httpx_findings(relative, _imports(tree))
+    ]
+    assert found == []
+
+
+def test_the_outgoing_httpx_check_finds_imports_outside_module_adapters() -> None:
+    assert (
+        outgoing_httpx_findings(
+            "src/app/modules/banking/adapters/sdk.py", {"app.platform.outgoing_httpx"}
+        )
+        == []
+    )
+    assert outgoing_httpx_findings("src/app/bootstrap.py", {"app.platform.outgoing_httpx"})
+    assert outgoing_httpx_findings(
+        "src/app/platform/outgoing.py", {"app.platform.outgoing_httpx.HttpxTransport"}
+    )
+
+
+# aquarium:end block external-connections
 
 
 def test_the_steward_reaches_only_its_own_workers() -> None:

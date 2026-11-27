@@ -44,6 +44,8 @@ def render_account(report: AccountReport, t: Translator, action: str) -> list[st
     lines = [t.text(key, user=report.name, role=report.role)]
     if report.signed_out:
         lines.append(t.text("accounts.signed_out", count=report.signed_out))
+    if report.cleanups_due:
+        lines.append(t.text("accounts.cleanups_due", cleanups=", ".join(report.cleanups_due)))
     return lines
 
 

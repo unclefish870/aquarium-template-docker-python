@@ -1,4 +1,4 @@
-"""The shared cache never unpickles (SEC-04, CVE-2025-69872): JSON and raw numbers only."""
+"""The rack cache never unpickles (SEC-04, CVE-2025-69872): JSON and raw numbers only."""
 
 import math
 import sqlite3
@@ -11,7 +11,7 @@ import pytest
 from diskcache.core import MODE_PICKLE, Disk
 
 from app.kernel.events import Event
-from app.platform.cache_backend import SharedCache
+from app.platform.cache_backend import RackCache
 from app.platform.cache_disk import SafeJSONDisk, UnsafeEntry
 
 
@@ -30,11 +30,11 @@ def test_the_payload_runs_where_diskcache_unpickles(tmp_path: Path) -> None:
     assert marker.is_dir()
 
 
-def _cache(folder: Path) -> SharedCache:
-    return SharedCache(str(folder), {"TIMEOUT": None})
+def _cache(folder: Path) -> RackCache:
+    return RackCache(str(folder), {"TIMEOUT": None})
 
 
-def _inject(cache: SharedCache, key: str, *, raw: int, mode: int, value: object) -> None:
+def _inject(cache: RackCache, key: str, *, raw: int, mode: int, value: object) -> None:
     """Writes a row as someone with access to the folder could, past the program."""
     name = cache.make_key(key)
     shard = cache._current().of(name, count=False)

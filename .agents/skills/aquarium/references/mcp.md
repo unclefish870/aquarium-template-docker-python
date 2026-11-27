@@ -114,13 +114,16 @@ investigating its behaviour.
 **Rule.** Locally the server speaks stdio: the client starts it with `docker exec -i <container> myprog mcp --profile
 …` (or `docker run -i --rm` with the volumes) and talks over standard input and output, without sign-in (MCP-02).
 
-Over the network `serve` starts, only with the block, a second Granian process with `--interface asgi` on its own port
-(8081), a third child it supervises and restarts like the others (UI-02); every Granian names its interface (`wsgi`
-for the web), never Granian's default. It serves the Streamable HTTP app of the MCP SDK at `/mcp`, stateless and with
-JSON answers: no session per client in memory, no stream held open through a proxy, and a long command answers with
-its job (MCP-01). Django stays WSGI on port 8080, unchanged. The tools call the same use cases through
-`sync_to_async(thread_sensitive=True)` and close stale database connections around each call. Uvicorn is never used:
-the program hands the SDK's ASGI app to Granian and never calls the SDK's own runners (a structural test refuses
+Over the network `serve` starts, only with the block, a Granian with `--interface asgi` on a Unix socket of its own and
+MCP's Steward on port 8081 in front of it, children it supervises and restarts like the others (UI-02, CTR-15); every
+Granian names its interface (`wsgi` for the web), never Granian's default. MCP's Steward does for MCP what the web's
+does: it holds the requests, sends each again with the same request ID until an answer comes, and holds as many at once
+as their bodies fit into 2.5 % of the container's memory, between 8 and 64; a tool call that changes data runs once,
+with its answer in the commit of its change (CTR-15). The Granian serves the Streamable HTTP app of the MCP SDK at
+`/mcp`, stateless and with JSON answers: no session per client in memory, no stream held open through a proxy, and a
+long command answers with its job (MCP-01). Django stays WSGI on port 8080, unchanged. The tools call the same use cases
+through `sync_to_async(thread_sensitive=True)` and close stale database connections around each call. Uvicorn is never
+used: the program hands the SDK's ASGI app to Granian and never calls the SDK's own runners (a structural test refuses
 `import uvicorn`). A reverse proxy sends `/mcp` to 8081 and everything else to 8080.
 
 In front of the SDK's app stands the program's own door: it checks `Host` and `Origin` against `web.allowed_hosts` as

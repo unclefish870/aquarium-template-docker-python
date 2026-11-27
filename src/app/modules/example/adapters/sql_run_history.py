@@ -65,6 +65,21 @@ class SqlRunHistory:
         with self._database.transaction() as session:
             return tuple(map(_run, session.scalars(query)))
 
+    def forget_account(self, account: str) -> int:
+        """Clears `account` on every kept run of a deleted account; 0 without a database."""
+        if not self._database.configured:
+            return 0
+        from sqlalchemy import update
+
+        from app.modules.example.adapters.sql_models import ChecksumRunRow
+
+        statement = (
+            update(ChecksumRunRow).where(ChecksumRunRow.account == account).values(account=None)
+        )
+        with self._database.transaction() as session:
+            result = session.execute(statement)
+            return int(getattr(result, "rowcount", 0) or 0)
+
 
 def _run(row: ChecksumRunRow) -> ChecksumRun:
     return ChecksumRun(

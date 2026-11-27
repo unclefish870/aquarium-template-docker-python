@@ -61,7 +61,7 @@ MAX_PAUSE_SECONDS = 60.0
 # More restarts of one child than this within the window end `serve`.
 MAX_RESTARTS = 5
 RESTART_WINDOW_SECONDS = 600.0
-# How often the threads of the web workers are counted.
+# How often the threads of the web workers are counted; every round until Granian has workers.
 THREADS_SECONDS = 10.0
 TICK_SECONDS = 0.5
 # The longest a drained worker may take to finish its requests before it is ended; beyond the
@@ -118,7 +118,7 @@ class RestoreStep:
             command lines and their jobs, which the watcher ends meanwhile.
         command: The switch's child: the preparing child, which switches first.
         before: Runs once no process has a database open, right before the switch: empties the
-            shared cache, whose entries belong to the data before.
+            rack cache, whose entries belong to the data before.
         forget: Forgets the handover once the switch ended, or when it is given up.
     """
 
@@ -224,7 +224,7 @@ class Supervisor:
             if child.process is None and wanted:
                 self._start(child)
         self._drain(now)
-        if now - self._measured >= THREADS_SECONDS:
+        if now - self._measured >= THREADS_SECONDS or self._measured_threads is None:
             self._measured = now
             counted = [
                 self._threads(c.process.pid)
@@ -470,8 +470,8 @@ class Supervisor:
                 state,
                 caches_used=sum(c.get("used", 0) for c in memory.caches.values()),
                 caches_budget=sum(c.get("budget", 0) for c in memory.caches.values()),
-                shared_most=memory.shared_most or None,
-                cache_tmpfs=memory.tmpfs,
+                rack_most=memory.rack_most or state.rack_most,
+                cache_tmpfs=memory.tmpfs or state.cache_tmpfs,
             )
         try:
             state.write(self.state_file)

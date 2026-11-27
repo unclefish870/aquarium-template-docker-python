@@ -199,3 +199,98 @@ def _unnamed_transactions(source: str) -> list[int]:
         if node.func.id == "retried" and not (len(node.args) > 1 or named):
             found.append(node.lineno)
     return sorted(found)
+
+
+ACCOUNT_COLUMNS = frozenset({"owner", "account", "user", "username"})
+
+
+def _modules_with_account_columns() -> set[str]:
+    """Program and external-DB modules whose models hold an account-name column (DAT-03)."""
+    from app.platform.apps import ProgramApp  # noqa: PLC0415 - Django is set up
+
+    found: set[str] = set()
+    for config in _installed():
+        if not isinstance(config, ProgramApp):
+            continue
+        module = config.name.removeprefix("app.modules.").split(".")[0]
+        for model in config.get_models():
+            columns = {field.name for field in model._meta.get_fields()}
+            if columns & ACCOUNT_COLUMNS:
+                found.add(module)
+    for path in sorted(MODULES.glob("*/adapters/sql_*.py")):
+        module = path.relative_to(MODULES).parts[0]
+        if _sql_model_account_columns(path.read_text(encoding="utf-8")):
+            found.add(module)
+    return found
+
+
+def _assigned_names(item: ast.stmt) -> list[str]:
+    """Assigned attribute names on a class body statement."""
+    if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+        return [item.target.id]
+    if isinstance(item, ast.Assign):
+        return [target.id for target in item.targets if isinstance(target, ast.Name)]
+    return []
+
+
+def _sql_model_account_columns(source: str) -> set[str]:
+    """Column names matching `ACCOUNT_COLUMNS` in SQLAlchemy model classes deriving from `Base`."""
+    classes = (
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.ClassDef)
+        and any(isinstance(base, ast.Name) and base.id == "Base" for base in node.bases)
+    )
+    names = {name for cls in classes for item in cls.body for name in _assigned_names(item)}
+    return names & ACCOUNT_COLUMNS
+
+
+def _registered_cleanup_modules(bootstrap_source: str) -> set[str]:
+    """Module names that register an `AccountCleanup` in `bootstrap.py`."""
+    tree = ast.parse(bootstrap_source)
+    origin: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.startswith("app.modules.")
+        ):
+            module = node.module.removeprefix("app.modules.").split(".")[0]
+            for alias in node.names:
+                origin[alias.asname or alias.name] = module
+    registered: set[str] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "append"
+            and isinstance(node.func.value, ast.Attribute)
+            and node.func.value.attr == "account_cleanups"
+            and node.args
+            and isinstance(node.args[0], ast.Call)
+            and isinstance(node.args[0].func, ast.Name)
+        ):
+            found = origin.get(node.args[0].func.id)
+            if found:
+                registered.add(found)
+    return registered
+
+
+def test_modules_with_account_columns_register_an_account_cleanup() -> None:
+    """DAT-03: every module storing account names in program.sqlite or external DB registers a
+    cleanup with `DeleteAccount` in `bootstrap.py`."""
+    bootstrap = (ROOT / "src" / "app" / "bootstrap.py").read_text(encoding="utf-8")
+    missing = sorted(_modules_with_account_columns() - _registered_cleanup_modules(bootstrap))
+    assert missing == [], f"modules storing account names without account_cleanups: {missing}"
+
+
+def test_the_account_cleanup_check_finds_an_unregistered_module() -> None:
+    """The counter-check: a module with an account column not registered in bootstrap is found."""
+    sql_source = "class NoteRow(Base):\n    owner: Mapped[str | None] = mapped_column()\n"
+    assert _sql_model_account_columns(sql_source) == {"owner"}
+    bootstrap = (
+        "from app.modules.notes import ForgetAccountNotes\n"
+        "parts.wired.account_cleanups.append(ForgetAccountNotes(notes))\n"
+    )
+    assert _registered_cleanup_modules(bootstrap) == {"notes"}
+    assert {"notes", "other"} - _registered_cleanup_modules(bootstrap) == {"other"}

@@ -73,3 +73,22 @@ def test_events_before_any_number_continue_without_last_event_id() -> None:
     assert stream.continuation((("accept", "text/event-stream"),)) == (
         ("accept", "text/event-stream"),
     )
+
+
+def test_an_event_without_an_end_never_fills_the_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.entrypoints.web import steward_streams  # noqa: PLC0415
+
+    monkeypatch.setattr(steward_streams, "EVENT_MOST", 1000)
+    events = Events()
+    assert events.passed(b"id: 1\ndata: a\n\n") == b"id: 1\ndata: a\n\n"
+    passed = b"".join(events.passed(b"data: x\n") for _ in range(200))
+    assert len(passed) == 1600  # past the most it goes on as it came, and nothing stays
+    assert events.passed(b"data: y\n\n") == b"data: y\n\n"
+    assert events.continuation(()) is None  # no longer resumed
+
+
+def test_an_event_end_split_between_two_chunks_is_found() -> None:
+    events = Events()
+    assert events.passed(b"id: 1\ndata: a\r\n") == b""
+    assert events.passed(b"\r\nid: 2\n") == b"id: 1\ndata: a\r\n\r\n"
+    assert events.passed(b"data: b\n\n") == b"id: 2\ndata: b\n\n"

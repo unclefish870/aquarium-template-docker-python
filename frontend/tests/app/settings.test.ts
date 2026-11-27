@@ -184,6 +184,7 @@ describe("the settings page", () => {
         },
       ],
       changed: false,
+      documents: ["layouts"],
     };
     const calls: Record<string, unknown>[] = [];
     server.use(
@@ -204,6 +205,7 @@ describe("the settings page", () => {
     expect(document.querySelector(".modal del")?.textContent).toBe("removed: system");
     expect(document.querySelector(".modal ins")?.textContent).toBe("added: dark");
     expect(dialog).toContain("left out: user cleo ui.language (account_unknown)");
+    expect(dialog).toContain("layouts: as in the document");
     (await dialogButton("Import")).click();
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(calls).toEqual([
@@ -250,6 +252,7 @@ describe("the settings page", () => {
           changes: [],
           skipped: [],
           changed: false,
+          documents: [],
         });
       }),
     );

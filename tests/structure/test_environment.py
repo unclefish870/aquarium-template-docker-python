@@ -68,6 +68,7 @@ TYPES: dict[str, Callable[[str], bool]] = {
     "host": lambda value: re.fullmatch(r"[A-Za-z0-9.-]*", value) is not None,
     "name": lambda value: NAME.fullmatch(value) is not None,
     "password": lambda value: "\n" not in value,
+    "cap": lambda value: re.fullmatch(r"[0-9]{0,4}", value) is not None,
 }
 
 

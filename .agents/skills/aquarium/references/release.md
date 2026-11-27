@@ -13,9 +13,12 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 **Rule.** The build takes packages from their registries and Python and the tools from their vendors (CTR-05). A
 toolchain release `toolchain-<date>` in the repository, marked as not latest, holds only the files that have no
 dependable source. A source is dependable when it keeps every published version at a fixed address: PyPI, the npm
-registry, snapshot.debian.org, nodejs.org, or a vendor's release page that publishes checksums. In the Aquarium
-template only Playwright's browser is archived, because its download server makes no promise to keep old builds; in a
-project also a program or file whose source may change or vanish (REL-03).
+registry, snapshot.debian.org, nodejs.org, or a vendor's release page that publishes checksums. An archive GitHub
+makes of a tag is not one: the vendor publishes no checksum for it, and GitHub does not promise the same bytes for
+ever. In the Aquarium template two things are archived: Playwright's browser, because its download server makes no
+promise to keep old builds, and the source archive of sqlite-multiwriter, from which the image builds the extension
+(DAT-11), as GitHub's archive of its tag with the SHA-256 recorded at the first download; in a project also a program
+or file whose source may change or vanish (REL-03).
 
 The source packages and the SBOMs that the licenses require (REL-04) go into a separate release
 `toolchain-<date>-sources`, also marked as not latest; the build never reads it.
@@ -93,8 +96,9 @@ longer come from the registry. "Update at once, without the cooldown": see CTR-0
 - **From its source** when the source is dependable (REL-01); this is the default. Only in the `fetch` stage (CTR-04),
   always with SHA-256, source and checksum in `targets.toml`; every later stage runs without network, and the container
   never downloads at runtime.
-- **Archived** when the source is not dependable. Where an archived file lives depends on `permissions` (SET-07) and on
-  its size; the zones apply per file and per architecture:
+- **Archived** when the source is not dependable, also a source archive whose vendor publishes no checksum, such as
+  GitHub's archive of a tag (its SHA-256 is recorded at the first download). Where an archived file lives depends on
+  `permissions` (SET-07) and on its size; the zones apply per file and per architecture:
 
 | Zone | Size | With GitHub | Local only, and local first until the upload |
 | --- | --- | --- | --- |

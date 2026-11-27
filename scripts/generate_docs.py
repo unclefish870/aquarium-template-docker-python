@@ -61,6 +61,21 @@ ERROR_EXAMPLE = (
 WORDS = {
     "intro": "Generated from the command catalog (`scripts/generate_docs.py`); do not edit.",
     "form": "Command form",
+    "once": "Exactly once",
+    "once_intro": (
+        "A command runs as two processes in the same terminal: the command line announces it to "
+        "the command line's Steward, which gives it a request ID, and runs it as its child. A "
+        "command that changes data stores its exit code and result together with its change. "
+        "When the child is killed in the middle, it starts again with the same ID, and a change "
+        "made already shows its stored result instead of running twice. It is not started again "
+        "when what went out cannot be taken back: a command that read the standard input or a "
+        "secret from a pipe, an export without `--json` that wrote its file to the standard "
+        "output, or a call that ended its process twice. `--help`, `--version`, `health`, "
+        "`serve`, and `restore` while `serve` is stopped run without the announcement. While "
+        "`serve` does not run, as with `docker compose run --rm app <command>`, the command line "
+        "starts a deputy for the length of the command: the command line's Steward, the Watcher "
+        "and the Scribe."
+    ),
     "options": "Global options",
     "option": "Option",
     "meaning": "Meaning",
@@ -229,6 +244,10 @@ def _part(program: str, t: Translator) -> str:
         "```text",
         f"{program} [options] <verb> [<object>] [<arguments>] [--options]",
         "```",
+        "",
+        f"## {words['once']}",
+        "",
+        words["once_intro"],
         "",
     ]
     lines += [

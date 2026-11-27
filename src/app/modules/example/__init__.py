@@ -8,26 +8,34 @@ protection (module `protection`). Its exclusions (`new`, `dir`, `del exclusion`)
 reference for a program's own data: a table in `/config/program.sqlite` (DAT-03). Its
 kept runs (`dir checksum-run`) are the reference for a table in the external database, its foreign
 catalogue for reading a database another system owns (DAT-13, block example-db). Its settings
-`ExampleSettings` (`example.<name>`) are the reference for a module's settings. The setup step
-removes it (SET-03). The names below are its public interface (ARC-04).
+`ExampleSettings` (`example.<name>`) are the reference for a module's settings. Its recorded
+checksums and `check file` are the reference for state that fits together with `/data` (BAK-08),
+and `PendingApproval` is the reference for a request that waits for a decision (DAT-10). The
+setup step removes it (SET-03). The names below are its public interface (ARC-04).
 """
 
+from app.modules.example.application.ports.approval_store import ApprovalStore
 from app.modules.example.application.ports.change_guard import ChangeGuard
 from app.modules.example.application.ports.checksummer import Checksummer
 from app.modules.example.application.ports.exclusion_store import ExclusionStore
 from app.modules.example.application.ports.file_store import FileStore
+from app.modules.example.application.ports.fingerprint_store import FingerprintStore
 from app.modules.example.application.ports.foreign_catalog import ForeignCatalog
 from app.modules.example.application.ports.run_history import RunHistory
 from app.modules.example.application.settings import ExampleSettings
+from app.modules.example.application.use_cases.check_file import CheckFile
 from app.modules.example.application.use_cases.checksum_files import ChecksumFiles
 from app.modules.example.application.use_cases.checksum_runs import (
+    ForgetAccountRuns,
     ListChecksumRuns,
     RecordChecksumRun,
 )
+from app.modules.example.application.use_cases.decide_approval import DecideApproval
 from app.modules.example.application.use_cases.list_files import ListFiles
 from app.modules.example.application.use_cases.manage_exclusions import (
     CreateExclusion,
     DeleteExclusion,
+    ForgetAccountExclusions,
     ListExclusions,
 )
 from app.modules.example.application.use_cases.show_file import ShowFile
@@ -45,6 +53,7 @@ from app.modules.example.domain.exclusion import (
     ExclusionNotFoundError,
     ExclusionReport,
 )
+from app.modules.example.domain.file_check import CheckStatus, FileCheck, FileFingerprint
 from app.modules.example.domain.file_entry import (
     FileEntry,
     FileList,
@@ -52,15 +61,32 @@ from app.modules.example.domain.file_entry import (
     SavedFile,
     SortKey,
 )
+from app.modules.example.domain.pending_approval import (
+    ENDED_KEEP,
+    ApprovalExpiredError,
+    ApprovalNotFoundError,
+    ApprovalNotWaitingError,
+    ApprovalState,
+    PendingApproval,
+)
 
 __all__ = [
+    "ENDED_KEEP",
+    "ApprovalExpiredError",
+    "ApprovalNotFoundError",
+    "ApprovalNotWaitingError",
+    "ApprovalState",
+    "ApprovalStore",
     "CatalogEntry",
     "ChangeGuard",
+    "CheckFile",
+    "CheckStatus",
     "ChecksumFiles",
     "ChecksumRun",
     "ChecksumRunList",
     "Checksummer",
     "CreateExclusion",
+    "DecideApproval",
     "DeleteExclusion",
     "ExampleSettings",
     "Exclusion",
@@ -69,17 +95,23 @@ __all__ = [
     "ExclusionNotFoundError",
     "ExclusionReport",
     "ExclusionStore",
+    "FileCheck",
     "FileEntry",
+    "FileFingerprint",
     "FileList",
     "FileMissingError",
     "FileStore",
     "FileToSend",
+    "FingerprintStore",
     "ForeignCatalog",
     "ForeignTableInvalidError",
+    "ForgetAccountExclusions",
+    "ForgetAccountRuns",
     "ListChecksumRuns",
     "ListExclusions",
     "ListFiles",
     "OpenFile",
+    "PendingApproval",
     "RecordChecksumRun",
     "RunHistory",
     "SaveFile",

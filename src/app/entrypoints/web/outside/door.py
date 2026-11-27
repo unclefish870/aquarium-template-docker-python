@@ -32,7 +32,7 @@ from app.kernel.events import Event
 from app.kernel.requester import Requester
 from app.modules.accounts.accesses import Access, Door, Refusal
 from app.platform import once
-from app.platform.cache_local import model_from_row, model_row
+from app.platform.cache_blade import model_from_row, model_row
 from app.platform.versions import ACCOUNTS, cached
 
 logger = logging.getLogger(__name__)
@@ -258,7 +258,7 @@ def _unauthorized(
 def active_user(name: str) -> Any:  # Any (QUA-02): Django's account
     """The access's user, from the process's cache per version of the accounts; `None` if off.
 
-    The cache keeps the account's row, never the object (platform/cache_local.py).
+    The cache keeps the account's row, never the object (platform/cache_blade.py).
     """
     model = get_user_model()
 

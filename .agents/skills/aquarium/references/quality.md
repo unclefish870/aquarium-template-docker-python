@@ -178,6 +178,11 @@ few at a time, each worker with its own server and browser. A test that needs th
 because it puts web workers under load or changes the built interface the servers share, carries the marker `serial`
 and runs last, one at a time, never in the parallel runs, even when it is `heavy` too (QUA-14).
 
+The tests a program ships are short and compact: a new test adds seconds to the full gate, never a long run. Repeating
+a test under load for hours or running the program for days belongs to the development of Aquarium, not to the gates
+of a program.
+
+
 **Why.** Fast unit tests give feedback on every step; contract tests keep the fakes honest; end-to-end tests prove the
 image works as shipped. A random order finds the test that only passes after another one; a time limit turns a test
 that hangs into a failure instead of a gate that never ends; without the network no test depends on another computer.
@@ -318,7 +323,7 @@ Docker (CTR-11). Four levels, each with a time budget on a current developer mac
 | pip-audit, license audit, security gate (SEC-13) | – | – | yes |
 | image build per chosen architecture, ldd gate, start and `health` | – | on a change to the Dockerfile, the packages, the entry points or `serve` | yes |
 | end-to-end tests in the container (any user ID, read-only root, `docker stop` with a running job, memory emergency mode with `docker run --memory`) | – | with the image build | yes |
-| load test against the image: correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the status codes each kind of request may answer, such as 412 when another user changed a record first), times with generous limits per architecture; the measurements go into the gate log and `docs/operations.md` | – | with the image build | yes |
+| load test against the image: correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the status codes each kind of request may answer, such as 412 when another user changed a record first), times with generous limits per architecture: the p95 of each kind of request with at least 50 requests against its limit, the rarer kinds that change data together with `change setting` as one p95 `changes` against twice the limit; the measurements go into the gate log and `docs/operations.md` | – | with the image build | yes |
 | log tests (LOG-12), web header, debug and health tests | in unit tests | in unit tests | yes |
 
 The agent runs `check` after every step and never picks tests by hand instead; the pre-commit hook runs `fast`; `full`

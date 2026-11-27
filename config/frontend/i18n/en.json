@@ -170,6 +170,13 @@
         "path": "the file or folder"
       }
     },
+    "check_file": {
+      "summary": "check that a file is still the original",
+      "description": "Reads a file below /data or a configured external folder and compares its SHA-256 with the one recorded when it came in through an upload: intact, changed, or unknown when nothing was recorded for it. Exit code 5 unless it is intact. Reads the whole file, as a job, since a large one can take longer than a request. Example command of the template, for state that fits together with /data.",
+      "arguments": {
+        "path": "the file"
+      }
+    },
     "migrate_external": {
       "summary": "migrate the external database",
       "description": "Applies the revisions of this version that the program's external database lacks, all in one transaction, after a backup; --dry-run names them. The start does this itself unless external_db.migrate is command."
@@ -448,8 +455,9 @@
     },
     "dir_connection": {
       "summary": "list the services the program calls",
-      "description": "Lists every service the program calls, as it was built (connections.needs in app_config.yaml), each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_<name>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.",
+      "description": "Lists every service the program calls (connections.needs in app_config.yaml) and every named connection created for a multiple need, each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_<name>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.",
       "arguments": {
+        "need": "show only the connections of this need",
         "limit": "show only this many connections",
         "after": "continue after this cursor: next of the page before"
       }
@@ -460,16 +468,28 @@
     },
     "type_connection": {
       "summary": "show a connection and ask its service now",
-      "description": "Shows one service the program calls with its values, and asks it once now, at the path its need names, whether it answers; a connection that is not set up or lacks its secret is not asked. The status page and /metrics ask the same at most every half minute. Administrators only, never from outside or through MCP.",
+      "description": "Shows one connection with its values, and asks its service once now, at the path its need names, whether it answers; a connection that is not set up or lacks its secret is not asked. The status page and /metrics ask the same at most every half minute. Administrators only, never from outside or through MCP.",
       "arguments": {
-        "name": "the need's name, as dir connection lists it"
+        "name": "the connection's name, as dir connection lists it"
+      }
+    },
+    "new_connection": {
+      "summary": "create a named connection for a multiple need",
+      "description": "Creates a new named connection for a need marked multiple in connections.needs. The name is unique across all connections and also names its optional Docker secret connection_<name>. Only the ways to sign in that the need offers are allowed; every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "a unique name for this connection: lowercase letters, digits and _, starting with a letter, at most 40",
+        "need": "the multiple need in connections.needs this connection belongs to",
+        "url": "the base address, for example https://api.bank.example/; without a user, password, query or fragment",
+        "auth": "how a call signs in: none, bearer, header or basic",
+        "header": "the header of --auth header, for example X-Api-Key",
+        "timeout": "seconds a call may wait for its answer, 1 to 120; 30 without it"
       }
     },
     "edit_connection": {
       "summary": "set where a service is and how a call signs in",
-      "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
       "arguments": {
-        "name": "the need's name, as dir connection lists it",
+        "name": "the connection's name, as dir connection lists it",
         "url": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment",
         "auth": "how a call signs in: none, bearer, header or basic",
         "header": "the header of --auth header, for example X-Api-Key",
@@ -480,15 +500,15 @@
       "summary": "set the secret of a connection",
       "description": "Sets the token, key or user:password a connection signs in with. The CLI asks for it without echo, or reads one line from standard input; it is kept encrypted with a key derived from the program's secret key and never shown again. The Docker secret connection_<name> wins over it. After a restore on another computer without web.backup_key it cannot be decrypted, and you set it again. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
       "arguments": {
-        "name": "the need's name, as dir connection lists it",
+        "name": "the connection's name, as dir connection lists it",
         "secret": "the secret, asked, never on the command line"
       }
     },
     "del_connection": {
       "summary": "forget where a service is and its secret",
-      "description": "Forgets the address, the way to sign in and a secret set in the app of one connection; the Docker secret stays. The need stays as well: the program still calls the service and says that it is not set up. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "description": "Forgets the address, the way to sign in and a secret set in the app of one connection; the Docker secret stays. A single need stays and shows as not set up; a named connection of a multiple need is deleted. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
       "arguments": {
-        "name": "the need's name, as dir connection lists it"
+        "name": "the connection's name, as dir connection lists it"
       }
     },
     "dir_webhook": {
@@ -626,6 +646,30 @@
         "user": "the user; a user who is no administrator names only themselves, the terminal always names one"
       }
     },
+    "type_layout": {
+      "summary": "show where the tiles of the dashboards stand",
+      "description": "Shows the layouts of a user's dashboards: for each dashboard the place of each tile, its column and row, its width and height, and the version a change names. In the web interface the dashboards store where the user puts their tiles.",
+      "arguments": {
+        "user": "the user; a user who is no administrator names only themselves, the terminal always names one"
+      }
+    },
+    "edit_layout": {
+      "summary": "set where the tiles of a dashboard stand",
+      "description": "Sets the layout of one dashboard of a user; their other dashboards stay as they are. The places are a JSON list of tiles, each with id, x, y, w and h on a grid of 12 columns. A change made on an older version is refused, so that two windows never overwrite each other unseen. The layout travels with the user's preferences (export preference).",
+      "arguments": {
+        "dashboard": "the dashboard, as the web interface names it, for example workbench",
+        "places": "the places as JSON: a list of objects with id, x, y, w and h, for example the tile jobs at column 0, row 0, 6 wide and 2 high",
+        "user": "the user; a user who is no administrator names only themselves, the terminal always names one"
+      }
+    },
+    "del_layout": {
+      "summary": "put the tiles of a dashboard in their order again",
+      "description": "Removes the layout of one dashboard of a user, so that its tiles stand in their order again; their other dashboards stay as they are.",
+      "arguments": {
+        "dashboard": "the dashboard, as the web interface names it, for example workbench",
+        "user": "the user; a user who is no administrator names only themselves, the terminal always names one"
+      }
+    },
     "mcp": {
       "summary": "start the MCP server for an AI agent",
       "description": "Serves the program's commands as MCP tools over standard input and output, for one AI client on this computer, which starts it with docker exec -i. No sign-in: the profile sets the most the agent may do. read lists and shows, operate also runs jobs and backups, admin everything. Passwords, two-factor sign-in and accesses are never tools.",
@@ -643,13 +687,14 @@
       "argument": "(from the command line for this call; default: {default})"
     },
     "saved": "Saved.",
-    "exported": "Wrote {values} values to {file}.",
-    "export_planned": "Would write {values} values to {file}.",
+    "exported": "Wrote {values, plural, one {# value} other {# values}} to {file}.",
+    "export_planned": "Would write {values, plural, one {# value} other {# values}} to {file}.",
     "export_waiting": "The document waits on /config: /data cannot be reached now. It is delivered as soon as /data is back, without anything to do.",
-    "imported": "Took over {values} values from {file}.",
-    "import_planned": "Would take over {values} values from {file}.",
+    "imported": "Took over {values, plural, one {# value} other {# values}} from {file}.",
+    "import_planned": "Would take over {values, plural, one {# value} other {# values}} from {file}.",
     "change": "{whom} {key}: {before} → {after}",
     "skipped": "left out: {whom} {key} ({reason})",
+    "document": "{kind}: as in the document",
     "group": {
       "ui": "Interface",
       "log": "Logging",
@@ -668,7 +713,6 @@
       "ui": {
         "language": "Language",
         "theme": "Theme",
-        "dashboard": "Dashboard layout",
         "sounds": "Sounds",
         "speech": "Speech",
         "notifications": "Notifications"
@@ -710,7 +754,6 @@
       "ui": {
         "language": "Language of messages and pages.",
         "theme": "Light, dark, or as the device is set.",
-        "dashboard": "Where the tiles of the dashboards stand, by dashboard; the dashboards store it themselves.",
         "sounds": "A short tone when one of your jobs finished or failed.",
         "speech": "Says aloud when one of your jobs finished or failed.",
         "notifications": "A notification of the system when one of your jobs finished or failed while the page is not shown."
@@ -755,8 +798,8 @@
     "unit": {
       "gb": "GB"
     },
-    "preferences_exported": "Wrote the {values} preferences of {account} to {file}.",
-    "preferences_export_planned": "Would write the {values} preferences of {account}."
+    "preferences_exported": "Wrote {values, plural, one {the # preference} other {the # preferences}} of {account} to {file}.",
+    "preferences_export_planned": "Would write {values, plural, one {the # preference} other {the # preferences}} of {account}."
   },
   "health": {
     "healthy": "healthy",
@@ -770,7 +813,9 @@
     "log_files_off": "Log files: off (log in docker logs)",
     "not_writable": "NOT writable",
     "same_device": "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",
-    "backups_waiting": "{count} backups wait on /config for /data, which cannot be reached; they are delivered as soon as it is back.",
+    "backups_waiting": "{count, plural, one {# backup waits} other {# backups wait}} on /config for /data, which cannot be reached; {count, plural, one {it is} other {they are}} delivered as soon as /data is back.",
+    "cleanup_due": "Cleanup still due for the deleted user {user}: {cleanups}; the worker runs it again until it ran.",
+    "cleanup_due_anonymous": "Cleanup still due for a deleted user: {cleanups}; the worker runs it again until it ran.",
     "data": "/config holds {total}: {parts}",
     "connection_none": "{name}: none set up",
     "migrations": {
@@ -785,7 +830,7 @@
     "regulator": "Capacity regulator: {state}",
     "regulator_last": "Last step of the capacity regulator: {change} ({why})",
     "caches": "Caches: {used} of {budget} the memory regulator allows",
-    "cache_ceiling": "Cache ceiling: {tmpfs} (tmpfs), shared cache at most {most}",
+    "cache_ceiling": "Cache ceiling: {tmpfs} (tmpfs), rack cache at most {most}",
     "workers_most": "Web workers: at most {most} ({source})",
     "workers_source": {
       "cores": "one per core",
@@ -796,12 +841,13 @@
       "program": "the program's limit",
       "environment": "JOBS_MAX_PARALLEL"
     },
-    "stewards": "Web steward: at most {web} requests at once, by the memory",
-    "mcp_steward": "MCP steward: at most {mcp} requests at once, by the memory",
+    "stewards": "Web steward: at most {web, plural, one {# request} other {# requests}} at once, by the memory",
+    "mcp_steward": "MCP steward: at most {mcp, plural, one {# request} other {# requests}} at once, by the memory",
     "shm": "Shared memory (/dev/shm): {used} of {size} in use",
-    "shared_cache": "Shared cache: {used} in use, {entries} entries",
-    "scribe": "Scribe: {queue} changes waiting, {failed} failed",
-    "watcher": "Watcher: {watched} processes watched, {crashes} ended without a clean exit, the database froze {freezes} times",
+    "rack_cache": "Rack cache: {used} in use, {entries, plural, one {# entry} other {# entries}}",
+    "rack_cache_uncounted": "Rack cache: {used} in use",
+    "scribe": "Scribe: {queue, plural, one {# change waiting} other {# changes waiting}}, {failed} failed",
+    "watcher": "Watcher: {watched, plural, one {# process watched} other {# processes watched}}, {crashes} ended without a clean exit, the database froze {freezes, plural, one {# time} other {# times}}",
     "regulator_state": {
       "steady": "steady",
       "starting": "waits for a new web worker",
@@ -825,7 +871,12 @@
       "memory": "its memory grew too large",
       "emergency": "the memory emergency mode"
     },
-    "last_day": "Last 24 hours: {minutes} minutes measured, memory at most {memory}, emergency mode at most stage {stage}, at most {jobs} jobs at once, {requests} requests",
+    "last_day": "Last 24 hours: {parts}",
+    "last_day_minutes": "{minutes, plural, one {# minute} other {# minutes}} measured",
+    "last_day_memory": "memory at most {memory}",
+    "last_day_stage": "emergency mode at most stage {stage}",
+    "last_day_jobs": "at most {jobs, plural, one {# job} other {# jobs}} at once",
+    "last_day_requests": "{requests, plural, one {# request} other {# requests}}",
     "last_day_none": "Last 24 hours: nothing measured; serve measures once a minute while it runs",
     "jobs_day": "Jobs ended in the last 24 hours: {finished} finished, {failed} failed, {stopped} stopped",
     "backup_key": "Backup signing key: {fingerprint} (note it down: after the loss of /config a restore asks for it)",
@@ -845,7 +896,8 @@
       "online": "ONLINE",
       "offline": "OFFLINE",
       "ready": "READY",
-      "not_ready": "NOT READY"
+      "not_ready": "NOT READY",
+      "checking": "CHECKING"
     },
     "row": {
       "volume": "volume {name}",
@@ -870,12 +922,16 @@
     },
     "detail": {
       "volume": "{path} · {free} free",
+      "volume_missing": "{path} · missing · NOT writable",
       "volume_read_only": "{path} · {free} free · NOT writable",
-      "web": "{workers} workers ({least} to {by_cores} by the load), up to {limit} threads each, {threads} threads now",
-      "web_stopped": "serve does not run ({least} to {by_cores} workers by the load)",
+      "web": "{workers, plural, one {# worker} other {# workers}} ({least} to {by_cores} by the load), up to {limit, plural, one {# thread} other {# threads}} each, {threads, plural, one {# thread} other {# threads}} now",
+      "web_uncounted": "{workers, plural, one {# worker} other {# workers}} ({least} to {by_cores} by the load), up to {limit, plural, one {# thread} other {# threads}} each",
+      "web_stopped": "serve does not run ({least} to {by_cores, plural, one {# worker} other {# workers}} by the load)",
       "connection": "{target} · answered in {ms} ms",
       "connection_down": "{target} · only the commands that need it fail",
-      "tool": "{version} at {path}"
+      "tool": "{version} at {path}",
+      "tool_unversioned": "at {path}",
+      "connection_checking": "{target} · being checked, a later status shows the answer"
     }
   },
   "audit": {
@@ -888,7 +944,7 @@
   },
   "metrics": {
     "none": "Nothing was counted yet.",
-    "line": "{name}  {labels}  {count} times, average {average}, largest {largest}"
+    "line": "{name}  {labels}  {count, plural, one {# time} other {# times}}, average {average}, largest {largest}"
   },
   "events": {
     "none": "The event table has no such entry.",
@@ -903,6 +959,13 @@
     "kind_folder": "folder",
     "size": "Size: {size}",
     "modified": "Changed: {modified}",
+    "check": {
+      "intact": "The file is the original: its SHA-256 is the one recorded when it came in.",
+      "changed": "The file is not the original: its SHA-256 differs from the one recorded when it came in.",
+      "unknown": "Nothing was recorded for this file, so nothing proves it is the original.",
+      "recorded": "Recorded: {sha256} ({time})",
+      "found": "Now:      {sha256}"
+    },
     "exclusion": {
       "none": "There are no exclusions.",
       "made": "made by {owner} at {time}",
@@ -915,7 +978,7 @@
   },
   "checksum_run": {
     "none": "No run of run checksum is kept yet.",
-    "line": "{started}  {folder}  {files} file(s), {changed} written, {failed} failed, by {account} (job {job})",
+    "line": "{started}  {folder}  {files, plural, one {# file} other {# files}}, {changed} written, {failed} failed, by {account} (job {job})",
     "terminal": "the terminal"
   },
   "migrate_external": {
@@ -925,8 +988,8 @@
     "current": "{database} is up to date; there is nothing to migrate."
   },
   "export": {
-    "planned": "{rows} rows of the list {list} would be exported.",
-    "written": "{rows} rows of the list {list} exported as {file}."
+    "planned": "{rows, plural, one {# row} other {# rows}} of the list {list} would be exported.",
+    "written": "{rows, plural, one {# row} other {# rows}} of the list {list} exported as {file}."
   },
   "jobs": {
     "none": "There are no jobs.",
@@ -953,7 +1016,7 @@
     "attempt": "Attempt {attempt}, {time}: {message}",
     "output": "Output:",
     "output_none": "The job wrote nothing.",
-    "output_dropped": "… {count} earlier lines are no longer kept.",
+    "output_dropped": "… {count, plural, one {# earlier line is} other {# earlier lines are}} no longer kept.",
     "output_removed": "The output is no longer kept.",
     "report": "Job {job} ({task}): {state}",
     "preview": "Task {task} would change these items:",
@@ -978,16 +1041,16 @@
     "would_skip": "Would leave alone, changed since the job: {path}"
   },
   "backup": {
-    "created": "Created {name}: {files} files, {size}.",
-    "planned": "Would create {name}: {files} files, {size} before compression.",
+    "created": "Created {name}: {files, plural, one {# file} other {# files}}, {size}.",
+    "planned": "Would create {name}: {files, plural, one {# file} other {# files}}, {size} before compression.",
     "removed": "Removed {name} (backup.keep).",
     "would_remove": "Would remove {name} (backup.keep).",
     "waiting": "It waits on /config: /data cannot be reached now. It is delivered as soon as /data is back, without anything to do; until then the older backups stay.",
-    "external_created": "It holds the external database too: {tables} tables.",
+    "external_created": "It holds the external database too: {tables, plural, one {# table} other {# tables}}.",
     "waiting_marker": "waits for /data",
     "none": "There are no backups in {folder}.",
     "same_device": "Warning: /data, which holds the backups, is on the same disk as /config. If that disk fails, the backups are lost with it. Mount /data on another disk or a NAS share.",
-    "sound": "{name} is sound: {files} files match their checksums.",
+    "sound": "{name} is sound: {files, plural, one {# file matches its checksum} other {# files match their checksums}}.",
     "signed_own": "Signed by this installation's key.",
     "signed_other": "Signed by another key, fingerprint {fingerprint}. A restore asks for it: compare it with the fingerprint you noted down.",
     "damaged": "{name} is damaged:",
@@ -995,17 +1058,17 @@
     "checked_damaged": "damaged, checked {time}",
     "unchecked": "not checked",
     "restore_preview": "{name}, made by version {version} on {created}:",
-    "restore_files": "It brings back {count} files:",
-    "restore_replaced": "It replaces or removes {count} files on /config. A backup of the current state is made first.",
-    "restore_external": "It replaces the external database {database}: {count} tables, in one transaction that a failure rolls back; a backup of its current state is made first.",
+    "restore_files": "It brings back {count, plural, one {# file} other {# files}}:",
+    "restore_replaced": "It replaces or removes {count, plural, one {# file} other {# files}} on /config. A backup of the current state is made first.",
+    "restore_external": "It replaces the external database {database}: {count, plural, one {# table} other {# tables}}, in one transaction that a failure rolls back; a backup of its current state is made first.",
     "restore_external_kept": "It leaves the external database as it is (--internal-only).",
     "restore_external_missing": "It holds the external database, but none is set up here: DB_HOST is empty. A yes restores only the data on /config (--internal-only).",
     "restore_other_key": "Warning: it was signed by another key than this installation's, fingerprint {fingerprint}. Restore it only if this is the fingerprint you noted down; a yes confirms it.",
     "restore_other_key_soft": "Warning: another key than this installation's signed it, fingerprint {fingerprint}. If you did not set up this installation anew, someone may have changed it; the state before is kept in a backup.",
     "other_key": "another key",
-    "restored": "Restored {name}: {files} files.",
+    "restored": "Restored {name}: {files, plural, one {# file} other {# files}}.",
     "safety": "The state before the restore is in {name}.",
-    "restored_external": "The external database {database} was replaced: {count} tables.",
+    "restored_external": "The external database {database} was replaced: {count, plural, one {# table} other {# tables}}.",
     "more": "… and {count} more"
   },
   "notification": {
@@ -1013,12 +1076,15 @@
     "event": "{event}: {details}",
     "job_finished": "Job {job} ({task}) is {state}: {done} done, {skipped} skipped, {failed} failed, {pending} pending.",
     "backup_failed": "The backup {backup} failed: {error}",
-    "backup_created": "The backup {backup} was created: {files} files.",
+    "backup_created": "The backup {backup} was created: {files, plural, one {# file} other {# files}}.",
     "backup_restored": "The backup {backup} was restored; the state before is in {safety_backup}.",
     "backup_other_key": "The backup {backup} was restored, but another key than this installation's signed it, fingerprint {fingerprint}. If the installation was not set up anew, check where the backup came from.",
     "unexpected_error": "An unexpected error occurred; its details are in the log under the error ID {error_id}.",
-    "memory_stage": "Memory: the emergency mode is now at stage {stage} (0 = normal), with {workers} web workers.",
+    "memory_stage": "Memory: the emergency mode is now at stage {stage} (0 = normal), with {workers, plural, one {# web worker} other {# web workers}}.",
     "process_failed": "The process {child} crashed too often (exit code {exit_code}); the program has ended.",
+    "audit_failed": "The audit log could not record the command {command}; the program keeps the entry and writes it again: {detail}",
+    "audit_lost": "The audit entry of the command {command} from {at} could not be written; the whole entry is in the container's log.",
+    "account_cleanup_failed": "User {user} was deleted, but module cleanup {cleanup} failed: {detail}",
     "name": {
       "unexpected_error": "unexpected error",
       "job_finished": "job ended",
@@ -1027,7 +1093,10 @@
       "backup_restored": "backup restored",
       "backup_other_key": "backup of another key",
       "memory_stage": "memory emergency mode",
-      "process_failed": "process failed"
+      "process_failed": "process failed",
+      "audit_failed": "audit entry not written",
+      "audit_lost": "audit entry lost",
+      "account_cleanup_failed": "user cleanup failed"
     }
   },
   "shell": {
@@ -1040,6 +1109,7 @@
     "account_exists": "A user named {user} exists already.",
     "account_last_admin": "{user} is the last administrator and cannot be deleted; make another user an administrator first.",
     "account_name_invalid": "{user} is no valid user name: use up to 150 letters, digits and @ . + - _.",
+    "account_name_retired": "The user name {user} belonged to a deleted user and cannot be used again.",
     "account_needed": "The terminal is no user; name one: {command}",
     "account_unknown": "There is no user {user}.",
     "accounts_exist": "A user exists already; the first setup is done.",
@@ -1054,10 +1124,10 @@
     "api_password_wrong": "The password is wrong.",
     "api_setup_done": "A user exists already; sign in as them.",
     "api_setup_terminal": "This program creates its first user only in a terminal of the container.",
-    "api_throttled": "Too many calls of this command; try again in {seconds} seconds.",
+    "api_throttled": "Too many calls of this command; try again in {seconds, plural, one {# second} other {# seconds}}.",
     "api_version_invalid": "If-Match does not name a version of this program.",
     "api_version_needed": "This change needs If-Match with the version the record had when you read it.",
-    "api_wait": "Too many wrong passwords; try again in {seconds} seconds.",
+    "api_wait": "Too many wrong passwords; try again in {seconds, plural, one {# second} other {# seconds}}.",
     "backup_damaged": "The backup is damaged: {detail}",
     "backup_other_key": "The backup {name} was signed by another key than this installation's, fingerprint {fingerprint}. If it is your own backup (compare the fingerprint you noted down), confirm it: restore {name} --signed-by {confirm}",
     "backup_database_damaged": "{path} is damaged ({detail}); no backup was made. Restore the last good backup.",
@@ -1090,12 +1160,12 @@
     "config_volume_network": "The config folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /config on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/data).",
     "config_volume_not_writable": "The program cannot write in the config folder {folder}: it runs as user {user}, the folder belongs to {owner}. Give the folder to that user, or start the container with --user set to the folder's owner.",
     "config_volume_unsafe": "The config folder {folder} ({type}) fails the self-test: its file locks or shared memory do not work, which can damage the databases. Put /config on a local volume.",
-    "cache_not_tmpfs": "The shared cache needs a tmpfs at {folder}, and there is none. Mount one as compose.yaml does: tmpfs /run/aquarium:size=33%,mode=1777. The program works with this cache or not at all.",
-    "cache_tmpfs_too_small": "The tmpfs {folder} of the shared cache has {size}, and the program needs at least {needed}. Mount it as compose.yaml does: tmpfs /run/aquarium:size=33%,mode=1777.",
-    "cache_folder_foreign": "The shared cache {folder} belongs to user {owner}, and this process runs as {user}, which is neither its owner nor in its group. Run the command as the container's user, for example docker exec without --user. The program works with this cache or not at all.",
-    "cache_folder_unsafe": "The shared cache {folder} is no plain folder with the rights 0770 ({mode}). Restart the container; its tmpfs starts empty.",
-    "cache_unusable": "The shared cache {folder} cannot be used ({detail}). Restart the container; its tmpfs starts empty. The program works with this cache or not at all.",
-    "cache_failed": "The shared cache {folder} could not be read or written ({detail}); the request or command was stopped. Restart the container if it happens again; its tmpfs starts empty.",
+    "cache_not_tmpfs": "The rack cache needs a tmpfs at {folder}, and there is none. Mount one as compose.yaml does: tmpfs /run/aquarium:size=33%,mode=1777. The program works with this cache or not at all.",
+    "cache_tmpfs_too_small": "The tmpfs {folder} of the rack cache has {size}, and the program needs at least {needed}. Mount it as compose.yaml does: tmpfs /run/aquarium:size=33%,mode=1777.",
+    "cache_folder_foreign": "The rack cache {folder} belongs to user {owner}, and this process runs as {user}, which is neither its owner nor in its group. Run the command as the container's user, for example docker exec without --user. The program works with this cache or not at all.",
+    "cache_folder_unsafe": "The rack cache {folder} is no plain folder with the rights 0770 ({mode}). Restart the container; its tmpfs starts empty.",
+    "cache_unusable": "The rack cache {folder} cannot be used ({detail}). Restart the container; its tmpfs starts empty. The program works with this cache or not at all.",
+    "cache_failed": "The rack cache {folder} could not be read or written ({detail}); the request or command was stopped. Restart the container if it happens again; its tmpfs starts empty.",
     "multiwriter_missing": "The SQLite extension {file} is missing from the image. The program writes its databases only through it; build the image again with the Dockerfile of this version.",
     "kernel_too_old": "The kernel of the host is {found}; the program needs at least {needed}, because its watcher learns of ended processes through a pidfd. Update the host's operating system.",
     "shm_too_small": "The shared memory {folder} has {size}, with {free} usable, and the program needs {needed}: its database engine maps its shared files there, and a full {folder} would end processes at once. Give the container more, as compose.yaml does: shm_size: 1g (docker run --shm-size 1g); it is a ceiling and reserves nothing.",
@@ -1108,7 +1178,7 @@
     "multiwriter_folder_foreign": "The folder {folder} for the shared files of the databases belongs to user {owner}, and this process runs as {user}, which is neither its owner nor in its group. Run the command as the container's user, for example docker exec without --user.",
     "multiwriter_folder_unsafe": "The folder {folder} for the shared files of the databases is no plain folder with the rights 0770 ({mode}). Restart the container; /dev/shm starts empty.",
     "database_failed": "The database {file} cannot be used: {detail}",
-    "database_busy": "The database {file} is busy with other changes; this one lost against them {tries} times and was not made. Try again in a moment.",
+    "database_busy": "The database {file} is busy with other changes; this one lost against them {tries, plural, one {# time} other {# times}} and was not made. Try again in a moment.",
     "database_stray_files": "The database {file} is missing, but files of an earlier one lie next to it ({files}). The program does not create a new database beside them; restore the database, or remove these files if the database was deleted on purpose.",
     "database_too_new": "The database {file} comes from a newer program version: it holds migrations this version does not know ({migrations}). Update the program or restore an older backup.",
     "documents_damaged": "The document file {file} is damaged or cannot be read.",
@@ -1126,6 +1196,8 @@
     "exclusion_exists": "An exclusion {exclusion} exists already.",
     "exclusion_name_invalid": "{name} is no exclusion name: lower-case letters, digits, - and _, at most 64.",
     "exclusion_pattern_invalid": "{pattern} is no pattern of an exclusion: a relative glob pattern of at most 256 characters, such as *.raw or cache/**.",
+    "approval_not_waiting": "The request {approval} is no longer waiting for a decision.",
+    "approval_expired": "The request {approval} has expired; submit it again.",
     "foreign_table_invalid": "The foreign database lacks {missing} in its table {table}; its system may have changed it.",
     "id": "error ID {error_id}",
     "instance_running": "Another instance of the program already works with the data in {folder}; only one may run (CTR-15).",
@@ -1138,7 +1210,7 @@
     "job_restored": "Stopped by a restore: the job came back with the data of the backup and does not run by itself.",
     "job_running": "Job {job} is running. Stop it with stop job {job}, or wait until it ends.",
     "job_task_unknown": "Job {job} belongs to the task {task}, which this program version does not have.",
-    "job_time_limit": "The job was stopped: it ran longer than its time limit of {minutes} minutes.",
+    "job_time_limit": "The job was stopped: it ran longer than its time limit of {minutes, plural, one {# minute} other {# minutes}}.",
     "job_unexpected": "An unexpected error occurred in the job.",
     "language_unknown": "There are no texts in the language {language}. Available: {available}",
     "database_in_use": "The database {file} is still open in another process; the restore waits for every process to close it. Nothing was changed.",
@@ -1180,7 +1252,7 @@
     "tool_failed": "The program {tool} failed (exit code {returncode}).",
     "tool_not_found": "The program {tool} is missing from the image.",
     "tool_output_invalid": "The program {tool} wrote output that this program does not understand.",
-    "tool_timeout": "The program {tool} did not finish within {seconds} seconds and was stopped.",
+    "tool_timeout": "The program {tool} did not finish within {seconds, plural, one {# second} other {# seconds}} and was stopped.",
     "tool_unusable": "The program {tool} is in the image but did not answer as expected when this program started; the log of the start names the reason.",
     "tool_unfit": "The program {tool} {version} in the image does not fit this program.",
     "tool_not_recorded": "The program {tool} is not in the tool directory; start this program again and look at `status`.",
@@ -1207,7 +1279,7 @@
     "settings_document_exists": "{file} exists already; choose another name with --name.",
     "settings_document_unwritable": "{file} cannot be written. Check that the user ID of the container may write to /data/exports.",
     "settings_document_unknown": "There is no settings document {name} in /data/exports.",
-    "download_range_invalid": "The requested part lies outside the file of {size} bytes.",
+    "download_range_invalid": "The requested part lies outside the file of {size, plural, one {# byte} other {# bytes}}.",
     "transfer_purpose_unknown": "There is nothing to upload or download for {purpose}.",
     "transfer_purpose_not_allowed": "You may not upload or download for {purpose}.",
     "upload_not_found": "This upload does not exist (any more); start it again.",
@@ -1223,7 +1295,7 @@
     "external_db_missing": "This needs the external database, but none is set up: DB_HOST is empty.",
     "external_db_unavailable": "The external database {database} on {host} cannot be reached. The program goes on; try again once it is back.",
     "external_db_refused": "The external database {database} refused a statement ({detail}).",
-    "external_db_outdated": "The external database {database} lacks {pending} migration(s) of this version. An administrator applies them with migrate external, or the next start does.",
+    "external_db_outdated": "The external database {database} lacks {pending, plural, one {# migration} other {# migrations}} of this version. An administrator applies {pending, plural, one {it} other {them}} with migrate external, or the next start does.",
     "backup_external_missing": "The backup {name} holds the external database, but none is set up here: DB_HOST is empty. Set it up, or restore only the data on /config: restore {name} --internal-only",
     "external_backup_unsupported": "The external database cannot be backed up: the backup of its tables needs PostgreSQL, not {dialect}.",
     "external_backup_failed": "The external database {database} could not be exported: it refused a statement ({detail}).",
@@ -1235,22 +1307,22 @@
     "command_not_granted": "Your role does not allow {command}.",
     "api_not_granted": "Your role does not allow this command.",
     "access_token_invalid": "The access token is missing, wrong, expired or revoked; ask its user for a new one.",
-    "access_wait": "Too many wrong access tokens from this address; try again in {seconds} seconds.",
+    "access_wait": "Too many wrong access tokens from this address; try again in {seconds, plural, one {# second} other {# seconds}}.",
     "access_closed": "An access from outside never reaches this address: sign in with a password for it.",
     "access_name_invalid": "{access} is no valid name for an access: a lowercase letter, then lowercase letters, digits and -, at most 40.",
     "access_exists": "{user} has an access {access} already.",
     "access_unknown": "{user} has no access {access}.",
     "access_role_not_allowed": "An access of {user} cannot have the role {role}; possible: {roles}. An access never gets admin or more than its user's role.",
     "access_expiry_twice": "Give either --days or --never, not both.",
-    "access_days_invalid": "An access expires after 1 to {most} days, not {days}; for longer, --never.",
+    "access_days_invalid": "An access expires after 1 to {most, plural, one {# day} other {# days}}, not {days}; for longer, --never.",
     "access_for_other": "Every user creates their own accesses; nobody creates one for another user, administrators neither.",
     "schedule_not_granted": "The role of the schedule's owner does not allow {command}.",
     "role_unknown": "There is no role {role}.",
     "role_exists": "A role {role} exists already.",
     "role_fixed": "{role} is a fixed role: it follows the commands' levels and never changes.",
     "role_name_invalid": "{role} is no valid role name: a lowercase letter, then lowercase letters, digits and -, at most 40.",
-    "role_in_use": "{accounts} user(s) still have the role {role}; give them another one first (edit user).",
-    "role_held": "{accesses} access(es) from outside still have the role {role}; revoke them first (del access).",
+    "role_in_use": "{accounts, plural, one {# user still has} other {# users still have}} the role {role}; give them another one first (edit user).",
+    "role_held": "{accesses, plural, one {# access from outside still has} other {# accesses from outside still have}} the role {role}; revoke {accesses, plural, one {it} other {them}} first (del access).",
     "role_command_unknown": "{command} is no command a role can grant: the management of users and roles, a restore and an import of settings stay with admin.",
     "role_own_account": "Nobody changes their own role; another administrator does it.",
     "mcp_tool_unknown": "There is no tool {tool} for this agent.",
@@ -1260,7 +1332,7 @@
     "schedule_changes_off": "Agents may not change schedules here; an administrator allows it with the setting mcp.schedule_changes.",
     "setting_not_for_agents": "The setting {key} is changed by an administrator only, never by an agent.",
     "registration_off": "MCP clients cannot register themselves here; an administrator allows it with the setting mcp.open_registration.",
-    "registration_wait": "This address registered {most} clients within the last hour; try again later.",
+    "registration_wait": "This address registered {most, plural, one {# client} other {# clients}} within the last hour; try again later.",
     "registration_grant": "An MCP client registers only for the authorization code (grant_types authorization_code and refresh_token).",
     "registration_redirect": "A redirect address must use https, or http to localhost or a loopback address.",
     "outgoing_address_invalid": "{address} is no address for a connection: it needs http:// or https:// and a host, and holds no user, password, query or fragment.",
@@ -1273,12 +1345,19 @@
     "outgoing_busy": "The service of {connection} is busy or away for now (HTTP {status}); try again later.",
     "outgoing_unreachable": "The service of {connection} cannot be reached ({reason}).",
     "outgoing_answer": "The service of {connection} answered with HTTP {status}.",
-    "outgoing_too_large": "The service's answer is larger than {most} bytes and was broken off.",
+    "outgoing_too_large": "The service's answer is larger than {most, plural, one {# byte} other {# bytes}} and was broken off.",
     "outgoing_packed": "The service answered packed ({encoding}) although the program asked for an answer as it is; it reads none it would have to unpack first.",
     "outgoing_not_json": "The service's answer is no JSON.",
+    "outgoing_too_slow": "The transfer with {connection} fell below its minimum rate and was stopped.",
+    "outgoing_stream_in_request": "The transfer with {connection} is larger than 10 MiB and must run in a job or from the command line, not in a web or MCP request.",
+    "outgoing_option_refused": "The call of {connection} tried to set the disallowed option {option}.",
     "connection_need_invalid": "The need {connection} in connections.needs is not valid ({detail}).",
+    "connection_name_invalid": "{connection} is no name for a connection: a lowercase letter, then lowercase letters, digits and _, at most 40.",
+    "connection_need_unknown": "The program has no need named {need} in connections.needs.",
+    "connection_need_single": "The need {need} has one fixed connection: set it with edit connection {need}.",
+    "connection_exists": "There is already a connection named {connection}.",
     "connection_header_invalid": "The header of {connection} is not valid: --header only with --auth header, a header name such as X-Api-Key, never one a call sets itself.",
-    "connection_timeout_invalid": "The time limit of {connection} must lie between 1 and {most} seconds.",
+    "connection_timeout_invalid": "The time limit of {connection} must lie between 1 and {most, plural, one {# second} other {# seconds}}.",
     "connection_secret_invalid": "This secret does not fit {connection} ({auth}): one line, for basic user:password; a connection without sign-in has none.",
     "connection_unknown": "The program calls no service named {connection}; dir connection lists those it calls.",
     "connection_not_ready": "The connection {connection} is not set up or lacks its secret; dir connection shows what is missing.",
@@ -1289,7 +1368,13 @@
     "webhook_event_invalid": "A webhook may get only these events: {offered}.",
     "webhook_exists": "There is already a webhook named {webhook}.",
     "webhook_unknown": "There is no webhook named {webhook}.",
-    "webhook_secret_unreadable": "The webhook's secret cannot be decrypted, after a restore without web.backup_key; delete the webhook and create it again."
+    "webhook_secret_unreadable": "The webhook's secret cannot be decrypted, after a restore without web.backup_key; delete the webhook and create it again.",
+    "layout_invalid": "The layout cannot be kept: {detail}.",
+    "layout_name_invalid": "{name} is no name of a dashboard: lowercase letters, digits, - and _, up to 64.",
+    "layout_needs_user": "The terminal is no user: name the user with --user.",
+    "document_unknown": "This program keeps nothing of this kind.",
+    "document_only_preference": "Only import preference takes this over.",
+    "approval_not_found": "No request has the ID {approval}."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -1321,7 +1406,8 @@
     "serve": "start the web server",
     "shell": "start the interactive shell",
     "mcp": "start the MCP server",
-    "manage": "Django administration"
+    "manage": "Django administration",
+    "check": "check objects against their rules without changing them"
   },
   "web": {
     "skip": "Skip to the content",
@@ -1409,7 +1495,7 @@
         "upload_label": "Drop the backup here"
       },
       "password": {
-        "rules": "At least {minimum} characters, not only digits, not a common password and not similar to the user name.",
+        "rules": "At least {minimum, plural, one {# character} other {# characters}}, not only digits, not a common password and not similar to the user name.",
         "saved": "Password saved. Other browsers you are signed in with are signed out."
       },
       "backup": {
@@ -1464,10 +1550,7 @@
       "closed": "Whatever its role, a connection never manages users, roles or accesses, never changes passwords or two-factor sign-in, never uploads, and never runs a command that asks for the password.",
       "admin_level": "This role holds commands of the level admin, and the client runs them from outside. Closed all the same: managing users, roles and accesses, passwords, two-factor sign-in, uploads and every command that asks for the password.",
       "expiry": "Expires",
-      "days": {
-        "one": "after {count} day",
-        "other": "after {count} days"
-      },
+      "days": "after {count, plural, one {# day} other {# days}}",
       "never": "never",
       "password": "Your password",
       "password_help": "Allowing creates an access in your name: confirm your password first.",
@@ -1482,7 +1565,7 @@
     "events": {
       "search": "Search the events",
       "levels": "Levels",
-      "shown": "{shown} of {total} events shown",
+      "shown": "{shown} of {total, plural, one {# event} other {# events}} shown",
       "none_match": "No event matches the filter.",
       "failed": "The events could not be loaded.",
       "all": "All events"
@@ -1596,7 +1679,7 @@
       "rights_title": "Commands of {role}",
       "fixed_rights": "A fixed role follows the levels of the commands and never changes.",
       "own_rights": "Tick the commands this role grants. The change applies to its users from their next request on.",
-      "rights_question": "Change what {role} grants: {allowed} more, {denied} fewer command(s)?",
+      "rights_question": "Change what {role} grants: {allowed, plural, one {# command} other {# commands}} more, {denied, plural, one {# command} other {# commands}} fewer?",
       "command": "Command",
       "level": "Level",
       "save": "Save",
@@ -1641,7 +1724,7 @@
         "FCP": "First content shown",
         "TTFB": "First byte"
       },
-      "measured": "{count} measurements, largest {largest}",
+      "measured": "{count, plural, one {# measurement} other {# measurements}}, largest {largest}",
       "ratings": "Ratings",
       "rating": {
         "good": "good: {count}",
@@ -1651,8 +1734,8 @@
       "requests": "Requests",
       "waits": "Database commits",
       "retries": "Lost tries of database commits",
-      "cache_waits": "Waits for the shared cache",
-      "cache_refused": "Refused entries of the shared cache",
+      "cache_waits": "Waits for the rack cache",
+      "cache_refused": "Refused entries of the rack cache",
       "series": "Series",
       "count": "Count",
       "average": "Average",
@@ -1671,8 +1754,8 @@
     },
     "form": {
       "required": "Please fill this in.",
-      "too_short": "At least {minimum} characters.",
-      "too_long": "At most {maximum} characters.",
+      "too_short": "At least {minimum, plural, one {# character} other {# characters}}.",
+      "too_long": "At most {maximum, plural, one {# character} other {# characters}}.",
       "too_small": "At least {minimum}.",
       "too_big": "At most {maximum}.",
       "invalid": "This value is not valid.",
@@ -1721,8 +1804,9 @@
       "cores": "Cores",
       "quota": "CPU quota {quota}",
       "web": "Web",
-      "workers": "{workers} of {by_cores} workers, up to {limit} threads each, {threads} threads now",
-      "web_stopped": "serve does not run ({by_cores} workers by the cores)",
+      "workers": "{workers} of {by_cores, plural, one {# worker} other {# workers}}, up to {limit, plural, one {# thread} other {# threads}} each, {threads, plural, one {# thread} other {# threads}} now",
+      "workers_uncounted": "{workers} of {by_cores, plural, one {# worker} other {# workers}}, up to {limit, plural, one {# thread} other {# threads}} each",
+      "web_stopped": "serve does not run ({by_cores, plural, one {# worker} other {# workers}} by the cores)",
       "memory": "Memory",
       "memory_used": "{used} of {limit} in use, pressure {pressure} %",
       "emergency": "Emergency mode",
@@ -1730,12 +1814,15 @@
       "emergency_stage": "stage {stage}",
       "emergency_unknown": "unknown without serve",
       "free": "{free} free",
+      "missing": "missing",
       "writable": "writable",
       "not_writable": "NOT writable",
       "proxy_not_trusted": "This page came over HTTPS, but the program saw plain HTTP: its reverse proxy is not in web.trusted_proxies, or does not send X-Forwarded-For and X-Forwarded-Proto. Until then the login cookie is not marked secure, and the sign-in throttle counts every client as the proxy.",
       "same_device": "/data, which holds the backups, is on the same disk as /config; a failing disk takes the backups with it.",
       "without_https": "This page was reached without HTTPS. Accesses from outside send their token or client secret with every call, readable by anyone on the network: set up HTTPS, for example with a reverse proxy.",
-      "backups_waiting": "{count} backups wait on /config for /data, which cannot be reached now; they are delivered as soon as it is back.",
+      "backups_waiting": "{count, plural, one {# backup waits} other {# backups wait}} on /config for /data, which cannot be reached now; {count, plural, one {it is} other {they are}} delivered as soon as /data is back.",
+      "cleanup_due": "Cleanup still due for the deleted user {user}: {cleanups}. The worker runs it again until it ran; the event account_cleanup_failed in the log names why it failed.",
+      "cleanup_due_anonymous": "Cleanup still due for a deleted user: {cleanups}. The worker runs it again until it ran.",
       "backup_key": "Fingerprint of the key that signs the backups. Note it down: after the loss of /config a restore asks for it.",
       "jobs": "Jobs",
       "no_jobs": "No job runs or waits.",
@@ -1761,24 +1848,26 @@
       "op_jobs_value": "at most {most} at a time ({source})",
       "op_web_steward": "Web steward",
       "op_mcp_steward": "MCP steward",
-      "op_steward_value": "at most {requests} requests at once",
+      "op_steward_value": "at most {requests, plural, one {# request} other {# requests}} at once",
       "op_caches": "Caches",
       "op_caches_value": "{used} of {budget}",
-      "op_shared_cache": "Shared cache",
-      "op_shared_cache_value": "{used}, {entries} entries, at most {most}",
+      "op_rack_cache": "Rack cache",
+      "op_rack_cache_entries": "{entries, plural, one {# entry} other {# entries}}",
+      "op_rack_cache_most": "at most {most}",
       "op_shm": "Shared memory (/dev/shm)",
       "op_shm_value": "{used} of {size}",
       "op_scribe": "Scribe",
-      "op_scribe_value": "{queue} changes waiting, {failed} failed",
+      "op_scribe_value": "{queue, plural, one {# change waiting} other {# changes waiting}}, {failed} failed",
       "op_watcher": "Watcher",
-      "op_watcher_value": "{watched} processes, {crashes} ended without a clean exit, {freezes} freezes",
+      "op_watcher_value": "{watched, plural, one {# process} other {# processes}}, {crashes} ended without a clean exit, {freezes, plural, one {# freeze} other {# freezes}}",
       "tools": "Tools",
       "tool_ok": "ready",
       "tool_missing": "missing",
       "tool_failed": "does not answer",
       "tool_unfit": "does not fit",
       "migrations_outdated": "lacks migrations: migrate external",
-      "migrations_too_new": "from a newer version"
+      "migrations_too_new": "from a newer version",
+      "connection_checking": "being checked"
     },
     "jobs": {
       "title": "Jobs",
@@ -1792,7 +1881,7 @@
       "every_hour": "Show every time",
       "job": "Job",
       "progress_column": "Progress",
-      "progress": "{handled} of {total} items",
+      "progress": "{handled} of {total, plural, one {# item} other {# items}}",
       "created": "Started",
       "updated": "Last change",
       "account": "User",
@@ -1889,7 +1978,7 @@
       "restore_from": "Backup {name} of version {version}, made {time}",
       "replaces": "replaces {file}",
       "safety": "A backup of the current state is made first.",
-      "external": "replaces the external database {database}: {count} tables",
+      "external": "replaces the external database {database}: {count, plural, one {# table} other {# tables}}",
       "external_kept": "the external database stays as it is",
       "external_missing": "the backup holds the external database, but none is set up here: only the data on /config is restored",
       "internal_only": "Only the data on /config; leave the external database as it is",
@@ -2053,7 +2142,7 @@
       "import_title": "Import preferences",
       "import_question": "Take over the preferences of {name}?",
       "import": "Import",
-      "imported": "Took over {values} preferences."
+      "imported": "Took over {values, plural, one {# preference} other {# preferences}}."
     },
     "about": {
       "title": "About",
@@ -2069,8 +2158,8 @@
       "granian": "Granian",
       "base_image": "Base image",
       "cores": "CPU limit",
-      "cores_value": "{cores} cores",
-      "cores_quota": "{cores} cores (quota {quota})",
+      "cores_value": "{cores, plural, one {# core} other {# cores}}",
+      "cores_quota": "{cores, plural, one {# core} other {# cores}} (quota {quota})",
       "memory": "Memory limit",
       "tools": "Tools",
       "tool_path": "Path",
@@ -2116,10 +2205,7 @@
       "role": "Role",
       "no_role": "Your role allows no role for a new access.",
       "expiry": "Expires",
-      "days": {
-        "one": "after {count} day",
-        "other": "after {count} days"
-      },
+      "days": "after {count, plural, one {# day} other {# days}}",
       "never": "never",
       "expired": "expired",
       "created": "Created",
@@ -2169,6 +2255,13 @@
       "forget": "Forget",
       "forget_title": "Forget the connection",
       "forget_question": "Forget the address and the secret of {connection}? The program still needs the service.",
+      "delete_connection_title": "Delete the connection",
+      "delete_connection_question": "Delete the connection {connection} and its secret?",
+      "new_connection": "New connection",
+      "new_question": "Create the connection {connection}?",
+      "need": "Need",
+      "connection_name": "Name",
+      "connection_name_help": "Lowercase letters, digits and _, starting with a letter; also names the Docker secret connection_<name>.",
       "edit_title": "Set {connection}",
       "edit_question": "Set where {connection} is and how a call signs in?",
       "secret_title": "Secret of {connection}",
@@ -2429,7 +2522,7 @@
         },
         "dashboard": {
           "title": "Arrangeable dashboard",
-          "rule": "DashboardGrid where the user arranges tiles: moved by the handle, resized at the corner, the same with Space, the arrow keys and Shift, every step announced. The layout is the user's, on the server (ui.dashboard); a narrow screen shows one column."
+          "rule": "DashboardGrid where the user arranges tiles: moved by the handle, resized at the corner, the same with Space, the arrow keys and Shift, every step announced. The layout is the user's, on the server (edit layout); a narrow screen shows one column."
         },
         "panes": {
           "title": "Resizable panes",
@@ -2525,7 +2618,7 @@
         "table": "Users of the example",
         "names": "Names of the example",
         "remove": "Remove {name}",
-        "waiting": "{count} jobs are waiting.",
+        "waiting": "{count, plural, one {# job is waiting} other {# jobs are waiting}}.",
         "more": "More jobs",
         "day": "Day {number}",
         "series": "Series {number}",
@@ -2588,19 +2681,20 @@
       "export": {
         "label": "Export CSV",
         "busy": "Exporting …",
-        "ready": "{rows} rows exported as CSV.",
+        "ready": "{rows, plural, one {# row} other {# rows}} exported as CSV.",
         "failed": "The export (job {job}) did not finish."
       }
     },
     "dashboard": {
       "how": "Press Space to pick up the tile; the arrow keys move it, with Shift they change its size; Space puts it down and Escape cancels.",
       "handle": "Move or resize {name}",
-      "picked": "{name} picked up, column {column}, row {row}, {width} by {height} cells.",
+      "picked": "{name} picked up, column {column}, row {row}, {width} by {height} {cells, plural, one {cell} other {cells}}.",
       "moved": "{name} at column {column}, row {row}.",
-      "resized": "{name} is {width} by {height} cells.",
+      "resized": "{name} is {width} by {height} {cells, plural, one {cell} other {cells}}.",
       "dropped": "{name} put down at column {column}, row {row}.",
       "cancelled": "Move cancelled, {name} back at column {column}, row {row}.",
-      "reset": "Back to the standard layout"
+      "reset": "Back to the standard layout",
+      "changed_elsewhere": "This dashboard was changed in another window: it shows that layout now, and your last change was not kept."
     },
     "panes": {
       "splitter": "Between {before} and {after}"
@@ -2650,7 +2744,8 @@
     "would_password": "The password of {user} would be changed.",
     "deleted": "The user {user} was deleted.",
     "would_deleted": "The user {user} would be deleted.",
-    "signed_out": "{count} other session(s) signed out.",
+    "signed_out": "{count, plural, one {# other session} other {# other sessions}} signed out.",
+    "cleanups_due": "Cleanup runs afterwards: {cleanups}. One that fails stays due and shows in status until it ran.",
     "two_factor_setup": "Add this secret to the authenticator app for {user}:",
     "two_factor_next": "Then switch it on with: edit two-factor --code <the six digits>",
     "two_factor_on": "Two-factor sign-in is on for {user}.",
@@ -2667,11 +2762,16 @@
     "role_changed": "{user} has the role {role} now.",
     "would_role_changed": "{user} would get the role {role}."
   },
+  "dashboard": {
+    "layouts": "Layouts of {user}, version {version}:",
+    "none": "none; the tiles stand in their order",
+    "changed": "Stored."
+  },
   "roles": {
     "none": "There are no roles.",
     "fixed": "fixed",
-    "accounts": "{count} user(s)",
-    "commands": "{count} command(s)",
+    "accounts": "{count, plural, one {# user} other {# users}}",
+    "commands": "{count, plural, one {# command} other {# commands}}",
     "every": "every command",
     "grants": "{role} grants:",
     "grants_nothing": "{role} grants no command of its own; every user still changes their own password and preferences.",
@@ -2711,18 +2811,24 @@
   },
   "connections": {
     "none": "The program calls no services outside it.",
+    "none_set_up": "No connections are set up yet.",
+    "offered_needs": "Needs that accept named connections: {needs}",
     "not_set_up": "not set up",
     "offered": "Ways to sign in: {ways}",
     "not_ready": "Not asked: the connection is not set up or lacks its secret.",
     "reachable": "Answers: HTTP {status} in {ms} ms.",
     "unreachable": "Does not answer as expected: HTTP {status}. {reason}",
     "without_tls": "without TLS: calls and their secret travel readable on the network",
+    "created": "The connection {connection} was created.",
+    "would_created": "The connection {connection} would be created.",
     "changed": "The connection {connection} was set.",
     "would_changed": "The connection {connection} would be set.",
     "secret_set": "The secret of {connection} was set.",
     "would_secret_set": "The secret of {connection} would be set.",
     "deleted": "The connection {connection} was forgotten; the program still needs it.",
     "would_deleted": "The connection {connection} would be forgotten.",
+    "deleted_instance": "The connection {connection} was deleted.",
+    "would_deleted_instance": "The connection {connection} would be deleted.",
     "auth": {
       "none": "no sign-in",
       "bearer": "bearer token",
@@ -2735,7 +2841,8 @@
       "unreadable": "secret set in the app, but unreadable: set it again",
       "missing": "secret missing",
       "none": "no secret needed"
-    }
+    },
+    "orphaned": "Stored for a need this version no longer offers, never called: {connections} (del connection <name> removes them)"
   },
   "webhooks": {
     "none": "There are no webhooks.",
@@ -2743,7 +2850,7 @@
     "no_deliveries": "No deliveries yet.",
     "counts": "{waiting} waiting, {failed} failed",
     "last": "last delivered {time}",
-    "attempts": "{attempts} tries",
+    "attempts": "{attempts, plural, one {# try} other {# tries}}",
     "next": "next try {time}",
     "state": {
       "waiting": "waiting",
@@ -2805,30 +2912,30 @@
     "too_large": "The request is larger than 8 MiB; larger files go up in pieces."
   },
   "warning": {
-    "restore": "{count} file(s) on /config will be replaced or removed!",
-    "undo_job": "{count} file(s) will be restored or removed!",
-    "run_checksum": "{count} file(s) will be changed!",
-    "import": "{count} value(s) will be replaced!"
+    "restore": "{count, plural, one {# file} other {# files}} on /config will be replaced or removed!",
+    "undo_job": "{count, plural, one {# file} other {# files}} will be restored or removed!",
+    "run_checksum": "{count, plural, one {# file} other {# files}} will be changed!",
+    "import": "{count, plural, one {# value} other {# values}} will be replaced!"
   },
   "footer": {
-    "jobs": "{count} job(s)",
-    "audit": "{count} entries",
+    "jobs": "{count, plural, one {# job} other {# jobs}}",
+    "audit": "{count, plural, one {# entry} other {# entries}}",
     "metrics": "{count} series",
-    "events": "{count} event(s)",
-    "backups": "{count} backup(s) · {size}",
-    "files": "{count} file(s) · {size}",
-    "folders": "{count} folder(s)",
-    "exclusions": "{count} exclusion(s)",
-    "runs": "{count} run(s)",
-    "users": "{count} user(s)",
-    "schedules": "{count} schedule(s)",
-    "roles": "{count} role(s)"
+    "events": "{count, plural, one {# event} other {# events}}",
+    "backups": "{count, plural, one {# backup} other {# backups}} · {size}",
+    "files": "{count, plural, one {# file} other {# files}} · {size}",
+    "folders": "{count, plural, one {# folder} other {# folders}}",
+    "exclusions": "{count, plural, one {# exclusion} other {# exclusions}}",
+    "runs": "{count, plural, one {# run} other {# runs}}",
+    "users": "{count, plural, one {# user} other {# users}}",
+    "schedules": "{count, plural, one {# schedule} other {# schedules}}",
+    "roles": "{count, plural, one {# role} other {# roles}}"
   },
   "mcp": {
-    "queued": "Job {job} is queued. Ask type_job {job} in about {seconds} seconds; it shows the result once the job ended.",
-    "job_running": "The job has not ended yet; ask again in about {seconds} seconds.",
+    "queued": "Job {job} is queued. Ask type_job {job} in about {seconds, plural, one {# second} other {# seconds}}; it shows the result once the job ended.",
+    "job_running": "The job has not ended yet; ask again in about {seconds, plural, one {# second} other {# seconds}}.",
     "preview": "Nothing has changed yet: this is what would happen. Show it to the user, and call the tool again with yes: true to carry it out.",
-    "export_too_large": "The file {file} has {size} bytes, more than the {maximum} an answer carries. Narrow the export with its options, or read the list page by page with its dir tool; the file waits a few minutes for the web interface or the CLI.",
+    "export_too_large": "The file {file} has {size, plural, one {# byte} other {# bytes}}, more than the {maximum} an answer carries. Narrow the export with its options, or read the list page by page with its dir tool; the file waits a few minutes for the web interface or the CLI.",
     "export_gone": "The file {file} was handed over already or is removed; export again to get it.",
     "error_details": "Error ID {error_id}: type_error {error_id} shows the details (profile operate)."
   }

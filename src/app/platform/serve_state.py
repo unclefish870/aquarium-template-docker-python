@@ -89,8 +89,8 @@ class ServeState:
             the caches.
         caches_used: What the caches hold together, `None` before the memory regulator decided.
         caches_budget: What the memory regulator allows them together.
-        shared_most: The most the shared cache may hold: half its tmpfs.
-        cache_tmpfs: The size of the shared cache's tmpfs, its ceiling.
+        rack_most: The most the rack cache may hold: half its tmpfs; from the start on.
+        cache_tmpfs: The size of the rack cache's tmpfs, its ceiling; from the start on.
     """
 
     children: list[str] = field(default_factory=list)
@@ -124,7 +124,7 @@ class ServeState:
     steward_reserve: int = 0
     caches_used: int | None = None
     caches_budget: int | None = None
-    shared_most: int | None = None
+    rack_most: int | None = None
     cache_tmpfs: int | None = None
 
     def write(self, path: Path) -> None:
@@ -182,7 +182,7 @@ _OPTIONAL_INTEGERS = frozenset(
         "memory_limit",
         "caches_used",
         "caches_budget",
-        "shared_most",
+        "rack_most",
         "cache_tmpfs",
     }
 )

@@ -5,7 +5,7 @@ import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionList, WebhookList, WebhookReport } from "../../src/api/generated";
-import type { Connection, Webhook } from "../../src/connections/connections";
+import type { Connection, OfferedNeed, Webhook } from "../../src/connections/connections";
 import { mountApp as mounted, shown, typeInto, unmountAll } from "../app/mount";
 import { server } from "../server";
 
@@ -20,6 +20,8 @@ afterEach(unmountAll);
 
 const HOME: Connection = {
   name: "home_assistant",
+  need: "home_assistant",
+  multiple: false,
   purpose: "switches the lights",
   auth_offered: ["bearer", "header"],
   set_up: true,
@@ -34,11 +36,32 @@ const HOME: Connection = {
 const DOCS: Connection = {
   ...HOME,
   name: "paperless",
+  need: "paperless",
   purpose: "files the letters",
   set_up: false,
   base_url: null,
   auth: null,
   secret: "missing",
+};
+const BANK_NEED: OfferedNeed = {
+  name: "fints",
+  purpose: "fetches bank statements",
+  auth_offered: ["none", "bearer"],
+};
+const SPARKASSE: Connection = {
+  name: "sparkasse",
+  need: "fints",
+  multiple: true,
+  purpose: "fetches bank statements",
+  auth_offered: ["none", "bearer"],
+  set_up: true,
+  base_url: "https://fints.sparkasse.example/",
+  auth: "none",
+  header: null,
+  secret: "none",
+  without_tls: false,
+  timeout_seconds: 30,
+  changed: "2026-11-15T08:00:00+00:00",
 };
 const HOOK: Webhook = {
   name: "n8n",
@@ -53,8 +76,18 @@ const HOOK: Webhook = {
 const OFFERED = ["job_finished", "backup_failed"];
 
 /** Answers the lists of the page and records nothing. */
-function listing(connections: Connection[], webhooks: Webhook[] = []): void {
-  const list: ConnectionList = { schema_version: 1, connections, next: null };
+function listing(
+  connections: Connection[],
+  webhooks: Webhook[] = [],
+  needs: OfferedNeed[] = [],
+  orphaned: string[] = [],
+): void {
+  const list: ConnectionList = {
+    schema_version: 1,
+    connections,
+    next: null,
+    offer: { needs, orphaned },
+  };
   const hooks: WebhookList = {
     schema_version: 1,
     webhooks,
@@ -94,6 +127,12 @@ describe("the services", () => {
     expect(rows[0]).toContain("secret set in the app");
     expect(rows[0]).toContain("ready");
     expect(rows[1]).toContain("not set up");
+  });
+
+  it("name the connections of a need this version no longer offers, which only deleting removes", async () => {
+    listing([HOME], [], [], ["sparkasse"]);
+    const { wrapper } = await mountApp();
+    expect(wrapper.find(".alert-warning").text()).toContain("never called: sparkasse");
   });
 
   it("say so when the program calls none, and when they cannot be read", async () => {
@@ -243,6 +282,57 @@ describe("the services", () => {
       "?name=home_assistant&dry_run=true",
       "?name=home_assistant&confirm=true",
     ]);
+  });
+
+  it("create and delete named connections for a multiple need", async () => {
+    listing([], [], [BANK_NEED]);
+    const created: unknown[] = [];
+    const deleted: string[] = [];
+    server.use(
+      http.post("/api/v1/new/connection", async ({ request }) => {
+        created.push(await request.json());
+        return HttpResponse.json({ schema_version: 1, connection: SPARKASSE, changed: true });
+      }),
+      http.delete("/api/v1/del/connection", ({ request }) => {
+        deleted.push(new URL(request.url).search);
+        return HttpResponse.json({ schema_version: 1, connection: SPARKASSE, changed: true });
+      }),
+    );
+    const { wrapper } = await mountApp();
+    expect(wrapper.text()).toContain("No connections are set up yet.");
+    await button(wrapper, "New connection")?.trigger("click");
+    const nameInput = await shown<HTMLInputElement>(
+      ".modal input[autocomplete=off]:not([type=url])",
+    );
+    typeInto(nameInput, "sparkasse");
+    const urlInput = await shown<HTMLInputElement>(".modal input[type=url]");
+    typeInto(urlInput, "https://fints.sparkasse.example/");
+    (editDialog()?.querySelector("form") as HTMLFormElement).requestSubmit();
+    await confirmWith("Create");
+    await vi.waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toEqual({
+      name: "sparkasse",
+      need: "fints",
+      url: "https://fints.sparkasse.example/",
+      auth: "none",
+      timeout: 30,
+    });
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("The connection sparkasse was created."),
+    );
+
+    unmountAll();
+    listing([SPARKASSE], [], [BANK_NEED]);
+    const withInstance = await mountApp();
+    expect(withInstance.wrapper.find("tbody").text()).toContain("sparkasse");
+    await button(withInstance.wrapper, "Delete")?.trigger("click");
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("The connection sparkasse would be deleted."),
+    );
+    await confirmWith("Delete");
+    await vi.waitFor(() =>
+      expect(deleted).toEqual(["?name=sparkasse&dry_run=true", "?name=sparkasse&confirm=true"]),
+    );
   });
 });
 

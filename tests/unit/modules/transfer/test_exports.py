@@ -250,8 +250,13 @@ def test_a_download_keeps_the_files_version_so_that_a_broken_one_continues(tmp_p
     assert store.download("anna", report.file).modified == first  # same `ETag`: `If-Range` fits
 
 
-def test_an_export_keeps_the_reserve_of_config_free(tmp_path: Path) -> None:
-    files = ConfigFiles(tmp_path, reserve=ConfigFiles(tmp_path).free() + 1)
+def test_an_export_keeps_the_reserve_of_config_free(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A fixed free space: tests in parallel free and fill the same disk.
+    free = 1 << 40
+    monkeypatch.setattr(ConfigFiles, "free", lambda _: free)
+    files = ConfigFiles(tmp_path, reserve=free - 512 * 1024)
     export = ExportList(
         "row",
         columns(RowList),

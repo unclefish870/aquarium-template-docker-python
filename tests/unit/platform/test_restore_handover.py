@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from app.platform import locks, restore_handover
@@ -64,3 +65,24 @@ def test_a_command_line_started_again_finds_the_job_it_queued(tmp_path: Path) ->
     assert restore_handover.job_of_call(tmp_path, "A1B2C3") is None
     restore_handover.remember_call(tmp_path, "A1B2C3", 12)
     assert restore_handover.job_of_call(tmp_path, "A1B2C3") == 12
+
+
+def test_another_process_with_the_callers_number_is_never_taken_for_it(tmp_path: Path) -> None:
+    """A number given again later names another process: its start time differs."""
+    lock = tmp_path / "instance.lock"
+    own = restore_handover.start_time(os.getpid())
+    assert own
+    restore_handover.write(tmp_path, replace(_handover(), started=own))
+    assert restore_handover.pending(tmp_path, lock) is not None
+    restore_handover.write(tmp_path, replace(_handover(), started=str(int(own) + 1)))
+    assert restore_handover.pending(tmp_path, lock) is None
+
+
+def test_old_notes_of_calls_go_when_a_new_one_is_written(tmp_path: Path) -> None:
+    restore_handover.remember_call(tmp_path, "old", 1)
+    old = tmp_path / "restore-calls" / "old"
+    long_ago = old.stat().st_mtime - restore_handover.CALL_KEPT_SECONDS - 1
+    os.utime(old, (long_ago, long_ago))
+    restore_handover.remember_call(tmp_path, "new", 2)
+    assert restore_handover.job_of_call(tmp_path, "old") is None
+    assert restore_handover.job_of_call(tmp_path, "new") == 2

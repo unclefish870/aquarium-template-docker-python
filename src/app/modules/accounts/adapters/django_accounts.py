@@ -5,13 +5,18 @@ program's accounts lives anywhere else. Django is set up by `ready` before the f
 CLI too, so that the user commands work without `serve`.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 from app.kernel.errors import DomainError
 from app.kernel.requester import ADMIN
-from app.modules.accounts.domain.account import SIGN_OUT_KEY, AccountSummary, SignOut
+from app.modules.accounts.domain.account import (
+    SIGN_OUT_KEY,
+    AccountSummary,
+    PendingCleanup,
+    SignOut,
+)
 from app.platform.orm import retried
 from app.platform.versions import SESSIONS, raise_version
 
@@ -61,6 +66,11 @@ class DjangoAccountStore:
         account = _accounts().objects.select_related("role").filter(username=name).first()
         return None if account is None else self._summary(account)
 
+    def is_retired(self, name: str) -> bool:
+        """Tells whether `name` belonged to a deleted account (SEC-09)."""
+        self._ready()
+        return bool(_retired().objects.filter(username=name).exists())
+
     def check_password(self, name: str, password: str) -> None:
         """Checks the password with Django's rules: length, common passwords, digits, name.
 
@@ -82,8 +92,9 @@ class DjangoAccountStore:
         """Creates the account with its role; one with `admin` is `is_staff` and `is_superuser`.
 
         Raises:
-            DomainError: The name was taken in the meantime (`account_exists`), or with `first`
-                an account exists already (`accounts_exist`).
+            DomainError: The name was taken in the meantime (`account_exists`), belonged to a
+                deleted account (`account_name_retired`), or with `first` an account exists
+                already (`accounts_exist`).
         """
         self._ready()
         from django.contrib.auth.hashers import make_password
@@ -96,6 +107,8 @@ class DjangoAccountStore:
         def created() -> Any:  # Any (QUA-02): Django's model; run again after a conflict
             if first and _accounts().objects.exists():
                 raise DomainError("accounts_exist")
+            if _retired().objects.filter(username=name).exists():
+                raise DomainError("account_name_retired", user=name)
             # A new object each try: a lost one keeps the ID it was given.
             account = _accounts()(
                 username=name,
@@ -152,13 +165,54 @@ class DjangoAccountStore:
 
         return retried(end)
 
-    def delete(self, name: str) -> None:
-        """Deletes the account; its second factor goes with it."""
+    def delete(self, name: str, cleanups: Sequence[str] = ()) -> None:
+        """Deletes the account and retires its name in the same transaction; 2FA goes with it.
+
+        The cleanups still to run for it are written in that transaction too (DAT-03).
+        """
         self._ready()
-        retried(_accounts().objects.filter(username=name).delete)
+
+        def deleted() -> None:
+            removed, _ = _accounts().objects.filter(username=name).delete()
+            if removed:
+                _retired().objects.get_or_create(
+                    username=name, defaults={"retired_at": datetime.now(UTC)}
+                )
+                for cleanup in cleanups:
+                    _due().objects.get_or_create(username=name, cleanup=cleanup)
+
+        retried(deleted)
+
+    def unclean(self, name: str | None = None, most: int = 100) -> tuple[PendingCleanup, ...]:
+        """Deleted accounts whose cleanups have not all run, oldest first; of one name or all."""
+        self._ready()
+        rows = _due().objects.order_by("id")
+        if name is not None:
+            rows = rows.filter(username=name)
+        found: dict[str, list[str]] = {}
+        for username, cleanup in rows.values_list("username", "cleanup")[:most]:
+            found.setdefault(username, []).append(cleanup)
+        return tuple(PendingCleanup(user, tuple(names)) for user, names in found.items())
+
+    def cleaned(self, name: str, cleanup: str) -> None:
+        """Records that one cleanup ran for a deleted account."""
+        self._ready()
+        retried(_due().objects.filter(username=name, cleanup=cleanup).delete)
 
 
 def _accounts() -> Any:  # Any (QUA-02): Django's account model, known only once it is set up
     from django.contrib.auth import get_user_model
 
     return get_user_model()
+
+
+def _retired() -> Any:  # Any (QUA-02): Django's model, known only once it is set up
+    from app.modules.accounts.adapters.models import RetiredAccount
+
+    return RetiredAccount
+
+
+def _due() -> Any:  # Any (QUA-02): Django's model, known only once it is set up
+    from app.modules.accounts.adapters.models import AccountCleanupDue
+
+    return AccountCleanupDue

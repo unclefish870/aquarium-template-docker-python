@@ -18,7 +18,7 @@ from app.entrypoints.web.once import OnceMiddleware
 from app.entrypoints.web.wsgi import SITE
 from app.kernel.events import Event
 from app.platform import once, request_ids
-from app.platform.database import uri
+from app.platform.database import DatabaseBusyError, uri
 from app.platform.once_run import TwoDatabasesError
 from app.platform.routers import CORE, PROGRAM
 from databases import core_database
@@ -95,34 +95,51 @@ def test_a_request_sent_again_gets_its_stored_answer_and_runs_no_more() -> None:
     assert request_ids.answered(key, PROGRAM) is None
 
 
-def test_the_answer_of_a_change_of_the_program_database_lies_there_and_the_audit_follows() -> None:
+def test_the_answer_of_a_change_of_the_program_database_lies_there_and_followups_come_after() -> (
+    None
+):
     order: list[str] = []
 
     def view(_request: HttpRequest) -> HttpResponse:
+        assert not once.changed(PROGRAM)
         _row(7, PROGRAM)
-        once.after_change(lambda: order.append("audit"), PROGRAM)
+        assert (once.changed(PROGRAM), once.changed(CORE)) == (True, False)
+        once.after_commit(lambda: order.append("moved"))
         order.append("view")
         return HttpResponse(b"ok")
 
     key = request_ids.new_key()
     OnceMiddleware(view)(_request(key))
-    assert order == ["view", "audit"]  # after the commit, not in the view
+    assert order == ["view", "moved"]  # after the commit, not in the view
     assert request_ids.answered(key, PROGRAM) is not None
     assert request_ids.answered(key) is None
     assert _changes(PROGRAM) == {7}
 
 
-def test_an_audit_of_a_change_of_the_core_database_stays_in_its_transaction() -> None:
-    order: list[str] = []
+def test_what_stays_either_way_follows_a_rollback_too_but_never_a_lost_commit() -> None:
+    ended: list[int] = []
 
     def view(_request: HttpRequest) -> HttpResponse:
-        _row(3)
-        once.after_change(lambda: order.append("audit"), PROGRAM)
-        order.append("view")
-        return HttpResponse(b"ok")
+        _row(1)
+        once.after_end(lambda: ended.append(500))
+        return HttpResponse(b"broken", status=500)
 
-    OnceMiddleware(view)(_request(request_ids.new_key()))
-    assert order == ["audit", "view"]
+    def lost(_request: HttpRequest) -> HttpResponse:
+        once.after_end(lambda: ended.append(503))
+        busy = sqlite3.OperationalError("database is locked")
+        busy.sqlite_errorcode = 517  # SQLITE_BUSY_SNAPSHOT: the request comes again
+        raise busy
+
+    def raising(_request: HttpRequest) -> HttpResponse:
+        once.after_end(lambda: ended.append(0))
+        raise KeyError
+
+    assert OnceMiddleware(view)(_request(request_ids.new_key())).status_code == 500
+    assert OnceMiddleware(lost)(_request(request_ids.new_key())).status_code == 503
+    with pytest.raises(KeyError):
+        OnceMiddleware(raising)(_request(request_ids.new_key()))
+    assert ended == [500, 0]
+    assert _changes() == set()
 
 
 def test_what_is_no_part_of_a_change_follows_the_commit_always() -> None:
@@ -233,7 +250,7 @@ def test_writing_both_databases_fails_in_the_dev_container() -> None:
         _row(2, PROGRAM)
         return HttpResponse(b"ok")
 
-    with pytest.raises(TwoDatabasesError, match=r"once\.after_change"):
+    with pytest.raises(TwoDatabasesError, match=r"once\.after_commit"):
         OnceMiddleware(view)(_request(request_ids.new_key()))
     assert (_changes(), _changes(PROGRAM)) == (set(), set())
 
@@ -294,3 +311,31 @@ def test_a_change_runs_on_the_threads_connections_for_changes_and_a_read_does_no
     assert used[0] is not django
     assert used[1] is django
     assert connections[CORE] is django
+
+
+def test_a_command_line_call_that_loses_inside_runs_again_and_never_commits_a_half() -> None:
+    """A lost statement in the use case is no refusal: the CLI commits nothing of that try."""
+    from app.entrypoints.cli.run import _committed  # noqa: PLC0415 - the CLI's own
+
+    tries: list[int] = []
+
+    def run() -> str:
+        tries.append(1)
+        _row(len(tries))
+        if len(tries) == 1:  # a second block of the use case lost against another writer
+            busy = sqlite3.OperationalError("database is locked")
+            busy.sqlite_errorcode = 517
+            raise DatabaseBusyError("database_busy", file="core.sqlite", tries=1) from busy
+        return "done"
+
+    app: Any = SimpleNamespace(paths=SimpleNamespace(development=True))
+    command: Any = SimpleNamespace(name="edit thing")
+    done = _committed(
+        app,
+        command,
+        request_ids.new_key(),
+        run,
+        answer_of=lambda _done: request_ids.Answer(0, (), b"null"),
+        replayed=lambda _answer: "again",
+    )
+    assert (done, len(tries), _changes()) == ("done", 2, {2})

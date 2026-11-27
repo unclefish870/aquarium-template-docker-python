@@ -1,17 +1,20 @@
 """The event table, the audit log and the mirror of catalog and texts (LOG-09, LOG-14, DAT-15)."""
 
 import logging
+import sqlite3
 import sys
 import threading
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from app.kernel.events import Event
 from app.platform.audit import AuditLog, Way
-from app.platform.database import Database
+from app.platform.database import Database, DatabaseError
 from app.platform.event_table import (
     TRACEBACK_MAX,
     EventSink,
@@ -62,6 +65,34 @@ def test_a_spool_gives_back_what_was_added_and_is_empty_after(tmp_path: Path) ->
     assert [entry.fields["n"] for entry in take_spool(tmp_path / "events.jsonl")] == [1, 2, 3]
     assert take_spool(tmp_path / "events.jsonl") == []
     assert not list(tmp_path.iterdir())
+
+
+def test_a_writer_that_opened_the_spool_just_before_serve_took_it_loses_no_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "steward.spool"
+    EventSpool(path).add([_stored(1)])
+    taken: list[StoredEvent] = []
+    opened = Path.open
+
+    def opening(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        file = opened(self, mode, *args, **kwargs)
+        if self == path and mode == "a" and not taken:  # serve takes it just now
+            taken.extend(take_spool(path))
+        return file
+
+    monkeypatch.setattr(Path, "open", opening)
+    EventSpool(path).add([_stored(2)])
+    monkeypatch.undo()
+    assert [entry.fields["n"] for entry in [*taken, *take_spool(path)]] == [1, 2]
+
+
+def test_a_spool_a_taker_left_as_it_ended_is_read_first(tmp_path: Path) -> None:
+    path = tmp_path / "steward.spool"
+    EventSpool(path).add([_stored(1)])
+    path.replace(tmp_path / "steward.spool.taken")  # renamed, never read: the taker ended
+    EventSpool(path).add([_stored(2)])
+    assert [entry.fields["n"] for entry in take_spool(path)] == [1, 2]
 
 
 def test_a_spool_nobody_takes_stops_growing_and_says_so_once(
@@ -220,11 +251,129 @@ def test_an_unwritable_table_is_reported_on_stderr_not_through_logging(
 ) -> None:
     missing = Database(tmp_path / "empty.sqlite", tmp_path)  # no tables
     _handled(EventWriter(missing), _record(Event.COMMAND_FAILED, logging.ERROR))
-    assert "event=event_table_failed entries=1" in capsys.readouterr().err
+    # Once, although the writer tried again as the handler closed.
+    assert capsys.readouterr().err.count("event=event_table_failed entries=1") == 1
+
+
+class _Refusing:
+    """A table that refuses its first write with `error`, then stores."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error: Exception | None = error
+        self.stored: list[StoredEvent] = []
+
+    def add(self, entries: Sequence[StoredEvent]) -> None:
+        if self.error is not None:
+            error, self.error = self.error, None
+            raise error
+        self.stored.extend(entries)
+
+
+def _refused(table: _Refusing) -> None:
+    deadline = time.monotonic() + 10
+    while table.error is not None:
+        assert time.monotonic() < deadline, "the writer never tried"
+        time.sleep(0.01)
+
+
+@pytest.mark.parametrize(
+    ("error", "stored"),
+    [
+        (DatabaseError("database_failed", detail="database is locked"), ["first", "second"]),
+        (OSError("No space left on device"), ["first", "second"]),
+        # dropped and counted: a bad record never stops it
+        (ValueError("not to be stored"), ["dropped 1", "second"]),
+    ],
+)
+def test_records_the_database_or_the_disk_refuses_wait_and_are_stored_later(
+    capsys: pytest.CaptureFixture[str], error: Exception, stored: list[str]
+) -> None:
+    table = _Refusing(error)
+    handler = EventTableHandler(table)
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, key="first"))
+    _refused(table)
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, key="second"))
+    handler.close()
+    assert [
+        entry.fields.get("key", f"dropped {entry.fields.get('dropped')}") for entry in table.stored
+    ] == stored
+    assert capsys.readouterr().err.count("event=event_table_failed") == 1
 
 
 @pytest.mark.usefixtures("database")
-def test_flush_waits_for_records_queued_by_other_threads() -> None:
+class _Answering:
+    """A table that answers each write with the next of `errors`, `None` storing it."""
+
+    def __init__(self, *errors: Exception | None) -> None:
+        self.errors = list(errors)
+        self.stored: list[StoredEvent] = []
+
+    def add(self, entries: Sequence[StoredEvent]) -> None:
+        error = self.errors.pop(0) if self.errors else None
+        if error is not None:
+            raise error
+        self.stored.extend(entries)
+
+    def answered(self, count: int) -> None:
+        deadline = time.monotonic() + 10
+        while len(self.errors) > count:
+            assert time.monotonic() < deadline, "the writer never tried"
+            time.sleep(0.01)
+
+
+def _broken() -> DatabaseError:
+    """The database's refusal of a record that breaks a constraint: refused every time."""
+    cause = sqlite3.IntegrityError("CHECK constraint failed: event_level")
+    cause.sqlite_errorcode = 275  # SQLITE_CONSTRAINT_CHECK
+    error = DatabaseError("database_failed", detail="CHECK constraint failed")
+    error.__cause__ = cause
+    return error
+
+
+def test_records_the_database_refuses_for_themselves_are_dropped_and_counted_even_while_failing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    locked = DatabaseError("database_failed", detail="database is locked")
+    table = _Answering(locked, _broken())  # refused as a whole, then for itself
+    handler = EventTableHandler(table)
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, key="first"))
+    table.answered(1)
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, key="second"))  # both, dropped
+    table.answered(0)
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, key="third"))
+    handler.close()
+    assert [(e.event, e.fields) for e in table.stored] == [
+        ("event_spool_dropped", {"spool": "queue", "dropped": 2}),
+        ("command_failed", {"key": "third"}),
+    ]
+    assert capsys.readouterr().err.count("event=event_table_failed") == 2  # the drop too
+
+
+def test_a_refusal_is_reported_again_once_a_write_succeeded_in_between(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    locked = DatabaseError("database_failed", detail="database is locked")
+    table = _Answering(locked, None, locked)
+    handler = EventTableHandler(table)
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, key="first"))
+    table.answered(2)  # refused
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, key="second"))
+    table.answered(1)  # both stored
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, key="third"))
+    table.answered(0)  # refused again: a new stretch
+    handler.close()  # stores it
+    assert [e.fields["key"] for e in table.stored] == ["first", "second", "third"]
+    assert capsys.readouterr().err.count("event=event_table_failed") == 2
+
+
+def test_a_level_of_its_own_is_stored_as_the_standard_level_below(database: Database) -> None:
+    del database  # the table's database
+    _handled(EventTable(), _record(Event.COMMAND_FAILED, 35, key="own"))
+    assert [(e.level, e.fields) for e in EventTable().latest(1)] == [("warning", {"key": "own"})]
+
+
+def test_flush_waits_for_records_queued_by_other_threads(database: Database) -> None:
+    del database  # a table of its own, with no events of other tests
     table = EventTable()
     handler = EventTableHandler(table)
     threads = [
@@ -273,16 +422,20 @@ def test_the_texts_are_read_back_from_the_database(database: Database) -> None:
 def test_the_audit_log_keeps_who_changed_what(database: Database) -> None:
     mirror_catalog(database.migration_lock, _rows("restore"), NOW)
     audit = AuditLog(lambda: NOW)
-    audit.record(
-        actor="anna", way=Way.WEB, command="restore", arguments={"name": "b1"}, exit_code=0
+    audit.write(
+        audit.entry(
+            actor="anna", way=Way.WEB, command="restore", arguments={"name": "b1"}, exit_code=0
+        )
     )
-    audit.record(
-        actor=None,
-        way=Way.CLI,
-        command="restore",
-        arguments={},
-        exit_code=4,
-        error="backup_not_found",
+    audit.write(
+        audit.entry(
+            actor=None,
+            way=Way.CLI,
+            command="restore",
+            arguments={},
+            exit_code=4,
+            error="backup_not_found",
+        )
     )
     newest, first = audit.latest(10)
     assert (first.actor, first.way, first.arguments, first.exit_code) == (
@@ -302,7 +455,11 @@ def test_the_oldest_audit_entries_beyond_the_number_go(database: Database) -> No
     mirror_catalog(database.migration_lock, _rows("set"), NOW)
     audit = AuditLog(lambda: NOW)
     for number in range(4):
-        audit.record(actor="anna", way=Way.WEB, command="set", arguments={"n": number}, exit_code=0)
+        audit.write(
+            audit.entry(
+                actor="anna", way=Way.WEB, command="set", arguments={"n": number}, exit_code=0
+            )
+        )
     assert audit.cap(4) == 0
     assert audit.cap(2) == 2
     assert [entry.arguments for entry in audit.latest(10)] == [{"n": 3}, {"n": 2}]
@@ -312,7 +469,9 @@ def test_the_oldest_audit_entries_beyond_the_number_go(database: Database) -> No
 def test_the_audit_log_refers_only_to_known_commands() -> None:
     audit = AuditLog(lambda: NOW)
     with pytest.raises(Exception, match="FOREIGN KEY"):
-        audit.record(actor=None, way=Way.CLI, command="unknown", arguments={}, exit_code=0)
+        audit.write(
+            audit.entry(actor=None, way=Way.CLI, command="unknown", arguments={}, exit_code=0)
+        )
 
 
 @pytest.mark.usefixtures("database")

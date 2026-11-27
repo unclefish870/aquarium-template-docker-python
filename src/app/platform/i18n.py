@@ -1,5 +1,13 @@
-"""User-visible texts from config/frontend/i18n/<language>.json (UI-15)."""
+"""User-visible texts from config/frontend/i18n/<language>.json (UI-15).
 
+A number that names something counted takes its words in the form of the number, as ICU writes
+it: `{files, plural, one {# file} other {# files}}`. `#` stands for the number; `=0` and the
+like pick an exact number before the category; `other` is always there. The Vue app does the same
+with the browser's plural rules (frontend/src/texts.ts); here a number is `one` exactly when it
+is 1, the rule of English and German, and another language's further categories fall to `other`.
+"""
+
+import re
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -48,7 +56,7 @@ class Translator:
 
     def text_in(self, language: str, key: str, /, **params: object) -> str:
         """Returns the text of a key in the given language."""
-        return self._texts[language][key].format_map(params)
+        return fill(self._texts[language][key], params)
 
     def has(self, key: str) -> bool:
         """Tells whether a key exists."""
@@ -57,6 +65,69 @@ class Translator:
     def all_texts(self) -> dict[str, str]:
         """Returns every text of the current language with its placeholders (UI-15)."""
         return dict(self._texts[self.language])
+
+
+_PLURAL = re.compile(r"\{(\w+), plural,")
+_FORM = re.compile(r"\s*(=\d+|zero|one|two|few|many|other)\s*\{")
+
+
+def fill(text: str, params: Mapping[str, object]) -> str:
+    """The text with its plural forms chosen and its placeholders filled in.
+
+    Raises:
+        ValueError: A plural form is not closed or has no `other`.
+    """
+    return _plurals(text, params).format_map(params)
+
+
+def _plurals(text: str, params: Mapping[str, object]) -> str:
+    """Replaces each `{name, plural, …}` by the form of `name`, `#` by `{name}`."""
+    parts: list[str] = []
+    rest = text
+    while (found := _PLURAL.search(rest)) is not None:
+        name = found[1]
+        forms, end = plural_forms(rest, found.end())
+        if "other" not in forms:
+            raise ValueError(f"the plural form of {name} has no other: {text}")
+        number = _number(params.get(name))
+        exact = forms.get(f"={number:g}") if number is not None else None
+        chosen = exact or forms.get(_category(number)) or forms["other"]
+        parts += [rest[: found.start()], chosen.replace("#", "{" + name + "}")]
+        rest = rest[end:]
+    return "".join(parts) + rest
+
+
+def plural_forms(text: str, start: int) -> tuple[dict[str, str], int]:
+    """The forms of a plural block whose selectors begin at `start`, and the index after it.
+
+    Raises:
+        ValueError: The block is not closed.
+    """
+    forms: dict[str, str] = {}
+    position = start
+    while (form := _FORM.match(text, position)) is not None:
+        depth, index = 1, form.end()
+        while depth and index < len(text):
+            depth += {"{": 1, "}": -1}.get(text[index], 0)
+            index += 1
+        if depth:
+            raise ValueError(f"a plural form is not closed: {text}")
+        forms[form[1]] = text[form.end() : index - 1]
+        position = index
+    closing = text.find("}", position)
+    if closing < 0 or text[position:closing].strip():
+        raise ValueError(f"a plural block is not closed: {text}")
+    return forms, closing + 1
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return value
+
+
+def _category(number: float | None) -> str:
+    return "one" if number == 1 else "other"
 
 
 def load_texts(folder: Path) -> dict[str, dict[str, str]]:

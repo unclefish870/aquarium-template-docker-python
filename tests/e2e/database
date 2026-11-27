@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end tests of the relational database gateway (DAT-02) against a real PostgreSQL server: the image as it
+# End-to-end tests of the relational database gateway (DAT-13) against a real PostgreSQL server: the image as it
 # ships, then the PostgreSQL tests of the test suite (tests/contract/test_relational_gateway_contract.py,
 # tests/integration/test_external_db_backup.py) in the dev image.
 #
@@ -102,7 +102,7 @@ postgres_tests() {  # the suite's PostgreSQL tests, none skipped
 check "log files on" 0 "" app set log.files true
 check "the start migrates the external database" 0 "External database" app status --lang en
 check "run checksum keeps its run in the external database" 0 "/data/few" checksum_kept
-check "a backup takes the external database along" 0 "external database too: 1 tables" app backup --lang en
+check "a backup takes the external database along" 0 "external database too: 1 table\." app backup --lang en
 check "the log names neither password nor user" 0 "" nothing_in_the_log
 check "the PostgreSQL tests of the suite pass against the server" 0 "[0-9]+ passed" postgres_tests
 

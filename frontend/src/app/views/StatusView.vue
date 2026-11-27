@@ -57,7 +57,7 @@ const newest = computed(() => backups.data.value?.backups[0]);
 const actions = useJobActions();
 
 const server = computed(() => report.data.value?.server);
-const size = (bytes: number | null) => (bytes === null ? "?" : format(Math.round(bytes / 1_000_000)) + " MB");
+const size = (bytes: number) => format(Math.round(bytes / 1_000_000)) + " MB";
 const MEGABYTES = { style: "unit", unit: "megabyte", maximumFractionDigits: 0 } as const;
 
 const emergency = computed<{ tone: Tone; label: string } | null>(() => {
@@ -100,11 +100,14 @@ const filesText = (files: Files | null) =>
       })}`;
 
 // The volumes by name; the grid's slot writes the path, which the grid's titles would put in capitals, above the rest.
+// A folder that is missing has no free space to show.
 const volumes = computed(() =>
   (report.data.value?.volumes ?? []).map((volume) => ({
     key: volume.path,
     label: volume.name,
-    value: `${t("vue.status.free", { free: size(volume.free_bytes) })}, ${
+    value: `${
+      volume.free_bytes === null ? t("vue.status.missing") : t("vue.status.free", { free: size(volume.free_bytes) })
+    }, ${
       volume.writable ? t("vue.status.writable") : t("vue.status.not_writable")
     }${filesText(volume.files)}`,
   })),
@@ -116,13 +119,21 @@ const connections = computed(() =>
   (report.data.value?.connections ?? []).map((connection) => {
     const answered = connection.reachable === true && connection.seconds !== null;
     const behind = connection.migrations === "outdated" || connection.migrations === "too_new";
-    const tone: Tone = !connection.configured ? "secondary" : !answered ? "danger" : behind ? "warning" : "success";
+    const checking = connection.configured && connection.reachable === null;
+    const tone: Tone =
+      !connection.configured || checking ? "secondary" : !answered ? "danger" : behind ? "warning" : "success";
+    const label =
+      connection.need !== null && connection.need !== connection.name
+        ? `${connection.name} (${t(`status.connection_name.${connection.need}`)})`
+        : t(`status.connection_name.${connection.name}`);
     return {
       key: connection.name,
-      label: t(`status.connection_name.${connection.name}`),
+      label,
       value: !connection.configured
         ? t("vue.status.connection_none")
-        : !answered
+        : checking
+          ? t("vue.status.connection_checking")
+          : !answered
           ? t("vue.status.connection_unreachable")
           : behind
             ? t(`vue.status.migrations_${connection.migrations}`)
@@ -139,7 +150,7 @@ const connection = (key: string) => connections.value.find((item) => item.key ==
 const tools = computed(() => report.data.value?.tools ?? []);
 
 // How the program runs (CTR-15, CTR-16, DAT-18): the caps and their source, the regulators, the stewards, the shared
-// memory and cache, the scribe and the watcher; a value nobody measured yet stays out.
+// memory and cache, the scribe and the watcher; a value nobody measured yet stays out, never a placeholder.
 const operation = computed(() => {
   const found = server.value;
   if (found === undefined) {
@@ -189,23 +200,28 @@ const operation = computed(() => {
   );
   add("op_web_steward", or(found.steward_requests, (requests) => t("vue.status.op_steward_value", { requests })));
   add("op_mcp_steward", or(found.mcp_steward_requests, (requests) => t("vue.status.op_steward_value", { requests })));
+  const budget = found.caches_budget;
   add(
     "op_caches",
-    or(found.caches_used, (used) =>
-      t("vue.status.op_caches_value", { used: size(used), budget: size(found.caches_budget) }),
-    ),
+    budget === null ? null : or(found.caches_used, (used) => t("vue.status.op_caches_value", { used: size(used), budget: size(budget) })),
   );
   add(
-    "op_shared_cache",
-    or(found.cache_shared, (used) =>
-      t("vue.status.op_shared_cache_value", {
-        used: size(used),
-        entries: found.cache_entries === null ? "?" : format(found.cache_entries),
-        most: size(found.shared_most),
-      }),
+    "op_rack_cache",
+    or(found.cache_rack, (used) =>
+      [
+        size(used),
+        or(found.cache_entries, (entries) => t("vue.status.op_rack_cache_entries", { entries })),
+        or(found.rack_most, (most) => t("vue.status.op_rack_cache_most", { most: size(most) })),
+      ]
+        .filter((part) => part !== null)
+        .join(", "),
     ),
   );
-  add("op_shm", or(found.shm_used, (used) => t("vue.status.op_shm_value", { used: size(used), size: size(found.shm_size) })));
+  const shm = found.shm_size;
+  add(
+    "op_shm",
+    shm === null ? null : or(found.shm_used, (used) => t("vue.status.op_shm_value", { used: size(used), size: size(shm) })),
+  );
   add(
     "op_scribe",
     or(found.scribe_queue, (queue) =>
@@ -250,14 +266,20 @@ const operation = computed(() => {
           :value="server.running ? (server.workers ?? 0) : 0"
           :status="server.running ? undefined : 'danger'"
           :hint="
-            server.running
-              ? t('vue.status.workers', {
-                workers: server.workers ?? 0,
-                by_cores: server.workers_by_cores,
-                limit: server.threads_limit,
-                threads: server.threads ?? '?',
-              })
-              : t('vue.status.web_stopped', { by_cores: server.workers_by_cores })
+            !server.running
+              ? t('vue.status.web_stopped', { by_cores: server.workers_by_cores })
+              : server.threads === null
+                ? t('vue.status.workers_uncounted', {
+                  workers: server.workers ?? 0,
+                  by_cores: server.workers_by_cores,
+                  limit: server.threads_limit,
+                })
+                : t('vue.status.workers', {
+                  workers: server.workers ?? 0,
+                  by_cores: server.workers_by_cores,
+                  limit: server.threads_limit,
+                  threads: server.threads,
+                })
           "
         />
       </div>
@@ -299,6 +321,18 @@ const operation = computed(() => {
   </BAlert>
   <BAlert v-if="report.data.value?.waiting_backups" :model-value="true" variant="warning">
     {{ t("vue.status.backups_waiting", { count: report.data.value.waiting_backups }) }}
+  </BAlert>
+  <BAlert
+    v-for="due in report.data.value?.cleanups_due ?? []"
+    :key="due.user ?? due.cleanups.join()"
+    :model-value="true"
+    variant="warning"
+  >
+    {{
+      due.user === null
+        ? t("vue.status.cleanup_due_anonymous", { cleanups: due.cleanups.join(", ") })
+        : t("vue.status.cleanup_due", { user: due.user, cleanups: due.cleanups.join(", ") })
+    }}
   </BAlert>
 
   <div class="row row-cards mb-4">

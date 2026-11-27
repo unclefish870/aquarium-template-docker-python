@@ -1,10 +1,14 @@
-"""No cache pickles: diskcache with `SafeJSONDisk`, the process's own with JSON (SEC-04, DAT-18).
+"""No cache pickles, and every kind of data has its one cache (SEC-04, DAT-18).
+
+The directory of DAT-18 is `DIRECTORY` and `RACK` below: what goes to Halo 1, the blade cache,
+by the version that keeps it current and the start of its key, and which files reach Halo 2, the
+rack cache. A new kind of data gets its row here first.
 
 diskcache unpickles in four methods of its `Disk`; the program's `SafeJSONDisk` replaces all four
 without calling them. These tests read the installed diskcache, so that an update that unpickles
 somewhere else stops the gates, and they keep every other `Disk` and every write that could give
 up on a lock out of the program. The process's own cache is cachetools with JSON values
-(platform/cache_local.py): Django's LocMemCache, which pickles, never comes back, and a value is
+(platform/cache_blade.py): Django's LocMemCache, which pickles, never comes back, and a value is
 built through `get_or_compute`, never `get_or_set`, which builds it in every thread at once.
 """
 
@@ -86,7 +90,7 @@ def _imported(node: ast.AST) -> list[str]:
     return []
 
 
-def test_diskcache_is_used_only_by_the_shared_cache_and_only_with_safe_json_disk() -> None:
+def test_diskcache_is_used_only_by_the_rack_cache_and_only_with_safe_json_disk() -> None:
     outside = []
     disks = []
     for path in sorted((ROOT / "src").rglob("*.py")):
@@ -137,10 +141,137 @@ def test_the_process_s_cache_is_cachetools_with_json_and_never_pickles() -> None
                 cachetools.append(path.name)
             if any(m.startswith("diskcache.recipes") for m in _imported(node)):
                 cachetools.append(f"{path.name}: diskcache.recipes")
-    assert sorted(set(cachetools)) == ["cache_local.py"]
-    local = _tree(_PLATFORM / "cache_local.py")
+    assert sorted(set(cachetools)) == ["cache_blade.py"]
+    local = _tree(_PLATFORM / "cache_blade.py")
     imported = {m.split(".")[0] for node in ast.walk(local) for m in _imported(node)}
     assert not imported & _PICKLERS
+
+
+# The directory of the caches (DAT-18): every kind of data has exactly one cache, fixed in the code.
+# Halo 1, the blade cache: (the version that keeps it current, or `None`, the start of its key) ->
+# what it holds; `cached(<kind>, <key>, ...)` and `blade().get_or_compute(<key>, ...)` give it.
+DIRECTORY = {
+    ("settings", "stored"): "the stored settings",
+    ("accounts", "account:"): "an account by its ID",
+    ("accounts", "active:"): "an active account by its name",  # aquarium:block external-access
+    ("accounts", "role:"): "the role of an account",
+    ("accounts", "rights:"): "the commands of a role",  # aquarium:block external-access
+    (None, "openapi:"): "the OpenAPI document per language and base",
+    (None, "cache_entries:"): "what the rack cache holds, for the status",
+}
+# Halo 2, the rack cache: the files that reach it -> what they keep there. The cache's own files
+# (`_OWN`) are its code, not its users.
+RACK = {
+    "src/app/platform/sessions.py": "the sessions",
+    "src/app/platform/call_limit.py": "the counts of the API calls",
+    # aquarium:begin block external-access
+    "src/app/entrypoints/web/outside/clients.py": "the registrations of MCP clients",
+    # aquarium:end block external-access
+}
+# The generic way to Halo 1, which names no kind of data itself.
+_GENERIC = "src/app/platform/versions.py"
+
+
+def _key_start(node: ast.expr, scope: ast.AST) -> str | None:
+    """The fixed start of a key: a text as it is, an f-string up to its first `:`."""
+    if isinstance(node, ast.Name):  # `key = f"..."` before the call, in the same function
+        assigned = [
+            n.value
+            for n in ast.walk(scope)
+            if isinstance(n, ast.Assign)
+            and [ast.unparse(t) for t in n.targets] == [node.id]
+            and isinstance(n.value, ast.Constant | ast.JoinedStr)
+        ]
+        return _key_start(assigned[0], scope) if len(assigned) == 1 else None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr) and node.values:
+        first = node.values[0]
+        if isinstance(first, ast.Constant) and ":" in str(first.value):
+            return str(first.value).split(":", 1)[0] + ":"
+    return None
+
+
+def _kind(node: ast.expr) -> str:
+    name = node.attr if isinstance(node, ast.Attribute) else getattr(node, "id", "?")
+    return str(name).lower()
+
+
+def _blade_keys(tree: ast.Module) -> list[tuple[str | None, str | None]]:
+    """Every (kind, start of the key) a source gives the blade cache."""
+    found: list[tuple[str | None, str | None]] = []
+    scopes: list[ast.AST] = [
+        n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+    ]
+    for scope in scopes or [tree]:
+        for node in ast.walk(scope):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            name = ast.unparse(node.func)
+            if name.split(".")[-1] == "cached" and len(node.args) >= 2:  # its kind and its key
+                found.append((_kind(node.args[0]), _key_start(node.args[1], scope)))
+            elif name == "blade().get_or_compute":
+                found.append((None, _key_start(node.args[0], scope)))
+    return sorted(set(found), key=str)
+
+
+def _reaches_the_rack(tree: ast.Module) -> bool:
+    """Whether a source uses Django's cache `default` or the rack cache's own functions."""
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Subscript)
+            and ast.unparse(node.value) == "caches"
+            and ast.unparse(node.slice).split(".")[-1] != "BLADE"
+        ):
+            return True
+        if isinstance(node, ast.ImportFrom) and node.module == "app.platform.cache_backend":
+            return True
+    return False
+
+
+def _sources() -> dict[str, ast.Module]:
+    return {
+        str(path.relative_to(ROOT)): _tree(path)
+        for path in sorted((ROOT / "src").rglob("*.py"))
+        if not (path.parent == _PLATFORM and path.name in _OWN)
+    }
+
+
+def test_every_key_of_the_blade_cache_has_its_row_in_the_directory() -> None:
+    found = {
+        (name, key)
+        for name, tree in _sources().items()
+        if name != _GENERIC
+        for key in _blade_keys(tree)
+    }
+    assert sorted((n, k) for n, k in found if k not in DIRECTORY) == []
+    assert sorted(set(DIRECTORY) - {key for _, key in found}) == []  # no row without its code
+
+
+def test_only_the_files_of_the_directory_reach_the_rack_cache() -> None:
+    found = {name for name, tree in _sources().items() if _reaches_the_rack(tree)}
+    assert found == set(RACK)
+
+
+def test_the_directory_checks_find_each_form() -> None:
+    source = ast.parse(
+        "def a():\n"
+        "    cached(ACCOUNTS, f'account:{x}', read)\n"
+        "    versions.cached(versions.SETTINGS, 'stored', read)\n"
+        "def b():\n"
+        "    key = f'openapi:{language}'\n"
+        "    blade().get_or_compute(key, build, None)\n"
+        "def c():\n"
+        "    blade().get_or_compute(made(), build, None)\n"
+    )
+    assert _blade_keys(source) == sorted(
+        {("accounts", "account:"), ("settings", "stored"), (None, "openapi:"), (None, None)},
+        key=str,
+    )
+    assert _reaches_the_rack(ast.parse("caches['default'].get(k)"))
+    assert _reaches_the_rack(ast.parse("caches[settings.SESSION_CACHE_ALIAS].get(k)"))
+    assert _reaches_the_rack(ast.parse("from app.platform.cache_backend import counted"))
+    assert not _reaches_the_rack(ast.parse("caches[versions.BLADE].clear()"))
 
 
 def test_values_are_built_once_through_get_or_compute_never_get_or_set() -> None:

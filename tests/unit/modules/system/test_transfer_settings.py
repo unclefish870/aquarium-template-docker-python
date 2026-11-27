@@ -14,6 +14,7 @@ from app.bootstrap import MODULE_SETTINGS
 from app.entrypoints.cli.render import render_export
 from app.kernel.errors import (
     ConfigError,
+    DomainError,
     InvocationError,
     NotAllowedError,
     NotFoundError,
@@ -50,6 +51,31 @@ ANNA = Requester("anna", "operate", frozenset())
 ADA = Requester("ada", "admin")
 
 
+class KeptNotes:
+    """What accounts keep beside their settings, of the kind `notes`: an object per account."""
+
+    section = "notes"
+
+    def __init__(self) -> None:
+        self.kept: dict[str, dict[str, object]] = {}
+
+    def exported(self, account: str) -> dict[str, object] | None:
+        return self.kept.get(account)
+
+    def check(self, given: object) -> None:
+        if not isinstance(given, dict):
+            raise DomainError("notes_invalid")
+
+    def replace(self, account: str, given: object) -> bool:
+        self.check(given)
+        changed = self.kept.get(account) != given
+        self.kept[account] = dict(given)  # type: ignore[call-overload]
+        return changed
+
+    def forget(self, account: str) -> None:
+        self.kept.pop(account, None)
+
+
 class Installation:
     """One installation: its core database, its accounts, its exports folder and its downloads."""
 
@@ -83,10 +109,11 @@ class Installation:
         self.importer = ImportSettings(self.settings, self.documents, JsonText())
         self.import_ = functools.partial(self.importer, requester=TERMINAL)
         self.files = ConfigExports(ConfigFiles(folder / "config").below(FOLDER))
+        self.notes = KeptNotes()
         self.export_own = ExportPreferences(
-            self.settings, self.files, JsonText(), PROGRAM, lambda: NOW
+            self.settings, self.files, JsonText(), PROGRAM, lambda: NOW, (self.notes,)
         )
-        self.import_own = ImportPreferences(self.settings, self.files, JsonText())
+        self.import_own = ImportPreferences(self.settings, self.files, JsonText(), (self.notes,))
 
     def values(self, name: str) -> tuple[StoredValue, ...]:
         """The values of a document in /data/exports."""
@@ -383,6 +410,8 @@ def test_an_uploaded_document_is_kept_under_a_free_name(source: Installation) ->
         b'{"format": "other", "version": 1}',
         b'{"format": "aquarium-settings", "version": 2}',
         b'{"format": "aquarium-settings", "version": 1, "extra": {}}',
+        b'{"format": "aquarium-settings", "version": 1, "documents": []}',
+        b'{"format": "aquarium-settings", "version": 1, "documents": {"anna": 1}}',
         b'{"format": "aquarium-settings", "version": 1, "system": []}',
         b'{"format": "aquarium-settings", "version": 1, "roles": {"user": 1}}',
         b'{"format": "aquarium-settings", "version": 1, "system": {"ui.theme": null}}',
@@ -546,3 +575,62 @@ def test_the_terminal_gives_a_document_on_its_standard_input(source: Installatio
     assert source.settings.describe("ui.theme", "user", "anna").value == "dark"
     with pytest.raises(NotAllowedError):
         source.import_own(name, user="ada", requester=ANNA)
+
+
+def test_what_an_account_keeps_beside_its_settings_travels_with_its_preferences(
+    source: Installation, tmp_path: Path
+) -> None:
+    assert source.export_own(requester=ANNA, dry_run=True).documents == ()
+    source.notes.kept["anna"] = {"pinned": ["jobs"]}
+    assert source.export_own(requester=ANNA, dry_run=True).documents == ("notes",)
+    report = source.export_own(requester=ANNA)
+    with source.files.take("anna", str(report.file)) as file:
+        content = file.read()
+    assert json.loads(content)["documents"] == {"anna": {"notes": {"pinned": ["jobs"]}}}
+    target = Installation(tmp_path / "there", {"bea": "operate"}, {})
+    bea = Requester("bea", "operate", frozenset())
+    name = target.import_own.receive(io.BytesIO(content), "bea", "anna.json")
+    preview = target.import_own(name, requester=bea, dry_run=True)
+    assert (preview.documents, target.notes.kept) == (("notes",), {})
+    done = target.import_own(name, requester=bea)
+    assert (done.documents, done.changed) == (("notes",), True)
+    assert target.notes.kept == {"bea": {"pinned": ["jobs"]}}
+
+
+def test_a_kind_this_program_does_not_keep_or_cannot_keep_is_left_out_and_named(
+    source: Installation,
+) -> None:
+    document = {
+        "format": "aquarium-settings",
+        "version": 1,
+        "users": {"x": {"ui.theme": "light"}},
+        "documents": {"x": {"layouts": {"workbench": []}, "notes": ["no object"]}},
+    }
+    name = source.import_own.receive(io.BytesIO(json.dumps(document).encode()), "anna", "p.json")
+    report = source.import_own(name, requester=ANNA)
+    assert {(s.value.key, s.reason) for s in report.skipped} == {
+        ("layouts", "document_unknown"),
+        ("notes", "notes_invalid"),
+    }
+    assert (report.documents, source.notes.kept) == ((), {})
+    assert source.settings.describe("ui.theme", "user", "anna").value == "light"
+    other = {**document, "documents": {"y": {"notes": {}}}}
+    with pytest.raises(ConfigError):  # of another account than its values
+        source.import_own.receive(io.BytesIO(json.dumps(other).encode()), "anna", "p.json")
+
+
+def test_import_setting_leaves_what_accounts_keep_to_import_preference(
+    source: Installation,
+) -> None:
+    document = {
+        "format": "aquarium-settings",
+        "version": 1,
+        "users": {"anna": {"ui.theme": "light"}},
+        "documents": {"anna": {"notes": {}}},
+    }
+    (source.exports / "p.json").write_text(json.dumps(document), encoding="utf-8")
+    report = source.import_("p.json")
+    assert [(s.value.key, s.reason) for s in report.skipped] == [
+        ("notes", "document_only_preference")
+    ]
+    assert source.notes.kept == {}

@@ -39,6 +39,7 @@ class Event(StrEnum):
     DATA_PRUNED = "data_pruned"
     DATA_CAPPED = "data_capped"
     AUDIT_FAILED = "audit_failed"
+    AUDIT_LOST = "audit_lost"
     EVENT_SPOOL_DROPPED = "event_spool_dropped"
     FOLLOWUP_FAILED = "followup_failed"
     REQUEST_REPEATED = "request_repeated"
@@ -49,7 +50,7 @@ class Event(StrEnum):
     METRICS_FAILED = "metrics_failed"
     CACHE_FAILED = "cache_failed"
     CACHE_ENTRY_REFUSED = "cache_entry_refused"
-    CACHE_NEARLY_FULL = "cache_nearly_full"  # the shared cache reached 80 % of its ceiling
+    CACHE_NEARLY_FULL = "cache_nearly_full"  # the rack cache reached 80 % of its ceiling
     CALL_COUNTS_FAILED = "call_counts_failed"
     REFERENCE_BUILT = "reference_built"
     REFERENCE_KEPT = "reference_kept"
@@ -105,6 +106,7 @@ class Event(StrEnum):
     STEWARD_CALL_NOT_RESTARTED = "steward_call_not_restarted"
     STEWARD_CALL_POISON = "steward_call_poison"
     STEWARD_CALL_LOST = "steward_call_lost"
+    STEWARD_CALL_UNMARKED = "steward_call_unmarked"
     PROCESS_FAILED = "process_failed"
     MEMORY_STAGE = "memory_stage"
     MEMORY_BUDGET = "memory_budget"
@@ -124,6 +126,8 @@ class Event(StrEnum):
     WATCHER_COMPLAINT = "watcher_complaint"
     WATCHER_PROBE_FAILED = "watcher_probe_failed"
     WATCHER_PROBE_LATE = "watcher_probe_late"
+    WATCHER_HEARTBEAT_FAILED = "watcher_heartbeat_failed"
+    WATCHER_PROBE_UNENDED = "watcher_probe_unended"
     WATCHER_KILL_REFUSED = "watcher_kill_refused"
     WEB_REQUEST = "web_request"
     BROWSER_ERROR = "browser_error"
@@ -136,6 +140,7 @@ class Event(StrEnum):
     PROXY_NOT_TRUSTED = "proxy_not_trusted"
     ACCOUNT_CREATED = "account_created"
     ACCOUNT_DELETED = "account_deleted"
+    ACCOUNT_CLEANUP_FAILED = "account_cleanup_failed"
     ACCOUNT_ROLE_CHANGED = "account_role_changed"
     ROLE_CREATED = "role_created"
     ROLE_CHANGED = "role_changed"
@@ -157,6 +162,7 @@ class Event(StrEnum):
     # aquarium:begin block external-connections
     OUTGOING_CALL = "outgoing_call"
     OUTGOING_FAILED = "outgoing_failed"
+    CONNECTION_CREATED = "connection_created"
     CONNECTION_CHANGED = "connection_changed"
     CONNECTION_DELETED = "connection_deleted"
     CONNECTION_SECRET_UNREADABLE = "connection_secret_unreadable"  # noqa: S105 - an event's name

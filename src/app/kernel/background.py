@@ -57,6 +57,14 @@ class Batches[T]:
             which may be called inside a transaction of its own thread.
         most: The most items that wait at once; an item that finds no room is dropped and
             counted, the older ones stay. `None` for a writer that must lose nothing.
+        wakes_when_full: A full batch wakes the thread instead of being written by the adding
+            thread: for one that must never block on the database, such as the reader of a job's
+            pipes.
+        gap: Makes the item that stands where items were dropped (`most`): once there is room
+            again it is added before the next item, with their number, and nothing is counted
+            for `take_dropped`.
+        While writes fail, a full batch never wakes the thread: it tries again after
+            `seconds`, never once per item.
     """
 
     def __init__(  # noqa: PLR0913 - the parts of a writer
@@ -69,6 +77,8 @@ class Batches[T]:
         paused: Callable[[], bool] = lambda: False,
         at_once: bool = False,
         most: int | None = None,
+        wakes_when_full: bool = False,
+        gap: Callable[[int], T] | None = None,
     ) -> None:
         self._name = name
         self._write = write
@@ -77,6 +87,9 @@ class Batches[T]:
         self._paused = paused
         self._at_once = at_once
         self._most = most
+        self._wakes_when_full = wakes_when_full
+        self._gap = gap
+        self._failing = False  # the last write failed
         self._dropped = 0
         self._items: list[T] = []
         self._lock = threading.Lock()  # the items
@@ -101,8 +114,14 @@ class Batches[T]:
             self._wake.notify()
 
     def add(self, *items: T) -> None:
-        """Adds items; a full batch is written now, in this thread, unless `at_once`."""
+        """Adds items; a full batch is written now, in this thread, unless the thread does it.
+
+        The thread writes it with `at_once` and `wakes_when_full`.
+        """
         with self._lock:
+            if self._gap is not None and self._dropped and len(self._items) < (self._most or 0):
+                items = (self._gap(self._dropped), *items)
+                self._dropped = 0
             if self._most is not None and len(self._items) + len(items) > self._most:
                 room = max(0, self._most - len(self._items))
                 self._dropped += len(items) - room
@@ -110,10 +129,10 @@ class Batches[T]:
             self._items.extend(items)
             self._added += len(items)
             full = len(self._items) >= self._size
-        if self._at_once:
+        if self._at_once or (full and self._wakes_when_full and not self._failing):
             with self._wake:
                 self._wake.notify()
-        elif full:
+        elif full and not self._wakes_when_full:
             self.write_now()
 
     def write_now(self) -> None:
@@ -167,7 +186,7 @@ class Batches[T]:
         failed = False
         while True:
             with self._wake:  # an add notifies under this lock: none is missed
-                ready = self._at_once and bool(self._items) and not self._paused() and not failed
+                ready = self._ready() and not failed
                 if not self._stopping and not ready:
                     self._wake.wait(PAUSE_SECONDS if self._paused() else self._seconds)
             stopping = self._stopping
@@ -181,11 +200,17 @@ class Batches[T]:
             except Exception:  # kept; the next round waits first, never a loop at full speed
                 if stopping:
                     return
-                failed = True
+                failed = self._failing = True
                 continue
-            failed = False
+            failed = self._failing = False
             if stopping and (not self._items or not self._paused()):
                 return
+
+    def _ready(self) -> bool:
+        """Whether the thread writes now, without waiting: items an add asked it to write."""
+        if self._paused() or not self._items:
+            return False
+        return self._at_once or (self._wakes_when_full and len(self._items) >= self._size)
 
 
 class Periodic:

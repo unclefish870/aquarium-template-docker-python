@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The workbench's section (UI-12). Tiles arranged on DashboardGrid (block dashboard): moved by their handle and
 // resized at their corner, or picked up with Space and moved with the arrow keys, resized with Shift; every step is
-// announced. The layout is the signed-in account's, stored on the server under the name `workbench` (`ui.dashboard`),
-// and the button puts the tiles back in their order.
+// announced. The layout is the signed-in account's, stored on the server under the name `workbench` (`edit layout`),
+// and the button puts the tiles back in their order (`del layout`).
 import { BButton } from "bootstrap-vue-next";
 import { computed } from "vue";
 import { useTexts } from "../app/session";

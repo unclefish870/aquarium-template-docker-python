@@ -11,7 +11,17 @@ import type { RestoreReport, ScheduleReport } from "../../src/api/generated";
 import { commands } from "../../src/api/generated";
 import { load } from "../../src/app/jobs";
 import { commandCompletion, completionFrom, cronOf, timingText } from "../../src/app/schedules";
-import { ACTIVITY, answers, DETAILS, job, MEMBER, SCHEDULES, STATUS, server } from "../server";
+import {
+  ACTIVITY,
+  answers,
+  DETAILS,
+  job,
+  MEMBER,
+  SCHEDULES,
+  STATUS,
+  server,
+  TEXTS,
+} from "../server";
 import { enabled, mountApp as mounted, unmountAll } from "./mount";
 
 /** The app at an address, once the view's own calls are answered too. */
@@ -82,6 +92,28 @@ describe("the status page", () => {
     expect(wrapper.find(".badge.bg-warning-lt").text()).toBe("stage 2");
   });
 
+  it("names a deleted user's cleanups still due, and leaves the name out for who is no administrator", async () => {
+    server.use(
+      answers.status({
+        ...STATUS,
+        cleanups_due: [
+          { user: "ben", cleanups: ["example.exclusions", "example.files"] },
+          { user: null, cleanups: ["example.files"] },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const alerts = wrapper.findAll(".alert-warning").map((alert) => alert.text());
+    expect(alerts).toContainEqual(
+      expect.stringContaining(
+        "Cleanup still due for the deleted user ben: example.exclusions, example.files.",
+      ),
+    );
+    expect(alerts).toContainEqual(
+      expect.stringContaining("Cleanup still due for a deleted user: example.files."),
+    );
+  });
+
   it("shows how the program runs: the caps with their source, the stewards, shared memory, scribe and watcher", async () => {
     const { wrapper } = await mountApp("/");
     const card = wrapper.find("#operation-title").element.closest(".card");
@@ -114,6 +146,52 @@ describe("the status page", () => {
     expect(text).toContain("at most 4 (one per core)");
     expect(text).not.toContain("Watcher");
     expect(text).not.toContain("Scribe");
+  });
+
+  it("shows no placeholder right after the start: what is not counted or measured yet stays out", async () => {
+    server.use(
+      answers.status({
+        ...STATUS,
+        volumes: [
+          { name: "config", path: "/config", free_bytes: null, writable: false, files: null },
+        ],
+        server: {
+          ...STATUS.server,
+          threads: null,
+          caches_used: null,
+          caches_budget: null,
+          rack_most: null,
+          cache_entries: null,
+          shm_size: null,
+          shm_used: null,
+        },
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const text = wrapper.text();
+    expect(text).not.toContain("?");
+    expect(text).toContain("4 of 4 workers, up to 32 threads each");
+    expect(text).not.toContain("threads now");
+    expect(text).toContain("missing, NOT writable");
+    const card = wrapper.find("#operation-title").element.closest(".card")?.textContent ?? "";
+    expect(card).toContain("Rack cache8 MB");
+    expect(card).not.toContain("Caches");
+    expect(card).not.toContain("/dev/shm");
+  });
+
+  it("shows the rack cache's ceiling without its entries while they cannot be counted", async () => {
+    server.use(answers.status({ ...STATUS, server: { ...STATUS.server, cache_entries: null } }));
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#operation-title").element.closest(".card")?.textContent ?? "";
+    expect(card).toContain("8 MB, at most 512 MB");
+    expect(card).not.toContain("entries");
+  });
+
+  it("names one entry of the rack cache in the singular", async () => {
+    server.use(answers.status({ ...STATUS, server: { ...STATUS.server, cache_entries: 1 } }));
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#operation-title").element.closest(".card")?.textContent ?? "";
+    expect(card).toContain("8 MB, 1 entry, at most 512 MB");
   });
 
   it("shows the connections to services outside the program only when there are any", async () => {
@@ -158,6 +236,7 @@ describe("the status page", () => {
         connections: [
           {
             name: "external_db",
+            need: null,
             target: "aquarium on db:5432",
             configured: true,
             reachable: true,
@@ -191,6 +270,7 @@ describe("the status page", () => {
         connections: [
           {
             name: "external_db",
+            need: null,
             target: "aquarium on db:5432",
             configured: true,
             reachable: false,
@@ -213,6 +293,7 @@ describe("the status page", () => {
         connections: [
           {
             name: "external_db",
+            need: null,
             target: "aquarium on db:5432",
             configured: true,
             reachable: true,
@@ -238,6 +319,7 @@ describe("the status page", () => {
         connections: [
           {
             name: "external_db",
+            need: null,
             target: null,
             configured: false,
             reachable: null,
@@ -254,6 +336,34 @@ describe("the status page", () => {
     expect(card?.querySelector("code")).toBeNull();
   });
   // aquarium:end block external-db
+
+  it("names a multiple-need instance with its need label and instance name", async () => {
+    server.use(
+      answers.texts({
+        ...TEXTS,
+        texts: { ...TEXTS.texts, "status.connection_name.fints": "FinTS" },
+      }),
+      answers.status({
+        ...STATUS,
+        connections: [
+          {
+            name: "sparkasse",
+            need: "fints",
+            target: "https://fints.sparkasse.example/",
+            configured: true,
+            reachable: true,
+            seconds: 0.015,
+            migrations: null,
+            capabilities: null,
+          },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#connections-title").element.closest(".card");
+    expect(card?.textContent).toContain("sparkasse (FinTS)");
+    expect(card?.querySelector(".badge.bg-success-lt")?.textContent).toContain("reachable, 15 ms");
+  });
 
   it("shows an empty state, not a blank space, when no job runs", async () => {
     const { wrapper } = await mountApp("/");

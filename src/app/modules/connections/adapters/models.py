@@ -18,6 +18,7 @@ class Connection(models.Model):
     """Where one service the program needs is, and how a call signs in."""
 
     name: models.TextField[str, str] = models.TextField(primary_key=True)
+    need: models.TextField[str, str] = models.TextField()
     base_url: models.TextField[str, str] = models.TextField()
     auth: models.TextField[str, str] = models.TextField()
     header: models.TextField[str | None, str | None] = models.TextField(null=True)
@@ -34,6 +35,7 @@ class Connection(models.Model):
             one_of("connection", "auth", AUTH_KINDS),
             between("connection", "timeout_seconds", 1, 120),
         )
+        indexes = (models.Index(fields=("need",), name="connection_need"),)
 
 
 class Webhook(models.Model):

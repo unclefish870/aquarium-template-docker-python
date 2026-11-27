@@ -123,3 +123,20 @@ class ListChecksumRuns:
             None if limit is None else limit + 1, None if start is None else int(start[0])
         )
         return ChecksumRunList(*cut(found, limit, lambda run: (run.id,)))
+
+
+class ForgetAccountRuns:
+    """Clears `account` on kept checksum runs of a deleted account (DAT-03, DAT-13).
+
+    Args:
+        history: The kept runs.
+    """
+
+    name = "example.checksum_runs"
+
+    def __init__(self, history: RunHistory) -> None:
+        self._history = history
+
+    def forget_account(self, name: str) -> int:
+        """Clears the account of every kept run for `name`; returns how many changed."""
+        return self._history.forget_account(name)

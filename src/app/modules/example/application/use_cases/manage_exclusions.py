@@ -99,3 +99,23 @@ class DeleteExclusion:
             return ExclusionReport(current, removed=True)
         self._store.remove(name)
         return ExclusionReport(current, changed=True, removed=True)
+
+
+class ForgetAccountExclusions:
+    """Clears `owner` on exclusions created by a deleted account (DAT-03).
+
+    Registered with `DeleteAccount` in `bootstrap.py` as the reference for a program module
+    cleaning up its account references across the database boundary.
+
+    Args:
+        store: The exclusions.
+    """
+
+    name = "example.exclusions"
+
+    def __init__(self, store: ExclusionStore) -> None:
+        self._store = store
+
+    def forget_account(self, name: str) -> int:
+        """Clears the owner of every exclusion owned by `name`; returns how many changed."""
+        return self._store.forget_owner(name)

@@ -65,6 +65,7 @@ from app.modules.system import CheckResult, HealthReport, PreferencesExport
 from app.modules.transfer import ExportReport
 from app.platform import request_ids, restore_handover
 from app.platform.audit import Way
+from app.platform.database import is_busy
 from app.platform.files import parse_json
 from app.platform.i18n import Translator
 from app.platform.log import as_fields, console_level
@@ -534,8 +535,10 @@ def _committed[R](  # noqa: PLR0913 - the call and how its answer is kept
     """Runs a call that may change data in one transaction with its answer (DAT-11).
 
     A refusal (`AppError`) commits as a web request's 4xx does, with its audit row (LOG-14), but
-    stores no answer: it changed nothing, and a start again may run it again. Anything unexpected
-    rolls everything back.
+    stores no answer: it changed nothing, and a start again may run it again. A statement that
+    lost against another writer inside the call is no refusal: what the call wrote before it
+    rolls back and the call runs again, as a web request answers 503. Anything unexpected rolls
+    everything back.
 
     Raises:
         AppError: The program refused the call.
@@ -545,6 +548,8 @@ def _committed[R](  # noqa: PLR0913 - the call and how its answer is kept
         try:
             return run()
         except AppError as error:
+            if is_busy(error):  # never commit a half: `run_once` makes it a lost commit
+                raise
             return _Refused(error)
 
     shape = Shape[R | _Refused](
@@ -637,7 +642,14 @@ def _replayed(  # noqa: PLR0913 - what showing the stored answer needs
         level = _console_level(options) or logging.WARNING
         job = _job_of(stored)
         return _queued(
-            app, command, job, output, as_json=options.json, level=level, hand_over=hand_over
+            app,
+            command,
+            job,
+            output,
+            as_json=options.json,
+            level=level,
+            hand_over=hand_over,
+            restarted=True,
         )
     outcome = _outcome_of(command, stored)
     _written(command, outcome, output, as_json=options.json, hand_over=hand_over)
@@ -722,6 +734,7 @@ def _queued(  # noqa: PLR0913 - what the wait needs of the call
     as_json: bool,
     level: int,
     hand_over: HandOver | None = None,
+    restarted: bool = False,
 ) -> tuple[ExitCode, object]:
     """Waits for the job of a long-running command and shows its result.
 
@@ -736,7 +749,9 @@ def _queued(  # noqa: PLR0913 - what the wait needs of the call
     label = output.translator.text("cli.progress_label", job=job)
     with output.progress(label) as bar, queue.interruption.watch() as interrupted:
         watch = interrupted if bar is None else _watching(queue, job, bar, interrupted)
-        ran = not queue.worker_runs() and queue.executor(level).run_one(job, watch)
+        ran = not queue.worker_runs() and queue.executor(level).run_one(
+            job, watch, restarted=restarted
+        )
         ended = queue.store.get(job) if ran else _wait(app, job, watch, output)
     if command.replaces_data and ended is not None and ended.command != command.key:
         ended = None  # the restored job table has another job of that number

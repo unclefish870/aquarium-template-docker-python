@@ -147,8 +147,8 @@ class MemoryState:
         need: `anon` and `shmem` of the container, `None` when they cannot be read.
         aim: The need the regulator aims at.
         reserve: What the stewards may hold at once, kept free (`steward_requests`).
-        tmpfs: The size of the shared cache's tmpfs, its ceiling; `None` when unknown.
-        shared_most: The most the shared cache may hold: half its tmpfs.
+        tmpfs: The size of the rack cache's tmpfs, its ceiling; `None` when unknown.
+        rack_most: The most the rack cache may hold: half its tmpfs.
         reclaimable: What the caches hold above their least.
         exhausted: Every cache holds its least and memory stays short.
         caches: By kind: `used`, `budget` (over every unit), `units`, `hits` and `misses` since
@@ -164,7 +164,7 @@ class MemoryState:
     aim: int = 0
     reserve: int = 0
     tmpfs: int | None = None
-    shared_most: int = 0
+    rack_most: int = 0
     reclaimable: int = 0
     exhausted: bool = False
     caches: dict[str, dict[str, int]] = field(default_factory=dict)

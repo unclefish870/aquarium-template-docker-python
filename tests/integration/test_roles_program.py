@@ -61,7 +61,7 @@ def test_a_role_in_use_stays_and_the_last_administrator_keeps_admin(cli: Cli) ->
     cli("new", "role", "auditor")
     assert cli("new", "user", "ben", "--role", "auditor", stdin=phrase).code == ExitCode.SUCCESS
     used = cli("del", "role", "auditor", "--yes")
-    assert (used.code, "1 user(s) still have the role auditor" in used.stderr) == (
+    assert (used.code, "1 user still has the role auditor" in used.stderr) == (
         ExitCode.INPUT,
         True,
     )

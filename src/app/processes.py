@@ -86,7 +86,7 @@ def _program(
 ) -> Application:
     os.umask(0o007)  # as __main__.py (CTR-13)
     # The parent checked the data volume before it started its children; each child checks the
-    # config volume and the shared cache itself. Only the preparing child migrates the databases
+    # config volume and the rack cache itself. Only the preparing child migrates the databases
     # outside /config, the others start after it.
     options = StartOptions(
         None,
@@ -137,6 +137,7 @@ def web() -> WSGIApplication:
     """Granian's factory: one web worker's application."""
     app = _program(web=True)
     watched.follow_parent()  # never an orphan of a killed Granian (CTR-15)
+    waiting_board.mark_request_worker()  # large outgoing streams belong in jobs (DAT-10)
     waiting_board.open_board(app.paths.sockets)  # its waits outside, for the steward
     serve = _serve(app)
     site = serve.site(app, read_setup_code(app))
@@ -166,6 +167,7 @@ def mcp() -> object:
 
     app = _program(web=True)
     watched.follow_parent()  # never an orphan of a killed Granian (CTR-15)
+    waiting_board.mark_request_worker()  # large outgoing streams belong in jobs (DAT-10)
     serve = _serve(app)
     site = serve.site(app, read_setup_code(app))
     serve.interface.application(site)  # Django with the web's settings, as a web worker has it

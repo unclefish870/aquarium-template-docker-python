@@ -12,7 +12,8 @@ both databases (DAT-03), on the thread's connections for changes (platform/chang
   the core database. What it writes into the core database besides a change of the program
   database follows the commit (platform/once.py).
 - A failed answer (`Shape.failed`) rolls everything back and stores nothing: the call may come
-  again.
+  again. What stays either way (`once.after_end`, such as the audit entry of a failed call) is
+  written after the rollback, as after a commit or an error.
 - A commit that lost against another writer rolls everything back too and raises `LostCommit`;
   the caller answers so that the steward sends the call again.
 
@@ -99,17 +100,19 @@ def run_once[R](key: int | None, run: Callable[[], R], shape: Shape[R], *, devel
     """
     from django.db import transaction  # noqa: PLC0415 - Django is set up here
 
-    with change_connections.active(), once.scope() as current:
+    with change_connections.active(), once.scope(key) as current:
         try:
             with translated(), transaction.atomic(using=CORE):
                 result = _run(key, run, shape, current, development=development)
         except Exception as error:
             if not is_busy(error):
+                once.end(current)  # the call ended for good: what stays either way
                 raise
             tables = ",".join(sorted(current.tables))
             logger.info(Event.REQUEST_CONFLICT, extra={"call": shape.what, "tables": tables})
             raise LostCommit(tables) from error
         once.follow(current)
+        once.end(current)
         if shape.goes_out(result):
             once.answer(current)
     return result
@@ -173,6 +176,6 @@ def _both_written(what: str, *, development: bool) -> None:
     if development:
         raise TwoDatabasesError(
             f"{what} wrote the core database besides the program database: "
-            "put the core write into once.after_change() or once.after_commit()"
+            "put the core write into once.after_commit() or once.after_end()"
         )
     logger.error(Event.REQUEST_TWO_DATABASES, extra={"call": what})

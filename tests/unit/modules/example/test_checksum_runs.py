@@ -76,5 +76,5 @@ def test_the_output_names_each_run_and_says_when_there_is_none() -> None:
     )
     lines = render.render_checksum_run_list(runs, T)
     assert len(lines) == 2
-    assert "/data/files/a  5 file(s), 3 written, 1 failed, by the terminal (job 8)" in lines[0]
+    assert "/data/files/a  5 files, 3 written, 1 failed, by the terminal (job 8)" in lines[0]
     assert lines[1].endswith("by anna (job 7)")

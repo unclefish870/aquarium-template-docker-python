@@ -112,7 +112,7 @@ class Command:
             `log.level`, not only warnings like a single command (LOG-04).
         checks_volume: The program checks that the data volume is mounted before the command
             (CTR-13). Off only for `health`, which Docker calls every half minute. The config
-            volume and the shared cache are checked before every command.
+            volume and the rack cache are checked before every command.
         requester: The use case gets who asks as `requester` (a `Requester`): the signed-in
             account, or the terminal, which counts as an administrator.
         reauthenticate: In the web interface and the API the account confirms its own password

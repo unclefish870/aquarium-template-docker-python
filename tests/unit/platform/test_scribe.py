@@ -4,18 +4,21 @@ import json
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import orjson
 import pytest
 
+from app.kernel.errors import ChangedMeanwhileError
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
-from app.platform.document_record import Changeset, Delete, Put, transaction
+from app.platform.document_record import Changeset, Delete, Put, from_wire, transaction
 from app.platform.documents import Documents, DocumentsError, encode, group_file
 from app.platform.scribe import (
+    APPLIED_SECONDS,
     BUNDLE_MOST,
+    JOURNAL,
     SCRIBE_VARIABLE,
     WRITE_LIMIT_SECONDS,
     DocumentFiles,
@@ -119,6 +122,84 @@ def test_a_write_waits_while_a_restore_switches_the_documents(
         files.write_one("system", Changeset([Put("a", 2, {})]))
 
 
+def test_a_changeset_for_another_version_is_left_out_alone(
+    files: DocumentFiles, folder: Path
+) -> None:
+    files.write("system", [Changeset([Put("a", 1, {"version": 1}, 0)])])
+    refused = files.write(
+        "system",
+        [
+            Changeset([Put("a", 1, {"version": 2, "by": "first"}, 1)]),
+            Changeset([Put("a", 1, {"version": 2, "by": "second"}, 1)]),  # read before the first
+            Changeset([Put("b", 1, {})]),
+        ],
+    )
+    assert [error and error.message_key for error in refused] == [None, "changed_meanwhile", None]
+    assert _stored(folder, "system") == {"a": {"1": {"version": 2, "by": "first"}}, "b": {"1": {}}}
+    with pytest.raises(ChangedMeanwhileError):
+        files.write_one("system", Changeset([Delete("a", 1, 1)]))
+
+
+def test_changesets_sent_again_in_another_order_keep_the_order_they_were_written_in(
+    files: DocumentFiles, folder: Path
+) -> None:
+    """The scribe ended after its write, before its answers: both senders send again."""
+    first = Changeset([Put("tools", 1, {"by": "first"})], id=11)
+    second = Changeset([Put("tools", 1, {"by": "second"})], id=12)
+    files.write("system", [first, second])
+    assert files.write("system", [second, first]) == [None, None]
+    assert _stored(folder, "system")["tools"] == {"1": {"by": "second"}}
+
+
+def test_a_change_sent_again_is_written_although_another_changed_its_version_since(
+    files: DocumentFiles, folder: Path
+) -> None:
+    files.write("system", [Changeset([Put("a", 1, {"version": 1}, 0)])])
+    mine = Changeset([Put("a", 1, {"version": 2, "by": "me"}, 1)], id=21)
+    files.write("system", [mine])
+    files.write("system", [Changeset([Put("a", 1, {"version": 3, "by": "other"}, 2)])])
+    assert files.write("system", [mine]) == [None]  # written, not changed meanwhile
+    assert _stored(folder, "system")["a"] == {"1": {"version": 3, "by": "other"}}
+
+
+def test_the_ids_of_written_changesets_stay_only_a_while(tmp_path: Path, folder: Path) -> None:
+    clock = [1000.0]
+    files = DocumentFiles(folder, ConfigFiles(tmp_path), tmp_path / "locks", wall=lambda: clock[0])
+    files.write("system", [Changeset([Put("a", 1, {"n": 1})], id=31)])
+    assert _stored(folder, "system")[JOURNAL] == {"1": {"applied": {"31": 1000.0}}}
+    clock[0] += APPLIED_SECONDS
+    files.write("system", [Changeset([Put("a", 1, {"n": 2})])])
+    assert JOURNAL not in _stored(folder, "system")
+
+
+def test_a_clock_set_back_keeps_no_id_longer_and_the_journal_has_a_most(
+    tmp_path: Path, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.platform import scribe as scribe_module  # noqa: PLC0415
+
+    monkeypatch.setattr(scribe_module, "APPLIED_MOST", 3)
+    clock = [1000.0]
+    files = DocumentFiles(folder, ConfigFiles(tmp_path), tmp_path / "locks", wall=lambda: clock[0])
+    files.write("system", [Changeset([Put("a", 1, {"n": 1})], id=31)])
+    clock[0] -= APPLIED_SECONDS  # the clock was set back
+    files.write("system", [Changeset([Put("a", 2, {"n": 2})])])
+    assert JOURNAL not in _stored(folder, "system")
+    for number in range(5):
+        clock[0] += 1
+        files.write("system", [Changeset([Put("b", number + 1, {"n": number})], id=40 + number)])
+    journal = _stored(folder, "system")[JOURNAL]
+    assert isinstance(journal, dict)
+    applied = journal["1"]["applied"]
+    assert sorted(applied) == ["42", "43", "44"]  # the newest within the most, and the one written
+
+
+def test_no_changeset_names_a_table_of_the_platform() -> None:
+    with pytest.raises(ValueError, match=JOURNAL), transaction(lambda _changes: None) as changes:
+        changes.put(JOURNAL, 1, {})
+    with pytest.raises(DocumentsError):
+        from_wire([{"op": "delete", "table": JOURNAL, "id": 1}])
+
+
 def test_a_damaged_file_is_never_overwritten(files: DocumentFiles, folder: Path) -> None:
     folder.mkdir()
     group_file(folder, "system").write_bytes(b"{")
@@ -158,14 +239,14 @@ class _Counted(DocumentFiles):
         self.marks: list[list[str]] = []
         self.in_flight: Path | None = None
 
-    def write(self, group: str, changesets: object) -> None:
+    def write(self, group: str, changesets: object) -> list[ChangedMeanwhileError | None]:
         if self.in_flight is not None:
             self.marks.append(sorted(p.name for p in self.in_flight.iterdir()))
         given = list(changesets)  # type: ignore[call-overload]
         self.writes.append((group, len(given)))
         if group == "broken":
             raise DocumentsError("documents_damaged", file=group)
-        self.inner.write(group, given)
+        return self.inner.write(group, given)
 
 
 def test_a_bundle_writes_each_file_once_in_the_order_it_came(
@@ -193,7 +274,11 @@ def test_a_bundle_writes_each_file_once_in_the_order_it_came(
 
 def test_an_unexpected_error_is_never_answered_as_written(tmp_path: Path) -> None:
     class Faulty(DocumentFiles):
-        def write(self, group: str, changesets: object) -> None:  # noqa: ARG002
+        def write(
+            self,
+            group: str,
+            changesets: object,  # noqa: ARG002
+        ) -> list[ChangedMeanwhileError | None]:
             raise RuntimeError(group)
 
     scribe = Scribe(Faulty(tmp_path, ConfigFiles(tmp_path), tmp_path))
@@ -211,8 +296,13 @@ def test_the_mark_tells_the_watcher_the_limit_and_the_start(tmp_path: Path) -> N
     in_flight.mkdir()
 
     class Looking(DocumentFiles):
-        def write(self, group: str, changesets: object) -> None:  # noqa: ARG002
+        def write(
+            self,
+            group: str,  # noqa: ARG002
+            changesets: Sequence[Changeset],
+        ) -> list[ChangedMeanwhileError | None]:
             seen.extend(json.loads(p.read_text()) for p in in_flight.iterdir())
+            return [None] * len(changesets)
 
     scribe = Scribe(Looking(tmp_path, ConfigFiles(tmp_path), tmp_path), in_flight=in_flight,
                       wall=lambda: 1234.5)  # fmt: skip
@@ -280,6 +370,16 @@ def test_the_backlog_is_the_kernels_or_pythons_most(tmp_path: Path) -> None:
     limit.write_text("garbage")
     assert listen_backlog(limit) == socket.SOMAXCONN
     assert listen_backlog(tmp_path / "none") == socket.SOMAXCONN
+
+
+def test_a_sender_hears_that_its_version_is_old(served: tuple[Scribe, Path], folder: Path) -> None:
+    _, path = served
+    client = ScribeClient(path)
+    client.write("system", Changeset([Put("a", 1, {"version": 1}, 0)]))
+    with pytest.raises(ChangedMeanwhileError) as raised:
+        client.write("system", Changeset([Put("a", 1, {"version": 1, "n": 2}, 0)]))
+    assert raised.value.params == {"version": "0", "current": "1"}
+    assert _stored(folder, "system")["a"] == {"1": {"version": 1}}
 
 
 def test_a_sender_gets_the_scribes_error(served: tuple[Scribe, Path], folder: Path) -> None:
@@ -398,4 +498,5 @@ def test_an_answer_that_never_came_is_sent_again(tmp_path: Path) -> None:
     thread.join(5)
     listener.close()
     assert len(lines) == 2
-    assert lines[0] == lines[1]
+    assert lines[0] == lines[1]  # with the same ID: written once
+    assert isinstance(orjson.loads(lines[0])["id"], int)

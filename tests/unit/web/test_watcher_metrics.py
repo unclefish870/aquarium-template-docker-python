@@ -100,15 +100,15 @@ def test_the_memory_regulator_shows_its_budget_caches_and_steps() -> None:
         pid=9,
         memory=MemoryState(
             generation=4,
-            budget={"local": 1 << 20},
+            budget={"blade": 1 << 20},
             need=900,
             aim=800,
             reserve=50,
             tmpfs=4000,
-            shared_most=2000,
+            rack_most=2000,
             reclaimable=30,
             exhausted=True,
-            caches={"local": {"used": 70, "budget": 80, "units": 2, "hits": 5, "misses": 1}},
+            caches={"blade": {"used": 70, "budget": 80, "units": 2, "hits": 5, "misses": 1}},
             other=830,
             steps={"shrink": 2},
             freed=123,
@@ -121,15 +121,15 @@ def test_the_memory_regulator_shows_its_budget_caches_and_steps() -> None:
     assert samples["myprog_memory_aim_bytes"] == "800"
     assert samples["myprog_memory_reserve_bytes"] == "50"
     assert samples["myprog_cache_tmpfs_bytes"] == "4000"
-    assert samples["myprog_cache_shared_most_bytes"] == "2000"
+    assert samples["myprog_cache_rack_most_bytes"] == "2000"
     assert samples["myprog_memory_reclaimable_bytes"] == "30"
     assert samples["myprog_memory_caches_exhausted"] == "1"
     assert samples["myprog_memory_other_bytes"] == "830"
-    assert samples['myprog_memory_cache_bytes{cache="local"}'] == "70"
-    assert samples['myprog_memory_cache_budget_bytes{cache="local"}'] == "80"
-    assert samples['myprog_memory_cache_units{cache="local"}'] == "2"
-    assert samples['myprog_memory_cache_hits_total{cache="local"}'] == "5"
-    assert samples['myprog_memory_cache_misses_total{cache="local"}'] == "1"
+    assert samples['myprog_memory_cache_bytes{cache="blade",halo="1"}'] == "70"
+    assert samples['myprog_memory_cache_budget_bytes{cache="blade",halo="1"}'] == "80"
+    assert samples['myprog_memory_cache_units{cache="blade",halo="1"}'] == "2"
+    assert samples['myprog_memory_cache_hits_total{cache="blade",halo="1"}'] == "5"
+    assert samples['myprog_memory_cache_misses_total{cache="blade",halo="1"}'] == "1"
     assert samples['myprog_memory_budget_steps_total{change="shrink"}'] == "2"
     assert samples['myprog_memory_budget_steps_total{change="grow"}'] == "0"
     assert samples["myprog_memory_freed_bytes_total"] == "123"
@@ -154,7 +154,7 @@ def test_each_steward_s_limit_by_the_memory_has_its_door() -> None:
     ]
 
 
-def test_the_caps_dev_shm_and_the_shared_cache_s_entries_are_gauges() -> None:
+def test_the_caps_dev_shm_and_the_rack_cache_s_entries_are_gauges() -> None:
     server = ServerStatus(
         True, 4, None, 2, 2, 4, 32, 40, 0, 900, 1000, 1.0,
         workers_most=3, workers_ceiling=3, jobs_most=8, shm_size=1 << 30, shm_used=4096,
@@ -168,6 +168,6 @@ def test_the_caps_dev_shm_and_the_shared_cache_s_entries_are_gauges() -> None:
     assert "myprog_jobs_ceiling" not in samples  # no JOBS_MAX_PARALLEL
     assert samples["myprog_shm_bytes"] == str(1 << 30)
     assert samples["myprog_shm_used_bytes"] == "4096"
-    assert samples["myprog_cache_shared_entries"] == "12"
+    assert samples["myprog_cache_rack_entries"] == "12"
     assert "# TYPE myprog_shm_bytes gauge" in lines
     assert list(_operation("myprog", None)) == []

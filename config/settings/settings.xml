@@ -15,10 +15,6 @@
       <choice>light</choice>
       <choice>dark</choice>
     </setting>
-    <!-- aquarium:begin block dashboard -->
-    <setting key="ui.dashboard" type="string" default="{}" scopes="user" change="owner" widget="code"
-             language="json" label="settings.label.ui.dashboard" help="settings.help.ui.dashboard"/>
-    <!-- aquarium:end block dashboard -->
     <!-- aquarium:begin block feedback -->
     <setting key="ui.sounds" type="bool" default="false" scopes="user" change="owner"
              label="settings.label.ui.sounds" help="settings.help.ui.sounds"/>

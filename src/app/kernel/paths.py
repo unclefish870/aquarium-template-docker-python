@@ -11,7 +11,7 @@ from app.kernel.settings import ExternalPath
 
 # The config volume in the container (CTR-13).
 CONFIG = Path("/config")
-# The tmpfs of the shared cache in the container (DAT-18, compose.yaml).
+# The tmpfs of the rack cache in the container (DAT-18, compose.yaml).
 CACHE_MOUNT = Path("/run/aquarium")
 # Where the children of `serve` and of the command line find the program's paths; the program
 # itself never reads it, so that a variable set by hand cannot move the data (app/processes.py).
@@ -118,9 +118,9 @@ class AppPaths:
         return self.config / "cache"
 
     @property
-    def shared_cache(self) -> Path:
+    def rack_cache(self) -> Path:
         """The folder of the cache every process of the container shares, in memory (DAT-18)."""
-        return shared_cache_for(self.config)
+        return rack_cache_for(self.config)
 
     @property
     def run(self) -> Path:
@@ -178,8 +178,8 @@ class AppPaths:
         return self.config / "web"
 
 
-def shared_cache_for(config: Path) -> Path:
-    """The folder of the shared cache of a config folder (DAT-18).
+def rack_cache_for(config: Path) -> Path:
+    """The folder of the rack cache of a config folder (DAT-18).
 
     In the container (`/config`) on the tmpfs `/run/aquarium`; elsewhere, in the dev container
     and the tests, in `/tmp` (`TMPDIR`), named after the config folder, so that two programs, or
@@ -194,7 +194,7 @@ def shared_cache_for(config: Path) -> Path:
 def run_folder_for(config: Path) -> Path:
     """The folder of what the processes of `serve` share in memory, of a config folder (CTR-15).
 
-    In the container the tmpfs `/run/aquarium`, beside the shared cache; elsewhere, in the dev
+    In the container the tmpfs `/run/aquarium`, beside the rack cache; elsewhere, in the dev
     container and the tests, in `/tmp` (`TMPDIR`), named after the config folder, as the cache.
     """
     if config == CONFIG:

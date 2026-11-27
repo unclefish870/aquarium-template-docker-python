@@ -8,6 +8,10 @@ Generated from the command catalog (`scripts/generate_docs.py`); do not edit.
 aquarium [options] <verb> [<object>] [<arguments>] [--options]
 ```
 
+## Exactly once
+
+A command runs as two processes in the same terminal: the command line announces it to the command line's Steward, which gives it a request ID, and runs it as its child. A command that changes data stores its exit code and result together with its change. When the child is killed in the middle, it starts again with the same ID, and a change made already shows its stored result instead of running twice. It is not started again when what went out cannot be taken back: a command that read the standard input or a secret from a pipe, an export without `--json` that wrote its file to the standard output, or a call that ended its process twice. `--help`, `--version`, `health`, `serve`, and `restore` while `serve` is stopped run without the announcement. While `serve` does not run, as with `docker compose run --rm app <command>`, the command line starts a deputy for the length of the command: the command line's Steward, the Watcher and the Scribe.
+
 ## Global options
 
 | Option | Meaning |
@@ -31,10 +35,12 @@ Every verb has one fixed meaning (CLI-04); the program's own verbs (CLI-10) name
 | `set` | show and change settings |
 | `export` | give data out |
 | `import` | take data in from outside |
+| `type` | show one object completely |
+| `edit` | change fields of an object |
+| `del` | delete an object |
 | `health` | state for the health check |
 | `status` | overview of the program's state |
 | `dir` | list objects of a type |
-| `type` | show one object completely |
 | `shell` | start the interactive shell |
 | `backup` | create a backup |
 | `verify` | verify a backup |
@@ -44,10 +50,9 @@ Every verb has one fixed meaning (CLI-04); the program's own verbs (CLI-10) name
 | `cont` | continue a job |
 | `retry` | retry the failed items of a job |
 | `undo` | reverse the changes of a job |
+| `check` | check objects against their rules without changing them |
 | `run` | start a defined task as a job |
 | `new` | create an object |
-| `del` | delete an object |
-| `edit` | change fields of an object |
 | `ren` | rename an object |
 | `hold` | hold back a schedule |
 | `unhold` | let a held schedule run again |
@@ -204,6 +209,85 @@ Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium import preference --help --json` shows the schema.
+
+### `type layout`
+
+Show where the tiles of the dashboards stand.
+
+Shows the layouts of a user's dashboards: for each dashboard the place of each tile, its column and row, its width and height, and the version a change names. In the web interface the dashboards store where the user puts their tiles.
+
+```text
+aquarium type layout [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--user` | the user; a user who is no administrator names only themselves, the terminal always names one |
+
+Examples:
+
+```text
+aquarium type layout --user anna
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Output with `--json`: schema version 1; `aquarium type layout --help --json` shows the schema.
+
+### `edit layout`
+
+Set where the tiles of a dashboard stand.
+
+Sets the layout of one dashboard of a user; their other dashboards stay as they are. The places are a JSON list of tiles, each with id, x, y, w and h on a grid of 12 columns. A change made on an older version is refused, so that two windows never overwrite each other unseen. The layout travels with the user's preferences (export preference).
+
+```text
+aquarium edit layout <dashboard> <places> [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<dashboard>` | the dashboard, as the web interface names it, for example workbench |
+| `<places>` | the places as JSON: a list of objects with id, x, y, w and h, for example the tile jobs at column 0, row 0, 6 wide and 2 high |
+| `--user` | the user; a user who is no administrator names only themselves, the terminal always names one |
+
+Examples:
+
+```text
+aquarium edit layout workbench '[{"id": "jobs", "x": 0, "y": 0, "w": 6, "h": 2}]' --user anna
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit layout --help --json` shows the schema.
+
+### `del layout`
+
+Put the tiles of a dashboard in their order again.
+
+Removes the layout of one dashboard of a user, so that its tiles stand in their order again; their other dashboards stay as they are.
+
+```text
+aquarium del layout <dashboard> [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<dashboard>` | the dashboard, as the web interface names it, for example workbench |
+| `--user` | the user; a user who is no administrator names only themselves, the terminal always names one |
+
+Examples:
+
+```text
+aquarium del layout workbench --user anna
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del layout --help --json` shows the schema.
 
 ### `health`
 
@@ -914,6 +998,31 @@ aquarium type file /config/program.version
 Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium type file --help --json` shows the schema.
+
+### `check file`
+
+Check that a file is still the original.
+
+Reads a file below /data or a configured external folder and compares its SHA-256 with the one recorded when it came in through an upload: intact, changed, or unknown when nothing was recorded for it. Exit code 5 unless it is intact. Reads the whole file, as a job, since a large one can take longer than a request. Example command of the template, for state that fits together with /data.
+
+```text
+aquarium check file <path>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<path>` | the file |
+
+Examples:
+
+```text
+aquarium check file /data/files/report.pdf
+aquarium check file /data/files/report.pdf --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
+
+Output with `--json`: schema version 1; `aquarium check file --help --json` shows the schema.
 
 ### `run checksum`
 
@@ -1635,14 +1744,15 @@ Output with `--json`: schema version 1; `aquarium del access --help --json` show
 
 List the services the program calls.
 
-Lists every service the program calls, as it was built (connections.needs in app_config.yaml), each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_\<name\>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.
+Lists every service the program calls (connections.needs in app_config.yaml) and every named connection created for a multiple need, each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_\<name\>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.
 
 ```text
-aquarium dir connection [--limit <integer>] [--after <text>]
+aquarium dir connection [--need <text>] [--limit <integer>] [--after <text>]
 ```
 
 | Argument | Meaning |
 | --- | --- |
+| `--need` | show only the connections of this need |
 | `--limit` | show only this many connections |
 | `--after` | continue after this cursor: next of the page before |
 
@@ -1650,6 +1760,7 @@ Examples:
 
 ```text
 aquarium dir connection
+aquarium dir connection --need bank
 aquarium dir connection --json
 ```
 
@@ -1664,8 +1775,12 @@ Export the connections as CSV.
 Writes every row of dir connection as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark; never a secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> connections.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
-aquarium export connection
+aquarium export connection [--need <text>]
 ```
+
+| Argument | Meaning |
+| --- | --- |
+| `--need` | show only the connections of this need |
 
 Examples:
 
@@ -1684,7 +1799,7 @@ Output with `--json`: schema version 1; `aquarium export connection --help --jso
 
 Show a connection and ask its service now.
 
-Shows one service the program calls with its values, and asks it once now, at the path its need names, whether it answers; a connection that is not set up or lacks its secret is not asked. The status page and /metrics ask the same at most every half minute. Administrators only, never from outside or through MCP.
+Shows one connection with its values, and asks its service once now, at the path its need names, whether it answers; a connection that is not set up or lacks its secret is not asked. The status page and /metrics ask the same at most every half minute. Administrators only, never from outside or through MCP.
 
 ```text
 aquarium type connection <name>
@@ -1692,7 +1807,7 @@ aquarium type connection <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the need's name, as dir connection lists it |
+| `<name>` | the connection's name, as dir connection lists it |
 
 Examples:
 
@@ -1704,11 +1819,43 @@ Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `admin`.
 
 Output with `--json`: schema version 1; `aquarium type connection --help --json` shows the schema.
 
+### `new connection`
+
+Create a named connection for a multiple need.
+
+Creates a new named connection for a need marked multiple in connections.needs. The name is unique across all connections and also names its optional Docker secret connection_\<name\>. Only the ways to sign in that the need offers are allowed; every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+
+```text
+aquarium new connection <name> --need <text> --url <text> [--auth none|bearer|header|basic] [--header <text>] [--timeout <integer>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | a unique name for this connection: lowercase letters, digits and _, starting with a letter, at most 40 |
+| `--need` | the multiple need in connections.needs this connection belongs to |
+| `--url` | the base address, for example https://api.bank.example/; without a user, password, query or fragment |
+| `--auth` | how a call signs in: none, bearer, header or basic |
+| `--header` | the header of --auth header, for example X-Api-Key |
+| `--timeout` | seconds a call may wait for its answer, 1 to 120; 30 without it |
+
+Examples:
+
+```text
+aquarium new connection bank_a --need bank --url https://api.bank-a.example/ --auth bearer
+aquarium new connection sparkasse --need fints --url https://fints.sparkasse.de/ --auth none
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium new connection --help --json` shows the schema.
+
 ### `edit connection`
 
 Set where a service is and how a call signs in.
 
-Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
 
 ```text
 aquarium edit connection <name> [--url <text>] [--auth none|bearer|header|basic] [--header <text>] [--timeout <integer>]
@@ -1716,7 +1863,7 @@ aquarium edit connection <name> [--url <text>] [--auth none|bearer|header|basic]
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the need's name, as dir connection lists it |
+| `<name>` | the connection's name, as dir connection lists it |
 | `--url` | the base address, for example https://paperless.lan/api/; without a user, password, query or fragment |
 | `--auth` | how a call signs in: none, bearer, header or basic |
 | `--header` | the header of --auth header, for example X-Api-Key |
@@ -1748,7 +1895,7 @@ aquarium edit connection-secret <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the need's name, as dir connection lists it |
+| `<name>` | the connection's name, as dir connection lists it |
 | `(secret)` | the secret, asked, never on the command line |
 
 Examples:
@@ -1767,7 +1914,7 @@ Output with `--json`: schema version 1; `aquarium edit connection-secret --help 
 
 Forget where a service is and its secret.
 
-Forgets the address, the way to sign in and a secret set in the app of one connection; the Docker secret stays. The need stays as well: the program still calls the service and says that it is not set up. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+Forgets the address, the way to sign in and a secret set in the app of one connection; the Docker secret stays. A single need stays and shows as not set up; a named connection of a multiple need is deleted. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
 
 ```text
 aquarium del connection <name>
@@ -1775,7 +1922,7 @@ aquarium del connection <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the need's name, as dir connection lists it |
+| `<name>` | the connection's name, as dir connection lists it |
 
 Examples:
 

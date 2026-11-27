@@ -7,10 +7,12 @@ change that is meant. Only what stays the same is taken: no clock, no numbers of
 live data; the app's content beside its frame is covered.
 """
 
+import io
 from collections.abc import Iterator
 from typing import Any, Literal
 
 import pytest
+from PIL import Image
 from playwright.sync_api import Browser, Page, expect
 
 from browsing import ISLAND_PATHS, Running, Screenshots, watched
@@ -123,6 +125,40 @@ def test_the_frame_of_the_app_looks_as_before(
         shot = page.screenshot(animations="disabled", caret="hide", mask=[page.locator("main")])
     next(pages, None)
     screenshots.check(shot, f"frame-{name}")
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_sidebar_reaches_the_end_of_a_page_longer_than_the_window(
+    browser: Browser,
+    server: Running,
+    signed_in: Any,
+    scheme: Literal["light", "dark"],
+) -> None:
+    """In an image of the whole page the sidebar runs down to its end, not one window high; while
+    the page scrolls it stays where it is in the window."""
+    pages = _browsing(browser, server, scheme, DESKTOP, storage_state=signed_in)
+    page = next(pages)
+    page.goto("/app/about")
+    expect(page.locator("main h1")).to_have_text("About")
+    page.locator("main").evaluate("main => { main.style.minHeight = '3000px'; }")
+    _still(page)
+    sidebar = page.locator("aside.navbar-vertical")
+    width = round((sidebar.bounding_box() or {"width": 0})["width"])
+    shot = page.screenshot(full_page=True, animations="disabled", caret="hide")
+    assert page.evaluate("() => { window.scrollTo(0, 2000); return window.scrollY; }") == 2000
+    scrolled = sidebar.bounding_box()
+    next(pages, None)
+    assert scrolled is not None
+    assert (scrolled["y"], scrolled["height"]) == (0, DESKTOP["height"])  # fixed as before
+    with Image.open(io.BytesIO(shot)) as image:
+        drawn = image.convert("RGB")
+    assert drawn.height > 3000
+    # In the window the sidebar itself, below it only what the page draws behind it.
+    top, end = DESKTOP["height"] - 20, drawn.height - 2
+    assert drawn.getpixel((width // 2, end)) == drawn.getpixel((width // 2, top))
+    assert drawn.getpixel((width - 1, end)) == drawn.getpixel((width - 1, top))  # its border
+    if scheme == "light":  # the sample design's dark sidebar beside the light page
+        assert drawn.getpixel((width + 40, end)) != drawn.getpixel((width // 2, end))
 
 
 @pytest.fixture(scope="module")

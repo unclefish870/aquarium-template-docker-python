@@ -23,3 +23,11 @@ class RunHistory(Protocol):
             AppError: No external database is set up, or it cannot be reached.
         """
         ...
+
+    def forget_account(self, account: str) -> int:
+        """Clears `account` on every run of a deleted account; returns 0 without a database.
+
+        Raises:
+            AppError: The database cannot be reached or lacks migrations.
+        """
+        ...

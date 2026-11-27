@@ -297,6 +297,14 @@ def test_the_example_module_takes_and_gives_files(
     assert info["result"] == {"file": str(target), "sha256": sha256sum}
     assert logged(events, Event.UPLOAD_FINISHED)["sha256"] == sha256sum
     assert target.read_bytes() == data
+    same = _upload(browser, "files", "notes.bin", data, piece=7000)
+    assert same["result"] == {"file": str(target), "sha256": sha256sum}  # idempotent import
+    checked = browser.call("/api/v1/check/file", {"path": str(target)})  # a job (DAT-10)
+    assert checked.status_code == 202, checked.content
+    browser.wait()
+    ended = browser.client.get(checked["Location"]).json()
+    assert ended["job"]["state"] == "finished"
+    assert ended["result"]["status"] == "intact"
     again = _announce(browser, "files", "notes.bin", 3)
     assert _piece(browser, again["Location"], 0, b"new").status_code == 422  # never replaced
     got = browser.client.get("/api/v1/downloads/files/notes.bin", headers={"Range": "bytes=-10"})

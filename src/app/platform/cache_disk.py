@@ -1,4 +1,4 @@
-"""How the shared cache stores keys and values: JSON and raw numbers, never pickle (SEC-04).
+"""How the rack cache stores keys and values: JSON and raw numbers, never pickle (SEC-04).
 
 diskcache's own `Disk` unpickles in four places: `put` and `get` for keys that are not str,
 bytes, int or float, `store` and `fetch` for values that are not. Whoever can write a row into
@@ -32,7 +32,7 @@ from app.platform.files import parse_json
 # SQLite's integers: a larger int goes as JSON.
 _INT_RANGE = range(-(2**63), 2**63)
 _FOLDER_MODE = 0o770
-_FILE_LIKE = "the shared cache keeps no file-like values"
+_FILE_LIKE = "the rack cache keeps no file-like values"
 # How often a value's file is tried when its folder went meanwhile.
 _TRIES = 10
 

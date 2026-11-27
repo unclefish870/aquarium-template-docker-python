@@ -39,8 +39,8 @@ from app.modules.backup import BackupReport
 from app.modules.jobs import JobList
 from app.modules.system import StatusReport
 from app.platform import cache_store, django_setup, versions
-from app.platform.cache_backend import SharedCache
-from app.platform.cache_local import copy, model_from_row, model_row
+from app.platform.cache_backend import RackCache
+from app.platform.cache_blade import copy, model_from_row, model_row
 from conftest import Run, logged, program_with
 from databases import live
 from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client, web_factory
@@ -241,12 +241,12 @@ def test_sessions_ended_in_another_container_sign_the_browser_out(web: WebFactor
     browser = web(accounts=("anna", "ben"))
     ben = browser.browser()
     ben.sign_in("ben")
-    assert ben.client.get("/api/v1/session").status_code == 200  # now in the shared cache
+    assert ben.client.get("/api/v1/session").status_code == 200  # now in the rack cache
     from django.core.cache import caches  # noqa: PLC0415 - after setup
 
     shared = caches["default"]
     folder = browser.site.app.paths.config / "elsewhere"
-    elsewhere = SharedCache(str(folder), {})  # the other container's cache
+    elsewhere = RackCache(str(folder), {})  # the other container's cache
     caches["default"] = elsewhere
     try:
         assert DjangoAccountStore(lambda: None).end_sessions("ben", reason=SignOut.PASSWORD) == 1
@@ -265,8 +265,8 @@ def test_caches_that_are_emptied_are_never_an_error(web: WebFactory) -> None:
     from django.core.cache import caches  # noqa: PLC0415 - after setup
 
     paths = browser.site.app.paths
-    caches["local"].clear()  # the process's own
-    shared = cast("SharedCache", caches["default"])
+    caches["blade"].clear()  # the process's own
+    shared = cast("RackCache", caches["default"])
     cache_store.empty(shared.folder)  # the container's, as the start of `serve` does
     shutil.rmtree(paths.file_cache, ignore_errors=True)  # the files'
     assert ben.client.get("/api/v1/session").status_code == 200  # the session from the database
@@ -296,10 +296,10 @@ def test_the_process_s_cache_keeps_an_account_as_a_row_and_gives_the_same_one_ba
     assert ben.client.get("/api/v1/session").status_code == 200  # the account from the cache
 
 
-def test_a_failing_shared_cache_fails_the_request_instead_of_working_without_it(
+def test_a_failing_rack_cache_fails_the_request_instead_of_working_without_it(
     web: WebFactory, monkeypatch: pytest.MonkeyPatch, events: pytest.LogCaptureFixture
 ) -> None:
-    """DAT-18: the program works with the shared cache or not at all, never from the database
+    """DAT-18: the program works with the rack cache or not at all, never from the database
     alone."""
     browser = web(accounts=("ben",))
     ben = browser.browser()
@@ -1095,9 +1095,9 @@ def test_unknown_addresses_count_as_one_series_in_the_metrics(web: WebFactory) -
 
 def test_the_clean_up_removes_only_the_sessions_that_ended(web: WebFactory) -> None:
     """DAT-17: a session lives for its cookie's age; then the clean-up removes its row."""
+    browser = web(accounts=("anna", "ben"))
     from django.contrib.sessions.models import Session  # noqa: PLC0415 - Django is set up
 
-    browser = web(accounts=("anna", "ben"))
     signed_in, ended = browser.browser(), browser.browser()
     signed_in.sign_in("ben")
     ended.sign_in("ben")

@@ -45,19 +45,19 @@ def test_the_marks_of_a_row_are_left_out_for_a_pipe_and_kept_for_a_terminal() ->
 
 def test_a_footer_is_for_a_terminal_only() -> None:
     pipe, terminal = io.StringIO(), Answer()
-    _output(pipe).footer("2 job(s)")
-    _output(terminal).footer("2 job(s)")
-    assert (pipe.getvalue(), terminal.getvalue()) == ("", "2 job(s)\n")
+    _output(pipe).footer("2 jobs")
+    _output(terminal).footer("2 jobs")
+    assert (pipe.getvalue(), terminal.getvalue()) == ("", "2 jobs\n")
 
 
 def test_the_footers_count_what_a_list_holds() -> None:
     jobs = SimpleNamespace(jobs=(1, 2))
-    assert FOOTERS["dir_job"](jobs, T) == "2 job(s)"
+    assert FOOTERS["dir_job"](jobs, T) == "2 jobs"
     assert FOOTERS["dir_job"](SimpleNamespace(jobs=()), T) is None
     backups = SimpleNamespace(
         backups=(SimpleNamespace(size=1_000_000), SimpleNamespace(size=500_000))
     )
-    assert FOOTERS["dir_backup"](backups, T) == "2 backup(s) \N{MIDDLE DOT} 1.5 MB"
+    assert FOOTERS["dir_backup"](backups, T) == "2 backups \N{MIDDLE DOT} 1.5 MB"
 
 
 def test_the_warnings_take_their_number_from_the_preview() -> None:
@@ -65,9 +65,7 @@ def test_the_warnings_take_their_number_from_the_preview() -> None:
     assert WARNINGS["restore"](restore) == ("warning.restore", 17)
     undo = SimpleNamespace(restored=(1, 2), removed=(3,))
     assert WARNINGS["undo_job"](undo) == ("warning.undo_job", 3)
-    assert (
-        T.text("warning.restore", count=17) == "17 file(s) on /config will be replaced or removed!"
-    )
+    assert T.text("warning.restore", count=17) == "17 files on /config will be replaced or removed!"
 
 
 def test_the_question_asks_in_capitals_in_both_languages() -> None:

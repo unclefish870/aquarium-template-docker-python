@@ -89,7 +89,7 @@ class Answer(io.StringIO):
 
 @pytest.fixture(autouse=True, scope="session")
 def _temporary_files(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
-    """Temporary files, such as the shared caches (DAT-18), in pytest's folder, which it removes.
+    """Temporary files, such as the rack caches (DAT-18), in pytest's folder, which it removes.
 
     Child processes inherit `TMPDIR`, so that they find the cache of their parent.
     """
@@ -154,7 +154,7 @@ def _databases_allowed() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def _cache_shards_closed() -> Iterator[None]:
-    """Closes the connections to the shared cache's shards a test opened (DAT-18).
+    """Closes the connections to the rack cache's shards a test opened (DAT-18).
 
     Django keeps each test's cache in the test's context, and with it the open shards of its
     folder: three files each, some sixty per started program, until the worker runs out of them.

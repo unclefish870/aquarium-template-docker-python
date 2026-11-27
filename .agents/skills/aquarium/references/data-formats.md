@@ -180,8 +180,9 @@ value a JSON value of its setting's type. `import setting` checks every value ag
 module's `check` against the values in effect afterwards, and stores the rest in one transaction (`--dry-run` names
 every value that would change, before and after, and every value left out). Both take a file name in that folder,
 never a path; an upload through `transfer` goes there first. Every account exports and imports its own preferences
-(`change="owner"`) with `export preference` and `import preference`: the same form with one account in `users`, only to
-download and never kept (DAT-17). The format is documented in `docs/configuration.md`. Secrets are never part of
+(`change="owner"`) with `export preference` and `import preference`: the same form with one account in `users`, and in
+`documents` what the account keeps beside its settings, such as its dashboards' layouts (DAT-07), only to download and
+never kept (DAT-17); an import leaves out a kind of document this program does not keep, and names it. The format is documented in `docs/configuration.md`. Secrets are never part of
 settings (SEC-05). The definition is read only with defusedxml.
 
 **Why.** The definition is a contract between the program, its interfaces and other installations. XML Schema is a

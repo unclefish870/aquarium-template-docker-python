@@ -58,7 +58,7 @@ from app.kernel.settings import STEWARD_BODY_MB
 from app.modules.backup import BackupList
 from app.platform import cache_store, capacity, locks, multiwriter, restore_handover, watched
 from app.platform.audit import Way
-from app.platform.memory_regulator import shared_most
+from app.platform.memory_regulator import rack_most
 from app.platform.scribe import SCRIBE_VARIABLE
 from app.platform.serve_state import (
     CLI_STEWARD,
@@ -108,8 +108,6 @@ STEWARD_REQUESTS = 256
 STEWARD_REQUESTS_LEAST = 32
 STEWARD_MEMORY_SHARE = 0.10
 STEWARD_BODY_BYTES = STEWARD_BODY_MB * 1024 * 1024
-# Whether the kernel hands the connections waiting at a restarting web worker to the others.
-MIGRATE_REQ = Path("/proc/sys/net/ipv4/tcp_migrate_req")
 SETUP_CODE = "setup_code"
 # How long the watcher may take to start, and how often `serve` looks meanwhile.
 WATCHER_START_SECONDS = 30.0
@@ -118,7 +116,7 @@ WATCHER_LOOK_SECONDS = 0.05
 PREPARE_TRIES = 3
 # The files of the run folders a new start keeps: the spools of events.
 SPOOL_SUFFIX = "events.jsonl"
-# The folders below the run folder belong to the program alone, as the shared cache (DAT-18).
+# The folders below the run folder belong to the program alone, as the rack cache (DAT-18).
 RUN_FOLDER_MODE = 0o770
 
 type RunChild = Callable[[Sequence[str], Mapping[str, str]], int]
@@ -150,7 +148,6 @@ class WebServer:
         start_child: Starts the watcher; tests pass their own.
         forbid: Forbids this process every database from the start on; tests, which run the
             preparing child in their own process, pass their own.
-        handover: Tells whether the kernel hands over waiting connections (`tcp_migrate_req`).
     """
 
     def __init__(  # noqa: PLR0913 - the parts tests replace
@@ -166,7 +163,6 @@ class WebServer:
         run_child: RunChild | None = None,
         start_child: StartChild | None = None,
         forbid: Callable[[str], None] = multiwriter.forbid,
-        handover: Callable[[], bool] = lambda: connections_handed_over(MIGRATE_REQ),
     ) -> None:
         self.parts = parts
         self.interface = interface
@@ -178,7 +174,6 @@ class WebServer:
         self._run_child = run_child or run_to_end
         self._start_child = start_child or _popen
         self._forbid = forbid
-        self._handover = handover
 
     def __call__(
         self,
@@ -208,7 +203,7 @@ class WebServer:
         self._forbid("serve (PID 1) opens no database once it started")
         prepare_run_folders(paths)  # the spool's folder first
         self.parts.record_events()
-        cache_store.empty(paths.shared_cache)  # every start begins with an empty one
+        cache_store.empty(paths.rack_cache)  # every start begins with an empty one
         environ = children_environ(paths)
         environ[STEWARD_VARIABLE] = json.dumps(
             {
@@ -254,6 +249,8 @@ class WebServer:
             update.finish()
         cores, quota = self._cores()
         most = capacity.most_workers(cores)
+        # Known from the start, before the memory regulator's first budget (DAT-18).
+        tmpfs = cache_store.tmpfs_bytes(paths.rack_cache)
         port = self.port
         calls = cli_socket(paths)
         children = [watcher, Child(CLI_STEWARD, partial(steward_cli_command, calls), socket=calls)]
@@ -298,6 +295,8 @@ class WebServer:
                 quota=quota,
                 workers_by_cores=most,
                 threads_limit=capacity.THREADS,
+                rack_most=rack_most(tmpfs),
+                cache_tmpfs=tmpfs,
                 steward_requests=requests,
                 mcp_steward_requests=mcp_requests,  # aquarium:block external-access
                 steward_reserve=held * STEWARD_BODY_BYTES,
@@ -319,9 +318,8 @@ class WebServer:
                 "threads": capacity.THREADS,
                 "steward_requests": requests,
                 "mcp_steward_requests": mcp_requests,  # aquarium:block external-access
-                "cache_tmpfs": cache_store.tmpfs_bytes(paths.shared_cache),
-                "shared_cache_most": shared_most(cache_store.tmpfs_bytes(paths.shared_cache)),
-                "tcp_migrate_req": "on" if self._handover() else "off",
+                "cache_tmpfs": tmpfs,
+                "rack_cache_most": rack_most(tmpfs),
             },
         )
         healthy = self._supervise(supervisor)
@@ -368,8 +366,8 @@ class WebServer:
         """
         from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
 
-        # `serve` emptied the shared cache before it started this child.
-        cache_shards.probe(app.paths.shared_cache)
+        # `serve` emptied the rack cache before it started this child.
+        cache_shards.probe(app.paths.rack_cache)
         self.interface.application(self.site(app))
         self.parts.call_limit.load()  # the counts of this minute survive a restart (UI-18)
         self._write_setup_code(app)
@@ -485,14 +483,6 @@ def _exit_code(code: int) -> ExitCode:
         return ExitCode(code)
     except ValueError:  # ended by a signal, for example the kernel's out-of-memory kill
         return ExitCode.UNEXPECTED
-
-
-def connections_handed_over(setting: Path) -> bool:
-    """Whether `net.ipv4.tcp_migrate_req` is on; False where the kernel does not know it."""
-    try:
-        return setting.read_text(encoding="ascii").strip() == "1"
-    except OSError:
-        return False
 
 
 def prepare_run_folders(paths: AppPaths) -> None:
@@ -671,7 +661,7 @@ def restore_step(paths: AppPaths) -> RestoreStep:
         pending=pending,
         open_elsewhere=lambda: len(watched.running(paths.registered)),
         command=prepare_command,
-        before=lambda: cache_store.empty(paths.shared_cache),
+        before=lambda: cache_store.empty(paths.rack_cache),
         forget=lambda: restore_handover.remove(paths.run),
     )
 

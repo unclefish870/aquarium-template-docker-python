@@ -143,7 +143,8 @@ export function invalid(setting: Setting, text: string, t: Translate): string | 
 
 /**
  * What an import of a settings document would do (`import setting`, `import preference`), for the dialog that asks:
- * every value that changes, before and after, then every value left out and why.
+ * every value that changes, before and after, then every value left out and why, then what the account keeps beside
+ * its settings that the document replaces.
  */
 export function importLines(report: SettingsImport, t: Translate): PreviewLine[] {
   const whom = (value: { scope: string; subject: string }) =>
@@ -161,5 +162,7 @@ export function importLines(report: SettingsImport, t: Translate): PreviewLine[]
         reason: skipped.reason,
       }),
     ),
+    // What the account keeps beside its settings, such as its dashboards' layouts, replaced as a whole.
+    ...report.documents.map((kind) => t("settings.document", { kind })),
   ];
 }

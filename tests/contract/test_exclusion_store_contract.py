@@ -59,6 +59,20 @@ def test_a_deleted_exclusion_is_gone(store: ExclusionStore) -> None:
         store.remove("raw")
 
 
+def test_forgetting_an_owner_clears_only_that_accounts_exclusions(store: ExclusionStore) -> None:
+    """DAT-03: deleting an account clears its name from exclusions without removing the rules."""
+    store.add(_exclusion("raw", "*.raw", "anna"))
+    store.add(_exclusion("tmp", "*.tmp", "anna"))
+    store.add(_exclusion("bak", "*.bak", "ben"))
+    store.add(_exclusion("sys", "*.sys", None))
+    assert store.forget_owner("anna") == 2
+    assert store.forget_owner("anna") == 0
+    assert store.get("raw") == _exclusion("raw", "*.raw", None)
+    assert store.get("tmp") == _exclusion("tmp", "*.tmp", None)
+    assert store.get("bak") == _exclusion("bak", "*.bak", "ben")
+    assert store.get("sys") == _exclusion("sys", "*.sys", None)
+
+
 def test_the_rows_lie_in_the_program_database(tmp_path: Path) -> None:
     """DAT-03: a program app's table is in `program.sqlite`, never in the core database."""
     core = tmp_path / "core.sqlite"

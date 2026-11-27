@@ -9,7 +9,7 @@ cgroup, v2 and the older v1 of some NAS systems, so that the program sees what D
 the whole machine.
 
 The memory used is what the container cannot give back: `anon` and `shmem` of its cgroup, so the
-tmpfs of the shared cache and multiwriter's files in `/dev/shm` count in full, the page cache of
+tmpfs of the rack cache and multiwriter's files in `/dev/shm` count in full, the page cache of
 files does not. The limit is the container's; a container without one has what it uses and what
 the host has available (`MemAvailable`), at most the host's memory, so that the other services of
 the host, such as those of a NAS, come first. The memory emergency mode (CTR-16) steps down when
@@ -451,8 +451,9 @@ class EmergencyMode:
 
         A stage changes only after memory has been short for HOLD_SECONDS (or plentiful for
         RELIEF_SECONDS), one stage at a time, and at most once every CHANGE_SECONDS. Never fewer
-        than MIN_WORKERS. Memory counts as short only while the caches have nothing left to give
-        (platform/memory_regulator.py): they shrink first.
+        than MIN_WORKERS: while only that many run, stage 2 has no web worker to take, and stage
+        1 steps down to 3 at once. Memory counts as short only while the caches have nothing
+        left to give (platform/memory_regulator.py): they shrink first.
 
         Args:
             memory: The reading.

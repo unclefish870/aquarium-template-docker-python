@@ -30,6 +30,17 @@ def _hit(entry: dict[str, Any], what: str) -> str:
     return f"{what}: {entry['reason']}; instead: {entry['instead']}"
 
 
+# The bridges of STK-06 are the only files allowed to import `requests` or classic `httpx`.
+_OUTGOING_BRIDGES: dict[str, set[str]] = {
+    # aquarium:begin block external-connections
+    "src/app/platform/outgoing_requests.py": {"requests"},
+    "tests/unit/connections/test_outgoing_requests.py": {"requests"},
+    "src/app/platform/outgoing_httpx.py": {"httpx"},
+    "tests/unit/connections/test_outgoing_httpx.py": {"httpx"},
+    # aquarium:end block external-connections
+}
+
+
 def python_hits(name: str, source: str) -> list[str]:
     """The blocked modules a Python file imports."""
     modules: set[str] = set()
@@ -38,10 +49,11 @@ def python_hits(name: str, source: str) -> list[str]:
             modules |= {alias.name.split(".")[0] for alias in node.names}
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             modules.add(node.module.split(".")[0])
+    allowed = _OUTGOING_BRIDGES.get(name, set())
     return [
         _hit(entry, f"{name} imports {module}")
         for entry in BLOCKED
-        for module in sorted(modules & set(entry.get("python", [])))
+        for module in sorted((modules - allowed) & set(entry.get("python", [])))
     ]
 
 

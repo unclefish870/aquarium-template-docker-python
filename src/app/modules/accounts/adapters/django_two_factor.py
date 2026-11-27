@@ -1,32 +1,24 @@
 """Adapter: the second factors in the core database (SEC-09, block `two-factor`).
 
-The TOTP secret is encrypted with AES-GCM under a key derived from the web interface's secret key
-and bound to the account's name. After a restore without that key (`web.backup_key` off)
-the secret cannot be decrypted: the second factor then counts as off, the account signs in with its
-password and sets it up again, and `two_factor_unreadable` says so.
+The TOTP secret is encrypted through `app.platform.sealed.Sealer` under a key derived from the web
+interface's secret key and bound to the account's name. After a restore without that key
+(`web.backup_key` off) the secret cannot be decrypted: the second factor then counts as off, the
+account signs in with its password and sets it up again, and `two_factor_unreadable` says so.
 """
 
-import hashlib
-import hmac
 import logging
-import secrets
 from collections.abc import Callable
 from typing import Any
-
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.kernel.events import Event
 from app.modules.accounts.application.ports.two_factor_store import SecondFactor
 from app.platform.orm import retried
+from app.platform.sealed import Sealer
 
 # Django is imported inside the functions, once `ready` set it up (see django_accounts.py).
 # ruff: noqa: PLC0415
 
 logger = logging.getLogger(__name__)
-
-_PURPOSE = b"aquarium two-factor secret 1"
-_NONCE = 12
 
 
 class DjangoTwoFactorStore:
@@ -34,12 +26,12 @@ class DjangoTwoFactorStore:
 
     Args:
         ready: Sets Django up, once per process.
-        secret_key: Returns the web interface's secret key (SEC-08).
+        sealer: Encrypts and decrypts the TOTP secrets for the purpose `"two-factor"` (SEC-05).
     """
 
-    def __init__(self, ready: Callable[[], None], secret_key: Callable[[], bytes]) -> None:
+    def __init__(self, ready: Callable[[], None], sealer: Sealer) -> None:
         self._ready = ready
-        self._secret_key = secret_key
+        self._sealer = sealer
 
     def get(self, name: str) -> SecondFactor | None:
         """Returns the second factor; one that cannot be decrypted is removed."""
@@ -47,10 +39,8 @@ class DjangoTwoFactorStore:
         row = _model().objects.filter(account__username=name).first()
         if row is None:
             return None
-        try:
-            sealed = bytes(row.secret)
-            secret = self._cipher().decrypt(sealed[:_NONCE], sealed[_NONCE:], name.encode())
-        except InvalidTag:
+        secret = self._sealer.open_bytes(bytes(row.secret), name)
+        if secret is None:
             retried(row.delete)
             logger.warning(Event.TWO_FACTOR_UNREADABLE, extra={"user": name})
             return None
@@ -64,8 +54,7 @@ class DjangoTwoFactorStore:
     def begin(self, name: str, secret: bytes) -> None:
         """Stores a new secret, not switched on yet."""
         self._ready()
-        nonce = secrets.token_bytes(_NONCE)
-        sealed = nonce + self._cipher().encrypt(nonce, secret, name.encode())
+        sealed = self._sealer.seal_bytes(secret, name)
         from django.contrib.auth import get_user_model
 
         account = get_user_model().objects.get(username=name)
@@ -108,9 +97,6 @@ class DjangoTwoFactorStore:
         """Forgets the second factor."""
         self._ready()
         retried(_model().objects.filter(account__username=name).delete)
-
-    def _cipher(self) -> AESGCM:
-        return AESGCM(hmac.new(self._secret_key(), _PURPOSE, hashlib.sha256).digest())
 
 
 def _model() -> Any:  # Any (QUA-02): the model is looked up by name, not imported

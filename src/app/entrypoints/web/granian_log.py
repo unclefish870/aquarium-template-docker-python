@@ -1,12 +1,6 @@
 """Granian's logging, given with `--log-config granian_log.json` (CTR-16).
 
-Granian warns at every start that a web worker restarted for its memory may reset connections
-waiting at it, unless the kernel hands them over (`net.ipv4.tcp_migrate_req`). The program keeps
-the limit and leaves the setting to the deployment, because it stops containers on kernels older
-than 5.14 (docs/operations.md). So the warning would only be noise; `web_started` tells the state of
-the setting instead.
-
-Granian also warns at every start of a web worker when its threads are more than twice the
+Granian warns at every start of a web worker when its threads are more than twice the
 machine's CPUs: on every machine with fewer than 16, most of the ones the program runs on. The
 program gives each worker `THREADS` on purpose: most of them wait, for a download, a stream of
 events or a service outside, and the steward sends a worker at most `SHORT_REQUESTS` short requests
@@ -33,10 +27,8 @@ import re
 from pathlib import Path
 
 CONFIG = Path(__file__).with_name("granian_log.json")
-# The beginnings of Granian's two warnings (granian/server/common.py, granian/server/mp.py), the
-# second with a part further on, as it names the number of threads; a test checks they are still
-# there.
-RESPAWN_WARNING = "Workers respawn is configured, but the net.ipv4.tcp_migrate_req sysctl"
+# The beginning of Granian's warning about the threads (granian/server/mp.py), with a part further
+# on, as it names the number of threads; a test checks they are still there.
 THREADS_WARNING = "Configuration allows spawning up to"
 THREADS_WARNING_REASON = "which seems quite high compared to the number of CPU cores available"
 # The warning of a worker that outlives its time to end (granian/server/common.py, in two places:
@@ -80,8 +72,8 @@ def worker_running(parent: int, proc: Path = PROC) -> bool:
 class LeaveOutKnownWarnings(logging.Filter):
     """Lets every record through except Granian's warnings that are noise.
 
-    These are the warnings about `tcp_migrate_req` and threads, and the one about a worker that
-    refused to end when no worker is left that could have refused.
+    These are the warning about the threads, and the one about a worker that refused to end when
+    no worker is left that could have refused.
     """
 
     def __init__(self, proc: Path = PROC) -> None:
@@ -94,5 +86,4 @@ class LeaveOutKnownWarnings(logging.Filter):
         text = str(record.msg)
         if KILL_WARNING.fullmatch(text):
             return worker_running(os.getpid(), self._proc)
-        threads = text.startswith(THREADS_WARNING) and THREADS_WARNING_REASON in text
-        return not (text.startswith(RESPAWN_WARNING) or threads)
+        return not (text.startswith(THREADS_WARNING) and THREADS_WARNING_REASON in text)

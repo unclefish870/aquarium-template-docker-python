@@ -1053,11 +1053,11 @@ def test_a_hint_follows_the_error_and_a_file_name_cannot_forge_markup(
 def test_a_warning_with_a_number_comes_between_the_preview_and_the_question(
     calls: Calls, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """CLI-12: `17 value(s) will be replaced!` above `Are you sure (Y/N)?`."""
+    """CLI-12: `17 values will be replaced!` above `Are you sure (Y/N)?`."""
     monkeypatch.setitem(WARNINGS, "del_note", lambda _preview: ("warning.import", 17))
     outcome = _run(_app(calls), "del", "note", "shopping", stdin=Tty("y\n"))
     assert outcome.err == (
-        "would delete shopping\n17 value(s) will be replaced!\nAre you sure (Y/N)? "
+        "would delete shopping\n17 values will be replaced!\nAre you sure (Y/N)? "
     )
 
 

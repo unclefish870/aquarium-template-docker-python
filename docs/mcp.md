@@ -44,8 +44,10 @@ The container's name is what `docker ps` shows; Compose names it `<folder>-app-1
 
 ## Over the network
 
-An agent on another machine reaches the program over the network: `serve` starts a third process, Granian with MCP on
-port **8081** of the container (`/mcp`), next to the web on 8080, and restarts it like the others. `compose.yaml` does
+An agent on another machine reaches the program over the network on port **8081** of the container (`/mcp`), next to
+the web on 8080: `serve` starts MCP's Steward on 8081 and behind it a Granian with MCP on a socket of its own, and
+restarts both like the others. As for the web, the Steward gives every call a request ID and sends it again when the
+process ended in the middle; a tool call that changes data runs exactly once. `compose.yaml` does
 not publish 8081; the line is there, commented out. Run it behind a reverse proxy with HTTPS that sends `/mcp` to 8081
 and everything else to 8080, under one host name ([operations.md](operations.md), Reverse proxy and HTTPS). Below a
 path of a shared host name (`web.base_path`, for example `/aquarium`) the server's address is

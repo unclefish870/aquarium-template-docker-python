@@ -1,18 +1,18 @@
-// Where the tiles of a dashboard stand (block dashboard): the layouts of all dashboards in the user's setting
-// `ui.dashboard`, a broken one read as none, tiles without a place after the others, and the layout stored once a
-// moment after the last change, at the version read right before, again after a conflict.
+// Where the tiles of a dashboard stand (block dashboard): the layouts of all dashboards of the user, kept by the
+// module dashboard (`type layout`), tiles without a place after the others, and the layout of one dashboard stored
+// once a moment after the last change (`edit layout`), at the version the view showed; again after a change of another
+// dashboard, never over a change of this one in another window.
 import { flushPromises } from "@vue/test-utils";
 import fc from "fast-check";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
-import type { SettingsView } from "../../src/api/generated";
+import type { LayoutReport } from "../../src/api/generated";
 import { useFeedback } from "../../src/app/feedback";
 import {
   arrange,
   COLUMNS,
   type Place,
-  readLayouts,
   SAVE_AFTER,
   samePlaces,
   type Tile,
@@ -30,22 +30,6 @@ const TILES: Tile[] = [
 ];
 
 describe("the layouts", () => {
-  it("are read from the setting, a broken one as none", () => {
-    const one = [{ id: "a", x: 0, y: 0, w: 6, h: 2 }];
-    expect(readLayouts(JSON.stringify({ main: one }))).toEqual({ main: one });
-    expect(readLayouts("")).toEqual({});
-    expect(readLayouts(undefined)).toEqual({});
-    expect(readLayouts("{not json")).toEqual({});
-    expect(readLayouts(JSON.stringify({ main: [{ ...one[0], id: "" }] }))).toEqual({});
-    expect(readLayouts(JSON.stringify({ main: [{ ...one[0], y: -1 }] }))).toEqual({});
-    expect(readLayouts(JSON.stringify({ main: [{ id: "a", x: -1, y: 0, w: 6, h: 2 }] }))).toEqual(
-      {},
-    );
-    expect(
-      readLayouts(JSON.stringify({ main: [{ id: "a", x: 0, y: 0, w: COLUMNS + 1, h: 2 }] })),
-    ).toEqual({});
-  });
-
   it("put tiles without a place in rows below the others and drop places of tiles that are gone", () => {
     expect(arrange(TILES, [])).toEqual([
       { id: "a", x: 0, y: 0, w: 6, h: 2 },
@@ -92,22 +76,22 @@ describe("the layouts", () => {
   });
 });
 
-/** The account's settings as `set --user` shows them, with the layouts in `ui.dashboard`. */
-function settings(value: string, version: number): SettingsView {
+/** The account's layouts as `type layout --user` shows them. */
+function report(stored: Record<string, Place[]>, version: number): LayoutReport {
   return {
     schema_version: 1,
-    entries: [
-      { key: "ui.dashboard", value, default: "{}", source: value === "{}" ? "default" : "user" },
-    ],
-    changed: false,
+    account: "ada",
     version,
-    before: [],
+    dashboards: Object.entries(stored)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, places]) => ({ name, places })),
+    changed: false,
   };
 }
 
 /**
- * The account's settings behind the API: what the program sent, and how often it read them. The first `conflicts`
- * writes are refused as changed in between, every write with `failure` as another error.
+ * The account's layouts behind the API: what the program sent, and how often it read them. The first `conflicts`
+ * changes are refused as changed in between, every change with `failure` as another error.
  */
 function account(
   stored: Record<string, Place[]>,
@@ -115,19 +99,20 @@ function account(
   hold?: Promise<void>,
   failure?: number,
 ) {
-  const sent: { body: Record<string, unknown>; version: string | null }[] = [];
+  const sent: { path: string; body: Record<string, unknown>; version: string | null }[] = [];
   const reads = { count: 0 };
-  let value = JSON.stringify(stored);
+  const layouts = { ...stored };
   let version = 3;
   let refused = conflicts;
-  server.use(
-    http.get("/api/v1/set", () => {
-      reads.count += 1;
-      return HttpResponse.json(settings(value, version));
-    }),
-    http.post("/api/v1/set", async ({ request }) => {
-      const body = (await request.json()) as Record<string, unknown>;
-      sent.push({ body, version: request.headers.get("If-Match") });
+  const changed =
+    (path: string) =>
+    async ({ request }: { request: Request }) => {
+      // `edit` posts its arguments, `del` sends them in the query.
+      const body =
+        path === "edit"
+          ? ((await request.json()) as Record<string, unknown>)
+          : Object.fromEntries(new URL(request.url).searchParams);
+      sent.push({ path, body, version: request.headers.get("If-Match") });
       await hold;
       if (failure !== undefined) {
         return HttpResponse.json(
@@ -143,12 +128,24 @@ function account(
           { status: 412 },
         );
       }
-      value = typeof body.value === "string" ? body.value : "{}";
+      const name = String(body.dashboard);
+      if (path === "edit") {
+        layouts[name] = JSON.parse(String(body.places)) as Place[];
+      } else {
+        Reflect.deleteProperty(layouts, name);
+      }
       version += 1;
-      return HttpResponse.json({ ...settings(value, version), changed: true });
+      return HttpResponse.json({ ...report(layouts, version), changed: true });
+    };
+  server.use(
+    http.get("/api/v1/type/layout", () => {
+      reads.count += 1;
+      return HttpResponse.json(report(layouts, version));
     }),
+    http.post("/api/v1/edit/layout", changed("edit")),
+    http.delete("/api/v1/del/layout", changed("del")),
   );
-  return Object.assign(sent, { reads });
+  return Object.assign(sent, { reads, layouts });
 }
 
 async function dashboard(name: string) {
@@ -193,17 +190,33 @@ describe("the layout of a dashboard", () => {
     await flushPromises();
     expect(sent).toHaveLength(1);
     expect(sent[0]?.version).toBe('"3"');
-    expect(sent[0]?.body).toMatchObject({ key: "ui.dashboard", user: "ada" });
-    expect(JSON.parse(String(sent[0]?.body.value))).toEqual({ main: moved, other: OTHER });
+    expect(sent[0]).toMatchObject({ path: "edit", body: { dashboard: "main", user: "ada" } });
+    expect(JSON.parse(String(sent[0]?.body.places))).toEqual(moved);
+    expect(sent.layouts).toEqual({ main: moved, other: OTHER });
   });
 
-  it("is stored on top of a change in between", async () => {
+  it("is stored at the new version after a change of another dashboard in between", async () => {
     const sent = account({ main: MAIN }, 1);
     const layout = await dashboard("main");
     layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
     await later();
     await flushPromises();
     expect(sent.map((one) => one.version)).toEqual(['"3"', '"4"']);
+  });
+
+  it("shows a change another window made to it, says so, and never stores its own over it", async () => {
+    const sent = account({ main: MAIN }, 1);
+    const layout = await dashboard("main");
+    const theirs = [{ id: "a", x: 6, y: 1, w: 6, h: 2 }];
+    sent.layouts.main = theirs; // another window stored it meanwhile
+    layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
+    await later();
+    await flushPromises();
+    await flushPromises();
+    expect(sent).toHaveLength(1);
+    expect(sent.layouts.main).toEqual(theirs);
+    expect(layout.layout.value).toEqual(theirs);
+    expect(useFeedback().notes.at(-1)).toMatchObject({ kind: "warning" });
   });
 
   it("keeps a change made while the one before is being stored, and stores it after", async () => {
@@ -223,16 +236,21 @@ describe("the layout of a dashboard", () => {
     await later();
     await flushPromises();
     expect(sent).toHaveLength(2);
-    expect(JSON.parse(String(sent[1]?.body.value))).toEqual({ main: second });
+    expect(JSON.parse(String(sent[1]?.body.places))).toEqual(second);
     expect(layout.layout.value).toEqual(second);
   });
 
-  it("goes back to the tiles' order, and the setting to its default once no dashboard has one", async () => {
+  it("goes back to the tiles' order", async () => {
     const sent = account({ main: MAIN });
     const layout = await dashboard("main");
     await layout.reset();
     expect(layout.layout.value).toEqual([]);
-    expect(sent[0]?.body).toMatchObject({ key: "ui.dashboard", reset: true, user: "ada" });
+    expect(sent[0]).toMatchObject({
+      path: "del",
+      body: { dashboard: "main", user: "ada" },
+      version: '"3"',
+    });
+    expect(sent.layouts).toEqual({});
   });
 
   it("keeps the other dashboards' layouts when one goes back, and forgets a change not yet stored", async () => {
@@ -243,10 +261,11 @@ describe("the layout of a dashboard", () => {
     await later();
     await flushPromises();
     expect(sent).toHaveLength(1);
-    expect(JSON.parse(String(sent[0]?.body.value))).toEqual({ other: OTHER });
+    expect(sent[0]?.path).toBe("del");
+    expect(sent.layouts).toEqual({ other: OTHER });
   });
 
-  it("is busy while it stores, and reads the settings again after", async () => {
+  it("is busy while it stores, and reads the layouts again after", async () => {
     let release = () => {};
     const sent = account({ main: MAIN }, 0, new Promise<void>((resolve) => (release = resolve)));
     const layout = await dashboard("main");
@@ -259,8 +278,8 @@ describe("the layout of a dashboard", () => {
     await flushPromises();
     await flushPromises();
     expect(layout.busy.value).toBe(false);
-    // One read for the version right before the write, one after it, as the cache was told.
-    expect(sent.reads.count).toBe(reads + 2);
+    // The version is the one the view showed: one read after the write, as the cache was told.
+    expect(sent.reads.count).toBe(reads + 1);
   });
 
   it("says why a layout could not be stored, and tries a refused one only once more", async () => {
@@ -282,13 +301,13 @@ describe("the layout of a dashboard", () => {
     expect(again.busy.value).toBe(false);
   });
 
-  it("is not ready before the settings are read", async () => {
+  it("is not ready before the layouts are read", async () => {
     let release = () => {};
     const hold = new Promise<void>((resolve) => (release = resolve));
     server.use(
-      http.get("/api/v1/set", async () => {
+      http.get("/api/v1/type/layout", async () => {
         await hold;
-        return HttpResponse.json(settings(JSON.stringify({ main: MAIN }), 3));
+        return HttpResponse.json(report({ main: MAIN }, 3));
       }),
     );
     const layout = await dashboard("main");
@@ -304,21 +323,6 @@ describe("the layout of a dashboard", () => {
 
 describe("any layout", () => {
   const id = fc.stringMatching(/^[a-z]{1,4}$/);
-
-  it("is read as layouts inside the grid or as none, whatever the setting holds", () => {
-    fc.assert(
-      fc.property(fc.oneof(fc.string(), fc.json()), (value) => {
-        for (const places of Object.values(readLayouts(value))) {
-          for (const one of places) {
-            expect(one.id).not.toBe("");
-            expect(one.w).toBeGreaterThanOrEqual(1);
-            expect(one.w).toBeLessThanOrEqual(COLUMNS);
-            expect(Math.min(one.x, one.y)).toBeGreaterThanOrEqual(0);
-          }
-        }
-      }),
-    );
-  });
 
   it("gives every tile one place inside the grid, whatever was stored", () => {
     const tile = fc.record({

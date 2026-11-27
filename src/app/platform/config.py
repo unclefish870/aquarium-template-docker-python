@@ -394,22 +394,35 @@ def _convert_collection(value: object, target: Any, key: str, path: Path) -> obj
 
 def _convert_dataclass(value: object, cls: type, key: str, path: Path) -> object:
     hints = typing.get_type_hints(cls, include_extras=True)
-    return cls(**_convert_fields(value, hints, key, path))
+    defaults = {
+        f.name: f.default for f in dataclasses.fields(cls) if f.default is not dataclasses.MISSING
+    }
+    return cls(**_convert_fields(value, hints, key, path, defaults))
 
 
 def _convert_fields(
-    value: object, hints: Mapping[str, Any], key: str, path: Path
+    value: object,
+    hints: Mapping[str, Any],
+    key: str,
+    path: Path,
+    defaults: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     if not isinstance(value, dict):
         raise _invalid(path, key or "(top level)", "must be a mapping")
     prefix = f"{key}." if key else ""
+    optional = {} if defaults is None else defaults
     unknown = sorted(value.keys() - hints.keys())
-    missing = sorted(hints.keys() - value.keys())
+    missing = sorted(hints.keys() - value.keys() - optional.keys())
     if unknown:
         raise _invalid(path, prefix + str(unknown[0]), "is unknown")
     if missing:
         raise _invalid(path, prefix + missing[0], "is missing")
-    return {name: _convert(value[name], hints[name], prefix + name, path) for name in hints}
+    return {
+        name: _convert(value[name], hints[name], prefix + name, path)
+        if name in value
+        else optional[name]
+        for name in hints
+    }
 
 
 def _unalias(hint: Any) -> Any:

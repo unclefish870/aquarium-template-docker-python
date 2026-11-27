@@ -76,7 +76,7 @@ def watch() -> int:
         maintenance=paths.locks / "maintenance",
         complaints=tuple(place.complaint for place in every_place(paths)),
         counts=places_of(paths, WEB).counts,
-        shared_cache=paths.shared_cache,
+        rack_cache=paths.rack_cache,
     )
     Watcher(places, probe, workers_max=workers_max(paths, os.environ)).run(stop)
     return 0

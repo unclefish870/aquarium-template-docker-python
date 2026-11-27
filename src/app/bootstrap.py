@@ -9,10 +9,11 @@ import logging
 import os
 import sqlite3
 import sys
+import threading  # aquarium:block external-connections
 import time  # aquarium:block two-factor
 import typing
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -26,9 +27,8 @@ from app.entrypoints.jobs import JobQueue, finish_restore
 from app.entrypoints.mcp import mcp_session  # aquarium:block external-access
 from app.entrypoints.schedules import AccountOwners, CatalogLines, QueueRuns
 from app.entrypoints.shell.shell import run_shell
-from app.entrypoints.web import protection  # aquarium:block external-connections
+from app.entrypoints.web import protection
 from app.entrypoints.web.interface import DjangoInterface
-from app.entrypoints.web.protection import secret_key  # aquarium:block two-factor
 from app.entrypoints.web.serve import (
     MCP_PORT,  # aquarium:block external-access
     PORT,
@@ -57,8 +57,10 @@ from app.kernel.settings import (
     LogSettings,
     Settings,
 )
+from app.kernel.threads import ProgramThread, unit  # aquarium:block external-connections
 from app.modules.accounts import (
     NO_HOLDERS,
+    AccountCleanup,
     ChangeAccountRole,
     ChangePassword,
     CreateAccount,
@@ -66,6 +68,7 @@ from app.modules.accounts import (
     DeleteAccount,
     DeleteRole,
     EditRole,
+    FinishAccountCleanups,
     ListAccounts,
     ListRoles,
     RenameRole,
@@ -130,6 +133,8 @@ from app.modules.connections import (
     CheckConnection,
     Connections,
     ConnectionsSettings,
+    ConnectionSummary,
+    CreateConnection,
     CreateWebhook,
     DeleteConnection,
     DeleteWebhook,
@@ -151,15 +156,23 @@ from app.modules.connections.adapters.django_connections import (
     DjangoWebhookStore,
 )
 from app.modules.connections.adapters.http_outside import HttpOutside
-from app.modules.connections.adapters.sealed import Sealer
 
 # aquarium:end block external-connections
+# aquarium:begin block dashboard
+from app.modules.dashboard import AccountLayouts, DeleteLayout, EditLayout, ShowLayout
+from app.modules.dashboard.adapters.tinydb_layouts import TinyDbLayouts
+
+# aquarium:end block dashboard
 from app.modules.example import (  # aquarium:block example
+    ENDED_KEEP,  # aquarium:block example
+    CheckFile,  # aquarium:block example
     ChecksumFiles,  # aquarium:block example
     CreateExclusion,  # aquarium:block example
     DeleteExclusion,  # aquarium:block example
     ExampleSettings,  # aquarium:block example
     FileToSend,  # aquarium:block example
+    ForgetAccountExclusions,  # aquarium:block example
+    ForgetAccountRuns,  # aquarium:block example-db
     ListChecksumRuns,  # aquarium:block example-db
     ListExclusions,  # aquarium:block example
     ListFiles,  # aquarium:block example
@@ -169,8 +182,14 @@ from app.modules.example import (  # aquarium:block example
     ShowFile,  # aquarium:block example
 )  # aquarium:block example
 from app.modules.example.adapters.area_files import AreaFileStore  # aquarium:block example
+from app.modules.example.adapters.django_approvals import (  # aquarium:block example
+    DjangoApprovalStore,  # aquarium:block example
+)  # aquarium:block example
 from app.modules.example.adapters.django_exclusions import (  # aquarium:block example
     DjangoExclusionStore,  # aquarium:block example
+)  # aquarium:block example
+from app.modules.example.adapters.django_fingerprints import (  # aquarium:block example
+    DjangoFingerprintStore,  # aquarium:block example
 )  # aquarium:block example
 from app.modules.example.adapters.sha256sum import Sha256sumTool  # aquarium:block example
 from app.modules.example.adapters.sql_run_history import SqlRunHistory  # aquarium:block example-db
@@ -216,7 +235,10 @@ from app.modules.schedules import (
 )
 from app.modules.schedules.adapters.django_schedules import DjangoScheduleStore
 from app.modules.system import (
+    AccountDocuments,
     CheckHealth,
+    CleanupDue,
+    ConnectionListProbe,
     ConnectionProbe,
     ConnectionStatus,  # aquarium:block external-connections
     ExportPreferences,
@@ -302,6 +324,7 @@ from app.platform import (
     log,
     memory_share,
     multiwriter,
+    once,
     request_ids,
     restore_handover,
     versions,
@@ -358,6 +381,7 @@ from app.platform.parallel import PoolWorkers
 from app.platform.qr import path as qr_path  # aquarium:block two-factor
 from app.platform.restore_handover import CALLER
 from app.platform.scribe import DocumentFiles, writer_of, writers_lock
+from app.platform.sealed import Sealer
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.serve_state import state_path
 from app.platform.settings_definition import Definition, load_definition
@@ -387,6 +411,8 @@ class _Wired:
         accounts: The accounts, once the web is wired; the settings of scope `user` need them.
         switch: The switch of a restore its job handed over to this process (BAK-04), once the
             backup is wired.
+        account_documents: What accounts keep beside their settings, each kind (FMT-07); it
+            travels with their preferences and goes with a deleted account.
     """
 
     app: Application | None = None
@@ -395,6 +421,8 @@ class _Wired:
     accounts: DjangoAccountStore | None = None
     roles: DjangoRoleStore | None = None
     switch: Callable[[str], object | None] | None = None
+    account_documents: list[AccountDocuments] = field(default_factory=list)
+    account_cleanups: list[AccountCleanup] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -419,6 +447,15 @@ class _Parts:
     files: ConfigFiles
     areas: dict[Path, LocalArea]  # the file gateway: /data and the external paths (DAT-01)
     exports: Outbox  # exported settings on their way to /data/exports
+
+    def sealer(self, purpose: str) -> Sealer:
+        """Encrypts and decrypts secrets kept in the database for `purpose` (SEC-05)."""
+        return Sealer(
+            lambda: protection.secret_key(
+                self.secrets.read("web_secret_key"), self.paths.web / "secret_key", self.files
+            ),
+            purpose,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -484,10 +521,10 @@ class Bootstrap:
         Raises:
             ConfigError: The kernel is older than 5.3, the volume is not local or not writable,
                 the SQLite extension and SQLite are not the pair that targets.toml names,
-                `/dev/shm` is too small, or the shared cache cannot be used by this process.
+                `/dev/shm` is too small, or the rack cache cannot be used by this process.
             BlockedError: Processes of another container work with the databases.
         """
-        # Before anything is written to the volume; in every process, as the shared cache below.
+        # Before anything is written to the volume; in every process, as the rack cache below.
         if not options.peek_settings:
             host.check_kernel()
             check_config_volume(self._paths.config)
@@ -496,14 +533,14 @@ class Bootstrap:
         if not options.peek_settings:
             host.check_shared_memory()
             database_owner.claim(self._paths.locks)
-        # Every process works with the shared cache or not at all, `serve` itself and `health`
+        # Every process works with the rack cache or not at all, `serve` itself and `health`
         # too; only `--help` and `--version` do no work. Those with Django probe each shard.
         if not options.peek_settings:
-            cache_store.check(self._paths.shared_cache)
+            cache_store.check(self._paths.rack_cache)
         if options.django and not options.peek_settings:
             from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
 
-            cache_shards.probe(self._paths.shared_cache)
+            cache_shards.probe(self._paths.rack_cache)
 
     def _register(self) -> None:
         """Registers a child of `serve` or of the deputy with the watcher (platform/watched.py).
@@ -606,7 +643,7 @@ class Bootstrap:
             repository.reconcile()
             translator = Translator(_shipped(database, texts), settings.ui.language)
             _record_events(parts)
-            audit = AuditLog(_now)
+            audit = AuditLog(_now, paused=_restoring(parts))
         wired.app = Application(
             program=program,
             paths=paths,
@@ -639,7 +676,7 @@ class Bootstrap:
         optional: list[HealthProbe] = [
             AreaProbe(area) for root, area in parts.areas.items() if root != paths.data
         ]
-        connections: list[ConnectionProbe] = []
+        connections: list[ConnectionProbe | ConnectionListProbe] = []
         # Migrations of databases outside /config: after the SQLite files, under the same update.
         later: list[Callable[[Callable[[], object] | None], object]] = []
         # aquarium:begin block external-db
@@ -681,18 +718,28 @@ class Bootstrap:
             DownloadPurpose(EXPORT, Access.ACCOUNT, lambda key, by: exports.download(by.owner, key))
         ]
         _wire_exports(actions, parts, exports)
+        document_files = DocumentFiles(paths.documents, parts.files, paths.locks)
+        write_documents = writer_of(self._environ, document_files)
+        # aquarium:begin block dashboard
+        layouts = TinyDbLayouts(paths.documents, write_documents)
+        parts.wired.account_documents.append(_wire_dashboard(actions, parts, layouts))
+        # aquarium:end block dashboard
         _wire_setting_files(actions, parts, exports, uploads, downloads)
         # aquarium:begin block example
         files = AreaFileStore(parts.areas, paths.data)
         actions |= {"dir_file": ListFiles(files), "type_file": ShowFile(files)}
+        fingerprints = DjangoFingerprintStore()
+        actions["check_file"] = CheckFile(files, fingerprints)
         exclusions = DjangoExclusionStore()
+        parts.wired.account_cleanups.append(ForgetAccountExclusions(exclusions))
         actions |= {
             "dir_exclusion": ListExclusions(exclusions),
             "new_exclusion": CreateExclusion(exclusions, _now),
             "del_exclusion": DeleteExclusion(exclusions),
         }
         shared = paths.data / "files"
-        uploads.append(UploadPurpose("files", Access.ADMIN, _saved(SaveFile(files, shared))))
+        save = SaveFile(files, shared, fingerprints, _now)
+        uploads.append(UploadPurpose("files", Access.ADMIN, _saved(save)))
         downloads.append(DownloadPurpose("files", Access.ADMIN, _sent(OpenFile(files, shared))))
         # aquarium:end block example
         jobs = DjangoJobStore(parts.files.below(parts.files.relative(paths.locks)), _now)
@@ -702,8 +749,7 @@ class Bootstrap:
         # The tool directory (DAT-07): every wrapper of a tool is added here, the start records
         # them with the system profile, and a task that needs a tool checks the record first.
         wrappers: list[ToolWrapper] = []
-        document_files = DocumentFiles(paths.documents, parts.files, paths.locks)
-        directory = TinyDbToolDirectory(paths.documents, writer_of(self._environ, document_files))
+        directory = TinyDbToolDirectory(paths.documents, write_documents)
         starts: dict[str, JobStart] = {}  # what must hold before a job of a task starts
         # Signs every backup; the restore trusts what it signed (BAK-03).
         signing_key = SigningKey(lambda: parts.secrets.read(SECRET), parts.files)
@@ -721,6 +767,7 @@ class Bootstrap:
             ),
             now=_now,
             waiting_backups=lambda: len(archives.waiting()),
+            cleanups_due=lambda: _cleanups_due(parts.wired),
             connections=connections,
             directory=directory.recorded,
         )
@@ -755,6 +802,7 @@ class Bootstrap:
         # aquarium:end block example
         # aquarium:begin block example-db
         history = SqlRunHistory(external_db)  # keeps nothing without an external database
+        parts.wired.account_cleanups.append(ForgetAccountRuns(history))
         endings[checksum.name] = RecordChecksumRun(history)
         actions["dir_checksum-run"] = ListChecksumRuns(history)
         # aquarium:end block example-db
@@ -1248,7 +1296,7 @@ def _server(paths: AppPaths, settings: Settings) -> ServeStateServer:
     files = ServerFiles(
         watcher_state=watcher_state_file(paths.watcher),
         scribe_counts=scribe_counts(paths),
-        shared_cache=paths.shared_cache,
+        rack_cache=paths.rack_cache,
     )
     ceilings = Ceilings(
         workers=ceiling(settings.web.workers_max, least=MIN_WORKERS, most=sys.maxsize),
@@ -1329,10 +1377,11 @@ def _wire_setting_files(
     """
     repository = parts.stored_settings
     imports = typing.cast("ImportSettings", actions["import_setting"])
-    preferences = ImportPreferences(repository, files, settings_files.JsonText())
+    kinds = parts.wired.account_documents
+    preferences = ImportPreferences(repository, files, settings_files.JsonText(), kinds)
     actions |= {
         "export_preference": ExportPreferences(
-            repository, files, settings_files.JsonText(), parts.program, _now
+            repository, files, settings_files.JsonText(), parts.program, _now, kinds
         ),
         "import_preference": preferences,
     }
@@ -1363,6 +1412,36 @@ def _wire_setting_files(
         ),
     ]
     downloads.append(DownloadPurpose("setting", Access.ADMIN, sent, command=EXPORT_SETTING.key))
+
+
+# aquarium:begin block dashboard
+def _wire_dashboard(
+    actions: dict[str, Callable[..., object]], parts: _Parts, store: TinyDbLayouts
+) -> AccountLayouts:
+    """The layouts of the accounts' dashboards (UI-14), with the program's documents (DAT-07).
+
+    Returns:
+        The layouts as what accounts keep beside their settings (FMT-07).
+    """
+
+    def exists(name: str) -> bool:
+        accounts = parts.wired.accounts
+        return accounts is not None and accounts.get(name) is not None
+
+    actions |= {
+        "type_layout": ShowLayout(store, exists),
+        "edit_layout": EditLayout(store, exists, parse_json),
+        "del_layout": DeleteLayout(store, exists),
+    }
+    return AccountLayouts(store)
+
+
+# aquarium:end block dashboard
+def _cleanups_due(wired: _Wired) -> tuple[CleanupDue, ...]:
+    """The deleted accounts whose module cleanups have not all run yet, for `status` (DAT-03)."""
+    if wired.accounts is None:
+        return ()
+    return tuple(CleanupDue(due.name, due.cleanups) for due in wired.accounts.unclean())
 
 
 def _item_counts(jobs: DjangoJobStore, job: int) -> Counts | None:
@@ -1579,11 +1658,16 @@ def _restore_result(report: RestoreReport) -> tuple[int, str]:
     return int(code), result
 
 
-def _record_events(parts: _Parts) -> None:
-    """Adds the event table to the root logger, masked like the log (LOG-09, LOG-11)."""
-    restoring = program_state.MaintenanceFlag(
+def _restoring(parts: _Parts) -> Callable[[], bool]:
+    """Tells whether a restore runs; writers of the core database wait meanwhile (BAK-04)."""
+    return program_state.MaintenanceFlag(
         parts.files.below(parts.files.relative(parts.paths.locks)), _handed_over(parts.paths)
     ).is_active
+
+
+def _record_events(parts: _Parts) -> None:
+    """Adds the event table to the root logger, masked like the log (LOG-09, LOG-11)."""
+    restoring = _restoring(parts)
     # `serve` loads no Django: it adds its few events with a writer of its own.
     handler = EventTableHandler(_event_store(parts), KEPT_EVENTS, LEFT_OUT_EVENTS, paused=restoring)
     handler.addFilter(log.ErrorIdFilter())
@@ -1656,6 +1740,10 @@ def _clean_up(
         now = _now()
         events = now - timedelta(days=log.events_keep_days)
         audit = now - timedelta(days=log.audit_keep_days)
+        try:  # entries a process that ended left in the program database
+            AuditLog(_now).move_staged()
+        except Exception as error:  # Django's errors too; the rest of the upkeep runs all the same
+            logger.warning(Event.UPKEEP_FAILED, extra={"detail": str(error)})
         removed = {
             "delivered": len(deliver()),
             "events": EventTable().prune(events),
@@ -1733,15 +1821,42 @@ def _sent(open_file: OpenFile) -> Callable[[str, Caller], Download]:
     return sent
 
 
+def _with_ended_approvals(
+    clean: Callable[[], dict[str, int]], approvals: DjangoApprovalStore
+) -> Callable[[], dict[str, int]]:
+    """The clean-up with the requests of the example module that ended (DAT-10, DAT-17).
+
+    Waiting requests whose time is over are marked expired; ended ones go `ENDED_KEEP` after
+    their time; one in `sending` stays until a person resolves it.
+    """
+
+    def cleaned() -> dict[str, int]:
+        now = _now()
+        approvals.expire_waiting(now)
+        return {**clean(), "approvals": approvals.forget_ended(now - ENDED_KEEP)}
+
+    return cleaned
+
+
 # aquarium:end block example
 def _housekeeping(
-    clean: Callable[[], dict[str, int]], sessions: Callable[[], int]
+    clean: Callable[[], dict[str, int]],
+    sessions: Callable[[], int],
+    cleanups: Callable[[], int] = lambda: 0,
 ) -> Callable[[], None]:
-    """The worker process's clean-up at intervals (DAT-17), with Django's ended sessions."""
+    """The worker process's clean-up at intervals (DAT-17), with Django's ended sessions.
+
+    It runs the cleanups of deleted accounts still due, too (DAT-03).
+    """
 
     def housekeeping() -> None:
         try:
-            removed = {**clean(), "sessions": sessions()}
+            ran = cleanups()
+        except Exception as error:  # the store refuses: the rest runs, the next interval again
+            logger.warning(Event.UPKEEP_FAILED, extra={"detail": str(error)})
+            ran = 0
+        try:
+            removed = {**clean(), "sessions": sessions(), "account_cleanups": ran}
         except Exception as error:  # Django's errors too; the next interval tries again
             logger.warning(Event.UPKEEP_FAILED, extra={"detail": str(error)})
             return
@@ -1816,11 +1931,21 @@ def _migrate(
         update.finish()
 
 
-def _preferences(settings: DjangoSettingsRepository) -> setting_preferences.SettingPreferences:
-    """The preferences of the accounts as their settings of scope `user` (FMT-07, UI-08)."""
+def _preferences(
+    settings: DjangoSettingsRepository, documents: Sequence[AccountDocuments] = ()
+) -> setting_preferences.SettingPreferences:
+    """The preferences of the accounts as their settings of scope `user` (FMT-07, UI-08).
+
+    Deleting an account removes its values and what it keeps beside them (`documents`).
+    """
+
+    def forget(name: str) -> None:
+        settings.forget(name)
+        for kind in documents:
+            kind.forget(name)
+
     return setting_preferences.SettingPreferences(
-        lambda name: {entry.key: entry for entry in settings.entries("user", name)},
-        settings.forget,
+        lambda name: {entry.key: entry for entry in settings.entries("user", name)}, forget
     )
 
 
@@ -1969,38 +2094,40 @@ def _app(parts: _Parts) -> Application:
 # aquarium:begin block external-connections
 # A probe of a connection answers the status page and /metrics for this long (UI-20).
 _PROBE_KEPT = timedelta(seconds=30)
+# The status waits this long for its probes, which run this many at a time; what is not done by
+# then shows its last state, or that it is being checked (UI-20).
+_PROBE_WAIT = 5.0
+_PROBE_THREADS = 8
 
 
 def _wire_connections(
     actions: dict[str, Callable[..., object]],
     parts: _Parts,
-    probes: list[ConnectionProbe],
+    probes: list[ConnectionProbe | ConnectionListProbe],
 ) -> Callable[[], object]:
     """Adds the connections and webhooks (UI-20); returns the worker's round of the webhooks.
 
-    Every need of `connections.needs` is a connection of the status and of /metrics. Every
-    process spools the events a webhook may get; the worker process turns them into deliveries.
+    Every single need and every named instance of a `multiple` need is a connection of the status
+    and of /metrics. Every process spools the events a webhook may get; the worker process turns
+    them into deliveries.
     """
     settings = parts.settings.modules.of(ConnectionsSettings)
     needs = _needs(settings, parts.translator)
-    paths, secrets, files = parts.paths, parts.secrets, parts.files
+    secrets, files = parts.secrets, parts.files
 
     def ready() -> None:
         app = parts.wired.app
         if app is not None:  # always, once a command runs
             DjangoInterface.ready(app)
 
-    sealer = Sealer(
-        lambda: protection.secret_key(
-            secrets.read("web_secret_key"), paths.web / "secret_key", files
-        )
-    )
+    sealer = parts.sealer("connections")
     outside = HttpOutside()
     connections = Connections(
         needs, DjangoConnectionStore(ready, sealer, parts.registry.add), secrets.read
     )
     check = CheckConnection(connections, outside)
-    probes.extend(_ConnectionStatus(name, connections, check) for name in sorted(needs))
+    if needs:
+        probes.append(_ConnectionStatus(connections, check))
     webhooks = Webhooks(
         DjangoWebhookStore(ready, sealer, parts.registry.add),
         outside,
@@ -2010,6 +2137,7 @@ def _wire_connections(
     actions |= {
         "dir_connection": ListConnections(connections),
         "type_connection": check,
+        "new_connection": CreateConnection(connections, outside, _now),
         "edit_connection": EditConnection(connections, outside, _now),
         "edit_connection-secret": EditConnectionSecret(connections),
         "del_connection": DeleteConnection(connections),
@@ -2050,7 +2178,9 @@ def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, N
     needs: dict[str, Need] = {}
     for name, need in settings.needs.items():
         try:
-            needs[name] = checked_need(name, need.purpose, need.auth, need.probe)
+            needs[name] = checked_need(
+                name, need.purpose, need.auth, need.probe, multiple=need.multiple
+            )
         except AppError as error:
             raise _invalid(f"connections.needs.{name}", str(error.params.get("detail"))) from None
         if not translator.has(f"status.connection_name.{name}"):
@@ -2063,38 +2193,151 @@ def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, N
 
 
 class _ConnectionStatus:
-    """A need of the program as a connection of the status and of /metrics (UI-13, UI-20).
+    """The program's needs and named instances for the status and `/metrics` (UI-13, UI-20).
 
-    The service is asked at most every `_PROBE_KEPT`, so that a page that polls the status never
-    floods it; never raises.
+    Each ready connection is asked at most every `_PROBE_KEPT`, so that a page that polls the
+    status never floods a service. The probes run in threads, `_PROBE_THREADS` at a time, and a
+    status waits `_PROBE_WAIT` for them at most: one that is not done by then shows its last
+    state, or `reachable` `None` while it is being checked, and its result comes with a later
+    status. Many instances, some of them down, never keep the status past its time; never raises.
     """
 
-    def __init__(self, name: str, connections: Connections, check: CheckConnection) -> None:
-        self._name = name
+    def __init__(self, connections: Connections, check: CheckConnection) -> None:
         self._connections = connections
         self._check = check
-        self._last: tuple[datetime, ConnectionStatus] | None = None
+        self._changed = threading.Condition()
+        self._last: dict[str, tuple[datetime, tuple[object, ...], ConnectionStatus]] = {}
+        self._probing: set[str] = set()
+        self._slots = threading.BoundedSemaphore(_PROBE_THREADS)
 
-    def status(self) -> ConnectionStatus:
-        """The connection's state, probed now or within the last half minute."""
-        now = _now()
-        if self._last is not None and now - self._last[0] < _PROBE_KEPT:
-            return self._last[1]
-        name = self._name
+    def statuses(self) -> tuple[ConnectionStatus, ...]:
+        """The state of every single need and every named instance, probed or cached."""
         try:
-            checked = self._check(name)
+            summaries = self._connections.all_summaries()
         except Exception:  # the database too: the status still shows the rest
-            return ConnectionStatus(name, None, configured=True, reachable=False, seconds=None)
-        summary = checked.connection
-        if not summary.ready:
-            return ConnectionStatus(name, None, configured=False, reachable=None, seconds=None)
-        reachable = bool(checked.reachable)
-        seconds = checked.ms / 1000 if reachable and checked.ms is not None else None
+            return tuple(
+                ConnectionStatus(
+                    name, None, configured=True, reachable=False, seconds=None, need=name
+                )
+                for name in sorted(self._connections.needs)
+            )
+        ready = {summary.name: _fingerprint(summary) for summary in summaries if summary.ready}
+        waiting = self._probed(_now(), summaries, ready)
+        with self._changed:
+            self._changed.wait_for(lambda: not waiting & self._probing, timeout=_PROBE_WAIT)
+            for gone in set(self._last) - set(ready):
+                self._last.pop(gone, None)
+            results = [self._state(summary, ready.get(summary.name)) for summary in summaries]
+        by_need = {summary.need for summary in summaries}
+        for target in sorted(self._connections.needs.values(), key=lambda item: item.name):
+            if target.multiple and target.name not in by_need:
+                results.append(
+                    ConnectionStatus(
+                        target.name,
+                        None,
+                        configured=False,
+                        reachable=None,
+                        seconds=None,
+                        need=target.name,
+                    )
+                )
+        results.sort(key=lambda item: item.name)
+        return tuple(results)
+
+    def _probed(
+        self,
+        now: datetime,
+        summaries: Sequence[ConnectionSummary],
+        ready: Mapping[str, tuple[object, ...]],
+    ) -> set[str]:
+        """Starts a probe for each ready connection whose state is old; returns what it awaits."""
+        started = []
+        with self._changed:
+            for summary in summaries:
+                fingerprint = ready.get(summary.name)
+                if fingerprint is None or summary.name in self._probing:
+                    continue
+                cached = self._last.get(summary.name)
+                if (
+                    cached is not None
+                    and cached[1] == fingerprint
+                    and now - cached[0] < _PROBE_KEPT
+                ):
+                    continue
+                self._probing.add(summary.name)
+                started.append((summary, fingerprint))
+            waiting = set(self._probing)
+        for summary, fingerprint in started:
+            ProgramThread(
+                target=self._probe,
+                args=(summary, fingerprint),
+                name=f"probe-{summary.name}",
+                daemon=True,
+            ).start()
+        return waiting
+
+    def _probe(self, summary: ConnectionSummary, fingerprint: tuple[object, ...]) -> None:
+        """Asks one connection, in its own thread, and keeps the answer."""
         state = ConnectionStatus(
-            name, summary.base_url, configured=True, reachable=reachable, seconds=seconds
+            summary.name, None, configured=True, reachable=False, seconds=None, need=summary.need
         )
-        self._last = (now, state)
-        return state
+        try:
+            with self._slots:
+                unit()
+                checked = self._check(summary.name)
+            reachable = bool(checked.reachable)
+            state = ConnectionStatus(
+                summary.name,
+                summary.base_url,
+                configured=True,
+                reachable=reachable,
+                seconds=checked.ms / 1000 if reachable and checked.ms is not None else None,
+                need=summary.need,
+            )
+        except Exception:  # noqa: S110 - the database too: it shows as not reachable
+            pass
+        finally:
+            with self._changed:
+                self._last[summary.name] = (_now(), fingerprint, state)
+                self._probing.discard(summary.name)
+                self._changed.notify_all()
+
+    def _state(
+        self, summary: ConnectionSummary, fingerprint: tuple[object, ...] | None
+    ) -> ConnectionStatus:
+        """The state to show: the last answer for these settings, or that it is being checked."""
+        if fingerprint is None:
+            return ConnectionStatus(
+                summary.name,
+                None,
+                configured=False,
+                reachable=None,
+                seconds=None,
+                need=summary.need,
+            )
+        cached = self._last.get(summary.name)
+        if cached is not None and cached[1] == fingerprint:
+            return cached[2]
+        return ConnectionStatus(
+            summary.name,
+            summary.base_url,
+            configured=True,
+            reachable=None,
+            seconds=None,
+            need=summary.need,
+        )
+
+
+def _fingerprint(summary: ConnectionSummary) -> tuple[object, ...]:
+    """What a probe's answer depends on: another value asks the connection again."""
+    return (
+        summary.base_url,
+        summary.auth,
+        summary.header,
+        summary.secret,
+        summary.timeout_seconds,
+        summary.changed,
+    )
 
 
 # aquarium:end block external-connections
@@ -2170,7 +2413,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     clean: Callable[[], dict[str, int]],
     activity: tuple[RecordActivity, ShowActivity],
     transfer: TransferParts | None = None,
-    connections: Sequence[ConnectionProbe] = (),
+    connections: Sequence[ConnectionProbe | ConnectionListProbe] = (),
     tidy_exports: Callable[[], int] = lambda: 0,
     deliver_webhooks: Callable[[], object] = lambda: 0,  # aquarium:block external-connections
 ) -> None:
@@ -2200,14 +2443,12 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     two_factor: Callable[[str], bool] = _never_two_factor
     second_factor: SecondFactorCheck | None = None
     # aquarium:begin block two-factor
-    paths, secrets, files = parts.paths, parts.secrets, parts.files
-    factors = DjangoTwoFactorStore(
-        ready, lambda: secret_key(secrets.read("web_secret_key"), paths.web / "secret_key", files)
-    )
+    factors = DjangoTwoFactorStore(ready, parts.sealer("two-factor"))
     two_factor = factors.enabled
     second_factor = CheckSecondFactor(factors, time.time)
     # aquarium:end block two-factor
     accounts = parts.wired.accounts = DjangoAccountStore(ready, two_factor)
+    finish = FinishAccountCleanups(accounts, parts.wired.account_cleanups)
     holders = NO_HOLDERS  # what holds a role besides the accounts
     # aquarium:begin block external-access
     accesses = holders = DjangoAccessStore(ready)
@@ -2217,9 +2458,10 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         return _access_offer(parts.wired, user)
 
     # aquarium:end block external-access
+    clean = _with_ended_approvals(clean, DjangoApprovalStore())  # aquarium:block example
     keys = frozenset(c.key for c in grantable())
     roles = parts.wired.roles = DjangoRoleStore(ready, keys)
-    preferences = _preferences(parts.stored_settings)
+    preferences = _preferences(parts.stored_settings, parts.wired.account_documents)
     web = WebParts(
         parts.registry,
         restoring,
@@ -2229,7 +2471,9 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         CallLimit(_now, paused=restoring),
         Flusher(parts.meter, MetricStore(), paused=restoring),
         figures,
-        _unless(restoring, _housekeeping(clean, lambda: django.forget_sessions(_app(parts)))),
+        _unless(
+            restoring, _housekeeping(clean, lambda: django.forget_sessions(_app(parts)), finish)
+        ),
         parts.live,
         _unless(restoring, activity[0]),
         activity[1],
@@ -2238,7 +2482,13 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         # `serve` itself (PID 1) writes its events to a spool: it opens no database (CTR-15).
         _nothing_more if parts.options.django else lambda: _spool_events(parts),
         transfer,
-        lambda: tuple(connection.status() for connection in connections),
+        lambda: tuple(
+            state
+            for probe in connections
+            for state in (
+                probe.statuses() if isinstance(probe, ConnectionListProbe) else (probe.status(),)
+            )
+        ),
         lambda: bool(accounts.accounts(limit=1)),
         _unless(restoring, tidy_exports),
         lambda name: _role_and_rights(parts.wired, name),
@@ -2275,7 +2525,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         "dir_user": ListAccounts(accounts),
         "new_user": CreateAccount(accounts, lambda: frozenset(r.name for r in roles.roles())),
         "edit_password": ChangePassword(accounts),
-        "del_user": DeleteAccount(accounts, preferences),
+        "del_user": DeleteAccount(accounts, preferences, finish, after_commit=once.after_commit),
         "edit_user": ChangeAccountRole(accounts, roles),
         "dir_role": ListRoles(roles),
         "type_role": ShowRole(roles, _fixed_rights()),

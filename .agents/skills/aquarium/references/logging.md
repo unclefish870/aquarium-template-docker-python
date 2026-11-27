@@ -176,8 +176,16 @@ error keeps its masked traceback, at a bounded length. The catalog commands `dir
 error ID and time) and `type error` read the table for `operate` and `admin`, through CLI, API and MCP alike. The
 log itself stays the log (LOG-08); an in-memory ring buffer is not used for the interface.
 
+Each process writes its events in batches from a queue of at most 2 000 entries, so that a flood, during a restore
+for instance, loses its newest rather than filling the memory. The processes that open no database (`serve` itself,
+the Stewards, the Watcher) append their events as JSON lines to a spool of their own on the tmpfs `/run/aquarium`, and
+the worker process of `serve` stores them every second. A spool holds at most 2 MiB: a full one keeps what it holds,
+which shows how it began, drops the newer entries, and once it has room again says how many with one entry
+`event_spool_dropped` (DAT-17).
+
 **Why.** With several processes (UI-02) an in-memory buffer would show each worker's own events only, and a restart
-would empty it; the table is shared by every process and survives restarts.
+would empty it; the table is shared by every process and survives restarts. A process that never opens a database
+still has its warnings in the table, and the bounds keep a long outage from filling the memory.
 
 **Rejected alternatives.** "Read the log files": they may be off (LOG-08). "A ring buffer per process": every reload
 could land on a different worker with different events.
@@ -229,22 +237,25 @@ site.
 
 ## LOG-13 Metrics at `/metrics`
 
-**Rule.** `/metrics` (behind the login, administrators only) returns plain text in the format Prometheus reads:
-requests and duration per URL pattern, method and status, length of the queue, run times of jobs, SQLite waiting
-times, measured cores and quota, workers and threads, the stage of the memory emergency mode (CTR-16). Each process
-counts in its memory and adds its counts to a table of the core database every few seconds, so that the numbers
-are the sum over all processes (ARC-01); the last seconds of a killed process may be lost. What `serve` measured comes
-from its state file (CTR-15). It is own code, without a metrics library. The load test (QUA-14) reads it and checks that
-it counted every request. The Vue app measures its Core Web Vitals with `web-vitals` and reports them when its page
-hides (`POST /api/v1/vitals`, any account, fixed names and ratings, so that no client adds series); they count like
-the requests. `dir metric` lists the counted series, and the metrics view of the administration shows them.
+**Rule.** `/metrics` (behind the login, administrators only) returns plain text in the format Prometheus reads: requests
+and duration per URL pattern, method and status, length of the queue, run times of jobs, the commits and the lost tries
+of SQLite (`sqlite_commit`, `sqlite_retry`, DAT-11), measured cores and quota, workers and threads, the decisions of the
+Regulator, the caches by their level (label `halo`) and the budgets of the memory regulator, and the stage of the memory
+emergency mode (CTR-16). Each process counts in its memory and adds its counts to a table of the core database every few
+seconds, so that the numbers are the sum over all processes (ARC-01); the last seconds of a killed process may be lost.
+What the processes without a database count, `serve`, the Stewards by their way in (label `door`: what they held, sent
+again, continued, gave up), the Watcher (what it ended and why) and the Scribe, comes from their state and count files
+(CTR-15). It is own code, without a metrics library. The load test (QUA-14) reads it and checks that it counted every
+request. The Vue app measures its Core Web Vitals with `web-vitals` and reports them when its page hides (`POST
+/api/v1/vitals`, any account, fixed names and ratings, so that no client adds series); they count like the requests.
+`dir metric` lists the counted series, and the metrics view of the administration shows them.
 
 **Why.** Limits and constants are backed by measurements, not guesses; the same numbers help users when the program
 feels slow.
 
 **Rejected alternatives.** "A Prometheus client library": a dependency for a few counters, and its multi-process
 mode needs a shared folder of files. "No metrics": tuning and the emergency mode would rest on assumptions. "A write
-per request": every request would wait for SQLite's write lock.
+per request": every request would write the same rows of the metrics, and the writers would conflict on them (DAT-11).
 
 **Applies when.** Always.
 
@@ -253,19 +264,28 @@ per request": every request would wait for SQLite's write lock.
 ## LOG-14 Audit log
 
 **Rule.** Every command with `changes_data` or `deletes_data` is recorded in the audit table in `core.sqlite`: who,
-when, which command with which arguments (secret arguments masked), through which way (CLI, Vue app, API, MCP,
-schedule) and with which result. A call through an access from outside (block `external-access`, UI-18) records its
-user as who and the name of the access beside it, so that every change of a script or an agent traces back to the
-access that made it and the user it belongs to. A dry run is not recorded, nor a call that only reads (without the
-arguments of `reads_without`, such as `set <key>`): reading takes no write lock. A command whose result names the
-values it changed (`audit_changes()`: `set`, `import setting`, the schedule commands) adds each with its value before
-and after, so that "who changed this, from what to what?" has an answer. `dir audit` lists the entries, filtered by
-command, account, access and way; administrators see them in the audit view of the administration, short values word
-by word and long ones in the diff view. Retention is set in YAML.
+when, which command with which arguments (secret arguments masked), through which way (CLI, Vue app, API, MCP, schedule)
+and with which result. A call through an access from outside (block `external-access`, UI-18) records its user as who
+and the name of the access beside it, so that every change of a script or an agent traces back to the access that made
+it and the user it belongs to. A dry run is not recorded, nor a call that only reads (without the arguments of
+`reads_without`, such as `set <key>`): a call that only reads writes nothing. A command whose result names the values it
+changed (`audit_changes()`: `set`, `import setting`, the schedule commands) adds each with its value before and after,
+so that "who changed this, from what to what?" has an answer. `dir audit` lists the entries, filtered by command,
+account, access and way; administrators see them in the audit view of the administration, short values word by word and
+long ones in the diff view. Retention is set in YAML. An entry the core database refuses is never dropped in silence:
+in the transaction of a change of the core database it is part of the change, which then fails and rolls back. The
+entry of a change of the program database (DAT-03) goes into that change's transaction, in the table `program_audit`,
+and moves into `audit` after the commit; a process that ends in between leaves it there, and the next one that writes
+the audit log moves it. Every other entry (the CLI, a job, a call that failed, whose entry stays when its request rolls
+back, a change outside both databases such as a document) is kept by the process, at most 1 000, and written again
+every few seconds (`audit_failed`); an entry it still holds as it ends, one beyond that bound, or one the database
+refuses for itself (a constraint it breaks: it would be refused every time) goes whole to the container's log
+(`audit_lost`); both notify by default.
 
 **Why.** With several users and agents, "who changed this?" must have an answer that does not depend on reading logs.
 
 **Rejected alternatives.** "The log is enough": logs rotate, may be off and are hard to search per user. "Audit only
-in the web interface": changes through the CLI, MCP or schedules would be missing.
+in the web interface": changes through the CLI, MCP or schedules would be missing. "The change stands, the entry is
+lost with a warning": a gap in the trail that nobody notices.
 
 **Applies when.** Always.

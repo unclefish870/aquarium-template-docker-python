@@ -32,6 +32,16 @@ help = "The data volume (/data) with every backup: a Docker volume name or a fol
 type = "volume"
 default = "data"
 
+[variable.WEB_WORKERS_MAX]
+help = "Optional cap on the web workers, at least 2; empty: the program fits them to the cores and the load alone"
+type = "cap"
+default = ""
+
+[variable.JOBS_MAX_PARALLEL]
+help = "Optional cap on the jobs at a time, at least 1; empty: the program fits them to the cores and the memory alone"
+type = "cap"
+default = ""
+
 [variable.COMPOSE_PROJECT_NAME]
 help = "Name of the Compose project, the prefix of containers and volumes; by default the folder's name"
 type = "project"

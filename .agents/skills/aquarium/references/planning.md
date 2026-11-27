@@ -173,6 +173,7 @@ and each part follows its own kind.
 | Key | Condition | Content | Kind |
 | --- | --- | --- | --- |
 | `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
+| `further_targets` | `working_data` names a database or a kind of storage the template does not support (DAT-01: local disks and mounted SMB or NFS shares; DAT-13: PostgreSQL) | for each such target, whether the agent adds an adapter behind its gateway (ARC-14, "Adding a target"); the agent says what the adapter takes and, when the target cannot be mapped correctly behind the gateway, that it is not built and why | fact (the user's systems), expert question (the adapter) |
 | `db_password_way` | the program keeps working data in an external database of its own (`working_data`, block `external-db`) | how the password reaches the program: as the file `db_password` or as the variable `DB_PASSWORD` (with plain Compose in `.env`); the agent names both sides (SEC-05) | preference, no recommendation; both are equal |
 | `mcp_schedule_changes` | `external_access` is "yes" | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
 | `reverse_proxy` | reachable beyond this machine | yes/no, which one, and where it runs: its address or Docker network goes into `web.trusted_proxies`, never the whole home network; a host name of its own or a path of a shared one, which goes into `web.base_path` (SEC-07) | expert question (yes); an existing proxy is a fact |
@@ -306,6 +307,8 @@ user (PRI-09).
 - the confirmed requirements (link to `records/requirements.md`) and non-goals,
 - the scope and the first version (PLN-19),
 - the module cut (ARC-03), for the whole program even if the scope builds only part of it,
+- for every function, the mechanism of the program it builds on (backup, jobs, schedules, notifications, the
+  gateways; STK-01), or why none fits,
 - milestones made of single steps; milestone M1 starts with the setup step M1-S1 (SET-01), and the last milestone is
   the closing milestone (FIN-01),
 - steps cut as vertical slices: one use case complete with tests, so that each step is one atomic commit (GIT-04),

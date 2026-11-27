@@ -16,8 +16,23 @@ from app.platform.i18n import Translator
 
 
 def render_connection_list(connections: ConnectionList, t: Translator) -> list[str]:
-    """`dir connection`: one line per need, with how far it is set up; never a secret."""
-    return [_connection_line(c, t) for c in connections.connections] or [t.text("connections.none")]
+    """`dir connection`: one line per connection, then any `multiple` needs; never a secret."""
+    if (
+        not connections.connections
+        and not connections.offer.needs
+        and not connections.offer.orphaned
+    ):
+        return [t.text("connections.none")]
+    lines = [_connection_line(c, t) for c in connections.connections] or [
+        t.text("connections.none_set_up")
+    ]
+    if connections.offer.needs:
+        names = ", ".join(need.name for need in connections.offer.needs)
+        lines.append(t.text("connections.offered_needs", needs=names))
+    if connections.offer.orphaned:
+        names = ", ".join(connections.offer.orphaned)
+        lines.append(t.text("connections.orphaned", connections=names))
+    return lines
 
 
 def render_connection_check(check: ConnectionCheck, t: Translator) -> list[str]:
@@ -38,8 +53,9 @@ def render_connection_check(check: ConnectionCheck, t: Translator) -> list[str]:
 
 
 def render_connection(report: ConnectionReport, t: Translator, action: str) -> list[str]:
-    """`edit connection`, `edit connection-secret`, `del connection`: what was done, or would be."""
-    key = f"connections.{action}" if report.changed else f"connections.would_{action}"
+    """`new/edit/del connection`, `edit connection-secret`: what was done, or would be."""
+    kind = "deleted_instance" if action == "deleted" and report.connection.multiple else action
+    key = f"connections.{kind}" if report.changed else f"connections.would_{kind}"
     return [t.text(key, connection=report.connection.name), _connection_line(report.connection, t)]
 
 
@@ -71,9 +87,10 @@ def render_webhook(report: WebhookReport, t: Translator, action: str) -> list[st
 
 
 def _connection_line(c: ConnectionSummary, t: Translator) -> str:
+    title = f"{c.name} ({c.need})" if c.multiple else c.name
     if not c.set_up:
-        return f"{c.name}  {t.text('connections.not_set_up')}"
-    parts = [c.name, c.base_url or "", t.text(f"connections.auth.{c.auth}")]
+        return f"{title}  {t.text('connections.not_set_up')}"
+    parts = [title, c.base_url or "", t.text(f"connections.auth.{c.auth}")]
     if c.header:
         parts.append(c.header)
     parts.append(t.text(f"connections.secret.{c.secret}"))

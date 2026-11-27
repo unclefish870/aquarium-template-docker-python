@@ -1,7 +1,6 @@
 """What bootstrap.py hands to the entry points: the wired program and the terminal it talks to."""
 
 import inspect
-import logging
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -12,26 +11,23 @@ from app.catalog.model import Command, Kind
 from app.entrypoints.cli.calls import Calls
 from app.kernel.changes import Change, ReportsChanges
 from app.kernel.errors import AppError
-from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import Settings
 from app.platform import once
-from app.platform.audit import AuditLog, Way
+from app.platform.audit import AuditLog, Unwritten, Way
 from app.platform.config_files import MEGABYTE, ConfigFiles
 from app.platform.database import DatabaseError
 from app.platform.i18n import Translator
 from app.platform.log import MASK
-from app.platform.routers import PROGRAM
+from app.platform.routers import CORE, PROGRAM
 from app.platform.secrets import SecretsReader
 from app.platform.settings_definition import Definition
 from app.platform.update import ProgramUpdate
 
 if TYPE_CHECKING:
     from app.entrypoints.jobs import JobQueue
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +60,7 @@ class StartOptions:
             settings without changing them.
         check_volume: Check that the data volume is mounted (CTR-13). Off for `--help`,
             `--version`, `health` and the children of `serve`, which checked it before it started
-            them. The config volume and the shared cache are checked by every process but
+            them. The config volume and the rack cache are checked by every process but
             `--help` and `--version` (DAT-18).
         job: The job this process runs, in a job process (DAT-10); its own lock does not count
             as a running job, so that a restore can run as one.
@@ -180,8 +176,12 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
 
     Every entry point calls its use cases through this function, so that no way is missing from
     the audit log. A dry run changes nothing and is not recorded, nor is a call that only reads,
-    such as `set <key>` (`reads_without`). If the entry cannot be written, the command's own
-    result still counts, and the failure is logged.
+    such as `set <key>` (`reads_without`). An entry that cannot be written in the transaction of a
+    change of the core database fails the call, so that the change rolls back with it; the entry
+    of a change of the program database goes into that change's transaction and is moved into the
+    audit log after the commit. Every other entry, that of a call that failed too, is written
+    once the call has ended, and one the core database refuses is kept and written again
+    (platform/audit.py).
 
     Args:
         app: The wired program.
@@ -199,7 +199,7 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
         return call()
     if arguments.get("dry_run") is True or command.only_reads(arguments):
         return call()
-    code, error = ExitCode.UNEXPECTED, None
+    code, error, ran = ExitCode.UNEXPECTED, None, False
     changes: tuple[Change, ...] = ()
     try:
         outcome = call()
@@ -210,6 +210,7 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
         code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
         if isinstance(outcome, ReportsChanges):
             changes = outcome.audit_changes()
+        ran = True
         return outcome
     finally:
         _audit(
@@ -222,6 +223,7 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
             error=error,
             changes=changes,
             access=access,
+            ran=ran,
         )
 
 
@@ -291,6 +293,7 @@ def _audit(  # noqa: PLR0913 - one value per column
     error: str | None,
     changes: tuple[Change, ...],
     access: str | None,
+    ran: bool,
 ) -> None:
     secret = {a.parameter for a in command.arguments if a.kind is Kind.SECRET}
     shown = {
@@ -299,24 +302,35 @@ def _audit(  # noqa: PLR0913 - one value per column
         if name not in {"dry_run", "requester"}  # the actor has a column of its own
     }
 
-    def write() -> None:
-        try:
-            audit.record(
-                actor=actor,
-                way=way,
-                command=command.key,
-                arguments=shown,
-                exit_code=int(code),
-                error=error,
-                changes=changes,
-                access=access,
-            )
-        except DatabaseError as failure:
-            logger.warning(
-                Event.AUDIT_FAILED,
-                extra={"command": command.key, "detail": failure.params.get("detail", "")},
-            )
+    entry = audit.entry(
+        actor=actor,
+        way=way,
+        command=command.key,
+        arguments=shown,
+        exit_code=int(code),
+        error=error,
+        changes=changes,
+        access=access,
+    )
+    if ran and once.changed(CORE):  # part of the change: unwritten, the change rolls back
+        audit.write(entry)
+    elif ran and once.changed(PROGRAM):  # in the change's transaction, moved after its commit
+        key = audit.stage(entry)
+        once.after_commit(lambda: _moved(audit, key, entry))
+    else:
+        # A call that failed, a change outside both databases (a document, a file, another
+        # system) or one committed already (the command line, a job): it stays whether the
+        # request commits or rolls back, and so does its entry.
+        once.after_end(lambda: _written_or_kept(audit, entry))
 
-    # With the change in the core database; after the commit of one in the program database
-    # (DAT-11, platform/once.py).
-    once.after_change(write, PROGRAM)
+
+def _written_or_kept(audit: AuditLog, entry: Unwritten) -> None:
+    """Writes an entry; one the core database refuses is kept and written again (LOG-14)."""
+    try:
+        audit.write(entry)
+    except DatabaseError as failure:
+        audit.keep(entry, failure)
+
+
+def _moved(audit: AuditLog, key: int, entry: Unwritten) -> None:
+    audit.move(key, entry)

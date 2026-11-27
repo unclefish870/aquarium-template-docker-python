@@ -1,5 +1,7 @@
 """The user commands' use cases against the fake store (SEC-09)."""
 
+from collections.abc import Callable
+
 import pytest
 
 from app.kernel.errors import DomainError, InvocationError, NotAllowedError, NotFoundError
@@ -9,7 +11,9 @@ from app.modules.accounts import (
     ChangePassword,
     CreateAccount,
     DeleteAccount,
+    FinishAccountCleanups,
     ListAccounts,
+    PendingCleanup,
     Preferences,
     Theme,
 )
@@ -156,6 +160,99 @@ def test_a_deleted_account_loses_its_preferences(store: InMemoryAccountStore) ->
     chosen = InMemoryPreferences({"ben": Preferences(Theme.LIGHT)})
     DeleteAccount(store, chosen)("ben", requester=ANNA)
     assert chosen.chosen == {}
+
+
+def test_a_deleted_accounts_name_cannot_be_reused(store: InMemoryAccountStore) -> None:
+    """SEC-09: a deleted account's name stays retired and is refused on dry-run and create."""
+    DeleteAccount(store, InMemoryPreferences())("ben", requester=ANNA)
+    create = CreateAccount(store, _ROLES)
+    for dry_run in (True, False):
+        with pytest.raises(DomainError) as refused:
+            create("ben", "a new long phrase", requester=ANNA, dry_run=dry_run)
+        assert refused.value.message_key == "account_name_retired"
+    assert create("cara", "cara's long phrase", requester=ANNA).changed
+
+
+def test_deleting_an_account_runs_every_cleanup_and_logs_failures(
+    store: InMemoryAccountStore, events: pytest.LogCaptureFixture
+) -> None:
+    """DAT-03: module cleanups run via `after_commit`; a failure does not skip the rest."""
+    called: list[tuple[str, str]] = []
+    deferred: list[Callable[[], None]] = []
+
+    class RecordingCleanup:
+        def __init__(self, name: str, *, fail: bool = False) -> None:
+            self.name = name
+            self._fail = fail
+
+        def forget_account(self, name: str) -> int:
+            called.append((self.name, name))
+            if self._fail:
+                msg = "database unavailable"
+                raise RuntimeError(msg)
+            return 1
+
+    cleanups = (
+        RecordingCleanup("first"),
+        RecordingCleanup("broken", fail=True),
+        RecordingCleanup("last"),
+    )
+    finish = FinishAccountCleanups(store, cleanups)
+    delete = DeleteAccount(store, InMemoryPreferences(), finish, after_commit=deferred.append)
+    assert not delete("ben", requester=ANNA, dry_run=True).changed
+    assert deferred == []
+    assert called == []
+    report = delete("ben", requester=ANNA)
+    assert report.changed
+    assert report.cleanups_due == ("first", "broken", "last")  # they run after the commit
+    assert store.get("ben") is None
+    assert store.is_retired("ben")
+    assert called == []  # waits for the core commit
+    assert len(deferred) == 1
+    deferred[0]()
+    assert called == [("first", "ben"), ("broken", "ben"), ("last", "ben")]
+    assert logged(events, Event.ACCOUNT_CLEANUP_FAILED) == {
+        "user": "ben",
+        "cleanup": "broken",
+        "detail": "database unavailable",
+    }
+    assert store.unclean() == (PendingCleanup("ben", ("broken",)),)  # the failed one stays due
+    called.clear()
+    assert finish() == 0  # the upkeep tries again; it is logged once
+    assert called == [("broken", "ben")]
+    assert len([r for r in events.records if r.msg is Event.ACCOUNT_CLEANUP_FAILED]) == 1
+
+
+def test_cleanups_a_process_that_ended_never_ran_run_once_in_the_upkeep(
+    store: InMemoryAccountStore,
+) -> None:
+    """DAT-03: the cleanups due are kept with the deletion; the upkeep runs them once."""
+    called: list[tuple[str, str]] = []
+
+    class Cleanup:
+        name = "example"
+
+        def forget_account(self, name: str) -> int:
+            called.append((self.name, name))
+            return 1
+
+    finish = FinishAccountCleanups(store, (Cleanup(),))
+    never: list[Callable[[], None]] = []  # the process ends before the follow-ups run
+    DeleteAccount(store, InMemoryPreferences(), finish, after_commit=never.append)(
+        "ben", requester=ANNA
+    )
+    assert store.unclean() == (PendingCleanup("ben", ("example",)),)
+    assert finish() == 1
+    assert called == [("example", "ben")]
+    assert store.unclean() == ()
+    assert finish() == 0
+    assert called == [("example", "ben")]
+
+
+def test_a_cleanup_this_version_no_longer_has_is_dropped(store: InMemoryAccountStore) -> None:
+    store.delete("ben", ("gone_module",))
+    assert FinishAccountCleanups(store)() == 0
+    assert store.unclean() == ()
 
 
 def test_preferences_are_the_accounts_settings_and_inherit_from_its_role() -> None:

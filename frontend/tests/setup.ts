@@ -20,11 +20,20 @@ Date.now = () => Math.floor(origin + performance.now());
 const QUIET_MS = 5_000;
 const underway = new Set<string>();
 let started = 0;
-server.events.on("request:start", ({ requestId }) => {
+server.events.on("request:start", ({ requestId, request }) => {
+  if (request.signal.aborted) {
+    return;
+  }
   underway.add(requestId);
   started += 1;
+  // MSW emits no `request:end` when the caller aborts an in-flight fetch (for example when a view
+  // unmounts or a newer refetch replaces it), so clear it from `underway` on abort as well.
+  request.signal.addEventListener("abort", () => underway.delete(requestId), { once: true });
 });
 server.events.on("request:end", ({ requestId }) => {
+  underway.delete(requestId);
+});
+server.events.on("unhandledException", ({ requestId }) => {
   underway.delete(requestId);
 });
 

@@ -59,12 +59,28 @@ class AccountReport:
         role: Its role.
         changed: Whether something was changed; `False` after `--dry-run`.
         signed_out: How many sessions of the account were ended.
+        cleanups_due: After `del user`: the module cleanups that run once the deletion committed,
+            in their order (DAT-03). One that fails stays due and shows in `status` until it ran.
     """
 
     name: str
     role: str
     changed: bool
     signed_out: int = 0
+    cleanups_due: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class PendingCleanup:
+    """A deleted account whose module cleanups have not all run yet (DAT-03).
+
+    Attributes:
+        name: The retired user name.
+        cleanups: The names of the cleanups still to run, in the order they were registered.
+    """
+
+    name: str
+    cleanups: tuple[str, ...]
 
 
 class Theme(StrEnum):

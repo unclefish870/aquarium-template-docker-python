@@ -7,6 +7,9 @@ changed into the table `api_call` every few seconds and when the process ends (D
 start of the container loads those of the current minute back, so that a restart keeps them. A
 command opts in with `calls_per_minute` in the catalog.
 
+The count is not part of the request's transaction: a request the steward sends again after a
+commit that lost, or runs twice, has the same request ID (platform/once.py), and counts once.
+
 The program counts in the cache or not at all: when the cache fails, the call fails (DAT-18).
 """
 
@@ -18,6 +21,7 @@ from typing import Any
 
 from app.kernel.background import Periodic
 from app.kernel.events import Event
+from app.platform import once
 from app.platform.cache_store import COUNT
 from app.platform.database import DatabaseError
 from app.platform.orm import retrying, translated
@@ -35,7 +39,7 @@ type Counted = tuple[str, str, int]
 
 
 class CallLimit:
-    """Counts the API calls in the shared cache, and keeps them in the table `api_call`.
+    """Counts the API calls in the rack cache, and keeps them in the table `api_call`.
 
     Args:
         now: The current time, with time zone.
@@ -48,6 +52,7 @@ class CallLimit:
         self._now = now
         self._changed: set[Counted] = set()
         self._lock = threading.Lock()
+        self._failing = False
         self._saving = Periodic("call-limit", self.save, seconds=SAVE_SECONDS, paused=paused)
 
     def take(self, account: str, command: str, per_minute: int) -> int:
@@ -62,18 +67,30 @@ class CallLimit:
             Seconds until the next minute begins if the limit is reached, else 0.
 
         Raises:
-            CacheError: The shared cache failed.
+            CacheError: The rack cache failed.
             DatabaseError: The saved count of a new minute cannot be read.
         """
         from app.platform.cache_backend import counted  # noqa: PLC0415 - Django is set up
 
         seconds = int(self._now().timestamp())
         this = (account, command, seconds // _MINUTE)
-        # New, or the cache made room: it starts from the saved count.
-        calls = counted(_name(this), _KEEP_SECONDS, lambda: _saved(this))
+        request = once.request()
+        if request is not None and not _cache().add(
+            f"{COUNT}call:{request}:{command}:{account}", 1, _KEEP_SECONDS
+        ):  # another try of a request that was counted: judged by the count as it is
+            calls = _cache().get(_name(this))
+            calls = _saved(this) if calls is None else int(calls)
+        else:  # new, or the cache made room: it starts from the saved count
+            calls = counted(_name(this), _KEEP_SECONDS, lambda: _saved(this))
         with self._lock:
             self._changed.add(this)
         return 0 if calls <= per_minute else _MINUTE - seconds % _MINUTE
+
+    @property
+    def waiting(self) -> int:
+        """How many counts wait to be written."""
+        with self._lock:
+            return len(self._changed)
 
     def start(self) -> None:
         """Starts writing the counts every few seconds, in a thread of its own."""
@@ -91,7 +108,7 @@ class CallLimit:
         """Writes the counts this process changed into `api_call`; drops the older minutes.
 
         A count is never lowered: another process may have written a higher one. On an error the
-        counts stay for the next try and the error is logged.
+        counts stay for the next try; the error is logged once until a write succeeds again.
         """
         from django.db import connection  # noqa: PLC0415 - Django is set up
 
@@ -116,9 +133,15 @@ class CallLimit:
                         rows,
                     )
         except DatabaseError as error:
-            with self._lock:
-                self._changed |= changed
-            logger.warning(Event.CALL_COUNTS_FAILED, extra={"detail": str(error)})
+            with self._lock:  # only those the cache still counts: the set never grows unbounded
+                self._changed |= {
+                    (account, command, minute) for account, command, minute, _ in rows
+                }
+            if not self._failing:
+                self._failing = True
+                logger.warning(Event.CALL_COUNTS_FAILED, extra={"detail": str(error)})
+            return
+        self._failing = False
 
     def load(self) -> int:
         """Puts the counts of the current minute from `api_call` into the cache, at the start.

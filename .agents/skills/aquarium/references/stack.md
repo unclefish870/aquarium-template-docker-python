@@ -16,13 +16,22 @@ never a second tool for the same purpose, and never a second way inside a tool (
 generated client, styles only through the stylesheet and the tokens, background work only as a job). What the package
 does not cover is added freely by the rules of STK-06.
 
+The same holds for the program's own mechanisms: a new need is built on what the program already has, never as a
+second way beside it. A copy of the backups to another place takes the built-in backup and copies its archive through
+the file gateway (ARC-14); a recurring task is a schedule of a job (DAT-16); a message goes through `notify` (UI-16), a
+call to another service through `outgoing` (UI-20); events, audit, status, metrics and settings are extended, never
+repeated. The agent first looks for the mechanism that covers the need or can be extended, and extends it; where none
+can, it names the reason as STK-06 asks and asks the user.
+
 **Why.** Programs built by different sessions and different agents stay alike: every agent finds the same tools in the
 same places, every review knows what to expect, and the template tests every tool once for all projects. Two tools for
 one purpose mean two patterns, two sets of failure modes and twice the maintenance.
 
 **Rejected alternatives.** "The agent picks the best tool per project": projects drift apart and end up with three
 HTTP clients. "A fixed tool list without rules of use": overlapping tools would still be used side by side for the same
-case.
+case. "A small way of its own for one need", such as copying `/config` with rsync or a timer thread for a recurring
+task: it gives up what the mechanism it repeats guarantees (a consistent backup, the queue, the audit) and has to be
+kept working on its own.
 
 **Applies when.** Always.
 
@@ -57,18 +66,19 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | base |
 | Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
-| Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM, migrations per app (DAT-04, DAT-14) | the program's own information first in the database | base |
+| Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM and sqlite-multiwriter, migrations per app (DAT-04, DAT-11, DAT-14) | the program's own information first in the database; every process writes at once, every write transaction runs again after a conflict; never plain SQLite as a fallback | base |
 | Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
 | Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
 | External database | SQLAlchemy 2 (ORM for the own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
 | Retries on the way out | `stamina` (file gateway, relational database gateway, notifications, tool runner) | growing waits with a limit, then an error after ARC-09 | base |
 | External programs | the tool runner `platform/tools.py`, one wrapper per tool behind a port, the tool directory (SEC-02) | never `subprocess` anywhere else; a job starts only while its tools are there and fit | base |
 | Notifications to the outside | Apprise in `platform/notify.py` (UI-16) | chosen log events; the service is the user's, its URLs a Docker secret; never a client per service | base |
-| Calls to other services | `httpx2` in `app.platform.outgoing` only (UI-20): one way with the connection's host, time limits, retries that do no harm twice, the secret masked; webhooks signed after Standard Webhooks | never a second HTTP client; tests with `MockTransport` | building block `external-connections` |
+| Calls to other services | `httpx2` in `app.platform.outgoing` (`call`, `stream`, `relay`, `httpx2_transport`, `httpx2_async_transport`), plus library bridges `app.platform.outgoing_requests` (`RequestsAdapter`) and `app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`) (UI-20, STK-06): one way with the connection's host, time limits, buffered up to 10 MiB and streamed above in jobs/CLI, retries that do no harm twice, the secret masked; webhooks signed after Standard Webhooks | never a second HTTP client outside those three bridge files; tests with `MockTransport` | building block `external-connections` |
 | Protection of changed data | the module `protection`: copies of the originals, the undo log, `undo job` (DAT-12) | the safeguard per operation is the user's choice | base |
 | Backup signature | Ed25519 from `cryptography` (BAK-03) | the key never in a backup | base |
-| Caches | Django's cache framework: `LocMemCache` per process, a SQLite file in `/tmp` per container, JSON files in `/config/cache` (DAT-18) | copies only, never pickled; kept current by versions | base |
-| Document-like program information | TinyDB (DAT-07) | one writing path under a file lock | base |
+| Secrets in the database | `Sealer` in `app.platform.sealed` (AES-256-GCM from `cryptography`, key per purpose from the program's secret key, owner-bound, SEC-05) | every secret a module keeps in the database; never a second AES-GCM or Fernet wrapper | base |
+| Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; JSON files in `/config/cache` (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
+| Document-like program information | TinyDB with tinydb-smartcache, sortedcontainers for indexes, orjson, and tinyrecord's changesets, written by the Scribe (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
 | Reference data | reference database from CSV seeds (DAT-09) | – | base |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |
 | Passwords | Django (scrypt), catalog commands with secret arguments (SEC-09) | never through MCP, only in a `POST` body | base |
@@ -119,7 +129,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Demo data | Faker with a fixed seed and reference date, development only (UI-12) | only for the workbench's examples and tests; never in program code or the image | base |
 | Charts | Apache ECharts with vue-echarts | every chart | base |
 | Putting a list in order | `SortableList` on `useSortable` with SortableJS: dragged by a handle, the same with Space and the arrow keys, every step announced (UI-14) | an order the user decides that matters; not for sorting by a column, which is the table's | building block `sortable` |
-| Arrangeable dashboard | `DashboardGrid`: GridStack inside one wrapper component that owns the tile frames, moved by a handle and resized at a corner, the same with Space, the arrow keys and Shift, every step announced (UI-14) | layout per account on the server, its setting `ui.dashboard` (`useDashboardLayout`); one column on a narrow screen | building block `dashboard` |
+| Arrangeable dashboard | `DashboardGrid`: GridStack inside one wrapper component that owns the tile frames, moved by a handle and resized at a corner, the same with Space, the arrow keys and Shift, every step announced (UI-14) | layout per account on the server, a document of the module `dashboard` (`useDashboardLayout`, `edit layout`); one column on a narrow screen | building block `dashboard` |
 | Resizable panes | `PaneSplit`: splitpanes in one wrapper, each splitter named after its panes and moved with the arrow keys (UI-14) | list and detail, log and controls; the sizes a comfort of the device in the browser; stacked on a narrow screen | building block `panes` |
 | Log and output view | ansi_up inside TanStack Virtual | display only, never an interactive shell | base |
 | API reference | Swagger UI inside one wrapper component on the administration page "API" (UI-18) | administrators only; read-only in operation, "Try it out" in development mode; the only place Swagger UI appears | building block `external-access` |
@@ -237,10 +247,35 @@ Five things hold for every addition:
    table (STK-02): is the purpose covered, possibly by a pruned building block (then it is restored, BLK-05)?
 2. **Search before writing.** Before writing code of its own the agent looks for finished, maintained tools and
    packages and weighs several candidates by the selection rules below. Own code is right where no candidate passes
-   them, or where a few lines do what a dependency would (PRI-12).
+   them, or where a few lines do what a dependency would (PRI-12). A finished package that does the task with a
+   weakness is still taken, and the weakness is closed with code around it rather than written again: the program's
+   own `Disk` for diskcache (SEC-04), a lock around cachetools, tinyrecord's changesets made idempotent for the Scribe
+   (DAT-07). It is built around, never into (ARC-14).
 3. **Nothing twice.** An addition brings no second tool for a purpose of the package, not through its dependencies
    either (a second library for motion, dates, charts or HTTP). Such a candidate is dropped, or bound in so that it
    uses what is there. A blocked tool is never chosen (STK-07).
+   - **Libraries with their own HTTP client.** A domain or protocol library (such as a banking, calendar or device SDK)
+     that brings its own HTTP client internally does not introduce a second HTTP client for the program: the program
+     never imports that internal client (`requests`, `urllib3`, `httpx`, `aiohttp` …) itself (STK-07, UI-20), except
+     through the three platform bridges of `external-connections`:
+     - `httpx2_transport` and `httpx2_async_transport` in `app.platform.outgoing` (the only file importing `httpx2`)
+       for libraries built on `httpx2`;
+     - `RequestsAdapter` in `app.platform.outgoing_requests` (the only file importing `requests`) for libraries that
+       expose a `requests.Session` (mount on `"https://"` and `"http://"`, for example `python-fints` on
+       `client.connection.session`);
+     - `HttpxTransport` and `AsyncHttpxTransport` in `app.platform.outgoing_httpx` (the only file importing classic
+       `httpx`, imported only by module adapters whose library brings `httpx` into the runtime image; with `httpx`,
+       client-level `verify`, `cert` and `proxy` options do not take effect when a custom `transport=` is set, so
+       `Outgoing`'s checks always apply).
+     All three route through `Outgoing.relay`, so host checks, time limits, 10 MiB buffering / job-only streaming,
+     certificate verification, secret masking, logging and idempotent retries apply automatically. Only when a library
+     cannot take one of these transports (`aiohttp`, module-level `requests.get`/`post` calls without a `Session`,
+     global `urllib` openers, gRPC, WebSockets), encapsulate it inside a single adapter behind a module port (item 4,
+     ARC-06) and record an ADR (item 5) enforcing the same boundaries of UI-20 that the library allows: host checked
+     through `outgoing` beforehand (no loopback, link-local or metadata addresses), explicit timeouts, certificate
+     verification always on (never `verify=False`), no proxy or `.netrc` from the environment, secrets registered in
+     `SecretRegistry` (LOG-11), and retries only where idempotent; any boundary the library cannot enforce is named
+     openly in the ADR and under "Known limits" in `docs/security.md`.
 4. **Clean integration.** Exactly one wrapper knows the tool: a component or composable in the interface, an adapter
    behind a port in the backend (ARC-06), a wrapper of the tool runner for an external program (SEC-02). The addition
    takes its colours, sizes and motion from the tokens, its texts from the i18n files, gets a workbench section when
@@ -278,7 +313,9 @@ a list of tools would fit only the programs its authors had in mind.
 package without its guarantees. "Ask the user for every addition": the user would decide on tools they cannot judge;
 the rules and the ADR make the agent's choice reviewable. "Take the first tool that works": only weighing several
 shows the overlap, the license and the weight before the tool is in the lock file. "Write everything by hand": a
-maintained tool is tested by many, own code for a solved problem by this program alone.
+maintained tool is tested by many, own code for a solved problem by this program alone. "Import a protocol library's
+bundled HTTP client (such as `requests`) in other adapters": that introduces a second HTTP client and bypasses
+`outgoing` (STK-07, UI-20).
 
 **Applies when.** Planning and the build, whenever a need is not covered by the package.
 

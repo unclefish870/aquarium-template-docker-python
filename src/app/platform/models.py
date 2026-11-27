@@ -127,6 +127,9 @@ class Audit(models.Model):
     # message key below error. of a failed command
     error: models.TextField[str | None, str | None] = models.TextField(null=True)
     changes: models.JSONField[object, object] = models.JSONField(db_default=models.Value("[]"))
+    # the key of the entry in the program database's `program_audit` it came from, so that it
+    # arrives once (answers.StagedAudit); NULL for every other
+    origin: models.IntegerField[int | None, int | None] = models.IntegerField(null=True)
 
     class Meta:
         """The table, its indexes and limits."""
@@ -137,7 +140,10 @@ class Audit(models.Model):
             models.Index(fields=("command",), name="audit_command"),
             models.Index(fields=("at",), name="audit_at"),
         )
-        constraints = (one_of("audit", "way", WAYS),)
+        constraints = (
+            one_of("audit", "way", WAYS),
+            models.UniqueConstraint(fields=("origin",), name="audit_origin"),
+        )
 
 
 class Metric(models.Model):

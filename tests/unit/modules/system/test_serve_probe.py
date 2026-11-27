@@ -31,7 +31,7 @@ from app.modules.system.adapters.machine import (
     kept_entries,
 )
 from app.platform import cache_store, versions
-from app.platform.cache_local import LocalCache
+from app.platform.cache_blade import BladeCache
 from app.platform.capacity import Memory
 from app.platform.gateways.file_gateway import LocalArea
 from app.platform.host import SharedMemory
@@ -218,14 +218,14 @@ def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> 
 
 
 def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: Path) -> None:
-    """`WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL`, the watcher, the scribe, the shared cache."""
+    """`WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL`, the watcher, the scribe, the rack cache."""
     state = tmp_path / "s.json"
     ServeState(
         cores=8, workers=2, workers_by_cores=8, steward_requests=51, draining=["web-3"]
     ).write(state)
     watcher = WatcherState(pid=1, watched=7)
     watcher.counts.hard_ends, watcher.counts.freezes = 2, 1
-    watcher.memory.caches = {"shared": {"used": 4096}}
+    watcher.memory.caches = {"rack": {"used": 4096}}
     watcher.write(tmp_path / "watcher.json")
     counts = tmp_path / "scribe.json"
     counts.write_text(json.dumps(asdict(ScribeCounts(queue=3, failed=1))), encoding="utf-8")
@@ -237,7 +237,7 @@ def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: P
     assert (server.jobs_most, server.jobs_ceiling, server.steward_requests) == (3, 3, 51)
     assert (server.watched, server.crashes, server.freezes) == (7, 2, 1)
     assert (server.scribe_queue, server.scribe_failed) == (3, 1)
-    assert (server.cache_shared, server.cache_entries) == (4096, None)  # no shard yet
+    assert (server.cache_rack, server.cache_entries) == (4096, None)  # no shard yet
     uncapped = ServeStateServer(state, ceilings=Ceilings(None, 8), shared_memory=_shm).server()
     assert (uncapped.workers_most, uncapped.jobs_most, uncapped.jobs_ceiling) == (8, 8, None)
     (tmp_path / "bad.json").write_text("[]", encoding="utf-8")
@@ -252,12 +252,12 @@ def test_each_data_folder_has_its_own_state_file(tmp_path: Path) -> None:
     assert first == state_path(Path("/config"), tmp_path)
 
 
-def test_the_count_of_the_shared_cache_s_entries_is_kept_a_moment(
+def test_the_count_of_the_rack_cache_s_entries_is_kept_a_moment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """DAT-18: counting opens every shard; a busy status page counts once in two seconds."""
-    kept = LocalCache(f"test-entries-{tmp_path.name}", {"TIMEOUT": None})
-    monkeypatch.setattr(versions, "local", lambda: kept)
+    kept = BladeCache(f"test-entries-{tmp_path.name}", {"TIMEOUT": None})
+    monkeypatch.setattr(versions, "blade", lambda: kept)
     counted: list[Path] = []
 
     def entries(folder: Path) -> int:

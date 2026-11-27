@@ -80,6 +80,7 @@ class _Running:
     what: str
     restartable: bool
     pid: int | None = None
+    parent: int | None = None  # the process that announced it, while none runs it
     ends: int = 0
     memory_ends: int = 0
     gone_since: float | None = None
@@ -203,8 +204,10 @@ class CallSteward:
         if kind not in KINDS or not isinstance(what, str) or not what:
             raise _RefusedError(HTTPStatus.BAD_REQUEST)
         pid = _pid(body.get("pid"), required=False)
+        parent = _pid(body.get("parent"), required=False)
         key = request_ids.new_key()
-        self.calls[key] = _Running(str(kind), what[:200], body.get("restartable") is True)
+        restartable = body.get("restartable") is True
+        self.calls[key] = _Running(str(kind), what[:200], restartable, parent=parent)
         self.counts.requests += 1
         if pid is not None:
             self.running(key, pid)
@@ -301,10 +304,15 @@ class CallSteward:
         return ENDED
 
     def sweep(self) -> None:
-        """Gives up the calls whose process ended without a word `LOST_SECONDS` ago."""
+        """Gives up the calls whose process ended without a word `LOST_SECONDS` ago.
+
+        A call no process runs now, announced and not started yet or between two starts, is
+        watched by the process that announced it.
+        """
         now = self._clock()
         for key, call in list(self.calls.items()):
-            if call.pid is None or self._alive(call.pid):
+            watched = call.pid if call.pid is not None else call.parent
+            if watched is None or self._alive(watched):
                 call.gone_since = None
                 continue
             if call.gone_since is None:

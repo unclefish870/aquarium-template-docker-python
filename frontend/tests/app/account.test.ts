@@ -84,7 +84,13 @@ describe("the user page", () => {
       }),
       http.post("/api/v1/edit/password", async ({ request }) => {
         calls.push(`edit ${JSON.stringify(await request.json())}`);
-        return HttpResponse.json({ schema_version: 1, name: "ada", changed: true, signed_out: 1 });
+        return HttpResponse.json({
+          schema_version: 1,
+          name: "ada",
+          changed: true,
+          signed_out: 1,
+          cleanups_due: [],
+        });
       }),
     );
     const { wrapper } = await mountApp("/account");
@@ -209,6 +215,7 @@ describe("the preferences as a file", () => {
           ],
           skipped: [],
           changed: body.confirm === true,
+          documents: [],
         });
       }),
     );
@@ -225,7 +232,7 @@ describe("the preferences as a file", () => {
         { name: "mine.json", user: "ada", confirm: true },
       ]),
     );
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Took over 1 preferences."));
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Took over 1 preference."));
   });
 });
 

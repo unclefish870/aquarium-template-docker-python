@@ -32,6 +32,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from types import FrameType
 
@@ -57,6 +58,7 @@ from app.entrypoints.web.steward_state import (
     watcher_spool,
 )
 from app.kernel.errors import AppError
+from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform import database_owner, locks, request_ids, watched
@@ -251,8 +253,10 @@ class Parent:
         process = self._start([*self._child, *argv], environ)
         self._running = process
         try:
-            with contextlib.suppress(CallsError):  # without its mark the command runs all the same
+            try:
                 calls.running(call.key, process.pid)
+            except CallsError as error:  # it runs all the same, unseen by the request watch
+                _unmarked(self._paths, call, process.pid, str(error))
             returned = _wait(process)
         finally:
             self._running = None
@@ -465,6 +469,26 @@ def _terminal_sends_it() -> bool:
         return os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
     except OSError, ValueError:
         return False
+
+
+def _unmarked(paths: AppPaths, call: Call, pid: int, detail: str) -> None:
+    """Reports a command that runs without its mark, which the request watch then does not see.
+
+    The parent has no log of its own: the line goes to stderr, and the entry to the spool of the
+    command line's steward, which `serve` adds to the event table (LOG-09).
+    """
+    from app.platform.event_table import EventSpool, StoredEvent  # noqa: PLC0415 - rare
+
+    event = Event.STEWARD_CALL_UNMARKED.value
+    request_id = request_ids.text(call.key)
+    sys.stderr.write(
+        f"level=warning event={event} request_id={request_id} pid={pid} detail={detail!r}\n"
+    )
+    fields: dict[str, object] = {"request_id": request_id, "pid": pid, "detail": detail}
+    with contextlib.suppress(OSError):  # the stderr line stays
+        EventSpool(places_of(paths, CLI).spool).add(
+            [StoredEvent(0, datetime.now(UTC), "warning", event, None, fields)]
+        )
 
 
 def _restore(previous: dict[int, object]) -> None:

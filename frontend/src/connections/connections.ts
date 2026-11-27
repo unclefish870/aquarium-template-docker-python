@@ -1,16 +1,18 @@
 // The connections to services outside the program in the app (UI-20, block `external-connections`): the state of each
-// service the program needs, what the form sends, and what a new webhook sends. The secret of a connection is only
+// service the program needs, what the forms send, and what a new webhook sends. The secret of a connection is only
 // ever sent, never read back; a webhook's secret comes back once, when it is created.
 import type {
   ConnectionCheck,
   ConnectionList,
   EditConnectionInput,
+  NewConnectionInput,
   NewWebhookInput,
   WebhookList,
 } from "../api/generated";
 import type { Tone } from "../components/tone";
 
 export type Connection = ConnectionList["connections"][number];
+export type OfferedNeed = ConnectionList["offer"]["needs"][number];
 export type Webhook = WebhookList["webhooks"][number];
 export type Check = Pick<ConnectionCheck, "reachable" | "ms">;
 type Auth = NonNullable<EditConnectionInput["auth"]>;
@@ -47,6 +49,11 @@ export interface EditForm {
   timeout: number;
 }
 
+export interface NewConnectionForm extends EditForm {
+  name: string;
+  need: string;
+}
+
 /** The form of a connection, filled with its values, or with the first way it may sign in. */
 export function editForm(connection: Connection): EditForm {
   return {
@@ -61,6 +68,30 @@ export function editForm(connection: Connection): EditForm {
 export function editInput(name: string, form: EditForm): EditConnectionInput {
   return {
     name,
+    url: form.url.trim(),
+    auth: form.auth,
+    ...(form.auth === "header" ? { header: form.header.trim() } : {}),
+    timeout: form.timeout,
+  };
+}
+
+/** An empty form for a new named connection of a `multiple` need. */
+export function newConnectionForm(need: OfferedNeed): NewConnectionForm {
+  return {
+    name: "",
+    need: need.name,
+    url: "",
+    auth: need.auth_offered[0] ?? "none",
+    header: "",
+    timeout: 30,
+  };
+}
+
+/** What `new connection` gets from the form; a header only for the way that has one. */
+export function newConnectionInput(form: NewConnectionForm): NewConnectionInput {
+  return {
+    name: form.name.trim(),
+    need: form.need,
     url: form.url.trim(),
     auth: form.auth,
     ...(form.auth === "header" ? { header: form.header.trim() } : {}),

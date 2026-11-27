@@ -469,6 +469,214 @@
         ]
       }
     },
+    "/api/v1/check/file": {
+      "post": {
+        "operationId": "check_file",
+        "summary": "check that a file is still the original",
+        "description": "Reads a file below /data or a configured external folder and compares its SHA-256 with the one recorded when it came in through an upload: intact, changed, or unknown when nothing was recorded for it. Exit code 5 unless it is intact. Reads the whole file, as a job, since a large one can take longer than a request. Example command of the template, for state that fits together with /data.",
+        "tags": [
+          "file"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "the file"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "path"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The command runs as a job (DAT-10); `Location` names it, `GET /api/v1/jobs/{job}` tells its state and, once it ended, its result.",
+            "headers": {
+              "Location": {
+                "description": "The job.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls of this command; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "check file",
+          "level": "read",
+          "grant": "role",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": 60,
+          "queued": true,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4,
+            5
+          ],
+          "schedulable": false,
+          "options": [],
+          "outside": true
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": []
+          }
+        ]
+      }
+    },
     "/api/v1/confirmation": {
       "post": {
         "operationId": "confirmation",
@@ -1012,7 +1220,7 @@
       "delete": {
         "operationId": "del_connection",
         "summary": "forget where a service is and its secret",
-        "description": "Forgets the address, the way to sign in and a secret set in the app of one connection; the Docker secret stays. The need stays as well: the program still calls the service and says that it is not set up. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+        "description": "Forgets the address, the way to sign in and a secret set in the app of one connection; the Docker secret stays. A single need stays and shows as not set up; a named connection of a multiple need is deleted. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
         "tags": [
           "connection"
         ],
@@ -1021,7 +1229,7 @@
             "name": "name",
             "in": "query",
             "required": true,
-            "description": "the need's name, as dir connection lists it",
+            "description": "the connection's name, as dir connection lists it",
             "schema": {
               "type": "string"
             }
@@ -1376,6 +1584,247 @@
           ],
           "schedulable": false,
           "options": [],
+          "outside": true
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": []
+          }
+        ]
+      }
+    },
+    "/api/v1/del/layout": {
+      "delete": {
+        "operationId": "del_layout",
+        "summary": "put the tiles of a dashboard in their order again",
+        "description": "Removes the layout of one dashboard of a user, so that its tiles stand in their order again; their other dashboards stay as they are.",
+        "tags": [
+          "layout"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "in": "query",
+            "required": true,
+            "description": "the dashboard, as the web interface names it, for example workbench",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "the user; a user who is no administrator names only themselves, the terminal always names one",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dry_run",
+            "required": false,
+            "description": "Only show what would happen; change nothing.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "in": "query"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The version of the record as its `ETag` gave it; needed unless `dry_run`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutReport"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version of the record.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The record changed since it was read: `If-Match` names an older version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` with the version of the record is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls of this command; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "del layout",
+          "level": "read",
+          "grant": "own",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": true,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--user",
+              "choices": []
+            }
+          ],
           "outside": true
         },
         "security": [
@@ -3206,11 +3655,20 @@
       "get": {
         "operationId": "dir_connection",
         "summary": "list the services the program calls",
-        "description": "Lists every service the program calls, as it was built (connections.needs in app_config.yaml), each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_<name>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.",
+        "description": "Lists every service the program calls (connections.needs in app_config.yaml) and every named connection created for a multiple need, each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_<name>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.",
         "tags": [
           "connection"
         ],
         "parameters": [
+          {
+            "name": "need",
+            "in": "query",
+            "required": false,
+            "description": "show only the connections of this need",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "limit",
             "in": "query",
@@ -3371,6 +3829,10 @@
           ],
           "schedulable": false,
           "options": [
+            {
+              "name": "--need",
+              "choices": []
+            },
             {
               "name": "--limit",
               "choices": []
@@ -5395,7 +5857,7 @@
       "post": {
         "operationId": "edit_connection",
         "summary": "set where a service is and how a call signs in",
-        "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+        "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
         "tags": [
           "connection"
         ],
@@ -5408,7 +5870,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the need's name, as dir connection lists it"
+                    "description": "the connection's name, as dir connection lists it"
                   },
                   "url": {
                     "type": "string",
@@ -5631,7 +6093,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the need's name, as dir connection lists it"
+                    "description": "the connection's name, as dir connection lists it"
                   },
                   "secret": {
                     "type": "string",
@@ -5795,6 +6257,253 @@
           {
             "session": [],
             "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/edit/layout": {
+      "post": {
+        "operationId": "edit_layout",
+        "summary": "set where the tiles of a dashboard stand",
+        "description": "Sets the layout of one dashboard of a user; their other dashboards stay as they are. The places are a JSON list of tiles, each with id, x, y, w and h on a grid of 12 columns. A change made on an older version is refused, so that two windows never overwrite each other unseen. The layout travels with the user's preferences (export preference).",
+        "tags": [
+          "layout"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dashboard": {
+                    "type": "string",
+                    "description": "the dashboard, as the web interface names it, for example workbench"
+                  },
+                  "places": {
+                    "type": "string",
+                    "description": "the places as JSON: a list of objects with id, x, y, w and h, for example the tile jobs at column 0, row 0, 6 wide and 2 high"
+                  },
+                  "user": {
+                    "type": "string",
+                    "description": "the user; a user who is no administrator names only themselves, the terminal always names one"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "dashboard",
+                  "places"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The version of the record as its `ETag` gave it; needed unless `dry_run`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutReport"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version of the record.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The record changed since it was read: `If-Match` names an older version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` with the version of the record is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls of this command; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "edit layout",
+          "level": "read",
+          "grant": "own",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": true,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--user",
+              "choices": []
+            }
+          ],
+          "outside": true
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": []
           }
         ]
       }
@@ -7925,6 +8634,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "need": {
+                    "type": "string",
+                    "description": "show only the connections of this need"
+                  },
                   "dry_run": {
                     "type": "boolean",
                     "default": false,
@@ -8099,7 +8812,12 @@
             4
           ],
           "schedulable": false,
-          "options": [],
+          "options": [
+            {
+              "name": "--need",
+              "choices": []
+            }
+          ],
           "outside": false
         },
         "security": [
@@ -11858,6 +12576,239 @@
             },
             {
               "name": "--user",
+              "choices": []
+            }
+          ],
+          "outside": false
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/new/connection": {
+      "post": {
+        "operationId": "new_connection",
+        "summary": "create a named connection for a multiple need",
+        "description": "Creates a new named connection for a need marked multiple in connections.needs. The name is unique across all connections and also names its optional Docker secret connection_<name>. Only the ways to sign in that the need offers are allowed; every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+        "tags": [
+          "connection"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "a unique name for this connection: lowercase letters, digits and _, starting with a letter, at most 40"
+                  },
+                  "need": {
+                    "type": "string",
+                    "description": "the multiple need in connections.needs this connection belongs to"
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "the base address, for example https://api.bank.example/; without a user, password, query or fragment"
+                  },
+                  "auth": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "bearer",
+                      "header",
+                      "basic"
+                    ],
+                    "description": "how a call signs in: none, bearer, header or basic"
+                  },
+                  "header": {
+                    "type": "string",
+                    "description": "the header of --auth header, for example X-Api-Key"
+                  },
+                  "timeout": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "seconds a call may wait for its answer, 1 to 120; 30 without it"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "need",
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "new connection",
+          "level": "admin",
+          "grant": "role",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": true,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--need",
+              "choices": []
+            },
+            {
+              "name": "--url",
+              "choices": []
+            },
+            {
+              "name": "--auth",
+              "choices": [
+                "none",
+                "bearer",
+                "header",
+                "basic"
+              ]
+            },
+            {
+              "name": "--header",
+              "choices": []
+            },
+            {
+              "name": "--timeout",
               "choices": []
             }
           ],
@@ -16982,7 +17933,7 @@
       "get": {
         "operationId": "type_connection",
         "summary": "show a connection and ask its service now",
-        "description": "Shows one service the program calls with its values, and asks it once now, at the path its need names, whether it answers; a connection that is not set up or lacks its secret is not asked. The status page and /metrics ask the same at most every half minute. Administrators only, never from outside or through MCP.",
+        "description": "Shows one connection with its values, and asks its service once now, at the path its need names, whether it answers; a connection that is not set up or lacks its secret is not asked. The status page and /metrics ask the same at most every half minute. Administrators only, never from outside or through MCP.",
         "tags": [
           "connection"
         ],
@@ -16991,7 +17942,7 @@
             "name": "name",
             "in": "query",
             "required": true,
-            "description": "the need's name, as dir connection lists it",
+            "description": "the connection's name, as dir connection lists it",
             "schema": {
               "type": "string"
             }
@@ -17701,6 +18652,193 @@
           "options": [
             {
               "name": "--output",
+              "choices": []
+            }
+          ],
+          "outside": true
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": []
+          }
+        ]
+      }
+    },
+    "/api/v1/type/layout": {
+      "get": {
+        "operationId": "type_layout",
+        "summary": "show where the tiles of the dashboards stand",
+        "description": "Shows the layouts of a user's dashboards: for each dashboard the place of each tile, its column and row, its width and height, and the version a change names. In the web interface the dashboards store where the user puts their tiles.",
+        "tags": [
+          "layout"
+        ],
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "the user; a user who is no administrator names only themselves, the terminal always names one",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutReport"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls of this command; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "type layout",
+          "level": "read",
+          "grant": "own",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--user",
               "choices": []
             }
           ],
@@ -20007,6 +21145,12 @@
           },
           "signed_out": {
             "type": "integer"
+          },
+          "cleanups_due": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -20014,7 +21158,8 @@
           "name",
           "role",
           "changed",
-          "signed_out"
+          "signed_out",
+          "cleanups_due"
         ],
         "additionalProperties": false
       },
@@ -20525,6 +21670,12 @@
               "name": {
                 "type": "string"
               },
+              "need": {
+                "type": "string"
+              },
+              "multiple": {
+                "type": "boolean"
+              },
               "purpose": {
                 "type": "string"
               },
@@ -20606,6 +21757,8 @@
             },
             "required": [
               "name",
+              "need",
+              "multiple",
               "purpose",
               "auth_offered",
               "set_up",
@@ -20683,6 +21836,12 @@
               "properties": {
                 "name": {
                   "type": "string"
+                },
+                "need": {
+                  "type": "string"
+                },
+                "multiple": {
+                  "type": "boolean"
                 },
                 "purpose": {
                   "type": "string"
@@ -20765,6 +21924,8 @@
               },
               "required": [
                 "name",
+                "need",
+                "multiple",
                 "purpose",
                 "auth_offered",
                 "set_up",
@@ -20788,12 +21949,60 @@
                 "type": "null"
               }
             ]
+          },
+          "offer": {
+            "type": "object",
+            "properties": {
+              "needs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    },
+                    "auth_offered": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "none",
+                          "bearer",
+                          "header",
+                          "basic"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "purpose",
+                    "auth_offered"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "orphaned": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "needs",
+              "orphaned"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "schema_version",
           "connections",
-          "next"
+          "next",
+          "offer"
         ],
         "additionalProperties": false
       },
@@ -20808,6 +22017,12 @@
             "properties": {
               "name": {
                 "type": "string"
+              },
+              "need": {
+                "type": "string"
+              },
+              "multiple": {
+                "type": "boolean"
               },
               "purpose": {
                 "type": "string"
@@ -20890,6 +22105,8 @@
             },
             "required": [
               "name",
+              "need",
+              "multiple",
               "purpose",
               "auth_offered",
               "set_up",
@@ -21325,6 +22542,68 @@
           "database",
           "revisions",
           "applied"
+        ],
+        "additionalProperties": false
+      },
+      "FileCheck": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "intact",
+              "changed",
+              "unknown"
+            ]
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "recorded": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "recorded": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "size",
+                  "recorded"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "path",
+          "status",
+          "sha256",
+          "recorded"
         ],
         "additionalProperties": false
       },
@@ -22654,6 +23933,78 @@
         ],
         "additionalProperties": false
       },
+      "LayoutReport": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "account": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "dashboards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "places": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "x": {
+                        "type": "integer"
+                      },
+                      "y": {
+                        "type": "integer"
+                      },
+                      "w": {
+                        "type": "integer"
+                      },
+                      "h": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "x",
+                      "y",
+                      "w",
+                      "h"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "places"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "account",
+          "version",
+          "dashboards",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
       "MetricList": {
         "type": "object",
         "properties": {
@@ -22832,13 +24183,20 @@
                 "type": "null"
               }
             ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "schema_version",
           "account",
           "values",
-          "file"
+          "file",
+          "documents"
         ],
         "additionalProperties": false
       },
@@ -24198,6 +25556,12 @@
           },
           "changed": {
             "type": "boolean"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -24206,7 +25570,8 @@
           "values",
           "changes",
           "skipped",
-          "changed"
+          "changed",
+          "documents"
         ],
         "additionalProperties": false
       },
@@ -24639,7 +26004,7 @@
                   }
                 ]
               },
-              "shared_most": {
+              "rack_most": {
                 "anyOf": [
                   {
                     "type": "integer"
@@ -24742,7 +26107,7 @@
                   }
                 ]
               },
-              "cache_shared": {
+              "cache_rack": {
                 "anyOf": [
                   {
                     "type": "integer"
@@ -24831,7 +26196,7 @@
               "regulator_why",
               "caches_used",
               "caches_budget",
-              "shared_most",
+              "rack_most",
               "cache_tmpfs",
               "workers_most",
               "workers_ceiling",
@@ -24842,7 +26207,7 @@
               "mcp_steward_requests",
               "shm_size",
               "shm_used",
-              "cache_shared",
+              "cache_rack",
               "cache_entries",
               "scribe_queue",
               "scribe_failed",
@@ -24955,6 +26320,35 @@
           "waiting_backups": {
             "type": "integer"
           },
+          "cleanups_due": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "user": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cleanups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "user",
+                "cleanups"
+              ],
+              "additionalProperties": false
+            }
+          },
           "connections": {
             "type": "array",
             "items": {
@@ -25044,6 +26438,16 @@
                       "type": "null"
                     }
                   ]
+                },
+                "need": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -25053,7 +26457,8 @@
                 "reachable",
                 "seconds",
                 "migrations",
-                "capabilities"
+                "capabilities",
+                "need"
               ],
               "additionalProperties": false
             }
@@ -25193,6 +26598,7 @@
           "last_day",
           "backup_key",
           "waiting_backups",
+          "cleanups_due",
           "connections",
           "system",
           "tools"

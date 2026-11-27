@@ -450,6 +450,90 @@ def test_a_package_with_a_place_of_its_own_is_imported_only_there(
     assert found == []
 
 
+# SEC-05, BAK-07: secrets kept in the database are encrypted only through `platform/sealed.py`
+# (`Sealer`), and backup archives only in the backup encryption module. No module writes a second
+# AES-GCM or Fernet wrapper of its own.
+_ENCRYPTION_PLACES = {
+    "src/app/platform/sealed.py",
+    "src/app/platform/encryption.py",  # aquarium:block backup-encryption
+}
+_CIPHER_MODULES = ("cryptography.hazmat.primitives.ciphers", "cryptography.fernet")
+_CIPHER_NAMES = frozenset(
+    {"AESGCM", "AESCCM", "AESOCB3", "AESGCMSIV", "ChaCha20Poly1305", "Fernet"}
+)
+
+
+def _cipher_findings(relative: str, source: str) -> list[str]:
+    """Symmetric cipher imports or uses outside the platform's own encryption modules."""
+    if relative in _ENCRYPTION_PLACES:
+        return []
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [
+                f"{relative}:{node.lineno}: {alias.name}"
+                for alias in node.names
+                if any(
+                    alias.name == mod or alias.name.startswith(f"{mod}.") for mod in _CIPHER_MODULES
+                )
+            ]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            module = node.module or ""
+            if any(module == mod or module.startswith(f"{mod}.") for mod in _CIPHER_MODULES):
+                found.append(f"{relative}:{node.lineno}: {module}")
+            else:
+                found += [
+                    f"{relative}:{node.lineno}: {alias.name}"
+                    for alias in node.names
+                    if alias.name in _CIPHER_NAMES
+                ]
+        elif isinstance(node, ast.Name) and node.id in _CIPHER_NAMES:
+            found.append(f"{relative}:{node.lineno}: {node.id}")
+        elif isinstance(node, ast.Attribute) and node.attr in _CIPHER_NAMES:
+            found.append(f"{relative}:{node.lineno}: {node.attr}")
+    return found
+
+
+def test_encryption_stays_in_sealed_and_backup_encryption() -> None:
+    """SEC-05, BAK-07: AES-GCM and other symmetric ciphers live only in the platform modules."""
+    assert [place for place in _ENCRYPTION_PLACES if not (ROOT / place).is_file()] == []
+    found = [
+        finding
+        for path in sorted((ROOT / "src").rglob("*.py"))
+        for finding in _cipher_findings(
+            path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")
+        )
+    ]
+    assert found == []
+
+
+def test_the_encryption_check_finds_a_second_cipher() -> None:
+    adapter = "src/app/modules/example/adapters/tokens.py"
+    assert _cipher_findings(adapter, "from app.platform.sealed import Sealer\n") == []
+    assert (
+        _cipher_findings(
+            "src/app/platform/sealed.py",
+            "from cryptography.hazmat.primitives.ciphers.aead import AESGCM\n",
+        )
+        == []
+    )
+    assert (
+        _cipher_findings(
+            "src/app/platform/signing.py",
+            "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey\n",
+        )
+        == []
+    )
+    for breach in (
+        "from cryptography.hazmat.primitives.ciphers.aead import AESGCM\n",
+        "import cryptography.hazmat.primitives.ciphers.aead\n",
+        "from cryptography.hazmat.primitives.ciphers import Cipher\n",
+        "from cryptography.fernet import Fernet\n",
+        "cipher = aead.AESGCM(key)\n",
+    ):
+        assert _cipher_findings(adapter, breach), breach
+
+
 def test_the_tool_runner_is_used_only_by_the_wrappers_of_the_tools() -> None:
     """SEC-02: a tool has one wrapper, an adapter behind a port of its module.
 
@@ -661,6 +745,56 @@ def test_the_check_for_a_second_word_finds_each_kind() -> None:
         f"the al{_SECOND} rings, a w{_SECOND} start",  # other words, allowed
     ]
     assert _second_word(lines) == [1, 2, 3, 4, 5, 6, 7]
+
+
+# DAT-18: the levels of the cache are Halo 1, the blade cache, Halo 2, the rack cache, and Halo 3,
+# the fleet cache; "Halo" always written out. Numbered levels would read as the CPU's caches, a
+# short form as HTML's headings or HTTP/2, and the earlier names of the levels as other caches.
+# The words are put together, so that this file is checked too.
+_LEVEL_NAMES = [
+    "sha" + "red",
+    "pro" + "cess",
+    "cham" + "ber",
+]
+_OLD_LEVEL = re.compile(
+    rf"(?i:(?:{'|'.join(_LEVEL_NAMES)})[ _-]?cache)"  # prose, snake_case and CamelCase
+    rf"|(?<![A-Za-z0-9_])[{'L' + 'H'}][123](?![A-Za-z0-9_])"  # a numbered level or a short form
+)
+
+
+def _old_level(lines: list[str]) -> list[int]:
+    return [number for number, line in enumerate(lines, 1) if _OLD_LEVEL.search(line)]
+
+
+def test_no_file_names_a_level_of_the_cache_but_by_halo() -> None:
+    """DAT-18: Halo 1, the blade cache; Halo 2, the rack cache; Halo 3, the fleet cache."""
+    found = []
+    for name in files():
+        if name.startswith(
+            ("toolchain/", "frontend/package-lock.json", "uv.lock", "docs/reference/")
+        ):
+            continue
+        content = text(name)
+        if content is not None:
+            found += [f"{name}:{number}" for number in _old_level(content.splitlines())]
+    assert found == []
+
+
+def test_the_check_for_an_old_level_name_finds_each_kind() -> None:
+    shared, process, chamber = _LEVEL_NAMES
+    lines = [
+        f"the {shared} cache of the container",
+        f"paths.{shared}_cache",
+        f"class {shared.title()}Cache:",
+        f"the {process} cache",
+        f"the {chamber}-cache",
+        "kept in " + "L" + "2",
+        "Halo " + "H" + "1",
+        f"each {process}'s own cache",  # not a name, allowed
+        "Halo 1, the blade cache; Halo 2, the rack cache",  # allowed
+        "<h1>, h2 and HTTP/2",  # allowed
+    ]
+    assert _old_level(lines) == [1, 2, 3, 4, 5, 6, 7]
 
 
 # CLI-12: the commands and messages are the Aquarium CLI's own; no text says where a word or a

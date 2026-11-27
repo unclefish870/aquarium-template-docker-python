@@ -329,15 +329,33 @@ puts the parser where the request arrives.
 
 ---
 
-## ARC-14 Engine and gateways: one writer inside, two gateways outside
+## ARC-14 The Glass Wall: the Sanctum inside, the gateways outside
 
-**Rule.** The program has an engine and two gateways, and no other way to data:
+**Rule.** Every piece of data the program keeps or reads is internal or external, and The Glass Wall between the two
+is never crossed. Internal data (the program's state, accounts, settings, jobs, caches, sessions, locks, coordination)
+live in the **Sanctum**; external data (the working data on `/data`, the external paths, an external database) pass
+only through the **Aquarium Gateways**. Internal data never go through a gateway, and external data never into the
+Sanctum (DAT-01). Each world of data has exactly one tool, and nothing reaches its data past that tool:
 
-| Part | Where | Tool | Only here |
+| World | Side | Tool | Place |
 | --- | --- | --- | --- |
-| Engine | `/config` | Django's ORM for `core.sqlite` and `program.sqlite`, `ConfigFiles` (`platform/config_files.py`) for every other file | the program's own data (DAT-01, DAT-05) |
-| File gateway | `/data` and the external paths | `platform/gateways/file_gateway/` with fsspec, boltons (atomic writes) and pathvalidate (names) | working files (DAT-01) |
-| Relational database gateway | the external database | `platform/gateways/relational_gateway/` with SQLAlchemy and Alembic (block `external-db`) | working data in a database (DAT-13) |
+| `core.sqlite`, `program.sqlite` | Sanctum | Django's ORM on SQLite with multiwriter (DAT-11, DAT-14) | the Django adapters of the modules and the platform |
+| the program's documents | Sanctum | TinyDB with smartcache, written by the Aquarium Scribe (DAT-07) | `platform/documents.py`, `platform/scribe.py` |
+| every other file on `/config` | Sanctum | `ConfigFiles` | `platform/config_files.py` |
+| the caches | Sanctum | Aquarium Halo: Halo 1, the blade cache, and Halo 2, the rack cache (DAT-18) | `platform/cache_blade.py`, `platform/cache_backend.py` |
+| files on `/data` and the external paths | gateway | the file gateway: fsspec, boltons (atomic writes), pathvalidate (names) | `platform/gateways/file_gateway/` |
+| an external relational database | gateway | the relational database gateway: SQLAlchemy, Alembic, psycopg (block `external-db`) | `platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` |
+| services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `platform/outgoing.py`, `platform/outgoing_requests.py`, `platform/outgoing_httpx.py` |
+| notifications | way out | Apprise (UI-16) | `platform/notify.py` |
+
+**The Gateway Rule.** Every access to external data goes through the gateway of its world. A new target, another
+database or another kind of storage, comes only as an adapter behind its gateway: a dialect and its driver behind
+SQLAlchemy, an area behind the port `FileArea`. There is never a direct path, a fast path, a special case or a fallback
+beside a gateway, neither for speed nor to save work. Local storage (`/data` and mounted shares) is the file gateway's
+own adapter (fsspec to list, boltons to write atomically, a walk that never follows a link); every remote target is an
+fsspec backend behind the same port. A tool is built around, never into: subclasses and wrappers are fine; a private
+part of a package only with its version pinned exactly and a test that turns red with another version; code is copied
+only from a small helper package that has no wheel, never from the tool of a data world.
 
 Modules reach the gateways only through ports: `FileArea` (`app.kernel.files`) for files, their own ports for the
 database (ARC-06); `domain/` and `application/` never see a path or a driver. The guarantees are the ports', not the
@@ -346,18 +364,68 @@ the area (no absolute path, no `..`, names checked), the checksum of what was wr
 out. Every place where the program keeps something is an entry of the data map, `config/build/data_map.toml` (DAT-17);
 a new place is added there first.
 
-Structural tests check each boundary: no call writes, moves or removes a file outside `ConfigFiles` and the file gateway
-(`test_writers.py`, exceptions named with their reason); the folders of working data are read only in the file gateway
-and where the program is wired, also for reading (`test_working_data_paths.py`); fsspec, boltons and pathvalidate stay
-in the file gateway, SQLAlchemy and Alembic in the relational database gateway and the SQL adapters of the modules
-(`adapters/sql_*.py`), and Django never enters either of them (`test_repository.py`).
+**Adding a target.** The template supports what DAT-01 (storage) and DAT-13 (databases) name. A program that needs
+another target (`further_targets`, PLN-05) gets it as an adapter, in this order: the driver or fsspec backend chosen
+by its license (LIC-02) and the package rules (STK-06); the adapter behind the gateway, with nothing outside the
+gateway changed; its capabilities (`StorageCapabilities` in `app.kernel.files`, `DatabaseCapabilities` in
+`app.kernel.databases`) stated as the target has them, and every behaviour that differs follows the capabilities,
+never the name of the target; the contract tests (`tests/contract/test_file_area_contract.py`,
+`tests/contract/test_relational_gateway_contract.py`) green with the new target as one more case of their fixture;
+the data map and `docs/data.md`. A target that cannot be mapped correctly behind its gateway is not built: the agent
+says why (STK-06) and asks the user, instead of building a way around.
 
-**Why.** Every writer of its own makes its own mistakes: a missing `fsync`, a followed symbolic link, a full disk that
-breaks the databases. One writer per side gets them right once, and the tests keep every agent on that path.
+Structural tests check each boundary: each world's packages are imported only in its place, every storage target is
+an area of the file gateway, every external database a backend of the relational database gateway, and the steward
+uses httpx2 only to reach its own web workers over their Unix sockets (`test_data_worlds.py`); no call writes, moves
+or removes a file outside `ConfigFiles`, the Scribe and the file gateway (`test_writers.py`, exceptions named with
+their reason); the folders of working data are read only in the file gateway and where the program is wired, also for
+reading (`test_working_data_paths.py`); Django never enters a gateway (`test_repository.py`).
+
+**Why.** The two sides need different things. The Sanctum holds what the program needs to run, small and its own:
+many processes write it at once, every process reads it at every request, and it moves with every backup and update.
+External data are the user's: often large, valuable without the program, and read by other tools. So each side has
+the tool made for it, Django's ORM inside and SQLAlchemy outside, and the wall keeps either from becoming the other.
+One tool per world gets each world's guarantees right once; a writer of its own makes its own mistakes (a missing
+`fsync`, a followed symbolic link, a full disk that breaks the databases), and the tests keep every agent on the one
+path.
 
 **Rejected alternatives.** "Each module writes its files with `pathlib`": the guarantees would be as good as the
-weakest module. "One gateway for everything, the database as files": a database needs transactions and migrations.
-"An object store client (obstore, S3) in the template": no guarantees on local disks that the gateway would not have to
-add anyway; S3 is not part of Aquarium.
+weakest module. "One way for everything, internal data through a gateway too": the Sanctum's guarantees (many writers,
+versions, caches, a backup in one piece) are not those of a user's database or share. "One ORM for both sides": the
+working data would be tied to the web framework, and the program's own database to the user's server. "A direct path
+for one fast case": every guarantee the gateway gives would have to be given there again, and would not be. "An object
+store client (obstore, boto3) beside the gateway": a second way to storage with guarantees of its own; a remote store
+is an fsspec backend behind the file gateway.
 
 **Applies when.** Always; the relational database gateway when the program has an external database.
+
+---
+
+## ARC-15 The Aquarium Principles
+
+**Rule.** These are the principles every Aquarium program is built on. The stack and the layout follow from them, and
+every one is checked, not just stated:
+
+| Principle | What follows | How it is checked |
+| --- | --- | --- |
+| **The Glass Wall.** Internal data live in the Sanctum, external data pass only through the gateways; no way crosses. | Django's ORM inside, SQLAlchemy outside, each made for its side; a new target is an adapter behind its gateway. | ARC-14, DAT-01, DAT-13; `test_data_worlds.py`, `test_writers.py`, the contract tests |
+| **One way.** One tool per purpose and per world of data, used by its rule of use. | The purpose table; never a second client, cache or writer beside the first. | STK-01, STK-02, STK-05, ARC-08; the structural tests of each tool |
+| **Build on what is there.** A new need extends the mechanism the program has. | An external backup copies the built-in backup through the file gateway; schedules are jobs; messages go through `notify`. | STK-01, PLN-10, ARC-14; the review |
+| **Proven before new.** What a well-tried package does well is taken, not written again; own parts exist where no package gives what is needed, and they carry a name. | Django, SQLite, TinyDB, diskcache and the like beside the parts of Aquarium Core: Steward, Watcher, Regulator, Scribe, Halo, the gateways and the CLI. | STK-06, PRI-12; the tests of every own part |
+| **Nothing grows unchecked.** Every internal store has a bound and a clean-up; the regulators fit workers, jobs and caches to the machine. | The program after a year runs as on its first day; the user's working data grow as the user decides. | DAT-17, DAT-18, UI-02, CTR-16; `test_internal_stores.py`, the data map tests |
+| **Everything in the image.** The image brings all it runs; nothing is installed or fetched while it runs. | Pinned packages, a bundled toolchain, no download at start. | PRI-15, CTR-04, CTR-05; the build gates |
+| **Data is not code.** Data the program reads never runs as code. | No `pickle`, `eval` or YAML tags on anything the program reads. | PRI-14, SEC-04; `test_cache.py`, the security gate |
+| **Shown, not claimed.** Every promise rests on a test, a gate or a measurement. | `docs/security.md` names the test of every protection; a figure names its measurement. | QUA-13, QUA-14, SEC-13 |
+
+The principles are written once, here; the docs and the README cite them (PRI-13). They never stand above the rules:
+each one is carried by the rules it names, and a conflict is settled by PRI-01.
+
+**Why.** Without the principles the stack looks like taste ("two ORMs?"); with them each choice is a consequence that
+can be checked. Agents and reviewers judge a new idea against eight sentences instead of a whole rule book.
+
+**Rejected alternatives.** "The principles only in the README": the rules would not carry them, and the README would
+promise what nothing checks. "The principles in `principles.md`": that file holds the rules of how agents work (PRI),
+not what a program is.
+
+**Applies when.** Always; when a decision is not covered by a rule, the agent weighs it against these principles and
+says which one it follows.

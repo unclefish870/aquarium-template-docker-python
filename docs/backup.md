@@ -37,6 +37,18 @@ restore. These commands
 work on data of any version, so that an older program can roll back after a failed update. If the program is stopped
 while it switches the data over, its next start puts the data back as it was.
 
+A restore runs in two halves, so that the program need not be stopped for it. The first half is a job like any other:
+it fetches and checks the archive, makes the safety backup and lays the data out on `/config`, while the program goes
+on as before. The second half is the switch, which `serve` makes (`restore_switch`): the Stewards hold new requests,
+every process with a database ends, the Watcher ends one that is still there after five seconds, and no document is
+written meanwhile (the lock `locks/documents.lock`); a child of `serve` then switches the files while none has them
+open, empties Halo 2, the rack cache, and moves the version counters, so that no copy of the data before is taken for
+the restored data. Then every process starts again, and the requests that waited go on. From the end of the first half
+to the end of the switch the program is in maintenance: the web shows its maintenance page, no job starts, and a
+command started meanwhile waits until the switch is over. A switch that does not begin within two minutes is given up,
+and the data stays as it was. While `serve` does not run, the command line that started the restore makes the switch
+itself.
+
 ## Before an update
 
 At every start the program compares its version with the one that last ran on the config volume. When a new version starts on
@@ -170,6 +182,16 @@ encrypted, and can be checked only with the program.
 The backup covers the program's own data, with its own external database. The working data on `/data`, external
 folders and databases another system owns need a backup of their own, through the external system or through the
 program; the plan records which one.
+
+Because the backup holds the program's databases while `/data` is backed up separately, a restore can leave the two out
+of step. Modules that keep files on `/data` alongside database rows keep originals immutable (`new_only`), store the
+SHA-256 computed while writing in the database, make imports of identical bytes idempotent, and provide a `check`
+command to spot changes or missing records.
+<!-- aquarium:begin block example -->
+
+In the example module, uploads to `files` record their SHA-256 in `file_fingerprint`, and `check file <path>` compares
+a file with its recorded checksum (`intact`, `changed` or `unknown`; exit code `5` unless `intact`).
+<!-- aquarium:end block example -->
 <!-- aquarium:begin block external-db -->
 
 A restore brings both parts back together, because the database's revisions must fit the program's. When the

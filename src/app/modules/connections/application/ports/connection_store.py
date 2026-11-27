@@ -20,6 +20,14 @@ class ConnectionStore(Protocol):
         """Stores the values; without `keep_secret` a secret set in the app goes."""
         ...
 
+    def add(self, connection: Connection) -> None:
+        """Stores a new named connection, without a secret.
+
+        Raises:
+            DomainError: A connection of this name exists already (`connection_exists`).
+        """
+        ...
+
     def save_secret(self, name: str, secret: str) -> None:
         """Stores a secret set in the app, encrypted; the connection has values."""
         ...

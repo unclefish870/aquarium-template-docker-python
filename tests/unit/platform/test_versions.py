@@ -1,7 +1,9 @@
 """The versions of what a process keeps in memory, and its own cache (DAT-18)."""
 
 import functools
+import threading
 import warnings
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -61,7 +63,7 @@ def test_a_key_of_any_name_is_kept_without_a_warning() -> None:
 
 
 def test_a_value_comes_back_from_json_also_inside_a_transaction() -> None:
-    """The process's cache keeps JSON (platform/cache_local.py); `restore` makes the value."""
+    """The process's cache keeps JSON (platform/cache_blade.py); `restore` makes the value."""
     assert versions.cached(versions.SETTINGS, "pair", lambda: (1, "a"), tuple) == (1, "a")
     assert versions.cached(versions.SETTINGS, "pair", lambda: (2, "b"), list) == [1, "a"]
     with transaction.atomic():
@@ -143,7 +145,7 @@ def test_signing_out_removes_the_session_also_under_a_newer_version(
     from django.conf import settings  # noqa: PLC0415 - set up by the fixture
     from django.core.cache import caches  # noqa: PLC0415
 
-    from app.platform.sessions import SessionStore  # noqa: PLC0415
+    from app.platform.sessions import ENDED, SessionStore  # noqa: PLC0415
 
     cache = caches["default"]
     # The web's part of the settings: the session data is signed with it.
@@ -160,7 +162,100 @@ def test_signing_out_removes_the_session_also_under_a_newer_version(
         newer = f"session:{old + 1}:{key}"
         cache.set(newer, {"_auth_user_id": "1"}, 60)
         session.delete()
-        assert cache.get(newer) is None
-        assert cache.get(f"session:{old}:{key}") is None
+        assert cache.get(newer) == ENDED
+        assert cache.get(f"session:{old}:{key}") == ENDED
     finally:
         versions.request_finished()
+
+
+@pytest.fixture
+def signed() -> Iterator[None]:
+    """The web's part of the settings: the session data is signed with it."""
+    from django.conf import settings  # noqa: PLC0415 - set up by the fixture
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(settings._wrapped, "SECRET_KEY", "a key for this test only")
+        yield
+
+
+@pytest.mark.usefixtures("signed")
+def test_a_session_signed_out_never_comes_back_from_a_worker_that_read_it_meanwhile() -> None:
+    """DAT-18: signing out runs in its request's transaction; another worker reads the session
+    from the database before the commit and puts it into the cache, which must not keep it."""
+    from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
+
+    from app.platform.sessions import SessionStore  # noqa: PLC0415
+
+    session = SessionStore()
+    session["_auth_user_id"] = "1"
+    session.save()
+    key = session.session_key
+    assert key is not None
+    meanwhile: list[dict[str, object]] = []
+
+    def other_worker() -> None:
+        try:
+            meanwhile.append(SessionStore(key).load())  # not in the cache: from the database
+        finally:
+            connection.close()
+
+    caches["default"].clear()
+    with transaction.atomic():  # the request `POST /logout`
+        SessionStore(key).delete()
+        worker = threading.Thread(target=other_worker)
+        worker.start()
+        worker.join()
+    assert meanwhile == [{"_auth_user_id": "1"}]  # it still saw the committed session
+    assert SessionStore(key).load() == {}
+
+
+@pytest.mark.usefixtures("signed")
+def test_a_session_written_in_a_transaction_that_rolls_back_never_reaches_the_cache() -> None:
+    from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
+
+    from app.platform.sessions import SessionStore  # noqa: PLC0415
+
+    session = SessionStore()
+    session["_auth_user_id"] = "1"
+    with pytest.raises(RuntimeError), transaction.atomic():
+        session.save()
+        raise RuntimeError
+    assert session.session_key is not None
+    assert caches["default"].get(session.cache_key) is None
+    assert SessionStore(session.session_key).load() == {}
+
+
+@pytest.mark.usefixtures("signed")
+def test_a_signed_out_session_written_again_becomes_a_new_one() -> None:
+    """DAT-18: a request with the old cookie that writes to its session gets a fresh session."""
+    from app.platform.sessions import SessionStore  # noqa: PLC0415
+
+    session = SessionStore()
+    session["_auth_user_id"] = "1"
+    session.save()
+    key = session.session_key
+    SessionStore(key).delete()
+    late = SessionStore(key)
+    assert late.load() == {}  # the mark `ENDED`
+    late["step"] = "two"
+    late.save()  # no `UpdateError`: a new key, never the ended one
+    assert late.session_key not in {None, key}
+    assert SessionStore(late.session_key).load() == {"step": "two"}
+
+
+@pytest.mark.usefixtures("signed")
+def test_the_asynchronous_session_calls_keep_the_same_rules() -> None:
+    import asyncio  # noqa: PLC0415
+
+    from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
+
+    from app.platform.sessions import ENDED, SessionStore  # noqa: PLC0415
+
+    session = SessionStore()
+    session["_auth_user_id"] = "1"
+    asyncio.run(session.asave())
+    key = session.session_key
+    assert asyncio.run(SessionStore(key).aload()) == {"_auth_user_id": "1"}
+    asyncio.run(SessionStore(key).adelete())
+    assert caches["default"].get(session.cache_key) == ENDED
+    assert asyncio.run(SessionStore(key).aload()) == {}

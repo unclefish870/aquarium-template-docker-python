@@ -17,7 +17,7 @@ from app.kernel import errors
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import Language, Source
 from app.modules.accounts.domain.account import Theme
-from app.platform.i18n import load_texts
+from app.platform.i18n import load_texts, plural_forms
 from conftest import shipped_definition
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -124,8 +124,7 @@ def _frontend_keys() -> Iterator[tuple[str, str]]:
 
 @pytest.mark.parametrize(("place", "key"), list(_frontend_keys()))
 def test_every_key_of_the_vue_app_exists(place: str, key: str) -> None:
-    """UI-15: a key, or its forms per plural category (`key.one`, `key.other`)."""
-    assert key in TEXTS["en"] or f"{key}.other" in TEXTS["en"], place
+    assert key in TEXTS["en"], place
 
 
 def test_the_vue_app_uses_text_keys() -> None:
@@ -154,7 +153,33 @@ def test_every_defined_setting_has_its_texts_for_the_settings_page() -> None:
 
 
 def _placeholders(text: str) -> set[str]:
-    return {part.split("}", 1)[0] for part in text.split("{")[1:]}
+    """`{name}`, and each counted number of `{name, plural, …}`, whose forms write it as `#`."""
+    names: set[str] = set()
+    parts: list[str] = []
+    rest = text
+    while (found := _PLURAL.search(rest)) is not None:
+        forms, end = plural_forms(rest, found.end())
+        names.add(found[1])
+        parts += [rest[: found.start()], *forms.values()]
+        rest = rest[end:]
+    parts.append(rest)
+    return names | {name for part in parts for name in re.findall(r"\{(\w+)\}", part)}
+
+
+_PLURAL = re.compile(r"\{(\w+), plural,")
+# A word in both forms at once, such as `file(s)`, `Datei(en)` or `Lauf/Läufe`, instead of the form
+# of its number.
+_BOTH_FORMS = re.compile(r"\w\((?:s|es|e|en|n|se)\)|\}\s+\w+/\w+")
+
+
+def test_every_counted_word_takes_the_form_of_its_number() -> None:
+    """UI-15: ICU's plural forms, each closed and with `other`; never a word in both forms."""
+    for language, texts in TEXTS.items():
+        for key, text in texts.items():
+            for found in _PLURAL.finditer(text):
+                forms, _ = plural_forms(text, found.end())
+                assert "other" in forms, (language, key)
+            assert not _BOTH_FORMS.search(text), (language, key)
 
 
 # What the islands show, their own files and the app's components they use (frontend/src/islands/).

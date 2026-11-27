@@ -8,11 +8,16 @@
   "created": "2026-11-10T18:30:00+00:00",
   "system": {"log.level": "info", "backup.exclude": ["cache"]},
   "roles": {"admin": {"ui.theme": "dark"}},
-  "users": {"anna": {"ui.theme": "light", "ui.language": "de"}}
+  "users": {"anna": {"ui.theme": "light", "ui.language": "de"}},
+  "documents": {"anna": {"layouts": {"workbench": [{"id": "jobs", "x": 0, "y": 0, "w": 6, "h": 2}]}}
+  }
 }
 ```
 
-A section the document does not cover is missing. Values are JSON values of the setting's type:
+A section the document does not cover is missing. `documents` holds what an account keeps beside
+its settings, by the name of its kind, such as the layouts of its dashboards (block `dashboard`);
+only a document of the preferences of one account has it, and a kind this program does not keep is
+left out on import. Values are JSON values of the setting's type:
 `true`/`false`, a number, a text, or a list of texts for a list. On import a text in the form
 `set` takes counts as well, such as `"true"` or `"a,b"`; the definition decides what is valid.
 These functions work on the parsed object; the text of JSON is written and read by an adapter
@@ -36,6 +41,8 @@ MAX_BYTES = 1_000_000
 # The section of each scope; `system` holds the values, the others a subject each.
 _SECTIONS: Mapping[Scope, str] = {"system": "system", "role": "roles", "user": "users"}
 _HEAD = frozenset({"format", "version", "program", "created"})
+# The section of what accounts keep beside their settings, by account and kind.
+DOCUMENTS = "documents"
 
 type JsonValue = bool | int | float | str | list[str]
 """A setting's value in a document."""
@@ -46,6 +53,7 @@ def encode(
     typed: Callable[[str, str], object],
     program: tuple[str, str],
     created: datetime,
+    documents: Mapping[str, Mapping[str, object]] | None = None,
 ) -> dict[str, object]:
     """The document of these values, in the order given.
 
@@ -54,6 +62,8 @@ def encode(
         typed: The value of a key's text form, as the definition reads it (`parse`).
         program: The program's name and version.
         created: When it was made.
+        documents: What accounts keep beside their settings, by account and kind; none for
+            none.
     """
     document: dict[str, object] = {
         "format": FORMAT,
@@ -69,6 +79,8 @@ def encode(
         else:
             subjects = cast("dict[str, dict[str, object]]", document.setdefault(section, {}))
             subjects.setdefault(value.subject, {})[value.key] = item
+    if documents:
+        document[DOCUMENTS] = {account: dict(kinds) for account, kinds in documents.items()}
     return document
 
 
@@ -97,6 +109,27 @@ def decode(document: object, file: str) -> tuple[StoredValue, ...]:
     return tuple(values)
 
 
+def documents_of(document: object, file: str) -> dict[str, dict[str, object]]:
+    """What accounts keep beside their settings, by account and kind; empty without any.
+
+    Args:
+        document: The document, as JSON parsed it.
+        file: Its name, for the message.
+
+    Raises:
+        ConfigError: It is no settings document of this format and version, or `documents`
+            is no object of objects (`config_invalid`).
+    """
+    root = _root(document, file)
+    if DOCUMENTS not in root:
+        return {}
+    found = _object(root[DOCUMENTS], f'"{DOCUMENTS}"', file)
+    return {
+        account: _object(kinds, f'"{DOCUMENTS}.{account}"', file)
+        for account, kinds in found.items()
+    }
+
+
 def invalid(file: str, detail: str) -> ConfigError:
     """The refusal of a document that is no settings document, with the reason."""
     return ConfigError("config_invalid", file=file, detail=detail)
@@ -109,7 +142,7 @@ def _root(document: object, file: str) -> dict[str, object]:
         raise invalid(file, f'"format" is not "{FORMAT}"')
     if root.get("version") != VERSION:
         raise invalid(file, f'"version" {root.get("version")!r} is not {VERSION}')
-    unknown = set(root) - _HEAD - set(_SECTIONS.values())
+    unknown = set(root) - _HEAD - set(_SECTIONS.values()) - {DOCUMENTS}
     if unknown:
         raise invalid(file, f"unknown entries {', '.join(sorted(unknown))}")
     return root

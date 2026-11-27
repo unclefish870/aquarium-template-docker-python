@@ -1,22 +1,18 @@
-// Where the tiles of a dashboard stand (block dashboard): a layout per account on the server, as the account's own
-// setting `ui.dashboard` (`set ui.dashboard <JSON> --user <itself>`, UI-08), never in the browser (STK-04). The value
-// holds the layouts of all dashboards of the program by their names, so that one setting serves them all; a layout is
-// the place and size of each tile on a grid of COLUMNS columns. A tile without a place, a new one for instance, is
-// put after the others; a place of a tile that is gone is dropped. A layout that cannot be read counts as none, so a
-// broken value never breaks the view.
+// Where the tiles of a dashboard stand (block dashboard): a layout per account on the server, kept by the module
+// dashboard (`type layout`, `edit layout`, `del layout`, UI-14), never in the browser (STK-04). An account keeps the
+// layouts of all dashboards of the program by their names; a layout is the place and size of each tile on a grid of
+// COLUMNS columns. A tile without a place, a new one for instance, is put after the others; a place of a tile that is
+// gone is dropped. The server refuses a layout the grid cannot hold, so the view never gets one.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { useDebounceFn } from "@vueuse/core";
 import { computed, type MaybeRefOrGetter, ref, toValue, watch } from "vue";
-import { z } from "zod";
-import { keys, set, setRead } from "../api/generated";
+import { delLayout, editLayout, keys, type LayoutReport, typeLayout } from "../api/generated";
 import { ApiError } from "../api/http";
 import { problem, useFeedback } from "../app/feedback";
 import { sessionQuery, useTexts } from "../app/session";
 
 /** The columns of the grid; a narrow screen shows the tiles as one column, in their order. */
 export const COLUMNS = 12;
-/** The setting that holds the layouts. */
-const SETTING = "ui.dashboard";
 /** Milliseconds after the last change before the layout is stored, so that a drag stores once. */
 export const SAVE_AFTER = 800;
 
@@ -30,29 +26,8 @@ export interface Tile {
   minH?: number;
 }
 
-const place = z.object({
-  id: z.string().min(1),
-  x: z.number().int().min(0),
-  y: z.number().int().min(0),
-  w: z.number().int().min(1).max(COLUMNS),
-  h: z.number().int().min(1),
-});
-const layouts = z.record(z.string(), z.array(place));
-
 /** Where a tile stands: column and row of its top left corner, its width and height in cells. */
-export type Place = z.infer<typeof place>;
-export type Layouts = z.infer<typeof layouts>;
-
-/** The layouts in the setting's value; none when it cannot be read. */
-export function readLayouts(value: string | undefined): Layouts {
-  try {
-    // An empty or missing value is no JSON either.
-    const parsed = layouts.safeParse(JSON.parse(value ?? ""));
-    return parsed.success ? parsed.data : {};
-  } catch {
-    return {};
-  }
-}
+export type Place = LayoutReport["dashboards"][number]["places"][number];
 
 /**
  * The places of all tiles: the stored ones that still fit the grid, in their order, then every tile without one,
@@ -101,10 +76,12 @@ export function samePlaces(one: readonly Place[], other: readonly Place[]): bool
 }
 
 /**
- * The layout of one dashboard of the signed-in account: read with the account's settings, stored a moment after the
- * last change at the version it reads right before (`If-Match`); a change elsewhere in between is read again and the
- * layout stored on top of it, since the layout is the account's alone. `reset()` removes it, so the tiles stand in
- * their order again.
+ * The layout of one dashboard of the signed-in account: read with the account's layouts, stored a moment after the
+ * last change at the version the view showed (`If-Match`). When the server refuses it as changed meanwhile (412),
+ * the layouts are read again: a change of another dashboard only, the account's document being one, is no conflict,
+ * and the layout is stored at the new version; a change of this dashboard in another window wins, the view shows it
+ * and says so, and the change made here is not kept, so that two windows never overwrite each other unseen. The
+ * server changes only this dashboard. `reset()` removes it, so the tiles stand in their order again.
  */
 export function useDashboardLayout(name: MaybeRefOrGetter<string>) {
   const { t } = useTexts();
@@ -112,48 +89,62 @@ export function useDashboardLayout(name: MaybeRefOrGetter<string>) {
   const cache = useQueryCache();
   const session = useQuery(sessionQuery);
   const own = computed(() => ({ user: session.data.value?.account.name ?? "" }));
-  const chosen = useQuery({
-    key: () => keys.setRead(own.value),
-    query: ({ signal }) => setRead(own.value, { signal }),
+  const kept = useQuery({
+    key: () => keys.typeLayout(own.value),
+    query: ({ signal }) => typeLayout(own.value, { signal }),
     enabled: () => session.data.value !== undefined,
   });
-  const stored = computed(() => {
-    const entry = chosen.data.value?.entries.find((one) => one.key === SETTING);
-    return readLayouts(entry?.value)[toValue(name)] ?? [];
-  });
-  const ready = computed(() => chosen.data.value !== undefined);
+  const placesIn = (report: LayoutReport | undefined): Place[] =>
+    report?.dashboards.find((one) => one.name === toValue(name))?.places ?? [];
+  const ready = computed(() => kept.data.value !== undefined);
   /** The layout the view shows: the stored one, then every change the user makes. */
   const layout = ref<Place[]>([]);
   const busy = ref(false);
   let waiting: Place[] | null = null;
+  /** The stored layout the view's changes start from, and its version, for `If-Match`. */
+  let basis: { version: number; places: Place[] } | null = null;
 
   watch(
-    stored,
-    (now) => {
-      if (waiting === null && !samePlaces(now, layout.value)) {
-        layout.value = now;
+    () => kept.data.value,
+    (report) => {
+      if (report === undefined || waiting !== null) {
+        return; // a change of the user's waits: it was made on the basis it has
+      }
+      basis = { version: report.version, places: placesIn(report) };
+      if (!samePlaces(basis.places, layout.value)) {
+        layout.value = basis.places;
       }
     },
     { immediate: true },
   );
 
-  /** Writes the layouts with this one changed, at the version read right before; once more after a conflict. */
-  async function write(change: (all: Layouts) => Layouts): Promise<void> {
+  /**
+   * Sends a change at the version of its basis. After a refusal as changed meanwhile it is sent once more at the new
+   * version when this dashboard stayed as it was; otherwise the other change wins: `false`.
+   */
+  async function write(send: (version: number) => Promise<LayoutReport>): Promise<boolean> {
     for (const attempt of [1, 2]) {
-      const now = await setRead({ key: SETTING, ...own.value });
-      const entry = now.entries.find((one) => one.key === SETTING);
-      const next = change(readLayouts(entry?.value));
-      const value =
-        Object.keys(next).length === 0 ? { reset: true } : { value: JSON.stringify(next) };
+      const before = basis ?? { version: 0, places: [] };
       try {
-        await set({ key: SETTING, ...value, ...own.value }, { ifMatch: now.version });
-        return;
+        const report = await send(before.version);
+        basis = { version: report.version, places: placesIn(report) };
+        return true;
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 412) || attempt === 2) {
           throw error;
         }
       }
+      const now = await typeLayout(own.value);
+      const theirs = placesIn(now);
+      basis = { version: now.version, places: theirs };
+      if (!samePlaces(theirs, before.places)) {
+        waiting = null;
+        layout.value = theirs;
+        feedback.notify(t("vue.dashboard.changed_elsewhere"), "warning");
+        return false;
+      }
     }
+    return false;
   }
 
   async function store(): Promise<void> {
@@ -163,7 +154,8 @@ export function useDashboardLayout(name: MaybeRefOrGetter<string>) {
     }
     busy.value = true;
     try {
-      await write((all) => ({ ...all, [toValue(name)]: places }));
+      const sent = { dashboard: toValue(name), places: JSON.stringify(places), ...own.value };
+      await write((version) => editLayout(sent, { ifMatch: version }));
     } catch (error) {
       feedback.notify(problem(error, t), "danger");
     } finally {
@@ -172,7 +164,7 @@ export function useDashboardLayout(name: MaybeRefOrGetter<string>) {
         waiting = null;
       }
       busy.value = false;
-      await cache.invalidateQueries({ key: ["api", "set_read"] });
+      await cache.invalidateQueries({ key: ["api", "type_layout"] });
     }
   }
   const storeLater = useDebounceFn(store, SAVE_AFTER);
@@ -190,14 +182,13 @@ export function useDashboardLayout(name: MaybeRefOrGetter<string>) {
     layout.value = [];
     busy.value = true;
     try {
-      await write((all) =>
-        Object.fromEntries(Object.entries(all).filter(([key]) => key !== toValue(name))),
-      );
+      const sent = { dashboard: toValue(name), ...own.value };
+      await write((version) => delLayout(sent, { ifMatch: version }));
     } catch (error) {
       feedback.notify(problem(error, t), "danger");
     } finally {
       busy.value = false;
-      await cache.invalidateQueries({ key: ["api", "set_read"] });
+      await cache.invalidateQueries({ key: ["api", "type_layout"] });
     }
   }
 

@@ -4,17 +4,29 @@ Block `external-connections`. Every secret read here is registered for the log's
 like the Docker secrets the secrets reader reads.
 """
 
+import logging
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any, cast
 
-from app.modules.connections.adapters.sealed import Sealer
+from app.kernel.errors import DomainError
+from app.kernel.events import Event
 from app.modules.connections.domain.connection import AuthKind, Connection
 from app.modules.connections.domain.webhook import Delivery, DeliveryState, Webhook
 from app.platform.orm import retried
+from app.platform.sealed import Sealer
 
 # Django is imported inside the functions, once `ready` set it up (see django_accounts.py).
 # ruff: noqa: PLC0415
+
+logger = logging.getLogger(__name__)
+
+
+def _open(sealer: Sealer, sealed: bytes, owner: str) -> str | None:
+    secret = sealer.open(sealed, owner)
+    if secret is None:
+        logger.warning(Event.CONNECTION_SECRET_UNREADABLE, extra={"owner": owner})
+    return secret
 
 
 class DjangoConnectionStore:
@@ -49,6 +61,7 @@ class DjangoConnectionStore:
         """Stores the values; without `keep_secret` a secret set in the app goes."""
         self._ready()
         values: dict[str, object] = {
+            "need": connection.need,
             "base_url": connection.base_url,
             "auth": connection.auth,
             "header": connection.header,
@@ -63,6 +76,27 @@ class DjangoConnectionStore:
             )
         )
 
+    def add(self, connection: Connection) -> None:
+        """Stores a new named connection; one of the same name, also from another process, wins."""
+        from django.db import IntegrityError
+
+        self._ready()
+        try:
+            retried(
+                lambda: _model("Connection").objects.create(
+                    name=connection.name,
+                    need=connection.need,
+                    base_url=connection.base_url,
+                    auth=connection.auth,
+                    header=connection.header,
+                    timeout_seconds=connection.timeout_seconds,
+                    changed=connection.changed,
+                    sealed_secret=None,
+                )
+            )
+        except IntegrityError as error:
+            raise DomainError("connection_exists", connection=connection.name) from error
+
     def save_secret(self, name: str, secret: str) -> None:
         """Stores a secret set in the app, encrypted for this connection."""
         self._ready()
@@ -73,7 +107,8 @@ class DjangoConnectionStore:
         """Whether the row's secret decrypts: a restore without the backup's key breaks it."""
         sealed = row.sealed_secret
         return (
-            sealed is None or self._sealer.open(bytes(sealed), f"connection:{row.name}") is not None
+            sealed is None
+            or _open(self._sealer, bytes(sealed), f"connection:{row.name}") is not None
         )
 
     def secret(self, name: str) -> str | None:
@@ -82,7 +117,7 @@ class DjangoConnectionStore:
         row = _model("Connection").objects.filter(name=name).first()
         if row is None or row.sealed_secret is None:
             return None
-        secret = self._sealer.open(bytes(row.sealed_secret), f"connection:{name}")
+        secret = _open(self._sealer, bytes(row.sealed_secret), f"connection:{name}")
         if secret is not None:
             self._register(secret)
         return secret
@@ -144,7 +179,7 @@ class DjangoWebhookStore:
         row = _model("Webhook").objects.filter(name=name).first()
         if row is None:
             return None
-        secret = self._sealer.open(bytes(row.sealed_secret), f"webhook:{name}")
+        secret = _open(self._sealer, bytes(row.sealed_secret), f"webhook:{name}")
         if secret is not None:
             self._register(secret)
         return secret
@@ -222,6 +257,7 @@ def _connection(row: Any, readable: bool) -> Connection:
         timeout_seconds=row.timeout_seconds,
         changed=row.changed,
         secret_readable=readable,
+        need=row.need,
     )
 
 

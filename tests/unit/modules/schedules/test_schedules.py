@@ -306,14 +306,78 @@ def test_a_schedule_never_overlaps_itself(parts: Parts, events: pytest.LogCaptur
     assert clock.tick() == (2,)
 
 
+def test_a_schedule_whose_run_cannot_be_queued_keeps_no_other_from_running(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    parts.create()("a_first", "@hourly", "dump", requester=ANNA)
+    parts.create()("b_second", "@hourly", "dump", requester=ANNA)
+    parts.runs.refusing["a_first"] = InvocationError("file_missing", path="/data/fotos")
+    clock = parts.clock()
+    parts.now += timedelta(hours=1)
+    assert clock.tick() == (1,)
+    assert parts.runs.submitted == [("b_second", "dump", "anna", "schedule")]
+    assert logged(events, Event.SCHEDULE_REFUSED) == {
+        "schedule": "a_first",
+        "reason": "file_missing",
+    }
+    assert parts.store.get("a_first").due > parts.now  # type: ignore[union-attr, operator]
+    events.clear()
+    assert clock.tick() == ()
+    assert not [r for r in events.records if r.msg is Event.SCHEDULE_REFUSED]
+
+
+def test_an_error_nobody_expected_names_its_schedule_and_moves_it_on(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    parts.create()("a_first", "@hourly", "dump", requester=ANNA)
+    parts.create()("b_second", "@hourly", "dump", requester=ANNA)
+    parts.runs.refusing["a_first"] = RuntimeError("broken")  # type: ignore[assignment]
+    clock = parts.clock()
+    parts.now += timedelta(hours=1)
+    assert clock.tick() == (1,)
+    assert logged(events, Event.SCHEDULE_REFUSED) == {"schedule": "a_first", "reason": "clock"}
+    assert parts.store.get("a_first").due > parts.now  # type: ignore[union-attr, operator]
+
+
+def test_a_run_queued_just_before_the_process_ended_is_recorded_not_queued_again(
+    parts: Parts,
+) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    parts.now += timedelta(days=1)
+    parts.runs.now = parts.now
+    due = parts.store.get("nightly")
+    parts.runs.submit("nightly", parts.lines.parse("dump"), actor="anna", way="schedule")
+    assert parts.store.get("nightly") == due  # the process ended before `planned`
+    assert parts.clock().tick() == (1,)
+    assert len(parts.runs.submitted) == 1
+    assert parts.store.get("nightly").last_job == 1  # type: ignore[union-attr]
+    assert parts.store.get("nightly").due > parts.now  # type: ignore[union-attr, operator]
+
+
+def test_a_schedule_whose_owner_is_gone_is_held_and_refused_once(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    parts.owners.accounts.pop("anna")
+    clock = parts.clock()
+    parts.now += timedelta(days=1)
+    assert clock.tick() == ()
+    assert logged(events, Event.SCHEDULE_REFUSED) == {
+        "schedule": "nightly",
+        "reason": "schedule_owner_missing",
+    }
+    assert parts.store.get("nightly").held  # type: ignore[union-attr]
+    events.clear()
+    parts.now += timedelta(days=1)
+    assert clock.tick() == ()
+    assert not [r for r in events.records if r.msg is Event.SCHEDULE_REFUSED]
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
-    [
-        (lambda p: p.owners.accounts.pop("anna"), "schedule_owner_missing"),
-        (lambda p: p.lines.gone.add("dump"), "schedule_command_invalid"),
-    ],
+    [(lambda p: p.lines.gone.add("dump"), "schedule_command_invalid")],
 )
-def test_the_clock_refuses_what_the_owner_or_the_catalog_no_longer_allow(
+def test_the_clock_refuses_what_the_catalog_no_longer_allows(
     parts: Parts, events: pytest.LogCaptureFixture, change: object, reason: str
 ) -> None:
     parts.create()("nightly", "@daily", "dump", requester=ANNA)

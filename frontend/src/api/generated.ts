@@ -90,6 +90,7 @@ export type AccountReport = {
   role: string;
   changed: boolean;
   signed_out: number;
+  cleanups_due: string[];
 };
 
 export type ActivityList = {
@@ -181,6 +182,8 @@ export type ConnectionCheck = {
   schema_version: number;
   connection: {
     name: string;
+    need: string;
+    multiple: boolean;
     purpose: string;
     auth_offered: ("none" | "bearer" | "header" | "basic")[];
     set_up: boolean;
@@ -202,6 +205,8 @@ export type ConnectionList = {
   schema_version: number;
   connections: {
     name: string;
+    need: string;
+    multiple: boolean;
     purpose: string;
     auth_offered: ("none" | "bearer" | "header" | "basic")[];
     set_up: boolean;
@@ -214,12 +219,22 @@ export type ConnectionList = {
     changed: string | null;
   }[];
   next: string | null;
+  offer: {
+    needs: {
+      name: string;
+      purpose: string;
+      auth_offered: ("none" | "bearer" | "header" | "basic")[];
+    }[];
+    orphaned: string[];
+  };
 };
 
 export type ConnectionReport = {
   schema_version: number;
   connection: {
     name: string;
+    need: string;
+    multiple: boolean;
     purpose: string;
     auth_offered: ("none" | "bearer" | "header" | "basic")[];
     set_up: boolean;
@@ -312,6 +327,19 @@ export type ExternalMigrationReport = {
     message: string;
   }[];
   applied: boolean;
+};
+
+export type FileCheck = {
+  schema_version: number;
+  path: string;
+  status: "intact" | "changed" | "unknown";
+  sha256: string;
+  recorded: {
+    path: string;
+    sha256: string;
+    size: number;
+    recorded: string;
+  } | null;
 };
 
 export type FileEntry = {
@@ -528,6 +556,23 @@ export type JobSummary = {
   ended: string | null;
 };
 
+export type LayoutReport = {
+  schema_version: number;
+  account: string;
+  version: number;
+  dashboards: {
+    name: string;
+    places: {
+      id: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }[];
+  }[];
+  changed: boolean;
+};
+
 export type MetricList = {
   schema_version: number;
   series: {
@@ -563,6 +608,7 @@ export type PreferencesExport = {
   account: string;
   values: number;
   file: string | null;
+  documents: string[];
 };
 
 export type RestoreReport = {
@@ -786,6 +832,7 @@ export type SettingsImport = {
     reason: string;
   }[];
   changed: boolean;
+  documents: string[];
 };
 
 export type SettingsView = {
@@ -865,7 +912,7 @@ export type StatusReport = {
     regulator_why: string | null;
     caches_used: number | null;
     caches_budget: number | null;
-    shared_most: number | null;
+    rack_most: number | null;
     cache_tmpfs: number | null;
     workers_most: number | null;
     workers_ceiling: number | null;
@@ -876,7 +923,7 @@ export type StatusReport = {
     mcp_steward_requests: number | null;
     shm_size: number | null;
     shm_used: number | null;
-    cache_shared: number | null;
+    cache_rack: number | null;
     cache_entries: number | null;
     scribe_queue: number | null;
     scribe_failed: number | null;
@@ -903,6 +950,10 @@ export type StatusReport = {
   };
   backup_key: string | null;
   waiting_backups: number;
+  cleanups_due: {
+    user: string | null;
+    cleanups: string[];
+  }[];
   connections: {
     name: string;
     target: string | null;
@@ -917,6 +968,7 @@ export type StatusReport = {
       backup: boolean;
       alter_in_place: boolean;
     } | null;
+    need: string | null;
   }[];
   system: {
     architecture: string;
@@ -1078,6 +1130,11 @@ export const backupInput = z.object({
 });
 export type BackupInput = z.infer<typeof backupInput>;
 
+export const checkFileInput = z.object({
+  path: z.string(),
+});
+export type CheckFileInput = z.infer<typeof checkFileInput>;
+
 export const confirmationInput = z.object({
   password: z.string().min(1),
 });
@@ -1110,6 +1167,13 @@ export const delExclusionInput = z.object({
   confirm: z.boolean().optional(),
 });
 export type DelExclusionInput = z.infer<typeof delExclusionInput>;
+
+export const delLayoutInput = z.object({
+  dashboard: z.string(),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type DelLayoutInput = z.infer<typeof delLayoutInput>;
 
 export const delRoleInput = z.object({
   name: z.string(),
@@ -1177,6 +1241,7 @@ export const dirChecksumRunInput = z.object({
 export type DirChecksumRunInput = z.infer<typeof dirChecksumRunInput>;
 
 export const dirConnectionInput = z.object({
+  need: z.string().optional(),
   limit: z.number().int().min(0).max(1000).optional(),
   after: z.string().optional(),
 });
@@ -1267,6 +1332,14 @@ export const editConnectionSecretInput = z.object({
 });
 export type EditConnectionSecretInput = z.infer<typeof editConnectionSecretInput>;
 
+export const editLayoutInput = z.object({
+  dashboard: z.string(),
+  places: z.string(),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type EditLayoutInput = z.infer<typeof editLayoutInput>;
+
 export const editPasswordInput = z.object({
   user: z.string().optional(),
   password: z.string().min(1),
@@ -1342,6 +1415,7 @@ export const exportChecksumRunInput = z.object({
 export type ExportChecksumRunInput = z.infer<typeof exportChecksumRunInput>;
 
 export const exportConnectionInput = z.object({
+  need: z.string().optional(),
   dry_run: z.boolean().optional(),
 });
 export type ExportConnectionInput = z.infer<typeof exportConnectionInput>;
@@ -1466,6 +1540,17 @@ export const newAccessInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type NewAccessInput = z.infer<typeof newAccessInput>;
+
+export const newConnectionInput = z.object({
+  name: z.string(),
+  need: z.string(),
+  url: z.string(),
+  auth: z.enum(["none", "bearer", "header", "basic"]).optional(),
+  header: z.string().optional(),
+  timeout: z.number().int().min(0).optional(),
+  dry_run: z.boolean().optional(),
+});
+export type NewConnectionInput = z.infer<typeof newConnectionInput>;
 
 export const newExclusionInput = z.object({
   name: z.string(),
@@ -1658,6 +1743,11 @@ export const typeJobInput = z.object({
 });
 export type TypeJobInput = z.infer<typeof typeJobInput>;
 
+export const typeLayoutInput = z.object({
+  user: z.string().optional(),
+});
+export type TypeLayoutInput = z.infer<typeof typeLayoutInput>;
+
 export const typeRoleInput = z.object({
   name: z.string(),
 });
@@ -1724,6 +1814,14 @@ export function backup(
   return api.call("POST", "/api/v1/backup", input, options);
 }
 
+/** check that a file is still the original (`check file`) */
+export function checkFile(
+  input: CheckFileInput,
+  options?: CallOptions,
+): Promise<JobQueued> {
+  return api.call("POST", "/api/v1/check/file", input, options);
+}
+
 /** confirm the own password (`confirmation`) */
 export function confirmation(
   input: ConfirmationInput,
@@ -1762,6 +1860,14 @@ export function delExclusion(
   options?: CallOptions,
 ): Promise<ExclusionReport> {
   return api.call("DELETE", "/api/v1/del/exclusion", input, options);
+}
+
+/** put the tiles of a dashboard in their order again (`del layout`) */
+export function delLayout(
+  input: DelLayoutInput,
+  options?: CallOptions,
+): Promise<LayoutReport> {
+  return api.call("DELETE", "/api/v1/del/layout", input, options);
 }
 
 /** delete an own role (`del role`) */
@@ -1930,6 +2036,14 @@ export function editConnectionSecret(
   options?: CallOptions,
 ): Promise<ConnectionReport> {
   return api.call("POST", "/api/v1/edit/connection-secret", input, options);
+}
+
+/** set where the tiles of a dashboard stand (`edit layout`) */
+export function editLayout(
+  input: EditLayoutInput,
+  options?: CallOptions,
+): Promise<LayoutReport> {
+  return api.call("POST", "/api/v1/edit/layout", input, options);
 }
 
 /** change a password (`edit password`) */
@@ -2177,6 +2291,14 @@ export function newAccess(
   options?: CallOptions,
 ): Promise<AccessReport> {
   return api.call("POST", "/api/v1/new/access", input, options);
+}
+
+/** create a named connection for a multiple need (`new connection`) */
+export function newConnection(
+  input: NewConnectionInput,
+  options?: CallOptions,
+): Promise<ConnectionReport> {
+  return api.call("POST", "/api/v1/new/connection", input, options);
 }
 
 /** leave files out of run checksum (`new exclusion`) */
@@ -2433,6 +2555,14 @@ export function typeJob(
   return api.call("GET", "/api/v1/type/job", input, options);
 }
 
+/** show where the tiles of the dashboards stand (`type layout`) */
+export function typeLayout(
+  input: TypeLayoutInput = {},
+  options?: CallOptions,
+): Promise<LayoutReport> {
+  return api.call("GET", "/api/v1/type/layout", input, options);
+}
+
 /** show a role (`type role`) */
 export function typeRole(
   input: TypeRoleInput,
@@ -2555,6 +2685,8 @@ export const keys = {
     ["api", "type_file", input] as const,
   typeJob: (input: TypeJobInput) =>
     ["api", "type_job", input] as const,
+  typeLayout: (input: TypeLayoutInput = {}) =>
+    ["api", "type_layout", input] as const,
   typeRole: (input: TypeRoleInput) =>
     ["api", "type_role", input] as const,
   typeWebhook: (input: TypeWebhookInput) =>
@@ -2596,6 +2728,17 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: true,
+    options: [],
+  },
+  checkFile: {
+    command: "check file",
+    level: "read",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
     options: [],
   },
   contJob: {
@@ -2641,6 +2784,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [],
+  },
+  delLayout: {
+    command: "del layout",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: true,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
   },
   delRole: {
     command: "del role",
@@ -2750,7 +2904,7 @@ export const commands = {
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+    options: [{ name: "--need", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirEvent: {
     command: "dir event",
@@ -2873,6 +3027,17 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  editLayout: {
+    command: "edit layout",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: true,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
+  },
   editPassword: {
     command: "edit password",
     level: "read",
@@ -2981,7 +3146,7 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: false,
-    options: [],
+    options: [{ name: "--need", choices: [] }],
   },
   exportEvent: {
     command: "export event",
@@ -3169,6 +3334,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--kind", choices: ["token", "client"] }, { name: "--role", choices: [] }, { name: "--days", choices: [] }, { name: "--never", choices: [] }, { name: "--user", choices: [] }],
+  },
+  newConnection: {
+    command: "new connection",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--need", choices: [] }, { name: "--url", choices: [] }, { name: "--auth", choices: ["none", "bearer", "header", "basic"] }, { name: "--header", choices: [] }, { name: "--timeout", choices: [] }],
   },
   newExclusion: {
     command: "new exclusion",
@@ -3389,6 +3565,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--output", choices: [] }],
+  },
+  typeLayout: {
+    command: "type layout",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
   },
   typeRole: {
     command: "type role",

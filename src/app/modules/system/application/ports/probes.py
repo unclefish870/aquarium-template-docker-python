@@ -1,7 +1,7 @@
 """Ports to the machine: health probes and volume facts."""
 
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from app.kernel.files import StorageCapabilities
 from app.modules.system.domain.status import ConnectionStatus, ServerStatus
@@ -57,4 +57,13 @@ class ConnectionProbe(Protocol):
 
     def status(self) -> ConnectionStatus:
         """Probes the connection once, without trying again; never raises."""
+        ...
+
+
+@runtime_checkable
+class ConnectionListProbe(Protocol):
+    """A dynamic set of connections to services outside the program (UI-13, UI-20)."""
+
+    def statuses(self) -> tuple[ConnectionStatus, ...]:
+        """Probes every current connection once, without trying again; never raises."""
         ...

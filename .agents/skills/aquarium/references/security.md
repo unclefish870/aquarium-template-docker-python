@@ -44,9 +44,13 @@ always with a timeout, the encoding explicit and an environment without secrets.
 path inside the image, never through `PATH`. File paths are passed after `--` or as absolute paths. Structural tests
 check where `subprocess` and the runner are used.
 
+A tool has no way of its own to data (ARC-14): its wrapper opens, writes, connects to and imports nothing of a world of
+data and holds no path of data; the files a tool reads and writes it gets only from its caller, who has them from a
+port of the file gateway. `test_data_worlds.py` checks every wrapper.
+
 Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
 build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper it wires to the tool
-directory, which each start of the program records with the system profile in `/config/program.tinydb` (DAT-07);
+directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
 asking the tool and hashing its file are kept in the file cache, so that a start measures only tools that changed
 (DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: `bootstrap.py`
 names the tools of a task to the jobs module, and a job of that task is queued and started only while the directory
@@ -86,9 +90,21 @@ Linux file names are case-sensitive; the program never assumes otherwise.
 **Rule.** No `eval`, `exec` or `pickle` for foreign data. SQL only with parameters. Temporary files only through
 `tempfile`.
 
-**Why.** Each of these is a direct path from input to code execution or data manipulation.
+No cache pickles, not even inside a process (DAT-18). Halo 1, the blade cache, keeps bytes: JSON written by orjson,
+or bytes as they are; Django's `LocMemCache`, which pickles, is not used. Halo 2, the rack cache, stores through the
+program's own `Disk` for diskcache (`SafeJSONDisk`, `platform/cache_disk.py`): it implements all four methods in which
+diskcache's `Disk` unpickles (`put`, `get`, `store`, `fetch`) itself and never calls diskcache's; keys are text, bytes
+or whole numbers, values raw numbers or JSON. A row with a pickled key or value, or of a mode the program never writes,
+is refused before anything is loaded, removed and counted (`cache_refused`). Structural tests (`test_cache.py`) read
+the installed diskcache, so that an update which unpickles somewhere else stops the gates, and refuse every other
+`Disk`, `JSONDisk`, `FanoutCache` and every use of diskcache outside the rack cache's own files.
 
-**Rejected alternatives.** "pickle for internal caches": caches are files, and files can be replaced.
+**Why.** Each of these is a direct path from input to code execution or data manipulation. Whoever can write a row
+into a cache's files would run code in the program through a cache that unpickles (CVE-2025-69872 in diskcache, with
+no fixed version).
+
+**Rejected alternatives.** "pickle for internal caches": caches are files, and files can be replaced. "diskcache's
+`JSONDisk`": its `get` and `fetch` hand any other row to the `Disk` they extend, which unpickles it.
 
 **Applies when.** Always.
 
@@ -123,15 +139,31 @@ tests compare the Compose files, `.env.example` and the list, refuse a name that
 required in Compose as `${DB_PASSWORD:?...}`), refuse `env_file:`, and check a local `.env` by the same rules. A value
 reaches Compose only, never the container as a file.
 
+Secrets the program itself keeps in the database (connection tokens, webhook secrets, two-factor secrets, or a user's
+credentials for an external service) are never stored in clear text and never encrypted with a copy of a module's own:
+every module uses `Sealer` (`app.platform.sealed`, wired through `parts.sealer("<purpose>")` in `bootstrap.py`). It
+derives a separate key per named purpose from the program's secret key (`web_secret_key` or `/config/web/secret_key`,
+SEC-08) with HMAC-SHA256 and encrypts with AES-256-GCM bound to the secret's owner as associated data, so that a sealed
+value copied to another row or another purpose does not open. Both text (`seal`/`open`) and raw bytes
+(`seal_bytes`/`open_bytes`) are supported. After a restore without that key (`web.backup_key` off), `open` and
+`open_bytes` return `None`: the caller treats the secret as absent and logs its own warning event. Every decrypted
+secret is registered with the log's `SecretRegistry` (LOG-11) before use. A structural test keeps symmetric encryption
+(AES-GCM and other ciphers) in `app.platform.sealed` and backup archive encryption (`app.platform.encryption`, BAK-07)
+only.
+
 **Why.** Environment variables appear in `docker inspect`, process listings and crash reports; files under
-`/run/secrets` do not.
+`/run/secrets` do not. One tested `Sealer` in the platform keeps key derivation, fresh nonces and owner binding uniform
+across every module.
 
 **Rejected alternatives.** "Secrets in YAML": they would be committed sooner or later. "Environment variables by
 default": too visible. "The database password only as a file": many self-hosted programs take it as a variable, and
-for a database in the same host's network the user may weigh the extra file higher than the visibility.
+for a database in the same host's network the user may weigh the extra file higher than the visibility. "A module
+encrypts its own column with AES-GCM or Fernet": each copy invents its own key derivation or nonce handling or omits
+owner binding, duplicating what `app.platform.sealed` already tests.
 
 **Applies when.** Every secret the program needs (database passwords, API tokens, notification URLs, backup password,
-the key that signs the backups, the secrets of connections to other services, UI-20).
+the key that signs the backups, the secrets of connections to other services, UI-20, and every secret a module keeps
+encrypted in the database).
 
 ---
 
@@ -226,7 +258,7 @@ without certificates would lose the access the user chose; the warning keeps the
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
 | Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/config`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
-| Large and slow uploads | an own WSGI middleware refuses a request body above the limit from YAML with `413` before Django reads it; Django's limits on top; files come only through the module `transfer` (STK-02), in pieces of at most `transfer.chunk_mb`, each for a purpose with its own rights, size limit (`transfer.max_upload_gb`) and a check of the free space; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
+| Large and slow uploads | the Steward takes at most 8 MiB of a body in memory and answers a larger one `413` at once (CTR-15); an own WSGI middleware refuses a body above `web.max_request_bytes` with `413` and one without a length (`chunked`) with `411` before Django reads it, both at most 8 MiB; Django's limits on top; files come only through the module `transfer` (STK-02), in pieces of at most `transfer.chunk_mb` (at most 8 MiB), each for a purpose with its own rights, size limit (`transfer.max_upload_gb`) and a check of the free space; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
 | Server information | no response header names a version (Granian's own error responses say `server: granian`, without version) |
 | Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` for pages and API answers (hashed static files: `immutable`, UI-10; the icon, the service worker and the manifest: `no-cache` with `ETag`) |
 | Offline copies | the service worker of `installable-app` keeps only the app's shell; API answers, the sign-in and the error pages never go into a cache, so signing out leaves no data in the browser (UI-05) |
@@ -260,6 +292,10 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
   own password without a name, setting up one's own second factor) is refused there with the command that names the
   account. The last administrator is never deleted and never loses `admin`; no account changes its own role; a role
   that accounts or accesses from outside still have is never deleted, and a renamed role takes its accesses along. A
+  deleted user name is retired in `web_retired_account` in the same transaction as the deletion and is never given to a
+  new account (`account_name_retired`), so that no new person can inherit old rows or audit entries tied to that name;
+  after deletion `del user` runs every module's registered `AccountCleanup` (DAT-03), names them in its report and
+  shows one still due in `status` until it ran. A
   changed role counts from the account's next request on, without signing it out. A new password signs out every
   other session of that account.
   Password and two-factor commands are never MCP tools (MCP-02).
@@ -274,9 +310,11 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
   outlives its user. An MCP client comes over the network only as an administrator allows with `mcp.client_ids` and
   `mcp.open_registration`, which no agent changes (MCP-05); a code or refresh token gives a token only while its
   user's connection works.
-- **Sessions:** Django's sessions in the core database, read from the container's shared cache (`cached_db`,
+- **Sessions:** Django's sessions in the core database, read from the container's rack cache (`cached_db`,
   DAT-18): signing out counts at once in every worker, and a session the program ends in the database (a new password,
-  also from a command in a container of its own) raises the counter `sessions`, so that no cached copy outlives it.
+  also from the command line) raises the counter `sessions`, so that no cached copy outlives it. The cache gets a
+  session only after the commit of the transaction that wrote or read it; signing out leaves a short mark there, which
+  a worker that read the session just before the commit never replaces.
   Cookies with `HttpOnly` and `SameSite=Lax`, plus `Secure` with HTTPS, at most 24 hours. Signing out answers `Clear-Site-Data: "cache"`, so that the browser keeps no page of the
   program; a session the program ends (a new password, a deleted account) keeps only its reason, which the API's
   `401` names (UI-03).
@@ -288,7 +326,7 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
   `segno`; a code counts one step early or late and never twice; switched on per account in the Vue app, enforceable
   for administrators by `web.two_factor_admins` (off by default), in which case an administrator without one sets it
   up on the sign-in page before any session exists; the second step is on the sign-in island (UI-03), and the
-  right password does not reset the throttle's count of wrong codes. The secret lives only in the core database, encrypted with a key derived from the secret key, never in the log;
+  right password does not reset the throttle's count of wrong codes. The secret lives only in the core database, encrypted through `Sealer` (`app.platform.sealed`, purpose `"two-factor"`, SEC-05) with a key derived from the secret key and bound to the account's name, never in the log;
   after a restore without that key it cannot be decrypted, the second factor counts as off and the account sets it up
   again. Recovery codes are stored only as their SHA-256; each works once. The terminal and administrators switch off
   another account's second factor when its device is lost.
@@ -367,6 +405,13 @@ runs on input from outside, with
 its reason and a review date, and as a row in `docs/security.md`; above that, after the review date or once no longer
 reported, it stops the gate.
 
+pip-audit checks every package of `uv.lock` (`scripts/python_audit.py`). An advisory of a Python package passes only
+as a `[[python_exception]]` in the same file: no fixed version exists, the program never takes the affected path, and
+a test of this repository proves it (`guard`), with the advisory's ID or an alias, the package, its reason and a review
+date, and as a row in `docs/security.md`. The audit fails on every other advisory, after the review date, when the test
+is missing or the package differs, and on an entry pip-audit no longer reports. The template's one entry is diskcache's
+CVE-2025-69872, guarded by the tests of `SafeJSONDisk` (SEC-04).
+
 **Why.** Tools find known patterns; walking the threat model finds the gaps between them. Evidence with code locations
 makes the result checkable.
 
@@ -374,6 +419,8 @@ makes the result checkable.
 moderate advisory in a linter or a build tool would stop the gate until its maintainers move to a new major version,
 though nothing of it reaches the image or the browser; forcing that version with `overrides` breaks the tool instead. A lower `--audit-level`
 or `npm audit fix --force` against an advisory without a fix: the first hides every new advisory of that level, the
-second downgrades packages to old major versions.
+second downgrades packages to old major versions. "Drop a Python package with an advisory that has no fix": diskcache
+is the tool of the rack cache (STK-02); a guard that keeps the program off the affected path, proved by a test, is
+safer than a cache of its own.
 
 **Applies when.** Full gates: milestones, releases, the closing milestone.

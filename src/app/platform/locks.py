@@ -8,7 +8,7 @@ lock, so asking never gets in the way of a process that wants it.
 `DATA` is the lock of the data as a whole: every running job holds it shared, a restore holds it
 exclusively, so that neither starts while the other runs.
 
-`key_held` locks one byte of a file per key instead of the whole file: the shared cache's
+`key_held` locks one byte of a file per key instead of the whole file: the rack cache's
 single flight (platform/cache_backend.py) holds one lock per value being built, all in one file,
 so no file is made per key.
 

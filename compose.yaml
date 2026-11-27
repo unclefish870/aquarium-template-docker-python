@@ -1,7 +1,9 @@
 # The program as it runs on a target (CTR-10, CTR-13, SEC-10), for local runs and the image gates.
 #
-#   docker compose up --build              web container, permanently
-#   docker compose run --rm app <command>  one command in a container of its own
+#   docker compose up --build                  the program, permanently
+#   docker compose exec app aquarium <command> a command in the running container
+#   docker compose run --rm app <command>      a command while the program is stopped; refused while it runs, as one
+#                                              container works with the data at a time (CTR-10)
 #
 # The values a user adapts on their machine come from a file .env beside this one, never committed: .env.example lists
 # them, config/build/environment.toml explains them, and without .env the defaults below apply. Never a secret there:
@@ -39,6 +41,10 @@ services:
       - no-new-privileges:true
     environment:
       TZ: ${TZ:-Etc/UTC}
+      # Optional caps, empty by default: the program fits its web workers and jobs to the cores and memory it measures,
+      # and a cap only lowers the most (CTR-16). For a smaller share of the host, Docker's own limits come first.
+      WEB_WORKERS_MAX: ${WEB_WORKERS_MAX:-}
+      JOBS_MAX_PARALLEL: ${JOBS_MAX_PARALLEL:-}
       # aquarium:begin block external-db
       # Where the program's own external database is (DAT-13); without a host it stays silent. Its password is the
       # Docker secret db_password of compose.database.yaml.
@@ -62,7 +68,7 @@ services:
       - ${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8080}:8080
       # aquarium:begin block external-access
       # MCP over the network (MCP-05), best through a reverse proxy with HTTPS that sends /mcp here and the rest to
-      # 8080; a local agent uses `docker exec -i <container> myprog mcp` and needs no port.
+      # 8080; a local agent uses `docker exec -i <container> aquarium mcp` and needs no port.
       # - ${HOST_BIND:-127.0.0.1}:8081:8081
       # aquarium:end block external-access
     restart: unless-stopped
