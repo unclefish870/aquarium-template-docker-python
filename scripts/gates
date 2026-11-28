@@ -76,10 +76,8 @@ FRONTEND='frontend/* config/frontend/*'
 WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/frontend/* config/settings/* tests/browser/* tests/browsing.py'
 # Inputs of the bundle and prune checks.
 BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* config/frontend/* tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
-# aquarium:begin block external-access
 # What scripts/prune reads, besides the marks of the block in the changed files themselves (marked).
-PRUNE='config/build/* pyproject.toml uv.lock frontend/package.json frontend/package-lock.json tests/blocks.py tests/template/*'
-# aquarium:end block external-access
+PRUNE='config/build/* pyproject.toml uv.lock frontend/package.json frontend/package-lock.json scripts/prune scripts/prune.py tests/blocks.py tests/template/*'
 # serve and its worker processes.
 WORKERS='src/app/entrypoints/web/* src/app/entrypoints/watcher.py src/app/platform/* src/app/processes.py tests/integration/test_web_workers.py tests/integration/test_capacity_program.py tests/integration/test_crashes_program.py tests/integration/test_steady_program.py tests/steady/* tests/serving.py'
 # Inputs of the image and its end-to-end tests.
@@ -111,12 +109,12 @@ matching() {
   done <<<"$1"
 }
 
-# Succeeds when one of the changed paths ($1) still exists and marks a part of the block $2.
+# Succeeds when one of the changed paths ($1) still exists and marks a part of the block/language $2.
 marked() {
   local path
   [[ $1 == '*' ]] && return 0
   while IFS= read -r path; do
-    [[ -f $path ]] && grep -qE "aquarium:(begin )?block $2\b" "$path" && return 0
+    [[ -f $path ]] && grep -qE "aquarium:(begin )?(block|language) $2\b" "$path" && return 0
   done <<<"$1"
   return 1
 }
@@ -164,6 +162,12 @@ check_code() {  # $1 = changed paths
     pytest -q -n "$HEAVY_WORKERS" tests/template/test_pruned_connections.py
   fi
   # aquarium:end block external-connections
+  # aquarium:begin language de
+  if [[ -d tests/template ]] && { touches "$changed" "$PRUNE config/frontend/i18n/* config/settings/settings.xml src/app/kernel/settings.py" || marked "$changed" de; }; then
+    echo "== the program without German (English only), and the copy's own tests"
+    pytest -q -n "$HEAVY_WORKERS" tests/template/test_pruned_english.py
+  fi
+  # aquarium:end language de
   local serial=()
   if touches "$changed" "$WEB"; then serial+=(tests/browser); fi
   if touches "$changed" "$BUNDLES"; then serial+=(tests/integration/test_vue_bundles.py); fi

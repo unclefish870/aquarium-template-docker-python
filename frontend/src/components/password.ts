@@ -9,13 +9,26 @@ export type Strength = 0 | 1 | 2 | 3 | 4;
 let checker: Promise<ZxcvbnFactory> | undefined;
 
 async function load(): Promise<ZxcvbnFactory> {
-  const [{ ZxcvbnFactory }, common, german] = await Promise.all([
+  const [
+    { ZxcvbnFactory },
+    common,
+    // aquarium:begin language de
+    german,
+    // aquarium:end language de
+  ] = await Promise.all([
     import("@zxcvbn-ts/core"),
     import("@zxcvbn-ts/language-common"),
+    // aquarium:begin language de
     import("@zxcvbn-ts/language-de"),
+    // aquarium:end language de
   ]);
   return new ZxcvbnFactory({
-    dictionary: { ...common.dictionary, ...german.dictionary },
+    dictionary: {
+      ...common.dictionary,
+      // aquarium:begin language de
+      ...german.dictionary,
+      // aquarium:end language de
+    },
     graphs: common.adjacencyGraphs,
   });
 }

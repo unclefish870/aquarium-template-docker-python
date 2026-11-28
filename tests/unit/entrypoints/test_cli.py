@@ -257,12 +257,19 @@ def test_help_json_describes_the_whole_catalog(calls: Calls) -> None:
     catalog = json.loads(_run(_app(calls), "--help", "--json").out)
     assert catalog["schema_version"] == 1
     assert catalog["program"] == "myprog"
-    assert catalog["languages"] == ["de", "en"]
+    assert catalog["languages"] == [
+        # aquarium:begin language de
+        "de",
+        # aquarium:end language de
+        "en",
+    ]
     keys = [command["key"] for command in catalog["commands"]]
     assert keys == [command.key for command in (*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE)][: len(keys)]
     set_command = catalog["commands"][0]
     assert set_command["summary"] == {
+        # aquarium:begin language de
         "de": "Einstellungen anzeigen und ändern",
+        # aquarium:end language de
         "en": "show and change settings",
     }
     assert set_command["level"] == "read"  # every account its own preferences
@@ -443,10 +450,12 @@ def test_an_unreachable_external_path_is_named_but_the_program_stays_healthy(
 
 
 def test_the_language_can_change_per_call(calls: Calls) -> None:
+    # aquarium:begin language de
     assert (
         _run(_app(calls), "set", "--lang", "de").out
         == "log.level  debug  (für das Programm gespeichert; Standard: info)\n"
     )
+    # aquarium:end language de
     outcome = _run(_app(calls), "set", "--lang", "fr")
     assert outcome.code == ExitCode.USAGE
     assert "There are no texts in the language fr" in outcome.err
@@ -613,9 +622,13 @@ def test_a_yes_confirms_what_the_preview_showed_and_yes_does_not(calls: Calls) -
     assert [arguments.get("signed_by") for arguments in received] == [None]
 
 
+# aquarium:begin language de
 def test_german_confirmations_accept_ja(calls: Calls) -> None:
     outcome = _run(_app(calls, language="de"), "del", "note", "shopping", stdin=Tty("ja\n"))
     assert outcome.code == ExitCode.SUCCESS
+
+
+# aquarium:end language de
 
 
 def test_yes_skips_the_question_and_dry_run_skips_the_change(calls: Calls) -> None:

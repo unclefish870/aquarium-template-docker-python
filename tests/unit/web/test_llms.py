@@ -8,7 +8,9 @@ from app.kernel.program import ProgramInfo
 from app.platform.i18n import Translator, load_texts
 
 ROOT = Path(__file__).resolve().parents[3]
-TEXTS = Translator(load_texts(ROOT / "config" / "frontend" / "i18n"), "de")
+_LANGUAGE = "en"
+_LANGUAGE = "de"  # aquarium:language de
+TEXTS = Translator(load_texts(ROOT / "config" / "frontend" / "i18n"), _LANGUAGE)
 
 
 def test_the_guide_names_the_discovery_chain_and_every_command_in_english() -> None:

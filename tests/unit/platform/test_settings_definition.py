@@ -81,7 +81,8 @@ def test_a_key_only_the_environment_changes_has_no_scope() -> None:
         ("log.level", "debug", "debug"),
         ("log.files", "true", True),
         ("log.files", "false", False),
-        ("ui.language", "de", "de"),
+        ("ui.language", "en", "en"),
+        ("ui.language", "de", "de"),  # aquarium:language de
         ("web.allowed_hosts", "", ""),
         ("web.allowed_hosts", "nas.local, photos.example.org", "nas.local, photos.example.org"),
     ],

@@ -244,6 +244,7 @@ def test_metrics_are_for_administrators_only(serving: Serving, admin: Browser) -
     assert Browser(serving.base).request("GET", "/metrics").status == 302  # to the login
 
 
+# aquarium:begin language de
 def test_a_new_language_applies_in_every_worker_at_once(serving: Serving, admin: Browser) -> None:
     def change(language: str) -> None:
         read = admin.request("GET", "/api/v1/set?key=ui.language")
@@ -261,6 +262,9 @@ def test_a_new_language_applies_in_every_worker_at_once(serving: Serving, admin:
         assert set(languages) == {"de"}
     finally:
         change("en")
+
+
+# aquarium:end language de
 
 
 def _finished(admin: Browser, job: int) -> None:

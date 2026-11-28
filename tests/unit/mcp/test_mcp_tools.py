@@ -23,7 +23,9 @@ from app.kernel.program import ProgramInfo
 from app.platform.i18n import Translator, load_texts
 
 ROOT = Path(__file__).resolve().parents[3]
-TEXTS = Translator(load_texts(ROOT / "config" / "frontend" / "i18n"), "de")
+_LANGUAGE = "en"
+_LANGUAGE = "de"  # aquarium:language de
+TEXTS = Translator(load_texts(ROOT / "config" / "frontend" / "i18n"), _LANGUAGE)
 BY_KEY = {command.key: command for command in COMMANDS}
 
 

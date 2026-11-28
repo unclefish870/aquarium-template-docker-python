@@ -115,6 +115,13 @@ def test_a_program_without_the_block_keeps_nothing_of_it(tmp_path: Path) -> None
     manifest = json.loads((root / "frontend" / "package.json").read_text(encoding="utf-8"))
     assert "swagger-ui-dist" not in manifest["dependencies"]
     assert "scarfSettings" not in manifest
+    targets = tomllib.loads(
+        (root / "config" / "build" / "targets.toml").read_text(encoding="utf-8")
+    )
+    assert "oasdiff" not in targets["tools"]
+    assert not any(e.get("tool") == "oasdiff" for e in targets["file"])
+    assert any(e.get("kind") == "source" for e in targets["file"])
+    assert any(e.get("kind") == "sbom" for e in targets["file"])
     # what the copy does not build: the interface, which the template's own build stands for
     (root / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue").mkdir(parents=True)
     _run(["git", "init", "-q"], root)

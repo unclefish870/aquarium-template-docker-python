@@ -346,6 +346,7 @@ def test_a_list_exports_as_csv_that_only_its_account_downloads_once(web: WebFact
     assert "export" in gone.json()["error"]["message"].lower()
 
 
+# aquarium:begin language de
 def test_a_german_account_gets_semicolons(web: WebFactory) -> None:
     browser = web(accounts=("anna",))
     browser.sign_in()
@@ -363,6 +364,9 @@ def test_a_german_account_gets_semicolons(web: WebFactory) -> None:
     assert files[0].read_text(encoding="utf-8-sig").startswith("name;role;")
 
 
+# aquarium:end language de
+
+
 def test_an_administrator_downloads_the_settings_and_imports_an_uploaded_document(
     web: WebFactory, paths: AppPaths
 ) -> None:
@@ -377,20 +381,20 @@ def test_an_administrator_downloads_the_settings_and_imports_an_uploaded_documen
     content = b"".join(sent.streaming_content)  # type: ignore[attr-defined]
     assert content == (paths.data / "exports" / "nas.json").read_bytes()
     assert (paths.data / "exports" / "nas.json").is_file()  # kept: the administrators' copy
-    edited = content.replace(b'"ui.language": "en"', b'"ui.language": "de"', 1)
+    edited = content.replace(b'"ui.theme": "system"', b'"ui.theme": "dark"', 1)
     info = _upload(browser, "setting", "nas.json", edited)
     assert info["result"] == {"setting": "nas-2.json"}  # never over the one there
     assert (paths.data / "exports" / "nas-2.json").read_bytes() == edited
     preview = browser.call("/api/v1/import/setting", {"name": "nas-2.json", "dry_run": True})
     changes = preview.json()["changes"]
     assert [(c["value"]["key"], c["before"], c["value"]["value"]) for c in changes] == [
-        ("ui.language", "en", "de")
+        ("ui.theme", "system", "dark")
     ]
     imported = browser.call("/api/v1/import/setting", {"name": "nas-2.json", "confirm": True})
     assert imported.status_code == 200, imported.content
     assert (
-        browser.client.get("/api/v1/set", {"key": "ui.language"}).json()["entries"][0]["value"]
-        == "de"
+        browser.client.get("/api/v1/set", {"key": "ui.theme"}).json()["entries"][0]["value"]
+        == "dark"
     )
     other = browser.browser()
     other.sign_in("ben")  # no administrator

@@ -69,7 +69,9 @@ def test_debug_is_off_and_the_protections_are_set(paths: AppPaths) -> None:
 def test_the_values_come_from_the_programs_settings(paths: AppPaths) -> None:
     app = _program(paths)
     web = replace(app.settings.web, max_request_bytes=1234, allowed_hosts="nas.local:8080, [::1]")
-    ui = replace(app.settings.ui, language="de")
+    language = "en"
+    language = "de"  # aquarium:language de
+    ui = replace(app.settings.ui, language=language)  # type: ignore[arg-type]
     app = replace(app, settings=replace(app.settings, web=web, ui=ui))
     values = _settings(app, "key")
     assert values["DATA_UPLOAD_MAX_MEMORY_SIZE"] == 1234
@@ -82,8 +84,8 @@ def test_the_values_come_from_the_programs_settings(paths: AppPaths) -> None:
         "https://nas.local:8080",  # a proxy on a port of its own: the browser's Origin names it
         "http://nas.local:8080",
     ]
-    assert values["LANGUAGE_CODE"] == "de"
-    assert ("de", "de") in cast("list[tuple[str, str]]", values["LANGUAGES"])
+    assert values["LANGUAGE_CODE"] == language
+    assert (language, language) in cast("list[tuple[str, str]]", values["LANGUAGES"])
     databases = cast("dict[str, dict[str, object]]", values["DATABASES"])
     assert databases["default"]["NAME"] == str(paths.config / "core.sqlite")
     assert databases["default"]["ENGINE"] == "app.platform.sqlite_backend"

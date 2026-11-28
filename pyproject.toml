@@ -303,7 +303,7 @@ ignore_names = [
 # a word that is right although the tool knows it as a mistake is added below.
 [tool.typos.files]
 extend-exclude = [
-    "config/frontend/i18n/de.json",
+    "config/frontend/i18n/de.json",  # aquarium:language de
     "docs/reference/",
     "frontend/package-lock.json",
     "src/app/entrypoints/web/static/vendor/",

@@ -20,7 +20,9 @@ PROGRAM = ProgramInfo("myprog", "1.2.3", "3.14", "aarch64")
 @pytest.fixture(scope="module")
 def spec() -> dict[str, Any]:
     texts = load_texts(ROOT / "config" / "frontend" / "i18n")
-    return document(PROGRAM, COMMANDS, Translator(texts, "de"))
+    language = "en"
+    language = "de"  # aquarium:language de
+    return document(PROGRAM, COMMANDS, Translator(texts, language))
 
 
 def _operation(spec: dict[str, Any], command: Command, used: str) -> dict[str, Any]:

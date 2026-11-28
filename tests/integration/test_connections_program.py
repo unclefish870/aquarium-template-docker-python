@@ -177,8 +177,7 @@ def _multiple_program(tmp_path: Path) -> tuple[AppPaths, Cli]:
         ' probe: "", multiple: true}'
     )
     paths = program_with(tmp_path, "  needs: {}", needs)
-    for language in ("en", "de"):
-        texts = paths.program / "config" / "frontend" / "i18n" / f"{language}.json"
+    for texts in sorted((paths.program / "config" / "frontend" / "i18n").glob("*.json")):
         data = json.loads(texts.read_text(encoding="utf-8"))
         data["status"]["connection_name"].update(
             {"home_assistant": "Home Assistant", "fints": "FinTS"}

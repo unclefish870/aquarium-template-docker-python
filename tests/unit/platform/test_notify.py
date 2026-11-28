@@ -68,17 +68,24 @@ def handler_for() -> Iterator[object]:
 
 def test_a_chosen_event_notifies_in_the_users_language(handler_for: object) -> None:
     sent = Sent()
-    handler = handler_for(sent, "de")  # type: ignore[operator]
+    language = "en"
+    language = "de"  # aquarium:language de
+    handler = handler_for(sent, language)  # type: ignore[operator]
     fields = {"job": 3, "task": "checksum", "state": "finished", "done": 2, "skipped": 0}
     logger.info(Event.JOB_FINISHED, extra=fields | {"failed": 1, "pending": 0, "ms": 5})
     logger.info(Event.BACKUP_CREATED, extra={"backup": "b"})  # not chosen
     handler.close()
-    assert sent.messages == [
-        (
-            "myprog: Job beendet",
-            "Job 3 (checksum) ist fertig: 2 erledigt, 0 übersprungen, 1 fehlgeschlagen, 0 offen.",
-        )
-    ]
+    expected = (
+        "myprog: job ended",
+        "Job 3 (checksum) is finished: 2 done, 0 skipped, 1 failed, 0 pending.",
+    )
+    # aquarium:begin language de
+    expected = (
+        "myprog: Job beendet",
+        "Job 3 (checksum) ist fertig: 2 erledigt, 0 übersprungen, 1 fehlgeschlagen, 0 offen.",
+    )
+    # aquarium:end language de
+    assert sent.messages == [expected]
 
 
 def test_an_event_without_its_own_text_lists_its_fields(handler_for: object) -> None:

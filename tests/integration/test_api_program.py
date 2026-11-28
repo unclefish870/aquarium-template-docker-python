@@ -119,7 +119,12 @@ def test_every_account_reads_the_settings_definition_made_from_the_xml(web: WebF
         "maximum": None,
         "step": None,
         "pattern": None,
-        "choices": ["en", "de"],
+        "choices": [
+            "en",
+            # aquarium:begin language de
+            "de",
+            # aquarium:end language de
+        ],
         "language": None,
         "multiple": False,
         "unit": None,
@@ -272,6 +277,7 @@ def test_the_reading_form_of_set_takes_no_value(web: WebFactory) -> None:
     assert (response.status_code, _error(response)["argument"]) == (400, "value")
 
 
+# aquarium:begin language de
 def test_a_new_language_applies_at_once(web: WebFactory) -> None:
     browser = web()
     browser.sign_in()
@@ -301,6 +307,9 @@ def test_every_account_gets_the_texts_and_messages_in_its_own_language(web: WebF
     back = _post(browser, "/api/v1/set", own | {"reset": True}, if_match=changed.headers["ETag"])
     assert back.status_code == 200
     assert _get(browser, "/api/v1/texts").json()["language"] == "en"
+
+
+# aquarium:end language de
 
 
 def test_an_account_that_is_no_administrator_changes_only_its_own_preferences(

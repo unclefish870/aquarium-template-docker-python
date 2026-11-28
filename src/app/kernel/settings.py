@@ -18,7 +18,12 @@ from typing import Annotated, Literal
 type LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 # The UI languages users can choose (UI-15); each needs a file in config/frontend/i18n/. English
 # texts exist even when English is not offered, because `--help --json` always includes them.
-type Language = Literal["en", "de"]
+type Language = Literal[
+    "en",
+    # aquarium:begin language de
+    "de",
+    # aquarium:end language de
+]
 # How the interface looks (UI-11): as the device is set, light or dark.
 type ThemeChoice = Literal["system", "light", "dark"]
 # Who a stored value applies to (FMT-07): the program, every account of a role, or one account.

@@ -118,7 +118,7 @@ def _deputy_ended(paths: AppPaths) -> bool:
 def test_a_command_runs_announced_and_the_core_ends_with_it(
     paths: AppPaths, parented: Parented
 ) -> None:
-    done = parented("set", "ui.language", "de", "--json")
+    done = parented("set", "ui.theme", "dark", "--json")
     assert done.code == ExitCode.SUCCESS, done.stderr
     assert json.loads(done.stdout)["changed"], done.stdout
     assert _deputy_ended(paths)

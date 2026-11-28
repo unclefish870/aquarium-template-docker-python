@@ -92,7 +92,7 @@ class Installation:
         repository = DjangoSettingsRepository(
             config or shipped_config(),
             environ,
-            {"ui.language": "de"},  # --lang de for this call only
+            {"ui.theme": "light"},  # per-call override: must not end up in exports
             role_of=self._role,
             accounts=lambda: tuple(self.roles),
         )
@@ -137,7 +137,7 @@ def source(tmp_path: Path) -> Installation:
     )
     here.settings.store("log.files", "true")
     here.settings.store("ui.theme", "dark", scope="role", subject="operate")
-    here.settings.store("ui.language", "de", scope="user", subject="ada")
+    here.settings.store("ui.theme", "light", scope="user", subject="ada")
     return here
 
 
@@ -155,10 +155,10 @@ def test_an_export_holds_every_value_in_effect_of_every_subject(source: Installa
     found = {(v.scope, v.subject, v.key): v.value for v in values}
     assert found["system", "", "log.files"] == "true"
     assert found["system", "", "log.level"] == "error"  # the environment counts
-    assert found["system", "", "ui.language"] == "en"  # --lang of the call does not
+    assert found["system", "", "ui.theme"] == "system"  # per-call override does not count
     assert found["role", "operate", "ui.theme"] == "dark"
     assert found["user", "anna", "ui.theme"] == "dark"  # from its role
-    assert found["user", "ada", "ui.language"] == "de"
+    assert found["user", "ada", "ui.theme"] == "light"
     assert {s for s, _, _ in found} == {"system", "role", "user"}
 
 
@@ -217,7 +217,7 @@ def test_an_import_brings_the_same_values_into_effect_storing_only_differences(
     }
     assert changes["system", "", "log.level"] == ("info", "error")
     assert changes["role", "operate", "ui.theme"] == ("system", "dark")
-    assert changes["user", "ada", "ui.language"] == ("en", "de")
+    assert changes["user", "ada", "ui.theme"] == ("system", "light")
     assert ("system", "", "ui.language") not in changes  # the same here
     assert preview.audit_changes() == ()  # a dry run changes nothing
     report = target.import_(name)
@@ -225,13 +225,13 @@ def test_an_import_brings_the_same_values_into_effect_storing_only_differences(
     audited = {c.subject: (c.before, c.after) for c in report.audit_changes()}
     assert audited["log.level"] == ("info", "error")
     assert audited["role operate ui.theme"] == ("system", "dark")
-    assert audited["user ada ui.language"] == ("en", "de")
+    assert audited["user ada ui.theme"] == ("system", "light")
     assert target.import_(name, dry_run=True).changes == ()
     assert target.settings.describe("log.level").value == "error"  # baked in, as decided
     assert target.settings.describe("ui.theme", "user", "anna").source is Source.ROLE
-    assert target.settings.describe("ui.language", "user", "ada").source is Source.USER
+    assert target.settings.describe("ui.theme", "user", "ada").source is Source.USER
     rows = target.database.count("setting")
-    assert rows == 4  # log.files, log.level, the role's theme, ada's language
+    assert rows == 4  # log.files, log.level, the role's theme, ada's theme
     assert not target.import_(name).changed  # again: nothing to change
 
 

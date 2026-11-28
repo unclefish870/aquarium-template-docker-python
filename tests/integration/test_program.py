@@ -24,28 +24,40 @@ type Cli = Callable[..., Run]
 
 
 def test_settings_persist_between_calls(cli: Cli, paths: AppPaths) -> None:
-    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
-    assert "Sprache: de" in cli("status").stdout
+    assert cli("set", "ui.theme", "dark").code == ExitCode.SUCCESS
+    shown = json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]
+    assert shown["value"] == "dark"
     with closing(live(paths.core_db)) as connection:
         stored = connection.execute("SELECT scope, subject, key, value FROM setting").fetchall()
-    assert stored == [("system", "", "ui.language", "de")]
+    assert stored == [("system", "", "ui.theme", "dark")]
+    assert cli("set", "ui.theme", "--reset").code == ExitCode.SUCCESS
+    assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "system"
+
+
+# aquarium:begin language de
+def test_switching_to_german_changes_the_output_language(cli: Cli) -> None:
+    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    assert "Sprache: de" in cli("status").stdout
     assert cli("set", "ui.language", "--reset").code == ExitCode.SUCCESS
     assert "Language: en" in cli("status").stdout
 
 
+# aquarium:end language de
+
+
 def test_settings_go_out_as_a_document_and_come_back(cli: Cli, paths: AppPaths) -> None:
-    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    assert cli("set", "ui.theme", "dark").code == ExitCode.SUCCESS
     exported = cli("export", "setting", "--name", "nas.json")
     assert exported.code == ExitCode.SUCCESS, exported.stderr
     document = json.loads((paths.data / "exports" / "nas.json").read_text(encoding="utf-8"))
     assert (document["format"], document["version"]) == ("aquarium-settings", 1)
-    assert document["system"]["ui.language"] == "de"
-    assert cli("set", "ui.language", "--reset").code == ExitCode.SUCCESS
+    assert document["system"]["ui.theme"] == "dark"
+    assert cli("set", "ui.theme", "--reset").code == ExitCode.SUCCESS
     asked = cli("import", "setting", "nas.json")  # no terminal: asks first, refuses (CLI-07)
     assert asked.code == ExitCode.USAGE
     imported = cli("import", "setting", "nas.json", "--yes")
     assert imported.code == ExitCode.SUCCESS, imported.stderr
-    assert "Sprache: de" in cli("status").stdout
+    assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "dark"
 
 
 def test_the_terminal_moves_the_preferences_of_an_account_through_stdout_and_stdin(

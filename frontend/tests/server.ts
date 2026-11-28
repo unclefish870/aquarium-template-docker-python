@@ -393,7 +393,12 @@ export const DEFINITION: SettingsDefinition = {
           default: "en",
           scopes: ["system", "role", "user"],
           change: "owner",
-          choices: ["en", "de"],
+          choices: [
+            "en",
+            // aquarium:begin language de
+            "de",
+            // aquarium:end language de
+          ],
         }),
         setting({
           key: "ui.theme",

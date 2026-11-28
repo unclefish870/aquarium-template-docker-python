@@ -94,9 +94,12 @@ describe("the workbench's data", () => {
 
 describe("the demo data", () => {
   it("is the same for the same language and seed, and lies before the reference date", () => {
-    const first = demo("de", 7).person.fullName();
-    expect(demo("de", 7).person.fullName()).toBe(first);
-    expect(demo("en", 7).person.fullName()).not.toBe(first);
+    const first = demo("en", 7).person.fullName();
+    expect(demo("en", 7).person.fullName()).toBe(first);
+    // aquarium:begin language de
+    expect(demo("de", 7).person.fullName()).toBe(demo("de", 7).person.fullName());
+    expect(demo("de", 7).person.fullName()).not.toBe(first);
+    // aquarium:end language de
     expect(demo("en", 3).date.recent().getTime()).toBeLessThanOrEqual(REFERENCE.getTime());
   });
 });

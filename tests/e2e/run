@@ -64,9 +64,9 @@ check() {  # name expected-exit-code expected-output-pattern command…
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -1)
 name=$(sed -n 's/^name = "\(.*\)"$/\1/p' pyproject.toml | head -1)
 
-installed() {  # image: its Debian packages as name_version_architecture, the epoch left out like in file names
-  docker run --rm --pull never --network none --entrypoint dpkg-query "$1" -W -f '${Package}_${Version}_${Architecture}\n' |
-    sed 's/_[0-9]*:/_/' | sort
+installed() {  # image [pull]: its Debian packages as name_version_architecture, the epoch left out like in file names
+  docker run --rm --pull "${2:-never}" --network none --entrypoint dpkg-query "$1" \
+    -W -f '${Package}_${Version}_${Architecture}\n' | sed 's/_[0-9]*:/_/' | sort
 }
 
 # Reads the image's dpkg database and prints every installed package that the named packages need, themselves
@@ -93,7 +93,8 @@ print("\n".join(sorted(needed)))'
 debs_marked() {  # CTR-05: every package the image adds to its base is in the group runtime or needed by it
   local base added runtime needed extra
   base=$(sed -n 's/^ARG BASE_IMAGE=//p' Dockerfile)
-  added=$(comm -13 <(installed "$base") <(installed "$image"))
+  # BuildKit keeps the base image in its own cache rather than the local image store, so allow pulling the pinned digest.
+  added=$(comm -13 <(installed "$base" missing) <(installed "$image"))
   runtime=$(awk '/^\[/ { inside = ($0 == "[debian_packages]") }
     inside && $1 == "runtime" { sub(/^[^=]*= */, ""); gsub(/[][",]/, " "); print }' config/build/targets.toml | xargs)
   needed=$(docker run --rm --pull never --network none --entrypoint python3 "$image" -I -c "$NEEDED" $runtime)

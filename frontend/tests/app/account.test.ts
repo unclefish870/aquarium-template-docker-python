@@ -151,17 +151,25 @@ describe("the user page", () => {
     expect((theme?.element as HTMLSelectElement).value).toBe("dark");
     expect(wrapper.text()).toContain("(chosen by the user)");
     expect(wrapper.text()).toContain("(inherited)");
+    await theme?.setValue("light");
+    await vi.waitFor(() =>
+      expect(sent).toEqual([{ key: "ui.theme", value: "light", user: "ben" }]),
+    );
+    // aquarium:begin language de
     await language?.setValue("de");
     await vi.waitFor(() =>
-      expect(sent).toEqual([{ key: "ui.language", value: "de", user: "ben" }]),
+      expect(sent[1]).toEqual({ key: "ui.language", value: "de", user: "ben" }),
     );
+    // aquarium:end language de
+    expect(language?.exists()).toBe(true);
     const back = wrapper
       .findAll("button")
       .find((button) => button.text() === "Back to the inherited value");
     await back?.trigger("click");
-    await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]).toEqual({ key: "ui.theme", reset: true, user: "ben" });
-    expect(versions).toEqual(['"3"', '"3"']); // the version the page read
+    await vi.waitFor(() =>
+      expect(sent.at(-1)).toEqual({ key: "ui.theme", reset: true, user: "ben" }),
+    );
+    expect(versions.every((v) => v === '"3"')).toBe(true); // the version the page read
   });
 });
 
@@ -243,19 +251,25 @@ describe("the undo of a preference", () => {
     const { sent, versions } = preferences();
     const { wrapper } = await mountApp("/account");
     const [theme, language] = wrapper.findAll("select");
+    expect(language?.exists()).toBe(true);
     await theme?.setValue("light");
     await undo();
     await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.slice(0, 2)).toEqual([
+      { key: "ui.theme", value: "light", user: "ada" },
+      { key: "ui.theme", value: "dark", user: "ada" },
+    ]);
+    expect(versions.slice(0, 2)).toEqual(['"3"', '"4"']);
+    // aquarium:begin language de
     await language?.setValue("de");
     await undo();
     await vi.waitFor(() => expect(sent).toHaveLength(4));
-    expect(sent).toEqual([
-      { key: "ui.theme", value: "light", user: "ada" },
-      { key: "ui.theme", value: "dark", user: "ada" },
+    expect(sent.slice(2)).toEqual([
       { key: "ui.language", value: "de", user: "ada" },
       { key: "ui.language", reset: true, user: "ada" },
     ]);
     expect(versions).toEqual(['"3"', '"4"', '"3"', '"4"']); // an undo at the version its change left
+    // aquarium:end language de
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("Your preferences are as before again."),
     );

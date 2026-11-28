@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Removes unused building blocks, template-only files, AI pointer files or optional UI languages,
+# and restores a block from the template version recorded in [standards] of targets.toml
+# (BLK-03, BLK-05, SET-03, SET-04, SET-05, SET-11).
+#
+#   scripts/prune <block>...
+#   scripts/prune --template-only --pointer gemini --without-language de example
+#   scripts/prune --restore <block>... [--from <path>]
+#
+# Runs on the host through the dev container (CTR-11), or directly inside it.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+  exec python3 scripts/prune.py "$@"
+fi
+exec scripts/dev python3 scripts/prune.py "$@"

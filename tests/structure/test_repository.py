@@ -31,10 +31,13 @@ POINTER = (
 
 
 def _owners() -> dict[str, list[str]]:
-    """The file globs per owner: core, template-only, every block and every pointer file."""
-    owners = {"core": BLOCKS["core"], "template_only": BLOCKS["template_only"]}
-    owners |= {f"block.{name}": block for name, block in BLOCKS["block"].items()}
-    owners |= {f"pointer.{name}": pointer for name, pointer in BLOCKS["pointer"].items()}
+    """The file globs per owner: core, template-only, blocks, optional languages and pointers."""
+    owners = {"core": BLOCKS["core"]}
+    if "template_only" in BLOCKS:
+        owners["template_only"] = BLOCKS["template_only"]
+    owners |= {f"block.{name}": block for name, block in BLOCKS.get("block", {}).items()}
+    owners |= {f"language.{name}": lang for name, lang in BLOCKS.get("language", {}).items()}
+    owners |= {f"pointer.{name}": pointer for name, pointer in BLOCKS.get("pointer", {}).items()}
     return {owner: list(entry.get("files", [])) for owner, entry in owners.items()}
 
 
@@ -107,40 +110,131 @@ def _lines_with_markers(text: str) -> list[tuple[int, str, str | None]]:
     lines: list[tuple[int, str, str | None]] = []
     region: str | None = None
     for number, line in enumerate(text.splitlines(), 1):
-        found = {kind or "line": a or b for kind, a, b in MARKER.findall(line)}
-        if "begin" in found:
-            region = found["begin"]
-        elif "end" in found:
+        found = MARKER.search(line)
+        if found is None:
+            lines.append((number, line, region))
+            continue
+        if found.group(1) == "begin" and found.group(2) == "block":
+            region = found.group(3)
+        elif found.group(1) == "end" and found.group(2) == "block":
             region = None
+        elif found.group(4) == "block":
+            lines.append((number, line, found.group(5)))
         else:
-            lines.append((number, line, found.get("line", region)))
+            lines.append((number, line, region))
     return lines
 
 
 def _check_markers(name: str, text: str) -> None:
-    open_block: str | None = None
+    open_tag: tuple[str, str] | None = None
+    known = {
+        "block": set(BLOCKS.get("block", {})),
+        "language": set(BLOCKS.get("language", {})),
+        "pointer": set(BLOCKS.get("pointer", {})),
+    }
     for number, line in enumerate(text.splitlines(), 1):
-        for kind, region, single in MARKER.findall(line):
+        for action, r_kind, r_name, s_kind, s_name in MARKER.findall(line):
             place = f"{name}:{number}"
-            assert (region or single) in BLOCKS["block"], place
-            if kind == "begin":
-                assert open_block is None, f"{place}: nested block"
-                open_block = region
-            elif kind == "end":
-                assert open_block == region, f"{place}: end without begin"
-                open_block = None
-    assert open_block is None, f"{name}: block {open_block} not closed"
+            kind, target = (r_kind, r_name) if action else (s_kind, s_name)
+            assert target in known[kind], f"{place}: unknown {kind} {target}"
+            if action == "begin":
+                assert open_tag is None, f"{place}: nested {kind} {target}"
+                open_tag = (kind, target)
+            elif action == "end":
+                assert open_tag == (kind, target), f"{place}: end without begin"
+                open_tag = None
+    assert open_tag is None, f"{name}: {open_tag} not closed"
 
 
 def test_the_npm_packages_of_the_blocks_are_those_of_package_json() -> None:
-    """Every direct npm package belongs to the core or a block, so pruning knows when it goes."""
+    """Every direct npm package belongs to the core, a block or an optional language."""
     package = ROOT / "frontend" / "package.json"
-    owners = [BLOCKS["core"], *BLOCKS["block"].values()]
+    owners = [
+        BLOCKS["core"],
+        *BLOCKS.get("block", {}).values(),
+        *BLOCKS.get("language", {}).values(),
+    ]
     listed = [name for owner in owners for name in owner.get("npm", [])]
     assert len(listed) == len(set(listed))
     declared = json.loads(package.read_text(encoding="utf-8")) if package.is_file() else {}
     direct = {*declared.get("dependencies", {}), *declared.get("devDependencies", {})}
     assert set(listed) == direct
+
+
+def _lock_packages() -> tuple[set[str], set[str]]:
+    """All runtime and dev packages reachable in uv.lock from pyproject.toml's direct pins."""
+    import prune  # noqa: PLC0415
+
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    graph = {p["name"]: {d["name"] for d in p.get("dependencies", [])} for p in lock["package"]}
+
+    def reach(roots: set[str]) -> set[str]:
+        seen, waiting = set(), list(roots)
+        while waiting:
+            name = waiting.pop()
+            if name not in seen and name in graph:
+                seen.add(name)
+                waiting += graph[name]
+        return seen
+
+    rt = {
+        prune.normalize_package(pin.split("==")[0]) for pin in pyproject["project"]["dependencies"]
+    }
+    dev = {
+        prune.normalize_package(pin.split("==")[0])
+        for pin in pyproject.get("dependency-groups", {}).get("dev", [])
+    }
+    return reach(rt), reach(dev)
+
+
+def test_the_python_packages_of_the_blocks_are_those_of_uv_lock() -> None:
+    """BLK-03: every runtime and dev package in uv.lock belongs to core, a block or template."""
+    rt_lock, dev_lock = _lock_packages()
+    owners = [BLOCKS["core"], *BLOCKS.get("block", {}).values()]
+    listed_rt = {pkg for owner in owners for pkg in owner.get("requirements", [])}
+    dev_owners = [*owners, *([BLOCKS["template_only"]] if "template_only" in BLOCKS else [])]
+    listed_dev = {pkg for owner in dev_owners for pkg in owner.get("requirements_dev", [])}
+    # uvicorn is listed for external-access, yet kept out of uv.lock by override-dependencies.
+    assert rt_lock == listed_rt - {"uvicorn"}
+    assert dev_lock == listed_dev
+
+
+def test_the_toolchain_entries_of_the_blocks_are_those_of_targets_toml() -> None:
+    """BLK-03: every tool, Debian group/runtime package and wheel in targets.toml has an owner."""
+    targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
+    owners = [BLOCKS["core"], *BLOCKS.get("block", {}).values()]
+    listed = {item for owner in owners for item in owner.get("toolchain", [])}
+    expected = set(targets.get("tools", {}))
+    debian = targets.get("debian_packages", {})
+    expected |= set(debian.get("runtime", []))
+    expected |= {k for k, v in debian.items() if k != "runtime" and isinstance(v, list)}
+    expected |= {
+        e["tool"] for e in targets.get("file", []) if e.get("kind") not in {"source", "sbom"}
+    }
+    assert listed == expected
+
+
+def test_no_file_becomes_empty_after_pruning_any_block() -> None:
+    """BLK-03: a shared file never turns empty when a block's markers leave; prune deletes it."""
+    import prune  # noqa: PLC0415
+
+    all_blocks = set(BLOCKS.get("block", {}))
+    all_languages = set(BLOCKS.get("language", {}))
+    removed = {("block", name) for name in all_blocks} | {
+        ("language", name) for name in all_languages
+    }
+    core_globs = BLOCKS["core"].get("files", [])
+    emptied = []
+    for name in files():
+        if not any(PurePosixPath(name).full_match(glob) for glob in core_globs):
+            continue
+        content = text(name)
+        if content is None or not content.strip():
+            continue
+        if not prune.without_markers(content, removed).strip():
+            emptied.append(name)
+    assert emptied == []
 
 
 def test_new_versions_wait_five_days_and_come_from_one_index() -> None:
@@ -198,7 +292,8 @@ def test_the_image_labels_say_what_pyproject_toml_says() -> None:
 
 def test_block_text_prefixes_exist() -> None:
     keys = set(load_texts(ROOT / "config" / "frontend" / "i18n")["en"])
-    for name, block in BLOCKS["block"].items():
+    named = [*BLOCKS.get("block", {}).items(), *BLOCKS.get("language", {}).items()]
+    for name, block in named:
         for prefix in block.get("texts", []):
             assert any(key == prefix or key.startswith(f"{prefix}.") for key in keys), name
 
@@ -862,19 +957,25 @@ def test_no_two_paths_differ_only_in_case() -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "extra"),
+    ("pointer", "name", "extra"),
     [
-        ("CLAUDE.md", "\n@AGENTS.md\n"),
-        ("GEMINI.md", ""),
-        ("QWEN.md", ""),
-        (".github/copilot-instructions.md", ""),
+        ("claude", "CLAUDE.md", "\n@AGENTS.md\n"),
+        ("gemini", "GEMINI.md", ""),
+        ("qwen", "QWEN.md", ""),
+        ("copilot", ".github/copilot-instructions.md", ""),
     ],
 )
-def test_pointer_files_contain_only_the_pointer(name: str, extra: str) -> None:
+def test_pointer_files_contain_only_the_pointer(pointer: str, name: str, extra: str) -> None:
+    if pointer not in BLOCKS.get("pointer", {}):
+        assert not (ROOT / name).exists()
+        return
     assert (ROOT / name).read_text(encoding="utf-8") == POINTER + extra
 
 
 def test_the_aider_pointer_only_reads_the_instructions() -> None:
+    if "aider" not in BLOCKS.get("pointer", {}):
+        assert not (ROOT / ".aider.conf.yml").exists()
+        return
     lines = (ROOT / ".aider.conf.yml").read_text(encoding="utf-8").splitlines()
     assert [line for line in lines if not line.startswith("#")] == [
         "read:",
@@ -884,6 +985,9 @@ def test_the_aider_pointer_only_reads_the_instructions() -> None:
 
 
 def test_the_pointer_skill_holds_no_rules() -> None:
+    if "claude" not in BLOCKS.get("pointer", {}):
+        assert not (ROOT / ".claude" / "skills" / "aquarium" / "SKILL.md").exists()
+        return
     body = (
         (ROOT / ".claude" / "skills" / "aquarium" / "SKILL.md")
         .read_text(encoding="utf-8")

@@ -40,7 +40,7 @@ def _notes(paths: AppPaths) -> list[str]:
 
 
 def test_backup_and_restore_bring_back_the_same_state(cli: Cli, paths: AppPaths) -> None:
-    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    assert cli("set", "ui.theme", "dark").code == ExitCode.SUCCESS
     _note(paths, "before")
     made = json.loads(cli("backup", "--json").stdout)
     assert made["created"]
@@ -48,14 +48,14 @@ def test_backup_and_restore_bring_back_the_same_state(cli: Cli, paths: AppPaths)
     assert json.loads(cli("dir", "backup", "--json").stdout)["backups"][0]["name"] == name
     assert cli("verify", name).code == ExitCode.SUCCESS
     _note(paths, "after")
-    cli("set", "ui.language", "en")
+    cli("set", "ui.theme", "system")
     preview = cli("restore", name, "--dry-run")
     assert preview.code == ExitCode.SUCCESS
     assert "notes.sqlite" in preview.stdout
     run = cli("restore", name, "--yes")
     assert run.code == ExitCode.SUCCESS, run.stderr
     assert _notes(paths) == ["before"]
-    assert "Sprache: de" in cli("status").stdout
+    assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "dark"
     assert len(list(paths.backups.glob("*.tar.gz"))) == 2  # the backup and the safety backup
 
 
@@ -63,23 +63,23 @@ def test_a_backup_restores_from_the_standard_input_and_from_a_file_in_the_data_v
     cli: Cli, paths: AppPaths
 ) -> None:
     """A backup can be brought in from anywhere: piped in, or copied to /data by hand."""
-    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    assert cli("set", "ui.theme", "dark").code == ExitCode.SUCCESS
     name = json.loads(cli("backup", "--json").stdout)["name"]
     archive = (paths.backups / name).read_bytes()
     (paths.backups / name).unlink()  # it may be gone from /data: the copy comes from elsewhere
-    assert cli("set", "ui.language", "en").code == ExitCode.SUCCESS
+    assert cli("set", "ui.theme", "system").code == ExitCode.SUCCESS
     asks = cli("restore", "-", stdin=io.TextIOWrapper(io.BytesIO(archive)))
     assert asks.code == ExitCode.USAGE
     assert "--yes" in asks.stderr
     piped = cli("restore", "-", "--yes", stdin=io.TextIOWrapper(io.BytesIO(archive)))
     assert piped.code == ExitCode.SUCCESS, piped.stderr
-    assert "Sprache: de" in cli("status").stdout
-    assert cli("set", "ui.language", "en").code == ExitCode.SUCCESS
+    assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "dark"
+    assert cli("set", "ui.theme", "system").code == ExitCode.SUCCESS
     copied = paths.data / "files" / "brought-by-hand.tar.gz"  # any name: the manifest names it
     copied.write_bytes(archive)
     run = cli("restore", "--from", str(copied), "--yes")
     assert run.code == ExitCode.SUCCESS, run.stderr
-    assert "Sprache: de" in cli("status").stdout
+    assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "dark"
     assert not [p for p in (paths.config / "inbox").iterdir() if p.is_file()]
     assert cli("restore", "--from", "/etc/passwd", "--yes").code == ExitCode.INPUT
     assert cli("restore", name, "--from", str(copied), "--yes").code == ExitCode.USAGE
@@ -93,24 +93,24 @@ def _versions(paths: AppPaths) -> dict[str, int]:
 def test_a_restore_makes_the_versions_jump(cli: Cli, paths: AppPaths) -> None:
     """DAT-18: the restored data counts from older numbers, which this data used for other
     values; a process that kept `settings` at that number would show the settings of before."""
-    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    assert cli("set", "ui.theme", "dark").code == ExitCode.SUCCESS
     name = json.loads(cli("backup", "--json").stdout)["name"]
-    assert cli("set", "ui.language", "en").code == ExitCode.SUCCESS
+    assert cli("set", "ui.theme", "system").code == ExitCode.SUCCESS
     before = _versions(paths)
     assert cli("restore", name, "--yes").code == ExitCode.SUCCESS
     after = _versions(paths)
     assert all(after[kind] >= before[kind] + 2**32 for kind in before), (before, after)
-    assert "Sprache: de" in cli("status").stdout
+    assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "dark"
 
 
 def test_a_backup_from_before_the_first_start_restores_to_new_data(cli: Cli) -> None:
     """BAK-04: such a backup holds no database; the restore creates a new one, also in a process
     that had the replaced one open."""
     name = json.loads(cli("backup", "--json").stdout)["name"]
-    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    assert cli("set", "ui.theme", "dark").code == ExitCode.SUCCESS
     run = cli("restore", name, "--yes")
     assert run.code == ExitCode.SUCCESS, run.stderr
-    assert "Language: en" in cli("status").stdout
+    assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "system"
 
 
 def test_restore_brings_back_an_empty_config_volume(cli: Cli, paths: AppPaths) -> None:
@@ -308,7 +308,7 @@ def test_after_a_failed_update_the_older_program_rolls_back(
 ) -> None:
     """REL-09: the backup before the migration brings the older program back to work."""
     assert _run(program, "status").code == ExitCode.SUCCESS
-    _run(program, "set", "ui.language", "de")
+    _run(program, "set", "ui.theme", "dark")
     later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS  # migrates, after a backup
     later.remove()  # the update is taken back: the older program with the newer database
@@ -319,4 +319,7 @@ def test_after_a_failed_update_the_older_program_rolls_back(
     assert run.code == ExitCode.SUCCESS, run.stderr
     status = _run(program, "status")
     assert status.code == ExitCode.SUCCESS
-    assert "Sprache: de" in status.stdout
+    assert (
+        json.loads(_run(program, "set", "ui.theme", "--json").stdout)["entries"][0]["value"]
+        == "dark"
+    )

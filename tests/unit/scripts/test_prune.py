@@ -1,0 +1,422 @@
+"""Unit tests for scripts/prune.py (BLK-03, BLK-05, SET-03, SET-04, SET-05, SET-11, REL-04)."""
+
+import json
+import shutil
+import tomllib
+from pathlib import Path
+
+import pytest
+
+import prune
+
+MINI_BLOCKS = """\
+[core]
+files = [
+    "config/build/**",
+    "config/frontend/i18n/en.json",
+    "pyproject.toml",
+    "frontend/package.json",
+    "src/shared.py",
+    "src/empty_after.py",
+    "src/already_empty.py",
+]
+requirements = ["core-pkg", "shared-pkg"]
+requirements_dev = ["pytest", "shared-dev"]
+toolchain = ["ca-certificates", "gitleaks"]
+npm = ["vue"]
+
+[block.alpha]
+kind = "asked"
+about = "Alpha feature."
+files = ["src/alpha/**"]
+requirements = ["alpha-only", "shared-pkg", "moved-to-dev"]
+requirements_dev = ["alpha-dev", "shared-dev"]
+toolchain = ["oasdiff", "libpq5"]
+npm = ["swagger-ui-dist"]
+package_keys = ["scarfSettings"]
+texts = ["alpha", "shared.only_alpha"]
+identifiers = ["AlphaThing"]
+
+[block.beta]
+kind = "asked"
+requires = ["alpha"]
+about = "Beta depends on alpha."
+files = ["src/beta.py"]
+requirements = ["beta-only"]
+identifiers = ["BetaThing"]
+
+[block.gamma]
+kind = "by need"
+about = "Gamma needs moved-to-dev in dev."
+files = ["src/gamma.py"]
+requirements_dev = ["moved-to-dev"]
+
+[language.de]
+files = ["config/frontend/i18n/de.json"]
+npm = ["@zxcvbn-ts/language-de"]
+texts = ["languages.de"]
+
+[pointer.gemini]
+files = ["GEMINI.md"]
+
+[template_only]
+files = ["tests/template/**"]
+requirements_dev = ["skills-ref"]
+"""
+
+# Split so the repository's own marker check does not treat these fixture strings as live markers.
+_M = "aquarium" + ":"
+
+MINI_PYPROJECT = f"""\
+[project]
+name = "demo"
+dependencies = [
+    "core-pkg==1.0.0",
+    "shared-pkg==1.0.0",
+    "alpha-only==1.0.0",
+    "beta-only==1.0.0",
+    "moved-to-dev==1.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.0.0",
+    "shared-dev==1.0.0",
+    "alpha-dev==1.0.0",
+    "skills-ref==0.1.0",
+]
+
+[tool.uv]
+# {_M}begin block alpha
+override-dependencies = ["uvicorn; sys_platform == 'never'"]
+# {_M}end block alpha
+
+[tool.uv.sources]
+alpha-only = {{ path = "toolchain/wheels/alpha.whl" }}
+core-pkg = {{ path = "toolchain/wheels/core.whl" }}
+"""
+
+MINI_TARGETS = f"""\
+[standards]
+version = "1.0.0"
+repository = "example/template"
+
+[tools]
+gitleaks = "8.30.1"
+# {_M}begin block alpha
+oasdiff = "1.39.0"
+# {_M}end block alpha
+
+[debian_packages]
+runtime = ["ca-certificates", "libpq5"]
+
+[[file]]
+name = "oasdiff_1.39.0_linux_amd64.tar.gz"
+kind = "tool"
+tool = "oasdiff"
+arch = "x86_64"
+sha256 = "aaaa"
+size = 10
+source = "https://example.org/oasdiff"
+from = "source"
+
+[[file]]
+name = "gitleaks_8.30.1_linux_x64.tar.gz"
+kind = "tool"
+tool = "gitleaks"
+arch = "x86_64"
+sha256 = "bbbb"
+size = 10
+source = "https://example.org/gitleaks"
+from = "source"
+
+[[file]]
+name = "debian_src.tar.xz"
+kind = "source"
+tool = "oasdiff"
+arch = "any"
+sha256 = "cccc"
+size = 10
+source = "https://example.org/src"
+from = "sources"
+
+[[file]]
+name = "base_sbom.json"
+kind = "sbom"
+tool = "oasdiff"
+arch = "any"
+sha256 = "dddd"
+size = 10
+source = "https://example.org/sbom"
+from = "sources"
+"""
+
+MINI_PACKAGE_JSON = {
+    "name": "frontend",
+    "dependencies": {
+        "vue": "3.5.0",
+        "swagger-ui-dist": "5.0.0",
+        "@zxcvbn-ts/language-de": "4.0.0",
+    },
+    "devDependencies": {},
+    "scarfSettings": {"enabled": False},
+}
+
+MINI_SHARED = f"""\
+KEEP = 1
+ALPHA = 2  # {_M}block alpha
+# {_M}begin block beta
+BETA = 3
+# {_M}end block beta
+LANGS = [
+    "en",
+    # {_M}begin language de
+    "de",
+    # {_M}end language de
+]
+TAIL = 4
+"""
+
+MINI_EMPTY_AFTER = f"""\
+# {_M}begin block alpha
+ONLY_ALPHA = True
+# {_M}end block alpha
+"""
+
+
+def _write(root: Path, rel: str, content: str) -> None:
+    target = root / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+
+
+def _make_repo(root: Path) -> Path:
+    _write(root, "config/build/blocks.toml", MINI_BLOCKS)
+    _write(root, "config/build/targets.toml", MINI_TARGETS)
+    _write(root, "pyproject.toml", MINI_PYPROJECT)
+    _write(root, "frontend/package.json", json.dumps(MINI_PACKAGE_JSON, indent=2) + "\n")
+    _write(
+        root,
+        "config/frontend/i18n/en.json",
+        json.dumps(
+            {
+                "core": "ok",
+                "alpha": {"title": "Alpha"},
+                "shared": {"keep": "yes", "only_alpha": "gone"},
+                "languages": {"en": "English", "de": "Deutsch"},
+            },
+            indent=2,
+        )
+        + "\n",
+    )
+    _write(root, "config/frontend/i18n/de.json", '{"core": "gut"}\n')
+    _write(root, "src/shared.py", MINI_SHARED)
+    _write(root, "src/empty_after.py", MINI_EMPTY_AFTER)
+    _write(root, "src/already_empty.py", "")
+    _write(root, "src/alpha/mod.py", "AlphaThing = 1\n")
+    _write(root, "src/beta.py", "BetaThing = 1\n")
+    _write(root, "src/gamma.py", "GAMMA = 1\n")
+    _write(root, "GEMINI.md", "Read AGENTS.md.\n")
+    _write(root, "tests/template/test_x.py", "assert True\n")
+    # PLN-20: playground must never be touched, even if it mentions block markers.
+    _write(root, "playground/spike/demo.py", f"X = 1  # {_M}block alpha\n")
+    return root
+
+
+def test_prune_removes_block_dependents_packages_targets_empty_files_and_keeps_sources(
+    tmp_path: Path,
+) -> None:
+    repo = _make_repo(tmp_path / "proj")
+    report = prune.prune_repository(
+        repo,
+        prune.Selection(
+            blocks=frozenset({"alpha"}),
+            languages=frozenset({"de"}),
+            pointers=frozenset({"gemini"}),
+            template_only=True,
+        ),
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert report.blocks == ["alpha", "beta"]
+    assert report.orphans == []
+    assert not (repo / "src/alpha/mod.py").exists()
+    assert not (repo / "src/alpha").exists()
+    assert not (repo / "src/beta.py").exists()
+    assert not (repo / "config/frontend/i18n/de.json").exists()
+    assert not (repo / "GEMINI.md").exists()
+    assert not (repo / "tests/template/test_x.py").exists()
+    # A file that becomes empty after markers go is deleted; an already-empty file stays.
+    assert "src/empty_after.py" in report.emptied_files
+    assert not (repo / "src/empty_after.py").exists()
+    assert (repo / "src/already_empty.py").is_file()
+    # PLN-20: playground is untouched.
+    assert (repo / "playground/spike/demo.py").read_text(encoding="utf-8") == (
+        f"X = 1  # {_M}block alpha\n"
+    )
+
+    shared = (repo / "src/shared.py").read_text(encoding="utf-8")
+    assert "ALPHA" not in shared and "BETA" not in shared and '"de"' not in shared
+    assert "KEEP = 1" in shared and "TAIL = 4" in shared
+
+    en = json.loads((repo / "config/frontend/i18n/en.json").read_text(encoding="utf-8"))
+    assert en == {"core": "ok", "shared": {"keep": "yes"}, "languages": {"en": "English"}}
+
+    pyproject = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
+    rt_pins = {p.split("==")[0] for p in pyproject["project"]["dependencies"]}
+    dev_pins = {p.split("==")[0] for p in pyproject["dependency-groups"]["dev"]}
+    assert rt_pins == {"core-pkg", "shared-pkg"}
+    assert dev_pins == {"pytest", "shared-dev", "moved-to-dev"}
+    assert "override-dependencies" not in pyproject["tool"]["uv"]
+    assert list(pyproject["tool"]["uv"]["sources"]) == ["core-pkg"]
+
+    pkg = json.loads((repo / "frontend/package.json").read_text(encoding="utf-8"))
+    assert list(pkg["dependencies"]) == ["vue"]
+    assert "scarfSettings" not in pkg
+
+    targets = tomllib.loads((repo / "config/build/targets.toml").read_text(encoding="utf-8"))
+    assert "oasdiff" not in targets["tools"]
+    assert targets["debian_packages"]["runtime"] == ["ca-certificates"]
+    # oasdiff tool entry removed; REL-04 source & sbom entries preserved!
+    file_kinds = {(f["kind"], f["name"]) for f in targets["file"]}
+    assert ("tool", "oasdiff_1.39.0_linux_amd64.tar.gz") not in file_kinds
+    assert ("tool", "gitleaks_8.30.1_linux_x64.tar.gz") in file_kinds
+    assert ("source", "debian_src.tar.xz") in file_kinds
+    assert ("sbom", "base_sbom.json") in file_kinds
+
+
+def test_dry_run_leaves_repository_untouched(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path / "proj")
+    before = (repo / "src/shared.py").read_text(encoding="utf-8")
+    report = prune.prune_repository(
+        repo, prune.Selection(blocks=frozenset({"alpha"})), dry_run=True, relock=False
+    )
+    assert "src/alpha/mod.py" in report.removed_files
+    assert "src/empty_after.py" in report.emptied_files
+    assert (repo / "src/alpha/mod.py").is_file()
+    assert (repo / "src/empty_after.py").is_file()
+    assert (repo / "src/shared.py").read_text(encoding="utf-8") == before
+
+
+def test_prune_reports_orphan_identifiers_left_in_core(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path / "proj")
+    _write(repo, "src/shared.py", MINI_SHARED + "LEAK = AlphaThing\n")
+    report = prune.prune_repository(
+        repo,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert any("AlphaThing" in item for item in report.orphans)
+
+
+def test_restore_roundtrip_brings_back_files_markers_packages_targets_and_texts(
+    tmp_path: Path,
+) -> None:
+    template = _make_repo(tmp_path / "template")
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+
+    prune.prune_repository(
+        project,
+        prune.Selection(
+            blocks=frozenset({"alpha"}),
+            languages=frozenset({"de"}),
+            pointers=frozenset({"gemini"}),
+        ),
+        relock=False,
+        regenerate_docs=False,
+    )
+    # Restoring beta automatically brings back its required block alpha too.
+    restored = prune.restore_repository(
+        project,
+        prune.Selection(
+            blocks=frozenset({"beta"}),
+            languages=frozenset({"de"}),
+            pointers=frozenset({"gemini"}),
+        ),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert restored.blocks == ["alpha", "beta"]
+    assert restored.manual_hunks == []
+    assert (project / "src/alpha/mod.py").is_file()
+    assert (project / "src/beta.py").is_file()
+    assert (project / "src/empty_after.py").is_file()
+    assert (project / "config/frontend/i18n/de.json").is_file()
+    assert (project / "GEMINI.md").is_file()
+    assert (project / "playground/spike/demo.py").is_file()
+
+    shared = (project / "src/shared.py").read_text(encoding="utf-8")
+    assert "ALPHA = 2" in shared and "BETA = 3" in shared and '"de"' in shared
+
+    pyproject = tomllib.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
+    rt_pins = {p.split("==")[0] for p in pyproject["project"]["dependencies"]}
+    assert {"alpha-only", "beta-only", "moved-to-dev"} <= rt_pins
+    assert "override-dependencies" in pyproject["tool"]["uv"]
+    assert "alpha-only" in pyproject["tool"]["uv"]["sources"]
+
+    pkg = json.loads((project / "frontend/package.json").read_text(encoding="utf-8"))
+    assert {"swagger-ui-dist", "@zxcvbn-ts/language-de"} <= set(pkg["dependencies"])
+    assert pkg["scarfSettings"] == {"enabled": False}
+
+    targets = tomllib.loads((project / "config/build/targets.toml").read_text(encoding="utf-8"))
+    assert targets["tools"]["oasdiff"] == "1.39.0"
+    assert "libpq5" in targets["debian_packages"]["runtime"]
+    assert any(f["name"] == "oasdiff_1.39.0_linux_amd64.tar.gz" for f in targets["file"])
+
+    en = json.loads((project / "config/frontend/i18n/en.json").read_text(encoding="utf-8"))
+    assert en["alpha"] == {"title": "Alpha"}
+    assert en["shared"]["only_alpha"] == "gone"
+    assert en["languages"]["de"] == "Deutsch"
+
+
+def test_restore_refuses_different_template_version(tmp_path: Path) -> None:
+    template = _make_repo(tmp_path / "template")
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    prune.prune_repository(
+        project, prune.Selection(blocks=frozenset({"beta"})), relock=False, regenerate_docs=False
+    )
+    targets = template / "config/build/targets.toml"
+    targets.write_text(
+        targets.read_text(encoding="utf-8").replace('version = "1.0.0"', 'version = "2.0.0"'),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="version mismatch"):
+        prune.restore_repository(
+            project,
+            prune.Selection(blocks=frozenset({"beta"})),
+            source=template,
+            relock=False,
+            regenerate_docs=False,
+        )
+
+
+def test_restore_reports_manual_hunks_when_project_file_diverged(tmp_path: Path) -> None:
+    template = _make_repo(tmp_path / "template")
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    prune.prune_repository(
+        project, prune.Selection(blocks=frozenset({"beta"})), relock=False, regenerate_docs=False
+    )
+    _write(project, "src/shared.py", "COMPLETELY_REWRITTEN = True\n")
+    restored = prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"beta"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert any("src/shared.py" in hunk for hunk in restored.manual_hunks)
+    assert (project / "src/shared.py").read_text(
+        encoding="utf-8"
+    ) == "COMPLETELY_REWRITTEN = True\n"
+
+
+def test_cli_returns_expected_exit_codes(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path / "proj")
+    assert prune.main(["--root", str(repo)]) == 2
+    assert prune.main(["--root", str(repo), "nonexistent"]) == 1
+    assert prune.main(["--root", str(repo), "--dry-run", "--no-lock", "beta"]) == 0

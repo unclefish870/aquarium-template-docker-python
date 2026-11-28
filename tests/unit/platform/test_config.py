@@ -175,7 +175,7 @@ def test_another_schema_version_stops_the_start(tmp_path: Path) -> None:
             {"key": "log.colour"},
             "has no field in Settings or the settings of its module",
         ),
-        ("ui.language", {"choices": ("en", "fr")}, "must be an enum of en, de"),
+        ("ui.theme", {"choices": ("system", "blue")}, "must be an enum of system, light, dark"),
         ("log.files", {"type": "string"}, "must be a bool"),
         ("web.allowed_hosts", {"type": "bool"}, "must be a string"),
     ],
@@ -229,16 +229,16 @@ def test_connection_needs_allow_optional_multiple_and_check_its_type(tmp_path: P
 def test_later_sources_win(shipped: AppConfig) -> None:
     resolved = resolve(
         shipped,
-        stored={"log.level": "debug", "ui.language": "de", "log.files": "true"},
+        stored={"log.level": "debug", "ui.theme": "dark", "log.files": "true"},
         environ={"LOG_LEVEL": "error"},
-        arguments={"ui.language": "en"},
+        arguments={"ui.theme": "light"},
     )
     assert resolved.settings.log.level == "error"
-    assert resolved.settings.ui.language == "en"
+    assert resolved.settings.ui.theme == "light"
     assert resolved.settings.log.files is True
     assert {k: v for k, v in resolved.sources.items() if v is not Source.DEFAULT} == {
         "log.level": Source.ENVIRONMENT,
-        "ui.language": Source.ARGUMENT,
+        "ui.theme": Source.ARGUMENT,
         "log.files": Source.SYSTEM,
     }
 

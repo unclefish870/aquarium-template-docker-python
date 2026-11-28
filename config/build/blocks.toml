@@ -27,10 +27,11 @@
 files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
     ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
-    "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "reference/README.md",
+    "config/backend/**", "config/build/**", "config/frontend/i18n/en.json", "config/settings/**", "reference/README.md",
     "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
     "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
     "pyproject.toml", "uv.lock", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/hooks/**",
+    "scripts/prune", "scripts/prune.py",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
     "scripts/python_audit.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
     "scripts/generate_docs.py", "scripts/data_map.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
@@ -226,15 +227,15 @@ files = [
     "frontend/src/logview/**", "frontend/tests/logview/**",
 ]
 requirements = [
-    "adaptive-concurrency", "anyio", "apprise", "asgiref", "boltons", "brotli", "certifi", "cffi",
-    "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "django", "elementpath", "fsspec",
-    "granian", "h11", "httpcore2", "httpx2", "idna", "markdown", "markdown-it-py", "mdurl", "oauthlib",
-    "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments", "python-dateutil", "pyyaml", "requests",
-    "requests-oauthlib", "rich", "sqlparse", "stamina", "tenacity", "tinydb", "truststore",
-    "typing-extensions", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
+    "adaptive-concurrency", "anyio", "apprise", "asgiref", "boltons", "brotli", "cachetools", "certifi", "cffi",
+    "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "diskcache", "django", "elementpath",
+    "fsspec", "granian", "h11", "httpcore2", "httpx2", "idna", "markdown", "markdown-it-py", "mdurl", "oauthlib",
+    "orjson", "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments", "python-dateutil", "pyyaml",
+    "requests", "requests-oauthlib", "rich", "sortedcontainers", "sqlparse", "stamina", "tenacity", "tinydb",
+    "tinydb-smartcache", "truststore", "typing-extensions", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
-    "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
+    "anyio", "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
     "coverage", "cyclonedx-python-lib", "defusedxml", "deptry", "distlib", "django", "django-stubs",
     "django-stubs-ext", "execnet", "filelock", "git-cliff", "graphql-core", "greenlet", "grimp", "harfile",
     "hypothesis", "hypothesis-graphql", "identify", "idna", "import-linter", "iniconfig", "jsonschema-rs", "libcst",
@@ -247,7 +248,8 @@ requirements_dev = [
     "tomli", "tomli-w", "types-pyyaml", "typing-extensions", "typos", "urllib3", "virtualenv", "vulture", "werkzeug"
 ]
 toolchain = [
-    "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "node", "procps", "python", "syft"
+    "adaptive-concurrency", "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "native", "node",
+    "procps", "python", "sqlite-multiwriter", "syft", "tinydb-smartcache"
 ]
 npm = [
     "@biomejs/biome", "@codemirror/autocomplete", "@codemirror/commands", "@codemirror/lang-json",
@@ -257,7 +259,7 @@ npm = [
     "@fontsource-variable/geist-mono", "@formkit/auto-animate", "@lezer/highlight", "@lucide/vue", "@number-flow/vue",
     "@pinia/colada", "@stryker-mutator/core", "@stryker-mutator/vitest-runner", "@tabler/core", "@tanstack/vue-table",
     "@tanstack/vue-virtual", "@vitejs/plugin-vue", "@vitest/coverage-v8", "@vue/test-utils", "@vueuse/core",
-    "@vueuse/integrations", "@zxcvbn-ts/core", "@zxcvbn-ts/language-common", "@zxcvbn-ts/language-de", "ansi_up",
+    "@vueuse/integrations", "@zxcvbn-ts/core", "@zxcvbn-ts/language-common", "ansi_up",
     "axe-core", "bootstrap-vue-next", "colorjs.io", "dependency-cruiser", "diff", "echarts", "eslint",
     "eslint-plugin-regexp", "eslint-plugin-vue", "eslint-plugin-vuejs-accessibility", "fast-check", "focus-trap",
     "fuse.js", "globals", "jsdom", "knip", "motion-v", "msw", "pinia", "postcss", "rollup-plugin-visualizer", "sass",
@@ -409,7 +411,7 @@ files = [
     "frontend/src/connections/**", "frontend/tests/connections/**", "tests/fakes/connections.py",
     "tests/contract/test_connection_store_contract.py",
 ]
-requirements_dev = ["httpcore", "httpx"]
+requirements_dev = ["anyio", "h11", "httpcore", "httpx"]
 texts = [
     "command.dir_connection", "command.export_connection", "command.type_connection", "command.new_connection",
     "command.edit_connection", "command.edit_connection-secret", "command.del_connection", "command.dir_webhook",
@@ -573,6 +575,12 @@ identifiers = [
     "export checksum-run", "EXPORT_CHECKSUM_RUN",
 ]
 
+[language.de]
+# German user interface (UI-15, SET-11): removed in the setup step when ui_languages is English only.
+files = ["config/frontend/i18n/de.json"]
+npm = ["@zxcvbn-ts/language-de"]
+texts = ["vue.account.languages.de"]
+
 [pointer.claude]
 files = ["CLAUDE.md", ".claude/skills/aquarium/**"]
 
@@ -591,4 +599,4 @@ files = [".aider.conf.yml"]
 [template_only]
 # removed in the setup step (SET-04): the checks of the template itself (QUA-14)
 files = ["tests/template/**"]
-requirements_dev = ["click", "skills-ref", "strictyaml"]
+requirements_dev = ["click", "python-dateutil", "skills-ref", "strictyaml", "tzdata"]

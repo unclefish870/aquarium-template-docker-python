@@ -7,7 +7,9 @@
     <setting key="ui.language" type="enum" default="en" scopes="system role user" change="owner"
              label="settings.label.ui.language" help="settings.help.ui.language">
       <choice>en</choice>
+      <!-- aquarium:begin language de -->
       <choice>de</choice>
+      <!-- aquarium:end language de -->
     </setting>
     <setting key="ui.theme" type="enum" default="system" scopes="system role user" change="owner"
              label="settings.label.ui.theme" help="settings.help.ui.theme">

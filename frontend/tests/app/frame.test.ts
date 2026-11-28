@@ -334,6 +334,7 @@ describe("the notices", () => {
     expect(wrapper.text()).not.toContain("A backup is being restored");
   });
 
+  // aquarium:begin language de
   it("says it in the language of the texts it saw last, before any text is loaded", async () => {
     localStorage.setItem("aquarium.language", "de");
     server.use(
@@ -347,6 +348,7 @@ describe("the notices", () => {
     );
     expect(wrapper.find("nav").exists()).toBe(false);
   });
+  // aquarium:end language de
 
   it("offers to reload once the program runs a new version, and reloads only on the click", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -359,6 +361,7 @@ describe("the notices", () => {
     const { wrapper } = await mountApp("/");
     const reload = vi.fn();
     useUpdates().reloadWith(reload);
+    await vi.waitFor(() => expect(wrapper.text()).toContain("Version 1.2.3"));
     expect(wrapper.text()).not.toContain("A new version");
     version = "1.3.0";
     await vi.advanceTimersByTimeAsync(2_500);

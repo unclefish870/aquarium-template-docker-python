@@ -71,10 +71,12 @@ def test_the_warnings_take_their_number_from_the_preview() -> None:
 def test_the_question_asks_in_capitals_in_both_languages() -> None:
     """Y and N, J and N: both written in capitals (CLI-12)."""
     assert T.text("cli.confirm") == "Are you sure (Y/N)?"
+    assert {"y", "yes"} <= set(T.text("cli.confirm_yes").split(","))
+    # aquarium:begin language de
     german = Translator(TEXTS, "de")
     assert german.text("cli.confirm") == "Sind Sie sicher (J/N)?"
-    assert {"y", "yes"} <= set(T.text("cli.confirm_yes").split(","))
     assert {"j", "ja"} <= set(german.text("cli.confirm_yes").split(","))
+    # aquarium:end language de
 
 
 def test_a_job_that_did_not_go_through_names_retry_cont_and_undo() -> None:

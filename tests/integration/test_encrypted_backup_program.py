@@ -39,7 +39,7 @@ def _run(paths: AppPaths, *argv: str) -> Run:
 
 
 def test_an_encrypted_backup_verifies_and_restores(program: AppPaths) -> None:
-    _run(program, "set", "ui.language", "de")
+    _run(program, "set", "ui.theme", "dark")
     made = _run(program, "backup", "--json")
     assert made.code == ExitCode.SUCCESS, made.stderr
     name = json.loads(made.stdout)["name"]
@@ -48,9 +48,12 @@ def test_an_encrypted_backup_verifies_and_restores(program: AppPaths) -> None:
     assert blob.startswith(b"AQBK")
     assert b"manifest.json" not in blob
     assert _run(program, "verify", name).code == ExitCode.SUCCESS
-    _run(program, "set", "ui.language", "en")
+    _run(program, "set", "ui.theme", "system")
     assert _run(program, "restore", name, "--yes").code == ExitCode.SUCCESS
-    assert "Sprache: de" in _run(program, "status").stdout
+    assert (
+        json.loads(_run(program, "set", "ui.theme", "--json").stdout)["entries"][0]["value"]
+        == "dark"
+    )
 
 
 def test_a_wrong_or_missing_password_is_reported(program: AppPaths) -> None:
@@ -60,10 +63,14 @@ def test_a_wrong_or_missing_password_is_reported(program: AppPaths) -> None:
     run = _run(program, "verify", name)
     assert run.code == ExitCode.INPUT
     assert "password" in run.stderr
-    _run(program, "set", "ui.language", "de")
+    _run(program, "set", "ui.theme", "dark")
     run = _run(program, "restore", name, "--yes")
     assert run.code == ExitCode.INPUT
-    assert "Sprache: de" in _run(program, "status").stdout  # nothing was replaced
+    # nothing was replaced
+    assert (
+        json.loads(_run(program, "set", "ui.theme", "--json").stdout)["entries"][0]["value"]
+        == "dark"
+    )
     secret.unlink()
     run = _run(program, "restore", name, "--yes", "--lang", "en")
     assert run.code == ExitCode.CONFIGURATION

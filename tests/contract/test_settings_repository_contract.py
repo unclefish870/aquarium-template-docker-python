@@ -56,7 +56,12 @@ def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsReposi
             allowed={
                 "log.files": {"true", "false"},
                 "log.level": LEVELS,
-                "ui.language": {"en", "de"},
+                "ui.language": {
+                    "en",
+                    # aquarium:begin language de
+                    "de",
+                    # aquarium:end language de
+                },
                 "ui.theme": {"system", "light", "dark"},
             },
             overrides={"log.level": ("error", Source.ENVIRONMENT)},
@@ -106,15 +111,15 @@ def test_values_that_fit_together_pass_the_check(repository: SettingsRepository)
 
 
 def test_a_stored_value_is_in_effect(repository: SettingsRepository) -> None:
-    repository.store("ui.language", repository.validate("ui.language", "de"))
-    assert repository.entries()[0] == SettingEntry("ui.language", "de", "en", Source.SYSTEM)
+    repository.store("ui.theme", repository.validate("ui.theme", "dark"))
+    assert repository.entries()[1] == SettingEntry("ui.theme", "dark", "system", Source.SYSTEM)
 
 
 def test_removing_brings_back_the_default(repository: SettingsRepository) -> None:
-    repository.store("ui.language", "de")
-    repository.remove("ui.language")
+    repository.store("ui.theme", "dark")
+    repository.remove("ui.theme")
     repository.remove("log.files")
-    assert repository.entries()[0] == SettingEntry("ui.language", "en", "en", Source.DEFAULT)
+    assert repository.entries()[1] == SettingEntry("ui.theme", "system", "system", Source.DEFAULT)
 
 
 def test_the_environment_wins_over_a_stored_value(repository: SettingsRepository) -> None:
@@ -155,20 +160,20 @@ def test_valid_values_come_back_unchanged(repository: SettingsRepository) -> Non
 
 def test_every_change_raises_the_version(repository: SettingsRepository) -> None:
     start = repository.version()
-    repository.store("ui.language", "de")
-    repository.remove("ui.language")
+    repository.store("ui.theme", "dark")
+    repository.remove("ui.theme")
     assert repository.version() == start + 2
 
 
 def test_a_change_with_an_old_token_is_refused(repository: SettingsRepository) -> None:
     read = repository.token()
-    repository.store("ui.language", "de", version=read)
+    repository.store("ui.theme", "dark", version=read)
     with pytest.raises(ChangedMeanwhileError):
         repository.store("log.files", "true", version=read)
     with pytest.raises(ChangedMeanwhileError):
-        repository.remove("ui.language", version=read)
+        repository.remove("ui.theme", version=read)
     assert repository.describe("log.files").value == "false"
-    assert repository.describe("ui.language").value == "de"
+    assert repository.describe("ui.theme").value == "dark"
 
 
 def test_each_subject_has_a_token_of_its_own(repository: SettingsRepository) -> None:
@@ -177,7 +182,7 @@ def test_each_subject_has_a_token_of_its_own(repository: SettingsRepository) -> 
     system, role = repository.token(), repository.token("role", "operate")
     repository.store("ui.theme", "dark", scope="user", subject="admin", version=admin)
     repository.store("ui.theme", "light", scope="user", subject="anna", version=anna)
-    repository.store("ui.language", "de", version=system)
+    repository.store("log.files", "true", version=system)
     repository.store("ui.theme", "dark", scope="role", subject="operate", version=role)
     assert repository.token("user", "anna") == anna + 1
     with pytest.raises(ChangedMeanwhileError):
@@ -186,17 +191,17 @@ def test_each_subject_has_a_token_of_its_own(repository: SettingsRepository) -> 
 
 
 def test_an_account_inherits_from_the_program_and_its_role(repository: SettingsRepository) -> None:
-    repository.store("ui.language", "de")
-    assert repository.describe("ui.language", "user", "anna") == SettingEntry(
-        "ui.language", "de", "en", Source.SYSTEM
+    repository.store("ui.theme", "dark")
+    assert repository.describe("ui.theme", "user", "anna") == SettingEntry(
+        "ui.theme", "dark", "system", Source.SYSTEM
     )
-    repository.store("ui.theme", "dark", scope="role", subject="operate")
-    repository.store("ui.theme", "light", scope="user", subject="admin")
+    repository.store("ui.theme", "light", scope="role", subject="operate")
+    repository.store("ui.theme", "dark", scope="user", subject="admin")
     assert repository.describe("ui.theme", "user", "anna").source is Source.ROLE
     assert repository.describe("ui.theme", "user", "admin") == SettingEntry(
-        "ui.theme", "light", "system", Source.USER
+        "ui.theme", "dark", "system", Source.USER
     )
-    assert repository.describe("ui.theme", "role", "admin").value == "system"
+    assert repository.describe("ui.theme", "role", "admin").value == "dark"
     keys = [e.key for e in repository.entries("user", "anna")]
     assert keys[:2] == ["ui.language", "ui.theme"]
     assert set(keys) == repository.owned()  # an account's scope holds only preferences
@@ -236,8 +241,8 @@ def _real(tmp_path: Path) -> tuple[DjangoSettingsRepository, Database]:
 
 def test_the_default_of_the_program_is_stored_as_no_value(tmp_path: Path) -> None:
     repository, database = _real(tmp_path)
-    repository.store("ui.language", "de")
-    repository.store("ui.language", "en")
+    repository.store("ui.theme", "dark")
+    repository.store("ui.theme", "system")
     assert database.count("setting") == 0
     assert repository.version() == 2
 
@@ -285,7 +290,7 @@ def test_the_start_check_renames_removes_and_reports(
         connection.executemany(
             "INSERT INTO setting (scope, subject, key, value) VALUES (?, ?, ?, ?)",
             [
-                ("system", "", "ui.lang", "de"),
+                ("system", "", "ui.look", "dark"),
                 ("system", "", "log.colour", "red"),
                 ("system", "", "log.files", "maybe"),
                 ("role", "guest", "ui.theme", "dark"),
@@ -298,14 +303,14 @@ def test_the_start_check_renames_removes_and_reports(
         definition.groups,
         definition.scopes,
         definition.roles,
-        {"ui.lang": "ui.language"},
+        {"ui.look": "ui.theme"},
         frozenset({"log.colour"}),
     )
     repository = DjangoSettingsRepository(
         type(config)(config.defaults, renamed), {}, {}, role_of=_role
     )
     repository.reconcile()
-    assert repository.describe("ui.language").value == "de"
+    assert repository.describe("ui.theme").value == "dark"
     assert database.count("setting") == 3  # the invalid values stay for an older version
     reported = {
         (vars(r)["key"], vars(r)["reason"]) for r in events.records if vars(r).get("reason")

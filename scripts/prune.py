@@ -1,0 +1,1499 @@
+#!/usr/bin/env python3
+"""Prunes and restores Aquarium building blocks (BLK-03, BLK-05, SET-03, SET-04, SET-05, SET-11).
+
+Reads config/build/blocks.toml and removes everything that belongs to the chosen blocks, optional
+UI languages, unused AI pointer files or template-only files: their own files, marked lines and
+regions in shared files (deleting any non-empty file that becomes empty after markers go), i18n
+text keys, Python packages in pyproject.toml, npm packages and keys in frontend/package.json, and
+tool or runtime Debian package entries in config/build/targets.toml while keeping every source
+package and SBOM entry (REL-04). `playground/` is never touched (PLN-20).
+
+With `--restore`, brings a removed block back from the exact template version recorded in
+`[standards]` of config/build/targets.toml (BLK-05), never mixing template versions.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST_PATH = Path("config/build/blocks.toml")
+TARGETS_PATH = Path("config/build/targets.toml")
+PYPROJECT_PATH = Path("pyproject.toml")
+PACKAGE_JSON_PATH = Path("frontend/package.json")
+I18N_DIR = Path("config/frontend/i18n")
+
+# Matches single-line and region markers for blocks, optional languages and pointer files.
+MARKER = re.compile(
+    r"aquarium:(begin|end) (block|language|pointer) ([\w-]+)"
+    r"|aquarium:(block|language|pointer) ([\w-]+)"
+)
+# Files skipped when walking a repository tree for markers or owned files.
+_SKIP_DIRS = frozenset({".git", "playground", "toolchain", "node_modules", ".venv"})
+_SKIP_MARKER_FILES = frozenset({"uv.lock", "frontend/package-lock.json"})
+_SKIP_ORPHAN_FILES = frozenset(
+    {
+        "docs/cli.md",
+        "docs/openapi.json",
+        "frontend/src/api/generated.ts",
+        "config/build/blocks.toml",
+    }
+)
+# REL-04: source packages and SBOMs for distributed images are never removed by pruning.
+_PROTECTED_KINDS = frozenset({"source", "sbom"})
+_PIN = re.compile(r'^(\s*)"([\w.-]+)==[^"]*",?.*$')
+_SOURCE_LINE = re.compile(r"^([\w.-]+)\s*=")
+_ANCHOR_LINES = 3
+
+
+@dataclass(frozen=True, slots=True)
+class Selection:
+    """What to remove or restore in one run."""
+
+    blocks: frozenset[str] = frozenset()
+    languages: frozenset[str] = frozenset()
+    pointers: frozenset[str] = frozenset()
+    template_only: bool = False
+
+    def markers(self) -> set[tuple[str, str]]:
+        """The `(kind, name)` marker pairs covered by this selection."""
+        return (
+            {("block", name) for name in self.blocks}
+            | {("language", name) for name in self.languages}
+            | {("pointer", name) for name in self.pointers}
+        )
+
+    def sections(self) -> set[str]:
+        """The TOML section headers of blocks.toml covered by this selection."""
+        headers = {f"[block.{name}]" for name in self.blocks}
+        headers |= {f"[language.{name}]" for name in self.languages}
+        headers |= {f"[pointer.{name}]" for name in self.pointers}
+        if self.template_only:
+            headers.add("[template_only]")
+        return headers
+
+    def is_empty(self) -> bool:
+        """Whether nothing is selected."""
+        return not (self.blocks or self.languages or self.pointers or self.template_only)
+
+
+@dataclass(slots=True)
+class PruneReport:
+    """Summary of what a prune run removed or would remove."""
+
+    blocks: list[str] = field(default_factory=list)
+    languages: list[str] = field(default_factory=list)
+    pointers: list[str] = field(default_factory=list)
+    template_only: bool = False
+    removed_files: list[str] = field(default_factory=list)
+    emptied_files: list[str] = field(default_factory=list)
+    updated_files: list[str] = field(default_factory=list)
+    orphans: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class RestoreReport:
+    """Summary of what a restore run brought back or left for manual merging."""
+
+    blocks: list[str] = field(default_factory=list)
+    languages: list[str] = field(default_factory=list)
+    pointers: list[str] = field(default_factory=list)
+    restored_files: list[str] = field(default_factory=list)
+    updated_files: list[str] = field(default_factory=list)
+    skipped_files: list[str] = field(default_factory=list)
+    manual_hunks: list[str] = field(default_factory=list)
+
+
+def normalize_package(name: str) -> str:
+    """Normalizes a Python package name per PEP 503."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def load_manifest(root: Path) -> dict[str, Any]:
+    """Loads config/build/blocks.toml below `root`."""
+    return tomllib.loads((root / MANIFEST_PATH).read_text(encoding="utf-8"))
+
+
+def repo_files(root: Path) -> list[str]:
+    """Every repository file below `root`, skipping `.git/`, `playground/` and build caches."""
+    if (root / ".git").exists():
+        listing = subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607
+            cwd=root,
+            capture_output=True,
+            check=True,
+        )
+        names = listing.stdout.decode().split("\0")
+        return sorted(
+            name
+            for name in names
+            if name and (root / name).is_file() and not _is_skipped(PurePosixPath(name))
+        )
+    found: list[str] = []
+    for current, dirs, filenames in os.walk(root):
+        rel = Path(current).relative_to(root)
+        dirs[:] = sorted(d for d in dirs if not _is_skipped(PurePosixPath(*(rel / d).parts)))
+        for filename in filenames:
+            posix = PurePosixPath(*(rel / filename).parts)
+            if not _is_skipped(posix):
+                found.append(posix.as_posix())
+    return sorted(found)
+
+
+def _is_skipped(path: PurePosixPath) -> bool:
+    parts = path.parts
+    if not parts or parts[0] in _SKIP_DIRS:
+        return True
+    return parts[:2] == ("frontend", "node_modules")
+
+
+def read_text(path: Path) -> str | None:
+    """Returns UTF-8 text of `path`, or `None` for binary files."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def with_dependents(manifest: dict[str, Any], pruned: set[str]) -> set[str]:
+    """Expands `pruned` with every block whose `requires` can no longer be satisfied."""
+    result = set(pruned)
+    blocks: dict[str, dict[str, Any]] = manifest.get("block", {})
+    while True:
+        more = {
+            name
+            for name, block in blocks.items()
+            if name not in result
+            and any(
+                all(alternative.strip() in result for alternative in req.split("|"))
+                for req in block.get("requires", [])
+            )
+        }
+        if not more:
+            return result
+        result |= more
+
+
+def _missing_requirements(
+    blocks: dict[str, dict[str, Any]], result: set[str], present: set[str]
+) -> set[str]:
+    more: set[str] = set()
+    for name in result:
+        for req in blocks.get(name, {}).get("requires", []):
+            alternatives = [alt.strip() for alt in req.split("|")]
+            if not any(alt in present or alt in result for alt in alternatives):
+                more.add(alternatives[0])
+    return more
+
+
+def with_requirements(manifest: dict[str, Any], wanted: set[str], present: set[str]) -> set[str]:
+    """Expands `wanted` with missing blocks required to restore them."""
+    result = set(wanted)
+    blocks: dict[str, dict[str, Any]] = manifest.get("block", {})
+    while more := _missing_requirements(blocks, result, present):
+        result |= more
+    return result
+
+
+def without_markers(content: str, removed: set[tuple[str, str]]) -> str:
+    """Removes every line or region marked for a `(kind, name)` pair in `removed`."""
+    if not removed:
+        return content
+    kept: list[str] = []
+    inside: tuple[str, str] | None = None
+    for line in content.splitlines(keepends=True):
+        action, tag = _parse_marker(line)
+        if inside is None and action == "begin" and tag in removed:
+            inside = tag
+        elif inside is not None:
+            if action == "end" and tag == inside:
+                inside = None
+        elif action != "line" or tag not in removed:
+            kept.append(line)
+    return "".join(kept)
+
+
+def _parse_marker(line: str) -> tuple[str | None, tuple[str, str] | None]:
+    found = MARKER.search(line)
+    if found is None:
+        return None, None
+    if found.group(1):
+        return found.group(1), (found.group(2), found.group(3))
+    return "line", (found.group(4), found.group(5))
+
+
+def without_sections(manifest_text: str, headers: set[str]) -> str:
+    """Returns blocks.toml without the named `[section]` blocks."""
+    if not headers:
+        return manifest_text
+    kept: list[str] = []
+    inside = False
+    for line in manifest_text.splitlines(keepends=True):
+        if line.startswith("["):
+            inside = line.strip() in headers
+        if not inside:
+            kept.append(line)
+    return "".join(kept).rstrip("\n") + "\n"
+
+
+def _selected_entries(manifest: dict[str, Any], selection: Selection) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = [
+        manifest["block"][name] for name in selection.blocks if name in manifest.get("block", {})
+    ]
+    entries += [
+        manifest["language"][name]
+        for name in selection.languages
+        if name in manifest.get("language", {})
+    ]
+    entries += [
+        manifest["pointer"][name]
+        for name in selection.pointers
+        if name in manifest.get("pointer", {})
+    ]
+    if selection.template_only and "template_only" in manifest:
+        entries.append(manifest["template_only"])
+    return entries
+
+
+def _remaining_entries(manifest: dict[str, Any], selection: Selection) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = [manifest["core"]]
+    entries += [
+        entry for name, entry in manifest.get("block", {}).items() if name not in selection.blocks
+    ]
+    entries += [
+        entry
+        for name, entry in manifest.get("language", {}).items()
+        if name not in selection.languages
+    ]
+    entries += [
+        entry
+        for name, entry in manifest.get("pointer", {}).items()
+        if name not in selection.pointers
+    ]
+    if not selection.template_only and "template_only" in manifest:
+        entries.append(manifest["template_only"])
+    return entries
+
+
+def leaving(manifest: dict[str, Any], selection: Selection, key: str) -> set[str]:
+    """Entries of `key` (`requirements`, `npm`, `toolchain`) that leave with `selection`."""
+    keys = ("requirements", "requirements_dev") if key == "requirements" else (key,)
+    kept = {
+        item
+        for owner in _remaining_entries(manifest, selection)
+        for k in keys
+        for item in owner.get(k, [])
+    }
+    gone = {
+        item
+        for owner in _selected_entries(manifest, selection)
+        for k in keys
+        for item in owner.get(k, [])
+    }
+    return gone - kept
+
+
+def _leaving_python(
+    manifest: dict[str, Any], selection: Selection
+) -> tuple[set[str], set[str], set[str]]:
+    """Returns `(gone_rt, gone_dev, move_to_dev)` with normalized Python package names."""
+    remaining = _remaining_entries(manifest, selection)
+    selected = _selected_entries(manifest, selection)
+    kept_rt = {normalize_package(p) for owner in remaining for p in owner.get("requirements", [])}
+    kept_dev = {
+        normalize_package(p) for owner in remaining for p in owner.get("requirements_dev", [])
+    }
+    sel_rt = {normalize_package(p) for owner in selected for p in owner.get("requirements", [])}
+    sel_dev = {
+        normalize_package(p) for owner in selected for p in owner.get("requirements_dev", [])
+    }
+    gone_rt = sel_rt - kept_rt
+    move_to_dev = gone_rt & kept_dev
+    gone_dev = (sel_dev - kept_dev) - kept_rt
+    return gone_rt, gone_dev, move_to_dev
+
+
+def remove_i18n_prefixes(
+    data: dict[str, Any], prefixes: list[str], current: str = ""
+) -> dict[str, Any]:
+    """Removes keys matching any dotted prefix in `prefixes` and prunes empty dicts."""
+    if not prefixes:
+        return data
+    cleaned: dict[str, Any] = {}
+    for key, value in data.items():
+        dotted = f"{current}{key}"
+        if any(dotted == p or dotted.startswith(f"{p}.") for p in prefixes):
+            continue
+        if isinstance(value, dict):
+            nested = remove_i18n_prefixes(value, prefixes, f"{dotted}.")
+            if nested:
+                cleaned[key] = nested
+        else:
+            cleaned[key] = value
+    return cleaned
+
+
+@dataclass(frozen=True, slots=True)
+class _PyprojectChanges:
+    gone_rt: set[str]
+    gone_dev: set[str]
+    move_to_dev: set[str]
+
+    @property
+    def gone_all(self) -> set[str]:
+        return (self.gone_rt - self.move_to_dev) | self.gone_dev
+
+
+def _prune_pyproject_text(
+    text: str, gone_rt: set[str], gone_dev: set[str], move_to_dev: set[str]
+) -> str:
+    """Removes pruned Python dependencies and uv sources from pyproject.toml text."""
+    if not (gone_rt or gone_dev):
+        return text
+    changes = _PyprojectChanges(gone_rt, gone_dev, move_to_dev)
+    moved_lines: list[str] = []
+    lines = text.splitlines(keepends=True)
+    result = _filter_pyproject_lines(lines, changes, moved_lines)
+    if moved_lines:
+        result = _insert_into_dev_group(result, moved_lines)
+    return "".join(result)
+
+
+def _filter_pyproject_lines(
+    lines: list[str], changes: _PyprojectChanges, moved_lines: list[str]
+) -> list[str]:
+    section = ""
+    in_list: str | None = None
+    kept: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("["):
+            section, in_list = stripped, None
+        elif section == "[project]" and stripped.startswith("dependencies = ["):
+            in_list = "rt"
+        elif section == "[dependency-groups]" and stripped.startswith("dev = ["):
+            in_list = "dev"
+        elif in_list and stripped == "]":
+            in_list = None
+        if _drop_pyproject_line(line, section, in_list, changes, moved_lines):
+            continue
+        kept.append(line)
+    return kept
+
+
+def _drop_pyproject_line(
+    line: str,
+    section: str,
+    in_list: str | None,
+    changes: _PyprojectChanges,
+    moved_lines: list[str],
+) -> bool:
+    if in_list in {"rt", "dev"} and (pin := _PIN.match(line)):
+        pkg = normalize_package(pin.group(2))
+        if in_list == "rt" and pkg in changes.gone_rt:
+            if pkg in changes.move_to_dev:
+                moved_lines.append(line)
+            return True
+        if in_list == "dev" and pkg in changes.gone_dev:
+            return True
+    return bool(
+        section == "[tool.uv.sources]"
+        and (src := _SOURCE_LINE.match(line.strip()))
+        and normalize_package(src.group(1)) in changes.gone_all
+    )
+
+
+def _insert_into_dev_group(lines: list[str], moved_lines: list[str]) -> list[str]:
+    existing_dev = {normalize_package(pin.group(2)) for line in lines if (pin := _PIN.match(line))}
+    to_add = [
+        line
+        for line in moved_lines
+        if (pin := _PIN.match(line)) and normalize_package(pin.group(2)) not in existing_dev
+    ]
+    if not to_add:
+        return lines
+    out: list[str] = []
+    in_dev = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped == "[dependency-groups]":
+            in_dev = True
+        elif in_dev and stripped == "]":
+            out.extend(to_add)
+            in_dev = False
+        out.append(line)
+    return out
+
+
+def _prune_package_json_text(text: str, gone_npm: set[str], gone_keys: set[str]) -> str:
+    if not (gone_npm or gone_keys):
+        return text
+    manifest = json.loads(text)
+    for group in ("dependencies", "devDependencies"):
+        if group in manifest:
+            manifest[group] = {k: v for k, v in manifest[group].items() if k not in gone_npm}
+    for key in gone_keys:
+        manifest.pop(key, None)
+    return json.dumps(manifest, indent=2) + "\n"
+
+
+def _prune_targets_text(text: str, gone_tools: set[str], gone_packages: set[str]) -> str:
+    """Removes pruned tool entries and runtime Debian packages from targets.toml (REL-04)."""
+    if not (gone_tools or gone_packages):
+        return text
+    head, *blocks = re.split(r"(?m)^(?=\[\[file\]\]\n)", text)
+    head = _prune_debian_packages(head, gone_tools)
+    drop_tools = gone_tools | gone_packages
+    kept_blocks: list[str] = []
+    for block in blocks:
+        entry = tomllib.loads(block)["file"][0]
+        # REL-04: never remove source packages or SBOMs.
+        if entry.get("kind") in _PROTECTED_KINDS or entry.get("tool") not in drop_tools:
+            kept_blocks.append(block.rstrip("\n") + "\n\n")
+    return (head + "".join(kept_blocks)).rstrip("\n") + "\n"
+
+
+def _prune_debian_packages(head: str, gone_tools: set[str]) -> str:
+    if not gone_tools or "[debian_packages]" not in head:
+        return head
+    lines = head.splitlines(keepends=True)
+    out: list[str] = []
+    in_debian = False
+    skip_group = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_debian = stripped == "[debian_packages]"
+            skip_group = False
+        if in_debian and skip_group:
+            if "]" in stripped:
+                skip_group = False
+            continue
+        if in_debian and stripped.startswith("runtime = ["):
+            out.append(_remove_from_inline_list(line, gone_tools))
+            continue
+        if (
+            in_debian
+            and (match := re.match(r"^([\w-]+)\s*=\s*\[", stripped))
+            and match.group(1) in gone_tools
+        ):
+            skip_group = "]" not in stripped
+            continue
+        out.append(line)
+    return "".join(out)
+
+
+def _remove_from_inline_list(line: str, gone: set[str]) -> str:
+    prefix, rest = line.split("[", 1)
+    body, suffix = rest.rsplit("]", 1)
+    items = [item.strip().strip('"') for item in body.split(",") if item.strip()]
+    kept = [f'"{item}"' for item in items if item not in gone]
+    return f"{prefix}[{', '.join(kept)}]{suffix}"
+
+
+def _cleanup_empty_dirs(root: Path, paths: list[Path]) -> None:
+    for path in paths:
+        parent = path.parent
+        while parent != root and parent.is_dir():
+            if parent.name in _SKIP_DIRS:
+                break
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
+
+
+def _file_orphans(name: str, content: str, identifiers: list[tuple[str, str]]) -> list[str]:
+    return [
+        f"{name}:{number}: {identifier} ({block})"
+        for number, line in enumerate(content.splitlines(), 1)
+        for identifier, block in identifiers
+        if identifier in line
+    ]
+
+
+def find_orphans(root: Path, manifest: dict[str, Any], pruned_blocks: set[str]) -> list[str]:
+    """Finds leftover identifiers of `pruned_blocks` in remaining core files (SET-03, QUA-13)."""
+    identifiers = [
+        (identifier, name)
+        for name in sorted(pruned_blocks)
+        for identifier in manifest.get("block", {}).get(name, {}).get("identifiers", [])
+    ]
+    if not identifiers:
+        return []
+    core_globs = manifest["core"].get("files", [])
+    found: list[str] = []
+    for name in repo_files(root):
+        if name in _SKIP_ORPHAN_FILES or name.startswith(
+            ("config/frontend/i18n/", ".agents/skills/aquarium/")
+        ):
+            continue
+        if not any(PurePosixPath(name).full_match(glob) for glob in core_globs):
+            continue
+        content = read_text(root / name)
+        if content is not None:
+            found.extend(_file_orphans(name, content, identifiers))
+    return found
+
+
+def _validate_selection(manifest: dict[str, Any], selection: Selection) -> None:
+    unknown_blocks = selection.blocks - set(manifest.get("block", {}))
+    unknown_languages = selection.languages - set(manifest.get("language", {}))
+    unknown_pointers = selection.pointers - set(manifest.get("pointer", {}))
+    problems: list[str] = []
+    if unknown_blocks:
+        problems.append(f"unknown block(s): {', '.join(sorted(unknown_blocks))}")
+    if unknown_languages:
+        problems.append(f"unknown language(s): {', '.join(sorted(unknown_languages))}")
+    if unknown_pointers:
+        problems.append(f"unknown pointer(s): {', '.join(sorted(unknown_pointers))}")
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
+def prune_repository(
+    root: Path,
+    selection: Selection,
+    *,
+    dry_run: bool = False,
+    relock: bool = True,
+    regenerate_docs: bool = True,
+) -> PruneReport:
+    """Prunes `selection` from the repository at `root` and returns a report."""
+    manifest = load_manifest(root)
+    _validate_selection(manifest, selection)
+    effective = Selection(
+        blocks=frozenset(with_dependents(manifest, set(selection.blocks))),
+        languages=selection.languages,
+        pointers=selection.pointers,
+        template_only=selection.template_only,
+    )
+    report = PruneReport(
+        blocks=sorted(effective.blocks),
+        languages=sorted(effective.languages),
+        pointers=sorted(effective.pointers),
+        template_only=effective.template_only,
+    )
+    if effective.is_empty():
+        return report
+
+    deleted_paths = _prune_files(root, manifest, effective, report, dry_run=dry_run)
+    _prune_structured_files(root, manifest, effective, report, dry_run=dry_run)
+    if not dry_run:
+        _cleanup_empty_dirs(root, deleted_paths)
+        report.orphans = find_orphans(root, manifest, set(effective.blocks))
+        _post_prune_hooks(root, manifest, effective, relock=relock, regenerate_docs=regenerate_docs)
+    return report
+
+
+def _prune_files(
+    root: Path,
+    manifest: dict[str, Any],
+    effective: Selection,
+    report: PruneReport,
+    *,
+    dry_run: bool,
+) -> list[Path]:
+    globs = [
+        glob for owner in _selected_entries(manifest, effective) for glob in owner.get("files", [])
+    ]
+    markers = effective.markers()
+    deleted_paths: list[Path] = []
+    for name in repo_files(root):
+        path = root / name
+        if any(PurePosixPath(name).full_match(glob) for glob in globs):
+            report.removed_files.append(name)
+            if not dry_run:
+                path.unlink()
+                deleted_paths.append(path)
+            continue
+        if name in _SKIP_MARKER_FILES or name == MANIFEST_PATH.as_posix():
+            continue
+        _prune_file_markers(path, name, markers, report, deleted_paths, dry_run=dry_run)
+    return deleted_paths
+
+
+def _prune_file_markers(  # noqa: PLR0913 - updates or removes one shared text file
+    path: Path,
+    name: str,
+    markers: set[tuple[str, str]],
+    report: PruneReport,
+    deleted_paths: list[Path],
+    *,
+    dry_run: bool,
+) -> None:
+    content = read_text(path)
+    if content is None:
+        return
+    updated = without_markers(content, markers)
+    if updated == content:
+        return
+    if content.strip() and not updated.strip():
+        report.emptied_files.append(name)
+        if not dry_run:
+            path.unlink()
+            deleted_paths.append(path)
+        return
+    report.updated_files.append(name)
+    if not dry_run:
+        path.write_text(updated, encoding="utf-8")
+
+
+def _prune_structured_files(
+    root: Path,
+    manifest: dict[str, Any],
+    effective: Selection,
+    report: PruneReport,
+    *,
+    dry_run: bool,
+) -> None:
+    prefixes = [
+        prefix
+        for owner in _selected_entries(manifest, effective)
+        for prefix in owner.get("texts", [])
+    ]
+    if prefixes and (root / I18N_DIR).is_dir():
+        for path in sorted((root / I18N_DIR).glob("*.json")):
+            rel = path.relative_to(root).as_posix()
+            if rel in report.removed_files or not path.exists():
+                continue
+            before = path.read_text(encoding="utf-8")
+            after = (
+                json.dumps(
+                    remove_i18n_prefixes(json.loads(before), prefixes), indent=2, ensure_ascii=False
+                )
+                + "\n"
+            )
+            _record_write(path, rel, before, after, report, dry_run=dry_run)
+
+    manifest_file = root / MANIFEST_PATH
+    before_manifest = manifest_file.read_text(encoding="utf-8")
+    after_manifest = without_sections(before_manifest, effective.sections())
+    _record_write(
+        manifest_file,
+        MANIFEST_PATH.as_posix(),
+        before_manifest,
+        after_manifest,
+        report,
+        dry_run=dry_run,
+    )
+
+    gone_rt, gone_dev, move_to_dev = _leaving_python(manifest, effective)
+    pyproject_file = root / PYPROJECT_PATH
+    if pyproject_file.is_file():
+        before_py = pyproject_file.read_text(encoding="utf-8")
+        after_py = _prune_pyproject_text(before_py, gone_rt, gone_dev, move_to_dev)
+        _record_write(
+            pyproject_file, PYPROJECT_PATH.as_posix(), before_py, after_py, report, dry_run=dry_run
+        )
+
+    package_file = root / PACKAGE_JSON_PATH
+    gone_npm = leaving(manifest, effective, "npm")
+    gone_keys = {
+        key
+        for owner in _selected_entries(manifest, effective)
+        for key in owner.get("package_keys", [])
+    }
+    if package_file.is_file():
+        before_pkg = package_file.read_text(encoding="utf-8")
+        after_pkg = _prune_package_json_text(before_pkg, gone_npm, gone_keys)
+        _record_write(
+            package_file,
+            PACKAGE_JSON_PATH.as_posix(),
+            before_pkg,
+            after_pkg,
+            report,
+            dry_run=dry_run,
+        )
+
+    targets_file = root / TARGETS_PATH
+    gone_tools = leaving(manifest, effective, "toolchain")
+    gone_packages = (gone_rt - move_to_dev) | gone_dev | gone_npm
+    if targets_file.is_file():
+        before_targets = targets_file.read_text(encoding="utf-8")
+        after_targets = _prune_targets_text(before_targets, gone_tools, gone_packages)
+        _record_write(
+            targets_file,
+            TARGETS_PATH.as_posix(),
+            before_targets,
+            after_targets,
+            report,
+            dry_run=dry_run,
+        )
+
+
+def _record_write(  # noqa: PLR0913 - helper avoiding repeated write/track boilerplate
+    path: Path, rel: str, before: str, after: str, report: PruneReport, *, dry_run: bool
+) -> None:
+    if after == before:
+        return
+    if rel not in report.updated_files:
+        report.updated_files.append(rel)
+    if not dry_run:
+        path.write_text(after, encoding="utf-8")
+
+
+def _post_prune_hooks(
+    root: Path,
+    manifest: dict[str, Any],
+    effective: Selection,
+    *,
+    relock: bool,
+    regenerate_docs: bool,
+) -> None:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    if regenerate_docs and (root / "scripts" / "generate_docs.py").is_file():
+        env_docs = env | {"PYTHONPATH": f"{root / 'src'}:{root / 'scripts'}"}
+        subprocess.run(
+            [sys.executable, "scripts/generate_docs.py"], cwd=root, env=env_docs, check=True
+        )
+    if not relock:
+        return
+    gone_rt, gone_dev, _ = _leaving_python(manifest, effective)
+    if (gone_rt or gone_dev) and (uv := shutil.which("uv")):
+        _run_with_offline_fallback([uv, "lock", "--offline"], [uv, "lock"], cwd=root, env=env)
+    gone_npm = leaving(manifest, effective, "npm")
+    if gone_npm and (root / PACKAGE_JSON_PATH).is_file() and (npm := shutil.which("npm")):
+        base = [npm, "install", "--package-lock-only", "--ignore-scripts"]
+        _run_with_offline_fallback([*base, "--offline"], base, cwd=root / "frontend", env=env)
+
+
+def _run_with_offline_fallback(
+    offline_cmd: list[str], online_cmd: list[str], *, cwd: Path, env: dict[str, str]
+) -> None:
+    done = subprocess.run(  # noqa: S603 - fixed uv/npm command list, no shell
+        offline_cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False
+    )
+    if done.returncode == 0:
+        return
+    subprocess.run(online_cmd, cwd=cwd, env=env, check=True)  # noqa: S603 - fixed uv/npm command
+
+
+# --- Restore from the recorded template version (BLK-05) -------------------------------------
+
+
+def _standards_version(root: Path) -> tuple[str, str]:
+    targets = tomllib.loads((root / TARGETS_PATH).read_text(encoding="utf-8"))
+    standards = targets["standards"]
+    return str(standards["version"]), str(standards["repository"])
+
+
+def _fetch_template_version(repository: str, version: str, dest: Path) -> Path:
+    """Checks out tag `v<version>` of the template repository into `dest`."""
+    tag = f"v{version}"
+    url = repository if "://" in repository else f"https://github.com/{repository}.git"
+    done = subprocess.run(  # noqa: S603 - fixed git clone of recorded template tag
+        ["git", "clone", "--quiet", "--depth", "1", "--branch", tag, url, str(dest)],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(
+            f"cannot fetch template tag {tag} from {url}: {done.stderr.strip() or 'clone failed'}\n"
+            f"Provide a local checkout of template {tag} with --from <path>."
+        )
+    return dest
+
+
+def restore_repository(  # noqa: PLR0913 - explicit keyword options matching prune_repository
+    root: Path,
+    selection: Selection,
+    source: Path | None = None,
+    *,
+    dry_run: bool = False,
+    relock: bool = True,
+    regenerate_docs: bool = True,
+) -> RestoreReport:
+    """Restores removed blocks, languages or pointers from the recorded template version."""
+    version, repository = _standards_version(root)
+    if source is not None:
+        return _restore_from_dir(
+            root,
+            source.resolve(),
+            version,
+            selection,
+            dry_run=dry_run,
+            relock=relock,
+            regenerate_docs=regenerate_docs,
+        )
+    with tempfile.TemporaryDirectory(prefix="aquarium-restore-") as temp:
+        fetched = _fetch_template_version(repository, version, Path(temp) / "template")
+        return _restore_from_dir(
+            root,
+            fetched,
+            version,
+            selection,
+            dry_run=dry_run,
+            relock=relock,
+            regenerate_docs=regenerate_docs,
+        )
+
+
+def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
+    root: Path,
+    template: Path,
+    expected_version: str,
+    selection: Selection,
+    *,
+    dry_run: bool,
+    relock: bool,
+    regenerate_docs: bool,
+) -> RestoreReport:
+    source_version, _ = _standards_version(template)
+    if source_version != expected_version:
+        raise ValueError(
+            f"template version mismatch (BLK-05): project uses {expected_version}, "
+            f"source has {source_version}"
+        )
+    tpl_manifest = load_manifest(template)
+    _validate_selection(tpl_manifest, selection)
+    cur_manifest = load_manifest(root)
+    present_blocks = set(cur_manifest.get("block", {}))
+    needed_blocks = with_requirements(tpl_manifest, set(selection.blocks), present_blocks)
+    missing_blocks = needed_blocks - present_blocks
+    missing_languages = selection.languages - set(cur_manifest.get("language", {}))
+    missing_pointers = selection.pointers - set(cur_manifest.get("pointer", {}))
+    effective = Selection(
+        blocks=frozenset(missing_blocks),
+        languages=frozenset(missing_languages),
+        pointers=frozenset(missing_pointers),
+    )
+    report = RestoreReport(
+        blocks=sorted(effective.blocks),
+        languages=sorted(effective.languages),
+        pointers=sorted(effective.pointers),
+    )
+    if effective.is_empty():
+        return report
+
+    _restore_owned_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
+    _restore_manifest_sections(root, template, effective, report, dry_run=dry_run)
+    _restore_marked_regions(root, template, effective, report, dry_run=dry_run)
+    _restore_structured_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
+    if not dry_run:
+        _post_restore_hooks(
+            root, tpl_manifest, effective, relock=relock, regenerate_docs=regenerate_docs
+        )
+    return report
+
+
+def _restore_owned_files(  # noqa: PLR0913 - mirrors prune file pass
+    root: Path,
+    template: Path,
+    tpl_manifest: dict[str, Any],
+    effective: Selection,
+    report: RestoreReport,
+    *,
+    dry_run: bool,
+) -> None:
+    globs = [
+        glob
+        for owner in _selected_entries(tpl_manifest, effective)
+        for glob in owner.get("files", [])
+    ]
+    for name in repo_files(template):
+        if not any(PurePosixPath(name).full_match(glob) for glob in globs):
+            continue
+        target = root / name
+        if target.exists():
+            report.skipped_files.append(name)
+            continue
+        report.restored_files.append(name)
+        if not dry_run:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(template / name, target)
+
+
+def _extract_sections(manifest_text: str, headers: set[str]) -> list[str]:
+    found: list[str] = []
+    current: list[str] = []
+    capture = False
+    for line in manifest_text.splitlines(keepends=True):
+        if line.startswith("["):
+            if capture and current:
+                found.append("".join(current).rstrip("\n") + "\n")
+            capture = line.strip() in headers
+            current = [line] if capture else []
+        elif capture:
+            current.append(line)
+    if capture and current:
+        found.append("".join(current).rstrip("\n") + "\n")
+    return found
+
+
+def _restore_manifest_sections(
+    root: Path,
+    template: Path,
+    effective: Selection,
+    report: RestoreReport,
+    *,
+    dry_run: bool,
+) -> None:
+    sections = _extract_sections(
+        (template / MANIFEST_PATH).read_text(encoding="utf-8"), effective.sections()
+    )
+    if not sections:
+        return
+    target = root / MANIFEST_PATH
+    before = target.read_text(encoding="utf-8")
+    after = before.rstrip("\n") + "\n\n" + "\n".join(sections)
+    report.updated_files.append(MANIFEST_PATH.as_posix())
+    if not dry_run:
+        target.write_text(after, encoding="utf-8")
+
+
+@dataclass(frozen=True, slots=True)
+class _Hunk:
+    tag: tuple[str, str]
+    line_number: int
+    before: tuple[str, ...]
+    body: tuple[str, ...]
+    after: tuple[str, ...]
+
+
+def _extract_hunks(lines: list[str], wanted: set[tuple[str, str]]) -> list[_Hunk]:
+    """Extracts marked regions and single lines for `wanted` with surrounding plain anchor lines."""
+    hunks: list[_Hunk] = []
+    index = 0
+    while index < len(lines):
+        action, tag = _parse_marker(lines[index])
+        if action == "begin" and tag in wanted:
+            end = _find_region_end(lines, index, tag)
+            hunks.append(_make_hunk(lines, index, end + 1, tag))
+            index = end + 1
+        elif action == "line" and tag in wanted:
+            end = index + 1
+            while end < len(lines) and _parse_marker(lines[end]) == ("line", tag):
+                end += 1
+            hunks.append(_make_hunk(lines, index, end, tag))
+            index = end
+        else:
+            index += 1
+    return hunks
+
+
+def _find_region_end(lines: list[str], start: int, tag: tuple[str, str]) -> int:
+    for index in range(start + 1, len(lines)):
+        if _parse_marker(lines[index]) == ("end", tag):
+            return index
+    return len(lines) - 1
+
+
+def _plain_context(lines: list[str], start: int, step: int) -> tuple[str, ...]:
+    """Collects up to `_ANCHOR_LINES` unmarked lines before or after a hunk."""
+    found: list[str] = []
+    index = start
+    inside: tuple[str, str] | None = None
+    while 0 <= index < len(lines) and len(found) < _ANCHOR_LINES:
+        action, tag = _parse_marker(lines[index])
+        if step < 0:
+            if action == "end":
+                inside = tag
+            elif action == "begin" and tag == inside:
+                inside = None
+            elif inside is None and action is None:
+                found.append(lines[index])
+        elif action == "begin":
+            inside = tag
+        elif action == "end" and tag == inside:
+            inside = None
+        elif inside is None and action is None:
+            found.append(lines[index])
+        index += step
+    return tuple(reversed(found)) if step < 0 else tuple(found)
+
+
+def _make_hunk(lines: list[str], start: int, end: int, tag: tuple[str, str]) -> _Hunk:
+    return _Hunk(
+        tag=tag,
+        line_number=start + 1,
+        before=_plain_context(lines, start - 1, -1),
+        body=tuple(lines[start:end]),
+        after=_plain_context(lines, end, 1),
+    )
+
+
+def _apply_hunk(lines: list[str], hunk: _Hunk) -> list[str] | None:
+    """Inserts `hunk.body` into `lines` at the unique matching context, or returns `None`."""
+    body_text = "".join(hunk.body)
+    if body_text in "".join(lines):
+        return lines
+    pos = _find_insertion_point(lines, hunk.before, hunk.after)
+    if pos is None:
+        return None
+    return [*lines[:pos], *hunk.body, *lines[pos:]]
+
+
+def _find_insertion_point(
+    lines: list[str], before: tuple[str, ...], after: tuple[str, ...]
+) -> int | None:
+    # Try progressively smaller anchor windows (both sides, then before only, then after only).
+    for b_len in range(len(before), -1, -1):
+        for a_len in range(len(after), -1, -1):
+            if b_len == 0 and a_len == 0:
+                continue
+            b_slice = before[len(before) - b_len :] if b_len else ()
+            a_slice = after[:a_len] if a_len else ()
+            matches = [
+                pos
+                for pos in range(len(lines) + 1)
+                if (not b_slice or tuple(lines[pos - len(b_slice) : pos]) == b_slice)
+                and (not a_slice or tuple(lines[pos : pos + len(a_slice)]) == a_slice)
+            ]
+            if len(matches) == 1:
+                return matches[0]
+    return None
+
+
+def _restore_marked_regions(
+    root: Path,
+    template: Path,
+    effective: Selection,
+    report: RestoreReport,
+    *,
+    dry_run: bool,
+) -> None:
+    markers = effective.markers()
+    if not markers:
+        return
+    for name in repo_files(template):
+        if name in _SKIP_MARKER_FILES or name == MANIFEST_PATH.as_posix():
+            continue
+        tpl_text = read_text(template / name)
+        if tpl_text is None:
+            continue
+        hunks = _extract_hunks(tpl_text.splitlines(keepends=True), markers)
+        if not hunks:
+            continue
+        target = root / name
+        if not target.is_file():
+            # File was deleted because removing markers made it empty: restore whole file.
+            report.restored_files.append(name)
+            if not dry_run:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(template / name, target)
+            continue
+        _apply_file_hunks(target, name, hunks, report, dry_run=dry_run)
+
+
+def _apply_file_hunks(
+    target: Path, name: str, hunks: list[_Hunk], report: RestoreReport, *, dry_run: bool
+) -> None:
+    original = target.read_text(encoding="utf-8")
+    lines = original.splitlines(keepends=True)
+    for hunk in hunks:
+        updated = _apply_hunk(lines, hunk)
+        if updated is None:
+            report.manual_hunks.append(f"{name}:{hunk.line_number} ({hunk.tag[0]} {hunk.tag[1]})")
+        else:
+            lines = updated
+    merged = "".join(lines)
+    if merged != original:
+        if name not in report.updated_files:
+            report.updated_files.append(name)
+        if not dry_run:
+            target.write_text(merged, encoding="utf-8")
+
+
+def _merge_i18n_prefixes(
+    current: dict[str, Any], template: dict[str, Any], prefixes: list[str], path: str = ""
+) -> dict[str, Any]:
+    merged = dict(current)
+    for key, value in template.items():
+        dotted = f"{path}{key}"
+        matches = any(dotted == p or dotted.startswith(f"{p}.") for p in prefixes)
+        if matches:
+            merged[key] = value
+        elif isinstance(value, dict) and any(p.startswith(f"{dotted}.") for p in prefixes):
+            existing = merged.get(key)
+            merged[key] = _merge_i18n_prefixes(
+                existing if isinstance(existing, dict) else {}, value, prefixes, f"{dotted}."
+            )
+    return merged
+
+
+def _restore_structured_files(  # noqa: PLR0913 - mirrors _prune_structured_files
+    root: Path,
+    template: Path,
+    tpl_manifest: dict[str, Any],
+    effective: Selection,
+    report: RestoreReport,
+    *,
+    dry_run: bool,
+) -> None:
+    prefixes = [
+        prefix
+        for owner in _selected_entries(tpl_manifest, effective)
+        for prefix in owner.get("texts", [])
+    ]
+    if prefixes and (root / I18N_DIR).is_dir():
+        for path in sorted((root / I18N_DIR).glob("*.json")):
+            tpl_file = template / I18N_DIR / path.name
+            if not tpl_file.is_file():
+                continue
+            before = path.read_text(encoding="utf-8")
+            merged = _merge_i18n_prefixes(
+                json.loads(before), json.loads(tpl_file.read_text(encoding="utf-8")), prefixes
+            )
+            after = json.dumps(merged, indent=2, ensure_ascii=False) + "\n"
+            _record_restore_write(
+                path, path.relative_to(root).as_posix(), before, after, report, dry_run=dry_run
+            )
+
+    _restore_pyproject(root, template, tpl_manifest, effective, report, dry_run=dry_run)
+    _restore_package_json(root, template, tpl_manifest, effective, report, dry_run=dry_run)
+    _restore_targets(root, template, tpl_manifest, effective, report, dry_run=dry_run)
+
+
+def _record_restore_write(  # noqa: PLR0913 - avoids duplicated restore write tracking
+    path: Path, rel: str, before: str, after: str, report: RestoreReport, *, dry_run: bool
+) -> None:
+    if after == before:
+        return
+    if rel not in report.updated_files:
+        report.updated_files.append(rel)
+    if not dry_run:
+        path.write_text(after, encoding="utf-8")
+
+
+@dataclass(frozen=True, slots=True)
+class _PyprojectPins:
+    rt: dict[str, str]
+    dev: dict[str, str]
+    sources: dict[str, str]
+
+
+def _restore_pyproject(  # noqa: PLR0913 - restores Python pins from template pyproject.toml
+    root: Path,
+    template: Path,
+    tpl_manifest: dict[str, Any],
+    effective: Selection,
+    report: RestoreReport,
+    *,
+    dry_run: bool,
+) -> None:
+    selected = _selected_entries(tpl_manifest, effective)
+    need_rt = {normalize_package(p) for o in selected for p in o.get("requirements", [])}
+    need_dev = {normalize_package(p) for o in selected for p in o.get("requirements_dev", [])}
+    if not (need_rt or need_dev):
+        return
+    target = root / PYPROJECT_PATH
+    before = target.read_text(encoding="utf-8")
+    tpl_lines = (template / PYPROJECT_PATH).read_text(encoding="utf-8").splitlines(keepends=True)
+    pins = _collect_pyproject_entries(tpl_lines)
+    after = _merge_pyproject_entries(before, pins, need_rt, need_dev)
+    _record_restore_write(target, PYPROJECT_PATH.as_posix(), before, after, report, dry_run=dry_run)
+
+
+def _collect_pyproject_entries(lines: list[str]) -> _PyprojectPins:
+    rt_pins: dict[str, str] = {}
+    dev_pins: dict[str, str] = {}
+    sources: dict[str, str] = {}
+    section = ""
+    in_list: str | None = None
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("["):
+            section, in_list = stripped, None
+        elif section == "[project]" and stripped.startswith("dependencies = ["):
+            in_list = "rt"
+        elif section == "[dependency-groups]" and stripped.startswith("dev = ["):
+            in_list = "dev"
+        elif in_list and stripped == "]":
+            in_list = None
+        elif in_list == "rt" and (pin := _PIN.match(line)):
+            rt_pins[normalize_package(pin.group(2))] = line
+        elif in_list == "dev" and (pin := _PIN.match(line)):
+            dev_pins[normalize_package(pin.group(2))] = line
+        elif section == "[tool.uv.sources]" and (src := _SOURCE_LINE.match(stripped)):
+            sources[normalize_package(src.group(1))] = line
+    return _PyprojectPins(rt_pins, dev_pins, sources)
+
+
+def _merge_pyproject_entries(
+    text: str, pins: _PyprojectPins, need_rt: set[str], need_dev: set[str]
+) -> str:
+    cur = _collect_pyproject_entries(text.splitlines(keepends=True))
+    add_rt = [pins.rt[pkg] for pkg in sorted(need_rt) if pkg in pins.rt and pkg not in cur.rt]
+    add_dev = [pins.dev[pkg] for pkg in sorted(need_dev) if pkg in pins.dev and pkg not in cur.dev]
+    add_src = [
+        pins.sources[pkg]
+        for pkg in sorted(need_rt | need_dev)
+        if pkg in pins.sources and pkg not in cur.sources
+    ]
+    out: list[str] = []
+    section = ""
+    in_list: str | None = None
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            if section == "[tool.uv.sources]" and add_src:
+                out.extend(add_src)
+                add_src.clear()
+            section, in_list = stripped, None
+        elif section == "[project]" and stripped.startswith("dependencies = ["):
+            in_list = "rt"
+        elif section == "[dependency-groups]" and stripped.startswith("dev = ["):
+            in_list = "dev"
+        elif in_list == "rt" and stripped == "]":
+            out.extend(add_rt)
+            in_list = None
+        elif in_list == "dev" and stripped == "]":
+            out.extend(add_dev)
+            in_list = None
+        out.append(line)
+    if section == "[tool.uv.sources]" and add_src:
+        out.extend(add_src)
+    return "".join(out)
+
+
+def _restore_package_json(  # noqa: PLR0913 - restores npm packages and keys
+    root: Path,
+    template: Path,
+    tpl_manifest: dict[str, Any],
+    effective: Selection,
+    report: RestoreReport,
+    *,
+    dry_run: bool,
+) -> None:
+    target = root / PACKAGE_JSON_PATH
+    if not target.is_file():
+        return
+    selected = _selected_entries(tpl_manifest, effective)
+    need_npm = {pkg for owner in selected for pkg in owner.get("npm", [])}
+    need_keys = {key for owner in selected for key in owner.get("package_keys", [])}
+    if not (need_npm or need_keys):
+        return
+    before = target.read_text(encoding="utf-8")
+    current = json.loads(before)
+    tpl_pkg = json.loads((template / PACKAGE_JSON_PATH).read_text(encoding="utf-8"))
+    for group in ("dependencies", "devDependencies"):
+        tpl_group = tpl_pkg.get(group, {})
+        cur_group = current.setdefault(group, {})
+        for pkg in sorted(need_npm):
+            if pkg in tpl_group and pkg not in cur_group:
+                cur_group[pkg] = tpl_group[pkg]
+        current[group] = dict(sorted(cur_group.items()))
+    for key in sorted(need_keys):
+        if key in tpl_pkg and key not in current:
+            current[key] = tpl_pkg[key]
+    after = json.dumps(current, indent=2) + "\n"
+    _record_restore_write(
+        target, PACKAGE_JSON_PATH.as_posix(), before, after, report, dry_run=dry_run
+    )
+
+
+def _restore_targets(  # noqa: PLR0913 - restores targets.toml tool entries and runtime debs
+    root: Path,
+    template: Path,
+    tpl_manifest: dict[str, Any],
+    effective: Selection,
+    report: RestoreReport,
+    *,
+    dry_run: bool,
+) -> None:
+    selected = _selected_entries(tpl_manifest, effective)
+    need_tools = {item for owner in selected for item in owner.get("toolchain", [])}
+    if not need_tools:
+        return
+    target = root / TARGETS_PATH
+    before = target.read_text(encoding="utf-8")
+    tpl_text = (template / TARGETS_PATH).read_text(encoding="utf-8")
+    head, *cur_blocks = re.split(r"(?m)^(?=\[\[file\]\]\n)", before)
+    tpl_head, *tpl_blocks = re.split(r"(?m)^(?=\[\[file\]\]\n)", tpl_text)
+    head = _restore_debian_runtime(head, tpl_head, need_tools)
+    existing = {
+        (tomllib.loads(b)["file"][0]["name"], tomllib.loads(b)["file"][0]["arch"])
+        for b in cur_blocks
+    }
+    added = [
+        b.rstrip("\n") + "\n\n"
+        for b in tpl_blocks
+        if (entry := tomllib.loads(b)["file"][0]).get("tool") in need_tools
+        and entry.get("kind") not in _PROTECTED_KINDS
+        and (entry["name"], entry["arch"]) not in existing
+    ]
+    kept = [b.rstrip("\n") + "\n\n" for b in cur_blocks]
+    after = (head + "".join(kept + added)).rstrip("\n") + "\n"
+    _record_restore_write(target, TARGETS_PATH.as_posix(), before, after, report, dry_run=dry_run)
+
+
+def _restore_debian_runtime(head: str, tpl_head: str, need_tools: set[str]) -> str:
+    tpl_runtime = tomllib.loads(tpl_head).get("debian_packages", {}).get("runtime", [])
+    wanted = [pkg for pkg in tpl_runtime if pkg in need_tools]
+    if not wanted:
+        return head
+    lines = head.splitlines(keepends=True)
+    in_debian = False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_debian = stripped == "[debian_packages]"
+        if in_debian and stripped.startswith("runtime = ["):
+            prefix, rest = line.split("[", 1)
+            body, suffix = rest.rsplit("]", 1)
+            items = [item.strip().strip('"') for item in body.split(",") if item.strip()]
+            items.extend(pkg for pkg in wanted if pkg not in items)
+            lines[index] = f"{prefix}[{', '.join(f'"{i}"' for i in items)}]{suffix}"
+            break
+    return "".join(lines)
+
+
+def _post_restore_hooks(
+    root: Path,
+    tpl_manifest: dict[str, Any],
+    effective: Selection,
+    *,
+    relock: bool,
+    regenerate_docs: bool,
+) -> None:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    if regenerate_docs and (root / "scripts" / "generate_docs.py").is_file():
+        env_docs = env | {"PYTHONPATH": f"{root / 'src'}:{root / 'scripts'}"}
+        subprocess.run(
+            [sys.executable, "scripts/generate_docs.py"], cwd=root, env=env_docs, check=True
+        )
+    if not relock:
+        return
+    selected = _selected_entries(tpl_manifest, effective)
+    if any(o.get("requirements") or o.get("requirements_dev") for o in selected) and (
+        uv := shutil.which("uv")
+    ):
+        _run_with_offline_fallback([uv, "lock", "--offline"], [uv, "lock"], cwd=root, env=env)
+    if (
+        any(o.get("npm") for o in selected)
+        and (root / PACKAGE_JSON_PATH).is_file()
+        and (npm := shutil.which("npm"))
+    ):
+        base = [npm, "install", "--package-lock-only", "--ignore-scripts"]
+        _run_with_offline_fallback([*base, "--offline"], base, cwd=root / "frontend", env=env)
+
+
+# --- CLI -------------------------------------------------------------------------------------
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scripts/prune",
+        description="Remove unused Aquarium building blocks, or restore them from the template.",
+    )
+    parser.add_argument("blocks", nargs="*", help="building block names from blocks.toml")
+    parser.add_argument(
+        "--restore", action="store_true", help="restore blocks from the recorded template version"
+    )
+    parser.add_argument(
+        "--from", dest="source", type=Path, help="local template directory for --restore"
+    )
+    parser.add_argument(
+        "--template-only", action="store_true", help="remove template-only files (SET-04)"
+    )
+    parser.add_argument(
+        "--pointer",
+        action="append",
+        default=[],
+        metavar="TOOL",
+        help="remove (or with --restore, restore) an AI tool pointer (SET-05); repeatable",
+    )
+    parser.add_argument(
+        "--without-language",
+        action="append",
+        default=[],
+        metavar="LANG",
+        help="remove (or with --restore, restore) an optional UI language, e.g. de (SET-11)",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="show what would change only")
+    parser.add_argument("--no-lock", action="store_true", help="skip uv lock and npm lock update")
+    parser.add_argument(
+        "--root", type=Path, default=ROOT, help="repository root (default: this repo)"
+    )
+    return parser
+
+
+def _print_prune(report: PruneReport, *, dry_run: bool) -> None:
+    verb = "Would prune" if dry_run else "Pruned"
+    parts = [
+        *(f"block {name}" for name in report.blocks),
+        *(f"language {name}" for name in report.languages),
+        *(f"pointer {name}" for name in report.pointers),
+        *(["template-only"] if report.template_only else []),
+    ]
+    sys.stdout.write(f"{verb}: {', '.join(parts) or 'nothing'}\n")
+    sys.stdout.write(
+        f"  removed files: {len(report.removed_files)}, "
+        f"emptied & deleted: {len(report.emptied_files)}, "
+        f"updated files: {len(report.updated_files)}\n"
+    )
+    if report.orphans:
+        sys.stderr.write("prune: leftover block identifiers found:\n")
+        sys.stderr.writelines(f"  {item}\n" for item in report.orphans)
+
+
+def _print_restore(report: RestoreReport, *, dry_run: bool) -> None:
+    verb = "Would restore" if dry_run else "Restored"
+    parts = [
+        *(f"block {name}" for name in report.blocks),
+        *(f"language {name}" for name in report.languages),
+        *(f"pointer {name}" for name in report.pointers),
+    ]
+    sys.stdout.write(f"{verb}: {', '.join(parts) or 'nothing'}\n")
+    sys.stdout.write(
+        f"  restored files: {len(report.restored_files)}, "
+        f"updated files: {len(report.updated_files)}, "
+        f"already present: {len(report.skipped_files)}\n"
+    )
+    if report.manual_hunks:
+        sys.stderr.write("prune: apply these hunks by hand (project file diverged):\n")
+        sys.stderr.writelines(f"  {item}\n" for item in report.manual_hunks)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point for scripts/prune."""
+    args = _parser().parse_args(argv)
+    selection = Selection(
+        blocks=frozenset(args.blocks),
+        languages=frozenset(args.without_language),
+        pointers=frozenset(args.pointer),
+        template_only=bool(args.template_only),
+    )
+    if selection.is_empty():
+        sys.stderr.write(
+            "prune: specify at least one block, --pointer, --without-language or --template-only\n"
+        )
+        return 2
+    try:
+        if args.restore:
+            if args.template_only:
+                sys.stderr.write("prune: --template-only cannot be combined with --restore\n")
+                return 2
+            report = restore_repository(
+                args.root,
+                selection,
+                source=args.source,
+                dry_run=args.dry_run,
+                relock=not args.no_lock,
+            )
+            _print_restore(report, dry_run=args.dry_run)
+            return 0
+        pruned_report = prune_repository(
+            args.root, selection, dry_run=args.dry_run, relock=not args.no_lock
+        )
+    except (ValueError, RuntimeError) as error:
+        sys.stderr.write(f"prune: {error}\n")
+        return 1
+    _print_prune(pruned_report, dry_run=args.dry_run)
+    return 1 if pruned_report.orphans else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

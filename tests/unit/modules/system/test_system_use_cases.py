@@ -76,7 +76,12 @@ SERVER = FakeServer()
 
 def test_show_status_collects_program_settings_and_volumes() -> None:
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "de")
+    language = "en"
+    language = "de"  # aquarium:language de
+    settings = settings_with(
+        LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000),
+        language,  # type: ignore[arg-type]
+    )
     volumes = FakeVolumes({Path("/config"): 1234}, writable={Path("/config")})
     report = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
@@ -92,7 +97,7 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
         "3.14.8",
         "aarch64",
     )
-    assert report.language == "de"
+    assert report.language == language
     assert report.log_files is True
     assert report.volumes == (
         VolumeStatus("config", Path("/config"), 1234, writable=True),  # no area of the gateway

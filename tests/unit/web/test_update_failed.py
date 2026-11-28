@@ -27,7 +27,9 @@ def _call(path: str) -> tuple[str, dict[str, str], bytes]:
 
 def test_the_message_names_both_versions_and_the_backup_in_every_language() -> None:
     messages = update_messages(ROOT / "config" / "frontend" / "i18n", ERROR)
-    assert set(messages) == {"en", "de"}
+    expected = {"en"}
+    expected.add("de")  # aquarium:language de
+    assert set(messages) == expected
     for text in messages.values():
         assert "2.0.0" in text
         assert "1.0.0" in text
