@@ -9,6 +9,7 @@ import tempfile
 import tomllib
 from collections import Counter
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pytest
 import yaml
@@ -1076,3 +1077,104 @@ def test_the_browser_sends_pieces_as_large_as_the_server_takes() -> None:
     found = re.search(r"export const PIECE_MB = (\d+);", text(_UPLOAD_CLIENT) or "")
     assert found is not None
     assert int(found.group(1)) == config["transfer"]["chunk_mb"]
+
+
+_SELF_PROVIDED_FIELDS = 7
+
+
+def _self_provided_rows(doc_text: str) -> dict[str, list[str]]:
+    """Rows of `### Self-provided packages` in docs/build.md, keyed by package name."""
+    if "### Self-provided packages" not in doc_text:
+        return {}
+    part = doc_text.split("### Self-provided packages", 1)[1].split("\n##", 1)[0]
+    rows: dict[str, list[str]] = {}
+    for line in part.splitlines():
+        if not line.startswith("| `"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        match = re.match(r"`([a-z0-9][a-z0-9._-]*)`\s+\S+", cells[0])
+        if match:
+            rows[match.group(1)] = cells
+    return rows
+
+
+def _check_self_provided_entry(
+    pkg: str,
+    entry: dict[str, Any],
+    licenses: set[str],
+    sources: dict[str, Any],
+    row: list[str] | None,
+) -> list[str]:
+    problems: list[str] = []
+    if entry.get("from") != "release":
+        problems.append(f"{pkg}: must come from release")
+    reason = str(entry.get("reason", "")).strip()
+    if not reason or "docs/build.md" not in reason:
+        problems.append(f"{pkg}: missing reason pointing to docs/build.md")
+    if pkg not in licenses:
+        problems.append(f"{pkg}: missing license file in targets.toml")
+    expected_path = f"toolchain/wheels/{entry['name']}"
+    if sources.get(pkg) != {"path": expected_path}:
+        problems.append(f"{pkg}: [tool.uv.sources] must point to {expected_path}")
+    if row is None or len(row) != _SELF_PROVIDED_FIELDS or not all(row):
+        problems.append(f"{pkg}: incomplete row in docs/build.md")
+    elif entry["sha256"] not in row[1]:
+        problems.append(f"{pkg}: SHA-256 mismatch in docs/build.md")
+    return problems
+
+
+def _self_provided_problems(
+    targets: dict[str, Any], pyproject: dict[str, Any], doc_text: str
+) -> list[str]:
+    """Every mismatch between self-provided wheels in targets.toml, pyproject.toml and build.md."""
+    entries: list[dict[str, Any]] = list(targets.get("file", []))
+    wheels = {e["tool"]: e for e in entries if e.get("kind") == "wheel"}
+    licenses = {
+        e["tool"] for e in entries if e.get("kind") == "license" and e.get("from") == "release"
+    }
+    sources: dict[str, Any] = pyproject.get("tool", {}).get("uv", {}).get("sources", {})
+    rows = _self_provided_rows(doc_text)
+    problems = [
+        f"undocumented or extra row: {name}" for name in sorted(rows.keys() - wheels.keys())
+    ]
+    for pkg, entry in sorted(wheels.items()):
+        problems += _check_self_provided_entry(pkg, entry, licenses, sources, rows.get(pkg))
+    return problems
+
+
+def test_every_self_provided_package_is_documented_with_its_reason() -> None:
+    """REL-03: targets.toml, pyproject.toml and docs/build.md agree on self-provided packages."""
+    targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    doc_text = (ROOT / "docs/build.md").read_text(encoding="utf-8")
+    assert _self_provided_problems(targets, pyproject, doc_text) == []
+
+
+def test_the_self_provided_check_finds_missing_reasons_and_entries() -> None:
+    wheel = {
+        "name": "pkg-1.0.0-py3-none-any.whl",
+        "kind": "wheel",
+        "tool": "pkg",
+        "sha256": "a" * 64,
+        "from": "release",
+        "reason": "Alpha package (docs/build.md)",
+    }
+    lic = {"name": "pkg-1.0.0.LICENSE", "kind": "license", "tool": "pkg", "from": "release"}
+    pyproject: dict[str, Any] = {
+        "tool": {
+            "uv": {"sources": {"pkg": {"path": "toolchain/wheels/pkg-1.0.0-py3-none-any.whl"}}}
+        }
+    }
+    digest = "a" * 64
+    doc = (
+        "### Self-provided packages\n\n"
+        "| Package | Origin & SHA-256 | Reason | License | Glue | Date | Exit |\n"
+        "| --- | --- | --- | --- | --- | --- | --- |\n"
+        f"| `pkg` 1.0.0 | https://example.org · {digest} | Ground 2 | MIT | `src/a.py` | 2026-11-28"
+        " | Stable |\n"
+    )
+    assert _self_provided_problems({"file": [wheel, lic]}, pyproject, doc) == []
+    assert _self_provided_problems({"file": [{**wheel, "reason": ""}, lic]}, pyproject, doc)
+    assert _self_provided_problems({"file": [wheel]}, pyproject, doc)
+    assert _self_provided_problems({"file": [wheel, lic]}, {"tool": {"uv": {}}}, doc)
+    assert _self_provided_problems({"file": [wheel, lic]}, pyproject, "")

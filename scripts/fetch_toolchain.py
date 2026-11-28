@@ -50,6 +50,8 @@ FOLDERS = {
     "tool": "tools",
     "browser": "browsers",
     "model": "models",
+    "wheel": "wheels",
+    "license": "wheels",
 }
 CHUNK = 1 << 20
 ATTEMPTS = 8
@@ -226,7 +228,12 @@ def main() -> None:
     parser.add_argument("--targets", required=True, type=Path)
     parser.add_argument("--toolchain", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--kinds", default="tool,model", type=kinds, help="default: tool,model")
+    parser.add_argument(
+        "--kinds",
+        default="tool,model,wheel,license",
+        type=kinds,
+        help="default: tool,model,wheel,license",
+    )
     parser.add_argument("--base-status", type=Path, help="resolve the Debian packages against it")
     args = parser.parse_args()
 

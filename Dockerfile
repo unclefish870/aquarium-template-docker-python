@@ -13,9 +13,9 @@
 
 # debian:13-slim by digest (CTR-02). Forced duplicate of [base_image] in targets.toml, kept equal by a consistency
 # test.
-ARG BASE_IMAGE=debian:13-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+ARG BASE_IMAGE=debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # uv by digest (CTR-02). Forced duplicate of [uv] in targets.toml, kept equal by a consistency test.
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d
 
 FROM ${UV_IMAGE} AS uv
 FROM scratch AS toolchain
@@ -65,8 +65,8 @@ until apt-get update -qq --error-on=any; do
     sleep $((attempt * 10))
     attempt=$((attempt + 1))
 done
-# For this stage only: the CA certificates for the downloads below, and curl for Python.
-apt-get install -qq --yes --no-install-recommends ca-certificates curl >/dev/null
+# For this stage only: the CA certificates for the downloads below, curl for Python, and libatomic1 for Node.js.
+apt-get install -qq --yes --no-install-recommends ca-certificates curl libatomic1 >/dev/null
 # Python, checked with sha256sum before anything from it runs; Python then checks the rest.
 set -- $(awk -v want="\"$arch\"" '
     function flush() { if (kind == "\"python\"" && arch == want) print name, sha, source
@@ -91,6 +91,10 @@ set -eu
 export PYTHONDONTWRITEBYTECODE=1 UV_FROZEN=1 UV_NO_INSTALL_PROJECT=1 UV_PYTHON=/opt/python/bin/python3 \
     UV_PROJECT_ENVIRONMENT=/opt/python UV_CACHE_DIR=/tmp/uv UV_LINK_MODE=copy
 cd /build/project
+if [ -d /fetch/wheels ]; then
+    mkdir -p /build/project/toolchain
+    cp -a /fetch/wheels /build/project/toolchain/wheels
+fi
 rm -rf /opt/python && tar -xzf /build/python.tar.gz -C /opt
 uv sync --quiet --no-dev
 cp -a /opt/python /fetch/python-runtime
@@ -229,6 +233,7 @@ RUN --network=none \
     --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
     --mount=type=bind,source=scripts/vue.py,target=/build/vue.py <<'EOF'
 set -eu
+dpkg --install --skip-same-version /fetch/debs/libatomic1_*.deb >/dev/null
 mkdir /tmp/node
 tar -xzf /fetch/tools/node-v*.tar.gz -C /tmp/node --strip-components=1
 cp -a /fetch/node_modules /app/frontend/node_modules

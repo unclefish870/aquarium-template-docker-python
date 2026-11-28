@@ -3,17 +3,44 @@
 // hashed name into Vite's manifest, the dev server answers it at <base>icons.svg. A name Lucide does not have stops
 // the build.
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 
 const ICONS = "icons.svg";
 const TAG = /\{%\s*icon\s+["']([^"']*)["']/g;
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const EXPORT_LINE = /^export \{([^}]+)\} from '\.\/icons\/([a-z0-9-]+)\.mjs';$/gm;
+const EXPORT_ALIAS = /default as ([A-Za-z0-9]+)/g;
 // Lucide's own attributes of every icon (@lucide/vue, defaultAttributes).
 const SYMBOL =
   'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 
 type IconNode = [string, Record<string, string | number>][];
+let aliases: Map<string, string> | undefined;
+
+function pascalCase(name: string): string {
+  return name
+    .split("-")
+    .map((part) => (part[0]?.toUpperCase() ?? "") + part.slice(1))
+    .join("");
+}
+
+function aliasMap(): Map<string, string> {
+  if (aliases) {
+    return aliases;
+  }
+  const map = new Map<string, string>();
+  const entry = createRequire(import.meta.url).resolve("@lucide/vue/dist/esm/lucide-vue.mjs");
+  const text = readFileSync(entry, "utf-8");
+  for (const [, exports = "", canonical = ""] of text.matchAll(EXPORT_LINE)) {
+    for (const [, symbol = ""] of exports.matchAll(EXPORT_ALIAS)) {
+      map.set(symbol, canonical);
+    }
+  }
+  aliases = map;
+  return map;
+}
 
 export function iconNames(templates: string): string[] {
   const names = new Set<string>();
@@ -28,16 +55,24 @@ export function iconNames(templates: string): string[] {
   return [...names].sort();
 }
 
+async function loadIcon(name: string): Promise<IconNode> {
+  const icon = (await import(`@lucide/vue/dist/esm/icons/${name}.mjs`)) as {
+    __iconData: { node: IconNode };
+  };
+  return icon.__iconData.node;
+}
+
 async function iconNode(name: string): Promise<IconNode> {
   if (!NAME.test(name)) {
     throw new Error(`icons: "${name}" is no icon name`);
   }
   try {
-    const icon = (await import(`@lucide/vue/dist/esm/icons/${name}.mjs`)) as {
-      __iconData: { node: IconNode };
-    };
-    return icon.__iconData.node;
+    return await loadIcon(name);
   } catch {
+    const canonical = aliasMap().get(pascalCase(name));
+    if (canonical) {
+      return loadIcon(canonical);
+    }
     throw new Error(`icons: Lucide has no icon "${name}" (https://lucide.dev/icons/)`);
   }
 }

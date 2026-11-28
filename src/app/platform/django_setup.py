@@ -182,7 +182,7 @@ def _new_caches() -> None:
     handler: Any = caches  # Any (QUA-02): its inner parts are not in the stubs
     handler.__dict__.pop("settings", None)  # Django keeps them from their first use
     handler._settings = None
-    handler._connections = type(handler._connections)()
+    handler._connections = type(handler)()._connections
 
 
 def close_connections() -> None:

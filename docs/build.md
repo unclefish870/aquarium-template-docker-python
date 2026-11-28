@@ -23,7 +23,8 @@ You never install anything for the program: no `pip install`, no system package,
 
 | What | Source | Pinned by | Checked by |
 | --- | --- | --- | --- |
-| Python packages | PyPI, the only index | `pyproject.toml` and `uv.lock` | the SHA-256 of every file in `uv.lock`; only wheels, never a build from source |
+| Python packages | PyPI, the only index (except self-provided packages below, REL-03) | `pyproject.toml` and `uv.lock` | the SHA-256 of every file in `uv.lock`; only wheels, never a build from source |
+| Self-provided packages | the toolchain release, never the registry (REL-03) | `targets.toml` (`kind = "wheel"`, `kind = "license"`) and `[tool.uv.sources]` in `pyproject.toml` | the SHA-256 in `targets.toml` and `uv.lock`; `LICENSE` (and `NOTICE`, if any) beside the wheel |
 | npm packages | the npm registry | `frontend/package.json` and `package-lock.json` | the integrity checksum of every package in the lock file |
 | Debian packages | snapshot.debian.org at the time in `[debian_packages]` | the snapshot time and the package groups in `targets.toml` | Debian's signed package index |
 | Python (python-build-standalone), Node.js, gitleaks, syft | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
@@ -60,12 +61,30 @@ toolchain release of the repository (REL-01):
 - **The Playwright browser** of the dev stage: its download server makes no promise to keep old builds.
 - **The source archive of sqlite-multiwriter**, which the stage `native` builds the SQLite extension from: GitHub makes
   its archive of a tag anew on request and gives no checksum for it, so the archive is kept with its own.
-- **What a project adds without a dependable source**, such as a program from a personal server (REL-03).
+- **What a project adds without a dependable source**, such as a program from a personal server or a self-provided
+  package (REL-03).
 - **The sources release** with the Debian source packages and SBOMs, because distributing an image brings source
   obligations, whichever way a package entered it (REL-04).
 
 The base image and uv are copied by digest into the project's own registry (SET-08), so that a moved tag or a
 deleted image upstream changes nothing.
+
+### Self-provided packages
+
+By exception to installing from PyPI or npm (REL-03), a package may be archived unmodified in the toolchain release
+(`from = "release"`) with its license files beside it when a holistic review (adoption, maintainer base, currency and
+fit to current versions — age alone is never a reason) meets one of four grounds: (1) no dependable registry or
+official download path, (2) uncertain alpha/pre-stable foundation with minimal adoption, (3) unmaintained for at least
+three years with no maintained replacement chosen and working only with our glue code, or (4) dubious installers run
+during installation. The build takes each entry only from the local toolchain (`[tool.uv.sources]`, no fallback to
+the registry), while `pip-audit` still checks every package by name and version. Every package update reviews whether
+an exception can return to its registry; a structural test keeps `config/build/targets.toml`, `pyproject.toml` and
+this table in agreement.
+
+| Package | Origin & SHA-256 | Reason | License | Glue / wrapper | Date | Exit condition |
+| --- | --- | --- | --- | --- | --- | --- |
+| `adaptive-concurrency` 0.1.1 | `https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl` · `05e598ddb3ebbe443b04d5fc1834b407ef040a382385f0c30e9e9f424507bc3c` | Ground 2: alpha release (`Development Status :: 3 - Alpha`) with single author and minimal adoption | Apache-2.0 (`LICENSE` and `NOTICE` in wheel metadata and beside the wheel in the toolchain release) | `src/app/platform/parallel.py` (`WorkerTuner`) | 2026-11-28 | Return to PyPI once the package reaches a stable release (>= 1.0) with established adoption, or replace it behind `WorkerTuner`. |
+| `tinydb-smartcache` 2.0.0 | `https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl` · `c162fe6c558bb73ff1e6b33b168807ea87063e47e2b85cb9e84c12d4354aa7c8` | Ground 3: unmaintained since 2020-08-25, no maintained replacement chosen, works with TinyDB 4.9 only through our glue code | MIT (`LICENSE` in wheel metadata and beside the wheel in the toolchain release) | `src/app/platform/documents.py` (`DocumentTable`) | 2026-11-28 | Return to PyPI if active maintenance compatible with current TinyDB resumes, or adopt a maintained query-caching alternative. |
 
 ### What it costs
 
@@ -115,6 +134,7 @@ rest. Python and npm packages are not part of it; their lock files pin them.
 | --- | --- | --- |
 | `browser` | the Chrome Headless Shell for Playwright, per architecture | `browsers/` |
 | `tool`, `model` | the source archive of sqlite-multiwriter, and programs and model files the project adds without a dependable source (`from = "release"`) | `tools/`, `models/` |
+| `wheel`, `license` | unmodified wheels of self-provided packages and their `LICENSE` / `NOTICE` files beside them (`from = "release"`, REL-03) | `wheels/` |
 | `source`, `sbom` | source packages and SBOMs for the licenses; never read by the build | `sources/` |
 
 Every file is stored exactly as its vendor delivers it, checked against the checksum the vendor publishes: the GitHub

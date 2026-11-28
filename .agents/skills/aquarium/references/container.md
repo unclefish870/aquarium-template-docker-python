@@ -136,7 +136,7 @@ in something unchecked would multiply.
 | npm packages | the npm registry | `frontend/package-lock.json` with the integrity checksum of every package; `npm ci` without install scripts (UI-10) |
 | Debian packages | the Debian snapshot archive (main and security) at the point in time of `[debian_packages]` in `targets.toml` | apt with Debian's signed package index; installed later with `dpkg`, without network |
 | Python, Node.js and the tools | the vendor's release | version, address and SHA-256 per architecture in `targets.toml` |
-| Files without a dependable source, such as the Playwright browser | the toolchain release (REL-01) | SHA-256 in `targets.toml` |
+| Files without a dependable source, such as the Playwright browser and self-provided packages (REL-03) | the toolchain release (REL-01) | SHA-256 in `targets.toml` |
 | Base image and uv | their official images, mirrored (SET-08) | digest (CTR-02) |
 
 - **Waiting time.** A package that is added or updated takes only versions published at least 5 days earlier:

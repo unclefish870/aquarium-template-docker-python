@@ -22,6 +22,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 EXCEPTIONS = ROOT / "config" / "build" / "audit-exceptions.toml"
+UV_LOCK = ROOT / "uv.lock"
 
 
 def advisories(report: dict[str, Any]) -> list[tuple[str, str, set[str], list[str]]]:
@@ -69,22 +70,73 @@ def audit_problems(
     return problems
 
 
+def self_provided_packages(lock_path: Path = UV_LOCK) -> list[tuple[str, str]]:
+    """(name, version) of every package in uv.lock taken from a local toolchain path (REL-03)."""
+    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    found = [
+        (str(pkg["name"]), str(pkg["version"]))
+        for pkg in lock.get("package", [])
+        if "path" in pkg.get("source", {})
+    ]
+    return sorted(found)
+
+
+def strip_local_requirements(exported: str) -> str:
+    """Removes local-path entries from `uv export` so `--require-hashes` sees registry pins only."""
+    kept: list[str] = []
+    skipping = False
+    for line in exported.splitlines(keepends=True):
+        stripped = line.lstrip()
+        if skipping:
+            skipping = stripped.startswith("--hash=") or line.rstrip().endswith("\\")
+            continue
+        if stripped.startswith(("./", "../", "/")) or " @ file://" in line:
+            skipping = line.rstrip().endswith("\\")
+            continue
+        kept.append(line)
+    return "".join(kept)
+
+
+def _run_pip_audit(requirements: Path, *, require_hashes: bool) -> dict[str, Any] | None:
+    command = ["pip-audit", "--disable-pip", "--progress-spinner", "off", "--format", "json"]
+    command.append("--require-hashes" if require_hashes else "--no-deps")
+    command += ["-r", str(requirements)]
+    done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+    try:
+        report: dict[str, Any] = json.loads(done.stdout)
+    except json.JSONDecodeError:
+        sys.stderr.write(done.stdout + done.stderr)
+        return None
+    return report
+
+
 def report_of_lock() -> dict[str, Any] | None:
-    """pip-audit's JSON report over every package of uv.lock; None, said on stderr, without one."""
+    """pip-audit's JSON report over every package of uv.lock, self-provided ones included."""
     with tempfile.TemporaryDirectory() as folder:
         locked = Path(folder) / "requirements.txt"
         exported = ["uv", "export", "--frozen", "--all-groups", "--format", "requirements-txt"]
         exported += ["--quiet", "--output-file", str(locked)]
         # Fixed command lines; only a temporary file name is inserted.
         subprocess.run(exported, check=True, cwd=ROOT)  # noqa: S603
-        command = ["pip-audit", "--disable-pip", "--require-hashes", "--progress-spinner", "off"]
-        command += ["--format", "json", "-r", str(locked)]
-        done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
-    try:
-        report: dict[str, Any] = json.loads(done.stdout)
-    except json.JSONDecodeError:
-        sys.stderr.write(done.stdout + done.stderr)
-        return None
+        locked.write_text(
+            strip_local_requirements(locked.read_text(encoding="utf-8")), encoding="utf-8"
+        )
+        report = _run_pip_audit(locked, require_hashes=True)
+        if report is None:
+            return None
+        local = self_provided_packages()
+        if local:
+            pins = Path(folder) / "self-provided.txt"
+            pins.write_text(
+                "".join(f"{name}=={version}\n" for name, version in local), encoding="utf-8"
+            )
+            extra = _run_pip_audit(pins, require_hashes=False)
+            if extra is None:
+                return None
+            report["dependencies"] = [
+                *report.get("dependencies", []),
+                *extra.get("dependencies", []),
+            ]
     return report
 
 

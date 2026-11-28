@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.1 (commit 07f60c07da13), from https://docs.tabler.io/ui/layout/page-layouts.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/layout/page-layouts.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Aquarium has one layout: the vertical sidebar with the header, built by the app's frame (`frontend/src/app/frame/`); Django pages use the centred page. The other layouts are not loaded.
 

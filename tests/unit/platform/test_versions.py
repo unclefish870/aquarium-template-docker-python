@@ -137,19 +137,15 @@ def test_another_program_forgets_a_request_that_never_ended(tmp_path: Path) -> N
         versions.request_finished()
 
 
-def test_signing_out_removes_the_session_also_under_a_newer_version(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.mark.usefixtures("signed")
+def test_signing_out_removes_the_session_also_under_a_newer_version() -> None:
     """DAT-18: another process raised `sessions` while this request ran, and a parallel request
     of the same session cached it under the new version; signing out removes that copy too."""
-    from django.conf import settings  # noqa: PLC0415 - set up by the fixture
-    from django.core.cache import caches  # noqa: PLC0415
+    from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
 
     from app.platform.sessions import ENDED, SessionStore  # noqa: PLC0415
 
     cache = caches["default"]
-    # The web's part of the settings: the session data is signed with it.
-    monkeypatch.setattr(settings._wrapped, "SECRET_KEY", "a key for this test only")
     versions.request_started()
     try:
         session = SessionStore()
@@ -173,9 +169,19 @@ def signed() -> Iterator[None]:
     """The web's part of the settings: the session data is signed with it."""
     from django.conf import settings  # noqa: PLC0415 - set up by the fixture
 
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(settings._wrapped, "SECRET_KEY", "a key for this test only")
+    wrapped = settings._wrapped
+    had = "SECRET_KEY" in wrapped.__dict__
+    previous = wrapped.__dict__.get("SECRET_KEY")
+    wrapped.__dict__["SECRET_KEY"] = "a key for this test only"
+    settings.__dict__.pop("SECRET_KEY", None)
+    try:
         yield
+    finally:
+        settings.__dict__.pop("SECRET_KEY", None)
+        if had:
+            wrapped.__dict__["SECRET_KEY"] = previous
+        else:
+            wrapped.__dict__.pop("SECRET_KEY", None)
 
 
 @pytest.mark.usefixtures("signed")

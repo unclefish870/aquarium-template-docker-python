@@ -6,44 +6,46 @@ name = "aquarium"
 version = "1.0.0"
 description = "Rule set and template for building larger Python programs as Docker containers with any AI tool."
 readme = "README.md"
-requires-python = "==3.14.*"
+requires-python = "==3.15.*"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Andreas Manz [unclefish870]" }]
 # What the program needs at runtime; the building blocks of each package are in config/build/blocks.toml.
 dependencies = [
+    # self-provided from the toolchain release, do not switch back to PyPI (REL-03, docs/build.md)
     "adaptive-concurrency==0.1.1",
     "alembic==1.20.1",
-    "apprise==2.0.1",
+    "apprise==2.3.0",
     "boltons==26.2.0",
     "brotli==1.2.1",
-    "cachetools==8.0.0",
-    "croniter==6.2.4",
+    "cachetools==8.0.2",
+    "croniter==7.0.0",
     "cryptography==50.0.2",
     "defusedxml==0.7.1",
     "diskcache==5.6.3",
-    "django==6.1.2",
+    "django==6.1.3",
     "django-oauth-toolkit==3.4.1",
     "fsspec==2026.9.0",
-    "granian==2.8.5",
-    "httpx2==2.14.0",
+    "granian==2.8.9",
+    "httpx2==2.16.2",
     "mcp==2.3.0",
     "orjson==3.13.0",
     "pathvalidate==3.3.1",
     "prompt-toolkit==3.0.53",
     "psutil==7.2.2",
-    "psycopg==3.3.7",
-    "pyyaml==6.0.3",
+    "psycopg==3.3.9",
+    "pyyaml==6.0.4",
     "requests==2.34.2",  # aquarium:block external-connections
     "rich==15.0.0",
     "segno==1.6.6",
     "sortedcontainers==2.4.0",
-    "sqlalchemy==2.1.8",
-    "stamina==26.1.0",
-    "starlette==1.9.0",
+    "sqlalchemy==2.1.9",
+    "stamina==26.2.0",
+    "starlette==1.10.0",
     "tinydb==4.9.0",
+    # self-provided from the toolchain release, do not switch back to PyPI (REL-03, docs/build.md)
     "tinydb-smartcache==2.0.0",
-    "tzdata==2026.5",
+    "tzdata==2026.6",
     "whitenoise==6.12.0",
     "xmlschema==4.3.2",
 ]
@@ -54,32 +56,32 @@ Repository = "https://github.com/unclefish870/aquarium-template-docker-python"
 # What the dev stage needs on top: tests, linters, type checker, tools (never in the final image).
 [dependency-groups]
 dev = [
-    "certifi==2026.10.19",
+    "certifi==2026.11.20",
     "deptry==0.25.1",
     "django-stubs==6.1.2",
     "git-cliff==2.14.2",
     "httpcore==1.0.9",
     "httpx==0.29.0",
-    "hypothesis==6.170.2",
-    "import-linter==2.15",
+    "hypothesis==6.170.17",
+    "import-linter==2.17",
     "linkify-it-py==2.2.0",
-    "mutmut==3.8.0",
-    "mypy==2.4.0",
+    "mutmut==3.8.1",
+    "mypy==2.4.1",
     "packaging==26.3",
     "pillow==13.0.0",
     "pip-audit==2.10.1",
-    "playwright==1.64.0",
+    "playwright==1.65.2",
     "pre-commit==4.7.0",
-    "pytest==9.1.1",
+    "pytest==9.2.0",
     "pytest-cov==7.1.0",
-    "pytest-randomly==5.0.0",
+    "pytest-randomly==5.1.0",
     "pytest-socket==0.8.1",
     "pytest-timeout==2.4.0",
     "pytest-xdist==3.8.0",
-    "ruff==0.17.1",
-    "schemathesis==4.33.1",
+    "ruff==0.17.6",
+    "schemathesis==4.34.0",
     "skills-ref==0.1.1",
-    "typos==1.51.1",
+    "typos==1.52.2",
     "vulture==2.16",
 ]
 
@@ -107,6 +109,11 @@ python-downloads = "never"
 override-dependencies = ["uvicorn; sys_platform == 'never'"]
 # aquarium:end block external-access
 
+# Self-provided packages taken only from the toolchain release, never from PyPI (REL-03, docs/build.md).
+[tool.uv.sources]
+adaptive-concurrency = { path = "toolchain/wheels/adaptive_concurrency-0.1.1-py3-none-any.whl" }
+tinydb-smartcache = { path = "toolchain/wheels/tinydb_smartcache-2.0.0-py3-none-any.whl" }
+
 # The languages of the documents (DOC-06): ["en"], ["en", "de"] or ["de"]; the structural test checks every document.
 [tool.app.docs]
 languages = ["en"]
@@ -126,7 +133,7 @@ forbidden_imports = ["csv", "decimal", "fractions", "statistics", "sqlalchemy"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py315"
 src = ["src", "scripts", "tests"]
 extend-exclude = ["playground", "toolchain"]
 
@@ -170,7 +177,7 @@ max-nested-blocks = 3
 "tests/fakes/*/migrations/*" = ["RUF012"]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 strict = true
 mypy_path = "src:scripts:tests"
 files = ["src", "scripts", "tests"]

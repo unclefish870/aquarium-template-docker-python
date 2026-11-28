@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.1 (commit 07f60c07da13), from https://docs.tabler.io/ui/components/toast.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/toast.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `notify()`.
 
@@ -76,23 +76,23 @@ Stack multiple toasts together by putting them within one `.toast-container`.
 Tabler binds every element with `data-bs-toggle="toast"` to show the toast from its `data-bs-target` on click. This is the code that runs:
 
 ```ts
-onDOMContentLoaded(() => {
-  for (const toastTriggerEl of document.querySelectorAll<HTMLElement>('[data-bs-toggle="toast"], [data-tblr-toggle="toast"]')) {
-    try {
-      // A trigger whose target is missing is left alone instead of getting a
-      // click handler that throws.
-      const toastEl = SelectorEngine.getElementFromSelector(toastTriggerEl)
-      if (!toastEl) {
-        continue
-      }
+document.addEventListener('click', (event: MouseEvent) => {
+  const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>(SELECTOR_DATA_TOGGLE) : null
+  if (!trigger) {
+    return
+  }
 
-      const toast = Toast.getOrCreateInstance(toastEl) as InstanceType<typeof Toast>
-      toastTriggerEl.addEventListener('click', () => {
-        toast.show()
-      })
-    } catch (error) {
-      console.error(error)
-    }
+  if (['A', 'AREA'].includes(trigger.tagName)) {
+    event.preventDefault()
+  }
+
+  if (isDisabled(trigger)) {
+    return
+  }
+
+  const toastEl = SelectorEngine.getElementFromSelector(trigger)
+  if (toastEl) {
+    ;(Toast.getOrCreateInstance(toastEl) as InstanceType<typeof Toast>).show()
   }
 })
 ```

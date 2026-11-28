@@ -89,7 +89,7 @@ repository() {
 folder() {  # $1 = kind; the same layout as scripts/fetch_toolchain.py
   case $1 in
     python) echo python ;; tool) echo tools ;; browser) echo browsers ;; model) echo models ;;
-    source | sbom) echo sources ;;
+    wheel | license) echo wheels ;; source | sbom) echo sources ;;
     *) echo "update_toolchain: unknown kind $1" >&2; return 1 ;;
   esac
 }

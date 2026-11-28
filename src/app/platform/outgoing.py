@@ -987,7 +987,7 @@ class Outgoing:
         return max(0.0, (when - self._clock()).total_seconds())
 
     @staticmethod
-    def _again(error: Exception) -> bool | float:
+    def _again(error: BaseException) -> bool | float:
         """Whether, and after how long, stamina tries a call that may be tried again."""
         if isinstance(error, _BusyError):
             if error.wait is None:
@@ -1229,7 +1229,7 @@ class _BusyError(Exception):
         self.wait = wait
 
 
-def _never(_error: Exception) -> bool:
+def _never(_error: BaseException) -> bool:
     return False
 
 

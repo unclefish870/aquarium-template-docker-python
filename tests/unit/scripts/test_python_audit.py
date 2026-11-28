@@ -102,3 +102,23 @@ def test_every_python_exception_names_its_reason_test_and_review_date() -> None:
         assert isinstance(entry["review"], datetime.date), entry
         assert entry["reason"].strip(), entry
         assert entry["guard"].startswith("tests/"), entry
+
+
+def test_self_provided_packages_are_read_from_lock_and_stripped_from_export(tmp_path: Path) -> None:
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        '[[package]]\nname = "a"\nversion = "1.0"\n'
+        'source = { registry = "https://pypi.org/simple" }\n'
+        '[[package]]\nname = "b"\nversion = "2.0"\n'
+        'source = { path = "toolchain/wheels/b.whl" }\n',
+        encoding="utf-8",
+    )
+    assert python_audit.self_provided_packages(lock) == [("b", "2.0")]
+    exported = (
+        "a==1.0 \\\n"
+        "    --hash=sha256:111\n"
+        "./toolchain/wheels/b-2.0-py3-none-any.whl \\\n"
+        "    --hash=sha256:222\n"
+        "c @ file:///app/toolchain/wheels/c.whl\n"
+    )
+    assert python_audit.strip_local_requirements(exported) == "a==1.0 \\\n    --hash=sha256:111\n"

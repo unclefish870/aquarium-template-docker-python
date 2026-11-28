@@ -91,7 +91,8 @@ longer come from the registry. "Update at once, without the cooldown": see CTR-0
 ## REL-03 Source or archive, and the size zones of archived files
 
 **Rule.** Every file in `config/build/targets.toml` comes either from its source (`from = "source"`) or from an archive
-(`from = "release"`, or committed to Git). The packages of the lock files always come from their registries (CTR-05).
+(`from = "release"`, or committed to Git). The packages of the lock files come from their registries (CTR-05), except
+for the narrow self-provided packages below.
 
 - **From its source** when the source is dependable (REL-01); this is the default. Only in the `fetch` stage (CTR-04),
   always with SHA-256, source and checksum in `targets.toml`; every later stage runs without network, and the container
@@ -119,6 +120,26 @@ as an ADR. The license check is unchanged (LIC-02).
 
 **Model files** (for example AI weights) follow the same rules: from a model hub with a fixed revision and SHA-256 they
 come from their source, loaded in `fetch`, never at container start.
+
+**Self-provided packages.** By exception, a package that would normally come from PyPI or npm may be archived in the
+toolchain release (`from = "release"`) when a holistic review of adoption, maintainer base, currency and fit to current
+versions meets one of four grounds — **age alone is never a reason**:
+
+1. no dependable registry or official download path, or pieces gathered from unofficial places;
+2. uncertain foundation (alpha or pre-stable status with minimal adoption that the program still relies on);
+3. unmaintained for at least three years with no maintained replacement chosen, **and** it works with current versions
+   only through our own glue code;
+4. the package runs dubious installers of its own during installation.
+
+Every self-provided package requires the owner's approval and a license that permits redistribution (LIC-02, REL-04).
+It is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
+unmodified upstream source in a disposable container when no wheel exists) with its `LICENSE` (and `NOTICE`, if any)
+beside it. Fixes stay in our own glue code, never inside the package. Its `[[file]]` entry in `targets.toml` records
+the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`) points exclusively to the local
+toolchain path with no fallback to the registry, `docs/build.md` lists every self-provided package with its fixed
+fields including an exit condition, and a structural test keeps `targets.toml`, `pyproject.toml` and `docs/build.md`
+in agreement. Security audits (`pip-audit`, `npm audit`) still check the package by name and version, and every package
+update reviews whether an exception can return to its registry.
 
 **Why.** A dependable source already keeps every version; archiving it again costs storage and a release for every
 update. A source that may vanish needs an archive, and the zones keep that archive within the limits of Git and GitHub.

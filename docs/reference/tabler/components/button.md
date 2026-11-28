@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.1 (commit 07f60c07da13), from https://docs.tabler.io/ui/components/button.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/button.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. Several buttons stand in a `btn-list`.
 
@@ -517,8 +517,6 @@ A [dropdown](/ui/components/dropdown) button opens a menu with more options. It 
         <path d="M16 3v4" />
         <path d="M8 3v4" />
         <path d="M4 11h16" />
-        <path d="M11 15h1" />
-        <path d="M12 15v3" />
       </svg>
     </button>
     <div class="dropdown-menu">
@@ -534,8 +532,6 @@ A [dropdown](/ui/components/dropdown) button opens a menu with more options. It 
         <path d="M16 3v4" />
         <path d="M8 3v4" />
         <path d="M4 11h16" />
-        <path d="M11 15h1" />
-        <path d="M12 15v3" />
       </svg> Show calendar
     </button>
     <div class="dropdown-menu">

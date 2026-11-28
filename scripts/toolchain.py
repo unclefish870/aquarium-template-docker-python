@@ -116,6 +116,8 @@ FOLDERS = {
     "tool": "tools",
     "browser": "browsers",
     "model": "models",
+    "wheel": "wheels",
+    "license": "wheels",
     "source": "sources",
     "sbom": "sources",
 }
@@ -840,7 +842,7 @@ def main() -> None:
     add = commands.add_parser("add", help="add a file the project brings itself")
     add.add_argument("--tool", required=True, type=matching(r"[a-z0-9][a-z0-9._-]*"))
     add.add_argument("--arch", required=True, choices=[*KNOWN_ARCHITECTURES, "any"])
-    add.add_argument("--kind", default="tool", choices=["tool", "model"])
+    add.add_argument("--kind", default="tool", choices=["tool", "model", "wheel", "license"])
     add.add_argument("--sha256", type=matching(r"[0-9a-fA-F]{64}"))
     add.add_argument("--from", dest="origin", default="release", choices=["release", "source"])
     add.add_argument("url", type=matching(r'https://[^\s"\\]+'))

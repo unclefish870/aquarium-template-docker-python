@@ -251,6 +251,23 @@ def test_only_the_chosen_kinds_are_collected(
         _run_main(monkeypatch, tmp_path, [browser], "--kinds", "deb")
 
 
+def test_self_provided_wheels_and_licenses_are_verified_from_local_toolchain(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "toolchain/wheels").mkdir(parents=True)
+    (tmp_path / "toolchain/wheels/pkg-1.0-py3-none-any.whl").write_bytes(CONTENT)
+    (tmp_path / "toolchain/wheels/pkg-1.0.LICENSE").write_bytes(CONTENT)
+    entries = [
+        _entry(name="pkg-1.0-py3-none-any.whl", kind="wheel", tool="pkg", **{"from": "release"}),
+        _entry(name="pkg-1.0.LICENSE", kind="license", tool="pkg", **{"from": "release"}),
+    ]
+    _run_main(monkeypatch, tmp_path, entries)
+    assert sorted(p.name for p in (tmp_path / "out/wheels").iterdir()) == [
+        "pkg-1.0-py3-none-any.whl",
+        "pkg-1.0.LICENSE",
+    ]
+
+
 def test_a_damaged_local_file_stops_the_build_with_every_problem_named(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

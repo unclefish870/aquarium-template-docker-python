@@ -230,7 +230,7 @@ requirements = [
     "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "django", "elementpath", "fsspec",
     "granian", "h11", "httpcore2", "httpx2", "idna", "markdown", "markdown-it-py", "mdurl", "oauthlib",
     "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments", "python-dateutil", "pyyaml", "requests",
-    "requests-oauthlib", "rich", "six", "sqlparse", "stamina", "tenacity", "tinydb", "truststore",
+    "requests-oauthlib", "rich", "sqlparse", "stamina", "tenacity", "tinydb", "truststore",
     "typing-extensions", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
@@ -241,7 +241,7 @@ requirements_dev = [
     "librt", "license-expression", "linkify-it-py", "markdown-it-py", "markupsafe", "mdit-py-plugins", "mdurl",
     "msgpack", "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python", "packaging", "pathspec", "pillow",
     "pip", "pip-api", "pip-audit", "pip-requirements-parser", "platformdirs", "playwright", "pluggy", "pre-commit",
-    "py-serializable", "pyee", "pygments", "pyparsing", "pyrate-limiter", "pytest", "pytest-cov", "pytest-randomly",
+    "py-serializable", "pygments", "pyparsing", "pyrate-limiter", "pytest", "pytest-cov", "pytest-randomly",
     "pytest-socket", "pytest-timeout", "pytest-xdist", "python-discovery", "pyyaml", "requests",
     "requirements-parser", "rich", "ruff", "schemathesis", "setproctitle", "sortedcontainers", "sqlparse", "textual",
     "tomli", "tomli-w", "types-pyyaml", "typing-extensions", "typos", "urllib3", "virtualenv", "vulture", "werkzeug"
