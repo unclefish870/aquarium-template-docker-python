@@ -2167,7 +2167,24 @@
       "tool_capabilities": "Can do",
       "built_with": "Built with",
       "template": "({license}, {copyright})",
-      "failed": "The program's facts could not be loaded."
+      "failed": "The program's facts could not be loaded.",
+      "components": "Third-party components and licenses",
+      "components_count": "{shown} of {total}",
+      "components_search": "Search components or licenses",
+      "components_search_placeholder": "Name, license or ecosystem",
+      "components_ecosystem": "Ecosystem",
+      "components_all": "All ecosystems",
+      "components_none": "No component matches this filter.",
+      "components_notice": "Notice and attribution",
+      "components_source": "Source",
+      "ecosystem": {
+        "aquarium": "Template",
+        "tool": "Runtime",
+        "vendored": "Browser library",
+        "python": "Python",
+        "npm": "Frontend",
+        "debian": "Debian"
+      }
     },
     "two_factor": {
       "title": "Two-factor sign-in",

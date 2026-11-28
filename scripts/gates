@@ -197,6 +197,8 @@ full_code() {
   python3 scripts/python_audit.py
   echo "== npm audit (SEC-13)"
   python3 scripts/vue.py audit
+  echo "== license audit (LIC-02, LIC-05, QUA-14)"
+  python3 scripts/licenses.py audit
   echo "== gitleaks over the history"
   gitleaks git --redact --no-banner
   echo "== .secrets/ is ignored"

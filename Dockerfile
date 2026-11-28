@@ -257,8 +257,14 @@ COPY reference/ /app/reference/
 COPY --from=frontend /out/vue/ /app/src/app/entrypoints/web/static/build/vue/
 # sqlite-multiwriter with its license, NOTICE and SBOM.
 COPY --from=native /out/ /opt/aquarium/
-RUN --network=none <<'EOF'
+RUN --network=none \
+    --mount=type=bind,source=scripts/licenses.py,target=/build/licenses.py \
+    --mount=type=bind,source=LICENSE,target=/build/top/LICENSE \
+    --mount=type=bind,source=THIRD_PARTY_NOTICES.md,target=/build/top/THIRD_PARTY_NOTICES.md <<'EOF'
 set -eu
+# Image license collection (LIC-01, LIC-05): project LICENSE, THIRD_PARTY_NOTICES.md, Aquarium notice,
+# Apache NOTICE files, weak-copyleft license texts and OFL-1.1 font licenses.
+python3 -I /build/licenses.py collect --root /app --top-files /build/top --out /opt/aquarium/licenses
 # No image ships an extension that its own start would refuse: the version and SQLite are the tested pair.
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -c 'from pathlib import Path
 from app.platform import multiwriter

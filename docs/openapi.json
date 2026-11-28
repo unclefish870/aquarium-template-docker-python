@@ -20792,6 +20792,13 @@
           "banner": {
             "type": "string",
             "description": "The ASCII banner, lines with LF."
+          },
+          "components": {
+            "type": "array",
+            "description": "Shipped third-party components and licenses (LIC-01, DAT-07).",
+            "items": {
+              "$ref": "#/components/schemas/ComponentNotice"
+            }
           }
         },
         "required": [
@@ -20804,7 +20811,8 @@
           "repository",
           "license",
           "aquarium",
-          "banner"
+          "banner",
+          "components"
         ],
         "additionalProperties": false
       },
@@ -21655,6 +21663,42 @@
           "schema_version",
           "runs",
           "next"
+        ],
+        "additionalProperties": false
+      },
+      "ComponentNotice": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "ecosystem": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "inclusion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "notice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "ecosystem",
+          "license",
+          "inclusion",
+          "source",
+          "notice"
         ],
         "additionalProperties": false
       },

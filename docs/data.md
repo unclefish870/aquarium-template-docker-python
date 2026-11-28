@@ -283,8 +283,12 @@ bundles the changes of all processes into one write per file, under the file's l
 document under its ID or deletes it, so that a change sent again does no harm. A change may name the version of the
 document it was made for, and is written only while the document still has it; otherwise its sender alone gets
 `changed_meanwhile` (`412` in the API) and the other changes of the bundle are written. A restore holds the lock
-`locks/documents.lock` while it switches `documents/`, so that no change lands in between. Documents shipped with the program, once it has some, are read from
-`reference/seed/reference.tinydb` and never changed.
+`locks/documents.lock` while it switches `documents/`, so that no change lands in between. Documents shipped with the
+program are read from `reference/seed/reference.tinydb` and never changed: the build's license inventory
+(`scripts/licenses.py generate`) writes the **component and license directory** (every shipped third-party Python,
+frontend, Debian, tool and vendored component plus the Aquarium template itself, with version, SPDX license, source
+and NOTICE text) into table `components` (and weak-copyleft, font and template license texts into `license_texts`),
+which the page About displays and lets users search (LIC-01, LIC-05).
 
 The program itself keeps one document there, the **tool directory with the system profile**. Every start describes
 the system it runs on (architecture, the CPU and memory limits of the container, the versions of Python, Django and

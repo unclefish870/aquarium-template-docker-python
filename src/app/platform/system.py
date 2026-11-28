@@ -10,7 +10,8 @@ import tempfile
 from pathlib import Path
 
 from app.kernel.errors import ConfigError
-from app.kernel.program import ProgramInfo, Standards
+from app.kernel.program import ComponentNotice, ProgramInfo, Standards
+from app.platform.documents import Documents, DocumentsError
 from app.platform.files import read_toml
 
 # The files next to a SQLite database, counted with it (`part_sizes`).
@@ -59,6 +60,35 @@ def read_banner() -> str:
     It heads `--version` and the shell in a terminal and the page "About"; it never goes to a log.
     """
     return importlib.resources.files("app").joinpath("banner.txt").read_text("ascii").rstrip("\n")
+
+
+def read_components(reference_documents: Path) -> tuple[ComponentNotice, ...]:
+    """Reads shipped third-party components from `reference.tinydb` (DAT-07, LIC-01).
+
+    Returns an empty tuple when the file is missing or unreadable so the About page stays usable.
+    """
+    if not reference_documents.is_file():
+        return ()
+    try:
+        rows = Documents.of(reference_documents, shipped=True).all("components")
+    except DocumentsError:
+        return ()
+    order = {"aquarium": 0, "tool": 1, "vendored": 2, "python": 3, "npm": 4, "debian": 5}
+    items = [
+        ComponentNotice(
+            name=str(row.get("name", "")),
+            version=str(row.get("version", "")),
+            ecosystem=str(row.get("ecosystem", "")),
+            license=str(row.get("license", "")),
+            inclusion=str(row.get("inclusion", "")),
+            source=str(row.get("source", "")),
+            notice=str(row.get("notice", "")),
+        )
+        for row in rows
+        if row.get("name")
+    ]
+    items.sort(key=lambda c: (order.get(c.ecosystem, 9), c.name.lower(), c.version))
+    return tuple(items)
 
 
 def _standards(targets: Path | None) -> Standards:

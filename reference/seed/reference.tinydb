@@ -1,0 +1,3652 @@
+{
+  "components": {
+    "1": {
+      "changes": "unchanged",
+      "ecosystem": "aquarium",
+      "inclusion": "project template (LIC-01)",
+      "license": "MIT",
+      "name": "Aquarium template",
+      "notice": "Copyright (c) 2026 Andreas Manz [unclefish870]\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "source": "https://github.com/unclefish870/aquarium-template-docker-python",
+      "version": "1.0.0"
+    },
+    "10": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "asgiref",
+      "notice": "",
+      "source": "https://github.com/django/asgiref/",
+      "version": "3.13.0"
+    },
+    "100": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lint",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lint/-/lint-6.9.8.tgz",
+      "version": "6.9.8"
+    },
+    "101": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/merge",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/merge/-/merge-6.12.3.tgz",
+      "version": "6.12.3"
+    },
+    "102": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/search",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/search/-/search-6.7.2.tgz",
+      "version": "6.7.2"
+    },
+    "103": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/state",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/state/-/state-6.7.6.tgz",
+      "version": "6.7.6"
+    },
+    "104": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/streamparser",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/streamparser/-/streamparser-6.0.0.tgz",
+      "version": "6.0.0"
+    },
+    "105": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/view",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/view/-/view-6.43.15.tgz",
+      "version": "6.43.15"
+    },
+    "106": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@floating-ui/core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@floating-ui/core/-/core-1.8.0.tgz",
+      "version": "1.8.0"
+    },
+    "107": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@floating-ui/dom",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.0.tgz",
+      "version": "1.8.0"
+    },
+    "108": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@floating-ui/utils",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.12.tgz",
+      "version": "0.2.12"
+    },
+    "109": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@floating-ui/vue",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@floating-ui/vue/-/vue-2.0.1.tgz",
+      "version": "2.0.1"
+    },
+    "11": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "attrs",
+      "notice": "",
+      "source": "https://www.attrs.org/",
+      "version": "26.1.0"
+    },
+    "110": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "OFL-1.1",
+      "name": "@fontsource-variable/geist",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@fontsource-variable/geist/-/geist-5.3.0.tgz",
+      "version": "5.3.0"
+    },
+    "111": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "OFL-1.1",
+      "name": "@fontsource-variable/geist-mono",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@fontsource-variable/geist-mono/-/geist-mono-5.3.0.tgz",
+      "version": "5.3.0"
+    },
+    "112": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@formkit/auto-animate",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@formkit/auto-animate/-/auto-animate-0.11.0.tgz",
+      "version": "0.11.0"
+    },
+    "113": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "Apache-2.0",
+      "name": "@internationalized/date",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@internationalized/date/-/date-3.12.4.tgz",
+      "version": "3.12.4"
+    },
+    "114": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "Apache-2.0",
+      "name": "@internationalized/number",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@internationalized/number/-/number-3.6.9.tgz",
+      "version": "3.6.9"
+    },
+    "115": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@jridgewell/gen-mapping",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz",
+      "version": "0.3.13"
+    },
+    "116": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@jridgewell/remapping",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@jridgewell/remapping/-/remapping-2.3.5.tgz",
+      "version": "2.3.5"
+    },
+    "117": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@jridgewell/resolve-uri",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz",
+      "version": "3.1.2"
+    },
+    "118": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@jridgewell/sourcemap-codec",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz",
+      "version": "1.6.0"
+    },
+    "119": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@jridgewell/trace-mapping",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz",
+      "version": "0.3.31"
+    },
+    "12": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "boltons",
+      "notice": "",
+      "source": "https://github.com/mahmoud/boltons",
+      "version": "26.2.0"
+    },
+    "120": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/common",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/common/-/common-1.5.4.tgz",
+      "version": "1.5.4"
+    },
+    "121": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/css",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/css/-/css-1.3.9.tgz",
+      "version": "1.3.9"
+    },
+    "122": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/highlight",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/highlight/-/highlight-1.2.5.tgz",
+      "version": "1.2.5"
+    },
+    "123": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/html",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/html/-/html-1.3.13.tgz",
+      "version": "1.3.13"
+    },
+    "124": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/javascript",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/javascript/-/javascript-1.5.6.tgz",
+      "version": "1.5.6"
+    },
+    "125": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/json",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/json/-/json-1.0.3.tgz",
+      "version": "1.0.3"
+    },
+    "126": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/lr",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/lr/-/lr-1.4.11.tgz",
+      "version": "1.4.11"
+    },
+    "127": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/markdown",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/markdown/-/markdown-1.8.1.tgz",
+      "version": "1.8.1"
+    },
+    "128": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/python",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/python/-/python-1.1.19.tgz",
+      "version": "1.1.19"
+    },
+    "129": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@lezer/yaml",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lezer/yaml/-/yaml-1.0.4.tgz",
+      "version": "1.0.4"
+    },
+    "13": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "brotli",
+      "notice": "",
+      "source": "https://github.com/google/brotli",
+      "version": "1.2.1"
+    },
+    "130": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "ISC",
+      "name": "@lucide/vue",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@lucide/vue/-/vue-1.78.0.tgz",
+      "version": "1.78.0"
+    },
+    "131": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@marijn/find-cluster-break",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz",
+      "version": "1.0.4"
+    },
+    "132": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@number-flow/vue",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@number-flow/vue/-/vue-0.5.2.tgz",
+      "version": "0.5.2"
+    },
+    "133": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@pinia/colada",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@pinia/colada/-/colada-1.4.9.tgz",
+      "version": "1.4.9"
+    },
+    "134": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@popperjs/core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@popperjs/core/-/core-2.11.8.tgz",
+      "version": "2.11.8"
+    },
+    "135": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@rolldown/pluginutils",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.0.1.tgz",
+      "version": "1.0.1"
+    },
+    "136": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "Apache-2.0",
+      "name": "@scarf/scarf",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@scarf/scarf/-/scarf-1.4.0.tgz",
+      "version": "1.4.0"
+    },
+    "137": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "Apache-2.0",
+      "name": "@swc/helpers",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.23.tgz",
+      "version": "0.5.23"
+    },
+    "138": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@tabler/core",
+      "notice": "This MIT notice also covers the offline Tabler component reference in docs/reference/tabler/ (LIC-05).",
+      "source": "https://registry.npmjs.org/@tabler/core/-/core-1.7.5.tgz",
+      "version": "1.7.5"
+    },
+    "139": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@tanstack/store",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@tanstack/store/-/store-0.11.2.tgz",
+      "version": "0.11.2"
+    },
+    "14": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "cachetools",
+      "notice": "",
+      "source": "https://github.com/tkem/cachetools/",
+      "version": "8.0.2"
+    },
+    "140": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@tanstack/table-core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@tanstack/table-core/-/table-core-9.3.1.tgz",
+      "version": "9.3.1"
+    },
+    "141": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@tanstack/virtual-core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.19.13.tgz",
+      "version": "3.19.13"
+    },
+    "142": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@tanstack/vue-table",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@tanstack/vue-table/-/vue-table-9.3.1.tgz",
+      "version": "9.3.1"
+    },
+    "143": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@tanstack/vue-virtual",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@tanstack/vue-virtual/-/vue-virtual-3.13.54.tgz",
+      "version": "3.13.54"
+    },
+    "144": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@types/estree",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@types/estree/-/estree-1.0.9.tgz",
+      "version": "1.0.9"
+    },
+    "145": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@types/trusted-types",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@types/trusted-types/-/trusted-types-2.0.7.tgz",
+      "version": "2.0.7"
+    },
+    "146": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@types/web-bluetooth",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@types/web-bluetooth/-/web-bluetooth-0.0.21.tgz",
+      "version": "0.0.21"
+    },
+    "147": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue-macros/common",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue-macros/common/-/common-3.1.4.tgz",
+      "version": "3.1.4"
+    },
+    "148": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/compiler-core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/compiler-core/-/compiler-core-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "149": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/compiler-dom",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/compiler-dom/-/compiler-dom-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "15": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MPL-2.0",
+      "name": "certifi",
+      "notice": "",
+      "source": "https://github.com/certifi/python-certifi",
+      "version": "2026.11.20"
+    },
+    "150": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/compiler-sfc",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/compiler-sfc/-/compiler-sfc-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "151": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/compiler-ssr",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/compiler-ssr/-/compiler-ssr-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "152": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/devtools-api",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/devtools-api/-/devtools-api-8.2.1.tgz",
+      "version": "8.2.1"
+    },
+    "153": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/devtools-kit",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/devtools-kit/-/devtools-kit-8.2.1.tgz",
+      "version": "8.2.1"
+    },
+    "154": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/devtools-shared",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/devtools-shared/-/devtools-shared-8.2.1.tgz",
+      "version": "8.2.1"
+    },
+    "155": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/reactivity",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/reactivity/-/reactivity-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "156": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/runtime-core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/runtime-core/-/runtime-core-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "157": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/runtime-dom",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/runtime-dom/-/runtime-dom-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "158": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/server-renderer",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/server-renderer/-/server-renderer-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "159": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vue/shared",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vue/shared/-/shared-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "16": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT-0",
+      "name": "cffi",
+      "notice": "",
+      "source": "https://cffi.readthedocs.io/",
+      "version": "2.1.1"
+    },
+    "160": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vueuse/core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vueuse/core/-/core-14.2.1.tgz",
+      "version": "14.2.1"
+    },
+    "161": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vueuse/core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vueuse/core/-/core-14.4.0.tgz",
+      "version": "14.4.0"
+    },
+    "162": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vueuse/integrations",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vueuse/integrations/-/integrations-14.4.0.tgz",
+      "version": "14.4.0"
+    },
+    "163": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vueuse/metadata",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vueuse/metadata/-/metadata-14.2.1.tgz",
+      "version": "14.2.1"
+    },
+    "164": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vueuse/metadata",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vueuse/metadata/-/metadata-14.4.0.tgz",
+      "version": "14.4.0"
+    },
+    "165": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vueuse/shared",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vueuse/shared/-/shared-14.2.1.tgz",
+      "version": "14.2.1"
+    },
+    "166": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@vueuse/shared",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@vueuse/shared/-/shared-14.4.0.tgz",
+      "version": "14.4.0"
+    },
+    "167": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@zxcvbn-ts/core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@zxcvbn-ts/core/-/core-4.3.0.tgz",
+      "version": "4.3.0"
+    },
+    "168": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@zxcvbn-ts/dictionary-compression",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@zxcvbn-ts/dictionary-compression/-/dictionary-compression-3.0.1.tgz",
+      "version": "3.0.1"
+    },
+    "169": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@zxcvbn-ts/language-common",
+      "notice": "This package includes data derived from third-party sources in passwords.json and diceware.json.\n\npasswords.json\nSource: Mark Burnett's ten million passwords release\n(https://medium.com/xato-security/today-i-am-releasing-ten-million-passwords-b6278bbe7495)\nAs in the original zxcvbn (https://github.com/dropbox/zxcvbn#acknowledgments):\nMark Burnett for releasing his 10M password corpus and for his 2005 book, Perfect Passwords: Selection, Protection, Authentication.\nLicense: the source author states that he is releasing the data set to the public domain\n(see the source article above). No position is taken here on the legal effect of that\ndedication in every jurisdiction.\n\ndiceware.json\nSource: Electronic Frontier Foundation, \"New Wordlists for Random Passphrases\" (2016)\n(https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases)\nObtained via https://github.com/dmuth/diceware/blob/main/assets/wordlist/wordlist-5-dice-eff.js\n(Apache-2.0 repository; the wordlist there is credited to the EFF page above).\nLicense: no licence is stated for the wordlist itself. The EFF website states that its original\nmaterial is licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)\n(https://www.eff.org/copyright).\n\nAny redistribution of this package must retain this notice.",
+      "source": "https://registry.npmjs.org/@zxcvbn-ts/language-common/-/language-common-4.2.0.tgz",
+      "version": "4.2.0"
+    },
+    "17": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "charset-normalizer",
+      "notice": "",
+      "source": "https://github.com/jawah/charset_normalizer",
+      "version": "3.5.3"
+    },
+    "170": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@zxcvbn-ts/language-de",
+      "notice": "This package includes data derived from OpenSubtitles via OPUS in commonWords.json\n(https://opus.nlpl.eu/).\n\nSource dataset: OpenSubtitles 2024\nProvider: Helsinki-NLP / OPUS\n\nLicense: ODC-BY (Open Data Commons Attribution License)\n\nOriginal data is attributed to subtitle contributors and rights holders.\nThis package contains a processed derivative:\n- tokenized text\n- frequency aggregation\n- normalization and filtering\n\nAny redistribution of this package must retain this notice.",
+      "source": "https://registry.npmjs.org/@zxcvbn-ts/language-de/-/language-de-4.1.2.tgz",
+      "version": "4.1.2"
+    },
+    "171": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "acorn",
+      "notice": "",
+      "source": "https://registry.npmjs.org/acorn/-/acorn-8.19.0.tgz",
+      "version": "8.19.0"
+    },
+    "172": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "ansi_up",
+      "notice": "",
+      "source": "https://registry.npmjs.org/ansi_up/-/ansi_up-6.0.6.tgz",
+      "version": "6.0.6"
+    },
+    "173": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "aria-hidden",
+      "notice": "",
+      "source": "https://registry.npmjs.org/aria-hidden/-/aria-hidden-1.2.6.tgz",
+      "version": "1.2.6"
+    },
+    "174": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "ast-kit",
+      "notice": "",
+      "source": "https://registry.npmjs.org/ast-kit/-/ast-kit-2.2.0.tgz",
+      "version": "2.2.0"
+    },
+    "175": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "ast-kit",
+      "notice": "",
+      "source": "https://registry.npmjs.org/ast-kit/-/ast-kit-3.0.0.tgz",
+      "version": "3.0.0"
+    },
+    "176": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "ast-walker-scope",
+      "notice": "",
+      "source": "https://registry.npmjs.org/ast-walker-scope/-/ast-walker-scope-0.10.0.tgz",
+      "version": "0.10.0"
+    },
+    "177": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "birpc",
+      "notice": "",
+      "source": "https://registry.npmjs.org/birpc/-/birpc-2.9.0.tgz",
+      "version": "2.9.0"
+    },
+    "178": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "bootstrap-vue-next",
+      "notice": "",
+      "source": "https://registry.npmjs.org/bootstrap-vue-next/-/bootstrap-vue-next-1.2.5.tgz",
+      "version": "1.2.5"
+    },
+    "179": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "buffer-from",
+      "notice": "",
+      "source": "https://registry.npmjs.org/buffer-from/-/buffer-from-1.1.2.tgz",
+      "version": "1.1.2"
+    },
+    "18": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "click",
+      "notice": "",
+      "source": "https://github.com/pallets/click/",
+      "version": "8.5.1"
+    },
+    "180": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "chokidar",
+      "notice": "",
+      "source": "https://registry.npmjs.org/chokidar/-/chokidar-6.0.0.tgz",
+      "version": "6.0.0"
+    },
+    "181": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "combine-errors",
+      "notice": "",
+      "source": "https://github.com/MatthewMueller/combine-errors",
+      "version": "3.0.4"
+    },
+    "182": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "confbox",
+      "notice": "",
+      "source": "https://registry.npmjs.org/confbox/-/confbox-0.1.8.tgz",
+      "version": "0.1.8"
+    },
+    "183": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "confbox",
+      "notice": "",
+      "source": "https://registry.npmjs.org/confbox/-/confbox-0.3.2.tgz",
+      "version": "0.3.2"
+    },
+    "184": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "crelt",
+      "notice": "",
+      "source": "https://registry.npmjs.org/crelt/-/crelt-1.0.7.tgz",
+      "version": "1.0.7"
+    },
+    "185": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "csstype",
+      "notice": "",
+      "source": "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz",
+      "version": "3.2.4"
+    },
+    "186": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "ISC",
+      "name": "custom-error-instance",
+      "notice": "",
+      "source": "https://registry.npmjs.org/custom-error-instance/-/custom-error-instance-2.1.1.tgz",
+      "version": "2.1.1"
+    },
+    "187": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "defu",
+      "notice": "",
+      "source": "https://registry.npmjs.org/defu/-/defu-6.1.7.tgz",
+      "version": "6.1.7"
+    },
+    "188": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "BSD-3-Clause",
+      "name": "diff",
+      "notice": "",
+      "source": "https://registry.npmjs.org/diff/-/diff-9.0.0.tgz",
+      "version": "9.0.0"
+    },
+    "189": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "Apache-2.0",
+      "name": "echarts",
+      "notice": "Apache ECharts\nCopyright 2017-2026 The Apache Software Foundation\n\nThis product includes software developed at\nThe Apache Software Foundation (https://www.apache.org/).",
+      "source": "https://registry.npmjs.org/echarts/-/echarts-6.1.0.tgz",
+      "version": "6.1.0"
+    },
+    "19": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "croniter",
+      "notice": "",
+      "source": "https://github.com/pallets-eco/croniter",
+      "version": "7.0.0"
+    },
+    "190": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "BSD-2-Clause",
+      "name": "entities",
+      "notice": "",
+      "source": "https://registry.npmjs.org/entities/-/entities-7.0.1.tgz",
+      "version": "7.0.1"
+    },
+    "191": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "esm-env",
+      "notice": "",
+      "source": "https://registry.npmjs.org/esm-env/-/esm-env-1.2.2.tgz",
+      "version": "1.2.2"
+    },
+    "192": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "estree-walker",
+      "notice": "",
+      "source": "https://registry.npmjs.org/estree-walker/-/estree-walker-2.0.2.tgz",
+      "version": "2.0.2"
+    },
+    "193": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "estree-walker",
+      "notice": "",
+      "source": "https://registry.npmjs.org/estree-walker/-/estree-walker-3.0.3.tgz",
+      "version": "3.0.3"
+    },
+    "194": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "exsolve",
+      "notice": "",
+      "source": "https://registry.npmjs.org/exsolve/-/exsolve-1.1.3.tgz",
+      "version": "1.1.3"
+    },
+    "195": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "fastest-levenshtein",
+      "notice": "",
+      "source": "https://registry.npmjs.org/fastest-levenshtein/-/fastest-levenshtein-1.0.16.tgz",
+      "version": "1.0.16"
+    },
+    "196": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "fdir",
+      "notice": "",
+      "source": "https://registry.npmjs.org/fdir/-/fdir-6.5.0.tgz",
+      "version": "6.5.0"
+    },
+    "197": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "focus-trap",
+      "notice": "",
+      "source": "https://registry.npmjs.org/focus-trap/-/focus-trap-8.2.6.tgz",
+      "version": "8.2.6"
+    },
+    "198": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "framer-motion",
+      "notice": "",
+      "source": "https://registry.npmjs.org/framer-motion/-/framer-motion-14.14.0.tgz",
+      "version": "14.14.0"
+    },
+    "199": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "Apache-2.0",
+      "name": "fuse.js",
+      "notice": "",
+      "source": "https://registry.npmjs.org/fuse.js/-/fuse.js-7.5.0.tgz",
+      "version": "7.5.0"
+    },
+    "2": {
+      "changes": "unchanged",
+      "ecosystem": "tool",
+      "inclusion": "bundled Python runtime",
+      "license": "PSF-2.0",
+      "name": "CPython (python-build-standalone)",
+      "notice": "",
+      "source": "https://github.com/astral-sh/python-build-standalone/releases/download/20261123/cpython-3.15.2%2B20261123-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "version": "3.15.2+20261123"
+    },
+    "20": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "Apache-2.0 OR BSD-3-Clause",
+      "name": "cryptography",
+      "notice": "",
+      "source": "https://github.com/pyca/cryptography/",
+      "version": "50.0.2"
+    },
+    "200": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "ISC",
+      "name": "graceful-fs",
+      "notice": "",
+      "source": "https://registry.npmjs.org/graceful-fs/-/graceful-fs-4.2.11.tgz",
+      "version": "4.2.11"
+    },
+    "201": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "gridstack",
+      "notice": "",
+      "source": "https://registry.npmjs.org/gridstack/-/gridstack-14.1.1.tgz",
+      "version": "14.1.1"
+    },
+    "202": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "hey-listen",
+      "notice": "",
+      "source": "https://registry.npmjs.org/hey-listen/-/hey-listen-1.0.8.tgz",
+      "version": "1.0.8"
+    },
+    "203": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "hookable",
+      "notice": "",
+      "source": "https://registry.npmjs.org/hookable/-/hookable-5.5.3.tgz",
+      "version": "5.5.3"
+    },
+    "204": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "is-stream",
+      "notice": "",
+      "source": "https://registry.npmjs.org/is-stream/-/is-stream-2.0.1.tgz",
+      "version": "2.0.1"
+    },
+    "205": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "BSD-3-Clause",
+      "name": "js-base64",
+      "notice": "",
+      "source": "https://registry.npmjs.org/js-base64/-/js-base64-3.9.6.tgz",
+      "version": "3.9.6"
+    },
+    "206": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "local-pkg",
+      "notice": "",
+      "source": "https://registry.npmjs.org/local-pkg/-/local-pkg-1.2.1.tgz",
+      "version": "1.2.1"
+    },
+    "207": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "local-pkg",
+      "notice": "",
+      "source": "https://registry.npmjs.org/local-pkg/-/local-pkg-2.0.0.tgz",
+      "version": "2.0.0"
+    },
+    "208": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "lodash._baseiteratee",
+      "notice": "",
+      "source": "https://registry.npmjs.org/lodash._baseiteratee/-/lodash._baseiteratee-4.7.0.tgz",
+      "version": "4.7.0"
+    },
+    "209": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "lodash._basetostring",
+      "notice": "",
+      "source": "https://registry.npmjs.org/lodash._basetostring/-/lodash._basetostring-4.12.0.tgz",
+      "version": "4.12.0"
+    },
+    "21": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "PSF-2.0",
+      "name": "defusedxml",
+      "notice": "",
+      "source": "https://github.com/tiran/defusedxml",
+      "version": "0.7.1"
+    },
+    "210": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "lodash._baseuniq",
+      "notice": "",
+      "source": "https://registry.npmjs.org/lodash._baseuniq/-/lodash._baseuniq-4.6.0.tgz",
+      "version": "4.6.0"
+    },
+    "211": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "lodash._createset",
+      "notice": "",
+      "source": "https://registry.npmjs.org/lodash._createset/-/lodash._createset-4.0.3.tgz",
+      "version": "4.0.3"
+    },
+    "212": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "lodash._root",
+      "notice": "",
+      "source": "https://registry.npmjs.org/lodash._root/-/lodash._root-3.0.1.tgz",
+      "version": "3.0.1"
+    },
+    "213": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "lodash._stringtopath",
+      "notice": "",
+      "source": "https://registry.npmjs.org/lodash._stringtopath/-/lodash._stringtopath-4.8.0.tgz",
+      "version": "4.8.0"
+    },
+    "214": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "lodash.throttle",
+      "notice": "",
+      "source": "https://registry.npmjs.org/lodash.throttle/-/lodash.throttle-4.1.1.tgz",
+      "version": "4.1.1"
+    },
+    "215": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "lodash.uniqby",
+      "notice": "",
+      "source": "https://registry.npmjs.org/lodash.uniqby/-/lodash.uniqby-4.5.0.tgz",
+      "version": "4.5.0"
+    },
+    "216": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "magic-string",
+      "notice": "",
+      "source": "https://registry.npmjs.org/magic-string/-/magic-string-0.30.21.tgz",
+      "version": "0.30.21"
+    },
+    "217": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "magic-string",
+      "notice": "",
+      "source": "https://registry.npmjs.org/magic-string/-/magic-string-1.4.5.tgz",
+      "version": "1.4.5"
+    },
+    "218": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "magic-string-ast",
+      "notice": "",
+      "source": "https://registry.npmjs.org/magic-string-ast/-/magic-string-ast-1.0.3.tgz",
+      "version": "1.0.3"
+    },
+    "219": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "mlly",
+      "notice": "",
+      "source": "https://registry.npmjs.org/mlly/-/mlly-1.8.2.tgz",
+      "version": "1.8.2"
+    },
+    "22": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "Apache-2.0",
+      "name": "diskcache",
+      "notice": "",
+      "source": "https://github.com/grantjenks/python-diskcache",
+      "version": "5.6.3"
+    },
+    "220": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "motion-dom",
+      "notice": "",
+      "source": "https://registry.npmjs.org/motion-dom/-/motion-dom-14.14.0.tgz",
+      "version": "14.14.0"
+    },
+    "221": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "motion-utils",
+      "notice": "",
+      "source": "https://registry.npmjs.org/motion-utils/-/motion-utils-14.7.0.tgz",
+      "version": "14.7.0"
+    },
+    "222": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "motion-v",
+      "notice": "",
+      "source": "https://registry.npmjs.org/motion-v/-/motion-v-2.13.0.tgz",
+      "version": "2.13.0"
+    },
+    "223": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "muggle-string",
+      "notice": "",
+      "source": "https://registry.npmjs.org/muggle-string/-/muggle-string-0.4.1.tgz",
+      "version": "0.4.1"
+    },
+    "224": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "nanoid",
+      "notice": "",
+      "source": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz",
+      "version": "3.3.20"
+    },
+    "225": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "nostics",
+      "notice": "",
+      "source": "https://registry.npmjs.org/nostics/-/nostics-1.3.0.tgz",
+      "version": "1.3.0"
+    },
+    "226": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "number-flow",
+      "notice": "",
+      "source": "https://registry.npmjs.org/number-flow/-/number-flow-0.6.2.tgz",
+      "version": "0.6.2"
+    },
+    "227": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "ohash",
+      "notice": "",
+      "source": "https://registry.npmjs.org/ohash/-/ohash-2.0.12.tgz",
+      "version": "2.0.12"
+    },
+    "228": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "pathe",
+      "notice": "",
+      "source": "https://registry.npmjs.org/pathe/-/pathe-2.0.3.tgz",
+      "version": "2.0.3"
+    },
+    "229": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "perfect-debounce",
+      "notice": "",
+      "source": "https://registry.npmjs.org/perfect-debounce/-/perfect-debounce-2.1.0.tgz",
+      "version": "2.1.0"
+    },
+    "23": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "django",
+      "notice": "",
+      "source": "https://github.com/django/django",
+      "version": "6.1.3"
+    },
+    "230": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "ISC",
+      "name": "picocolors",
+      "notice": "",
+      "source": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz",
+      "version": "1.1.1"
+    },
+    "231": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "picomatch",
+      "notice": "",
+      "source": "https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz",
+      "version": "4.0.7"
+    },
+    "232": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "pinia",
+      "notice": "",
+      "source": "https://registry.npmjs.org/pinia/-/pinia-4.1.0.tgz",
+      "version": "4.1.0"
+    },
+    "233": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "pkg-types",
+      "notice": "",
+      "source": "https://registry.npmjs.org/pkg-types/-/pkg-types-1.3.1.tgz",
+      "version": "1.3.1"
+    },
+    "234": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "pkg-types",
+      "notice": "",
+      "source": "https://registry.npmjs.org/pkg-types/-/pkg-types-2.3.3.tgz",
+      "version": "2.3.3"
+    },
+    "235": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "postcss",
+      "notice": "",
+      "source": "https://registry.npmjs.org/postcss/-/postcss-8.5.33.tgz",
+      "version": "8.5.33"
+    },
+    "236": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "proper-lockfile",
+      "notice": "",
+      "source": "https://registry.npmjs.org/proper-lockfile/-/proper-lockfile-4.1.2.tgz",
+      "version": "4.1.2"
+    },
+    "237": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "quansync",
+      "notice": "",
+      "source": "https://registry.npmjs.org/quansync/-/quansync-0.2.11.tgz",
+      "version": "0.2.11"
+    },
+    "238": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "quansync",
+      "notice": "",
+      "source": "https://registry.npmjs.org/quansync/-/quansync-1.0.0.tgz",
+      "version": "1.0.0"
+    },
+    "239": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "querystringify",
+      "notice": "",
+      "source": "https://registry.npmjs.org/querystringify/-/querystringify-2.2.0.tgz",
+      "version": "2.2.0"
+    },
+    "24": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-2-Clause",
+      "name": "django-oauth-toolkit",
+      "notice": "",
+      "source": "https://github.com/django-oauth/django-oauth-toolkit",
+      "version": "3.4.1"
+    },
+    "240": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "readdirp",
+      "notice": "",
+      "source": "https://registry.npmjs.org/readdirp/-/readdirp-5.1.1.tgz",
+      "version": "5.1.1"
+    },
+    "241": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "reka-ui",
+      "notice": "",
+      "source": "https://registry.npmjs.org/reka-ui/-/reka-ui-2.11.0.tgz",
+      "version": "2.11.0"
+    },
+    "242": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "requires-port",
+      "notice": "",
+      "source": "https://registry.npmjs.org/requires-port/-/requires-port-1.0.0.tgz",
+      "version": "1.0.0"
+    },
+    "243": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "retry",
+      "notice": "",
+      "source": "https://registry.npmjs.org/retry/-/retry-0.12.0.tgz",
+      "version": "0.12.0"
+    },
+    "244": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "scule",
+      "notice": "",
+      "source": "https://registry.npmjs.org/scule/-/scule-1.3.0.tgz",
+      "version": "1.3.0"
+    },
+    "245": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "ISC",
+      "name": "signal-exit",
+      "notice": "",
+      "source": "https://registry.npmjs.org/signal-exit/-/signal-exit-3.0.7.tgz",
+      "version": "3.0.7"
+    },
+    "246": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "sortablejs",
+      "notice": "",
+      "source": "https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.7.tgz",
+      "version": "1.15.7"
+    },
+    "247": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "BSD-3-Clause",
+      "name": "source-map-js",
+      "notice": "",
+      "source": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz",
+      "version": "1.2.4"
+    },
+    "248": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "splitpanes",
+      "notice": "",
+      "source": "https://registry.npmjs.org/splitpanes/-/splitpanes-4.1.2.tgz",
+      "version": "4.1.2"
+    },
+    "249": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "style-mod",
+      "notice": "",
+      "source": "https://registry.npmjs.org/style-mod/-/style-mod-4.1.4.tgz",
+      "version": "4.1.4"
+    },
+    "25": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "elementpath",
+      "notice": "",
+      "source": "https://github.com/sissaschool/elementpath",
+      "version": "5.1.4"
+    },
+    "250": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "Apache-2.0",
+      "name": "swagger-ui-dist",
+      "notice": "swagger-ui\nCopyright 2020-2021 SmartBear Software Inc.",
+      "source": "https://registry.npmjs.org/swagger-ui-dist/-/swagger-ui-dist-5.35.1.tgz",
+      "version": "5.35.1"
+    },
+    "251": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "tabbable",
+      "notice": "",
+      "source": "https://registry.npmjs.org/tabbable/-/tabbable-6.5.2.tgz",
+      "version": "6.5.2"
+    },
+    "252": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "tinyglobby",
+      "notice": "",
+      "source": "https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz",
+      "version": "0.2.17"
+    },
+    "253": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "0BSD",
+      "name": "tslib",
+      "notice": "/*! *****************************************************************************\nCopyright (c) Microsoft Corporation.\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH\nREGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY\nAND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,\nINDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM\nLOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR\nOTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR\nPERFORMANCE OF THIS SOFTWARE.\n***************************************************************************** */",
+      "source": "https://registry.npmjs.org/tslib/-/tslib-2.3.0.tgz",
+      "version": "2.3.0"
+    },
+    "254": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "0BSD",
+      "name": "tslib",
+      "notice": "/******************************************************************************\nCopyright (c) Microsoft Corporation.\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH\nREGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY\nAND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,\nINDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM\nLOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR\nOTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR\nPERFORMANCE OF THIS SOFTWARE.\n***************************************************************************** */",
+      "source": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
+      "version": "2.8.1"
+    },
+    "255": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "tus-js-client",
+      "notice": "",
+      "source": "https://registry.npmjs.org/tus-js-client/-/tus-js-client-4.3.1.tgz",
+      "version": "4.3.1"
+    },
+    "256": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "ufo",
+      "notice": "",
+      "source": "https://registry.npmjs.org/ufo/-/ufo-1.6.4.tgz",
+      "version": "1.6.4"
+    },
+    "257": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "unplugin",
+      "notice": "",
+      "source": "https://registry.npmjs.org/unplugin/-/unplugin-3.7.0.tgz",
+      "version": "3.7.0"
+    },
+    "258": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "unplugin-utils",
+      "notice": "",
+      "source": "https://registry.npmjs.org/unplugin-utils/-/unplugin-utils-0.3.2.tgz",
+      "version": "0.3.2"
+    },
+    "259": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "url-parse",
+      "notice": "",
+      "source": "https://registry.npmjs.org/url-parse/-/url-parse-1.5.10.tgz",
+      "version": "1.5.10"
+    },
+    "26": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "fsspec",
+      "notice": "",
+      "source": "https://github.com/fsspec/filesystem_spec",
+      "version": "2026.9.0"
+    },
+    "260": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "vue",
+      "notice": "",
+      "source": "https://registry.npmjs.org/vue/-/vue-3.5.46.tgz",
+      "version": "3.5.46"
+    },
+    "261": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "vue-echarts",
+      "notice": "",
+      "source": "https://registry.npmjs.org/vue-echarts/-/vue-echarts-8.3.2.tgz",
+      "version": "8.3.2"
+    },
+    "262": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "vue-router",
+      "notice": "",
+      "source": "https://registry.npmjs.org/vue-router/-/vue-router-5.5.1.tgz",
+      "version": "5.5.1"
+    },
+    "263": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "w3c-keyname",
+      "notice": "",
+      "source": "https://registry.npmjs.org/w3c-keyname/-/w3c-keyname-2.2.8.tgz",
+      "version": "2.2.8"
+    },
+    "264": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "Apache-2.0",
+      "name": "web-vitals",
+      "notice": "",
+      "source": "https://registry.npmjs.org/web-vitals/-/web-vitals-6.2.3.tgz",
+      "version": "6.2.3"
+    },
+    "265": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "webpack-virtual-modules",
+      "notice": "",
+      "source": "https://registry.npmjs.org/webpack-virtual-modules/-/webpack-virtual-modules-0.6.2.tgz",
+      "version": "0.6.2"
+    },
+    "266": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "workbox-core",
+      "notice": "",
+      "source": "https://registry.npmjs.org/workbox-core/-/workbox-core-7.4.1.tgz",
+      "version": "7.4.1"
+    },
+    "267": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "workbox-window",
+      "notice": "",
+      "source": "https://registry.npmjs.org/workbox-window/-/workbox-window-7.4.1.tgz",
+      "version": "7.4.1"
+    },
+    "268": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "zod",
+      "notice": "",
+      "source": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+      "version": "4.6.7"
+    },
+    "269": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "BSD-3-Clause",
+      "name": "zrender",
+      "notice": "",
+      "source": "https://registry.npmjs.org/zrender/-/zrender-6.1.0.tgz",
+      "version": "6.1.0"
+    },
+    "27": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "granian",
+      "notice": "",
+      "source": "https://github.com/emmett-framework/granian",
+      "version": "2.8.9"
+    },
+    "270": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND curl",
+      "name": "apt",
+      "notice": "Copyright and license text in /usr/share/doc/apt/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.0.4"
+    },
+    "271": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND LicenseRef-verbatim",
+      "name": "base-files",
+      "notice": "Copyright and license text in /usr/share/doc/base-files/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "13.8+deb13u8"
+    },
+    "272": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND LicenseRef-public-domain",
+      "name": "base-passwd",
+      "notice": "Copyright and license text in /usr/share/doc/base-passwd/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.6.7"
+    },
+    "273": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-4-Clause-UC AND GFDL-1.3-only AND LicenseRef-GFDL-NIV-1.3 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND Latex2e AND LicenseRef-MIT-like AND LicenseRef-permissive",
+      "name": "bash",
+      "notice": "Copyright and license text in /usr/share/doc/bash/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "5.2.37-2+b10"
+    },
+    "274": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "bsdutils",
+      "notice": "Copyright and license text in /usr/share/doc/bsdutils/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:2.41.5-0+deb13u1"
+    },
+    "275": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "GPL-2+ AND MPL-2.0",
+      "name": "ca-certificates",
+      "notice": "Copyright and license text in /usr/share/doc/ca-certificates/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "20250419+deb13u1"
+    },
+    "276": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-4-Clause-UC AND FSFULLR AND GFDL-1.3-only AND LicenseRef-GFDL-NIV-1.3 AND GPL-3.0-only AND GPL-3.0-or-later AND ISC",
+      "name": "coreutils",
+      "notice": "Copyright and license text in /usr/share/doc/coreutils/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "9.7-3"
+    },
+    "277": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND BSD-3-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND LicenseRef-public-domain",
+      "name": "dash",
+      "notice": "Copyright and license text in /usr/share/doc/dash/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "0.5.12-12"
+    },
+    "278": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause",
+      "name": "debconf",
+      "notice": "Copyright and license text in /usr/share/doc/debconf/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.5.91"
+    },
+    "279": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "See /usr/share/doc/debian-archive-keyring/copyright",
+      "name": "debian-archive-keyring",
+      "notice": "Copyright and license text in /usr/share/doc/debian-archive-keyring/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2025.1"
+    },
+    "28": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "h11",
+      "notice": "",
+      "source": "https://github.com/python-hyper/h11",
+      "version": "0.16.0"
+    },
+    "280": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND SMAIL-GPL AND LicenseRef-public-domain",
+      "name": "debianutils",
+      "notice": "Copyright and license text in /usr/share/doc/debianutils/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "5.23.2"
+    },
+    "281": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "FSFAP AND FSFULLR AND GFDL-1.3-only AND LicenseRef-GFDL-NIV-1.3 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND X11 AND LicenseRef-public-domain",
+      "name": "diffutils",
+      "notice": "Copyright and license text in /usr/share/doc/diffutils/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:3.10-4"
+    },
+    "282": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND LicenseRef-public-domain-s-s-d",
+      "name": "dpkg",
+      "notice": "Copyright and license text in /usr/share/doc/dpkg/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.22.22"
+    },
+    "283": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND FSFAP AND FSFULLR AND GFDL-1.3-only AND LicenseRef-GFDL-NIV-1.3- AND LicenseRef-GPL AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND X11 AND LicenseRef-public-domain",
+      "name": "findutils",
+      "notice": "Copyright and license text in /usr/share/doc/findutils/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "4.10.0-3"
+    },
+    "284": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "See /usr/share/doc/gcc-14-base/copyright",
+      "name": "gcc-14-base",
+      "notice": "Copyright and license text in /usr/share/doc/gcc-14-base/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "14.2.0-19"
+    },
+    "285": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-3.0-only AND GPL-3.0-or-later",
+      "name": "grep",
+      "notice": "Copyright and license text in /usr/share/doc/grep/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.11-4"
+    },
+    "286": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LicenseRef-FSF-manpages AND LicenseRef-GFDL-1.3--no-invariant AND LicenseRef-GFDL-3 AND GPL-3.0-only AND GPL-3.0-or-later",
+      "name": "gzip",
+      "notice": "Copyright and license text in /usr/share/doc/gzip/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.13-1+deb13u1"
+    },
+    "287": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only",
+      "name": "hostname",
+      "notice": "Copyright and license text in /usr/share/doc/hostname/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.25"
+    },
+    "288": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND GPL-2.0-only AND GPL-2.0-or-later",
+      "name": "init-system-helpers",
+      "notice": "Copyright and license text in /usr/share/doc/init-system-helpers/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.69~deb13u1"
+    },
+    "289": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-only",
+      "name": "libacl1",
+      "notice": "Copyright and license text in /usr/share/doc/libacl1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.3.2-2+b1"
+    },
+    "29": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "httpcore2",
+      "notice": "",
+      "source": "https://github.com/pydantic/httpx2/blob/main/src/httpcore2",
+      "version": "2.16.2"
+    },
+    "290": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND curl",
+      "name": "libapt-pkg7.0",
+      "notice": "Copyright and license text in /usr/share/doc/libapt-pkg7.0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.0.4"
+    },
+    "291": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-only",
+      "name": "libattr1",
+      "notice": "Copyright and license text in /usr/share/doc/libattr1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:2.5.2-3"
+    },
+    "292": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-1.0-only AND GPL-2.0-only AND LGPL-2.1-only",
+      "name": "libaudit-common",
+      "notice": "Copyright and license text in /usr/share/doc/libaudit-common/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:4.0.2-2+deb13u1"
+    },
+    "293": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-1.0-only AND GPL-2.0-only AND LGPL-2.1-only",
+      "name": "libaudit1",
+      "notice": "Copyright and license text in /usr/share/doc/libaudit1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:4.0.2-2+deb13u1"
+    },
+    "294": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "libblkid1",
+      "notice": "Copyright and license text in /usr/share/doc/libblkid1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41.5-0+deb13u1"
+    },
+    "295": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-2-Clause AND LicenseRef-BSD-2-clause-author AND LicenseRef-BSD-2-clause-verbatim AND BSD-3-Clause AND LicenseRef-BSD-3-clause-John-Birrell AND LicenseRef-BSD-3-clause-Regents AND LicenseRef-BSD-3-clause-author AND LicenseRef-BSD-5-clause-Peter-Wemm AND Beerware AND LicenseRef-Expat AND ISC AND LicenseRef-ISC-Original AND LicenseRef-public-domain",
+      "name": "libbsd0",
+      "notice": "Copyright and license text in /usr/share/doc/libbsd0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "0.12.2-2"
+    },
+    "296": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LicenseRef-BSD-variant AND GPL-2.0-only",
+      "name": "libbz2-1.0",
+      "notice": "Copyright and license text in /usr/share/doc/libbz2-1.0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.0.8-6"
+    },
+    "297": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND LicenseRef-BSD-3-clause-Berkeley AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-Oracle AND LicenseRef-BSD-3-clause-WIDE AND LicenseRef-BSD-like-Spencer AND BSL-1.0 AND LicenseRef-CORE-MATH AND LicenseRef-Carnegie AND LicenseRef-DEC AND FSFAP AND GPL-2.0-only AND GPL-2.0-or-later AND LicenseRef-GPL-2--with-link-exception AND GPL-3.0-only AND GPL-3.0-or-later AND LicenseRef-IBM AND ISC AND LicenseRef-Inner-Net AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LicenseRef-LGPL-2.1--with-link-exception AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-MIT-like-Lord AND LicenseRef-PCRE AND SunPro AND Unicode-DFS-2016 AND LicenseRef-Univ-Coimbra AND LicenseRef-public-domain",
+      "name": "libc-bin",
+      "notice": "Copyright and license text in /usr/share/doc/libc-bin/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41-12+deb13u5"
+    },
+    "298": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND LicenseRef-BSD-3-clause-Berkeley AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-Oracle AND LicenseRef-BSD-3-clause-WIDE AND LicenseRef-BSD-like-Spencer AND BSL-1.0 AND LicenseRef-CORE-MATH AND LicenseRef-Carnegie AND LicenseRef-DEC AND FSFAP AND GPL-2.0-only AND GPL-2.0-or-later AND LicenseRef-GPL-2--with-link-exception AND GPL-3.0-only AND GPL-3.0-or-later AND LicenseRef-IBM AND ISC AND LicenseRef-Inner-Net AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LicenseRef-LGPL-2.1--with-link-exception AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-MIT-like-Lord AND LicenseRef-PCRE AND SunPro AND Unicode-DFS-2016 AND LicenseRef-Univ-Coimbra AND LicenseRef-public-domain",
+      "name": "libc6",
+      "notice": "Copyright and license text in /usr/share/doc/libc6/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41-12+deb13u5"
+    },
+    "299": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND LGPL-2.1-only AND LGPL-2.1-or-later",
+      "name": "libcap-ng0",
+      "notice": "Copyright and license text in /usr/share/doc/libcap-ng0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "0.8.5-4+b1"
+    },
+    "3": {
+      "changes": "unchanged",
+      "ecosystem": "tool",
+      "inclusion": "compiled SQLite extension (/opt/aquarium/lib/multiwriter.so)",
+      "license": "Apache-2.0",
+      "name": "sqlite-multiwriter",
+      "notice": "sqlite-multiwriter\nCopyright 2026 SQLite Cloud, Inc.\n\nThis product includes SQLite (third_party/sqlite), which is in the public domain.",
+      "source": "https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.6.5.tar.gz",
+      "version": "0.6.5"
+    },
+    "30": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "httpx2",
+      "notice": "",
+      "source": "https://github.com/pydantic/httpx2",
+      "version": "2.16.2"
+    },
+    "300": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND GPL-2.0-only AND GPL-2.0-or-later",
+      "name": "libcap2",
+      "notice": "Copyright and license text in /usr/share/doc/libcap2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:2.75-10+deb13u1+b3"
+    },
+    "301": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "GPL-2 AND GPL-2+ AND 0BSD AND Expat AND BSD-3-Clause-Variant AND BSD-3-Clause AND BSD-4-Clause-CMU AND LGPL-2 AND Apache-2 AND ISC AND GPL or MIT-US-export AND Kazlib AND Latex2e AND GPL-2+ with Texinfo exception",
+      "name": "libcom-err2",
+      "notice": "Copyright and license text in /usr/share/doc/libcom-err2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.47.2-3+b12"
+    },
+    "302": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "See /usr/share/doc/libcrypt1/copyright",
+      "name": "libcrypt1",
+      "notice": "Copyright and license text in /usr/share/doc/libcrypt1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:4.4.38-1"
+    },
+    "303": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LicenseRef-Artistic AND BSD-3-Clause AND LicenseRef-BSD-3-clause-fjord AND LicenseRef-GPL AND GPL-3.0-only AND LicenseRef-MIT-old AND MS-PL AND Sleepycat AND LicenseRef-TCL-like AND X11 AND Zlib",
+      "name": "libdb5.3t64",
+      "notice": "Copyright and license text in /usr/share/doc/libdb5.3t64/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "5.3.28+dfsg2-9"
+    },
+    "304": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-2-Clause AND GPL-2.0-only AND GPL-2.0-or-later",
+      "name": "libdebconfclient0",
+      "notice": "Copyright and license text in /usr/share/doc/libdebconfclient0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "0.280"
+    },
+    "305": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "See /usr/share/doc/libgcc-s1/copyright",
+      "name": "libgcc-s1",
+      "notice": "Copyright and license text in /usr/share/doc/libgcc-s1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "14.2.0-19"
+    },
+    "306": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later",
+      "name": "libgmp10",
+      "notice": "Copyright and license text in /usr/share/doc/libgmp10/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2:6.3.0+dfsg-3"
+    },
+    "307": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "MIT",
+      "name": "libgssapi-krb5-2",
+      "notice": "Copyright and license text in /usr/share/doc/libgssapi-krb5-2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.21.3-5+deb13u2"
+    },
+    "308": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LicenseRef-Expat AND LicenseRef-GAP AND LicenseRef-GPL AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "libhogweed6t64",
+      "notice": "Copyright and license text in /usr/share/doc/libhogweed6t64/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.10.1-1"
+    },
+    "309": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "MIT",
+      "name": "libk5crypto3",
+      "notice": "Copyright and license text in /usr/share/doc/libk5crypto3/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.21.3-5+deb13u2"
+    },
+    "31": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "idna",
+      "notice": "",
+      "source": "https://github.com/kjd/idna",
+      "version": "3.20"
+    },
+    "310": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "GPL-2+ AND LGPL-2+",
+      "name": "libkeyutils1",
+      "notice": "Copyright and license text in /usr/share/doc/libkeyutils1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.6.3-6"
+    },
+    "311": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "MIT",
+      "name": "libkrb5-3",
+      "notice": "Copyright and license text in /usr/share/doc/libkrb5-3/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.21.3-5+deb13u2"
+    },
+    "312": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "MIT",
+      "name": "libkrb5support0",
+      "notice": "Copyright and license text in /usr/share/doc/libkrb5support0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.21.3-5+deb13u2"
+    },
+    "313": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "liblastlog2-2",
+      "notice": "Copyright and license text in /usr/share/doc/liblastlog2-2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41.5-0+deb13u1"
+    },
+    "314": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "OpenLDAP-2.8 AND FSF-unlimited and GPL-2+ with Autoconf exception AND GPL-3+ with Autoconf exception AND FSF-unlimited AND GPL-2+ with Libtool exception and GPL-3+ with Libtool exception and GPL-3+ AND GPL-2+ with Autoconf exception AND GPL-2+ AND OpenLDAP-2.8 and UMich and F5 AND OpenLDAP-2.8 and UMich AND OpenLDAP-2.8 and JCG and UMich AND OpenLDAP-2.8 and FSF-unlimited and GPL-2+ with Libtool exception AND FSF-unlimited and GPL-2+ with Libtool exception AND FSF-unlimited and OpenLDAP-2.8 AND MIT-XC AND NeoSoft-permissive AND BSD-3-clause AND OpenLDAP-2.8 and BSD-3-clause AND OpenLDAP-2.8 and Beerware AND public-domain AND OpenLDAP-2.8 and BSD-4-clause-California AND OpenLDAP-2.8 and BSD-3-clause-variant AND OpenLDAP-2.8 and Expat-ISC AND OpenLDAP-2.8 and Expat-UNM AND OpenLDAP-2.8 and Expat AND BSD-3-clause-California AND F5 AND GPL-2+ with Libtool exception AND GPL-3+ AND GPL-3+ with Libtool exception AND JCG AND UMich AND Beerware AND BSD-3-clause-variant AND Expat-ISC AND Expat-UNM AND Expat AND BSD-4-clause-California",
+      "name": "libldap2",
+      "notice": "Copyright and license text in /usr/share/doc/libldap2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.6.10+dfsg-1"
+    },
+    "315": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND GPL-2.0-only AND GPL-2.0-or-later",
+      "name": "liblz4-1",
+      "notice": "Copyright and license text in /usr/share/doc/liblz4-1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.10.0-4"
+    },
+    "316": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "0BSD AND FSFUL AND FSFULLR AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND LicenseRef-GPL-3.0-or-later-WITH-Autoconf-exception-macro AND LGPL-2.1-only AND LGPL-2.1-or-later AND LicenseRef-PD AND LicenseRef-PD-debian AND LicenseRef-noderivs AND LicenseRef-permissive-nowarranty",
+      "name": "liblzma5",
+      "notice": "Copyright and license text in /usr/share/doc/liblzma5/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "5.8.1-1+deb13u2"
+    },
+    "317": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-2-Clause AND BSD-3-Clause AND LicenseRef-BSD-3-clause-Aaron-D-Gifford AND Beerware AND ISC AND LicenseRef-public-domain-md4 AND LicenseRef-public-domain-md5 AND LicenseRef-public-domain-sha1",
+      "name": "libmd0",
+      "notice": "Copyright and license text in /usr/share/doc/libmd0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.1.0-2+b1"
+    },
+    "318": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "libmount1",
+      "notice": "Copyright and license text in /usr/share/doc/libmount1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41.5-0+deb13u1"
+    },
+    "319": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LicenseRef-Expat AND LicenseRef-GAP AND LicenseRef-GPL AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "libnettle8t64",
+      "notice": "Copyright and license text in /usr/share/doc/libnettle8t64/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.10.1-1"
+    },
+    "32": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "jsonschema",
+      "notice": "",
+      "source": "https://github.com/python-jsonschema/jsonschema",
+      "version": "4.26.0"
+    },
+    "320": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-BSD-tcp-wrappers AND Beerware AND GPL-1.0-only AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LicenseRef-public-domain",
+      "name": "libpam-modules",
+      "notice": "Copyright and license text in /usr/share/doc/libpam-modules/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.7.0-5"
+    },
+    "321": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-BSD-tcp-wrappers AND Beerware AND GPL-1.0-only AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LicenseRef-public-domain",
+      "name": "libpam-modules-bin",
+      "notice": "Copyright and license text in /usr/share/doc/libpam-modules-bin/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.7.0-5"
+    },
+    "322": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-BSD-tcp-wrappers AND Beerware AND GPL-1.0-only AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LicenseRef-public-domain",
+      "name": "libpam-runtime",
+      "notice": "Copyright and license text in /usr/share/doc/libpam-runtime/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.7.0-5"
+    },
+    "323": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-BSD-tcp-wrappers AND Beerware AND GPL-1.0-only AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LicenseRef-public-domain",
+      "name": "libpam0g",
+      "notice": "Copyright and license text in /usr/share/doc/libpam0g/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.7.0-5"
+    },
+    "324": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND LicenseRef-BSD-3-clause-Cambridge AND X11 AND LicenseRef-public-domain",
+      "name": "libpcre2-8-0",
+      "notice": "Copyright and license text in /usr/share/doc/libpcre2-8-0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "10.46-1~deb13u3"
+    },
+    "325": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "PostgreSQL AND PostgreSQL and Custom-regex and Tcl AND Custom-pg_dump AND BSD-3-Clause AND Custom-Unicode AND double-metaphone AND nagaysau-ishii AND BSD-3-clause AND BSD-2-clause AND Custom-regex AND Tcl",
+      "name": "libpq5",
+      "notice": "Copyright and license text in /usr/share/doc/libpq5/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "17.12-0+deb13u1"
+    },
+    "326": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "BSD-3-Clause-Attribution AND BSD-3-clause AND BSD-2-clause AND GPL-3+ AND GPL-3 AND BSD-4-clause-UC AND RSA-MD AND BSD-3-Clause-Attribution and IBM-as-is AND BSD-3-clause-JANET and BSD-3-Clause-Attribution AND BSD-3-clause-PADL and MIT-OpenVision AND MIT-OpenVision AND OpenLDAP AND FSFULLR and MIT-CMU AND BSD-3-Clause-Attribution and MIT-Export AND BSD-2-clause and MIT-CMU AND BSD-2.2-clause AND FSFULLR AND MIT-Export AND MIT-CMU AND BSD-3-clause-JANET AND BSD-3-clause-PADL AND IBM-as-is",
+      "name": "libsasl2-2",
+      "notice": "Copyright and license text in /usr/share/doc/libsasl2-2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.1.28+dfsg1-9"
+    },
+    "327": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "BSD-3-Clause-Attribution AND BSD-3-clause AND BSD-2-clause AND GPL-3+ AND GPL-3 AND BSD-4-clause-UC AND RSA-MD AND BSD-3-Clause-Attribution and IBM-as-is AND BSD-3-clause-JANET and BSD-3-Clause-Attribution AND BSD-3-clause-PADL and MIT-OpenVision AND MIT-OpenVision AND OpenLDAP AND FSFULLR and MIT-CMU AND BSD-3-Clause-Attribution and MIT-Export AND BSD-2-clause and MIT-CMU AND BSD-2.2-clause AND FSFULLR AND MIT-Export AND MIT-CMU AND BSD-3-clause-JANET AND BSD-3-clause-PADL AND IBM-as-is",
+      "name": "libsasl2-modules-db",
+      "notice": "Copyright and license text in /usr/share/doc/libsasl2-modules-db/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.1.28+dfsg1-9"
+    },
+    "328": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LGPL-2.1-only",
+      "name": "libseccomp2",
+      "notice": "Copyright and license text in /usr/share/doc/libseccomp2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.6.0-2"
+    },
+    "329": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND LicenseRef-public-domain",
+      "name": "libselinux1",
+      "notice": "Copyright and license text in /usr/share/doc/libselinux1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.8.1-1"
+    },
+    "33": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "jsonschema-specifications",
+      "notice": "",
+      "source": "https://github.com/python-jsonschema/jsonschema-specifications",
+      "version": "2025.9.1"
+    },
+    "330": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND LGPL-2.1-only AND LGPL-2.1-or-later",
+      "name": "libsemanage-common",
+      "notice": "Copyright and license text in /usr/share/doc/libsemanage-common/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.8.1-1"
+    },
+    "331": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND LGPL-2.1-only AND LGPL-2.1-or-later",
+      "name": "libsemanage2",
+      "notice": "Copyright and license text in /usr/share/doc/libsemanage2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.8.1-1"
+    },
+    "332": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND Zlib",
+      "name": "libsepol2",
+      "notice": "Copyright and license text in /usr/share/doc/libsepol2/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.8.1-1"
+    },
+    "333": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "libsmartcols1",
+      "notice": "Copyright and license text in /usr/share/doc/libsmartcols1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41.5-0+deb13u1"
+    },
+    "334": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND LicenseRef-public-domain",
+      "name": "libsqlite3-0",
+      "notice": "Copyright and license text in /usr/share/doc/libsqlite3-0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.46.1-7+deb13u2"
+    },
+    "335": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "Apache-2.0 AND LicenseRef-Artistic AND GPL-1.0-only AND GPL-1.0-or-later",
+      "name": "libssl3t64",
+      "notice": "Copyright and license text in /usr/share/doc/libssl3t64/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.5.9-1~deb13u1"
+    },
+    "336": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "See /usr/share/doc/libstdc++6/copyright",
+      "name": "libstdc++6",
+      "notice": "Copyright and license text in /usr/share/doc/libstdc++6/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "14.2.0-19"
+    },
+    "337": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "CC0-1.0 AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LicenseRef-public-domain",
+      "name": "libsystemd0",
+      "notice": "Copyright and license text in /usr/share/doc/libsystemd0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "257.13-1~deb13u1"
+    },
+    "338": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-MIT-X11 AND X11",
+      "name": "libtinfo6",
+      "notice": "Copyright and license text in /usr/share/doc/libtinfo6/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "6.5+20250216-2"
+    },
+    "339": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "CC0-1.0 AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LicenseRef-public-domain",
+      "name": "libudev1",
+      "notice": "Copyright and license text in /usr/share/doc/libudev1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "257.13-1~deb13u1"
+    },
+    "34": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "LGPL-3.0-or-later",
+      "name": "jwcrypto",
+      "notice": "",
+      "source": "https://github.com/latchset/jwcrypto",
+      "version": "1.6.1"
+    },
+    "340": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "libuuid1",
+      "notice": "Copyright and license text in /usr/share/doc/libuuid1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41.5-0+deb13u1"
+    },
+    "341": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND GPL-2.0-only AND GPL-2.0-or-later",
+      "name": "libxxhash0",
+      "notice": "Copyright and license text in /usr/share/doc/libxxhash0/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "0.8.3-2"
+    },
+    "342": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-Expat AND GPL-2.0-only AND Zlib",
+      "name": "libzstd1",
+      "notice": "Copyright and license text in /usr/share/doc/libzstd1/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.5.7+dfsg-1"
+    },
+    "343": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "login",
+      "notice": "Copyright and license text in /usr/share/doc/login/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:4.16.0-2+really2.41.5-0+deb13u1"
+    },
+    "344": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND GPL-1.0-only AND GPL-2.0-only AND GPL-2.0-or-later",
+      "name": "login.defs",
+      "notice": "Copyright and license text in /usr/share/doc/login.defs/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:4.17.4-2"
+    },
+    "345": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "CC-BY-3.0 AND GPL-2.0-only AND GPL-2.0-only AND X11",
+      "name": "mawk",
+      "notice": "Copyright and license text in /usr/share/doc/mawk/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.3.4.20250131-1"
+    },
+    "346": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "mount",
+      "notice": "Copyright and license text in /usr/share/doc/mount/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41.5-0+deb13u1"
+    },
+    "347": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-MIT-X11 AND X11",
+      "name": "ncurses-base",
+      "notice": "Copyright and license text in /usr/share/doc/ncurses-base/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "6.5+20250216-2"
+    },
+    "348": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND LicenseRef-MIT-X11 AND X11",
+      "name": "ncurses-bin",
+      "notice": "Copyright and license text in /usr/share/doc/ncurses-bin/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "6.5+20250216-2"
+    },
+    "349": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian runtime package",
+      "license": "Apache-2.0 AND Artistic or GPL-1+ AND Artistic AND GPL-1+",
+      "name": "openssl",
+      "notice": "Copyright and license text in /usr/share/doc/openssl/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.5.9-1~deb13u1"
+    },
+    "35": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "mako",
+      "notice": "",
+      "source": "https://www.makotemplates.org/",
+      "version": "1.4.3"
+    },
+    "350": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "Apache-2.0 AND LicenseRef-Artistic AND GPL-1.0-only AND GPL-1.0-or-later",
+      "name": "openssl-provider-legacy",
+      "notice": "Copyright and license text in /usr/share/doc/openssl-provider-legacy/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.5.9-1~deb13u1"
+    },
+    "351": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-3-Clause AND GPL-1.0-only AND GPL-2.0-only AND GPL-2.0-or-later",
+      "name": "passwd",
+      "notice": "Copyright and license text in /usr/share/doc/passwd/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:4.17.4-2"
+    },
+    "352": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LicenseRef-Artistic AND Artistic-2.0 AND Artistic-dist AND BSD-3-Clause AND LicenseRef-BSD-3-clause-GENERIC AND LicenseRef-BSD-3-clause-with-weird-numbering AND LicenseRef-BSD-4-clause-POWERDOG AND LicenseRef-BZIP AND LicenseRef-DONT-CHANGE-THE-GPL AND LicenseRef-Expat AND FSFAP AND GPL-1.0-only AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND LicenseRef-GPL-3--WITH-BISON-EXCEPTION AND LGPL-2.1-only AND LicenseRef-REGCOMP AND LicenseRef-REGCOMP- AND LicenseRef-SDBM-PUBLIC-DOMAIN AND LicenseRef-TEXT-TABS AND LicenseRef-Unicode AND Zlib",
+      "name": "perl-base",
+      "notice": "Copyright and license text in /usr/share/doc/perl-base/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "5.40.1-6+deb13u1"
+    },
+    "353": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-4-Clause-UC AND BSL-1.0 AND GFDL-1.3-only AND LicenseRef-GFDL-NIV-1.3- AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND X11 AND LicenseRef-pcre",
+      "name": "sed",
+      "notice": "Copyright and license text in /usr/share/doc/sed/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "4.9-2+deb13u1"
+    },
+    "354": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LGPL-2.0-only AND LGPL-2.0-or-later",
+      "name": "sqv",
+      "notice": "Copyright and license text in /usr/share/doc/sqv/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.3.0-3+b2"
+    },
+    "355": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-only AND LGPL-2.1-only AND LGPL-2.1-or-later",
+      "name": "sysvinit-utils",
+      "notice": "Copyright and license text in /usr/share/doc/sysvinit-utils/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "3.14-4"
+    },
+    "356": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later",
+      "name": "tar",
+      "notice": "Copyright and license text in /usr/share/doc/tar/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1.35+dfsg-3.1"
+    },
+    "357": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "LicenseRef-public-domain",
+      "name": "tzdata",
+      "notice": "Copyright and license text in /usr/share/doc/tzdata/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2026f-0+deb13u1"
+    },
+    "358": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND LicenseRef-BSLA AND LicenseRef-Expat AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND ISC AND LicenseRef-LGPL AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain",
+      "name": "util-linux",
+      "notice": "Copyright and license text in /usr/share/doc/util-linux/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "2.41.5-0+deb13u1"
+    },
+    "359": {
+      "changes": "unchanged",
+      "ecosystem": "debian",
+      "inclusion": "Debian base image package",
+      "license": "Zlib",
+      "name": "zlib1g",
+      "notice": "Copyright and license text in /usr/share/doc/zlib1g/copyright.",
+      "source": "Debian snapshot 20261123T000000Z (source packages in sources release, REL-04)",
+      "version": "1:1.3.dfsg+really1.3.1-1+deb13u1"
+    },
+    "36": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "markdown",
+      "notice": "",
+      "source": "https://github.com/Python-Markdown/markdown",
+      "version": "3.11.3"
+    },
+    "37": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "markdown-it-py",
+      "notice": "",
+      "source": "https://github.com/executablebooks/markdown-it-py",
+      "version": "4.3.0"
+    },
+    "38": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "markupsafe",
+      "notice": "",
+      "source": "https://github.com/pallets/markupsafe/",
+      "version": "3.0.4"
+    },
+    "39": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "mcp",
+      "notice": "",
+      "source": "https://github.com/modelcontextprotocol/python-sdk",
+      "version": "2.3.0"
+    },
+    "4": {
+      "changes": "unchanged",
+      "ecosystem": "vendored",
+      "inclusion": "vendored browser library (src/app/entrypoints/web/static/vendor/htmx.min.js)",
+      "license": "0BSD",
+      "name": "htmx",
+      "notice": "",
+      "source": "https://registry.npmjs.org/htmx.org/-/htmx.org-2.0.11.tgz",
+      "version": "2.0.11"
+    },
+    "40": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "mcp-types",
+      "notice": "",
+      "source": "https://github.com/modelcontextprotocol/python-sdk",
+      "version": "2.3.0"
+    },
+    "41": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "mdurl",
+      "notice": "",
+      "source": "https://github.com/executablebooks/mdurl",
+      "version": "0.1.2"
+    },
+    "42": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "oauthlib",
+      "notice": "",
+      "source": "https://github.com/oauthlib/oauthlib",
+      "version": "4.0.1"
+    },
+    "43": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "Apache-2.0",
+      "name": "opentelemetry-api",
+      "notice": "",
+      "source": "https://github.com/open-telemetry/opentelemetry-python",
+      "version": "1.45.2"
+    },
+    "44": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+      "name": "orjson",
+      "notice": "",
+      "source": "https://github.com/ijl/orjson",
+      "version": "3.13.0"
+    },
+    "45": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "pathvalidate",
+      "notice": "",
+      "source": "https://github.com/thombashi/pathvalidate",
+      "version": "3.3.1"
+    },
+    "46": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "prompt-toolkit",
+      "notice": "",
+      "source": "https://github.com/prompt-toolkit/python-prompt-toolkit",
+      "version": "3.0.53"
+    },
+    "47": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "psutil",
+      "notice": "",
+      "source": "https://github.com/giampaolo/psutil",
+      "version": "7.2.2"
+    },
+    "48": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "LGPL-3.0-only",
+      "name": "psycopg",
+      "notice": "",
+      "source": "https://github.com/psycopg/psycopg",
+      "version": "3.3.9"
+    },
+    "49": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "pycparser",
+      "notice": "",
+      "source": "https://github.com/eliben/pycparser",
+      "version": "3.12"
+    },
+    "5": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package (self-provided wheel)",
+      "license": "Apache-2.0",
+      "name": "adaptive-concurrency",
+      "notice": "adaptive-concurrency\nCopyright 2026 Aaraj <aarajh@users.noreply.github.com>\n\nThis product is licensed under the Apache License, Version 2.0 (see LICENSE).",
+      "source": "https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl",
+      "version": "0.1.1"
+    },
+    "50": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "pydantic",
+      "notice": "",
+      "source": "https://github.com/pydantic/pydantic",
+      "version": "2.14.4"
+    },
+    "51": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "pydantic-core",
+      "notice": "",
+      "source": "https://github.com/pydantic/pydantic/tree/main/pydantic-core",
+      "version": "2.50.5"
+    },
+    "52": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-2-Clause",
+      "name": "pygments",
+      "notice": "",
+      "source": "https://github.com/pygments/pygments",
+      "version": "2.21.0"
+    },
+    "53": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "pyjwt",
+      "notice": "",
+      "source": "https://github.com/jpadilla/pyjwt",
+      "version": "2.15.1"
+    },
+    "54": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "python-dateutil",
+      "notice": "",
+      "source": "https://github.com/dateutil/dateutil",
+      "version": "4.0.0"
+    },
+    "55": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "Apache-2.0",
+      "name": "python-multipart",
+      "notice": "",
+      "source": "https://github.com/Kludex/python-multipart",
+      "version": "0.0.34"
+    },
+    "56": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "pyyaml",
+      "notice": "",
+      "source": "https://pyyaml.org/",
+      "version": "6.0.4"
+    },
+    "57": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "referencing",
+      "notice": "",
+      "source": "https://github.com/python-jsonschema/referencing",
+      "version": "0.37.0"
+    },
+    "58": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "Apache-2.0",
+      "name": "requests",
+      "notice": "Requests\nCopyright 2019 Kenneth Reitz",
+      "source": "https://github.com/psf/requests",
+      "version": "2.34.2"
+    },
+    "59": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "ISC",
+      "name": "requests-oauthlib",
+      "notice": "",
+      "source": "https://github.com/requests/requests-oauthlib",
+      "version": "2.0.0"
+    },
+    "6": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "alembic",
+      "notice": "",
+      "source": "https://github.com/sqlalchemy/alembic/",
+      "version": "1.20.1"
+    },
+    "60": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "rich",
+      "notice": "",
+      "source": "https://github.com/Textualize/rich",
+      "version": "15.0.0"
+    },
+    "61": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "rpds-py",
+      "notice": "",
+      "source": "https://github.com/crate-py/rpds",
+      "version": "2026.9.1"
+    },
+    "62": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "segno",
+      "notice": "",
+      "source": "https://github.com/heuer/segno/",
+      "version": "1.6.6"
+    },
+    "63": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "Apache-2.0",
+      "name": "sortedcontainers",
+      "notice": "",
+      "source": "http://www.grantjenks.com/docs/sortedcontainers/",
+      "version": "2.4.0"
+    },
+    "64": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "sqlalchemy",
+      "notice": "",
+      "source": "https://www.sqlalchemy.org",
+      "version": "2.1.9"
+    },
+    "65": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "sqlparse",
+      "notice": "",
+      "source": "https://github.com/andialbrecht/sqlparse",
+      "version": "0.6.1"
+    },
+    "66": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "sse-starlette",
+      "notice": "",
+      "source": "https://github.com/sysid/sse-starlette",
+      "version": "3.7.1"
+    },
+    "67": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "stamina",
+      "notice": "",
+      "source": "https://stamina.hynek.me/",
+      "version": "26.2.0"
+    },
+    "68": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-3-Clause",
+      "name": "starlette",
+      "notice": "",
+      "source": "https://github.com/Kludex/starlette",
+      "version": "1.10.0"
+    },
+    "69": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "Apache-2.0",
+      "name": "tenacity",
+      "notice": "",
+      "source": "https://github.com/jd/tenacity",
+      "version": "9.2.1"
+    },
+    "7": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "annotated-types",
+      "notice": "",
+      "source": "https://github.com/annotated-types/annotated-types",
+      "version": "0.8.0"
+    },
+    "70": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "tinydb",
+      "notice": "",
+      "source": "https://github.com/msiemens/tinydb",
+      "version": "4.9.0"
+    },
+    "71": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package (self-provided wheel)",
+      "license": "MIT",
+      "name": "tinydb-smartcache",
+      "notice": "",
+      "source": "https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl",
+      "version": "2.0.0"
+    },
+    "72": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "truststore",
+      "notice": "",
+      "source": "https://github.com/sethmlarson/truststore",
+      "version": "0.10.5"
+    },
+    "73": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "PSF-2.0",
+      "name": "typing-extensions",
+      "notice": "",
+      "source": "https://github.com/python/typing_extensions",
+      "version": "4.16.0"
+    },
+    "74": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "typing-inspection",
+      "notice": "",
+      "source": "https://github.com/pydantic/typing-inspection",
+      "version": "0.4.5"
+    },
+    "75": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "Apache-2.0",
+      "name": "tzdata",
+      "notice": "",
+      "source": "https://github.com/python/tzdata",
+      "version": "2026.6"
+    },
+    "76": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "urllib3",
+      "notice": "",
+      "source": "https://github.com/urllib3/urllib3",
+      "version": "2.8.0"
+    },
+    "77": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "wcwidth",
+      "notice": "",
+      "source": "https://github.com/jquast/wcwidth",
+      "version": "0.9.5"
+    },
+    "78": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "whitenoise",
+      "notice": "",
+      "source": "https://github.com/evansd/whitenoise",
+      "version": "6.12.0"
+    },
+    "79": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "xmlschema",
+      "notice": "",
+      "source": "https://github.com/sissaschool/xmlschema",
+      "version": "4.3.2"
+    },
+    "8": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "MIT",
+      "name": "anyio",
+      "notice": "",
+      "source": "https://anyio.readthedocs.io/en/latest/",
+      "version": "4.16.0"
+    },
+    "80": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@babel/helper-string-parser",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@babel/helper-string-parser/-/helper-string-parser-7.29.15.tgz",
+      "version": "7.29.15"
+    },
+    "81": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@babel/helper-string-parser",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@babel/helper-string-parser/-/helper-string-parser-8.0.6.tgz",
+      "version": "8.0.6"
+    },
+    "82": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@babel/helper-validator-identifier",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.7.tgz",
+      "version": "7.29.7"
+    },
+    "83": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@babel/helper-validator-identifier",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-8.0.6.tgz",
+      "version": "8.0.6"
+    },
+    "84": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@babel/parser",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@babel/parser/-/parser-7.29.15.tgz",
+      "version": "7.29.15"
+    },
+    "85": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@babel/parser",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@babel/parser/-/parser-8.0.7.tgz",
+      "version": "8.0.7"
+    },
+    "86": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@babel/types",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@babel/types/-/types-7.29.15.tgz",
+      "version": "7.29.15"
+    },
+    "87": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@babel/types",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@babel/types/-/types-8.0.6.tgz",
+      "version": "8.0.6"
+    },
+    "88": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/autocomplete",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/autocomplete/-/autocomplete-6.20.4.tgz",
+      "version": "6.20.4"
+    },
+    "89": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/commands",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.1.tgz",
+      "version": "6.11.1"
+    },
+    "9": {
+      "changes": "unchanged",
+      "ecosystem": "python",
+      "inclusion": "Python runtime package",
+      "license": "BSD-2-Clause",
+      "name": "apprise",
+      "notice": "",
+      "source": "https://github.com/caronc/apprise",
+      "version": "2.3.0"
+    },
+    "90": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lang-css",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lang-css/-/lang-css-6.3.1.tgz",
+      "version": "6.3.1"
+    },
+    "91": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lang-html",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lang-html/-/lang-html-6.4.12.tgz",
+      "version": "6.4.12"
+    },
+    "92": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lang-javascript",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lang-javascript/-/lang-javascript-6.2.5.tgz",
+      "version": "6.2.5"
+    },
+    "93": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lang-json",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lang-json/-/lang-json-6.0.2.tgz",
+      "version": "6.0.2"
+    },
+    "94": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lang-markdown",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lang-markdown/-/lang-markdown-6.5.2.tgz",
+      "version": "6.5.2"
+    },
+    "95": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lang-python",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lang-python/-/lang-python-6.2.1.tgz",
+      "version": "6.2.1"
+    },
+    "96": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lang-sql",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lang-sql/-/lang-sql-6.10.0.tgz",
+      "version": "6.10.0"
+    },
+    "97": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/lang-yaml",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/lang-yaml/-/lang-yaml-6.1.3.tgz",
+      "version": "6.1.3"
+    },
+    "98": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/language",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/language/-/language-6.13.1.tgz",
+      "version": "6.13.1"
+    },
+    "99": {
+      "changes": "unchanged",
+      "ecosystem": "npm",
+      "inclusion": "bundled frontend package",
+      "license": "MIT",
+      "name": "@codemirror/legacy-modes",
+      "notice": "",
+      "source": "https://registry.npmjs.org/@codemirror/legacy-modes/-/legacy-modes-6.5.5.tgz",
+      "version": "6.5.5"
+    }
+  },
+  "license_texts": {
+    "1": {
+      "ecosystem": "aquarium",
+      "license": "MIT",
+      "name": "Aquarium template",
+      "source": "https://github.com/unclefish870/aquarium-template-docker-python",
+      "text": "MIT License\n\nCopyright (c) 2026 Andreas Manz [unclefish870]\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "version": "1.0.0"
+    },
+    "2": {
+      "ecosystem": "python",
+      "license": "MPL-2.0",
+      "name": "certifi",
+      "source": "https://github.com/certifi/python-certifi",
+      "text": "This package contains a modified version of ca-bundle.crt:\n\nca-bundle.crt -- Bundle of CA Root Certificates\n\nThis is a bundle of X.509 certificates of public Certificate Authorities\n(CA). These were automatically extracted from Mozilla's root certificates\nfile (certdata.txt).  This file can be found in the mozilla source tree:\nhttps://hg.mozilla.org/mozilla-central/file/tip/security/nss/lib/ckfw/builtins/certdata.txt\nIt contains the certificates in PEM format and therefore\ncan be directly used with curl / libcurl / php_curl, or with\nan Apache+mod_ssl webserver for SSL client authentication.\nJust configure this file as the SSLCACertificateFile.#\n\n***** BEGIN LICENSE BLOCK *****\nThis Source Code Form is subject to the terms of the Mozilla Public License,\nv. 2.0. If a copy of the MPL was not distributed with this file, You can obtain\none at http://mozilla.org/MPL/2.0/.\n\n***** END LICENSE BLOCK *****\n@(#) $RCSfile: certdata.txt,v $ $Revision: 1.80 $ $Date: 2011/11/03 15:11:58 $",
+      "version": "2026.11.20"
+    },
+    "3": {
+      "ecosystem": "python",
+      "license": "LGPL-3.0-or-later",
+      "name": "jwcrypto",
+      "source": "https://github.com/latchset/jwcrypto",
+      "text": "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n\n Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>\n Everyone is permitted to copy and distribute verbatim copies\n of this license document, but changing it is not allowed.\n\n\n  This version of the GNU Lesser General Public License incorporates\nthe terms and conditions of version 3 of the GNU General Public\nLicense, supplemented by the additional permissions listed below.\n\n  0. Additional Definitions.\n\n  As used herein, \"this License\" refers to version 3 of the GNU Lesser\nGeneral Public License, and the \"GNU GPL\" refers to version 3 of the GNU\nGeneral Public License.\n\n  \"The Library\" refers to a covered work governed by this License,\nother than an Application or a Combined Work as defined below.\n\n  An \"Application\" is any work that makes use of an interface provided\nby the Library, but which is not otherwise based on the Library.\nDefining a subclass of a class defined by the Library is deemed a mode\nof using an interface provided by the Library.\n\n  A \"Combined Work\" is a work produced by combining or linking an\nApplication with the Library.  The particular version of the Library\nwith which the Combined Work was made is also called the \"Linked\nVersion\".\n\n  The \"Minimal Corresponding Source\" for a Combined Work means the\nCorresponding Source for the Combined Work, excluding any source code\nfor portions of the Combined Work that, considered in isolation, are\nbased on the Application, and not on the Linked Version.\n\n  The \"Corresponding Application Code\" for a Combined Work means the\nobject code and/or source code for the Application, including any data\nand utility programs needed for reproducing the Combined Work from the\nApplication, but excluding the System Libraries of the Combined Work.\n\n  1. Exception to Section 3 of the GNU GPL.\n\n  You may convey a covered work under sections 3 and 4 of this License\nwithout being bound by section 3 of the GNU GPL.\n\n  2. Conveying Modified Versions.\n\n  If you modify a copy of the Library, and, in your modifications, a\nfacility refers to a function or data to be supplied by an Application\nthat uses the facility (other than as an argument passed when the\nfacility is invoked), then you may convey a copy of the modified\nversion:\n\n   a) under this License, provided that you make a good faith effort to\n   ensure that, in the event an Application does not supply the\n   function or data, the facility still operates, and performs\n   whatever part of its purpose remains meaningful, or\n\n   b) under the GNU GPL, with none of the additional permissions of\n   this License applicable to that copy.\n\n  3. Object Code Incorporating Material from Library Header Files.\n\n  The object code form of an Application may incorporate material from\na header file that is part of the Library.  You may convey such object\ncode under terms of your choice, provided that, if the incorporated\nmaterial is not limited to numerical parameters, data structure\nlayouts and accessors, or small macros, inline functions and templates\n(ten or fewer lines in length), you do both of the following:\n\n   a) Give prominent notice with each copy of the object code that the\n   Library is used in it and that the Library and its use are\n   covered by this License.\n\n   b) Accompany the object code with a copy of the GNU GPL and this license\n   document.\n\n  4. Combined Works.\n\n  You may convey a Combined Work under terms of your choice that,\ntaken together, effectively do not restrict modification of the\nportions of the Library contained in the Combined Work and reverse\nengineering for debugging such modifications, if you also do each of\nthe following:\n\n   a) Give prominent notice with each copy of the Combined Work that\n   the Library is used in it and that the Library and its use are\n   covered by this License.\n\n   b) Accompany the Combined Work with a copy of the GNU GPL and this license\n   document.\n\n   c) For a Combined Work that displays copyright notices during\n   execution, include the copyright notice for the Library among\n   these notices, as well as a reference directing the user to the\n   copies of the GNU GPL and this license document.\n\n   d) Do one of the following:\n\n       0) Convey the Minimal Corresponding Source under the terms of this\n       License, and the Corresponding Application Code in a form\n       suitable for, and under terms that permit, the user to\n       recombine or relink the Application with a modified version of\n       the Linked Version to produce a modified Combined Work, in the\n       manner specified by section 6 of the GNU GPL for conveying\n       Corresponding Source.\n\n       1) Use a suitable shared library mechanism for linking with the\n       Library.  A suitable mechanism is one that (a) uses at run time\n       a copy of the Library already present on the user's computer\n       system, and (b) will operate properly with a modified version\n       of the Library that is interface-compatible with the Linked\n       Version.\n\n   e) Provide Installation Information, but only if you would otherwise\n   be required to provide such information under section 6 of the\n   GNU GPL, and only to the extent that such information is\n   necessary to install and execute a modified version of the\n   Combined Work produced by recombining or relinking the\n   Application with a modified version of the Linked Version. (If\n   you use option 4d0, the Installation Information must accompany\n   the Minimal Corresponding Source and Corresponding Application\n   Code. If you use option 4d1, you must provide the Installation\n   Information in the manner specified by section 6 of the GNU GPL\n   for conveying Corresponding Source.)\n\n  5. Combined Libraries.\n\n  You may place library facilities that are a work based on the\nLibrary side by side in a single library together with other library\nfacilities that are not Applications and are not covered by this\nLicense, and convey such a combined library under terms of your\nchoice, if you do both of the following:\n\n   a) Accompany the combined library with a copy of the same work based\n   on the Library, uncombined with any other library facilities,\n   conveyed under the terms of this License.\n\n   b) Give prominent notice with the combined library that part of it\n   is a work based on the Library, and explaining where to find the\n   accompanying uncombined form of the same work.\n\n  6. Revised Versions of the GNU Lesser General Public License.\n\n  The Free Software Foundation may publish revised and/or new versions\nof the GNU Lesser General Public License from time to time. Such new\nversions will be similar in spirit to the present version, but may\ndiffer in detail to address new problems or concerns.\n\n  Each version is given a distinguishing version number. If the\nLibrary as you received it specifies that a certain numbered version\nof the GNU Lesser General Public License \"or any later version\"\napplies to it, you have the option of following the terms and\nconditions either of that published version or of any later version\npublished by the Free Software Foundation. If the Library as you\nreceived it does not specify a version number of the GNU Lesser\nGeneral Public License, you may choose any version of the GNU Lesser\nGeneral Public License ever published by the Free Software Foundation.\n\n  If the Library as you received it specifies that a proxy can decide\nwhether future versions of the GNU Lesser General Public License shall\napply, that proxy's public statement of acceptance of any version is\npermanent authorization for you to choose that version for the\nLibrary.",
+      "version": "1.6.1"
+    },
+    "4": {
+      "ecosystem": "python",
+      "license": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+      "name": "orjson",
+      "source": "https://github.com/ijl/orjson",
+      "text": "Apache License\n                        Version 2.0, January 2004\n                     http://www.apache.org/licenses/\n\nTERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n1. Definitions.\n\n   \"License\" shall mean the terms and conditions for use, reproduction,\n   and distribution as defined by Sections 1 through 9 of this document.\n\n   \"Licensor\" shall mean the copyright owner or entity authorized by\n   the copyright owner that is granting the License.\n\n   \"Legal Entity\" shall mean the union of the acting entity and all\n   other entities that control, are controlled by, or are under common\n   control with that entity. For the purposes of this definition,\n   \"control\" means (i) the power, direct or indirect, to cause the\n   direction or management of such entity, whether by contract or\n   otherwise, or (ii) ownership of fifty percent (50%) or more of the\n   outstanding shares, or (iii) beneficial ownership of such entity.\n\n   \"You\" (or \"Your\") shall mean an individual or Legal Entity\n   exercising permissions granted by this License.\n\n   \"Source\" form shall mean the preferred form for making modifications,\n   including but not limited to software source code, documentation\n   source, and configuration files.\n\n   \"Object\" form shall mean any form resulting from mechanical\n   transformation or translation of a Source form, including but\n   not limited to compiled object code, generated documentation,\n   and conversions to other media types.\n\n   \"Work\" shall mean the work of authorship, whether in Source or\n   Object form, made available under the License, as indicated by a\n   copyright notice that is included in or attached to the work\n   (an example is provided in the Appendix below).\n\n   \"Derivative Works\" shall mean any work, whether in Source or Object\n   form, that is based on (or derived from) the Work and for which the\n   editorial revisions, annotations, elaborations, or other modifications\n   represent, as a whole, an original work of authorship. For the purposes\n   of this License, Derivative Works shall not include works that remain\n   separable from, or merely link (or bind by name) to the interfaces of,\n   the Work and Derivative Works thereof.\n\n   \"Contribution\" shall mean any work of authorship, including\n   the original version of the Work and any modifications or additions\n   to that Work or Derivative Works thereof, that is intentionally\n   submitted to Licensor for inclusion in the Work by the copyright owner\n   or by an individual or Legal Entity authorized to submit on behalf of\n   the copyright owner. For the purposes of this definition, \"submitted\"\n   means any form of electronic, verbal, or written communication sent\n   to the Licensor or its representatives, including but not limited to\n   communication on electronic mailing lists, source code control systems,\n   and issue tracking systems that are managed by, or on behalf of, the\n   Licensor for the purpose of discussing and improving the Work, but\n   excluding communication that is conspicuously marked or otherwise\n   designated in writing by the copyright owner as \"Not a Contribution.\"\n\n   \"Contributor\" shall mean Licensor and any individual or Legal Entity\n   on behalf of whom a Contribution has been received by Licensor and\n   subsequently incorporated within the Work.\n\n2. Grant of Copyright License. Subject to the terms and conditions of\n   this License, each Contributor hereby grants to You a perpetual,\n   worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n   copyright license to reproduce, prepare Derivative Works of,\n   publicly display, publicly perform, sublicense, and distribute the\n   Work and such Derivative Works in Source or Object form.\n\n3. Grant of Patent License. Subject to the terms and conditions of\n   this License, each Contributor hereby grants to You a perpetual,\n   worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n   (except as stated in this section) patent license to make, have made,\n   use, offer to sell, sell, import, and otherwise transfer the Work,\n   where such license applies only to those patent claims licensable\n   by such Contributor that are necessarily infringed by their\n   Contribution(s) alone or by combination of their Contribution(s)\n   with the Work to which such Contribution(s) was submitted. If You\n   institute patent litigation against any entity (including a\n   cross-claim or counterclaim in a lawsuit) alleging that the Work\n   or a Contribution incorporated within the Work constitutes direct\n   or contributory patent infringement, then any patent licenses\n   granted to You under this License for that Work shall terminate\n   as of the date such litigation is filed.\n\n4. Redistribution. You may reproduce and distribute copies of the\n   Work or Derivative Works thereof in any medium, with or without\n   modifications, and in Source or Object form, provided that You\n   meet the following conditions:\n\n   (a) You must give any other recipients of the Work or\n       Derivative Works a copy of this License; and\n\n   (b) You must cause any modified files to carry prominent notices\n       stating that You changed the files; and\n\n   (c) You must retain, in the Source form of any Derivative Works\n       that You distribute, all copyright, patent, trademark, and\n       attribution notices from the Source form of the Work,\n       excluding those notices that do not pertain to any part of\n       the Derivative Works; and\n\n   (d) If the Work includes a \"NOTICE\" text file as part of its\n       distribution, then any Derivative Works that You distribute must\n       include a readable copy of the attribution notices contained\n       within such NOTICE file, excluding those notices that do not\n       pertain to any part of the Derivative Works, in at least one\n       of the following places: within a NOTICE text file distributed\n       as part of the Derivative Works; within the Source form or\n       documentation, if provided along with the Derivative Works; or,\n       within a display generated by the Derivative Works, if and\n       wherever such third-party notices normally appear. The contents\n       of the NOTICE file are for informational purposes only and\n       do not modify the License. You may add Your own attribution\n       notices within Derivative Works that You distribute, alongside\n       or as an addendum to the NOTICE text from the Work, provided\n       that such additional attribution notices cannot be construed\n       as modifying the License.\n\n   You may add Your own copyright statement to Your modifications and\n   may provide additional or different license terms and conditions\n   for use, reproduction, or distribution of Your modifications, or\n   for any such Derivative Works as a whole, provided Your use,\n   reproduction, and distribution of the Work otherwise complies with\n   the conditions stated in this License.\n\n5. Submission of Contributions. Unless You explicitly state otherwise,\n   any Contribution intentionally submitted for inclusion in the Work\n   by You to the Licensor shall be under the terms and conditions of\n   this License, without any additional terms or conditions.\n   Notwithstanding the above, nothing herein shall supersede or modify\n   the terms of any separate license agreement you may have executed\n   with Licensor regarding such Contributions.\n\n6. Trademarks. This License does not grant permission to use the trade\n   names, trademarks, service marks, or product names of the Licensor,\n   except as required for reasonable and customary use in describing the\n   origin of the Work and reproducing the content of the NOTICE file.\n\n7. Disclaimer of Warranty. Unless required by applicable law or\n   agreed to in writing, Licensor provides the Work (and each\n   Contributor provides its Contributions) on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n   implied, including, without limitation, any warranties or conditions\n   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n   PARTICULAR PURPOSE. You are solely responsible for determining the\n   appropriateness of using or redistributing the Work and assume any\n   risks associated with Your exercise of permissions under this License.\n\n8. Limitation of Liability. In no event and under no legal theory,\n   whether in tort (including negligence), contract, or otherwise,\n   unless required by applicable law (such as deliberate and grossly\n   negligent acts) or agreed to in writing, shall any Contributor be\n   liable to You for damages, including any direct, indirect, special,\n   incidental, or consequential damages of any character arising as a\n   result of this License or out of the use or inability to use the\n   Work (including but not limited to damages for loss of goodwill,\n   work stoppage, computer failure or malfunction, or any and all\n   other commercial damages or losses), even if such Contributor\n   has been advised of the possibility of such damages.\n\n9. Accepting Warranty or Additional Liability. While redistributing\n   the Work or Derivative Works thereof, You may choose to offer,\n   and charge a fee for, acceptance of support, warranty, indemnity,\n   or other liability obligations and/or rights consistent with this\n   License. However, in accepting such obligations, You may act only\n   on Your own behalf and on Your sole responsibility, not on behalf\n   of any other Contributor, and only if You agree to indemnify,\n   defend, and hold each Contributor harmless for any liability\n   incurred by, or claims asserted against, such Contributor by reason\n   of your accepting any such warranty or additional liability.\n\nEND OF TERMS AND CONDITIONS\n\nAPPENDIX: How to apply the Apache License to your work.\n\n   To apply the Apache License to your work, attach the following\n   boilerplate notice, with the fields enclosed by brackets \"[]\"\n   replaced with your own identifying information. (Don't include\n   the brackets!)  The text should be enclosed in the appropriate\n   comment syntax for the file format. We also recommend that a\n   file or class name and description of purpose be included on the\n   same \"printed page\" as the copyright notice for easier\n   identification within third-party archives.\n\nCopyright [yyyy] [name of copyright owner]\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n\thttp://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.\n\n---\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.\n\n---\n\nMozilla Public License Version 2.0\n==================================\n\n1. Definitions\n--------------\n\n1.1. \"Contributor\"\n    means each individual or legal entity that creates, contributes to\n    the creation of, or owns Covered Software.\n\n1.2. \"Contributor Version\"\n    means the combination of the Contributions of others (if any) used\n    by a Contributor and that particular Contributor's Contribution.\n\n1.3. \"Contribution\"\n    means Covered Software of a particular Contributor.\n\n1.4. \"Covered Software\"\n    means Source Code Form to which the initial Contributor has attached\n    the notice in Exhibit A, the Executable Form of such Source Code\n    Form, and Modifications of such Source Code Form, in each case\n    including portions thereof.\n\n1.5. \"Incompatible With Secondary Licenses\"\n    means\n\n    (a) that the initial Contributor has attached the notice described\n        in Exhibit B to the Covered Software; or\n\n    (b) that the Covered Software was made available under the terms of\n        version 1.1 or earlier of the License, but not also under the\n        terms of a Secondary License.\n\n1.6. \"Executable Form\"\n    means any form of the work other than Source Code Form.\n\n1.7. \"Larger Work\"\n    means a work that combines Covered Software with other material, in \n    a separate file or files, that is not Covered Software.\n\n1.8. \"License\"\n    means this document.\n\n1.9. \"Licensable\"\n    means having the right to grant, to the maximum extent possible,\n    whether at the time of the initial grant or subsequently, any and\n    all of the rights conveyed by this License.\n\n1.10. \"Modifications\"\n    means any of the following:\n\n    (a) any file in Source Code Form that results from an addition to,\n        deletion from, or modification of the contents of Covered\n        Software; or\n\n    (b) any new file in Source Code Form that contains any Covered\n        Software.\n\n1.11. \"Patent Claims\" of a Contributor\n    means any patent claim(s), including without limitation, method,\n    process, and apparatus claims, in any patent Licensable by such\n    Contributor that would be infringed, but for the grant of the\n    License, by the making, using, selling, offering for sale, having\n    made, import, or transfer of either its Contributions or its\n    Contributor Version.\n\n1.12. \"Secondary License\"\n    means either the GNU General Public License, Version 2.0, the GNU\n    Lesser General Public License, Version 2.1, the GNU Affero General\n    Public License, Version 3.0, or any later versions of those\n    licenses.\n\n1.13. \"Source Code Form\"\n    means the form of the work preferred for making modifications.\n\n1.14. \"You\" (or \"Your\")\n    means an individual or a legal entity exercising rights under this\n    License. For legal entities, \"You\" includes any entity that\n    controls, is controlled by, or is under common control with You. For\n    purposes of this definition, \"control\" means (a) the power, direct\n    or indirect, to cause the direction or management of such entity,\n    whether by contract or otherwise, or (b) ownership of more than\n    fifty percent (50%) of the outstanding shares or beneficial\n    ownership of such entity.\n\n2. License Grants and Conditions\n--------------------------------\n\n2.1. Grants\n\nEach Contributor hereby grants You a world-wide, royalty-free,\nnon-exclusive license:\n\n(a) under intellectual property rights (other than patent or trademark)\n    Licensable by such Contributor to use, reproduce, make available,\n    modify, display, perform, distribute, and otherwise exploit its\n    Contributions, either on an unmodified basis, with Modifications, or\n    as part of a Larger Work; and\n\n(b) under Patent Claims of such Contributor to make, use, sell, offer\n    for sale, have made, import, and otherwise transfer either its\n    Contributions or its Contributor Version.\n\n2.2. Effective Date\n\nThe licenses granted in Section 2.1 with respect to any Contribution\nbecome effective for each Contribution on the date the Contributor first\ndistributes such Contribution.\n\n2.3. Limitations on Grant Scope\n\nThe licenses granted in this Section 2 are the only rights granted under\nthis License. No additional rights or licenses will be implied from the\ndistribution or licensing of Covered Software under this License.\nNotwithstanding Section 2.1(b) above, no patent license is granted by a\nContributor:\n\n(a) for any code that a Contributor has removed from Covered Software;\n    or\n\n(b) for infringements caused by: (i) Your and any other third party's\n    modifications of Covered Software, or (ii) the combination of its\n    Contributions with other software (except as part of its Contributor\n    Version); or\n\n(c) under Patent Claims infringed by Covered Software in the absence of\n    its Contributions.\n\nThis License does not grant any rights in the trademarks, service marks,\nor logos of any Contributor (except as may be necessary to comply with\nthe notice requirements in Section 3.4).\n\n2.4. Subsequent Licenses\n\nNo Contributor makes additional grants as a result of Your choice to\ndistribute the Covered Software under a subsequent version of this\nLicense (see Section 10.2) or under the terms of a Secondary License (if\npermitted under the terms of Section 3.3).\n\n2.5. Representation\n\nEach Contributor represents that the Contributor believes its\nContributions are its original creation(s) or it has sufficient rights\nto grant the rights to its Contributions conveyed by this License.\n\n2.6. Fair Use\n\nThis License is not intended to limit any rights You have under\napplicable copyright doctrines of fair use, fair dealing, or other\nequivalents.\n\n2.7. Conditions\n\nSections 3.1, 3.2, 3.3, and 3.4 are conditions of the licenses granted\nin Section 2.1.\n\n3. Responsibilities\n-------------------\n\n3.1. Distribution of Source Form\n\nAll distribution of Covered Software in Source Code Form, including any\nModifications that You create or to which You contribute, must be under\nthe terms of this License. You must inform recipients that the Source\nCode Form of the Covered Software is governed by the terms of this\nLicense, and how they can obtain a copy of this License. You may not\nattempt to alter or restrict the recipients' rights in the Source Code\nForm.\n\n3.2. Distribution of Executable Form\n\nIf You distribute Covered Software in Executable Form then:\n\n(a) such Covered Software must also be made available in Source Code\n    Form, as described in Section 3.1, and You must inform recipients of\n    the Executable Form how they can obtain a copy of such Source Code\n    Form by reasonable means in a timely manner, at a charge no more\n    than the cost of distribution to the recipient; and\n\n(b) You may distribute such Executable Form under the terms of this\n    License, or sublicense it under different terms, provided that the\n    license for the Executable Form does not attempt to limit or alter\n    the recipients' rights in the Source Code Form under this License.\n\n3.3. Distribution of a Larger Work\n\nYou may create and distribute a Larger Work under terms of Your choice,\nprovided that You also comply with the requirements of this License for\nthe Covered Software. If the Larger Work is a combination of Covered\nSoftware with a work governed by one or more Secondary Licenses, and the\nCovered Software is not Incompatible With Secondary Licenses, this\nLicense permits You to additionally distribute such Covered Software\nunder the terms of such Secondary License(s), so that the recipient of\nthe Larger Work may, at their option, further distribute the Covered\nSoftware under the terms of either this License or such Secondary\nLicense(s).\n\n3.4. Notices\n\nYou may not remove or alter the substance of any license notices\n(including copyright notices, patent notices, disclaimers of warranty,\nor limitations of liability) contained within the Source Code Form of\nthe Covered Software, except that You may alter any license notices to\nthe extent required to remedy known factual inaccuracies.\n\n3.5. Application of Additional Terms\n\nYou may choose to offer, and to charge a fee for, warranty, support,\nindemnity or liability obligations to one or more recipients of Covered\nSoftware. However, You may do so only on Your own behalf, and not on\nbehalf of any Contributor. You must make it absolutely clear that any\nsuch warranty, support, indemnity, or liability obligation is offered by\nYou alone, and You hereby agree to indemnify every Contributor for any\nliability incurred by such Contributor as a result of warranty, support,\nindemnity or liability terms You offer. You may include additional\ndisclaimers of warranty and limitations of liability specific to any\njurisdiction.\n\n4. Inability to Comply Due to Statute or Regulation\n---------------------------------------------------\n\nIf it is impossible for You to comply with any of the terms of this\nLicense with respect to some or all of the Covered Software due to\nstatute, judicial order, or regulation then You must: (a) comply with\nthe terms of this License to the maximum extent possible; and (b)\ndescribe the limitations and the code they affect. Such description must\nbe placed in a text file included with all distributions of the Covered\nSoftware under this License. Except to the extent prohibited by statute\nor regulation, such description must be sufficiently detailed for a\nrecipient of ordinary skill to be able to understand it.\n\n5. Termination\n--------------\n\n5.1. The rights granted under this License will terminate automatically\nif You fail to comply with any of its terms. However, if You become\ncompliant, then the rights granted under this License from a particular\nContributor are reinstated (a) provisionally, unless and until such\nContributor explicitly and finally terminates Your grants, and (b) on an\nongoing basis, if such Contributor fails to notify You of the\nnon-compliance by some reasonable means prior to 60 days after You have\ncome back into compliance. Moreover, Your grants from a particular\nContributor are reinstated on an ongoing basis if such Contributor\nnotifies You of the non-compliance by some reasonable means, this is the\nfirst time You have received notice of non-compliance with this License\nfrom such Contributor, and You become compliant prior to 30 days after\nYour receipt of the notice.\n\n5.2. If You initiate litigation against any entity by asserting a patent\ninfringement claim (excluding declaratory judgment actions,\ncounter-claims, and cross-claims) alleging that a Contributor Version\ndirectly or indirectly infringes any patent, then the rights granted to\nYou by any and all Contributors for the Covered Software under Section\n2.1 of this License shall terminate.\n\n5.3. In the event of termination under Sections 5.1 or 5.2 above, all\nend user license agreements (excluding distributors and resellers) which\nhave been validly granted by You or Your distributors under this License\nprior to termination shall survive termination.\n\n************************************************************************\n*                                                                      *\n*  6. Disclaimer of Warranty                                           *\n*  -------------------------                                           *\n*                                                                      *\n*  Covered Software is provided under this License on an \"as is\"       *\n*  basis, without warranty of any kind, either expressed, implied, or  *\n*  statutory, including, without limitation, warranties that the       *\n*  Covered Software is free of defects, merchantable, fit for a        *\n*  particular purpose or non-infringing. The entire risk as to the     *\n*  quality and performance of the Covered Software is with You.        *\n*  Should any Covered Software prove defective in any respect, You     *\n*  (not any Contributor) assume the cost of any necessary servicing,   *\n*  repair, or correction. This disclaimer of warranty constitutes an   *\n*  essential part of this License. No use of any Covered Software is   *\n*  authorized under this License except under this disclaimer.         *\n*                                                                      *\n************************************************************************\n\n************************************************************************\n*                                                                      *\n*  7. Limitation of Liability                                          *\n*  --------------------------                                          *\n*                                                                      *\n*  Under no circumstances and under no legal theory, whether tort      *\n*  (including negligence), contract, or otherwise, shall any           *\n*  Contributor, or anyone who distributes Covered Software as          *\n*  permitted above, be liable to You for any direct, indirect,         *\n*  special, incidental, or consequential damages of any character      *\n*  including, without limitation, damages for lost profits, loss of    *\n*  goodwill, work stoppage, computer failure or malfunction, or any    *\n*  and all other commercial damages or losses, even if such party      *\n*  shall have been informed of the possibility of such damages. This   *\n*  limitation of liability shall not apply to liability for death or   *\n*  personal injury resulting from such party's negligence to the       *\n*  extent applicable law prohibits such limitation. Some               *\n*  jurisdictions do not allow the exclusion or limitation of           *\n*  incidental or consequential damages, so this exclusion and          *\n*  limitation may not apply to You.                                    *\n*                                                                      *\n************************************************************************\n\n8. Litigation\n-------------\n\nAny litigation relating to this License may be brought only in the\ncourts of a jurisdiction where the defendant maintains its principal\nplace of business and such litigation shall be governed by laws of that\njurisdiction, without reference to its conflict-of-law provisions.\nNothing in this Section shall prevent a party's ability to bring\ncross-claims or counter-claims.\n\n9. Miscellaneous\n----------------\n\nThis License represents the complete agreement concerning the subject\nmatter hereof. If any provision of this License is held to be\nunenforceable, such provision shall be reformed only to the extent\nnecessary to make it enforceable. Any law or regulation which provides\nthat the language of a contract shall be construed against the drafter\nshall not be used to construe this License against a Contributor.\n\n10. Versions of the License\n---------------------------\n\n10.1. New Versions\n\nMozilla Foundation is the license steward. Except as provided in Section\n10.3, no one other than the license steward has the right to modify or\npublish new versions of this License. Each version will be given a\ndistinguishing version number.\n\n10.2. Effect of New Versions\n\nYou may distribute the Covered Software under the terms of the version\nof the License under which You originally received the Covered Software,\nor under the terms of any subsequent version published by the license\nsteward.\n\n10.3. Modified Versions\n\nIf you create software not governed by this License, and you want to\ncreate a new license for such software, you may create and use a\nmodified version of this License if you rename the license and remove\nany references to the name of the license steward (except to note that\nsuch modified license differs from this License).\n\n10.4. Distributing Source Code Form that is Incompatible With Secondary\nLicenses\n\nIf You choose to distribute Source Code Form that is Incompatible With\nSecondary Licenses under the terms of this version of the License, the\nnotice described in Exhibit B of this License must be attached.\n\nExhibit A - Source Code Form License Notice\n-------------------------------------------\n\n  This ",
+      "version": "3.13.0"
+    },
+    "5": {
+      "ecosystem": "python",
+      "license": "LGPL-3.0-only",
+      "name": "psycopg",
+      "source": "https://github.com/psycopg/psycopg",
+      "text": "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n\n Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>\n Everyone is permitted to copy and distribute verbatim copies\n of this license document, but changing it is not allowed.\n\n\n  This version of the GNU Lesser General Public License incorporates\nthe terms and conditions of version 3 of the GNU General Public\nLicense, supplemented by the additional permissions listed below.\n\n  0. Additional Definitions.\n\n  As used herein, \"this License\" refers to version 3 of the GNU Lesser\nGeneral Public License, and the \"GNU GPL\" refers to version 3 of the GNU\nGeneral Public License.\n\n  \"The Library\" refers to a covered work governed by this License,\nother than an Application or a Combined Work as defined below.\n\n  An \"Application\" is any work that makes use of an interface provided\nby the Library, but which is not otherwise based on the Library.\nDefining a subclass of a class defined by the Library is deemed a mode\nof using an interface provided by the Library.\n\n  A \"Combined Work\" is a work produced by combining or linking an\nApplication with the Library.  The particular version of the Library\nwith which the Combined Work was made is also called the \"Linked\nVersion\".\n\n  The \"Minimal Corresponding Source\" for a Combined Work means the\nCorresponding Source for the Combined Work, excluding any source code\nfor portions of the Combined Work that, considered in isolation, are\nbased on the Application, and not on the Linked Version.\n\n  The \"Corresponding Application Code\" for a Combined Work means the\nobject code and/or source code for the Application, including any data\nand utility programs needed for reproducing the Combined Work from the\nApplication, but excluding the System Libraries of the Combined Work.\n\n  1. Exception to Section 3 of the GNU GPL.\n\n  You may convey a covered work under sections 3 and 4 of this License\nwithout being bound by section 3 of the GNU GPL.\n\n  2. Conveying Modified Versions.\n\n  If you modify a copy of the Library, and, in your modifications, a\nfacility refers to a function or data to be supplied by an Application\nthat uses the facility (other than as an argument passed when the\nfacility is invoked), then you may convey a copy of the modified\nversion:\n\n   a) under this License, provided that you make a good faith effort to\n   ensure that, in the event an Application does not supply the\n   function or data, the facility still operates, and performs\n   whatever part of its purpose remains meaningful, or\n\n   b) under the GNU GPL, with none of the additional permissions of\n   this License applicable to that copy.\n\n  3. Object Code Incorporating Material from Library Header Files.\n\n  The object code form of an Application may incorporate material from\na header file that is part of the Library.  You may convey such object\ncode under terms of your choice, provided that, if the incorporated\nmaterial is not limited to numerical parameters, data structure\nlayouts and accessors, or small macros, inline functions and templates\n(ten or fewer lines in length), you do both of the following:\n\n   a) Give prominent notice with each copy of the object code that the\n   Library is used in it and that the Library and its use are\n   covered by this License.\n\n   b) Accompany the object code with a copy of the GNU GPL and this license\n   document.\n\n  4. Combined Works.\n\n  You may convey a Combined Work under terms of your choice that,\ntaken together, effectively do not restrict modification of the\nportions of the Library contained in the Combined Work and reverse\nengineering for debugging such modifications, if you also do each of\nthe following:\n\n   a) Give prominent notice with each copy of the Combined Work that\n   the Library is used in it and that the Library and its use are\n   covered by this License.\n\n   b) Accompany the Combined Work with a copy of the GNU GPL and this license\n   document.\n\n   c) For a Combined Work that displays copyright notices during\n   execution, include the copyright notice for the Library among\n   these notices, as well as a reference directing the user to the\n   copies of the GNU GPL and this license document.\n\n   d) Do one of the following:\n\n       0) Convey the Minimal Corresponding Source under the terms of this\n       License, and the Corresponding Application Code in a form\n       suitable for, and under terms that permit, the user to\n       recombine or relink the Application with a modified version of\n       the Linked Version to produce a modified Combined Work, in the\n       manner specified by section 6 of the GNU GPL for conveying\n       Corresponding Source.\n\n       1) Use a suitable shared library mechanism for linking with the\n       Library.  A suitable mechanism is one that (a) uses at run time\n       a copy of the Library already present on the user's computer\n       system, and (b) will operate properly with a modified version\n       of the Library that is interface-compatible with the Linked\n       Version.\n\n   e) Provide Installation Information, but only if you would otherwise\n   be required to provide such information under section 6 of the\n   GNU GPL, and only to the extent that such information is\n   necessary to install and execute a modified version of the\n   Combined Work produced by recombining or relinking the\n   Application with a modified version of the Linked Version. (If\n   you use option 4d0, the Installation Information must accompany\n   the Minimal Corresponding Source and Corresponding Application\n   Code. If you use option 4d1, you must provide the Installation\n   Information in the manner specified by section 6 of the GNU GPL\n   for conveying Corresponding Source.)\n\n  5. Combined Libraries.\n\n  You may place library facilities that are a work based on the\nLibrary side by side in a single library together with other library\nfacilities that are not Applications and are not covered by this\nLicense, and convey such a combined library under terms of your\nchoice, if you do both of the following:\n\n   a) Accompany the combined library with a copy of the same work based\n   on the Library, uncombined with any other library facilities,\n   conveyed under the terms of this License.\n\n   b) Give prominent notice with the combined library that part of it\n   is a work based on the Library, and explaining where to find the\n   accompanying uncombined form of the same work.\n\n  6. Revised Versions of the GNU Lesser General Public License.\n\n  The Free Software Foundation may publish revised and/or new versions\nof the GNU Lesser General Public License from time to time. Such new\nversions will be similar in spirit to the present version, but may\ndiffer in detail to address new problems or concerns.\n\n  Each version is given a distinguishing version number. If the\nLibrary as you received it specifies that a certain numbered version\nof the GNU Lesser General Public License \"or any later version\"\napplies to it, you have the option of following the terms and\nconditions either of that published version or of any later version\npublished by the Free Software Foundation. If the Library as you\nreceived it does not specify a version number of the GNU Lesser\nGeneral Public License, you may choose any version of the GNU Lesser\nGeneral Public License ever published by the Free Software Foundation.\n\n  If the Library as you received it specifies that a proxy can decide\nwhether future versions of the GNU Lesser General Public License shall\napply, that proxy's public statement of acceptance of any version is\npermanent authorization for you to choose that version for the\nLibrary.",
+      "version": "3.3.9"
+    },
+    "6": {
+      "ecosystem": "npm",
+      "license": "OFL-1.1",
+      "name": "@fontsource-variable/geist",
+      "source": "https://registry.npmjs.org/@fontsource-variable/geist/-/geist-5.3.0.tgz",
+      "text": "Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font) Geist-Italic[wght].ttf: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is copied below, and is also available with a FAQ at:\nhttp://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------\nSIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n-----------------------------------------------------------\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide\ndevelopment of collaborative font projects, to support the font creation\nefforts of academic and linguistic communities, and to provide a free and\nopen framework in which fonts may be shared and improved in partnership\nwith others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and\nredistributed freely as long as they are not sold by themselves. The\nfonts, including any derivative works, can be bundled, embedded,\nredistributed and/or sold with any software provided that any reserved\nnames are not used by derivative works. The fonts and derivatives,\nhowever, cannot be released under any other type of license. The\nrequirement for fonts to remain under this license does not apply\nto any document created using the fonts or their derivatives.\n\nDEFINITIONS\n\"Font Software\" refers to the set of files released by the Copyright\nHolder(s) under this license and clearly marked as such. This may\ninclude source files, build scripts and documentation.\n\n\"Reserved Font Name\" refers to any names specified as such after the\ncopyright statement(s).\n\n\"Original Version\" refers to the collection of Font Software components as\ndistributed by the Copyright Holder(s).\n\n\"Modified Version\" refers to any derivative made by adding to, deleting,\nor substituting -- in part or in whole -- any of the components of the\nOriginal Version, by changing formats or by porting the Font Software to a\nnew environment.\n\n\"Author\" refers to any designer, engineer, programmer, technical\nwriter or other person who contributed to the Font Software.\n\nPERMISSION & CONDITIONS\nPermission is hereby granted, free of charge, to any person obtaining\na copy of the Font Software, to use, study, copy, merge, embed, modify,\nredistribute, and sell modified and unmodified copies of the Font\nSoftware, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components,\nin Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled,\nredistributed and/or sold with any software, provided that each copy\ncontains the above copyright notice and this license. These can be\nincluded either as stand-alone text files, human-readable headers or\nin the appropriate machine-readable metadata fields within text or\nbinary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font\nName(s) unless explicit written permission is granted by the corresponding\nCopyright Holder. This restriction only applies to the primary font name as\npresented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font\nSoftware shall not be used to promote, endorse or advertise any\nModified Version, except to acknowledge the contribution(s) of the\nCopyright Holder(s) and the Author(s) or with their explicit written\npermission.\n\n5) The Font Software, modified or unmodified, in part or in whole,\nmust be distributed entirely under this license, and must not be\ndistributed under any other license. The requirement for fonts to\nremain under this license does not apply to any document created\nusing the Font Software.\n\nTERMINATION\nThis license becomes null and void if any of the above conditions are\nnot met.\n\nDISCLAIMER\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT\nOF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE\nCOPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,\nINCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL\nDAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM\nOTHER DEALINGS IN THE FONT SOFTWARE.",
+      "version": "5.3.0"
+    },
+    "7": {
+      "ecosystem": "npm",
+      "license": "OFL-1.1",
+      "name": "@fontsource-variable/geist-mono",
+      "source": "https://registry.npmjs.org/@fontsource-variable/geist-mono/-/geist-mono-5.3.0.tgz",
+      "text": "Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git) GeistMono-Italic[wght].ttf: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is copied below, and is also available with a FAQ at:\nhttp://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------\nSIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n-----------------------------------------------------------\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide\ndevelopment of collaborative font projects, to support the font creation\nefforts of academic and linguistic communities, and to provide a free and\nopen framework in which fonts may be shared and improved in partnership\nwith others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and\nredistributed freely as long as they are not sold by themselves. The\nfonts, including any derivative works, can be bundled, embedded,\nredistributed and/or sold with any software provided that any reserved\nnames are not used by derivative works. The fonts and derivatives,\nhowever, cannot be released under any other type of license. The\nrequirement for fonts to remain under this license does not apply\nto any document created using the fonts or their derivatives.\n\nDEFINITIONS\n\"Font Software\" refers to the set of files released by the Copyright\nHolder(s) under this license and clearly marked as such. This may\ninclude source files, build scripts and documentation.\n\n\"Reserved Font Name\" refers to any names specified as such after the\ncopyright statement(s).\n\n\"Original Version\" refers to the collection of Font Software components as\ndistributed by the Copyright Holder(s).\n\n\"Modified Version\" refers to any derivative made by adding to, deleting,\nor substituting -- in part or in whole -- any of the components of the\nOriginal Version, by changing formats or by porting the Font Software to a\nnew environment.\n\n\"Author\" refers to any designer, engineer, programmer, technical\nwriter or other person who contributed to the Font Software.\n\nPERMISSION & CONDITIONS\nPermission is hereby granted, free of charge, to any person obtaining\na copy of the Font Software, to use, study, copy, merge, embed, modify,\nredistribute, and sell modified and unmodified copies of the Font\nSoftware, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components,\nin Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled,\nredistributed and/or sold with any software, provided that each copy\ncontains the above copyright notice and this license. These can be\nincluded either as stand-alone text files, human-readable headers or\nin the appropriate machine-readable metadata fields within text or\nbinary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font\nName(s) unless explicit written permission is granted by the corresponding\nCopyright Holder. This restriction only applies to the primary font name as\npresented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font\nSoftware shall not be used to promote, endorse or advertise any\nModified Version, except to acknowledge the contribution(s) of the\nCopyright Holder(s) and the Author(s) or with their explicit written\npermission.\n\n5) The Font Software, modified or unmodified, in part or in whole,\nmust be distributed entirely under this license, and must not be\ndistributed under any other license. The requirement for fonts to\nremain under this license does not apply to any document created\nusing the Font Software.\n\nTERMINATION\nThis license becomes null and void if any of the above conditions are\nnot met.\n\nDISCLAIMER\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT\nOF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE\nCOPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,\nINCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL\nDAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM\nOTHER DEALINGS IN THE FONT SOFTWARE.",
+      "version": "5.3.0"
+    }
+  }
+}

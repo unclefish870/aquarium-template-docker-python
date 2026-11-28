@@ -28,6 +28,7 @@ export type About = {
     copyright: string;
   };
   banner: string;
+  components: ComponentNotice[];
 };
 
 export type AccessList = {
@@ -176,6 +177,16 @@ export type ChecksumRunList = {
     account: string | null;
   }[];
   next: string | null;
+};
+
+export type ComponentNotice = {
+  name: string;
+  version: string;
+  ecosystem: string;
+  license: string;
+  inclusion: string;
+  source: string;
+  notice: string;
 };
 
 export type ConnectionCheck = {

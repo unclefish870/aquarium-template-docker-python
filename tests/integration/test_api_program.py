@@ -811,7 +811,7 @@ def test_errors_of_the_interface_go_to_the_log_with_an_error_id(
 
 
 def test_every_account_reads_what_the_page_about_shows(web: WebFactory) -> None:
-    """LIC-01, CLI-05: the program, the Aquarium template, Python and the banner."""
+    """LIC-01, CLI-05, DAT-07: the program, Aquarium, Python, banner and shipped components."""
     browser = web(accounts=("anna", "ben"))
     browser.sign_in("ben")
     body = _get(browser, "/api/v1/about").json()
@@ -819,3 +819,5 @@ def test_every_account_reads_what_the_page_about_shows(web: WebFactory) -> None:
     assert body["aquarium"]["version"] == "1.0.0"
     assert body["aquarium"]["copyright"].startswith("Copyright (c) 2026 Andreas Manz")
     assert body["banner"].endswith("\n><(((o> built with Aquarium")
+    names = {item["name"] for item in body["components"]}
+    assert {"Aquarium template", "django", "vue", "sqlite-multiwriter"} <= names

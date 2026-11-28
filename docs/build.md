@@ -258,6 +258,8 @@ scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0
 | `scripts/update_toolchain add --tool <name> --arch <arch> [--kind tool\|model] [--sha256 <hex>] [--from release\|source] <url>` | adds a file the project brings itself, one call per architecture: loads it, checks it against the vendor's SHA-256 (recorded on first download without one) and writes its entry; the stage that needs the file then copies it from `/fetch` |
 | `scripts/update_toolchain upload [--confirm]` | uploads the files that are in no release yet; without `--confirm` it only shows what it would upload; an interrupted upload continues on the next run |
 | `scripts/mirror_images [--confirm]` | copies the base image and uv by digest into the project's registry (SET-08) |
+| `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05) |
+| `scripts/setup check\|apply` | verifies start preconditions (SET-02) and applies M1-S1 choices (pruning blocks/pointers/languages, program name and initial version from `scope`, decoupling, `LICENSE`, project README, documentation skeletons, `AGENTS.md`, `records/`) |
 
 After a new version in `targets.toml`:
 
@@ -323,6 +325,7 @@ order:
 | coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10) |
 | Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, docs/security.md) |
+| `scripts/licenses.py audit` | license class matrix (LIC-02), approved weak-copyleft entries and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
 | gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |

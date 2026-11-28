@@ -69,7 +69,7 @@ from app.platform.audit import Way
 from app.platform.event_table import StoredEvent
 from app.platform.files import parse_json, parse_received_json
 from app.platform.meter import labels
-from app.platform.system import read_banner
+from app.platform.system import read_banner, read_components
 from app.platform.versions import blade
 
 logger = logging.getLogger(__name__)
@@ -387,12 +387,19 @@ def settings_definition(request: HttpRequest) -> HttpResponseBase:
 
 @require_safe
 def about(request: HttpRequest) -> HttpResponseBase:
-    """The program, its Aquarium template and Python for the page "About" (LIC-01).
+    """The program, its Aquarium template, Python and shipped components for "About" (LIC-01).
 
-    With the banner that heads the page (CLI-05); every account reads it.
+    With the banner that heads the page (CLI-05) and the shipped third-party components from
+    `reference.tinydb` (DAT-07); every account reads it.
     """
-    program = site(request).app.program
-    body = {"schema_version": SCHEMA_VERSION, **_fields(program), "banner": read_banner()}
+    web = site(request)
+    components = [_fields(item) for item in read_components(web.app.paths.reference_documents)]
+    body = {
+        "schema_version": SCHEMA_VERSION,
+        **_fields(web.app.program),
+        "banner": read_banner(),
+        "components": components,
+    }
     return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
 
 

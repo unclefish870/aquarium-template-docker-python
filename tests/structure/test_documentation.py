@@ -141,7 +141,6 @@ def test_the_template_documents_are_english() -> None:
 
 # Places the documents name that the template does not ship: the project fills them.
 NOT_SHIPPED = {
-    "reference/seed/reference.tinydb",  # the shipped documents, once a project has some
     "scripts/update_standards",  # follows before the first release
     "frontend/reports/treemap.html",  # written by scripts/vue.py treemap, never committed
     "frontend/reports/screenshots/",  # written by a visual comparison that failed, never committed

@@ -2,12 +2,13 @@
 // The page "About" (LIC-01), for everyone: the program's banner as its head, its name, version and license, the
 // Aquarium template it is built with and the Python it runs on. The banner is a picture for the eyes only; the
 // program's name beside it is the heading screen readers hear. Its font grows with the card's width, so that every
-// line fits on a phone too, without scrolling or a break. Below it stands what the last start of the program recorded
-// (DAT-07), read from `status`: the system it runs on, and every external program with its version, path and checksum.
+// line fits on a phone too, without scrolling or a break. Below it stand what the last start of the program recorded
+// (DAT-07), read from `status`, and the searchable directory of shipped third-party components and licenses from
+// `reference.tinydb` (LIC-01, LIC-05).
 import { useQuery } from "@pinia/colada";
-import { BAlert } from "bootstrap-vue-next";
-import { computed } from "vue";
-import { about, keys, status } from "../../api/generated";
+import { BAlert, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
+import { computed, ref, useId } from "vue";
+import { about, type ComponentNotice, keys, status } from "../../api/generated";
 import KeyValueGrid, { type KeyValue } from "../../components/KeyValueGrid.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
@@ -16,12 +17,51 @@ import { problem } from "../feedback";
 import { useTexts } from "../session";
 import { TOOL_TONE, type Tool } from "../tools";
 
+const KNOWN_ECOSYSTEMS = new Set(["aquarium", "tool", "vendored", "python", "npm", "debian"]);
+
 const { t, format } = useTexts();
+const id = useId();
 const query = useQuery({ key: keys.about(), query: ({ signal }) => about({ signal }) });
 const info = computed(() => query.data.value);
 // The record of the start comes with the status; without it the page shows the rest.
 const report = useQuery({ key: keys.status(), query: ({ signal }) => status({ signal }) });
 const tools = computed(() => report.data.value?.tools ?? []);
+const components = computed<ComponentNotice[]>(() => info.value?.components ?? []);
+const search = ref("");
+const ecosystem = ref<string | null>(null);
+
+const ecosystemLabel = (value: string): string =>
+  KNOWN_ECOSYSTEMS.has(value) ? t(`vue.about.ecosystem.${value}`) : value;
+
+const ecosystemOptions = computed(() => {
+  const seen = new Set(components.value.map((item) => item.ecosystem));
+  return [
+    { value: null, text: t("vue.about.components_all") },
+    ...[...seen].map((value) => ({ value, text: ecosystemLabel(value) })),
+  ];
+});
+
+const filteredComponents = computed<ComponentNotice[]>(() => {
+  const term = search.value.trim().toLowerCase();
+  const chosen = ecosystem.value;
+  return components.value.filter((item) => {
+    if (chosen !== null && item.ecosystem !== chosen) {
+      return false;
+    }
+    if (!term) {
+      return true;
+    }
+    return (
+      item.name.toLowerCase().includes(term) ||
+      item.license.toLowerCase().includes(term) ||
+      item.ecosystem.toLowerCase().includes(term) ||
+      item.inclusion.toLowerCase().includes(term)
+    );
+  });
+});
+
+const isHttpUrl = (value: string): boolean => value.startsWith("https://") || value.startsWith("http://");
+
 /**
  * The banner's size: as large as the card's width lets the widest line fit, a character of Geist Mono being 0.6 of
  * its size wide, and no larger than 1.25rem on a wide screen.
@@ -153,6 +193,73 @@ const toolFacts = (tool: Tool): KeyValue[] => [
               </template>
             </template>
           </KeyValueGrid>
+        </li>
+      </ul>
+    </section>
+    <section v-if="components.length > 0" aria-labelledby="about-components-title" class="card">
+      <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <h2 id="about-components-title" class="card-title mb-0">
+          {{ t("vue.about.components") }}
+        </h2>
+        <span class="text-secondary small ms-auto">
+          {{ t("vue.about.components_count", { shown: format(filteredComponents.length), total: format(components.length) }) }}
+        </span>
+      </div>
+      <div class="card-body border-bottom">
+        <form class="row g-3 align-items-end" @submit.prevent>
+          <BFormGroup
+            :label="t('vue.about.components_search')"
+            :label-for="`${id}-components-search`"
+            class="col-sm-7 col-md-8"
+          >
+            <BFormInput
+              :id="`${id}-components-search`"
+              v-model="search"
+              type="search"
+              :placeholder="t('vue.about.components_search_placeholder')"
+            />
+          </BFormGroup>
+          <BFormGroup
+            :label="t('vue.about.components_ecosystem')"
+            :label-for="`${id}-components-ecosystem`"
+            class="col-sm-5 col-md-4"
+          >
+            <BFormSelect
+              :id="`${id}-components-ecosystem`"
+              v-model="ecosystem"
+              :options="ecosystemOptions"
+            />
+          </BFormGroup>
+        </form>
+      </div>
+      <div v-if="filteredComponents.length === 0" class="card-body text-secondary">
+        {{ t("vue.about.components_none") }}
+      </div>
+      <ul v-else class="list-group list-group-flush">
+        <li
+          v-for="item in filteredComponents"
+          :key="`${item.ecosystem}:${item.name}:${item.version}`"
+          class="list-group-item"
+        >
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <strong>{{ item.name }}</strong>
+            <span v-if="item.version" class="text-secondary">{{ item.version }}</span>
+            <StatusBadge tone="info" :label="ecosystemLabel(item.ecosystem)" />
+            <code class="ms-auto">{{ item.license }}</code>
+          </div>
+          <div v-if="item.inclusion || item.source" class="small text-secondary mt-1 d-flex flex-wrap gap-3">
+            <span v-if="item.inclusion">{{ item.inclusion }}</span>
+            <a v-if="isHttpUrl(item.source)" :href="item.source" rel="noopener">
+              {{ t("vue.about.components_source") }}
+            </a>
+            <span v-else-if="item.source">{{ item.source }}</span>
+          </div>
+          <details v-if="item.notice" class="mt-2">
+            <summary class="small text-secondary">
+              {{ t("vue.about.components_notice") }}
+            </summary>
+            <pre class="small mt-2 mb-0 text-wrap">{{ item.notice }}</pre>
+          </details>
         </li>
       </ul>
     </section>

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Setup helper for M1-S1 (SET-01 through SET-13): start check, block/pointer/language selection,
+# program name and initial version by scope, decoupling, LICENSE, project README, documentation
+# skeleton, AGENTS.md project sections and records/. Runs in the dev container when called on host.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+  exec python3 scripts/setup.py "$@"
+fi
+exec scripts/dev python3 scripts/setup.py "$@"

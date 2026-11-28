@@ -21,6 +21,29 @@ class Standards:
 
 
 @dataclass(frozen=True, slots=True)
+class ComponentNotice:
+    """One shipped third-party component for the page "About" (LIC-01, LIC-05, DAT-07).
+
+    Attributes:
+        name: Component name.
+        version: Installed or shipped version.
+        ecosystem: Origin group (`aquarium`, `tool`, `vendored`, `python`, `npm`, `debian`).
+        license: SPDX license expression.
+        inclusion: How the component is shipped.
+        source: Upstream URL or source reference.
+        notice: Attribution or NOTICE text, empty when none applies.
+    """
+
+    name: str
+    version: str
+    ecosystem: str
+    license: str
+    inclusion: str = ""
+    source: str = ""
+    notice: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class ProgramInfo:
     """Name and version from pyproject.toml (PRI-13), and the platform the program runs on.
 

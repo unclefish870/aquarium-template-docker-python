@@ -498,14 +498,41 @@ def _extra_schemas() -> dict[str, JsonSchema]:
     definition = object_schema(DefinitionForm)
     program = object_schema(ProgramInfo)
     return {
+        "ComponentNotice": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "version": {"type": "string"},
+                "ecosystem": {"type": "string"},
+                "license": {"type": "string"},
+                "inclusion": {"type": "string"},
+                "source": {"type": "string"},
+                "notice": {"type": "string"},
+            },
+            "required": [
+                "name",
+                "version",
+                "ecosystem",
+                "license",
+                "inclusion",
+                "source",
+                "notice",
+            ],
+            "additionalProperties": False,
+        },
         "About": {
             **program,
             "properties": {
                 "schema_version": {"type": "integer"},
                 **program["properties"],
                 "banner": {"type": "string", "description": "The ASCII banner, lines with LF."},
+                "components": {
+                    "type": "array",
+                    "description": "Shipped third-party components and licenses (LIC-01, DAT-07).",
+                    "items": {"$ref": "#/components/schemas/ComponentNotice"},
+                },
             },
-            "required": ["schema_version", *program["required"], "banner"],
+            "required": ["schema_version", *program["required"], "banner", "components"],
         },
         "Workbench": {
             "type": "object",

@@ -26,12 +26,14 @@
 # notifications, the tool adapter, charts and the log view
 files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
-    ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
+    ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "THIRD_PARTY_NOTICES.md",
+    "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/en.json", "config/settings/**", "reference/README.md",
+    "reference/seed/reference.tinydb",
     "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
     "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
     "pyproject.toml", "uv.lock", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/hooks/**",
-    "scripts/prune", "scripts/prune.py",
+    "scripts/licenses", "scripts/licenses.py", "scripts/prune", "scripts/prune.py", "scripts/setup", "scripts/setup.py",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
     "scripts/python_audit.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
     "scripts/generate_docs.py", "scripts/data_map.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",

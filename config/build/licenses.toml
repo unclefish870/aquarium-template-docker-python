@@ -1,0 +1,188 @@
+# License policy, approved weak-copyleft runtime packages and verified upstream license metadata
+# (LIC-02, LIC-05, QUA-14). Read by scripts/licenses.py for THIRD_PARTY_NOTICES.md,
+# reference/seed/reference.tinydb, the image license collection and the license audit in full gates.
+
+[policy]
+# Permissive licenses freely allowed for runtime and development components (LIC-02).
+permissive = [
+    "0BSD",
+    "AFL-2.1",
+    "Apache-2.0",
+    "Artistic-2.0",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-2-Clause-Views",
+    "BSD-3-Clause",
+    "BSD-3-Clause-Clear",
+    "BSD-3-Clause-LBNL",
+    "BlueOak-1.0.0",
+    "CC-BY-3.0",
+    "CC-BY-4.0",
+    "CC0-1.0",
+    "HPND",
+    "ISC",
+    "JSON",
+    "MIT",
+    "MIT-0",
+    "MIT-CMU",
+    "PSF-2.0",
+    "Python-2.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Unlicense",
+    "WTFPL",
+    "Zlib",
+]
+# Font licenses allowed for bundled font files shipped unchanged with their license text (LIC-02).
+font = ["OFL-1.1"]
+# Weak-copyleft licenses: allowed in development tools (never shipped), and at runtime only when
+# unchanged, replaceable, listed under [[approved_weak_copyleft]] and shipped with license text and
+# source reference (LIC-02, LIC-05).
+weak_copyleft = [
+    "LGPL-2.0-only",
+    "LGPL-2.0-or-later",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "MPL-2.0",
+]
+# Strong copyleft: never imported or linked by Python or npm packages; allowed only for separate
+# system packages or standalone tools with complete sources in the sources release (LIC-02, LIC-04).
+strong_copyleft = [
+    "GPL-1.0-only",
+    "GPL-1.0-or-later",
+    "GPL-2.0-only",
+    "GPL-2.0-or-later",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+]
+# Network copyleft: refused unless explicitly approved by the owner (LIC-02).
+network_copyleft = [
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+]
+
+# Weak-copyleft runtime packages explicitly approved for this program (LIC-02, LIC-05).
+# Entries of optional building blocks carry markers so scripts/prune removes them with the block.
+
+[[approved_weak_copyleft]]
+ecosystem = "python"
+name = "certifi"
+license = "MPL-2.0"
+source = "https://github.com/certifi/python-certifi"
+reason = "Mozilla CA bundle shipped unchanged as a replaceable package (LIC-02)."
+
+[[approved_weak_copyleft]]
+ecosystem = "python"
+name = "orjson"
+license = "MPL-2.0 AND (Apache-2.0 OR MIT)"
+source = "https://github.com/ijl/orjson"
+reason = "JSON serializer for TinyDB and caches; MPL-2.0 portion shipped unchanged with license text and source reference (LIC-02)."
+
+# aquarium:begin block external-db
+[[approved_weak_copyleft]]
+ecosystem = "python"
+name = "psycopg"
+license = "LGPL-3.0-only"
+source = "https://github.com/psycopg/psycopg"
+reason = "PostgreSQL driver of the relational database gateway, shipped unchanged with license text and source reference (LIC-02)."
+# aquarium:end block external-db
+
+# aquarium:begin block external-access
+[[approved_weak_copyleft]]
+ecosystem = "python"
+name = "jwcrypto"
+license = "LGPL-3.0-or-later"
+source = "https://github.com/latchset/jwcrypto"
+reason = "JWK/JWS/JWE dependency of django-oauth-toolkit, shipped unchanged with license text and source reference (LIC-02)."
+# aquarium:end block external-access
+
+# Verified upstream license metadata where a package lacks a machine-readable SPDX field or only
+# sets a generic classifier. Every entry cites the checked upstream file.
+
+[[metadata_override]]
+ecosystem = "npm"
+name = "combine-errors"
+license = "MIT"
+source = "https://github.com/MatthewMueller/combine-errors"
+evidence = "Verified License.md in package tarball (MIT License, Copyright (c) 2016 Matthew Mueller)."
+
+[[metadata_override]]
+ecosystem = "python"
+name = "boltons"
+license = "BSD-3-Clause"
+evidence = "Verified LICENSE in dist-info (3-clause BSD); METADATA sets only the generic BSD classifier."
+
+# aquarium:begin block external-access
+[[metadata_override]]
+ecosystem = "python"
+name = "django-oauth-toolkit"
+license = "BSD-2-Clause"
+evidence = "Verified LICENSE in dist-info (2-clause BSD); METADATA carries the raw license text."
+# aquarium:end block external-access
+
+[[metadata_override]]
+ecosystem = "python"
+name = "prompt-toolkit"
+license = "BSD-3-Clause"
+evidence = "Verified LICENSE in dist-info (3-clause BSD); METADATA sets only the generic BSD classifier."
+
+# aquarium:begin block two-factor
+[[metadata_override]]
+ecosystem = "python"
+name = "segno"
+license = "BSD-3-Clause"
+evidence = "Verified LICENSE in dist-info (3-clause BSD); METADATA sets only the generic BSD classifier."
+# aquarium:end block two-factor
+
+[[metadata_override]]
+ecosystem = "python"
+name = "sqlparse"
+license = "BSD-3-Clause"
+evidence = "Verified LICENSE in dist-info (3-clause BSD); METADATA sets only the generic BSD classifier."
+
+[[metadata_override]]
+ecosystem = "python"
+name = "git-cliff"
+license = "Apache-2.0 OR MIT"
+source = "https://github.com/orhun/git-cliff"
+evidence = "Verified upstream LICENSE-APACHE and LICENSE-MIT; wheel METADATA omits the license field (dev only)."
+
+[[metadata_override]]
+ecosystem = "python"
+name = "nodeenv"
+license = "BSD-3-Clause"
+source = "https://github.com/ekalinin/nodeenv"
+evidence = "Verified LICENSE in dist-info (3-clause BSD); METADATA sets only 'BSD' (dev only)."
+
+[[metadata_override]]
+ecosystem = "debian"
+name = "libgssapi-krb5-2"
+license = "MIT"
+evidence = "Verified /usr/share/doc/libgssapi-krb5-2/copyright (MIT Kerberos license)."
+
+[[metadata_override]]
+ecosystem = "debian"
+name = "libk5crypto3"
+license = "MIT"
+evidence = "Verified /usr/share/doc/libk5crypto3/copyright (MIT Kerberos license)."
+
+[[metadata_override]]
+ecosystem = "debian"
+name = "libkrb5-3"
+license = "MIT"
+evidence = "Verified /usr/share/doc/libkrb5-3/copyright (MIT Kerberos license)."
+
+[[metadata_override]]
+ecosystem = "debian"
+name = "libkrb5support0"
+license = "MIT"
+evidence = "Verified /usr/share/doc/libkrb5support0/copyright (MIT Kerberos license)."
+
+# Additional attribution notes attached to shipped components (LIC-05).
+
+[[extra_notice]]
+ecosystem = "npm"
+name = "@tabler/core"
+note = "This MIT notice also covers the offline Tabler component reference in docs/reference/tabler/ (LIC-05)."

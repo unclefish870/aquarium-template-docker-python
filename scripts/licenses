@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# License inventory, THIRD_PARTY_NOTICES.md, reference/seed/reference.tinydb and license audit
+# (LIC-01, LIC-02, LIC-05, QUA-14). Runs in the dev container when called on the host.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+  exec python3 scripts/licenses.py "$@"
+fi
+exec scripts/dev python3 scripts/licenses.py "$@"

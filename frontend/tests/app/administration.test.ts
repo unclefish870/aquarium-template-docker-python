@@ -449,6 +449,35 @@ describe("the page About", () => {
       copyright: "Copyright (c) 2026 Andreas Manz [unclefish870]",
     },
     banner: "><>\n><(((o> built with Aquarium",
+    components: [
+      {
+        name: "Aquarium template",
+        version: "1.0.0",
+        ecosystem: "aquarium",
+        license: "MIT",
+        inclusion: "project template (LIC-01)",
+        source: "https://github.com/unclefish870/aquarium-template-docker-python",
+        notice: "Copyright (c) 2026 Andreas Manz [unclefish870]",
+      },
+      {
+        name: "django",
+        version: "6.1.3",
+        ecosystem: "python",
+        license: "BSD-3-Clause",
+        inclusion: "Python runtime package",
+        source: "https://www.djangoproject.com/",
+        notice: "",
+      },
+      {
+        name: "echarts",
+        version: "6.1.0",
+        ecosystem: "npm",
+        license: "Apache-2.0",
+        inclusion: "bundled frontend package",
+        source: "https://echarts.apache.org/",
+        notice: "Apache ECharts NOTICE",
+      },
+    ],
   };
   const about = (body: About) =>
     server.use(
@@ -554,6 +583,30 @@ describe("the page About", () => {
       "https://github.com/unclefish870/aquarium-template-docker-python",
     ]);
     expect(wrapper.find(".card-footer").text()).toContain("(MIT, Copyright (c) 2026 Andreas Manz");
+  });
+
+  it("shows and filters the shipped third-party components and their notices", async () => {
+    about(ABOUT);
+    const { wrapper } = await mountApp("/about");
+    const card = wrapper.find("#about-components-title").element.closest(".card");
+    expect(card?.textContent).toContain("3 of 3");
+    expect(card?.textContent).toContain("django");
+    expect(card?.textContent).toContain("Apache ECharts NOTICE");
+
+    const searchInput = wrapper.find("input[type='search']");
+    await searchInput.setValue("Apache-2.0");
+    expect(card?.textContent).toContain("1 of 3");
+    expect(card?.textContent).toContain("echarts");
+    expect(card?.textContent).not.toContain("django");
+
+    await searchInput.setValue("");
+    const select = wrapper.find("select");
+    await select.setValue("python");
+    expect(card?.textContent).toContain("1 of 3");
+    expect(card?.textContent).toContain("django");
+
+    await searchInput.setValue("no-such-component");
+    expect(card?.textContent).toContain("No component matches this filter.");
   });
 });
 
