@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Conversion helper (CNV-01, CNV-05, CNV-06, CNV-11): prepares an existing repository for Way A,
+# checks conversion preconditions and builds side-by-side screenshot comparisons for visual review.
+# Runs in the dev container when called on the host; the folders after --from and --target are
+# taken as written from the caller's folder, and a folder outside the project is mounted (scripts/dev --paths).
+#
+#   scripts/convert prepare --from <template> --target <repo> [--template-owned-only] [--version <ver>]
+#                           [--repository <url>] [--ai-tools <tools>] [--dry-run]
+#   scripts/convert check [--target <repo>] [--way a|b] [--plan <plan.md>]
+#   scripts/convert screens --old <dir> --new <dir> [--out <dir>]
+set -euo pipefail
+scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+  exec python3 "$scripts/convert.py" "$@"
+fi
+exec "$scripts/dev" --paths python3 scripts/convert.py "$@"

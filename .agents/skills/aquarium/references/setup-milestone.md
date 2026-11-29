@@ -24,6 +24,13 @@ approval, on the branch of milestone M1 (GIT-03), in this order:
 7. Complete `records/` (SET-12).
 8. Run all gates and commit once (SET-13).
 
+`scripts/setup check --plan records/plan.md` does step 1 and checks that every mandatory item of PLN-05 that applies
+is answered and that the building blocks agree with the answers. `scripts/setup apply` does steps 2 to 7 in one pass:
+it reads the plan by the keys of its rows, in any working language; flags win over the plan, and a choice that neither
+gives stops it (the owner, the one-line description and `--backup-working-data` always come as flags). It relocks
+`uv.lock` and `package-lock.json` and ends with exit 1 while leftovers of a pruned block remain. What is left for the
+agent it lists: the banner, the files of the deployment targets, the documents of the skeleton, the commit.
+
 The setup step never runs again, not even in extension cycles (PLN-18).
 
 **Why.** The template carries everything any project might need. Removing and adapting it in one planned step, in a
@@ -67,9 +74,9 @@ template's own history mixes with the project's.
 
 **Rule.** Building blocks the project does not need are removed with `scripts/prune`: the asked blocks the user
 answered with no, and the blocks by need that the list `building_blocks` of the plan does not name (BLK-02, BLK-04). The script reads `config/build/blocks.toml` (BLK-03) and removes everything that belongs to the
-block: files, its Python packages (with `uv remove`, so that `uv.lock` follows), tests, documentation sections,
-import-linter contracts and entries in `targets.toml`, the npm packages with their lock entries, and the block's
-workbench section (STK-03). Afterwards it checks that no orphans remain. Blocks are never removed by hand. The base is
+block: files, its Python packages (out of `pyproject.toml`, then `uv lock`, so that `uv.lock` follows), tests,
+documentation sections, import-linter contracts and entries in `targets.toml`, the npm packages with their lock
+entries, and the block's workbench section (STK-03). Afterwards it checks that no orphans remain. Blocks are never removed by hand. The base is
 never removed (BLK-01); blocks that turn out unused later go in the closing milestone (BLK-04).
 
 **Why.** A building block is spread across code, tests, configuration and documentation. Removing it by hand always
@@ -165,8 +172,11 @@ decouples it:
 | Full GitHub | small zone (every file below 50 MiB, the whole set below 100 MiB): directly in Git; otherwise the project's own toolchain release `toolchain-<date>` in its own repository, created with `scripts/update_toolchain upload` (W4, only with permission), or for the large zones the source (REL-03) |
 
 Files with a dependable source need nothing more. No Git LFS (GitHub templates do not support it). Afterwards the
-project no longer depends on the Aquarium toolchain release. On updates the agent offers to take over newer Aquarium
-entries (REL-02).
+project no longer depends on the Aquarium toolchain release. `scripts/setup apply` does this: no entry keeps the
+template's `release`; the archived files that go into Git are let in by `.gitignore` (the rest of `toolchain/` stays
+ignored), with the project's own repository as `[toolchain] repository` (`local/<name>` for local only); the other
+files go into the project's own release with `scripts/update_toolchain upload`. On updates the agent offers to take
+over newer Aquarium entries (REL-02).
 
 **Why.** A project that keeps building from someone else's release breaks the day that release changes or disappears.
 Decoupling makes the project self-sufficient while keeping the convenience of a ready-made start.
@@ -185,18 +195,30 @@ of the setup step the agent decouples them, keeping the same digests:
 
 | Variant | Where the images live |
 | --- | --- |
-| Local only, and local first until the upload | one `.tar` per image and architecture in the local toolchain; `docker load` before the build |
-| With GitHub | mirrored into the project's own registry with `scripts/mirror_images` (W4, only with permission) |
+| Local only, and local first until the upload | `[toolchain] images = "local"`: one `.tar` per image and architecture in `toolchain/images/` (`scripts/mirror_images --save`), loaded before every build |
+| With GitHub | `[toolchain] images = "registry"`: mirrored into the project's own registry with `scripts/mirror_images --confirm` (W4, only with permission) |
 
-The source packages and the SBOM of the base image (REL-04) go with it.
+`scripts/setup apply` sets `[toolchain] images` and, for the local variants, keeps the images as files right away. A
+kept `.tar` holds the image's own index with its digest and the blobs of one architecture. The `.tar` files stay
+outside Git (Git ignores `toolchain/`, SET-07): another machine of the project keeps its own with
+`scripts/mirror_images --save`, which fetches them again by the same digests.
+`scripts/update_toolchain fetch` (which `scripts/dev` runs before every build, and the image gates) loads them into
+Docker for `docker run` and unpacks them as OCI layouts; the build takes the base image and uv from these layouts as
+named contexts under the exact `FROM` of the Dockerfile, because BuildKit asks the registry for an image pinned by
+digest even when Docker holds it. A missing or different file stops the build. The source packages and the SBOM of the
+base image (REL-04) go with it.
 
 **Why.** Same reason as the toolchain (SET-07): the project must build without depending on the template repository.
 Keeping the digests guarantees that decoupling changes nothing in the image.
 
 **Rejected alternatives.** "Pull `debian` from Docker Hub and uv from its vendor's registry": tags move, and rate
-limits and availability are outside the project's control.
+limits and availability are outside the project's control. "Commit the kept `.tar` files": an image with all its
+layers is large (about 100 MB for the base image and uv, several hundred with PostgreSQL), every new base image adds
+as much to the history for good, and GitHub refuses a push with a file over 100 MiB; the digests already pin the
+images, and the build needs PyPI, npm and the Debian snapshot from the network anyway.
 
-**Applies when.** M1-S1; mirroring for "local first" happens at the upload (FIN-10).
+**Applies when.** M1-S1, and again after a new base image or uv (`scripts/mirror_images --save`); mirroring for
+"local first" happens at the upload (FIN-10).
 
 ---
 
@@ -204,7 +226,10 @@ limits and availability are outside the project's control.
 
 **Rule.** In the setup step the agent writes `LICENSE` with the license the user chose (LIC-01) and the project
 owner's line `Copyright (c) <year> <name>`; it asks for the name if it is not known, the Git author name being a
-suggestion, not an answer. The template's own line moves with the template's MIT text into
+suggestion, not an answer. `LICENSE` holds the full text of the license, never a pointer to it:
+`scripts/setup apply` writes it from `assets/templates/licenses/` (MIT, Apache-2.0, GPL-3.0-only, AGPL-3.0-only, and
+`LicenseRef-Proprietary` for a program that is not open source); for any other license the user puts its text into
+`inbox/` and the agent writes `LICENSE` from it. The template's own line moves with the template's MIT text into
 `THIRD_PARTY_NOTICES.md` (LIC-05).
 
 **Why.** The project owner's work needs its own license and line; the template's notice must stay with the program as
@@ -219,7 +244,8 @@ whatever the user chose. "Drop the template's notice": violates the MIT license.
 ## SET-10 Set the program name
 
 **Rule.** `program_name` sets the image name, the repository name, the command name, the metadata in `pyproject.toml`,
-the OCI image labels and the repository description in `pyproject.toml` (DOC-08). The internal Python package stays
+the OCI image labels and the repository description in `pyproject.toml` (DOC-08); a program kept in local Git only
+names no repository there, and the labels that point to one stay empty. The internal Python package stays
 `app`. Setting the description on GitHub (`gh repo edit`) needs permission. The agent replaces the template's picture
 in `src/app/banner.txt` with the program's name in ASCII letters, drawn by itself without a tool such as `figlet`,
 within the banner's form (CLI-05); the last line `><(((o> built with Aquarium` stays. A structural test fails while a
@@ -241,8 +267,9 @@ canonical patterns no longer match the code.
 documentation languages the user chose (DOC-06): English only, English and German in one file, or German only;
 `[tool.app.docs] languages` in `pyproject.toml` records the choice. Without German as an interface language
 (`ui_languages`, UI-15), the step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German.
-Documents of pruned blocks are already gone (SET-03). The agent also fills the project-owned sections of `AGENTS.md`
-that the approved plan already answers (DOC-11).
+Documents of pruned blocks are already gone (SET-03). `scripts/setup apply` creates the documents of DOC-03 the
+template does not bring, in the chosen form, and lists the template's documents that still need the form. The agent
+also fills the project-owned sections of `AGENTS.md` that the approved plan already answers (DOC-11).
 
 **Why.** Documentation is part of every step (DOC-09). With the skeleton in place from the start, every step only
 fills in its own section.

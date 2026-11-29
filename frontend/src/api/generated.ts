@@ -29,6 +29,7 @@ export type About = {
   };
   banner: string;
   components: ComponentNotice[];
+  notice_texts: Record<string, string>;
 };
 
 export type AccessList = {
@@ -185,8 +186,11 @@ export type ComponentNotice = {
   ecosystem: string;
   license: string;
   inclusion: string;
+  kind: string;
+  part_of: string;
   source: string;
   notice: string;
+  texts: string[];
 };
 
 export type ConnectionCheck = {

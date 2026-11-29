@@ -186,10 +186,10 @@ Written by `scripts/update_toolchain`, read by the Dockerfile, the scripts and t
 | Section | Content |
 | --- | --- |
 | `[standards]` | the Aquarium version the project is built with (REL-12) |
-| `[python]` | Python version, python-build-standalone build and flavour |
+| `[python]` | Python version, python-build-standalone build and flavour; the modules and paths the runtime image leaves out (`_dbm` with Berkeley DB under the Sleepycat license, the Tk stack; CTR-03) |
 | `[base_image]` | Debian release, codename, glibc, the digests, the mirror |
 | `[uv]` | the uv image, its version and digest, the mirror |
-| `[toolchain]` | the repository that holds the toolchain releases; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves |
+| `[toolchain]` | the repository that holds the toolchain releases; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves; `images`, where the images of the build live: `"registry"` (the mirrors) or `"local"` (files in `toolchain/images/`, SET-08) |
 | `[tools]` | versions of the bundled programs; the browser follows the Playwright pin of `uv.lock` |
 | `[sqlite_multiwriter]` | the version of the SQLite extension, its license, and the SQLite version it was tested with; the start refuses any other pair |
 | `[debian_packages]` | the snapshot time and the package groups: `runtime` for the final image, `native` for the compiler of the stage `native`, the others for the dev stage |
@@ -254,12 +254,21 @@ scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0
 | --- | --- |
 | `scripts/update_toolchain fetch [--arch x86_64\|aarch64\|all]` | loads missing and damaged archived files from the releases into `toolchain/` (default: this computer's architecture) |
 | `scripts/update_toolchain verify [--arch …]` | checks the SHA-256 of every file the build takes from `toolchain/` |
-| `scripts/update_toolchain update` | after a new version in `[python]` or `[tools]`, a new Playwright in `uv.lock` or a new snapshot: loads and checks the new files, rewrites their entries in `targets.toml` and the source packages and SBOMs of the sources release; reports a newer Python (QUA-01) |
+| `scripts/update_toolchain update` | after a new version in `[python]` or `[tools]`, a new Playwright in `uv.lock` or a new snapshot: loads and checks the new files, rewrites their entries in `targets.toml` and the source packages and SBOMs of the sources release, and writes the two license inventories per architecture (LIC-05): `config/build/debian_runtime.toml`, the Debian packages of the image with their licenses, and `config/build/bundled_runtime.toml`, what the runtime wheels and CPython compile in (the Rust crates from each wheel's SBOM, the libraries of a wheel without one from its `[[native_wheel]]` entry in `config/build/licenses.toml`, the libraries in CPython from python-build-standalone's full archive), each with the license files it ships with, equal texts kept once (a crate's from its archive on crates.io, checked against the index's checksum, or from its repository at the fixed commit; a crate of a wheel's own source distribution under the wheel's license files); stops at a compiled wheel without an SBOM or an entry for its version and at a component without a license text; reports a newer Python (QUA-01) |
 | `scripts/update_toolchain add --tool <name> --arch <arch> [--kind tool\|model] [--sha256 <hex>] [--from release\|source] <url>` | adds a file the project brings itself, one call per architecture: loads it, checks it against the vendor's SHA-256 (recorded on first download without one) and writes its entry; the stage that needs the file then copies it from `/fetch` |
 | `scripts/update_toolchain upload [--confirm]` | uploads the files that are in no release yet; without `--confirm` it only shows what it would upload; an interrupted upload continues on the next run |
-| `scripts/mirror_images [--confirm]` | copies the base image and uv by digest into the project's registry (SET-08) |
-| `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05) |
-| `scripts/setup check\|apply` | verifies start preconditions (SET-02) and applies M1-S1 choices (pruning blocks/pointers/languages, program name and initial version from `scope`, decoupling, `LICENSE`, project README, documentation skeletons, `AGENTS.md`, `records/`) |
+| `scripts/mirror_images [--confirm]` | copies the base image and uv by digest into the project's registry (SET-08); with `[toolchain] images = "local"` (the upload of local first, FIN-10) it first points the mirrors at the project's registry and then sets `"registry"` |
+| `scripts/mirror_images --save` | local only and local first: keeps each image as one `.tar` per architecture in `toolchain/images/`, with its own index digest (SET-08); `scripts/setup apply` runs it, and it runs again after a new base image or uv and on every other machine of the project, because the `.tar` files stay outside Git |
+| `scripts/mirror_images --load` | loads the kept images that Docker lacks and unpacks them as OCI layouts the build takes by the same digest (`toolchain/images/compose.<service>.yaml`); `scripts/update_toolchain fetch` runs it |
+| `scripts/prune <block>… [--without-language <code>] [--pointer <tool>] [--template-only] [--dry-run] [--no-lock]`, `scripts/prune --restore <block>… [--from <path>]` | removes building blocks, an interface language, the pointer of an AI tool or the template-only files with everything that belongs to them, and relocks; `--restore` brings them back from the template version in `[standards]` (its tag, or the copy after `--from`, which must carry the same skill checksums); exit 1 while leftovers remain (SET-03, BLK-05) |
+| `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05); reads only the repository and the dev container, and stops when a source is missing or out of date (the Debian inventory, the inventory of what the binaries compile in, the npm packages, the extension's license) |
+| `scripts/setup check [--plan records/plan.md]`, `scripts/setup apply [--from-plan records/plan.md] [flags] [--dry-run]` | `check` verifies the start (SET-02) and that every mandatory item of PLN-05 that applies is answered; `apply` carries out steps 2 to 7 of M1-S1 (SET-01): pruning with relocking, program name and first version from `scope`, decoupling with the archived files in Git or the project's release (SET-07), `LICENSE` with its full text, project README, the documents of DOC-03, `AGENTS.md`, `records/`, the notices; the plan is read by its keys, flags win, and `--owner`, `--description` and `--backup-working-data` are always given; `--dry-run` lists every file it would write |
+| `scripts/convert prepare --from <template> --target <repo>\|check\|screens` | assists conversions (CNV-01, CNV-05, CNV-06, CNV-11): `prepare` copies template files (with `--template-owned-only` the skill, `AGENTS.md`, the pointers and `records/`) into an existing repository (Way A) without overwriting a file or writing through a link and sets `[standards]`, `check` verifies conversion preconditions and `records/conversion/`, and `screens` builds side-by-side PNG comparisons of old vs. rebuilt UI screens; the folders after `--from` and `--target` count from where the command runs, also outside the project (`scripts/dev --paths`) |
+| `scripts/finish check` | the read-only checks of the clean-up in the closing milestone (FIN-01, FIN-06 to FIN-09): building blocks against `records/plan.md` (unused, gone, unverified, used but not planned), the purpose table of the building blocks (STK-02), the structural tests for blocked tools and documentation drift, template leftovers, what stays, TODO and FIXME comments, suggestions left in the plan, the banner, the playground, the inbox, the records; exit 1 while anything is open |
+| `scripts/finish blocks [--remove [<block>…]]`, `scripts/finish clean --apply` | remove the blocks the plan does not keep (or the named ones), the reference blocks and the template-only files through `scripts/prune`; `--dry-run` shows what would go |
+| `scripts/finish inbox [--delete]` | lists `inbox/` and `inbox/processed/` against `records/inbox-index.md`; `--delete` removes both after the one question to the user (FIN-07) |
+| `scripts/finish secrets` | on the host with its `python3` (3.9 or newer; `scripts/finish_secrets.py` uses only the standard library), because the dev container does not see `.secrets/` (SEC-06): mode, Git and Docker ignore, and any secret value that leaked into a file, never printed (FIN-08) |
+| `scripts/finish records [--apply] [--variant …]` | checks the records for completeness and credentials; `--apply` takes them out of Git for the GitHub variants of `permissions` (FIN-09) |
 
 After a new version in `targets.toml`:
 
@@ -298,6 +307,7 @@ not yet committed:
 | import-linter | the dependency rules of the layers (ARC-05, docs/architecture.md) |
 | deptry, vulture, typos | declared and imported packages agree, no unused code, no misspellings (below) |
 | pytest | the unit, contract and structural tests, in parallel |
+| `scripts/current_state.py` | `AGENTS.md` "Current state" keeps its required fields; in the commit hook of a configured project also that the commit updates it (an amend against the commit before; not the first commit, merge, rebase, cherry-pick, revert, or a commit of only `playground/` or `records/`); the gates check only the form (GIT-12, DOC-11) |
 | gitleaks | secrets in the files |
 | `scripts/api_stability.py` | with oasdiff, a breaking change of the API against the last release (docs/api.md, UI-18) | <!-- aquarium:block external-access -->
 
@@ -325,7 +335,7 @@ order:
 | coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10) |
 | Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, docs/security.md) |
-| `scripts/licenses.py audit` | license class matrix (LIC-02), approved weak-copyleft entries and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
+| `scripts/licenses.py audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, `[[native_wheel]]` entries for the locked versions, and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
 | gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
@@ -467,7 +477,12 @@ uses gets its source archive in `[npm_sources]` of `targets.toml` (REL-04).
 
 The base image is `debian:13-slim`, pinned by its index digest (CTR-02); uv comes from its official image, also by
 digest. A new project first uses the Aquarium copies and then its own, with the same digests
-(`scripts/mirror_images`, SET-08). Distributing an image distributes every component of every layer, including GPL
+(`scripts/mirror_images`, SET-08): with GitHub in its own registry, local only and local first as one `.tar` per image
+and architecture in `toolchain/images/`, outside Git (another machine keeps its own with `scripts/mirror_images --save`
+by the same digests). Before every build those are loaded into Docker and unpacked as OCI layouts,
+and the build takes the base image and uv from them under the exact name of the Dockerfile's `FROM`: BuildKit asks the
+registry for an image pinned by digest even when Docker holds it, so a loaded image alone would not keep the build
+offline. Distributing an image distributes every component of every layer, including GPL
 components of the base. The sources release therefore contains the source packages of the exact versions in the base
 image and of the Debian packages the build installs from the snapshot, and an SPDX SBOM of the base image per
 architecture (REL-04, LIC-05). This follows the usual interpretation of the license obligations and is not legal
@@ -482,6 +497,17 @@ publication needs the owner's permission (GIT-10).
 
 ## Standards updates
 
-The project records its Aquarium version in `[standards]`. `scripts/update_standards` fetches newer versions of the
-rules from the template repository and replaces only template-owned files; pruned blocks stay pruned (REL-12). The
-agent recommends an update when one is available; the owner decides.
+The project records its Aquarium version in `[standards]` of `config/build/targets.toml` (REL-12, REL-13).
+`scripts/update_standards` reads the template repository's releases and replaces only template-owned files (the skill,
+the pointer files of the AI tools in use, the template-owned blocks of `AGENTS.md` and the chat package); pruned
+building blocks, languages and unused AI tool pointers stay removed, and project code is never touched.
+
+| Command | What it does |
+| --- | --- |
+| `scripts/update_standards check [--include-prerelease] [--force] [--json]` | default command: read-only check against GitHub releases; skips cleanly when offline or when `update_check = false`, names a private template (it needs `GH_TOKEN`), and offers the newest version that is not declined (REL-13) |
+| `scripts/update_standards apply [--version <ver>] [--from <path>] [--include-prerelease] [--dry-run]` | verifies the skill's `SHA256SUMS`, replaces template-owned files (never through a link), updates `[standards]` and prints changelog/migration notes (REL-12); without `--version` never a declined version; `--from` may lie outside the project |
+| `scripts/update_standards decline <version>` | records exactly this version in `[standards].declined` so it is not offered again (REL-13) |
+
+Standards releases follow SemVer: **major** = code migration needed in existing projects (planned as a milestone of its
+own following the migration notes in the release), **minor** = new rules, options or building blocks, **patch** =
+clarifications and fixes. The agent recommends an update when one is available; the owner decides.

@@ -21,20 +21,46 @@ sources: for the sources release (REL-04): every file of the source packages beh
     copies to toolchain/.base-image/ with Debian's archive keyring), checked against the signed
     source index; an SPDX SBOM of the base image per architecture (syft, made once per digest); and
     the source archive of each npm package in [npm_sources]. The build never reads them.
+inventory: config/build/debian_runtime.toml, the Debian packages of the runtime image per
+    architecture (the base image's dpkg status and the group `runtime` resolved against the
+    snapshot, each package with the roots that need it) and their license from the Debian
+    copyright file in this container (LIC-05). And config/build/bundled_runtime.toml, what is
+    compiled into the shipped binaries per architecture: the Rust crates and other libraries of the
+    runtime wheels with a compiled part (the wheels of uv.lock, checked against its SHA-256, read
+    from their SBOM in *.dist-info/sboms/, or from [[native_wheel]] in config/build/licenses.toml
+    for exactly the locked version, whose license texts are checked against their SHA-256), and the
+    libraries in CPython (PYTHON.json and the license texts of python-build-standalone's full
+    archive for the same build, checked against the SHA-256 GitHub shows, with the versions of the
+    release's downloads.json), without the modules [python] leaves out. Every Rust crate brings
+    the license files it ships with (LICENSE*, COPYING*, NOTICE*): from its archive on crates.io,
+    checked against the checksum of the crates.io index (one published without them: from its
+    repository at the commit it was packaged from), a Git crate from its repository at the fixed
+    commit, a crate of a wheel's own source distribution under the wheel's license files. Equal
+    texts are kept once. scripts/licenses.py reads only these files, so the notices are the same
+    on every machine and architecture.
+
+split-image: one OCI archive per architecture from a `docker save` of an image pinned by digest
+    (SET-08, local only and local first; scripts/mirror_images --save runs it): its root is the
+    image's own index with that digest, named so that `docker load` files it under it, and only
+    the blobs of that architecture. Every blob is checked against its digest.
 
 add: a file the project brings itself, such as a program behind a tool adapter or a model file
    : loaded from its https source, checked against the vendor's SHA-256 when one is given
     (recorded on first download otherwise), and entered as a file of its own tool.
 
 Usage:
-    python scripts/toolchain.py update [tools] [sources]   (both if none named)
+    python scripts/toolchain.py update [tools] [sources] [inventory]   (all if none named)
     python scripts/toolchain.py add --tool <name> --arch x86_64|aarch64|any [--kind tool|model]
         [--sha256 <hex>] [--from release|source] <https url>
+    python scripts/toolchain.py split-image --archive <saved.tar> --image <name:tag@digest>
+        --arch x86_64|aarch64 --out <file.tar>
 """
 
 import argparse
 import base64
 import hashlib
+import io
+import itertools
 import json
 import os
 import re
@@ -42,6 +68,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import tomllib
@@ -49,11 +76,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from compression import zstd
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import certifi
+
+import licenses as license_tool
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = ROOT / "config/build/targets.toml"
@@ -130,6 +160,41 @@ SNAPSHOT_ARCHIVES = ("debian", "debian-security")
 ARCHIVES = ("https://deb.debian.org/debian/", "https://security.debian.org/debian-security/")
 DEB_ARCHITECTURES = {"x86_64": "amd64", "aarch64": "arm64"}
 BASE_STATUS = TOOLCHAIN / ".base-image"
+DEBIAN_INVENTORY = ROOT / "config/build/debian_runtime.toml"
+BUNDLED_INVENTORY = ROOT / "config/build/bundled_runtime.toml"
+LICENSE_POLICY = ROOT / "config/build/licenses.toml"
+PYTHON_FULL = "cpython-{version}+{build}-{arch}-unknown-linux-gnu-pgo+lto-full.tar.zst"
+PYTHON_DOWNLOADS = (
+    "https://raw.githubusercontent.com/astral-sh/python-build-standalone/{build}/"
+    "pythonbuild/downloads.json"
+)
+WHEEL_NAME = re.compile(
+    r"^(?P<name>[^-]+)-(?P<version>[^-]+)(?:-\d[^-]*)?"
+    r"-(?P<python>[^-]+)-(?P<abi>[^-]+)-(?P<platform>[^-]+)\.whl$"
+)
+# The legacy manylinux names and the glibc they stand for (PEP 600).
+MANYLINUX_LEGACY = {"manylinux1": (2, 5), "manylinux2010": (2, 12), "manylinux2014": (2, 17)}
+DEBIAN_DOC = Path("/usr/share/doc")
+CRATES_INDEX = "https://index.crates.io/{path}"
+CRATE_FILE = "https://static.crates.io/crates/{name}/{name}-{version}.crate"
+GITHUB_ARCHIVE = "https://codeload.github.com/{repository}/tar.gz/{commit}"
+# A license text's id in the inventory: the start of its SHA-256, in hex.
+TEXT_ID = 16
+# The files a crate or repository ships its licenses in, by their path in its folder: LICENSE*,
+# LICENCE*, COPYING* and NOTICE*, and the folder LICENSES/ of REUSE; never source code.
+LICENSE_FILE = re.compile(
+    r"(?!.*\.(?:rs|py|c|h|toml|json|ya?ml|sh|html)$)"
+    r"(?:(?:licen[cs]e|copying|notice)(?:[-._ ][^/]*)?|licenses/[^/]+)",
+    re.IGNORECASE,
+)
+# An AUTHORS file, which stands for the license files where it holds the license wording.
+AUTHORS_FILE = re.compile(r"authors(?:[-._][^/]*)?", re.IGNORECASE)
+LICENSE_WORDING = re.compile(
+    r"permission is hereby granted|licensed under|redistribution and use", re.IGNORECASE
+)
+WHEEL_LICENSE = re.compile(
+    r"[^/]+\.dist-info/(?:licenses/.+|(?:LICEN[CS]E|COPYING|NOTICE)[^/]*)", re.IGNORECASE
+)
 INSTALL = re.compile(
     r"^Inst (?P<name>[^\s:]+)\S* (?:\[(?P<old>[^\]]+)\] )?\((?P<new>\S+)", re.MULTILINE
 )
@@ -774,6 +839,852 @@ def update_sources(recorded: Recorded, apt: Apt) -> None:
     log("source archives verified")
 
 
+def copyright_license(package: str) -> str:
+    """Return the License fields of a package's machine-readable Debian copyright file, joined."""
+    path = DEBIAN_DOC / package / "copyright"
+    if not path.is_file():
+        sys.exit(f"toolchain: {path} is missing; rebuild the dev image (scripts/dev --build true)")
+    text = path.read_text(encoding="utf-8", errors="replace")
+    found = re.findall(r"^License:[ \t]*(\S.*)$", text, re.MULTILINE)
+    return " AND ".join(dict.fromkeys(value.strip() for value in found))
+
+
+def update_inventory(apt: Apt) -> None:
+    """Write config/build/debian_runtime.toml: the runtime image's Debian packages (LIC-05)."""
+    runtime = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["debian_packages"]["runtime"]
+    packages: dict[str, dict[str, Any]] = {}
+    for arch in ARCHITECTURES:
+        deb_arch = DEB_ARCHITECTURES[arch]
+        status = (BASE_STATUS / f"status-{deb_arch}").read_text(encoding="utf-8")
+        for block in status.split("\n\n"):
+            if (fields := control_fields(block)).get("Package"):
+                entry = packages.setdefault(fields["Package"], {"needed_by": {"base image"}})
+                entry[arch] = fields["Version"]
+        for root in runtime:
+            for name, version in apt.simulate(deb_arch, [root]):
+                entry = packages.setdefault(name, {"needed_by": set()})
+                entry["needed_by"].add(root)
+                entry[arch] = version
+    lines = [
+        "# The Debian packages of the runtime image per architecture (LIC-05). Written by",
+        "# scripts/toolchain.py update (inventory); do not edit by hand. `needed_by` names the",
+        "# base image or the packages of [debian_packages] runtime that bring a package;",
+        "# scripts/licenses.py lists a package while one of them is in the image. `license` holds",
+        "# the License fields of the package's Debian copyright file.",
+    ]
+    for name in sorted(packages):
+        entry = packages[name]
+        if missing := [arch for arch in ARCHITECTURES if arch not in entry]:
+            sys.exit(f"toolchain: {name} is not in the image for {', '.join(missing)}")
+        needed = ", ".join(f'"{root}"' for root in sorted(entry["needed_by"]))
+        lines += ["", f'[package."{name}"]', f"needed_by = [{needed}]"]
+        lines.append(f"license = {json.dumps(copyright_license(name))}")
+        lines += [f'{arch} = "{entry[arch]}"' for arch in ARCHITECTURES]
+    DEBIAN_INVENTORY.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    log(f"{len(packages)} Debian packages of the runtime image in {DEBIAN_INVENTORY.name}")
+
+
+# --- what is compiled into the shipped binaries (LIC-05) -------------------------------------
+
+# One component per (ecosystem, name, version), with the hosts and architectures it is part of.
+Found = dict[tuple[str, str, str], dict[str, Any]]
+
+
+def toml_text(text: str) -> str:
+    """Return a text as a TOML string: a multi-line literal where it can be one, else escaped."""
+    plain = all(c in "\n\t" or (c >= " " and c != "\x7f") for c in text)
+    if plain and "'''" not in text and not text.endswith("'"):
+        return "'''\n" + text + "'''"
+    return json.dumps(text, ensure_ascii=False)
+
+
+def glibc_of(deb_arch: str) -> tuple[int, int]:
+    """Return the glibc of the base image of this architecture, from its dpkg status.
+
+    It must be [base_image] glibc of targets.toml, which names it for the wheels (PRI-13).
+    """
+    recorded = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["base_image"]["glibc"]
+    status = (BASE_STATUS / f"status-{deb_arch}").read_text(encoding="utf-8")
+    for block in status.split("\n\n"):
+        fields = control_fields(block)
+        version = re.match(r"(?:\d+:)?(\d+)\.(\d+)", fields.get("Version", ""))
+        if fields.get("Package") == "libc6" and version:
+            if f"{version[1]}.{version[2]}" != recorded:
+                found = fields["Version"]
+                sys.exit(f"toolchain: [base_image] glibc is {recorded}, the base image has {found}")
+            return int(version[1]), int(version[2])
+    sys.exit(f"toolchain: the base image for {deb_arch} has no libc6")
+
+
+def abi_rank(py: str, abi: str, python: tuple[int, int]) -> tuple[int, int]:
+    """Rank a wheel's Python and ABI tag; (0, 0) for a tag that does not fit.
+
+    CPython's own ABI first, then abi3 for the newest Python, then none.
+    """
+    own = f"cp{python[0]}{python[1]}"
+    if py == own and abi == own:
+        return 3, 0
+    if abi == "abi3" and re.fullmatch(r"cp3\d+", py) and int(py[3:]) <= python[1]:
+        return 2, int(py[3:])
+    if abi == "none" and py in ("py3", f"py{python[0]}{python[1]}", own):
+        return 1, 0
+    return 0, 0
+
+
+def platform_level(platform: str, arch: str) -> tuple[int, int] | None:
+    """Return the glibc a platform tag needs; (0, 0) for `any`, None for another platform."""
+    if platform == "any":
+        return 0, 0
+    if legacy := re.fullmatch(rf"(manylinux\d+)_{arch}", platform):
+        return MANYLINUX_LEGACY.get(legacy[1])
+    if modern := re.fullmatch(rf"manylinux_(\d+)_(\d+)_{arch}", platform):
+        return int(modern[1]), int(modern[2])
+    return None
+
+
+def wheel_rank(
+    filename: str, arch: str, glibc: tuple[int, int], python: tuple[int, int]
+) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """Rank a wheel for CPython on glibc Linux of this architecture; None if it does not fit.
+
+    As pip and uv choose: the interpreter's own ABI before abi3 (the newest Python first) before
+    none, then the most specific platform (the highest manylinux glibc that the base image has);
+    `any` is pure Python.
+    """
+    match = WHEEL_NAME.match(filename)
+    if match is None:
+        return None
+    ranks = [
+        (rank, level)
+        for py, abi, platform in itertools.product(
+            match["python"].split("."), match["abi"].split("."), match["platform"].split(".")
+        )
+        if (rank := abi_rank(py, abi, python))[0]
+        and (level := platform_level(platform, arch)) is not None
+        and level <= glibc
+    ]
+    return max(ranks, default=None)
+
+
+def runtime_packages() -> dict[str, dict[str, Any]]:
+    """Return the uv.lock entries of the runtime packages ([project] dependencies), by name."""
+    runtime, _, _ = license_tool._reach_python(ROOT)  # the same reach as the notices
+    packages = tomllib.loads(UV_LOCK.read_text(encoding="utf-8"))["package"]
+    return {
+        name: package
+        for package in packages
+        if (name := license_tool.normalize_package(package["name"])) in runtime
+    }
+
+
+def sbom_license(component: dict[str, Any]) -> str:
+    """Return the SPDX expression of a CycloneDX component, empty when it names none."""
+    values = [
+        entry.get("expression") or entry.get("license", {}).get("id") or ""
+        for entry in component.get("licenses") or []
+    ]
+    values = [" ".join(value.split()) for value in values if value]
+    if len(values) == 1:
+        return values[0]
+    return " AND ".join(f"({value})" if " OR " in value else value for value in values)
+
+
+def sbom_source(purl: str, wheel: str, version: str) -> tuple[str, str]:
+    """Return the ecosystem and the source address of a CycloneDX component's package URL."""
+    kind, _, rest = purl.removeprefix("pkg:").partition("/")
+    path, _, query = rest.partition("?")
+    name, _, crate_version = path.partition("@")
+    fields = dict(urllib.parse.parse_qsl(query))
+    ecosystem = "cargo" if kind == "cargo" else "native"
+    if vcs := fields.get("vcs_url"):
+        return ecosystem, vcs.removeprefix("git+")
+    if (download := fields.get("download_url", "")).startswith("https://"):
+        return ecosystem, download
+    if download:
+        return ecosystem, f"https://pypi.org/project/{wheel}/{version}/ (source distribution)"
+    if kind == "cargo":
+        return ecosystem, f"https://crates.io/crates/{urllib.parse.unquote(name)}/{crate_version}"
+    return ecosystem, purl
+
+
+def sbom_components(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return every component of a CycloneDX document, nested ones too, except build-only ones."""
+    found = []
+    waiting = list(document.get("components", []))
+    while waiting:
+        component = waiting.pop(0)
+        waiting.extend(component.get("components", []))
+        if component.get("scope") != "excluded":
+            found.append(component)
+    return found
+
+
+def declared_wheels() -> dict[str, dict[str, Any]]:
+    """Return the [[native_wheel]] entries of config/build/licenses.toml by package name."""
+    policy = tomllib.loads(LICENSE_POLICY.read_text(encoding="utf-8"))
+    return {license_tool.normalize_package(e["name"]): e for e in policy.get("native_wheel", [])}
+
+
+def declared_text(bundle: dict[str, Any], texts: dict[str, str]) -> str:
+    """Load the license text of a declared library once and check it against its SHA-256."""
+    url = bundle["text_url"]
+    if url not in texts:
+        with open_url(url) as response:
+            data: bytes = response.read()
+        if hashlib.sha256(data).hexdigest() != bundle["text_sha256"]:
+            sys.exit(f"toolchain: the license text at {url} changed; check it again")
+        texts[url] = data.decode("utf-8").strip()
+    return texts[url]
+
+
+class Texts:
+    """The license texts of the inventory, each once, by the start of its SHA-256 (LIC-05).
+
+    Equal texts of several components become one: a component names the ones it ships with.
+    """
+
+    def __init__(self) -> None:
+        """Start without a text."""
+        self.by_id: dict[str, dict[str, Any]] = {}
+
+    def add(self, file: str, text: str) -> str:
+        """Keep a text shipped as `file` (its name only) and return its id."""
+        text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:TEXT_ID]
+        entry = self.by_id.setdefault(key, {"text": text, "files": set()})
+        if entry["text"] != text:
+            sys.exit(f"toolchain: two license texts have the id {key}; make TEXT_ID longer")
+        entry["files"].add(file.rsplit("/", 1)[-1])
+        return key
+
+    def of(self, files: dict[str, str]) -> dict[str, str]:
+        """Keep the texts of a component, by file name; return their ids with the file of each."""
+        return {self.add(name, text): name for name, text in sorted(files.items())}
+
+
+def add_component(fields: dict[str, Any], host: str, arch: str, found: Found) -> None:
+    """Add one component of a host (a wheel or `python`) and architecture, merging equal ones."""
+    key = (fields["ecosystem"], fields["name"], fields["version"])
+    entry = found.setdefault(key, {**fields, "part_of": set(), "architectures": set()})
+    if entry["license"] != fields["license"]:
+        sys.exit(f"toolchain: {fields['name']} {fields['version']} has two different licenses")
+    entry["part_of"].add(host)
+    entry["architectures"].add(arch)
+    entry.setdefault("modules", set()).update(fields.get("modules", ()))
+    entry.setdefault("texts", {}).update(fields.get("texts", {}))
+
+
+def wheel_name(wheel: dict[str, Any]) -> str:
+    """Return the file name of a uv.lock wheel, one from an index or one from a local path."""
+    return str(wheel.get("filename") or wheel["url"].rsplit("/", 1)[1])
+
+
+def chosen_wheel(package: dict[str, Any], arch: str) -> dict[str, Any]:
+    """Return the uv.lock wheel of a package that uv installs in the image of this architecture."""
+    version = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["python"]["version"]
+    major, minor = version.split(".")[:2]
+    glibc = glibc_of(DEB_ARCHITECTURES[arch])
+    python = (int(major), int(minor))
+    ranked = [
+        (rank, wheel)
+        for wheel in package.get("wheels", [])
+        if (rank := wheel_rank(wheel_name(wheel), arch, glibc, python))
+    ]
+    if not ranked:
+        sys.exit(f"toolchain: uv.lock has no wheel of {package['name']} for {arch}")
+    chosen: dict[str, Any] = max(ranked, key=lambda pair: pair[0])[1]
+    return chosen
+
+
+def read_wheel(
+    package: dict[str, Any], wheel: dict[str, Any]
+) -> tuple[bool, list[str], list[Any], dict[str, str]]:
+    """Read a wheel, checked against uv.lock: if it has a compiled part, its SBOMs and licenses.
+
+    A wheel from an index is loaded; a self-provided one is read from its folder (REL-03). The
+    license files are those of its metadata (`*.dist-info/licenses/`, or `LICENSE*` beside it).
+    """
+    filename = wheel_name(wheel)
+    digest = wheel["hash"].removeprefix("sha256:")
+    with tempfile.TemporaryDirectory() as temp:
+        if "url" in wheel:
+            store(Path(temp), filename, wheel["url"], digest)
+            path = Path(temp) / filename
+        else:
+            path = ROOT / Path(package["source"]["path"]).parent / filename
+            if not path.is_file() or sha256(path) != digest:
+                sys.exit(f"toolchain: {path} is missing or does not match uv.lock")
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+            sboms = sorted(
+                n for n in names if re.fullmatch(r"[^/]+\.dist-info/sboms/[^/]+\.json", n)
+            )
+            documents = [json.loads(archive.read(name)) for name in sboms]
+            licenses = {
+                name.partition(".dist-info/")[2]: archive.read(name).decode("utf-8", "replace")
+                for name in names
+                if WHEEL_LICENSE.fullmatch(name)
+            }
+    compiled = any(name.endswith(".so") or ".so." in name for name in names)
+    return compiled, [name.rsplit("/", 1)[1] for name in sboms], documents, licenses
+
+
+def checked_declaration(
+    name: str, version: str, filename: str, has_sbom: bool
+) -> dict[str, Any] | None:
+    """Return the [[native_wheel]] entry of a compiled wheel; stop where one is missing or old."""
+    declaration = declared_wheels().get(name)
+    if declaration and declaration["version"] != version:
+        sys.exit(
+            f"toolchain: [[native_wheel]] {name} in licenses.toml is for {declaration['version']}"
+            f" and uv.lock has {version}; check what the new wheel compiles in"
+        )
+    if declaration is None and not has_sbom:
+        sys.exit(
+            f"toolchain: the wheel {filename} has a compiled part but no SBOM; check what it "
+            "compiles in and add it as [[native_wheel]] to config/build/licenses.toml"
+        )
+    return declaration
+
+
+def wheel_sbom_entries(
+    name: str,
+    version: str,
+    documents: list[dict[str, Any]],
+    bundles: dict[tuple[str, str], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return the components the SBOMs of a wheel name; one without a license must be a bundle."""
+    entries = []
+    for document in documents:
+        for component in sbom_components(document):
+            ecosystem, source = sbom_source(component.get("purl", ""), name, version)
+            fields = {
+                "name": component["name"],
+                "version": str(component.get("version", "")),
+                "ecosystem": ecosystem,
+                "license": sbom_license(component),
+                "source": source,
+            }
+            if fields["license"]:
+                entries.append(fields)
+            elif (fields["name"], fields["version"]) not in bundles:
+                sys.exit(
+                    f"toolchain: the SBOM of {name} {version} names {fields['name']} "
+                    f"{fields['version']} without a license; add it as a bundle of "
+                    f"[[native_wheel]] {name} to config/build/licenses.toml"
+                )
+    return entries
+
+
+def wheel_components(
+    packages: dict[str, dict[str, Any]], found: Found, registry: Texts
+) -> dict[str, Any]:
+    """Read what is compiled into each runtime wheel per architecture; return the wheels read.
+
+    Pure wheels have no compiled part and are not listed. Each wheel read keeps its own license
+    files (`licenses`), the texts of the crates its source distribution holds itself.
+    """
+    texts: dict[str, str] = {}
+    read: dict[str, dict[str, Any]] = {}
+    for name, package in sorted(packages.items()):
+        for arch in ARCHITECTURES:
+            wheel = chosen_wheel(package, arch)
+            filename = wheel_name(wheel)
+            if filename.endswith("-any.whl"):
+                break
+            compiled, sboms, documents, licenses = read_wheel(package, wheel)
+            if not compiled:
+                break
+            version = package["version"]
+            entry = read.setdefault(name, {"version": version, "sboms": sboms, "licenses": {}})
+            entry[arch] = filename
+            entry["licenses"].update(licenses)
+            declaration = checked_declaration(name, version, filename, bool(sboms))
+            bundles = {(b["name"], b["version"]): b for b in (declaration or {}).get("bundle", [])}
+            for fields in wheel_sbom_entries(name, version, documents, bundles):
+                add_component(fields, name, arch, found)
+            for bundle in bundles.values():
+                text = declared_text(bundle, texts)
+                fields = {
+                    **{key: bundle[key] for key in ("name", "version", "license", "source")},
+                    "ecosystem": "native",
+                    "texts": registry.of({bundle["text_url"].rsplit("/", 1)[1]: text}),
+                }
+                add_component(fields, name, arch, found)
+    return read
+
+
+# --- the license texts of the Rust crates (LIC-05) -------------------------------------------
+
+
+def read_tar(data: bytes, wanted: Any) -> dict[str, bytes]:
+    """Return the regular files of a gzip tar archive whose path `wanted` accepts, by path.
+
+    Read in memory only; nothing of the archive is ever written to the disk.
+    """
+    files: dict[str, bytes] = {}
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        for member in tar:
+            stream = tar.extractfile(member) if member.isfile() and wanted(member.name) else None
+            if stream is not None:
+                files[member.name] = stream.read()
+    return files
+
+
+def license_texts_in(files: dict[str, bytes], folder: str) -> dict[str, str]:
+    """Return the license files directly in a folder of an archive (and in its LICENSES/).
+
+    Without one, an AUTHORS file that holds the license wording stands for them (`r-efi`).
+    """
+    prefix = f"{folder.strip('/')}/" if folder.strip("/") else ""
+    inside = {
+        name.removeprefix(prefix): data.decode("utf-8", errors="replace")
+        for name, data in files.items()
+        if name.startswith(prefix)
+    }
+    texts = {inner: text for inner, text in inside.items() if LICENSE_FILE.fullmatch(inner)}
+    return texts or {
+        inner: text
+        for inner, text in inside.items()
+        if AUTHORS_FILE.fullmatch(inner) and LICENSE_WORDING.search(text)
+    }
+
+
+def index_path(name: str) -> str:
+    """Return the path of a crate in the sparse index of crates.io: `se/rd/serde`, `3/l/log`."""
+    lower = name.lower()
+    match len(lower):
+        case 1 | 2:
+            return f"{len(lower)}/{lower}"
+        case 3:
+            return f"3/{lower[0]}/{lower}"
+        case _:
+            return f"{lower[:2]}/{lower[2:4]}/{lower}"
+
+
+def crate_checksums(name: str) -> dict[str, str]:
+    """Return the SHA-256 of every published version of a crate, from the index of crates.io."""
+    with open_url(CRATES_INDEX.format(path=index_path(name))) as response:
+        lines = response.read().decode("utf-8").splitlines()
+    return {
+        str(entry["vers"]): str(entry["cksum"])
+        for line in lines
+        if line.strip() and (entry := json.loads(line))
+    }
+
+
+def github_repository(url: str) -> str:
+    """Return `owner/name` of a GitHub repository URL; others cannot be read for license texts."""
+    match = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?", url)
+    if match is None:
+        sys.exit(f"toolchain: only GitHub repositories can be read for license texts: {url}")
+    return match[1]
+
+
+def manifest_name(content: bytes) -> str:
+    """Return the package name of a Cargo.toml; empty for a workspace or one TOML cannot read."""
+    try:
+        manifest = tomllib.loads(content.decode("utf-8", errors="replace"))
+    except tomllib.TOMLDecodeError:
+        return ""
+    package = manifest.get("package")
+    return str(package.get("name", "")) if isinstance(package, dict) else ""
+
+
+def repository_texts(url: str, commit: str, crate: str, folder: str | None) -> dict[str, str]:
+    """Return the license files of a crate in its repository at a fixed commit.
+
+    Those in the crate's folder (`folder`, or the one whose Cargo.toml names the crate), else
+    those at the root of the repository.
+    """
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        sys.exit(f"toolchain: {crate} names no full commit of {url}: {commit!r}")
+    repository = github_repository(url)
+    with open_url(GITHUB_ARCHIVE.format(repository=repository, commit=commit)) as response:
+        data = response.read()
+
+    def wanted(path: str) -> bool:
+        inner = path.partition("/")[2]
+        last = inner.rsplit("/", 1)[-1]
+        return last == "Cargo.toml" or bool(
+            LICENSE_FILE.search(inner) or AUTHORS_FILE.fullmatch(last)
+        )
+
+    files = {name.partition("/")[2]: content for name, content in read_tar(data, wanted).items()}
+    if folder is None:
+        named = [
+            path.removesuffix("Cargo.toml")
+            for path, content in files.items()
+            if path.endswith("Cargo.toml") and manifest_name(content) == crate
+        ]
+        if len(named) != 1:
+            sys.exit(f"toolchain: {repository} at {commit} has no single crate {crate}")
+        folder = named[0]
+    texts = license_texts_in(files, folder) or license_texts_in(files, "")
+    if not texts:
+        sys.exit(f"toolchain: {crate} has no license file in {repository} at {commit}")
+    return texts
+
+
+def published_crate_texts(name: str, version: str, checksums: dict[str, str]) -> dict[str, str]:
+    """Return the license files of a crate of crates.io, its archive checked against the index.
+
+    A crate published without them has those of its repository at the commit it was packaged
+    from (`.cargo_vcs_info.json`).
+    """
+    if version not in checksums:
+        sys.exit(f"toolchain: the index of crates.io has no {name} {version}")
+    url = CRATE_FILE.format(name=name, version=version)
+    with open_url(url) as response:
+        data = response.read()
+    if hashlib.sha256(data).hexdigest() != checksums[version]:
+        sys.exit(f"toolchain: {url} does not match the checksum of the crates.io index")
+    top = f"{name}-{version}"
+
+    def wanted(path: str) -> bool:
+        inner = path.removeprefix(f"{top}/")
+        return path.startswith(f"{top}/") and (
+            inner in {"Cargo.toml", ".cargo_vcs_info.json"}
+            or bool(LICENSE_FILE.fullmatch(inner) or AUTHORS_FILE.fullmatch(inner))
+        )
+
+    files = read_tar(data, wanted)
+    if texts := license_texts_in(files, top):
+        return texts
+    vcs = json.loads(files.get(f"{top}/.cargo_vcs_info.json", b"{}"))
+    manifest = tomllib.loads(files.get(f"{top}/Cargo.toml", b"").decode("utf-8"))
+    repository = str(manifest.get("package", {}).get("repository", ""))
+    commit = str(vcs.get("git", {}).get("sha1", ""))
+    if not (repository and commit):
+        sys.exit(f"toolchain: {name} {version} has no license file and names no repository commit")
+    log(f"{name} {version} ships no license file; reading {repository} at {commit[:12]}")
+    return repository_texts(repository, commit, name, vcs.get("path_in_vcs", ""))
+
+
+def crate_texts(found: Found, wheels: dict[str, Any], registry: Texts) -> None:
+    """Add the license files every Rust crate ships with to its entry (LIC-05, MIT and Apache-2.0).
+
+    From crates.io, checked against the checksum of its index; a Git crate from its repository at
+    the fixed commit; a crate of a wheel's own source distribution under the wheel's licenses.
+    """
+    crates = sorted(key for key in found if key[0] == "cargo")
+    log(f"reading the license texts of {len(crates)} crates")
+    checksums: dict[str, dict[str, str]] = {}
+    for key in crates:
+        entry = found[key]
+        name, version, source = entry["name"], entry["version"], entry["source"]
+        if source.startswith("https://crates.io/crates/"):
+            if name not in checksums:
+                checksums[name] = crate_checksums(name)
+            files = published_crate_texts(name, version, checksums[name])
+        elif source.endswith(" (source distribution)"):
+            files = {
+                file: text
+                for host in sorted(entry["part_of"])
+                for file, text in wheels[host]["licenses"].items()
+            }
+            if not files:
+                sys.exit(f"toolchain: the wheel of {name} {version} has no license file")
+        elif "@" in source and source.startswith("https://github.com/"):
+            url, _, commit = source.rpartition("@")
+            files = repository_texts(url, commit, name, None)
+        else:
+            sys.exit(f"toolchain: no way to read the license texts of {name} {version}: {source}")
+        entry["texts"] = registry.of(files)
+
+
+class Hashing(io.RawIOBase):
+    """A readable stream that computes the SHA-256 of everything read through it."""
+
+    def __init__(self, stream: IO[bytes]) -> None:
+        """Wrap a binary stream."""
+        super().__init__()
+        self.stream = stream
+        self.digest = hashlib.sha256()
+
+    def readable(self) -> bool:
+        """It can be read."""
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        """Read into the buffer and count what was read."""
+        data = self.stream.read(len(buffer))
+        self.digest.update(data)
+        buffer[: len(data)] = data
+        return len(data)
+
+    def drain(self) -> str:
+        """Read the rest and return the SHA-256 of the whole stream."""
+        while self.read(CHUNK):
+            pass
+        return self.digest.hexdigest()
+
+
+def archive_members(tar: tarfile.TarFile) -> tuple[dict[str, Any], dict[str, str]]:
+    """Return PYTHON.json and the license texts below licenses/ of a streamed archive."""
+    info: dict[str, Any] = {}
+    texts: dict[str, str] = {}
+    for member in tar:
+        inner = member.name.removeprefix("python/")
+        wanted = inner == "PYTHON.json" or re.fullmatch(r"licenses/[^/]+", inner)
+        stream = tar.extractfile(member) if member.isfile() and wanted else None
+        if stream is None:
+            continue
+        data = stream.read()
+        if inner == "PYTHON.json":
+            info = json.loads(data)
+        else:
+            texts[inner] = data.decode("utf-8", errors="replace").strip()
+    return info, texts
+
+
+def python_archive(arch: str, python: dict[str, Any]) -> tuple[str, dict[str, Any], dict[str, str]]:
+    """Read PYTHON.json and the license texts from the full archive of the shipped Python build.
+
+    The archive is streamed once and never stored; its SHA-256 must be the one GitHub shows.
+    """
+    name = PYTHON_FULL.format(version=python["version"], build=python["build"], arch=arch)
+    assets = github_assets(PYTHON_REPOSITORY, python["build"])
+    if name not in assets:
+        sys.exit(f"toolchain: python-build-standalone {python['build']} has no {name}")
+    file = asset_file(assets[name], "python", "python", arch)
+    log(f"reading {name}")
+    with open_url(file["url"]) as response:
+        stream = Hashing(response)
+        with zstd.ZstdFile(stream) as unpacked, tarfile.open(fileobj=unpacked, mode="r|") as tar:
+            info, texts = archive_members(tar)
+        if stream.drain() != file["sha256"]:
+            sys.exit(f"toolchain: {name} does not match its SHA-256 (source {file['url']})")
+    if not info:
+        sys.exit(f"toolchain: {name} holds no PYTHON.json")
+    return name, info, texts
+
+
+def library_name(key: str) -> str:
+    """Return the name of a python-build-standalone download: `openssl-3.5` is `openssl`."""
+    return re.sub(r"-\d+(?:\.\d+)*$", "", key)
+
+
+def downloads_by_license(build: str) -> dict[str, list[tuple[str, dict[str, Any]]]]:
+    """Return the Linux downloads of a python-build-standalone release by their license file."""
+    with open_url(PYTHON_DOWNLOADS.format(build=build)) as response:
+        downloads = json.load(response)
+    by_file: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for key, download in downloads.items():
+        if download.get("license_file") and not re.search(r"windows|macos|^cpython-", key):
+            by_file.setdefault(download["license_file"], []).append((key, download))
+    return by_file
+
+
+def module_libraries(
+    module: str,
+    variant: dict[str, Any],
+    by_file: dict[str, list[tuple[str, dict[str, Any]]]],
+    texts: dict[str, str],
+    registry: Texts,
+) -> list[dict[str, Any]]:
+    """Return the libraries one extension module of CPython links, from its license files."""
+    libraries = []
+    for path in variant.get("license_paths") or []:
+        downloads = by_file.get(path.rsplit("/", 1)[1])
+        if not downloads or path not in texts:
+            sys.exit(f"toolchain: {path} of {module} is not in the archive and downloads.json")
+        for key, download in downloads:
+            named = " AND ".join(download.get("licenses") or [])
+            public = "LicenseRef-public-domain" if download.get("license_public_domain") else ""
+            libraries.append(
+                {
+                    "name": library_name(key),
+                    "version": str(download["version"]),
+                    "ecosystem": "native",
+                    "license": named or public,
+                    "source": download["url"],
+                    "texts": registry.of({path: texts[path]}),
+                    "modules": {module},
+                }
+            )
+    return libraries
+
+
+def python_components(found: Found, registry: Texts) -> dict[str, Any]:
+    """Read the libraries compiled into CPython per architecture; return the [python] table."""
+    python = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["python"]
+    left_out = set(python.get("leave_out_modules", []))
+    by_file = downloads_by_license(python["build"])
+    table: dict[str, Any] = {"version": f"{python['version']}+{python['build']}"}
+    for arch in ARCHITECTURES:
+        name, info, texts = python_archive(arch, python)
+        table[arch] = name
+        extensions = info["build_info"]["extensions"]
+        if missing := sorted(left_out - extensions.keys()):
+            sys.exit(f"toolchain: [python] leaves out {', '.join(missing)}, which {name} lacks")
+        cpython = (" AND ".join(info["licenses"]), texts[info["license_path"]])
+        if table.setdefault("cpython", cpython) != cpython:
+            sys.exit("toolchain: CPython has another license on another architecture")
+        kept = [
+            (m, v)
+            for m, variants in sorted(extensions.items())
+            if m not in left_out
+            for v in variants
+        ]
+        for module, variant in kept:
+            for fields in module_libraries(module, variant, by_file, texts, registry):
+                add_component(fields, "python", arch, found)
+    return table
+
+
+INVENTORY_HEAD = """\
+# What is compiled into the shipped binaries per architecture (LIC-05): the Rust crates and
+# libraries of the runtime wheels with a compiled part, and the libraries in CPython. Written by
+# scripts/toolchain.py update (inventory); do not edit by hand. [wheel.<name>] names the wheel
+# read per architecture and its SBOMs; `part_of` names the wheels a component is compiled into
+# (`python` for CPython, with its `modules`); `texts` names the license texts it ships with, each
+# kept once below as [text.<id>] (the start of its SHA-256) with the `files` it ships as.
+"""
+
+
+def inventory_lines(
+    python: dict[str, Any], wheels: dict[str, Any], found: Found, registry: Texts
+) -> list[str]:
+    """Return the lines of config/build/bundled_runtime.toml; a component needs a license text."""
+    license_, text = python["cpython"]
+    lines = [
+        INVENTORY_HEAD,
+        "[python]",
+        f'version = "{python["version"]}"',
+        f"license = {json.dumps(license_)}",
+        *(f'{arch} = "{python[arch]}"' for arch in ARCHITECTURES),
+        f"text = {toml_text(text)}",
+    ]
+    for name, wheel in sorted(wheels.items()):
+        sboms = ", ".join(f'"{sbom}"' for sbom in wheel["sboms"])
+        lines += ["", f'[wheel."{name}"]', f'version = "{wheel["version"]}"']
+        lines += [f'{arch} = "{wheel[arch]}"' for arch in ARCHITECTURES if arch in wheel]
+        lines.append(f"sboms = [{sboms}]")
+    used: set[str] = set()
+    for key in sorted(found, key=lambda k: (k[0], k[1].lower(), k[2])):
+        entry = found[key]
+        if not entry.get("texts"):
+            sys.exit(f"toolchain: {entry['name']} {entry['version']} ships no license text")
+        lines += ["", "[[component]]"]
+        fields = ("name", "version", "ecosystem", "license", "source")
+        lines += [f"{field} = {json.dumps(entry[field])}" for field in fields]
+        for field in ("part_of", "modules", "architectures"):
+            if values := sorted(entry.get(field, ())):
+                lines.append(f"{field} = [{', '.join(json.dumps(v) for v in values)}]")
+        ids = sorted(entry["texts"], key=lambda i: (entry["texts"][i].lower(), i))
+        used.update(ids)
+        lines.append(f"texts = [{', '.join(json.dumps(i) for i in ids)}]")
+    for text_id in sorted(used):
+        kept = registry.by_id[text_id]
+        files = ", ".join(json.dumps(f) for f in sorted(kept["files"]))
+        lines += ["", f'[text."{text_id}"]', f"files = [{files}]"]
+        lines.append(f"text = {toml_text(kept['text'])}")
+    return lines
+
+
+def update_bundled() -> None:
+    """Write config/build/bundled_runtime.toml (LIC-05): what the shipped binaries compile in."""
+    found: Found = {}
+    registry = Texts()
+    wheels = wheel_components(runtime_packages(), found, registry)
+    python = python_components(found, registry)
+    crate_texts(found, wheels, registry)
+    lines = inventory_lines(python, wheels, found, registry)
+    BUNDLED_INVENTORY.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    texts = sum(1 for line in lines if line.startswith("[text."))
+    log(
+        f"{len(found)} components of {len(wheels)} wheels and CPython with {texts} license texts"
+        f" in {BUNDLED_INVENTORY.name}"
+    )
+
+
+# --- images kept as files (SET-08) -----------------------------------------------------------
+
+
+def image_name(reference: str) -> str:
+    """Return the name `docker load` files an image under: `repository@digest`, normalized.
+
+    `debian:13-slim@sha256:…` is `docker.io/library/debian@sha256:…`, as Docker spells it.
+    """
+    repository, _, digest = reference.partition("@")
+    first, _, rest = repository.partition("/")
+    if not rest:
+        repository = f"docker.io/library/{repository}"
+    elif "." not in first and ":" not in first and first != "localhost":
+        repository = f"docker.io/{repository}"
+    last = repository.rsplit("/", 1)
+    if ":" in last[-1]:
+        repository = f"{last[0]}/{last[-1].split(':', 1)[0]}"
+    return f"{repository}@{digest}"
+
+
+def oci_blobs(archive: tarfile.TarFile) -> dict[str, bytes]:
+    """Return the blobs of an OCI archive by digest, each checked against it."""
+    blobs = {}
+    for member in archive:
+        stream = archive.extractfile(member) if member.name.startswith("blobs/sha256/") else None
+        if stream is None:
+            continue
+        data = stream.read()
+        digest = "sha256:" + member.name.rsplit("/", 1)[1]
+        if f"sha256:{hashlib.sha256(data).hexdigest()}" != digest:
+            sys.exit(f"toolchain: the blob {digest} does not match its digest")
+        blobs[digest] = data
+    return blobs
+
+
+def split_image(archive: Path, reference: str, arch: str, out: Path) -> int:
+    """Write the OCI archive of one architecture of an image (SET-08); return how many blobs."""
+    digest = reference.rpartition("@")[2]
+    with tarfile.open(archive) as saved:
+        blobs = oci_blobs(saved)
+        root = json.load(saved.extractfile("index.json"))  # type: ignore[arg-type]
+    top = next((m for m in root.get("manifests", []) if m.get("digest") == digest), None)
+    if top is None or digest not in blobs:
+        sys.exit(f"toolchain: {archive.name} does not hold the image {reference}")
+    index = json.loads(blobs[digest])
+    platform = DEB_ARCHITECTURES[arch]
+    own = [m for m in index["manifests"] if m.get("platform", {}).get("architecture") == platform]
+    subjects = {m["digest"] for m in own}
+    # The attestation of a platform (provenance, SBOM) names it as its subject; it comes along.
+    notes = [
+        m
+        for m in index["manifests"]
+        if m.get("annotations", {}).get("vnd.docker.reference.digest") in subjects
+        and m["digest"] in blobs
+    ]
+    if not own or own[0]["digest"] not in blobs:
+        sys.exit(f"toolchain: {archive.name} lacks the {arch} image of {reference}; pull it first")
+    keep = {digest}
+    for manifest in own + notes:
+        keep.add(manifest["digest"])
+        document = json.loads(blobs[manifest["digest"]])
+        keep |= {part["digest"] for part in [document["config"], *document.get("layers", [])]}
+    if missing := sorted(keep - blobs.keys()):
+        sys.exit(f"toolchain: {archive.name} lacks {', '.join(missing)} of {reference}")
+    name = image_name(reference)
+    annotations = {"io.containerd.image.name": name, "org.opencontainers.image.ref.name": name}
+    layout = {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "manifests": [{**top, "annotations": {**top.get("annotations", {}), **annotations}}],
+    }
+    files = {
+        "oci-layout": b'{"imageLayoutVersion":"1.0.0"}',
+        "index.json": json.dumps(layout, sort_keys=True).encode(),
+        **{f"blobs/sha256/{d.removeprefix('sha256:')}": blobs[d] for d in sorted(keep)},
+    }
+    part = out.with_name(f".{out.name}.part")
+    with tarfile.open(part, "w") as tar:
+        for path, data in files.items():
+            info = tarfile.TarInfo(path)
+            info.size, info.mode = len(data), 0o644
+            tar.addfile(info, io.BytesIO(data))
+    part.replace(out)
+    return len(keep)
+
+
 # --- files the project adds ------------------------------------------------------------------
 
 
@@ -819,18 +1730,23 @@ def add_file(args: argparse.Namespace) -> None:
 
 def update(parts: list[str]) -> None:
     """Run the requested parts of the update."""
-    parts = parts or ["tools", "sources"]
+    parts = parts or ["tools", "sources", "inventory"]
     targets = tomllib.loads(TARGETS.read_text(encoding="utf-8"))
     recorded = Recorded(targets["file"])
     if "tools" in parts:
         update_tools(recorded)
-    if "sources" not in parts:
+    if "sources" not in parts and "inventory" not in parts:
         return
     with tempfile.TemporaryDirectory() as temp:
         snapshot = targets["debian_packages"]["snapshot"]
         apt = Apt(Path(temp), snapshot, targets["base_image"]["codename"])
         apt.update()
-        update_sources(recorded, apt)
+        if "sources" in parts:
+            update_sources(recorded, apt)
+        if "inventory" in parts:
+            update_inventory(apt)
+    if "inventory" in parts:
+        update_bundled()
 
 
 def main() -> None:
@@ -838,7 +1754,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     parts = commands.add_parser("update", help="bring the toolchain to the pins and versions")
-    parts.add_argument("parts", nargs="*", choices=["tools", "sources"])
+    parts.add_argument("parts", nargs="*", choices=["tools", "sources", "inventory"])
     add = commands.add_parser("add", help="add a file the project brings itself")
     add.add_argument("--tool", required=True, type=matching(r"[a-z0-9][a-z0-9._-]*"))
     add.add_argument("--arch", required=True, choices=[*KNOWN_ARCHITECTURES, "any"])
@@ -846,9 +1762,17 @@ def main() -> None:
     add.add_argument("--sha256", type=matching(r"[0-9a-fA-F]{64}"))
     add.add_argument("--from", dest="origin", default="release", choices=["release", "source"])
     add.add_argument("url", type=matching(r'https://[^\s"\\]+'))
+    split = commands.add_parser("split-image", help="one OCI archive per architecture (SET-08)")
+    split.add_argument("--archive", required=True, type=Path)
+    split.add_argument("--image", required=True, type=matching(r"[^\s@]+@sha256:[0-9a-f]{64}"))
+    split.add_argument("--arch", required=True, choices=KNOWN_ARCHITECTURES)
+    split.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     try:
-        if args.command == "add":
+        if args.command == "split-image":
+            count = split_image(args.archive, args.image, args.arch, args.out)
+            log(f"{args.out.name}: {args.image} for {args.arch}, {count} blobs")
+        elif args.command == "add":
             add_file(args)
         else:
             update(args.parts)

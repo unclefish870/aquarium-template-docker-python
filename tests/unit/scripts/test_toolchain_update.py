@@ -4,8 +4,10 @@ import hashlib
 import io
 import json
 import sys
+import tarfile
 import tomllib
 import zipfile
+from compression import zstd
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
@@ -337,3 +339,520 @@ def test_a_pool_file_is_taken_from_the_first_place_that_has_it(
     assert (digest, size) == ("abc", 7)
     assert url == tried[-1] == "https://deb.debian.org/debian/pool/a.deb"
     assert len(tried) == 2
+
+
+# --- what is compiled into the shipped binaries (LIC-05) ------------------------------------------
+
+GLIBC = (2, 41)
+PY315 = (3, 15)
+
+
+def _best(*names: str, arch: str = "x86_64", glibc: tuple[int, int] = GLIBC) -> str:
+    ranked = [(rank, n) for n in names if (rank := toolchain.wheel_rank(n, arch, glibc, PY315))]
+    return max(ranked)[1]
+
+
+def test_the_wheel_is_the_one_uv_installs_in_the_image() -> None:
+    """The interpreter's ABI before abi3 (the newest Python first), then the newest glibc."""
+    abi3 = "cryptography-50.0.2-cp311-abi3-manylinux_2_34_x86_64.whl"
+    newer = "cryptography-50.0.2-cp315-abi3.abi3t-manylinux_2_34_x86_64.whl"
+    assert _best(abi3, newer) == newer
+    own = "orjson-3.13.0-cp315-cp315-manylinux_2_17_x86_64.whl"
+    assert _best(own, newer.replace("cryptography", "orjson")) == own
+    old = "markupsafe-3.0.4-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+    new = "markupsafe-3.0.4-cp315-cp315-manylinux_2_28_x86_64.whl"
+    assert _best(old, new) == new
+    assert _best(old, new, glibc=(2, 27)) == old  # the base image's glibc is the limit
+
+
+def test_wheels_for_another_platform_or_python_do_not_fit() -> None:
+    for name in (
+        "orjson-3.13.0-cp315-cp315-musllinux_1_2_x86_64.whl",
+        "orjson-3.13.0-cp315-cp315-manylinux_2_17_aarch64.whl",
+        "orjson-3.13.0-cp314-cp314-manylinux_2_17_x86_64.whl",
+        "orjson-3.13.0-cp315-cp315t-manylinux_2_17_x86_64.whl",
+        "orjson-3.13.0-cp315-cp315-manylinux_2_45_x86_64.whl",
+        "orjson-3.13.0-cp315-cp315-win_amd64.whl",
+    ):
+        assert toolchain.wheel_rank(name, "x86_64", GLIBC, PY315) is None, name
+    assert toolchain.wheel_rank("rich-15.0.0-py3-none-any.whl", "aarch64", GLIBC, PY315) == (
+        (1, 0),
+        (0, 0),
+    )
+
+
+def test_an_sbom_component_has_its_ecosystem_source_and_license() -> None:
+    assert toolchain.sbom_source("pkg:cargo/libc@0.2.177", "rpds-py", "1") == (
+        "cargo",
+        "https://crates.io/crates/libc/0.2.177",
+    )
+    vcs = "pkg:cargo/pyo3-log@0.13.4?vcs_url=git%2Bhttps://github.com/gi0baro/pyo3-log.git%40398e"
+    assert toolchain.sbom_source(vcs, "granian", "2.8.9") == (
+        "cargo",
+        "https://github.com/gi0baro/pyo3-log.git@398e",
+    )
+    own = "pkg:cargo/cryptography-cffi@0.50.2?download_url=file://cryptography-cffi"
+    assert toolchain.sbom_source(own, "cryptography", "50.0.2") == (
+        "cargo",
+        "https://pypi.org/project/cryptography/50.0.2/ (source distribution)",
+    )
+    generic = "pkg:generic/openssl@4.0.3?download_url=https://github.com/openssl/openssl/x.tar.gz"
+    assert toolchain.sbom_source(generic, "cryptography", "50.0.2") == (
+        "native",
+        "https://github.com/openssl/openssl/x.tar.gz",
+    )
+    assert toolchain.sbom_license({"licenses": [{"expression": "Apache-2.0  OR  MIT"}]}) == (
+        "Apache-2.0 OR MIT"
+    )
+    both = {"licenses": [{"license": {"id": "MIT"}}, {"expression": "Apache-2.0 OR MIT"}]}
+    assert toolchain.sbom_license(both) == "MIT AND (Apache-2.0 OR MIT)"
+    assert toolchain.sbom_license({"licenses": None}) == ""
+
+
+def test_build_only_components_of_an_sbom_are_not_shipped() -> None:
+    document = {
+        "components": [
+            {"name": "cc", "scope": "excluded"},
+            {"name": "libc", "scope": "required", "components": [{"name": "nested"}]},
+        ]
+    }
+    assert [c["name"] for c in toolchain.sbom_components(document)] == ["libc", "nested"]
+
+
+@pytest.fixture
+def declarations(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    path = tmp_path / "licenses.toml"
+    path.write_text(
+        '[[native_wheel]]\nname = "cffi"\nversion = "2.1.1"\nevidence = "checked"\n\n'
+        '[[native_wheel.bundle]]\nname = "libffi"\nversion = "3.4.6"\nlicense = "MIT"\n'
+        'source = "https://example.org/libffi"\ntext_url = "https://example.org/LICENSE"\n'
+        'text_sha256 = "00"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(toolchain, "LICENSE_POLICY", path)
+    return path
+
+
+@pytest.mark.usefixtures("declarations")
+def test_a_compiled_wheel_needs_an_sbom_or_its_entry_for_exactly_its_version() -> None:
+    """LIC-05: what a wheel compiles in is never guessed."""
+    entry = toolchain.checked_declaration("cffi", "2.1.1", "cffi.whl", has_sbom=False)
+    assert entry is not None and entry["bundle"][0]["name"] == "libffi"
+    assert toolchain.checked_declaration("orjson", "3.13.0", "orjson.whl", has_sbom=True) is None
+    with pytest.raises(SystemExit, match="has a compiled part but no SBOM"):
+        toolchain.checked_declaration("brotli", "1.2.1", "brotli.whl", has_sbom=False)
+    with pytest.raises(SystemExit, match=r"is for 2\.1\.1 and uv\.lock has 2\.2\.0"):
+        toolchain.checked_declaration("cffi", "2.2.0", "cffi.whl", has_sbom=False)
+
+
+def test_an_sbom_component_without_a_license_must_be_a_declared_bundle() -> None:
+    document = {
+        "components": [
+            {"name": "openssl", "version": "4.0.3", "purl": "pkg:generic/openssl@4.0.3"},
+            {
+                "name": "libc",
+                "version": "0.2.177",
+                "purl": "pkg:cargo/libc@0.2.177",
+                "licenses": [{"expression": "MIT OR Apache-2.0"}],
+            },
+        ]
+    }
+    bundles = {("openssl", "4.0.3"): {"name": "openssl"}}
+    entries = toolchain.wheel_sbom_entries("cryptography", "50.0.2", [document], bundles)
+    assert [e["name"] for e in entries] == ["libc"]
+    with pytest.raises(SystemExit, match=r"names openssl 4\.0\.3 without a license"):
+        toolchain.wheel_sbom_entries("cryptography", "50.0.2", [document], {})
+
+
+def test_a_declared_license_text_must_keep_its_checksum(monkeypatch: pytest.MonkeyPatch) -> None:
+    text = b"Permission is hereby granted\n"
+    monkeypatch.setattr(toolchain, "open_url", lambda _url: io.BytesIO(text))
+    bundle = {
+        "text_url": "https://example.org/LICENSE",
+        "text_sha256": hashlib.sha256(text).hexdigest(),
+    }
+    texts: dict[str, str] = {}
+    assert toolchain.declared_text(bundle, texts) == "Permission is hereby granted"
+    with pytest.raises(SystemExit, match="changed; check it again"):
+        toolchain.declared_text({**bundle, "text_sha256": "0" * 64}, {})
+
+
+def test_equal_components_of_several_wheels_become_one() -> None:
+    found: toolchain.Found = {}
+    crate = {"name": "libc", "version": "0.2.177", "ecosystem": "cargo", "license": "MIT"}
+    toolchain.add_component(crate, "orjson", "x86_64", found)
+    toolchain.add_component(crate, "granian", "aarch64", found)
+    entry = found[("cargo", "libc", "0.2.177")]
+    assert (entry["part_of"], entry["architectures"]) == (
+        {"orjson", "granian"},
+        {"x86_64", "aarch64"},
+    )
+    with pytest.raises(SystemExit, match="two different licenses"):
+        toolchain.add_component({**crate, "license": "GPL-3.0-only"}, "rpds-py", "x86_64", found)
+
+
+def _download(version: str, licenses: list[str], license_file: str, **more: Any) -> dict[str, Any]:
+    url = f"https://example.org/{license_file}.tar.gz"
+    return {
+        "version": version,
+        "licenses": licenses,
+        "license_file": license_file,
+        "url": url,
+        **more,
+    }
+
+
+_DOWNLOADS: dict[str, dict[str, Any]] = {
+    "openssl-3.5": _download("3.5.9", ["Apache-2.0"], "LICENSE.openssl-3.txt"),
+    "sqlite": _download("3540100", [], "LICENSE.sqlite.txt", license_public_domain=True),
+    "bdb": _download("6.0.19", ["Sleepycat"], "LICENSE.bdb.txt"),
+    "tk-windows-bin-904": _download("9.0.4", ["TCL"], "LICENSE.tcl.txt"),
+    "cpython-3.15": _download("3.15.2", ["Python-2.0"], "LICENSE.cpython.txt"),
+}
+
+
+def _python_json() -> dict[str, Any]:
+    def extension(*paths: str) -> list[dict[str, Any]]:
+        return [{"license_paths": [f"licenses/{p}" for p in paths]}]
+
+    return {
+        "licenses": ["Python-2.0", "CNRI-Python"],
+        "license_path": "licenses/LICENSE.cpython.txt",
+        "build_info": {
+            "extensions": {
+                "_ssl": extension("LICENSE.openssl-3.txt"),
+                "_hashlib": extension("LICENSE.openssl-3.txt"),
+                "_sqlite3": extension("LICENSE.sqlite.txt"),
+                "_dbm": extension("LICENSE.bdb.txt"),
+                "_json": [{}],
+            }
+        },
+    }
+
+
+@pytest.fixture
+def python_build(monkeypatch: pytest.MonkeyPatch, targets: Path) -> Path:
+    texts = {
+        f"licenses/LICENSE.{n}.txt": f"{n} text" for n in ("openssl-3", "sqlite", "bdb", "cpython")
+    }
+    by_file: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for key, download in _DOWNLOADS.items():
+        if not ("windows" in key or key.startswith("cpython-")):
+            by_file.setdefault(download["license_file"], []).append((key, download))
+    monkeypatch.setattr(toolchain, "downloads_by_license", lambda _build: by_file)
+    monkeypatch.setattr(
+        toolchain, "python_archive", lambda arch, _python: (f"full-{arch}", _python_json(), texts)
+    )
+    monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64", "aarch64"))
+    targets.write_text(
+        '[python]\nversion = "3.15.2"\nbuild = "20261123"\nleave_out_modules = ["_dbm"]\n',
+        encoding="utf-8",
+    )
+    return targets
+
+
+@pytest.mark.usefixtures("python_build")
+def test_the_libraries_in_cpython_come_from_its_full_archive() -> None:
+    """LIC-05: license and text per library; a module left out of the image brings none."""
+    found: toolchain.Found = {}
+    registry = toolchain.Texts()
+    table = toolchain.python_components(found, registry)
+    assert table["cpython"] == ("Python-2.0 AND CNRI-Python", "cpython text")
+    assert (table["x86_64"], table["version"]) == ("full-x86_64", "3.15.2+20261123")
+    openssl = found[("native", "openssl", "3.5.9")]
+    assert (openssl["modules"], openssl["license"]) == ({"_ssl", "_hashlib"}, "Apache-2.0")
+    assert openssl["architectures"] == {"x86_64", "aarch64"}
+    (key,) = openssl["texts"]
+    assert registry.by_id[key] == {"text": "openssl-3 text", "files": {"LICENSE.openssl-3.txt"}}
+    assert found[("native", "sqlite", "3540100")]["license"] == "LicenseRef-public-domain"
+    assert ("native", "bdb", "6.0.19") not in found
+
+
+def test_a_module_left_out_that_python_lacks_stops_the_update(python_build: Path) -> None:
+    python_build.write_text(
+        '[python]\nversion = "3.15.2"\nbuild = "20261123"\nleave_out_modules = ["_gdbm"]\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="leaves out _gdbm, which full-x86_64 lacks"):
+        toolchain.python_components({}, toolchain.Texts())
+
+
+def test_the_full_archive_is_read_as_a_stream_and_checked_whole() -> None:
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        for name, data in (
+            ("python/PYTHON.json", b'{"version": "8"}'),
+            ("python/licenses/LICENSE.zlib.txt", b"zlib text\n"),
+            ("python/install/lib/libpython3.15.so", b"\0" * 4096),
+        ):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    packed = zstd.compress(raw.getvalue())
+    stream = toolchain.Hashing(io.BytesIO(packed + b"tail"))
+    with zstd.ZstdFile(stream) as unpacked, tarfile.open(fileobj=unpacked, mode="r|") as tar:
+        found, texts = toolchain.archive_members(tar)
+    assert found == {"version": "8"}
+    assert texts == {"licenses/LICENSE.zlib.txt": "zlib text"}
+    assert stream.drain() == hashlib.sha256(packed + b"tail").hexdigest()
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["plain\ntext", "with ''' inside", "ends with a quote '", "form\x0cfeed", "tab\tand ü"],
+)
+def test_license_texts_keep_every_character_in_the_inventory(text: str) -> None:
+    assert tomllib.loads(f"text = {toolchain.toml_text(text)}")["text"] == text
+
+
+def test_the_glibc_of_the_wheels_is_the_base_image_s_own(
+    monkeypatch: pytest.MonkeyPatch, targets: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "status-amd64").write_text(
+        "Package: base-files\nVersion: 13.8\n\nPackage: libc6\nVersion: 2.41-12\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(toolchain, "BASE_STATUS", tmp_path)
+    targets.write_text('[base_image]\nglibc = "2.41"\n', encoding="utf-8")
+    assert toolchain.glibc_of("amd64") == (2, 41)
+    targets.write_text('[base_image]\nglibc = "2.36"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"glibc is 2\.36, the base image has 2\.41-12"):
+        toolchain.glibc_of("amd64")
+
+
+# --- the license texts of the Rust crates (LIC-05) ------------------------------------------------
+
+
+def test_equal_license_texts_are_kept_once_by_their_checksum() -> None:
+    registry = toolchain.Texts()
+    first = registry.of({"LICENSE-MIT": "MIT text\r\n", "LICENSE-APACHE": "Apache text"})
+    second = registry.of({"licenses/LICENSE.txt": "  MIT text\n"})
+    mit = hashlib.sha256(b"MIT text").hexdigest()[: toolchain.TEXT_ID]
+    assert list(second) == [mit] and first[mit] == "LICENSE-MIT"
+    assert registry.by_id[mit] == {"text": "MIT text", "files": {"LICENSE-MIT", "LICENSE.txt"}}
+    assert len(registry.by_id) == 2
+
+
+def _tar(files: dict[str, bytes]) -> bytes:
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w:gz") as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return raw.getvalue()
+
+
+def test_the_license_files_of_a_folder_are_its_own_and_never_source_code() -> None:
+    files = {
+        "c-1/LICENSE-MIT": b"MIT",
+        "c-1/COPYING": b"Unlicense",
+        "c-1/NOTICE.md": b"Notice",
+        "c-1/LICENSES/Apache-2.0.txt": b"Apache",
+        "c-1/license.rs": b"fn main() {}",
+        "c-1/src/LICENSE": b"of a test",
+        "c-1/AUTHORS": b"Permission is hereby granted",
+        "other/LICENSE": b"another crate",
+    }
+    assert sorted(toolchain.license_texts_in(files, "c-1")) == [
+        "COPYING",
+        "LICENSE-MIT",
+        "LICENSES/Apache-2.0.txt",
+        "NOTICE.md",
+    ]
+    authors = {"c-1/AUTHORS": b"MIT License: Permission is hereby granted", "c-1/README": b"x"}
+    assert toolchain.license_texts_in(authors, "c-1/") == {
+        "AUTHORS": "MIT License: Permission is hereby granted"
+    }
+    assert toolchain.license_texts_in({"c-1/AUTHORS": b"Jane Doe <jane@example.org>"}, "c-1") == {}
+    assert toolchain.read_tar(_tar(files), lambda name: name.endswith("COPYING")) == {
+        "c-1/COPYING": b"Unlicense"
+    }
+
+
+def test_the_index_path_of_a_crate_follows_crates_io() -> None:
+    assert [toolchain.index_path(n) for n in ("a", "cc", "log", "Serde")] == [
+        "1/a",
+        "2/cc",
+        "3/l/log",
+        "se/rd/serde",
+    ]
+
+
+def _crate_server(monkeypatch: pytest.MonkeyPatch, answers: dict[str, bytes]) -> list[str]:
+    asked: list[str] = []
+
+    def answer(url: str) -> io.BytesIO:
+        asked.append(url)
+        return io.BytesIO(answers[url])
+
+    monkeypatch.setattr(toolchain, "open_url", answer)
+    return asked
+
+
+def test_a_crate_comes_from_crates_io_checked_against_its_index(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """LIC-05: the archive must be the one the index names, by its SHA-256."""
+    crate = _tar({"log-0.4.0/LICENSE-MIT": b"MIT", "log-0.4.0/src/lib.rs": b""})
+    index = json.dumps({"vers": "0.4.0", "cksum": hashlib.sha256(crate).hexdigest()}) + "\n"
+    _crate_server(
+        monkeypatch,
+        {
+            "https://index.crates.io/3/l/log": index.encode(),
+            "https://static.crates.io/crates/log/log-0.4.0.crate": crate,
+        },
+    )
+    checksums = toolchain.crate_checksums("log")
+    assert toolchain.published_crate_texts("log", "0.4.0", checksums) == {"LICENSE-MIT": "MIT"}
+    with pytest.raises(SystemExit, match=r"does not match the checksum of the crates\.io index"):
+        toolchain.published_crate_texts("log", "0.4.0", {"0.4.0": "0" * 64})
+    with pytest.raises(SystemExit, match=r"the index of crates\.io has no log 0\.5\.0"):
+        toolchain.published_crate_texts("log", "0.5.0", checksums)
+
+
+def test_a_crate_without_license_files_takes_those_of_its_repository_at_its_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commit = "a" * 40
+    crate = _tar(
+        {
+            "rt-1.0.0/Cargo.toml": b'[package]\nname = "rt"\nrepository = "https://github.com/o/w"\n',
+            "rt-1.0.0/.cargo_vcs_info.json": json.dumps(
+                {"git": {"sha1": commit}, "path_in_vcs": "crates/rt"}
+            ).encode(),
+        }
+    )
+    repository = _tar(
+        {
+            f"w-{commit}/LICENSE-MIT": b"MIT of the repository",
+            f"w-{commit}/crates/rt/Cargo.toml": b'[package]\nname = "rt"\n',
+            f"w-{commit}/crates/rt/src/lib.rs": b"",
+        }
+    )
+    asked = _crate_server(
+        monkeypatch,
+        {
+            "https://static.crates.io/crates/rt/rt-1.0.0.crate": crate,
+            f"https://codeload.github.com/o/w/tar.gz/{commit}": repository,
+        },
+    )
+    checksums = {"1.0.0": hashlib.sha256(crate).hexdigest()}
+    assert toolchain.published_crate_texts("rt", "1.0.0", checksums) == {
+        "LICENSE-MIT": "MIT of the repository"
+    }
+    assert asked[-1].endswith(commit)
+
+
+def test_a_git_crate_is_read_at_its_commit_in_the_folder_that_names_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commit = "b" * 40
+    repository = _tar(
+        {
+            f"l-{commit}/Cargo.toml": b"[workspace]\n",
+            f"l-{commit}/LICENSE": b"of the workspace",
+            f"l-{commit}/log/Cargo.toml": b'[package]\nname = "pyo3-log"\n',
+            f"l-{commit}/log/LICENSE-APACHE": b"Apache of the crate",
+            f"l-{commit}/broken/Cargo.toml": b"[package\n",
+        }
+    )
+    _crate_server(monkeypatch, {f"https://codeload.github.com/g/l/tar.gz/{commit}": repository})
+    url = "https://github.com/g/l.git"
+    assert toolchain.repository_texts(url, commit, "pyo3-log", None) == {
+        "LICENSE-APACHE": "Apache of the crate"
+    }
+    with pytest.raises(SystemExit, match="has no single crate other"):
+        toolchain.repository_texts(url, commit, "other", None)
+    with pytest.raises(SystemExit, match="names no full commit"):
+        toolchain.repository_texts(url, "b" * 12, "pyo3-log", None)
+    with pytest.raises(SystemExit, match="only GitHub repositories"):
+        toolchain.repository_texts("https://gitlab.com/g/l", commit, "pyo3-log", None)
+
+
+def test_every_crate_gets_the_texts_of_where_it_comes_from(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """LIC-05: crates.io, a Git commit or the wheel's own source distribution; never nothing."""
+    monkeypatch.setattr(toolchain, "crate_checksums", lambda _name: {"0.2.1": "sum"})
+    monkeypatch.setattr(
+        toolchain, "published_crate_texts", lambda name, *_: {"LICENSE": f"{name} text"}
+    )
+    monkeypatch.setattr(
+        toolchain, "repository_texts", lambda _url, commit, *_: {"LICENSE": f"at {commit}"}
+    )
+
+    def crate(name: str, source: str) -> dict[str, Any]:
+        return {"name": name, "version": "0.2.1", "source": source, "part_of": {"cryptography"}}
+
+    found: toolchain.Found = {
+        ("cargo", "libc", "0.2.1"): crate("libc", "https://crates.io/crates/libc/0.2.1"),
+        ("cargo", "own", "0.2.1"): crate(
+            "own", "https://pypi.org/project/cryptography/50.0.2/ (source distribution)"
+        ),
+        ("cargo", "log", "0.2.1"): crate("log", "https://github.com/g/l.git@" + "c" * 40),
+        ("native", "openssl", "4"): {"name": "openssl", "texts": {"x": "LICENSE"}},
+    }
+    wheels = {"cryptography": {"licenses": {"licenses/LICENSE.BSD": "BSD text"}}}
+    registry = toolchain.Texts()
+    toolchain.crate_texts(found, wheels, registry)
+    texts = {
+        key[1]: registry.by_id[next(iter(entry["texts"]))]["text"]
+        for key, entry in found.items()
+        if key[0] == "cargo"
+    }
+    assert texts == {"libc": "libc text", "own": "BSD text", "log": "at " + "c" * 40}
+    assert found[("native", "openssl", "4")]["texts"] == {"x": "LICENSE"}  # not a crate
+    found[("cargo", "odd", "1")] = crate("odd", "https://example.org/odd.tar.gz")
+    with pytest.raises(SystemExit, match="no way to read the license texts of odd"):
+        toolchain.crate_texts(found, wheels, registry)
+
+
+def test_the_inventory_keeps_each_text_once_and_every_component_needs_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64",))
+    registry = toolchain.Texts()
+    mit = registry.of({"LICENSE-MIT": "MIT text"})
+    found: toolchain.Found = {
+        key: {
+            "name": key[1],
+            "version": "1",
+            "ecosystem": "cargo",
+            "license": "MIT",
+            "source": f"https://crates.io/crates/{key[1]}/1",
+            "part_of": {"orjson"},
+            "architectures": {"x86_64"},
+            "texts": dict(mit),
+        }
+        for key in (("cargo", "a", "1"), ("cargo", "b", "1"))
+    }
+    python = {"version": "3.15.2+1", "cpython": ("PSF-2.0", "PSF text"), "x86_64": "full.tar.zst"}
+    wheels = {"orjson": {"version": "3", "sboms": [], "x86_64": "orjson.whl"}}
+    text = "\n".join(toolchain.inventory_lines(python, wheels, found, registry))
+    inventory = tomllib.loads(text)
+    (key,) = mit
+    assert [c["texts"] for c in inventory["component"]] == [[key], [key]]
+    assert inventory["text"] == {key: {"files": ["LICENSE-MIT"], "text": "MIT text"}}
+    found[("cargo", "a", "1")]["texts"] = {}
+    with pytest.raises(SystemExit, match="a 1 ships no license text"):
+        toolchain.inventory_lines(python, wheels, found, registry)
+
+
+def test_a_wheel_brings_its_own_license_files(tmp_path: Path) -> None:
+    wheel = tmp_path / "own" / "own-1-cp315-cp315-linux_x86_64.whl"
+    wheel.parent.mkdir()
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("own/_rust.abi3.so", b"\0")
+        archive.writestr("own-1.dist-info/licenses/LICENSE.BSD", "BSD text")
+        archive.writestr("own-1.dist-info/licenses/vendor/LICENSE", "vendored text")
+        archive.writestr("own-1.dist-info/METADATA", "Name: own")
+    package = {"source": {"path": "own/own-1.tar.gz"}}
+    entry = {"filename": wheel.name, "hash": f"sha256:{toolchain.sha256(wheel)}"}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(toolchain, "ROOT", tmp_path)
+        compiled, sboms, documents, licenses = toolchain.read_wheel(package, entry)
+    assert (compiled, sboms, documents) == (True, [], [])
+    assert licenses == {
+        "licenses/LICENSE.BSD": "BSD text",
+        "licenses/vendor/LICENSE": "vendored text",
+    }

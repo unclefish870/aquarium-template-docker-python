@@ -20799,6 +20799,13 @@
             "items": {
               "$ref": "#/components/schemas/ComponentNotice"
             }
+          },
+          "notice_texts": {
+            "type": "object",
+            "description": "License texts compiled-in components share, by id (LIC-05).",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -20812,7 +20819,8 @@
           "license",
           "aquarium",
           "banner",
-          "components"
+          "components",
+          "notice_texts"
         ],
         "additionalProperties": false
       },
@@ -21684,11 +21692,24 @@
           "inclusion": {
             "type": "string"
           },
+          "kind": {
+            "type": "string"
+          },
+          "part_of": {
+            "type": "string"
+          },
           "source": {
             "type": "string"
           },
           "notice": {
             "type": "string"
+          },
+          "texts": {
+            "type": "array",
+            "description": "Ids of the shared license texts it ships with (LIC-05).",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -21697,8 +21718,11 @@
           "ecosystem",
           "license",
           "inclusion",
+          "kind",
+          "part_of",
           "source",
-          "notice"
+          "notice",
+          "texts"
         ],
         "additionalProperties": false
       },

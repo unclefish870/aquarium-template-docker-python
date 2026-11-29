@@ -12,6 +12,8 @@ from app.platform.system import (
     free_bytes,
     is_writable,
     package_version,
+    read_components,
+    read_notice_texts,
     read_program_info,
 )
 
@@ -69,3 +71,19 @@ def test_the_version_of_a_package_is_the_installed_one() -> None:
 
     assert package_version("django") == django.get_version()
     assert package_version("no-such-package-of-this-program") == ""
+
+
+def test_the_shared_license_texts_come_from_the_reference_data(tmp_path: Path) -> None:
+    """LIC-05: each text once by its id; missing or unreadable data leaves the page usable."""
+    data = tmp_path / "reference.tinydb"
+    assert read_notice_texts(data) == {}
+    data.write_text(
+        '{"components": {"1": {"name": "libc", "texts": ["a1"]}},'
+        ' "notice_texts": {"1": {"id": "a1", "files": ["LICENSE"], "text": "MIT text"}}}',
+        encoding="utf-8",
+    )
+    assert read_notice_texts(data) == {"a1": "MIT text"}
+    assert [item.texts for item in read_components(data)] == [("a1",)]
+    broken = tmp_path / "broken.tinydb"
+    broken.write_text("not json", encoding="utf-8")
+    assert read_notice_texts(broken) == {}

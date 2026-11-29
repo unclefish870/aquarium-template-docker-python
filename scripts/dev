@@ -5,6 +5,8 @@
 #   scripts/dev pytest tests/unit        any command
 #   scripts/dev scripts/vue.py dev       the interface with hot reload on http://localhost:5173/ (UI-10)
 #   scripts/dev --no-build <command>     in the existing dev image, without rebuilding it first
+#   scripts/dev --paths <command>        the folders after --from and --target as the caller wrote them: relative to
+#                                        the caller's folder, and one outside the project mounted at its own path
 #   scripts/dev --prepare                only load the toolchain, activate the hooks and build the dev image (editor
 #                                        dev containers, .devcontainer/compose.yaml)
 #
@@ -16,7 +18,9 @@
 # that are in no release yet cannot be fetched either (another computer ran the update, nobody uploaded since); the
 # update loads and checks them itself, so with --no-build a failed fetch only warns.
 set -euo pipefail
+caller=$(pwd -P)
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+root=$(pwd -P)
 
 build=1
 prepare=0
@@ -25,6 +29,50 @@ if [[ ${1:-} == --no-build ]]; then
   shift
 elif [[ ${1:-} == --prepare && $# -eq 1 ]]; then
   prepare=1
+fi
+# --paths: a folder after --from or --target, which the caller gave relative to where they are, is made absolute;
+# inside the project it becomes relative to the project (the container's /app), outside it is mounted at the same
+# path, so that scripts/convert and scripts/update_standards reach another repository (CNV-01, REL-12).
+mounts=""
+if [[ ${1:-} == --paths ]]; then
+  shift
+  rewritten=()
+  wants=""
+  for arg in "$@"; do
+    prefix=""
+    value=""
+    if [[ -n $wants ]]; then
+      value=$arg
+      wants=""
+    else
+      case $arg in
+        --from | --target) wants=$arg ;;
+        --from=* | --target=*)
+          prefix=${arg%%=*}=
+          value=${arg#*=}
+          ;;
+      esac
+    fi
+    if [[ -z $value ]]; then
+      rewritten+=("$arg")
+      continue
+    fi
+    [[ $value == /* ]] || value=$caller/$value
+    if [[ ! -d $value ]]; then
+      echo "dev: ${value} is not a folder" >&2
+      exit 2
+    fi
+    value=$(cd "$value" && pwd -P)
+    if [[ $value == "$root" ]]; then
+      value=.
+    elif [[ $value == "$root"/* ]]; then
+      value=${value#"$root"/}
+    else
+      mounts="$mounts$value"$'\n'
+    fi
+    rewritten+=("$prefix$value")
+  done
+  set -- "${rewritten[@]}"
 fi
 if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
   exec "${@:-bash}"
@@ -51,6 +99,8 @@ export AQUARIUM_UID AQUARIUM_GID
 AQUARIUM_UID=$(id -u)
 AQUARIUM_GID=$(id -g)
 compose=(docker compose -f compose.dev.yaml)
+# With the images kept as files, the build takes the base image and uv from their layouts (SET-08).
+[[ ! -f toolchain/images/compose.dev.yaml ]] || compose+=(-f toolchain/images/compose.dev.yaml)
 
 image=$("${compose[@]}" config --images dev)
 if docker image inspect "$image" >/dev/null 2>&1; then
@@ -72,11 +122,17 @@ options=(--rm)
 if [[ ${1:-} == scripts/vue.py && ${2:-} == dev ]]; then
   options+=(-p 127.0.0.1:5173:5173)
 fi
-root=$(pwd -P)
 # A Git worktree keeps its Git data in the main repository's Git folder, outside the source.
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
 if [[ -n $common && $common != "$root"/* ]]; then
   options+=(-v "$common:$common")
+fi
+while IFS= read -r mount; do
+  [[ -z $mount ]] || options+=(-v "$mount:$mount")
+done <<<"$mounts"
+# An amend, seen by scripts/hooks/pre-commit on the host, for the current-state hook (GIT-12).
+if [[ -n ${AQUARIUM_COMMIT:-} ]]; then
+  options+=(-e "AQUARIUM_COMMIT=$AQUARIUM_COMMIT")
 fi
 # git commit -a and git commit <paths> stage into a temporary index; the hooks must see that one.
 if [[ -n ${GIT_INDEX_FILE:-} ]]; then

@@ -98,6 +98,7 @@ fi
 rm -rf /opt/python && tar -xzf /build/python.tar.gz -C /opt
 uv sync --quiet --no-dev
 cp -a /opt/python /fetch/python-runtime
+/opt/python/bin/python3 -I /build/fetch_toolchain.py --targets /build/targets.toml --leave-out /fetch/python-runtime
 rm -rf /opt/python && tar -xzf /build/python.tar.gz -C /opt
 uv sync --quiet
 mv /opt/python /fetch/python-dev

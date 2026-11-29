@@ -8,7 +8,8 @@
 #       Loads every file that the build takes from a toolchain release (`from = "release"`, such as the browser of
 #       the dev stage) into the local cache toolchain/, with gh (private repositories too) or curl, and checks size
 #       and SHA-256. A file already there is kept when its SHA-256 matches and loaded again when not. Without --arch:
-#       this host's architecture. scripts/dev runs it before every build.
+#       this host's architecture. With [toolchain] images = "local" it then loads the images kept in toolchain/images/
+#       (scripts/mirror_images --load, SET-08). scripts/dev runs it before every build.
 #   scripts/update_toolchain verify [--arch x86_64|aarch64|all]
 #       Checks the SHA-256 of every file the build takes from the local cache (not the source packages).
 #   scripts/update_toolchain update
@@ -16,7 +17,8 @@
 #       uv.lock or a new Debian snapshot): copies the dpkg status of the base image per architecture ([toolchain]
 #       architectures) to toolchain/.base-image/ and runs scripts/toolchain.py in the dev container, which loads and
 #       checks the new files and rewrites the entries in config/build/targets.toml, the source packages of the
-#       sources release included. New files belong to no release until they are uploaded.
+#       sources release included, and writes the license inventories config/build/debian_runtime.toml and
+#       config/build/bundled_runtime.toml (LIC-05). New files belong to no release until they are uploaded.
 #   scripts/update_toolchain add --tool <name> --arch x86_64|aarch64|any [--kind tool|model] [--sha256 <hex>]
 #                                [--from release|source] <https url>
 #       Adds a file the project brings itself, such as a program behind a tool adapter or a model file: loads it in
@@ -175,7 +177,9 @@ fetch() {  # $1 = architecture
   if ((loaded > 0 || failed > 0)); then
     echo "update_toolchain: $loaded loaded, $kept already there, $failed failed" >&2
   fi
-  ((failed == 0))
+  ((failed == 0)) || return 1
+  # The images kept as files with [toolchain] images = "local" (SET-08): into Docker and ready for the build.
+  scripts/mirror_images --load
 }
 
 verify() {  # $1 = architecture

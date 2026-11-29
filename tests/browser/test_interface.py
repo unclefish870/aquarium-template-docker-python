@@ -1557,7 +1557,8 @@ def test_a_list_exports_as_csv_through_the_browsers_own_download(page: Page) -> 
     name = download.suggested_filename
     assert re.fullmatch(r".+-job-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ(-\d+)?\.csv", name), name
     assert Path(download.path()).read_bytes().startswith(b"\xef\xbb\xbfid,command,task,state,")
-    expect(page.get_by_text(re.compile(r"rows exported as CSV"))).to_be_visible()
+    # As many rows as the list holds: one alone, when no other test queued a job before.
+    expect(page.get_by_text(re.compile(r"^\d+ rows? exported as CSV\.$"))).to_be_visible()
     for _ in range(50):  # the server removes it right after the last byte went out
         if page.request.get(f"/api/v1/downloads/export/{name}").status == 404:
             break

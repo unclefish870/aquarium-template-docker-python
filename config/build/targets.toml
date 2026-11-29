@@ -20,6 +20,24 @@ declined = []
 version = "3.15.2"
 build = "20261123"
 flavour = "install_only_stripped"
+# The parts of Python the runtime image leaves out (LIC-05): a server program never uses them, and `_dbm` links Berkeley
+# DB under the Sleepycat license, which binds every program that uses it to publish its source. `dbm.sqlite3` and
+# `dbm.dumb` stay. Extension modules by name, other paths relative to the Python folder with `*` for versions. The
+# fetch stage removes them from the runtime's Python (the dev image keeps them), scripts/toolchain.py leaves the
+# libraries only they link out of config/build/bundled_runtime.toml, and a name that matches nothing stops both.
+leave_out_modules = ["_dbm", "_tkinter"]
+leave_out_paths = [
+    "bin/idle3*",
+    "lib/itcl*",
+    "lib/libtcl*",
+    "lib/python3.*/idlelib",
+    "lib/python3.*/tkinter",
+    "lib/python3.*/turtle.py",
+    "lib/python3.*/turtledemo",
+    "lib/tcl*",
+    "lib/thread*",
+    "lib/tk*",
+]
 
 [base_image]
 # debian:13-slim by digest (CTR-02); mirrored to the registry or kept as .tar in the toolchain (REL-04, SET-08).
@@ -28,7 +46,7 @@ release = "13-slim"
 codename = "trixie"
 # The Aquarium copy, kept with the same digest by scripts/mirror_images (SET-08).
 mirror = "ghcr.io/unclefish870/aquarium-template-docker-python/debian"
-glibc = "2.41"  # the newest manylinux tag its wheels may have (scripts/toolchain.py)
+glibc = "2.41"  # the newest manylinux tag its wheels may have; scripts/toolchain.py checks it against the image
 index_digest = "sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0"
 digest.x86_64 = "sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d"
 digest.aarch64 = "sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b"
@@ -63,6 +81,9 @@ index_digest = "sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba2
 # scripts/update_toolchain cover only these.
 repository = "unclefish870/aquarium-template-docker-python"
 architectures = ["x86_64", "aarch64"]
+# Where the images of the build live (SET-08): "registry" for the mirrors below, "local" for one .tar per image and
+# architecture in toolchain/images/ (local only and local first until the upload; scripts/mirror_images).
+images = "registry"
 
 [tools]
 # Versions of the bundled programs; their files are listed below. The browser version follows the Playwright pin and

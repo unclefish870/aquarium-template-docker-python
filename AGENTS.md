@@ -99,7 +99,11 @@ round of the skill (§4).
 | Check gates (every step) | `scripts/gates check` |
 | Full gates (milestone, release, closing) | `scripts/gates full` |
 | Mutation testing (milestone; `--all` for release and closing) | `scripts/gates mutation` |
+| Setup step M1-S1 | `scripts/setup check --plan records/plan.md`, `scripts/setup apply --from-plan records/plan.md` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
+| Third-party notices and license audit | `scripts/licenses generate`, `scripts/licenses audit` |
+| Closing milestone: checks and clean-up | `scripts/finish check`, `scripts/finish blocks`, `scripts/finish clean`, `scripts/finish inbox`, `scripts/finish secrets`, `scripts/finish records` |
+| Convert an existing repository (way A / visual check) | `scripts/convert prepare`, `scripts/convert check`, `scripts/convert screens` |
 | Add or update a package (dev container) | `uv add <name>==<version>`, `npm install --save-exact <name>@<version>` |
 | Update Python, the tools, the browser, the Debian snapshot | `scripts/update_toolchain update` |
 | Update the Aquarium standards | `scripts/update_standards` |

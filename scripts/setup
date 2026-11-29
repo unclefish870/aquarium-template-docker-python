@@ -2,9 +2,18 @@
 # Setup helper for M1-S1 (SET-01 through SET-13): start check, block/pointer/language selection,
 # program name and initial version by scope, decoupling, LICENSE, project README, documentation
 # skeleton, AGENTS.md project sections and records/. Runs in the dev container when called on host.
+# After `apply` for local only or local first ([toolchain] images = "local") it keeps the base image and uv as files
+# right away (scripts/mirror_images --save, SET-08); that needs Docker, so only the host does it.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
   exec python3 scripts/setup.py "$@"
 fi
-exec scripts/dev python3 scripts/setup.py "$@"
+scripts/dev python3 scripts/setup.py "$@"
+[[ ${1:-} == apply ]] || exit 0
+for arg in "$@"; do
+  case $arg in --dry-run | --help | -h) exit 0 ;; esac
+done
+images=$(awk '/^\[/ { inside = ($0 == "[toolchain]") } inside && $1 == "images" { gsub(/"/, "", $3); print $3; exit }' \
+  config/build/targets.toml)
+[[ $images != local ]] || scripts/mirror_images --save

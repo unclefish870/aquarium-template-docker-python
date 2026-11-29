@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from app.platform.system import read_components
+from app.platform.system import read_components, read_notice_texts
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -40,8 +40,27 @@ def test_reference_tinydb_holds_shipped_components_and_no_dev_tools() -> None:
         ("npm", "@scarf/scarf"),  # aquarium:block external-access
         ("tool", "sqlite-multiwriter"),
         ("vendored", "htmx"),
+        # compiled into the shipped binaries (config/build/bundled_runtime.toml)
+        ("cargo", "pyo3"),
+        ("cargo", "xxhash-rust"),
+        ("native", "openssl"),
+        ("native", "sqlite"),
+        ("native", "libffi"),
+        ("native", "libyaml"),
     ):
         assert expected in by_key, f"missing shipped component: {expected}"
+
+    assert by_key[("native", "sqlite")].part_of == "CPython (_sqlite3)"
+    texts = read_notice_texts(ROOT / "reference" / "seed" / "reference.tinydb")
+    assert any("Apache License" in texts[key] for key in by_key[("native", "openssl")].texts)
+    # LIC-05: every crate and library compiled into a binary ships its license texts, each once.
+    compiled = [item for item in components if item.ecosystem in {"cargo", "native"}]
+    assert all(item.texts and set(item.texts) <= texts.keys() for item in compiled)
+    assert len(set(texts.values())) == len(texts)
+    assert {key for item in compiled for key in item.texts} == texts.keys()
+    # Left out of the runtime image ([python] leave_out_modules): Berkeley DB and the Tk stack.
+    for left_out in ("bdb", "tcl", "tk", "libX11", "libxcb", "libXau"):
+        assert ("native", left_out) not in by_key, f"left-out library is listed: {left_out}"
 
     assert by_key[("npm", "combine-errors")].license == "MIT"
     assert "docs/reference/tabler/" in by_key[("npm", "@tabler/core")].notice

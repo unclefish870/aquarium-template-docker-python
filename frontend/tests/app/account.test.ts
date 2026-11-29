@@ -284,4 +284,15 @@ describe("the strength of a password", () => {
       await strength("Kwaltrop93Fenn", []),
     );
   });
+
+  it("knows the common passwords and words from its dictionaries", async () => {
+    // Loaded anew here, so that the dictionaries are this test's own, not those an earlier test loaded.
+    vi.resetModules();
+    const fresh = (await import("../../src/components/password")).strength;
+    // Without the dictionaries both would count as fairly strong (2 and 4).
+    expect(await fresh("iloveyou", [])).toBe(0);
+    // aquarium:begin language de
+    expect(await fresh("Schmetterling", [])).toBeLessThanOrEqual(1);
+    // aquarium:end language de
+  });
 });

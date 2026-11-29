@@ -138,7 +138,8 @@ beside it. Fixes stay in our own glue code, never inside the package. Its `[[fil
 the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`) points exclusively to the local
 toolchain path with no fallback to the registry, `docs/build.md` lists every self-provided package with its fixed
 fields including an exit condition, and a structural test keeps `targets.toml`, `pyproject.toml` and `docs/build.md`
-in agreement. Security audits (`pip-audit`, `npm audit`) still check the package by name and version, and every package
+in agreement. An npm package is not self-provided yet; one would be archived as its unmodified tarball with the same
+fields. Security audits (`pip-audit`, `npm audit`) still check the package by name and version, and every package
 update reviews whether an exception can return to its registry.
 
 **Why.** A dependable source already keeps every version; archiving it again costs storage and a release for every
@@ -159,7 +160,8 @@ longer be complete, and every start would depend on the source. "Git LFS": not a
 ## REL-04 Mirrors of the base image and uv, and the Debian sources
 
 **Rule.** `scripts/mirror_images` copies the Debian base image and the uv image by digest into the project's registry
-(`ghcr.io/<owner>/…`); without GitHub, a `.tar` per image and architecture goes into the local toolchain (SET-08). For
+(`ghcr.io/<owner>/…`); without GitHub, `scripts/mirror_images --save` keeps a `.tar` per image and architecture in the
+local toolchain (SET-08). For
 every base image and Debian snapshot the sources release `toolchain-<date>-sources` (REL-01) contains the Debian source
 packages of exactly the versions the build installs, the runtime packages included, and an SBOM; the program's images
 refer to them. The source archives of npm packages under a weak copyleft license whose files the build uses go there
@@ -324,13 +326,15 @@ start.
 ## REL-12 Standards updates
 
 **Rule.** Every project records its Aquarium version in `[standards]` of `targets.toml`, with the template's address,
-license and copyright line, which `--version` and the page "About" name (LIC-01). `scripts/update_standards`
-fetches newer versions read-only from the template repository and replaces only template-owned files: the skill, the
-pointer files of the AI tools in use, the template-owned blocks of `AGENTS.md` and the chat package. It respects
-pruned blocks and unused AI tools and does not restore them. The agent recognises new versions (REL-13), recommends
-the update and asks; the user decides. Code changes that a new version requires run as a milestone of their own,
-following the migration notes in the standards changelog. Standards versions follow SemVer: major = code migration
-needed, minor = new rules, options or blocks, patch = clarifications.
+license and copyright line, which `--version` and the page "About" name (LIC-01). `scripts/update_standards apply`
+(with `--version`, `--from <template checkout>`, also outside the project, or `--dry-run`) fetches newer versions
+read-only from the template repository, checks the
+skill's `SHA256SUMS` and replaces only template-owned files: the skill, the pointer files of the AI tools in use, the
+template-owned blocks of `AGENTS.md` and the chat package. It respects pruned blocks and unused AI tools and does not
+restore them; a template-owned file that is a link in the project is left alone and named. The agent recognises new versions (REL-13), recommends the update and asks; the user decides. Code changes
+that a new version requires run as a milestone of their own, following the migration notes in the standards changelog.
+Standards versions follow SemVer: major = code migration needed, minor = new rules, options or blocks, patch =
+clarifications.
 
 **Why.** The rules improve over time; projects should benefit without losing their own decisions or code.
 
@@ -344,10 +348,13 @@ keep rules whose defects are already fixed.
 ## REL-13 Update check against the template on GitHub
 
 **Rule.** At the start of every session and every extension cycle the agent checks, read-only through the public
-releases of the template repository, whether a newer Aquarium version exists. If so, it proposes it with a summary of
-the changes: "Load the update? yes/no". The user decides. A declined version is recorded (`declined` in `[standards]`
-of `targets.toml`) and not offered again; the next newer one is. Without network access the check is skipped with a
-short note. The check can be switched off (`update_check = false` in `[standards]`).
+releases of the template repository (`scripts/update_standards check`), whether a newer Aquarium version exists. If so,
+it proposes it with a summary of the changes: "Load the update? yes/no". The user decides. A declined version is
+recorded (`scripts/update_standards decline <version>`, stored in `declined` in `[standards]` of `targets.toml`) and
+not offered again. A decline holds for exactly that version: the newest one not declined is offered, also a minor
+version after a declined major, and `scripts/update_standards apply` without `--version` never takes a declined one.
+Without network access the check is skipped with a short note; a private template repository answers only with
+`GH_TOKEN` set, and the check says so. The check can be switched off (`update_check = false` in `[standards]`).
 
 **Why.** Users do not watch the template repository. A short check at natural starting points keeps projects current
 without nagging.

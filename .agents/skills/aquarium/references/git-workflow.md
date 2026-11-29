@@ -204,7 +204,13 @@ the agent:
 - brings the documentation in line with the work and checks it for contradictions,
 - leaves nothing half-finished without a note.
 
-The resumable state is part of the step's commit (GIT-04). The last commit on the milestone branch already carries
+The resumable state is part of the step's commit (GIT-04). In a configured project, the pre-commit hook
+(`scripts/current_state.py`) enforces that `AGENTS.md` "Current state" keeps its fields and that every commit updates
+it, a correction (`fix: …`) as well; `git commit --amend` compares with the commit before the amended one. Not checked
+are the first commit, a commit during a merge, rebase, cherry-pick or revert, and a commit that touches only
+`playground/` or `records/` (the session summary, for one). The gates check only the section's form, because they make
+no commit, and so does a structural test (DOC-11, QUA-13).
+The last commit on the milestone branch already carries
 the state that applies after the merge, because nothing is committed on `main` itself (GIT-02). In addition, every
 milestone ends with its report in `records/reports/`, and every working session ends with its summary in
 `records/sessions/`. Before the setup step nothing is committed yet: during planning the state lives in

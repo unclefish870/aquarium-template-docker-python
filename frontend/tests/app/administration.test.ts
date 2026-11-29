@@ -456,8 +456,11 @@ describe("the page About", () => {
         ecosystem: "aquarium",
         license: "MIT",
         inclusion: "project template (LIC-01)",
+        kind: "template",
+        part_of: "",
         source: "https://github.com/unclefish870/aquarium-template-docker-python",
         notice: "Copyright (c) 2026 Andreas Manz [unclefish870]",
+        texts: [],
       },
       {
         name: "django",
@@ -465,8 +468,11 @@ describe("the page About", () => {
         ecosystem: "python",
         license: "BSD-3-Clause",
         inclusion: "Python runtime package",
+        kind: "python",
+        part_of: "",
         source: "https://www.djangoproject.com/",
         notice: "",
+        texts: [],
       },
       {
         name: "echarts",
@@ -474,10 +480,14 @@ describe("the page About", () => {
         ecosystem: "npm",
         license: "Apache-2.0",
         inclusion: "bundled frontend package",
+        kind: "npm",
+        part_of: "",
         source: "https://echarts.apache.org/",
         notice: "Apache ECharts NOTICE",
+        texts: [],
       },
     ],
+    notice_texts: {},
   };
   const about = (body: About) =>
     server.use(
@@ -607,6 +617,81 @@ describe("the page About", () => {
 
     await searchInput.setValue("no-such-component");
     expect(card?.textContent).toContain("No component matches this filter.");
+  });
+
+  it("names how a component is included in the user's language and whose source a link is", async () => {
+    about(ABOUT);
+    const { wrapper } = await mountApp("/about");
+    const card = wrapper.find("#about-components-title").element.closest(".card");
+    expect(card?.textContent).toContain("Bundled frontend package");
+    const link = wrapper.find("a[aria-label='Source of echarts']");
+    expect(link.attributes("href")).toBe("https://echarts.apache.org/");
+  });
+
+  it("names the binaries a compiled-in component is part of", async () => {
+    const crate = {
+      name: "hyper",
+      version: "1.7.0",
+      ecosystem: "cargo",
+      license: "MIT",
+      inclusion: "Rust crate compiled into granian",
+      kind: "rust_crate",
+      part_of: "granian",
+      source: "https://crates.io/crates/hyper/1.7.0",
+      notice: "",
+      texts: ["mit"],
+    };
+    const library = {
+      ...crate,
+      name: "openssl",
+      version: "3.5.9",
+      ecosystem: "native",
+      license: "Apache-2.0",
+      inclusion: "library compiled into CPython (_hashlib, _ssl)",
+      kind: "native_library",
+      part_of: "CPython (_hashlib, _ssl)",
+      texts: ["apache", "unknown"],
+    };
+    about({
+      ...ABOUT,
+      components: [crate, library],
+      notice_texts: { mit: "MIT text", apache: "Apache text" },
+    });
+    const { wrapper } = await mountApp("/about");
+    const card = wrapper.find("#about-components-title").element.closest(".card");
+    expect(card?.textContent).toContain("Rust crate compiled into granian");
+    expect(card?.textContent).toContain("Library compiled into CPython (_hashlib, _ssl)");
+    expect(card?.textContent).toContain("Compiled library");
+    // LIC-05: the license texts each component ships with, from the texts the page holds once.
+    const texts = wrapper
+      .findAll("details")
+      .filter((item) => item.text().startsWith("License texts"));
+    expect(texts.map((item) => item.findAll("pre").map((pre) => pre.text()))).toEqual([
+      ["MIT text"],
+      ["Apache text"],
+    ]);
+  });
+
+  it("draws a long list of components as a virtual list", async () => {
+    const many = Array.from({ length: 250 }, (_, index) => ({
+      name: `package-${index}`,
+      version: "1.0.0",
+      ecosystem: "debian",
+      license: "GPL-2+",
+      inclusion: "Debian runtime package",
+      kind: "debian_runtime",
+      part_of: "",
+      source: "Debian snapshot",
+      notice: "",
+      texts: [],
+    }));
+    about({ ...ABOUT, components: many });
+    const { wrapper } = await mountApp("/about");
+    const list = wrapper.get(".about-components[role=list]");
+    expect(list.attributes("aria-label")).toBe("Components");
+    expect(wrapper.text()).toContain("250 of 250");
+    // jsdom lays nothing out: only the rows that fit into no height (and the overscan) are drawn, never all.
+    expect(wrapper.findAll(".about-components-row").length).toBeLessThan(250);
   });
 });
 

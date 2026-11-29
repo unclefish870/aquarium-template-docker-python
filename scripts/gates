@@ -57,7 +57,8 @@ fast() {
   index=$(mktemp)
   cp "$(git rev-parse --git-path index)" "$index"
   GIT_INDEX_FILE=$index git add --all
-  GIT_INDEX_FILE=$index pre-commit run --all-files || { rm -f "$index"; return 1; }
+  # AQUARIUM_GATES: no commit is being made, so the current-state hook checks only the form (GIT-12).
+  AQUARIUM_GATES=1 GIT_INDEX_FILE=$index pre-commit run --all-files || { rm -f "$index"; return 1; }
   rm -f "$index"
 }
 
@@ -77,7 +78,8 @@ WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/frontend/* con
 # Inputs of the bundle and prune checks.
 BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* config/frontend/* tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
 # What scripts/prune reads, besides the marks of the block in the changed files themselves (marked).
-PRUNE='config/build/* pyproject.toml uv.lock frontend/package.json frontend/package-lock.json scripts/prune scripts/prune.py tests/blocks.py tests/template/*'
+PRUNE='config/build/* pyproject.toml uv.lock frontend/package.json frontend/package-lock.json scripts/prune'
+PRUNE+=' scripts/prune.py tests/blocks.py tests/template/*'
 # serve and its worker processes.
 WORKERS='src/app/entrypoints/web/* src/app/entrypoints/watcher.py src/app/platform/* src/app/processes.py tests/integration/test_web_workers.py tests/integration/test_capacity_program.py tests/integration/test_crashes_program.py tests/integration/test_steady_program.py tests/steady/* tests/serving.py'
 # Inputs of the image and its end-to-end tests.
@@ -120,7 +122,7 @@ marked() {
 }
 
 check_code() {  # $1 = changed paths
-  local changed=$1 files
+  local changed=$1 files german
   fast
   if touches "$changed" "$PYTHON"; then
     echo "== integration tests, in parallel, in a random order (QUA-09)"
@@ -163,7 +165,8 @@ check_code() {  # $1 = changed paths
   fi
   # aquarium:end block external-connections
   # aquarium:begin language de
-  if [[ -d tests/template ]] && { touches "$changed" "$PRUNE config/frontend/i18n/* config/settings/settings.xml src/app/kernel/settings.py" || marked "$changed" de; }; then
+  german="$PRUNE config/frontend/i18n/* config/settings/settings.xml src/app/kernel/settings.py"
+  if [[ -d tests/template ]] && { touches "$changed" "$german" || marked "$changed" de; }; then
     echo "== the program without German (English only), and the copy's own tests"
     pytest -q -n "$HEAVY_WORKERS" tests/template/test_pruned_english.py
   fi
@@ -303,9 +306,13 @@ ldd_gate() {  # $1 = image, then the folders to check
 
 image_gates() {
   local image
-  image=$(docker compose config --images app)
+  local compose=(docker compose)
+  # With the images kept as files, the build takes the base image and uv from their layouts (SET-08).
+  scripts/mirror_images --load
+  [[ ! -f toolchain/images/compose.app.yaml ]] || compose+=(-f compose.yaml -f toolchain/images/compose.app.yaml)
+  image=$("${compose[@]}" config --images app)
   echo "== image build ($(uname -m))"
-  docker compose build app
+  "${compose[@]}" build app
   echo "== ldd gate"
   ldd_gate "$image" /opt /app
   ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core

@@ -2,12 +2,13 @@
 
 A cursor names the sort key of the last entry of a page, so the next page starts behind it even
 when entries were added or removed in between (keyset paging, no offset). It is opaque to the
-caller: base64 of the key's parts, each as its kind, its length and its text, valid for the same
-command with the same sort order.
+caller: URL-safe base64 without padding of the key's parts, each as its kind, its length and its
+text, valid for the same command with the same sort order.
 """
 
 import base64
 import binascii
+import re
 from collections.abc import Callable, Sequence
 
 from app.kernel.errors import InvocationError
@@ -19,6 +20,8 @@ type Key = tuple[str | int | float, ...]
 _KINDS: dict[bytes, Callable[[str], str | int | float]] = {b"s": str, b"i": int, b"f": float}
 _SIZE = 4  # bytes of a part's length
 _LARGEST = 2**63 - 1
+# The characters of a cursor this module gives out; `+`, `/` and `=` never appear in one.
+_ALPHABET = re.compile(r"[A-Za-z0-9_-]*")
 
 
 def cursor(key: Key) -> str:
@@ -46,6 +49,8 @@ def position(text: str | None, *kinds: type) -> Key | None:
     """
     if text is None:
         return None
+    if not _ALPHABET.fullmatch(text):
+        raise InvocationError("cursor_invalid")
     try:
         parts = _parts(base64.b64decode(text + "=" * (-len(text) % 4), b"-_", validate=True))
     except binascii.Error, KeyError, ValueError:  # UnicodeDecodeError is a ValueError

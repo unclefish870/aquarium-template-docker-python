@@ -31,12 +31,36 @@ def test_a_cursor_gives_back_its_key(key: list[str | int | float]) -> None:
         cursor(("x",)),
         cursor((1, 2)),
         cursor((2**63,)),  # too large for SQLite
+        cursor((-(2**63) - 1,)),  # too small for SQLite
     ],
 )
 def test_a_cursor_that_does_not_fit_is_refused(text: str) -> None:
     with pytest.raises(InvocationError) as refused:
         position(text, int)
     assert refused.value.message_key == "cursor_invalid"
+
+
+@pytest.mark.parametrize(
+    ("key", "given_out", "other"),
+    [
+        ("??>", "cwAAAAM_Pz4", "cwAAAAM/Pz4"),  # standard base64 has `/` for `_`
+        ("~~~", "cwAAAAN-fn4", "cwAAAAN+fn4"),  # and `+` for `-`
+        ("~~~", "cwAAAAN-fn4", "cwAAAAN-fn4="),  # a cursor is given out without padding
+        ("W", "cwAAAAFX", "cwAAAAFX="),  # only padding goes, not a letter at the end
+    ],
+)
+def test_only_a_cursor_as_it_was_given_out_is_taken(key: str, given_out: str, other: str) -> None:
+    """A cursor is URL-safe base64 without padding; Python stops reading `+` and `/` there."""
+    assert cursor((key,)) == given_out
+    assert position(given_out, str) == (key,)
+    with pytest.raises(InvocationError) as refused:
+        position(other, str)
+    assert refused.value.message_key == "cursor_invalid"
+
+
+@pytest.mark.parametrize("number", [-(2**63), 2**63 - 1])
+def test_the_ends_of_a_whole_number_in_sqlite_are_taken(number: int) -> None:
+    assert position(cursor((number,)), int) == (number,)
 
 
 def test_no_cursor_is_the_first_page() -> None:

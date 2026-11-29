@@ -1,0 +1,545 @@
+# The Debian packages of the runtime image per architecture (LIC-05). Written by
+# scripts/toolchain.py update (inventory); do not edit by hand. `needed_by` names the
+# base image or the packages of [debian_packages] runtime that bring a package;
+# scripts/licenses.py lists a package while one of them is in the image. `license` holds
+# the License fields of the package's Debian copyright file.
+
+[package."apt"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2+ and curl AND BSD-3-clause AND Expat AND GPL-2 AND curl"
+x86_64 = "3.0.4"
+aarch64 = "3.0.4"
+
+[package."base-files"]
+needed_by = ["base image"]
+license = "GPL-2+ AND verbatim"
+x86_64 = "13.8+deb13u8"
+aarch64 = "13.8+deb13u8"
+
+[package."base-passwd"]
+needed_by = ["base image"]
+license = "GPL-2 AND public-domain"
+x86_64 = "3.6.7"
+aarch64 = "3.6.7"
+
+[package."bash"]
+needed_by = ["base image"]
+license = "GPL-3+ AND GPL-3+ with Bison exception AND GPL-2+ AND GFDL-NIV-1.3 AND Latex2e AND BSD-4-clause-UC and MIT-like AND BSD-4-clause-UC AND MIT-like AND permissive"
+x86_64 = "5.2.37-2+b10"
+aarch64 = "5.2.37-2+b10"
+
+[package."bsdutils"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "1:2.41.5-0+deb13u1"
+aarch64 = "1:2.41.5-0+deb13u1"
+
+[package."ca-certificates"]
+needed_by = ["ca-certificates"]
+license = "GPL-2+ AND MPL-2.0"
+x86_64 = "20250419+deb13u1"
+aarch64 = "20250419+deb13u1"
+
+[package."coreutils"]
+needed_by = ["base image"]
+license = "GPL-3+ AND GPL-3+ and BSD-4-clause-UC AND BSD-4-clause-UC AND GPL-3+ and ISC AND ISC AND FSFULLR AND GFDL-NIV-1.3"
+x86_64 = "9.7-3"
+aarch64 = "9.7-3"
+
+[package."dash"]
+needed_by = ["base image"]
+license = "BSD-3-Clause AND public-domain AND GPL-2+ AND BSD-3-clause"
+x86_64 = "0.5.12-12"
+aarch64 = "0.5.12-12"
+
+[package."debconf"]
+needed_by = ["base image"]
+license = "BSD-2-clause"
+x86_64 = "1.5.91"
+aarch64 = "1.5.91"
+
+[package."debian-archive-keyring"]
+needed_by = ["base image"]
+license = ""
+x86_64 = "2025.1"
+aarch64 = "2025.1"
+
+[package."debianutils"]
+needed_by = ["base image"]
+license = "GPL-2+ AND public-domain AND SMAIL-GPL"
+x86_64 = "5.23.2"
+aarch64 = "5.23.2"
+
+[package."diffutils"]
+needed_by = ["base image"]
+license = "GPL-3+ AND FSFULLR AND GPL-3+ and FSFULLR AND LGPL-2.1+ AND GPL-3+ with autoconf exception AND GPL-3+ with texinfo exception AND LGPL-2.0+ AND GPL-2+ AND X11 AND FSFAP AND GFDL-NIV-1.3 AND LGPL-3.0+ AND LGPL-3.0+ or GPL-2+ AND public-domain"
+x86_64 = "1:3.10-4"
+aarch64 = "1:3.10-4"
+
+[package."dpkg"]
+needed_by = ["base image"]
+license = "GPL-2+ AND public-domain-s-s-d"
+x86_64 = "1.22.22"
+aarch64 = "1.22.22"
+
+[package."findutils"]
+needed_by = ["base image"]
+license = "GFDL-NIV-1.3+ or GFDL-NIV-1.3+ AND GPL-3+ AND FSFAP AND GFDL-NIV-1.3+ AND GPL-2+ with Autoconf-data exception AND GPL-3+ with Autoconf-data exception AND FSFULLR AND GPL-2+ AND X11 AND public-domain AND LGPL-2.1+ AND GPL with automake exception AND LGPL-2+ AND LGPL-3+ AND BSD-3-clause or GPL-3+ AND GPL-3+ with Bison-2.2 exception AND LGPL-3 AND FSFULLR or GPL or LGPL AND ISC or LGPL-2.1+ AND BSD-3-clause or LGPL-3+ AND BSD-3-clause or LGPL-2.1+ AND BSD-3-clause AND GPL AND ISC AND LGPL"
+x86_64 = "4.10.0-3"
+aarch64 = "4.10.0-3"
+
+[package."gcc-14-base"]
+needed_by = ["base image"]
+license = ""
+x86_64 = "14.2.0-19"
+aarch64 = "14.2.0-19"
+
+[package."grep"]
+needed_by = ["base image"]
+license = "GPL-3+"
+x86_64 = "3.11-4"
+aarch64 = "3.11-4+b1"
+
+[package."gzip"]
+needed_by = ["base image"]
+license = "GPL-3+ AND GFDL-1.3+-no-invariant AND FSF-manpages"
+x86_64 = "1.13-1+deb13u1"
+aarch64 = "1.13-1+deb13u1"
+
+[package."hostname"]
+needed_by = ["base image"]
+license = "GPL-2"
+x86_64 = "3.25"
+aarch64 = "3.25"
+
+[package."init-system-helpers"]
+needed_by = ["base image"]
+license = "BSD-3-clause AND GPL-2+"
+x86_64 = "1.69~deb13u1"
+aarch64 = "1.69~deb13u1"
+
+[package."libacl1"]
+needed_by = ["base image"]
+license = "GPL-2+ AND LGPL-2+"
+x86_64 = "2.3.2-2+b1"
+aarch64 = "2.3.2-2+b1"
+
+[package."libapt-pkg7.0"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2+ and curl AND BSD-3-clause AND Expat AND GPL-2 AND curl"
+x86_64 = "3.0.4"
+aarch64 = "3.0.4"
+
+[package."libattr1"]
+needed_by = ["base image"]
+license = "GPL-2+ AND LGPL-2+"
+x86_64 = "1:2.5.2-3"
+aarch64 = "1:2.5.2-3"
+
+[package."libaudit-common"]
+needed_by = ["base image"]
+license = "GPL-2 AND LGPL-2.1"
+x86_64 = "1:4.0.2-2+deb13u1"
+aarch64 = "1:4.0.2-2+deb13u1"
+
+[package."libaudit1"]
+needed_by = ["base image"]
+license = "GPL-2 AND LGPL-2.1"
+x86_64 = "1:4.0.2-2+deb13u1"
+aarch64 = "1:4.0.2-2+deb13u1"
+
+[package."libblkid1"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "2.41.5-0+deb13u1"
+aarch64 = "2.41.5-0+deb13u1"
+
+[package."libbsd0"]
+needed_by = ["base image"]
+license = "BSD-3-clause AND BSD-3-clause-Regents AND BSD-3-clause-Regents and BSD-2-clause-NetBSD AND BSD-3-clause-author AND BSD-3-clause-John-Birrell AND BSD-5-clause-Peter-Wemm AND BSD-2-clause-NetBSD AND BSD-2-clause AND BSD-2-clause-verbatim AND BSD-2-clause-author AND ISC AND ISC-Original AND Expat AND public-domain AND Beerware"
+x86_64 = "0.12.2-2"
+aarch64 = "0.12.2-2"
+
+[package."libbz2-1.0"]
+needed_by = ["base image"]
+license = "BSD-variant AND GPL-2"
+x86_64 = "1.0.8-6"
+aarch64 = "1.0.8-6"
+
+[package."libc-bin"]
+needed_by = ["base image"]
+license = "LGPL-2.1+ AND LGPL-2+ AND LGPL-2.1+-with-link-exception AND LGPL-3+ AND GPL-2+ AND GPL-2+-with-link-exception AND LGPL-2.1+ and GPL-2 AND GPL-3+ AND FSFAP AND Carnegie AND Carnegie and LGPL-2.1+ AND Inner-Net and LGPL-2.1+ AND MIT-like-Lord AND BSD-like-Spencer AND PCRE AND BSD-3-clause-Carnegie AND Unicode-DFS-2016 AND BSL-1.0 AND SunPro AND LGPL-2.1+ and SunPro AND CORE-MATH AND BSD-3-clause-Berkeley AND BSD-3-clause-Berkeley and BSD-3-clause-WIDE AND BSD-3-clause-Berkeley and LGPL-2.1+ AND BSD-2-clause or GPL-2 AND BSD-3-clause-Oracle AND BSD-3-clause-Berkeley and DEC AND BSD-3-clause-Berkeley and DEC and IBM and ISC AND BSD-3-clause-Berkeley and DEC and ISC AND BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+ AND BSD-3-clause-Berkeley and DEC and LGPL-2.1+ AND BSD-3-clause-Berkeley and ISC AND BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra AND IBM and ISC AND ISC AND ISC and LGPL-2.1+ AND public-domain AND BSD-2-clause AND BSD-3-clause-WIDE AND Univ-Coimbra AND DEC AND GPL-2 AND IBM AND Inner-Net"
+x86_64 = "2.41-12+deb13u5"
+aarch64 = "2.41-12+deb13u5"
+
+[package."libc6"]
+needed_by = ["base image"]
+license = "LGPL-2.1+ AND LGPL-2+ AND LGPL-2.1+-with-link-exception AND LGPL-3+ AND GPL-2+ AND GPL-2+-with-link-exception AND LGPL-2.1+ and GPL-2 AND GPL-3+ AND FSFAP AND Carnegie AND Carnegie and LGPL-2.1+ AND Inner-Net and LGPL-2.1+ AND MIT-like-Lord AND BSD-like-Spencer AND PCRE AND BSD-3-clause-Carnegie AND Unicode-DFS-2016 AND BSL-1.0 AND SunPro AND LGPL-2.1+ and SunPro AND CORE-MATH AND BSD-3-clause-Berkeley AND BSD-3-clause-Berkeley and BSD-3-clause-WIDE AND BSD-3-clause-Berkeley and LGPL-2.1+ AND BSD-2-clause or GPL-2 AND BSD-3-clause-Oracle AND BSD-3-clause-Berkeley and DEC AND BSD-3-clause-Berkeley and DEC and IBM and ISC AND BSD-3-clause-Berkeley and DEC and ISC AND BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+ AND BSD-3-clause-Berkeley and DEC and LGPL-2.1+ AND BSD-3-clause-Berkeley and ISC AND BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra AND IBM and ISC AND ISC AND ISC and LGPL-2.1+ AND public-domain AND BSD-2-clause AND BSD-3-clause-WIDE AND Univ-Coimbra AND DEC AND GPL-2 AND IBM AND Inner-Net"
+x86_64 = "2.41-12+deb13u5"
+aarch64 = "2.41-12+deb13u5"
+
+[package."libcap-ng0"]
+needed_by = ["base image"]
+license = "LGPL-2.1+ AND GPL-2+ AND GPL-3"
+x86_64 = "0.8.5-4+b1"
+aarch64 = "0.8.5-4+b1"
+
+[package."libcap2"]
+needed_by = ["base image"]
+license = "BSD-3-clause or GPL-2 AND BSD-3-clause or GPL-2+ AND BSD-3-clause AND GPL-2 AND GPL-2+"
+x86_64 = "1:2.75-10+deb13u1+b3"
+aarch64 = "1:2.75-10+deb13u1+b3"
+
+[package."libcom-err2"]
+needed_by = ["libpq5"]
+license = "GPL-2 AND GPL-2+ AND 0BSD AND Expat AND BSD-3-Clause-Variant AND BSD-3-Clause AND BSD-4-Clause-CMU AND LGPL-2 AND Apache-2 AND ISC AND GPL or MIT-US-export AND Kazlib AND Latex2e AND GPL-2+ with Texinfo exception"
+x86_64 = "1.47.2-3+b12"
+aarch64 = "1.47.2-3+b12"
+
+[package."libcrypt1"]
+needed_by = ["base image"]
+license = ""
+x86_64 = "1:4.4.38-1"
+aarch64 = "1:4.4.38-1"
+
+[package."libdb5.3t64"]
+needed_by = ["base image"]
+license = "Sleepycat and BSD-3-clause AND Sleepycat AND BSD-3-clause AND Ms-PL AND GPL or Artistic AND X11 AND MIT-old AND TCL-like AND BSD-3-clause-fjord AND GPL-3 AND zlib AND Artistic or BSD-3-clause AND GPL"
+x86_64 = "5.3.28+dfsg2-9"
+aarch64 = "5.3.28+dfsg2-9"
+
+[package."libdebconfclient0"]
+needed_by = ["base image"]
+license = "BSD-2-Clause AND GPL-2+ AND BSD-2-clause"
+x86_64 = "0.280"
+aarch64 = "0.280"
+
+[package."libgcc-s1"]
+needed_by = ["base image"]
+license = ""
+x86_64 = "14.2.0-19"
+aarch64 = "14.2.0-19"
+
+[package."libgmp10"]
+needed_by = ["base image"]
+license = "GPL-2+ or LGPL-3+ AND GPL-3+ AND GPL-3+ with Bison exception AND GPL-2+ AND LGPL-3+"
+x86_64 = "2:6.3.0+dfsg-3"
+aarch64 = "2:6.3.0+dfsg-3"
+
+[package."libgssapi-krb5-2"]
+needed_by = ["libpq5"]
+license = ""
+x86_64 = "1.21.3-5+deb13u2"
+aarch64 = "1.21.3-5+deb13u2"
+
+[package."libhogweed6t64"]
+needed_by = ["base image"]
+license = "LGPL-3+ or GPL-2+ AND LGPL-2+ AND Expat AND GPL-2+ AND GPL-3+ with Autoconf exception AND public-domain AND GPL-2 AND GAP AND LGPL-3+"
+x86_64 = "3.10.1-1"
+aarch64 = "3.10.1-1"
+
+[package."libk5crypto3"]
+needed_by = ["libpq5"]
+license = ""
+x86_64 = "1.21.3-5+deb13u2"
+aarch64 = "1.21.3-5+deb13u2"
+
+[package."libkeyutils1"]
+needed_by = ["libpq5"]
+license = "GPL-2+ AND LGPL-2+"
+x86_64 = "1.6.3-6"
+aarch64 = "1.6.3-6"
+
+[package."libkrb5-3"]
+needed_by = ["libpq5"]
+license = ""
+x86_64 = "1.21.3-5+deb13u2"
+aarch64 = "1.21.3-5+deb13u2"
+
+[package."libkrb5support0"]
+needed_by = ["libpq5"]
+license = ""
+x86_64 = "1.21.3-5+deb13u2"
+aarch64 = "1.21.3-5+deb13u2"
+
+[package."liblastlog2-2"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "2.41.5-0+deb13u1"
+aarch64 = "2.41.5-0+deb13u1"
+
+[package."libldap2"]
+needed_by = ["libpq5"]
+license = "OpenLDAP-2.8 AND FSF-unlimited and GPL-2+ with Autoconf exception AND GPL-3+ with Autoconf exception AND FSF-unlimited AND GPL-2+ with Libtool exception and GPL-3+ with Libtool exception and GPL-3+ AND GPL-2+ with Autoconf exception AND GPL-2+ AND OpenLDAP-2.8 and UMich and F5 AND OpenLDAP-2.8 and UMich AND OpenLDAP-2.8 and JCG and UMich AND OpenLDAP-2.8 and FSF-unlimited and GPL-2+ with Libtool exception AND FSF-unlimited and GPL-2+ with Libtool exception AND FSF-unlimited and OpenLDAP-2.8 AND MIT-XC AND NeoSoft-permissive AND BSD-3-clause AND OpenLDAP-2.8 and BSD-3-clause AND OpenLDAP-2.8 and Beerware AND public-domain AND OpenLDAP-2.8 and BSD-4-clause-California AND OpenLDAP-2.8 and BSD-3-clause-variant AND OpenLDAP-2.8 and Expat-ISC AND OpenLDAP-2.8 and Expat-UNM AND OpenLDAP-2.8 and Expat AND BSD-3-clause-California AND F5 AND GPL-2+ with Libtool exception AND GPL-3+ AND GPL-3+ with Libtool exception AND JCG AND UMich AND Beerware AND BSD-3-clause-variant AND Expat-ISC AND Expat-UNM AND Expat AND BSD-4-clause-California"
+x86_64 = "2.6.10+dfsg-1"
+aarch64 = "2.6.10+dfsg-1"
+
+[package."liblz4-1"]
+needed_by = ["base image"]
+license = "GPL-2+ AND BSD-2-clause AND BSD-2-clause or GPL-2+"
+x86_64 = "1.10.0-4"
+aarch64 = "1.10.0-4"
+
+[package."liblzma5"]
+needed_by = ["base image"]
+license = "0BSD AND GPL-2+ AND LGPL-2.1+ AND FSFULLR AND GPL-3.0-or-later-WITH-Autoconf-exception-macro AND none AND PD AND permissive-nowarranty AND FSFUL AND noderivs AND PD-debian"
+x86_64 = "5.8.1-1+deb13u2"
+aarch64 = "5.8.1-1+deb13u2"
+
+[package."libmd0"]
+needed_by = ["base image"]
+license = "BSD-3-clause AND BSD-3-clause-Aaron-D-Gifford AND BSD-2-clause AND BSD-2-clause-NetBSD AND ISC AND Beerware AND public-domain-md4 AND public-domain-md5 AND public-domain-sha1"
+x86_64 = "1.1.0-2+b1"
+aarch64 = "1.1.0-2+b1"
+
+[package."libmount1"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "2.41.5-0+deb13u1"
+aarch64 = "2.41.5-0+deb13u1"
+
+[package."libnettle8t64"]
+needed_by = ["base image"]
+license = "LGPL-3+ or GPL-2+ AND LGPL-2+ AND Expat AND GPL-2+ AND GPL-3+ with Autoconf exception AND public-domain AND GPL-2 AND GAP AND LGPL-3+"
+x86_64 = "3.10.1-1"
+aarch64 = "3.10.1-1"
+
+[package."libpam-modules"]
+needed_by = ["base image"]
+license = "BSD-3-clause or GPL AND GPL-2 AND GPL-2+ AND GPL-3 AND GPL-3+ with Bison exception AND BSD-tcp_wrappers AND LGPL-2+ AND public-domain AND Beerware"
+x86_64 = "1.7.0-5"
+aarch64 = "1.7.0-5"
+
+[package."libpam-modules-bin"]
+needed_by = ["base image"]
+license = "BSD-3-clause or GPL AND GPL-2 AND GPL-2+ AND GPL-3 AND GPL-3+ with Bison exception AND BSD-tcp_wrappers AND LGPL-2+ AND public-domain AND Beerware"
+x86_64 = "1.7.0-5"
+aarch64 = "1.7.0-5"
+
+[package."libpam-runtime"]
+needed_by = ["base image"]
+license = "BSD-3-clause or GPL AND GPL-2 AND GPL-2+ AND GPL-3 AND GPL-3+ with Bison exception AND BSD-tcp_wrappers AND LGPL-2+ AND public-domain AND Beerware"
+x86_64 = "1.7.0-5"
+aarch64 = "1.7.0-5"
+
+[package."libpam0g"]
+needed_by = ["base image"]
+license = "BSD-3-clause or GPL AND GPL-2 AND GPL-2+ AND GPL-3 AND GPL-3+ with Bison exception AND BSD-tcp_wrappers AND LGPL-2+ AND public-domain AND Beerware"
+x86_64 = "1.7.0-5"
+aarch64 = "1.7.0-5"
+
+[package."libpcre2-8-0"]
+needed_by = ["base image"]
+license = "BSD-3-clause-Cambridge with BINARY LIBRARY-LIKE PACKAGES exception AND BSD-3-clause AND X11 AND BSD-2-clause AND public-domain"
+x86_64 = "10.46-1~deb13u3"
+aarch64 = "10.46-1~deb13u3"
+
+[package."libpq5"]
+needed_by = ["libpq5"]
+license = "PostgreSQL AND PostgreSQL and Custom-regex and Tcl AND Custom-pg_dump AND BSD-3-Clause AND Custom-Unicode AND double-metaphone AND nagaysau-ishii AND BSD-3-clause AND BSD-2-clause AND Custom-regex AND Tcl"
+x86_64 = "17.12-0+deb13u1"
+aarch64 = "17.12-0+deb13u1"
+
+[package."libsasl2-2"]
+needed_by = ["libpq5"]
+license = "BSD-3-Clause-Attribution AND BSD-3-clause AND BSD-2-clause AND GPL-3+ AND GPL-3 AND BSD-4-clause-UC AND RSA-MD AND BSD-3-Clause-Attribution and IBM-as-is AND BSD-3-clause-JANET and BSD-3-Clause-Attribution AND BSD-3-clause-PADL and MIT-OpenVision AND MIT-OpenVision AND OpenLDAP AND FSFULLR and MIT-CMU AND BSD-3-Clause-Attribution and MIT-Export AND BSD-2-clause and MIT-CMU AND BSD-2.2-clause AND FSFULLR AND MIT-Export AND MIT-CMU AND BSD-3-clause-JANET AND BSD-3-clause-PADL AND IBM-as-is"
+x86_64 = "2.1.28+dfsg1-9"
+aarch64 = "2.1.28+dfsg1-9"
+
+[package."libsasl2-modules-db"]
+needed_by = ["libpq5"]
+license = "BSD-3-Clause-Attribution AND BSD-3-clause AND BSD-2-clause AND GPL-3+ AND GPL-3 AND BSD-4-clause-UC AND RSA-MD AND BSD-3-Clause-Attribution and IBM-as-is AND BSD-3-clause-JANET and BSD-3-Clause-Attribution AND BSD-3-clause-PADL and MIT-OpenVision AND MIT-OpenVision AND OpenLDAP AND FSFULLR and MIT-CMU AND BSD-3-Clause-Attribution and MIT-Export AND BSD-2-clause and MIT-CMU AND BSD-2.2-clause AND FSFULLR AND MIT-Export AND MIT-CMU AND BSD-3-clause-JANET AND BSD-3-clause-PADL AND IBM-as-is"
+x86_64 = "2.1.28+dfsg1-9"
+aarch64 = "2.1.28+dfsg1-9"
+
+[package."libseccomp2"]
+needed_by = ["base image"]
+license = "LGPL-2.1"
+x86_64 = "2.6.0-2"
+aarch64 = "2.6.0-2"
+
+[package."libselinux1"]
+needed_by = ["base image"]
+license = "public-domain AND GPL-2"
+x86_64 = "3.8.1-1"
+aarch64 = "3.8.1-1"
+
+[package."libsemanage-common"]
+needed_by = ["base image"]
+license = "LGPL-2.1+ AND GPL-2"
+x86_64 = "3.8.1-1"
+aarch64 = "3.8.1-1"
+
+[package."libsemanage2"]
+needed_by = ["base image"]
+license = "LGPL-2.1+ AND GPL-2"
+x86_64 = "3.8.1-1"
+aarch64 = "3.8.1-1"
+
+[package."libsepol2"]
+needed_by = ["base image"]
+license = "LGPL-2.1+ AND Zlib AND GPL-2 AND GPL-2+"
+x86_64 = "3.8.1-1"
+aarch64 = "3.8.1-1"
+
+[package."libsmartcols1"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "2.41.5-0+deb13u1"
+aarch64 = "2.41.5-0+deb13u1"
+
+[package."libsqlite3-0"]
+needed_by = ["base image"]
+license = "public-domain AND GPL-2+"
+x86_64 = "3.46.1-7+deb13u2"
+aarch64 = "3.46.1-7+deb13u2"
+
+[package."libssl3t64"]
+needed_by = ["base image"]
+license = "Apache-2.0 AND Artistic or GPL-1+ AND Artistic AND GPL-1+"
+x86_64 = "3.5.9-1~deb13u1"
+aarch64 = "3.5.9-1~deb13u1"
+
+[package."libstdc++6"]
+needed_by = ["base image"]
+license = ""
+x86_64 = "14.2.0-19"
+aarch64 = "14.2.0-19"
+
+[package."libsystemd0"]
+needed_by = ["base image"]
+license = "LGPL-2.1+ AND CC0-1.0 AND GPL-2 with Linux-syscall-note exception AND Expat AND public-domain AND GPL-2+"
+x86_64 = "257.13-1~deb13u1"
+aarch64 = "257.13-1~deb13u1"
+
+[package."libtinfo6"]
+needed_by = ["base image"]
+license = "MIT/X11 AND X11 AND BSD-3-clause"
+x86_64 = "6.5+20250216-2"
+aarch64 = "6.5+20250216-2"
+
+[package."libudev1"]
+needed_by = ["base image"]
+license = "LGPL-2.1+ AND CC0-1.0 AND GPL-2 with Linux-syscall-note exception AND Expat AND public-domain AND GPL-2+"
+x86_64 = "257.13-1~deb13u1"
+aarch64 = "257.13-1~deb13u1"
+
+[package."libuuid1"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "2.41.5-0+deb13u1"
+aarch64 = "2.41.5-0+deb13u1"
+
+[package."libxxhash0"]
+needed_by = ["base image"]
+license = "BSD-2-clause AND GPL-2+ AND BSD-2-clause or GPL-2+"
+x86_64 = "0.8.3-2"
+aarch64 = "0.8.3-2"
+
+[package."libzstd1"]
+needed_by = ["base image"]
+license = "BSD-3-clause or GPL-2 AND zlib AND Expat AND GPL-2 AND BSD-3-clause"
+x86_64 = "1.5.7+dfsg-1"
+aarch64 = "1.5.7+dfsg-1"
+
+[package."login"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "1:4.16.0-2+really2.41.5-0+deb13u1"
+aarch64 = "1:4.16.0-2+really2.41.5-0+deb13u1"
+
+[package."login.defs"]
+needed_by = ["base image"]
+license = "BSD-3-clause AND GPL-1 AND GPL-2+"
+x86_64 = "1:4.17.4-2"
+aarch64 = "1:4.17.4-2"
+
+[package."mawk"]
+needed_by = ["base image"]
+license = "GPL-2.0-only AND X11 AND CC-BY-3.0"
+x86_64 = "1.3.4.20250131-1"
+aarch64 = "1.3.4.20250131-1"
+
+[package."mount"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "2.41.5-0+deb13u1"
+aarch64 = "2.41.5-0+deb13u1"
+
+[package."ncurses-base"]
+needed_by = ["base image"]
+license = "MIT/X11 AND X11 AND BSD-3-clause"
+x86_64 = "6.5+20250216-2"
+aarch64 = "6.5+20250216-2"
+
+[package."ncurses-bin"]
+needed_by = ["base image"]
+license = "MIT/X11 AND X11 AND BSD-3-clause"
+x86_64 = "6.5+20250216-2"
+aarch64 = "6.5+20250216-2"
+
+[package."openssl"]
+needed_by = ["ca-certificates"]
+license = "Apache-2.0 AND Artistic or GPL-1+ AND Artistic AND GPL-1+"
+x86_64 = "3.5.9-1~deb13u1"
+aarch64 = "3.5.9-1~deb13u1"
+
+[package."openssl-provider-legacy"]
+needed_by = ["base image"]
+license = "Apache-2.0 AND Artistic or GPL-1+ AND Artistic AND GPL-1+"
+x86_64 = "3.5.9-1~deb13u1"
+aarch64 = "3.5.9-1~deb13u1"
+
+[package."passwd"]
+needed_by = ["base image"]
+license = "BSD-3-clause AND GPL-1 AND GPL-2+"
+x86_64 = "1:4.17.4-2"
+aarch64 = "1:4.17.4-2"
+
+[package."perl-base"]
+needed_by = ["base image"]
+license = "GPL-1+ or Artistic AND Expat AND REGCOMP, and GPL-1+ or Artistic AND GPL-3+-WITH-BISON-EXCEPTION AND Unicode AND GPL-1+ or Artistic, and Unicode AND BZIP AND ZLIB AND Artistic AND GPL-2+ or Artistic AND Expat or GPL-1+ or Artistic AND FSFAP AND BSD-3-clause-with-weird-numbering AND CC0-1.0 AND Artistic or GPL-1+ AND TEXT-TABS AND GPL-1+ or Artistic, and BSD-4-clause-POWERDOG AND GPL-1+ or Artistic, and BSD-3-clause-GENERIC AND BSD-3-clause AND SDBM-PUBLIC-DOMAIN AND DONT-CHANGE-THE-GPL AND GPL-1+ or Artistic or Artistic-dist AND Artistic-dist AND Artistic or GPL-1+ or Artistic-dist AND GPL-1+ or Artistic, and Expat AND LGPL-2.1 AND GPL-1+ AND GPL-2+ AND Artistic-2 AND BSD-4-clause-POWERDOG AND BSD-3-clause-GENERIC AND REGCOMP"
+x86_64 = "5.40.1-6+deb13u1"
+aarch64 = "5.40.1-6+deb13u1"
+
+[package."sed"]
+needed_by = ["base image"]
+license = "GPL-3+ AND X11 AND GFDL-NIV-1.3+ AND GPL-3+ and ISC AND ISC AND BSD-4-clause-UC AND BSL-1 AND pcre"
+x86_64 = "4.9-2+deb13u1"
+aarch64 = "4.9-2+deb13u1"
+
+[package."sqv"]
+needed_by = ["base image"]
+license = "LGPL-2.0-or-later"
+x86_64 = "1.3.0-3+b2"
+aarch64 = "1.3.0-3+b2"
+
+[package."sysvinit-utils"]
+needed_by = ["base image"]
+license = "GPL-2.0+ AND LGPL-2.1+ AND GPL-3.0 AND GPL-2.0"
+x86_64 = "3.14-4"
+aarch64 = "3.14-4"
+
+[package."tar"]
+needed_by = ["base image"]
+license = "GPL-3+ AND GPL-3+ with Bison exception AND LGPL-2.1+ AND LGPL-3+ AND GPL-2+"
+x86_64 = "1.35+dfsg-3.1"
+aarch64 = "1.35+dfsg-3.1"
+
+[package."tzdata"]
+needed_by = ["base image"]
+license = "public-domain"
+x86_64 = "2026f-0+deb13u1"
+aarch64 = "2026f-0+deb13u1"
+
+[package."util-linux"]
+needed_by = ["base image"]
+license = "GPL-2+ AND GPL-2 AND GPL-3+ AND LGPL-2.1+ AND public-domain AND BSD-4-clause AND Expat AND ISC AND BSD-3-clause AND BSLA AND LGPL-2+ AND LGPL AND BSD-2-clause AND LGPL-3+"
+x86_64 = "2.41.5-0+deb13u1"
+aarch64 = "2.41.5-0+deb13u1"
+
+[package."zlib1g"]
+needed_by = ["base image"]
+license = "Zlib"
+x86_64 = "1:1.3.dfsg+really1.3.1-1+deb13u1"
+aarch64 = "1:1.3.dfsg+really1.3.1-1+deb13u1"

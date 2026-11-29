@@ -22,6 +22,14 @@ from app.platform.i18n import load_texts
 from blocks import BLOCKS, MARKER, ROOT, files, text, with_dependents
 
 SKILL = ROOT / ".agents" / "skills" / "aquarium"
+# The licenses `scripts/setup` writes, word for word as their authors wrote them (LIC-01).
+LICENSE_TEXTS = ".agents/skills/aquarium/assets/templates/licenses/"
+# The notices and inventories with the license texts of shipped components word for word (LIC-05).
+SHIPPED_LICENSE_TEXTS = (
+    "THIRD_PARTY_NOTICES.md",
+    "config/build/bundled_runtime.toml",
+    "reference/seed/reference.tinydb",
+)
 POINTER = (
     "# Project instructions\n\n"
     "This project follows AGENTS.md in the repository root. "
@@ -266,7 +274,9 @@ def test_the_debian_snapshot_is_the_only_source_and_stops_the_build_when_it_fail
 def test_the_image_labels_say_what_pyproject_toml_says() -> None:
     """DOC-08, CLI-11: one source for the image's labels, pointing an agent to the commands."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    name, repository = project["project"]["name"], project["project"]["urls"]["Repository"]
+    # A project kept in local Git only has no repository, and the labels name none (SET-10).
+    name = project["project"]["name"]
+    repository = project["project"].get("urls", {}).get("Repository", "")
     about = project["tool"]["app"]["repository"]
     expected = {
         "org.opencontainers.image.title": name,
@@ -275,9 +285,11 @@ def test_the_image_labels_say_what_pyproject_toml_says() -> None:
         "org.opencontainers.image.licenses": project["project"]["license"],
         "org.opencontainers.image.source": repository,
         "org.opencontainers.image.url": about["homepage"] or repository,
-        "org.opencontainers.image.documentation": f"{repository}#for-ai-agents-and-scripts",
+        "org.opencontainers.image.documentation": (
+            f"{repository}#for-ai-agents-and-scripts" if repository else ""
+        ),
         "aquarium.commands": f"{name} --help --json",
-        "aquarium.cli-reference": f"{repository}/blob/main/docs/cli.md",
+        "aquarium.cli-reference": f"{repository}/blob/main/docs/cli.md" if repository else "",
         "aquarium.llms": "/llms.txt",
         "aquarium.api": "/api/openapi.json",  # aquarium:block external-access
         "aquarium.mcp": f"{name} mcp --profile read",  # aquarium:block external-access
@@ -288,6 +300,63 @@ def test_the_image_labels_say_what_pyproject_toml_says() -> None:
     assert dict(labels) == expected
     assert len(labels) == len(expected)
     assert "LABEL" not in dockerfile.split("FROM system AS runtime", 1)[0]
+
+
+def _dockerignore_regex(pattern: str) -> re.Pattern[str]:
+    """One .dockerignore pattern as a regular expression for a relative path."""
+    out = ""
+    rest = pattern.strip("/")
+    while rest:
+        if rest.startswith("**/"):
+            out, rest = out + "(?:.*/)?", rest[3:]
+        elif rest.startswith("**"):
+            out, rest = out + ".*", rest[2:]
+        elif rest[0] == "*":
+            out, rest = out + "[^/]*", rest[1:]
+        elif rest[0] == "?":
+            out, rest = out + "[^/]", rest[1:]
+        else:
+            out, rest = out + re.escape(rest[0]), rest[1:]
+    return re.compile(out)
+
+
+def _in_build_context(path: str, rules: list[tuple[bool, re.Pattern[str]]]) -> bool:
+    """Whether .dockerignore lets a file into the build context; the last matching rule wins."""
+    parts = path.split("/")
+    prefixes = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+    sent = True
+    for keep, regex in rules:
+        if any(regex.fullmatch(prefix) for prefix in prefixes):
+            sent = keep
+    return sent
+
+
+def test_every_build_context_source_of_the_dockerfile_passes_dockerignore() -> None:
+    """SEC-10: .dockerignore admits every file the Dockerfile takes from the build context."""
+    rules = []
+    for raw in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines():
+        pattern = raw.strip()
+        if pattern and not pattern.startswith("#"):
+            rules.append((pattern.startswith("!"), _dockerignore_regex(pattern.removeprefix("!"))))
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    sources = []
+    for spec in re.findall(r"--mount=type=bind,(\S+)", dockerfile):
+        options = dict(item.split("=", 1) for item in spec.split(",") if "=" in item)
+        if "from" not in options:
+            sources.append(options["source"])
+    for line in re.findall(r"^COPY (.+)$", dockerfile, re.MULTILINE):
+        words = [word for word in line.split() if not word.startswith("--")]
+        if "--from=" not in line:
+            sources += words[:-1]
+    tracked = files()
+    assert sources
+    for source in sources:
+        folder = source.rstrip("/") + "/"
+        under = [name for name in tracked if name == source or name.startswith(folder)]
+        assert under, f"{source} is not in the repository"
+        assert any(_in_build_context(name, rules) for name in under), (
+            f"{source}: .dockerignore keeps it out of the build context"
+        )
 
 
 def test_block_text_prefixes_exist() -> None:
@@ -775,7 +844,14 @@ def test_no_file_names_the_volumes_of_the_old_layout() -> None:
     found = []
     for name in files():
         if name.startswith(
-            ("toolchain/", "frontend/package-lock.json", "uv.lock", "docs/reference/")
+            (
+                "toolchain/",
+                "frontend/package-lock.json",
+                "uv.lock",
+                "docs/reference/",
+                LICENSE_TEXTS,
+                *SHIPPED_LICENSE_TEXTS,
+            )
         ):
             continue
         content = text(name)
@@ -819,7 +895,14 @@ def test_no_file_names_the_gateways_by_a_second_word() -> None:
     found = []
     for name in files():
         if name.startswith(
-            ("toolchain/", "frontend/package-lock.json", "uv.lock", "docs/reference/")
+            (
+                "toolchain/",
+                "frontend/package-lock.json",
+                "uv.lock",
+                "docs/reference/",
+                LICENSE_TEXTS,
+                *SHIPPED_LICENSE_TEXTS,
+            )
         ):
             continue
         content = text(name)
@@ -1021,6 +1104,13 @@ def test_the_rules_block_in_agents_md_is_the_skills_summary() -> None:
         ]
 
     assert block(ROOT / "AGENTS.md") == block(SKILL / "SKILL.md")
+
+
+def test_agents_md_current_state_has_the_required_fields() -> None:
+    """DOC-11, GIT-12: AGENTS.md keeps the project-owned Current state section with all fields."""
+    import current_state  # noqa: PLC0415
+
+    assert current_state.validate_file(ROOT / "AGENTS.md") == []
 
 
 def test_every_command_has_its_use_case_and_every_use_case_its_command(tmp_path: Path) -> None:

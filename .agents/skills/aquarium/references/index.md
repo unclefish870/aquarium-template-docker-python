@@ -8,7 +8,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [principles.md](principles.md) | PRI | PRI-01–PRI-15 | in every phase |
 | [stack.md](stack.md) | STK | STK-01–STK-07 | in every phase, and always before choosing, adding or replacing a tool, library, framework or package |
 | [planning.md](planning.md) | PLN | PLN-01–PLN-20 | for the start round, discovery, targeted questions, the plan, every extension cycle and whenever the playground is used during the build |
-| [conversion.md](conversion.md) | CNV | CNV-01–CNV-10 | together with `planning.md` as soon as the user brings an existing program, and together with `setup-milestone.md` for the setup step of a conversion |
+| [conversion.md](conversion.md) | CNV | CNV-01–CNV-11 | together with `planning.md` as soon as the user brings an existing program, and together with `setup-milestone.md` for the setup step of a conversion |
 | [autonomy.md](autonomy.md) | AUT | AUT-01–AUT-11 | when writing the plan (mode and working agreement) and throughout the build phase |
 | [setup-milestone.md](setup-milestone.md) | SET | SET-01–SET-13 | together with `blocks.md`, `release.md` and `container.md` for M1-S1 |
 | [closing-milestone.md](closing-milestone.md) | FIN | FIN-01–FIN-12 | together with `review.md`, `documentation.md`, `git-workflow.md` and `security.md` |
@@ -30,7 +30,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 295 rules in 24 files.
+Total: 296 rules in 24 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -103,6 +103,7 @@ Total: 295 rules in 24 files.
 | CNV-08 | Licenses and copyright of existing code |
 | CNV-09 | Existing tools, CI and configuration |
 | CNV-10 | Migration of user data |
+| CNV-11 | Suitability check first; full conversion without shortcuts |
 
 ## Autonomy (AUT) – [autonomy.md](autonomy.md)
 

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Checks and safe actions for the clean-up part of the closing milestone (FIN-01, FIN-06 to FIN-09): building
+# blocks against the plan, leftovers, inbox, secrets, records. Runs in the dev container when called on the host;
+# `secrets` runs on the host with its python3 (3.9 or newer), as .secrets/ is hidden in the dev container (SEC-06).
+#
+#   scripts/finish check [--no-tests] [--variant local|local-first|github]
+#   scripts/finish blocks [--remove [<block>...]] [--dry-run]
+#   scripts/finish clean [--apply] [--dry-run]
+#   scripts/finish inbox [--delete]
+#   scripts/finish secrets
+#   scripts/finish records [--apply] [--variant local|local-first|github]
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ ${1:-} == secrets ]]; then
+  if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+    echo "finish: .secrets/ is hidden in the dev container (SEC-06); run scripts/finish secrets on the host" >&2
+    exit 2
+  fi
+  # Only the standard library of Python 3.9 or newer, so that the host's python3 is enough (macOS has 3.9).
+  if ! command -v python3 >/dev/null || ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
+    echo "finish: secrets needs Python 3.9 or newer on the host (.secrets/ is hidden in the dev container)" >&2
+    exit 2
+  fi
+  shift
+  exec python3 scripts/finish_secrets.py "$@"
+fi
+if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+  exec python3 scripts/finish.py "$@"
+fi
+exec scripts/dev python3 scripts/finish.py "$@"

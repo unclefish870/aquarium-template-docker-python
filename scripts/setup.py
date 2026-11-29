@@ -3,8 +3,9 @@
 
 Supports two subcommands:
 - `check`: verifies the starting state (SET-02): no remote pointing to the Aquarium template
-  repository, valid `[standards]` in `config/build/targets.toml`, and optionally validates that
-  all mandatory items in `records/plan.md` are answered (PLN-05, PLN-06).
+  repository, valid `[standards]` in `config/build/targets.toml`, and with `--plan` that every
+  mandatory item of PLN-05 that applies is answered in `records/plan.md` and that the building
+  blocks agree with the answers (PLN-05, PLN-06, BLK-02).
 - `apply`: applies the approved plan (either parsed from `--from-plan records/plan.md` or given
   via explicit CLI flags) in a single repeatable pass:
   - prunes unselected building blocks, `example`/`example-db`, unused AI pointer files, optional
@@ -28,12 +29,27 @@ import re
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import licenses as license_tool
 import prune
 
+# Size zone "small" of REL-03 and the toolchain folder of each kind of file (scripts/toolchain.py).
+SMALL_FILE = 50 * 2**20
+SMALL_TOTAL = 100 * 2**20
+TOOLCHAIN_FOLDERS: dict[str, str] = {
+    "python": "python",
+    "tool": "tools",
+    "browser": "browsers",
+    "model": "models",
+    "wheel": "wheels",
+    "license": "wheels",
+    "source": "sources",
+    "sbom": "sources",
+}
+_GIT_FILES_HEAD = "# Archived files kept in Git (SET-07, REL-03), written by scripts/setup apply"
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR = Path(".agents/skills/aquarium/assets/templates")
 TARGETS_PATH = Path("config/build/targets.toml")
@@ -99,22 +115,22 @@ ASKED_BLOCKS: tuple[str, ...] = (
 # Reference blocks always removed in the setup step (SET-03).
 REFERENCE_BLOCKS: tuple[str, ...] = ("example", "example-db")
 
-# Mandatory keys verified when checking `records/plan.md` (PLN-05, PLN-06).
-REQUIRED_PLAN_KEYS: tuple[str, ...] = (
-    "working_language",
-    "start_kind",
-    "deployment_targets",
-    "architecture",
-    "ai_tools",
-    "scope",
-    "program_name",
-    "two_factor",
-    "license",
-    "working_data",
-    "backup",
-    "doc_languages",
-    "ui_languages",
-)
+# The rule file whose tables list the mandatory items (PLN-05); `setup check --plan` reads them
+# from there, so rule and script never disagree.
+PLANNING_RULES = Path(".agents/skills/aquarium/references/planning.md")
+# Mandatory items that decide an asked block, and the block (BLK-02, PLN-05).
+ITEM_BLOCKS: dict[str, str] = {
+    "two_factor": "two-factor",
+    "external_access": "external-access",
+    "external_connections": "external-connections",
+    "installable_app": "installable-app",
+    "feedback": "feedback",
+}
+# The kinds of the block table, in the plan's language (PLN-10, BLK-02).
+_BLOCK_KINDS = frozenset({"asked", "by need", "gefragt", "nach bedarf"})
+_YES = frozenset({"yes", "y", "ja", "true", "1"})
+_NO = frozenset({"no", "n", "nein", "false", "0"})
+_ONLY_THIS_MACHINE = re.compile(r"(?i)this machine|dieser rechner|diesem rechner|localhost")
 
 # `records/` files created from `assets/templates/` if missing (SET-12).
 RECORD_TEMPLATES: dict[str, str] = {
@@ -127,69 +143,30 @@ RECORD_TEMPLATES: dict[str, str] = {
 }
 RECORD_SUBDIRS: tuple[str, ...] = ("sessions", "design", "reviews", "reports")
 
-# Standard license texts written to `LICENSE` for the project owner (LIC-01, SET-09).
-_LICENSE_TEMPLATES: dict[str, str] = {
-    "MIT": (
-        "MIT License\n\n"
-        "Copyright (c) {year} {owner}\n\n"
-        "Permission is hereby granted, free of charge, to any person obtaining a copy\n"
-        'of this software and associated documentation files (the "Software"), to deal\n'
-        "in the Software without restriction, including without limitation the rights\n"
-        "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n"
-        "copies of the Software, and to permit persons to whom the Software is\n"
-        "furnished to do so, subject to the following conditions:\n\n"
-        "The above copyright notice and this permission notice shall be included in all\n"
-        "copies or substantial portions of the Software.\n\n"
-        'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n'
-        "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n"
-        "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
-        "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n"
-        "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n"
-        "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
-        "SOFTWARE.\n"
-    ),
-    "Apache-2.0": (
-        "Apache License, Version 2.0\n\n"
-        "Copyright (c) {year} {owner}\n\n"
-        'Licensed under the Apache License, Version 2.0 (the "License");\n'
-        "you may not use this file except in compliance with the License.\n"
-        "You may obtain a copy of the License at\n\n"
-        "    https://www.apache.org/licenses/LICENSE-2.0\n\n"
-        "Unless required by applicable law or agreed to in writing, software\n"
-        'distributed under the License is distributed on an "AS IS" BASIS,\n'
-        "WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n"
-        "See the License for the specific language governing permissions and\n"
-        "limitations under the License.\n"
-    ),
-    "GPL-3.0-only": (
-        "GNU General Public License v3.0\n\n"
-        "Copyright (c) {year} {owner}\n\n"
-        "This program is free software: you can redistribute it and/or modify\n"
-        "it under the terms of the GNU General Public License as published by\n"
-        "the Free Software Foundation, version 3 of the License.\n\n"
-        "This program is distributed in the hope that it will be useful,\n"
-        "but WITHOUT ANY WARRANTY; without even the implied warranty of\n"
-        "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the\n"
-        "GNU General Public License for more details.\n\n"
-        "Full license text: https://www.gnu.org/licenses/gpl-3.0.txt\n"
-    ),
-    "AGPL-3.0-only": (
-        "GNU Affero General Public License v3.0\n\n"
-        "Copyright (c) {year} {owner}\n\n"
-        "This program is free software: you can redistribute it and/or modify\n"
-        "it under the terms of the GNU Affero General Public License as published by\n"
-        "the Free Software Foundation, version 3 of the License.\n\n"
-        "Full license text: https://www.gnu.org/licenses/agpl-3.0.txt\n"
-    ),
-    "Proprietary": (
-        "Copyright (c) {year} {owner}\n\n"
-        "All rights reserved. Unauthorized copying, distribution or modification of\n"
-        "this software, via any medium, is strictly prohibited.\n"
-    ),
-}
+# The licenses `setup apply` writes with their full text, one file each below
+# `assets/templates/licenses/` with `{year}` and `{owner}` for the copyright line (LIC-01, SET-09).
+LICENSES_DIR = TEMPLATES_DIR / "licenses"
+LICENSE_CHOICES: tuple[str, ...] = (
+    "MIT",
+    "Apache-2.0",
+    "GPL-3.0-only",
+    "AGPL-3.0-only",
+    "LicenseRef-Proprietary",
+)
+# Free-text answers of the plan's `license` item mapped to an SPDX identifier (LIC-01).
+_LICENSE_WORDS: tuple[tuple[str, str], ...] = (
+    (r"\bAGPL", "AGPL-3.0-only"),
+    (r"\bGPL", "GPL-3.0-only"),
+    (r"\bApache", "Apache-2.0"),
+    (r"\bMIT\b", "MIT"),
+    (r"(?i)propriet|LicenseRef-Proprietary|all rights reserved", "LicenseRef-Proprietary"),
+)
 
 _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
-_GITHUB_REPO = re.compile(r"github\.com[:/]([^/\s]+/[^/\s.]+?)(?:\.git)?/?$")
+_GITHUB_REPO = re.compile(r"github\.com[:/]([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")
+_REPO_SLUG = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+_ANY_URL = re.compile(r"(?:https?://|git@)\S+")
+GIT_VARIANTS = ("local-only", "local-first", "github")
 _TABLE_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*([^|]*)\|\s*([^|]*)\|")
 _MAX_INLINE_LIST = 96
 _PLACEHOLDER_VALUES = frozenset({"-", "\u2013", "\u2014", "open", "tbd", "todo"})
@@ -205,11 +182,12 @@ class SetupConfig:
     scope: str = "full"
     version: str = ""
     start_kind: str = "new"
+    working_language: str = "en"
     license: str = "MIT"
     year: int = 2026
     repository: str = ""
     decouple_repo: str = ""
-    local_only: bool = False
+    git_variant: str = "github"
     architectures: tuple[str, ...] = ("x86_64", "aarch64")
     doc_languages: tuple[str, ...] = ("en",)
     ui_languages: tuple[str, ...] = ("en", "de")
@@ -223,13 +201,60 @@ class SetupConfig:
         return self.version or SCOPE_VERSIONS[self.scope]
 
     def resolved_repo_slug(self) -> str:
-        """Returns `owner/repo` for decoupling, or empty string when local-only."""
-        if self.local_only:
+        """Returns the GitHub `owner/repo` of the project, or an empty string for local only."""
+        if self.git_variant == "local-only":
             return ""
         if self.decouple_repo:
             return self.decouple_repo.strip("/")
         match = _GITHUB_REPO.search(self.repository)
         return match.group(1) if match else ""
+
+    def repository_url(self) -> str:
+        """Returns the project's repository URL, empty for local only (SET-10, DOC-08)."""
+        if self.git_variant == "local-only":
+            return ""
+        return self.repository.rstrip("/") or f"https://github.com/{self.resolved_repo_slug()}"
+
+    def validate(self) -> None:
+        """Raises `ValueError` for a choice that the setup cannot carry out correctly."""
+        self._validate_choices()
+        self._validate_git()
+        if not self.ui_languages or self.ui_languages[0] != "en":
+            raise ValueError("the interface is always English, German comes second (UI-15)")
+
+    def _validate_choices(self) -> None:
+        if not _NAME_PATTERN.fullmatch(self.name):
+            raise ValueError(f"invalid program name {self.name!r} (lowercase letters, digits, -)")
+        if self.scope not in SCOPE_VERSIONS:
+            raise ValueError(f"unknown scope {self.scope!r}")
+        if self.start_kind not in START_KINDS:
+            raise ValueError(f"unknown start_kind {self.start_kind!r}")
+        if not self.owner.strip():
+            raise ValueError("the copyright owner is unknown; ask the user, pass --owner (SET-09)")
+        if self.license not in LICENSE_CHOICES:
+            raise ValueError(
+                f"no license text for {self.license!r}; choose one of {', '.join(LICENSE_CHOICES)}"
+                ", or put the text the user chose into inbox/ and write LICENSE by hand (LIC-01)"
+            )
+        if self.git_variant not in GIT_VARIANTS:
+            raise ValueError(f"unknown Git variant {self.git_variant!r} (GIT-09)")
+
+    def _validate_git(self) -> None:
+        if self.decouple_repo and not _REPO_SLUG.fullmatch(self.decouple_repo.strip("/")):
+            raise ValueError(f"--decouple-repo {self.decouple_repo!r} is not <owner>/<repository>")
+        if self.git_variant == "local-only":
+            if self.repository or self.decouple_repo:
+                raise ValueError("local only has no repository; drop --repository (GIT-09)")
+        elif self.repository and not _GITHUB_REPO.search(self.repository):
+            raise ValueError(
+                f"{self.repository} is not a GitHub repository; the toolchain release and the "
+                "image mirrors need one (SET-07, SET-08); another host is local only (GIT-09)"
+            )
+        elif not self.resolved_repo_slug():
+            raise ValueError(
+                f"{self.git_variant} needs the GitHub repository from `permissions`: "
+                "--repository https://github.com/<owner>/<repository> (SET-07, GIT-09)"
+            )
 
 
 @dataclass(slots=True)
@@ -239,43 +264,104 @@ class SetupReport:
     pruned_blocks: list[str] = field(default_factory=list)
     pruned_languages: list[str] = field(default_factory=list)
     pruned_pointers: list[str] = field(default_factory=list)
+    orphans: list[str] = field(default_factory=list)
+    git_files: list[str] = field(default_factory=list)
     updated_files: list[str] = field(default_factory=list)
     created_files: list[str] = field(default_factory=list)
     next_actions: list[str] = field(default_factory=list)
 
 
-def parse_plan_answers(plan_path: Path) -> tuple[dict[str, str], set[str]]:
-    """Parses the mandatory items and building blocks tables from `records/plan.md`."""
-    text = plan_path.read_text(encoding="utf-8")
+def mandatory_items(root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """Returns the keys of PLN-05: those always asked and those asked when applicable.
+
+    From the project's skill; a folder without one (a test fixture) reads this template's.
+    """
+    rules = root / PLANNING_RULES
+    text = (rules if rules.is_file() else ROOT / PLANNING_RULES).read_text(encoding="utf-8")
+    rule = text.split("## PLN-05", 1)[1].split("\n## PLN-06", 1)[0]
+    always = rule.split("**Always**", 1)[1].split("**When applicable**", 1)[0]
+    applicable = rule.split("**When applicable**", 1)[1].split("**Derived, no question**", 1)[0]
+    key = re.compile(r"^\|\s*`([a-z_]+)`\s*\|", re.MULTILINE)
+    return key.findall(always), key.findall(applicable)
+
+
+def parse_plan_answers(plan_path: Path, root: Path = ROOT) -> tuple[dict[str, str], set[str]]:
+    """Reads the mandatory items and the kept building blocks from `records/plan.md`.
+
+    The plan is written in the working language (PLN-10), so rows are found by their key in the
+    first cell, not by the headings: a mandatory item of PLN-05 gives its answer (third cell), a
+    block of `config/build/blocks.toml` counts as kept.
+    """
+    always, applicable = mandatory_items(root)
+    keys = {*always, *applicable}
+    block_names = set(prune.load_manifest(root).get("block", {}))
     answers: dict[str, str] = {}
     blocks: set[str] = set()
-    section = ""
-    for line in text.splitlines():
-        if line.startswith("## "):
-            section = line[3:].strip().lower()
-            continue
+    for line in plan_path.read_text(encoding="utf-8").splitlines():
         match = _TABLE_ROW.match(line)
         if not match:
             continue
-        key, col2, col3 = (part.strip() for part in match.groups())
-        if section == "mandatory items":
-            answers[key] = col3
-        elif (
-            section == "building blocks"
-            and key
-            and not key.startswith("<")
-            and col2.lower() in {"asked", "by need"}
-        ):
-            blocks.add(key)
+        name, second, third = (part.strip() for part in match.groups())
+        if name in keys:
+            answers[name] = third
+        elif name in block_names or second.lower() in _BLOCK_KINDS:
+            # A block the plan keeps; one the manifest no longer has is named all the same.
+            blocks.add(name)
     return answers, blocks
 
 
 def _is_answered(value: str) -> bool:
     """Whether a mandatory item cell contains a concrete answer rather than a placeholder."""
     cleaned = value.strip()
-    if not cleaned or cleaned in _PLACEHOLDER_VALUES:
+    if not cleaned or cleaned.lower() in _PLACEHOLDER_VALUES:
         return False
     return not (cleaned.startswith("<") and cleaned.endswith(">"))
+
+
+def yes_no(value: str) -> bool | None:
+    """The answer's first word as yes (True) or no (False); None when it is neither."""
+    words = re.findall(r"[A-Za-z0-9]+", value.lower())
+    if not words:
+        return None
+    return True if words[0] in _YES else False if words[0] in _NO else None
+
+
+def _required_items(root: Path, answers: dict[str, str], blocks: set[str]) -> list[str]:
+    """The mandatory items this plan must answer: every `Always` item and the applicable ones.
+
+    Conditions the script can see are checked here: the external database, external access,
+    reachability beyond this machine and a conversion. Whether data is changed, a further target
+    is named, notifications are wanted or data grows is the agent's judgement (PLN-05).
+    """
+    always, _ = mandatory_items(root)
+    required = list(always)
+    # aquarium:begin block external-db
+    if "external-db" in blocks:
+        required.append("db_password_way")
+    # aquarium:end block external-db
+    if yes_no(answers.get("external_access", "")):
+        required.append("mcp_schedule_changes")
+    network = answers.get("network_access", "")
+    if _is_answered(network) and not _ONLY_THIS_MACHINE.search(network):
+        required += ["reverse_proxy", "https"]
+    if re.search(r"(?i)convert|extend|umbau|erweiter", answers.get("start_kind", "")):
+        required += ["conversion_path", "migration"]
+    return required
+
+
+def _block_conflicts(answers: dict[str, str], blocks: set[str]) -> list[str]:
+    """Asked blocks whose table row contradicts the answer to their item (BLK-02)."""
+    problems = []
+    for item, block in ITEM_BLOCKS.items():
+        answer = yes_no(answers.get(item, ""))
+        if answer is None or answer == (block in blocks):
+            continue
+        state = "keeps" if block in blocks else "lacks"
+        problems.append(
+            f"`{item}` is {'yes' if answer else 'no'}, but the block table {state} `{block}`"
+            " (BLK-02)"
+        )
+    return problems
 
 
 def _check_template_remote(root: Path, template_repo: str) -> list[str]:
@@ -298,16 +384,17 @@ def _check_template_remote(root: Path, template_repo: str) -> list[str]:
     return []
 
 
-def _check_plan_file(plan_path: Path) -> list[str]:
-    """Reports missing or unanswered mandatory items in `plan_path` (PLN-05, PLN-06)."""
+def _check_plan_file(root: Path, plan_path: Path) -> list[str]:
+    """Reports open mandatory items and contradicting block rows in `plan_path` (PLN-05/06)."""
     if not plan_path.is_file():
         return [f"plan file not found: {plan_path} (PLN-10)"]
-    answers, _ = parse_plan_answers(plan_path)
-    return [
+    answers, blocks = parse_plan_answers(plan_path, root)
+    problems = [
         f"mandatory item `{key}` is open in {plan_path} (PLN-05)"
-        for key in REQUIRED_PLAN_KEYS
+        for key in _required_items(root, answers, blocks)
         if not _is_answered(answers.get(key, ""))
     ]
+    return problems + _block_conflicts(answers, blocks)
 
 
 def check_start(root: Path = ROOT, plan_path: Path | None = None) -> list[str]:
@@ -324,7 +411,7 @@ def check_start(root: Path = ROOT, plan_path: Path | None = None) -> list[str]:
     ]
     problems.extend(_check_template_remote(root, str(standards.get("repository", ""))))
     if plan_path is not None:
-        problems.extend(_check_plan_file(plan_path))
+        problems.extend(_check_plan_file(root, plan_path))
     return problems
 
 
@@ -418,8 +505,11 @@ def _update_pyproject(root: Path, config: SetupConfig) -> None:
         count=1,
         flags=re.MULTILINE,
     )
-    if config.repository:
-        text = _replace_toml_string(text, "project.urls", "Repository", config.repository)
+    if config.repository_url():
+        text = _replace_toml_string(text, "project.urls", "Repository", config.repository_url())
+    else:
+        # Local only: the project has no repository, so it names none (SET-10).
+        text = re.sub(r"(?m)^\[project\.urls\]\nRepository = \"[^\"]*\"\n\n?", "", text)
     text = _replace_toml_list(text, "tool.app.docs", "languages", list(config.doc_languages))
     text = _replace_toml_string(text, "tool.app.repository", "description_en", config.description)
     uv_envs = [UV_ENV_BY_ARCH[arch] for arch in config.architectures]
@@ -433,7 +523,8 @@ def _update_dockerfile_labels(root: Path, config: SetupConfig) -> None:
     path = root / DOCKERFILE_PATH
     text = path.read_text(encoding="utf-8")
     pyproject = tomllib.loads((root / PYPROJECT_PATH).read_text(encoding="utf-8"))
-    repository = config.repository or str(pyproject["project"]["urls"]["Repository"])
+    # Never the template's address: local only has none, and the labels say so (DOC-08).
+    repository = config.repository_url()
     homepage = str(pyproject["tool"]["app"]["repository"].get("homepage", "")) or repository
     updates = {
         "org.opencontainers.image.title": config.name,
@@ -442,9 +533,11 @@ def _update_dockerfile_labels(root: Path, config: SetupConfig) -> None:
         "org.opencontainers.image.licenses": config.license,
         "org.opencontainers.image.source": repository,
         "org.opencontainers.image.url": homepage,
-        "org.opencontainers.image.documentation": f"{repository}#for-ai-agents-and-scripts",
+        "org.opencontainers.image.documentation": (
+            f"{repository}#for-ai-agents-and-scripts" if repository else ""
+        ),
         "aquarium.commands": f"{config.name} --help --json",
-        "aquarium.cli-reference": f"{repository}/blob/main/docs/cli.md",
+        "aquarium.cli-reference": f"{repository}/blob/main/docs/cli.md" if repository else "",
         "aquarium.mcp": f"{config.name} mcp --profile read",
     }
     for label, value in updates.items():
@@ -457,35 +550,95 @@ def _update_dockerfile_labels(root: Path, config: SetupConfig) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _decouple_targets(root: Path, config: SetupConfig) -> None:
-    """Decouples toolchain repository, mirrors and architectures in targets.toml (SET-07/08)."""
+def _archived_files(targets: dict[str, object]) -> list[dict[str, object]]:
+    """The archived files of targets.toml: those the build takes from a release (REL-03)."""
+    files = targets.get("file", [])
+    if not isinstance(files, list):
+        return []
+    return [entry for entry in files if entry.get("from") == "release"]
+
+
+def _in_small_zone(archived: list[dict[str, object]]) -> bool:
+    """Whether every archived file is below 50 MiB and all together below 100 MiB (REL-03)."""
+    sizes = [int(str(entry["size"])) for entry in archived]
+    return all(size < SMALL_FILE for size in sizes) and sum(sizes) < SMALL_TOTAL
+
+
+def _keep_in_git(root: Path, config: SetupConfig, targets: dict[str, object]) -> list[str]:
+    """The archived files that go into the project's Git repository (SET-07, REL-03).
+
+    Local only and local first keep every one there; with GitHub, the small zone goes into Git and
+    the rest into the project's own toolchain release at the upload.
+    """
+    archived = _archived_files(targets)
+    small = [entry for entry in archived if int(str(entry["size"])) < SMALL_FILE]
+    in_zone = small if _in_small_zone(small) else []
+    chosen = archived if config.git_variant != "github" else in_zone
+    paths = []
+    for entry in chosen:
+        path = f"toolchain/{TOOLCHAIN_FOLDERS[str(entry['kind'])]}/{entry['name']}"
+        if not (root / path).is_file():
+            raise ValueError(f"{path} is missing; run scripts/update_toolchain fetch (SET-07)")
+        paths.append(path)
+    return sorted(paths)
+
+
+def _track_in_git(root: Path, paths: list[str]) -> None:
+    """Lets these toolchain files into Git; `.gitignore` keeps the rest of `toolchain/` out."""
+    path = root / ".gitignore"
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(rf"(?ms)^{re.escape(_GIT_FILES_HEAD)}\n.*?(?=^$|\Z)\n?", "", text)
+    if paths:
+        lines = [_GIT_FILES_HEAD]
+        for folder in sorted({str(Path(p).parent) for p in paths}):
+            lines += [f"!/{folder}/", f"/{folder}/*"]
+        lines += [f"!/{p}" for p in paths]
+        text = text.rstrip("\n") + "\n\n" + "\n".join(lines) + "\n"
+    path.write_text(text, encoding="utf-8")
+
+
+def _decouple_targets(root: Path, config: SetupConfig) -> list[str]:
+    """Decouples toolchain repository, mirrors and archived files in targets.toml (SET-07/08).
+
+    Returns the archived files now kept in Git. Their entries lose the template's release; the
+    others lose it too and go into the project's own release with `scripts/update_toolchain
+    upload`. The image mirrors move to the project's registry for full GitHub only; local only
+    and local first keep the images as files instead (`[toolchain] images = "local"`, kept by
+    scripts/mirror_images --save) until their upload moves them to the registry (SET-08, FIN-10).
+    """
     path = root / TARGETS_PATH
     text = path.read_text(encoding="utf-8")
     text = _replace_toml_list(text, "toolchain", "architectures", list(config.architectures))
     slug = config.resolved_repo_slug()
-    if slug:
-        text = _replace_toml_string(text, "toolchain", "repository", slug)
+    text = _replace_toml_string(text, "toolchain", "repository", slug or f"local/{config.name}")
+    images = "registry" if config.git_variant == "github" else "local"
+    text = _replace_toml_string(text, "toolchain", "images", images)
+    if config.git_variant == "github":
         text = _replace_toml_string(text, "base_image", "mirror", f"ghcr.io/{slug}/debian")
         text = _replace_toml_string(text, "uv", "mirror", f"ghcr.io/{slug}/uv")
         if "[postgres]" in text:
             text = _replace_toml_string(text, "postgres", "mirror", f"ghcr.io/{slug}/postgres")
-        # Clear template toolchain release tags so the project uploads to its own release (SET-07).
-        text = re.sub(r'^release\s*=\s*"toolchain-[^"]*"\n', "", text, flags=re.MULTILINE)
-    elif config.local_only:
-        text = _replace_toml_string(text, "toolchain", "repository", f"local/{config.name}")
-        text = re.sub(r'^release\s*=\s*"toolchain-[^"]*"\n', "", text, flags=re.MULTILINE)
+    in_git = _keep_in_git(root, config, tomllib.loads(text))
+    # The template's release is not the project's: no entry keeps it (SET-07).
+    text = re.sub(r'^release\s*=\s*"toolchain-[^"]*"\n', "", text, flags=re.MULTILINE)
     path.write_text(text, encoding="utf-8")
+    _track_in_git(root, in_git)
+    return in_git
 
 
 def _write_license(root: Path, config: SetupConfig) -> None:
-    """Writes the user's chosen `LICENSE` with their copyright line (LIC-01, SET-09)."""
-    template = _LICENSE_TEMPLATES.get(
-        config.license,
-        f"{config.license}\n\nCopyright (c) {{year}} {{owner}}\n",
-    )
-    (root / LICENSE_PATH).write_text(
-        template.format(year=config.year, owner=config.owner), encoding="utf-8"
-    )
+    """Writes the full text of the chosen license with the owner's copyright line (LIC-01, SET-09).
+
+    MIT and the proprietary notice carry the line in their text; the Apache and GNU licenses are
+    written verbatim below it, as their texts ask.
+    """
+    text = (root / LICENSES_DIR / f"{config.license}.txt").read_text(encoding="utf-8")
+    line = f"Copyright (c) {config.year} {config.owner}"
+    if "{owner}" in text:
+        text = text.replace("{year}", str(config.year)).replace("{owner}", config.owner)
+    else:
+        text = f"{line}\n\n{text}"
+    (root / LICENSE_PATH).write_text(text, encoding="utf-8")
 
 
 def _write_project_readme(root: Path, config: SetupConfig) -> None:
@@ -521,51 +674,120 @@ def _write_project_readme(root: Path, config: SetupConfig) -> None:
     (root / README_PATH).write_text(content, encoding="utf-8")
 
 
+# The documents of DOC-03 the template does not bring, with a first line per language; the
+# skeleton gives each its place, the agent writes it (SET-11).
+_DOC_SKELETONS: dict[str, tuple[str, str, str, str]] = {
+    "docs/index.md": (
+        "Documentation",
+        "Dokumentation",
+        "Every document of {name} with one sentence.",
+        "Die Übersicht über die Dokumentation von {name}, jede Datei mit einem Satz.",
+    ),
+    "docs/functional-spec.md": (
+        "Functional specification",
+        "Fachliche Spezifikation",
+        "What {name} does, function by function (DOC-05).",
+        "Was {name} leistet, vollständig beschrieben (DOC-05).",
+    ),
+    "docs/user-guide.md": (
+        "User guide",
+        "Benutzerhandbuch",
+        "Every function of {name} from the user's view, step by step, in the web and the CLI.",
+        "Alles, was {name} kann, aus Sicht der Nutzer, Schritt für Schritt, im Web und im CLI.",
+    ),
+    "docs/installation.md": (
+        "Installation",
+        "Installation",
+        "Installation, update, rollback and removal of {name} per deployment target.",
+        "Installation, Update, Rückweg und Entfernen von {name} je Zielsystem.",
+    ),
+    "docs/ui.md": (
+        "Interface",
+        "Oberfläche",
+        "The tools, building blocks, design tokens and components the interface of {name} uses.",
+        "Werkzeuge, Bausteine, Design-Tokens und Komponenten der Oberfläche von {name}.",
+    ),
+    "docs/development.md": (
+        "Development",
+        "Entwicklung",
+        "Dev container, gate commands, test strategy and how to add a module to {name}.",
+        "Dev-Container, Gate-Befehle, Teststrategie und wie {name} um Module wächst.",
+    ),
+    "docs/licensing.md": (
+        "Licensing",
+        "Lizenzen",
+        "{name} is licensed under {license}. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.",
+        "Lizenz von {name}: {license}. Siehe `LICENSE` und `THIRD_PARTY_NOTICES.md`.",
+    ),
+    "docs/adr/README.md": (
+        "Architecture decisions",
+        "Architekturentscheidungen",
+        "One record per decision, from the template `adr.md`.",
+        "Je Entscheidung eine Datei, nach der Vorlage `adr.md`.",
+    ),
+    "CHANGELOG.md": (
+        "Changelog",
+        "Änderungen",
+        "Generated from the Conventional Commits at every release.",
+        "Bei jedem Release aus den Conventional Commits erzeugt.",
+    ),
+    "SECURITY.md": (
+        "Security",
+        "Sicherheit",
+        "How to report a vulnerability in {name}.",
+        "Wie man eine Schwachstelle in {name} meldet.",
+    ),
+}
+_GLOSSARY = (
+    "Glossary",
+    "Glossar",
+    "The terms of {name} in English and German, the basis of every translation.",
+    "Die Begriffe von {name} auf Englisch und Deutsch, die Grundlage jeder Übersetzung.",
+)
+
+
+def _doc_text(config: SetupConfig, parts: tuple[str, str, str, str]) -> str:
+    """One document skeleton in the form of the documentation languages (DOC-06)."""
+    en_title, de_title, en_body, de_body = parts
+    en_body = en_body.format(name=config.name, license=config.license)
+    de_body = de_body.format(name=config.name, license=config.license)
+    if config.doc_languages == ("en", "de"):
+        return (
+            f"# {en_title} · {de_title}\n\n"
+            "> [English](#english) · [Deutsch](#deutsch)\n\n"
+            f"## English\n\n{en_body}\n\n---\n\n"
+            f"## Deutsch\n\n{de_body}\n"
+        )
+    if config.doc_languages == ("de",):
+        return f"# {de_title}\n\n{de_body}\n"
+    return f"# {en_title}\n\n{en_body}\n"
+
+
 def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
-    """Creates missing project documentation skeletons in the chosen languages (SET-11, DOC-06)."""
+    """Creates the missing documents of DOC-03 in the chosen languages (SET-11, DOC-06)."""
+    skeletons = dict(_DOC_SKELETONS)
+    if config.working_language == "de":
+        skeletons["docs/glossary.md"] = _GLOSSARY
     created: list[str] = []
-    bilingual = list(config.doc_languages) == ["en", "de"]
-    german_only = list(config.doc_languages) == ["de"]
-    skeletons = {
-        "docs/index.md": (
-            "Documentation",
-            "Dokumentation",
-            f"Documentation overview for {config.name}.",
-            f"Dokumentationsübersicht für {config.name}.",
-        ),
-        "docs/installation.md": (
-            "Installation",
-            "Installation",
-            f"Installation and rollback steps for {config.name}.",
-            f"Installation und Rückweg für {config.name}.",
-        ),
-        "docs/licensing.md": (
-            "Licensing",
-            "Lizenzen",
-            f"{config.name} is licensed under {config.license}. "
-            "See `LICENSE` and `THIRD_PARTY_NOTICES.md`.",
-            f"Lizenz von {config.name}: {config.license}. "
-            "Siehe `LICENSE` und `THIRD_PARTY_NOTICES.md`.",
-        ),
-    }
-    for rel, (en_title, de_title, en_body, de_body) in skeletons.items():
+    for rel, parts in skeletons.items():
         path = root / rel
         if path.is_file():
             continue
-        if bilingual:
-            body = (
-                f"# {en_title} · {de_title}\n\n"
-                "> [English](#english) · [Deutsch](#deutsch)\n\n"
-                f"## English\n\n{en_body}\n\n---\n\n"
-                f"## Deutsch\n\n{de_body}\n"
-            )
-        elif german_only:
-            body = f"# {de_title}\n\n{de_body}\n"
-        else:
-            body = f"# {en_title}\n\n{en_body}\n"
-        path.write_text(body, encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_doc_text(config, parts), encoding="utf-8")
         created.append(rel)
     return created
+
+
+def _documents_to_translate(root: Path, config: SetupConfig, created: list[str]) -> list[str]:
+    """The template's documents still in English only, when other languages are chosen (DOC-06)."""
+    if config.doc_languages == ("en",):
+        return []
+    return sorted(
+        str(path.relative_to(root))
+        for path in (root / "docs").glob("*.md")
+        if str(path.relative_to(root)) not in created
+    )
 
 
 def _update_agents_md(root: Path, config: SetupConfig) -> None:
@@ -632,7 +854,7 @@ def _update_agents_md(root: Path, config: SetupConfig) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _complete_records(root: Path) -> list[str]:
+def _complete_records(root: Path, *, include_conversion: bool = False) -> list[str]:
     """Creates missing `records/` files and folders from `assets/templates/` (SET-12)."""
     records = root / "records"
     records.mkdir(exist_ok=True)
@@ -645,7 +867,22 @@ def _complete_records(root: Path) -> list[str]:
         if not target.is_file() and source.is_file():
             target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
             created.append(f"records/{target_name}")
+    if include_conversion:
+        conv_dir = records / "conversion"
+        (conv_dir / "screens").mkdir(parents=True, exist_ok=True)
+        for target_name, template_name in (
+            ("inventory.md", "conversion-inventory.md"),
+            ("deviation-report.md", "conversion-deviation-report.md"),
+        ):
+            target = conv_dir / target_name
+            source = root / TEMPLATES_DIR / template_name
+            if not target.is_file() and source.is_file():
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                created.append(f"records/conversion/{target_name}")
     return created
+
+
+_WRITTEN = (PYPROJECT_PATH, DOCKERFILE_PATH, TARGETS_PATH, LICENSE_PATH, README_PATH, AGENTS_PATH)
 
 
 def apply_setup(
@@ -653,136 +890,293 @@ def apply_setup(
     config: SetupConfig,
     *,
     dry_run: bool = False,
-    relock: bool = False,
+    relock: bool = True,
     regenerate: bool = True,
 ) -> SetupReport:
-    """Applies the M1-S1 setup configuration to the repository at `root`."""
-    if not _NAME_PATTERN.fullmatch(config.name):
-        raise ValueError(f"invalid program name {config.name!r} (lowercase letters, digits, -)")
-    if config.scope not in SCOPE_VERSIONS:
-        raise ValueError(f"unknown scope {config.scope!r}")
-    if config.start_kind not in START_KINDS:
-        raise ValueError(f"unknown start_kind {config.start_kind!r}")
+    """Applies the M1-S1 setup configuration to the repository at `root`.
 
+    `relock` follows `scripts/prune`: the lock files follow the pruned packages, so the build
+    installs what `THIRD_PARTY_NOTICES.md` names (SET-03); only tests turn it off. A dry run
+    lists what would change and writes nothing.
+    """
+    config.validate()
     selection = _build_prune_selection(root, config)
     report = SetupReport(
         pruned_blocks=sorted(selection.blocks),
         pruned_languages=sorted(selection.languages),
         pruned_pointers=sorted(selection.pointers),
     )
+    targets = tomllib.loads((root / TARGETS_PATH).read_text(encoding="utf-8"))
     if dry_run:
+        report.updated_files.extend(str(path) for path in _WRITTEN)
+        report.git_files = _keep_in_git(root, config, targets)
+        if report.git_files:
+            report.updated_files.append(".gitignore")
+        report.created_files.extend(
+            rel
+            for rel in [*_DOC_SKELETONS, "docs/glossary.md"]
+            if not (root / rel).is_file()
+            and (rel != "docs/glossary.md" or config.working_language == "de")
+        )
+        if regenerate:
+            report.updated_files.extend([str(license_tool.NOTICES_PATH), "reference.tinydb"])
         return report
 
     if not selection.is_empty():
-        prune.prune_repository(root, selection, dry_run=False, relock=relock, regenerate_docs=False)
+        pruned = prune.prune_repository(
+            root, selection, dry_run=False, relock=relock, regenerate_docs=False
+        )
+        report.orphans = list(pruned.orphans)
     _update_pyproject(root, config)
     _update_dockerfile_labels(root, config)
-    _decouple_targets(root, config)
+    report.git_files = _decouple_targets(root, config)
     _write_license(root, config)
     _write_project_readme(root, config)
     _update_agents_md(root, config)
-    report.updated_files.extend(
-        [
-            str(PYPROJECT_PATH),
-            str(DOCKERFILE_PATH),
-            str(TARGETS_PATH),
-            str(LICENSE_PATH),
-            str(README_PATH),
-            str(AGENTS_PATH),
-        ]
+    report.updated_files.extend(str(path) for path in _WRITTEN)
+    if report.git_files:
+        report.updated_files.append(".gitignore")
+    created = _ensure_doc_skeleton(root, config)
+    report.created_files.extend(created)
+    report.created_files.extend(
+        _complete_records(root, include_conversion=config.start_kind in {"convert", "extend"})
     )
-    report.created_files.extend(_ensure_doc_skeleton(root, config))
-    report.created_files.extend(_complete_records(root))
 
     if regenerate:
         license_tool.generate(root)
         report.updated_files.extend(["THIRD_PARTY_NOTICES.md", "reference/seed/reference.tinydb"])
 
-    report.next_actions.extend(
-        [
-            "Draw the program name as ASCII art in src/app/banner.txt (SET-10).",
-            "Write and test deploy/<target>/ files for chosen deployment targets (SET-06).",
-            "Run scripts/generate_docs.py and scripts/gates full before committing M1-S1 (SET-13).",
-        ]
-    )
-    if config.resolved_repo_slug():
-        report.next_actions.append(
-            "With user permission: run scripts/mirror_images --confirm and "
-            "scripts/update_toolchain upload (SET-07, SET-08)."
-        )
-    if config.start_kind in {"convert", "extend"}:
-        report.next_actions.append(
-            "Complete records/conversion/ inventory and deviation report before coding (CNV-06)."
-        )
+    report.next_actions.extend(_next_actions(root, config, report, created))
     return report
 
 
-def _parse_yes_no(value: str) -> bool:
-    """Parses yes/no answers from CLI flags or plan tables."""
-    return value.strip().lower() in {"yes", "y", "true", "1", "ja"}
+def _next_actions(
+    root: Path, config: SetupConfig, report: SetupReport, created: list[str]
+) -> list[str]:
+    """What the agent still does in M1-S1 after the helper (SET-01)."""
+    actions = []
+    if report.orphans:
+        actions.append(
+            "Remove the leftovers of the pruned blocks before anything else (SET-03): "
+            + ", ".join(report.orphans)
+        )
+    if not config.backup_working_data:
+        actions.append(
+            "Say in docs/backup.md that the external system backs up the working data (BAK-08)."
+        )
+    if translate := _documents_to_translate(root, config, created):
+        actions.append(
+            f"Bring {len(translate)} documents into the form of the documentation languages "
+            f"(DOC-06): {', '.join(translate)}."
+        )
+    actions += [
+        "Draw the program name as ASCII art in src/app/banner.txt (SET-10).",
+        "Write the skeleton's documents and deploy/<target>/ for the targets (SET-06, SET-11).",
+        "Run scripts/generate_docs.py and scripts/gates full before committing M1-S1 (SET-13).",
+    ]
+    if report.git_files:
+        actions.append(
+            "Commit the archived files kept in Git with the setup (SET-07): "
+            + ", ".join(report.git_files)
+        )
+    if config.git_variant == "github":
+        actions.append(
+            "With the user's permission: scripts/mirror_images --confirm and "
+            "scripts/update_toolchain upload --confirm (SET-07, SET-08)."
+        )
+    else:
+        actions.append(
+            'The images live as files ([toolchain] images = "local"): scripts/setup apply keeps '
+            "them on the host with scripts/mirror_images --save, once per image and architecture "
+            "in toolchain/images/; run it yourself if apply ran inside the dev container, and "
+            "again after a new base image or uv (SET-08). At the upload of local first, "
+            "scripts/mirror_images --confirm moves them to the project's registry (FIN-10)."
+        )
+    if config.start_kind in {"convert", "extend"}:
+        actions.append(
+            "Complete records/conversion/ inventory and deviation report before coding (CNV-06)."
+        )
+    return actions
 
 
-def _config_from_args(args: argparse.Namespace) -> SetupConfig:
-    """Builds a `SetupConfig` from CLI flags, optionally seeded from `records/plan.md`."""
-    plan_answers: dict[str, str] = {}
+def _plan_architectures(value: str) -> tuple[str, ...]:
+    """x86-64, ARM64 or both from a free-text answer (PLN-02); empty when it names neither."""
+    low = value.lower()
+    if re.search(r"\bboth\b|\bbeide", low):
+        return ("x86_64", "aarch64")
+    found = []
+    if re.search(r"x86|amd64|intel", low):
+        found.append("x86_64")
+    if re.search(r"arm64|aarch64", low):
+        found.append("aarch64")
+    return tuple(found)
+
+
+def _plan_languages(value: str) -> tuple[str, ...]:
+    """English and/or German from a free-text answer, English first; empty when it names neither."""
+    low = value.lower()
+    found = []
+    if re.search(r"\ben\b|english|englisch", low):
+        found.append("en")
+    if re.search(r"\bde\b|german|deutsch", low):
+        found.append("de")
+    return tuple(found)
+
+
+def _plan_license(value: str) -> str:
+    """The SPDX identifier the answer names, or the answer itself when it names none (LIC-01)."""
+    cleaned = value.strip("` ")
+    if cleaned in LICENSE_CHOICES:
+        return cleaned
+    for pattern, spdx in _LICENSE_WORDS:
+        if re.search(pattern, cleaned):
+            return spdx
+    return cleaned
+
+
+def _plan_git(value: str) -> tuple[str, str]:
+    """The Git variant and the GitHub repository URL from the answer to `permissions` (GIT-09)."""
+    low = value.lower()
+    if re.search(r"local first|lokal zuerst|zuerst lokal", low):
+        variant = "local-first"
+    elif re.search(r"local only|nur lokal|lokal only", low):
+        variant = "local-only"
+    else:
+        variant = "github" if "github" in low else ""
+    url = next(iter(_ANY_URL.findall(value)), "").rstrip(".,;)`")
+    return variant, url
+
+
+def _choose[T](flag: str | None, plan: str, parse: Callable[[str], T], what: str) -> T:
+    """The flag's value, else the plan's answer parsed; a plan answer it cannot read is an error."""
+    if flag is not None:
+        return parse(flag)
+    if not _is_answered(plan):
+        raise ValueError(f"{what}: give the flag or answer it in --from-plan")
+    value = parse(plan)
+    if not value:
+        raise ValueError(f"{what}: the plan's answer {plan!r} names no known value; give the flag")
+    return value
+
+
+def _start_kind(raw: str) -> str:
+    """New, convert or extend from a flag or a free-text answer (PLN-02)."""
+    low = raw.strip().lower()
+    if re.search(r"extend|erweiter", low):
+        return "extend"
+    if re.search(r"convert|umbau|umwandl", low):
+        return "convert"
+    if re.search(r"\bnew\b|\bneu", low):
+        return "new"
+    raise ValueError(f"start_kind {raw!r} is neither new, convert nor extend (PLN-02)")
+
+
+def _git_choice(args: argparse.Namespace, plan: dict[str, str]) -> tuple[str, str]:
+    """The Git variant and repository URL: the flags first, then `permissions` (GIT-09)."""
+    variant, plan_url = _plan_git(plan.get("permissions", ""))
+    if args.local_only:
+        variant = "local-only"
+    elif args.local_first:
+        variant = "local-first"
+    elif args.repository or args.decouple_repo:
+        variant = variant if variant in ("local-first", "github") else "github"
+    if not variant:
+        raise ValueError(
+            "the Git variant is unknown: --local-only, --local-first or --repository, or "
+            "`permissions` in --from-plan (GIT-09)"
+        )
+    return variant, args.repository or ("" if variant == "local-only" else plan_url)
+
+
+def _kept_blocks(
+    args: argparse.Namespace, plan: dict[str, str], plan_blocks: set[str]
+) -> frozenset[str]:
+    """The kept blocks: the plan's table, an asked block by its item's answer, flags win."""
+    kept = set(plan_blocks) | set(args.keep_block or ())
+    for item, block in ITEM_BLOCKS.items():
+        flag: str | None = getattr(args, block.replace("-", "_"), None)
+        answer = yes_no(flag) if flag is not None else yes_no(plan.get(item, ""))
+        if answer is True:
+            kept.add(block)
+        elif answer is False:
+            kept.discard(block)
+    for block in ("backup-encryption", "external-db"):
+        flag = getattr(args, block.replace("-", "_"), None)
+        if flag is not None:
+            (kept.add if yes_no(flag) else kept.discard)(block)
+    return frozenset(kept)
+
+
+def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfig:
+    """Builds a `SetupConfig` from CLI flags, the missing ones read from `records/plan.md`.
+
+    Every choice comes from a flag or from the plan; nothing falls back to a default without a
+    word. Flags win over the plan; an asked block's flag must agree with the plan's block table.
+    """
+    plan: dict[str, str] = {}
     plan_blocks: set[str] = set()
     if args.from_plan is not None:
-        plan_answers, plan_blocks = parse_plan_answers(args.from_plan)
+        plan, plan_blocks = parse_plan_answers(args.from_plan, root)
+        if conflicts := _block_conflicts(plan, plan_blocks):
+            raise ValueError("; ".join(conflicts))
 
-    name = args.name or plan_answers.get("program_name", "").strip("` ")
+    name = args.name or plan.get("program_name", "").strip("` ")
     if not name:
-        raise ValueError("--name is required (or set `program_name` in --from-plan)")
-    description = args.description or plan_answers.get("purpose", "").strip() or f"{name} program."
-    owner = args.owner or "Project Owner"
-    raw_scope = (args.scope or plan_answers.get("scope", "full")).strip().lower()
+        raise ValueError("--name is required (or `program_name` in --from-plan)")
+    description = args.description or ""
+    if not description:
+        raise ValueError("--description is required: the one-line description (DOC-08)")
+    languages = _choose(
+        args.working_language, plan.get("working_language", ""), _plan_languages, "working_language"
+    )
+    raw_scope = (args.scope or plan.get("scope", "")).strip().lower()
     scope = _SCOPE_ALIASES.get(raw_scope, raw_scope)
-    raw_start = (args.start_kind or plan_answers.get("start_kind", "new")).strip().lower()
-    start_kind = (
-        "extend"
-        if "extend" in raw_start or "erweiter" in raw_start
-        else ("convert" if "convert" in raw_start or "umbau" in raw_start else "new")
+    start_kind = _start_kind(args.start_kind or plan.get("start_kind", ""))
+    architectures = _choose(
+        args.architecture and " ".join(ARCH_CHOICES[args.architecture]),
+        plan.get("architecture", ""),
+        _plan_architectures,
+        "architecture",
     )
-    raw_arch = (args.architecture or plan_answers.get("architecture", "both")).strip().lower()
-    arch_key = (
-        "both"
-        if "both" in raw_arch or "beide" in raw_arch
-        else ("aarch64" if "arm64" in raw_arch or "aarch64" in raw_arch else "x86_64")
+    doc_languages = _choose(
+        args.doc_languages, plan.get("doc_languages", ""), _plan_languages, "doc_languages"
     )
-    doc_lang_raw = (args.doc_languages or "en").strip().lower()
-    ui_lang_raw = (args.ui_languages or "en,de").strip().lower()
-    ai_raw = args.ai_tools if args.ai_tools is not None else plan_answers.get("ai_tools", "")
+    ui_languages = _choose(
+        args.ui_languages, plan.get("ui_languages", ""), _plan_languages, "ui_languages"
+    )
+    license_id = _choose(args.license, plan.get("license", ""), _plan_license, "license")
+    variant, repository = _git_choice(args, plan)
+    ai_raw = args.ai_tools if args.ai_tools is not None else plan.get("ai_tools", "")
     ai_tools = tuple(
         part.strip().lower()
         for part in re.split(r"[,;\s]+", ai_raw)
-        if part.strip() and part.strip().lower() != "none"
+        if part.strip() and part.strip().lower() not in {"none", "keine", "-"}
     )
-    kept = set(plan_blocks) | set(args.keep_block or ())
-    for block_name in ASKED_BLOCKS:
-        flag_val: str | None = getattr(args, block_name.replace("-", "_"), None)
-        if flag_val is not None:
-            if _parse_yes_no(flag_val):
-                kept.add(block_name)
-            else:
-                kept.discard(block_name)
+    kept = _kept_blocks(args, plan, plan_blocks)
+    if args.backup_working_data is None:
+        raise ValueError(
+            "--backup-working-data yes|no is required: the plan's answer to `backup` (BAK-08)"
+        )
     return SetupConfig(
         name=name,
         description=description,
-        owner=owner,
+        owner=args.owner or "",
         scope=scope,
         version=args.version or "",
         start_kind=start_kind,
-        license=args.license or plan_answers.get("license", "MIT").strip("` ") or "MIT",
+        working_language="de" if languages == ("de",) else "en",
+        license=license_id,
         year=args.year,
-        repository=args.repository or "",
+        repository=repository,
         decouple_repo=args.decouple_repo or "",
-        local_only=bool(args.local_only),
-        architectures=tuple(ARCH_CHOICES[arch_key]),
-        doc_languages=tuple(DOC_LANGUAGE_CHOICES[doc_lang_raw]),
-        ui_languages=tuple(part.strip() for part in ui_lang_raw.split(",") if part.strip()),
+        git_variant=variant,
+        architectures=architectures,
+        doc_languages=doc_languages,
+        ui_languages=ui_languages,
         ai_tools=ai_tools,
-        keep_blocks=frozenset(kept),
-        working_data=args.working_data or plan_answers.get("working_data", ""),
-        backup_working_data=_parse_yes_no(args.backup_working_data or "no"),
+        keep_blocks=kept,
+        working_data=args.working_data or plan.get("working_data", ""),
+        backup_working_data=bool(yes_no(args.backup_working_data)),
     )
 
 
@@ -793,16 +1187,19 @@ def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--description", default=None, help="one-line description (DOC-08)")
     parser.add_argument("--owner", default=None, help="copyright owner name (SET-09)")
     parser.add_argument("--year", type=int, default=datetime.date.today().year, help="license year")
-    parser.add_argument("--license", default=None, help="SPDX license (default MIT, LIC-01)")
+    parser.add_argument("--license", choices=LICENSE_CHOICES, default=None, help="LIC-01")
     parser.add_argument("--scope", choices=sorted(SCOPE_VERSIONS), default=None, help="PLN-19")
     parser.add_argument("--version", default=None, help="override initial version from scope")
     parser.add_argument("--start-kind", choices=START_KINDS, default=None, help="PLN-02")
+    parser.add_argument("--working-language", choices=("en", "de"), default=None, help="PLN-02")
     parser.add_argument("--repository", default=None, help="project repository URL")
     parser.add_argument("--decouple-repo", default=None, help="GitHub owner/repo for decoupling")
-    parser.add_argument("--local-only", action="store_true", help="decouple for local-only use")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--local-only", action="store_true", help="Git variant local only")
+    variant.add_argument("--local-first", action="store_true", help="local first, then GitHub")
     parser.add_argument("--architecture", choices=sorted(ARCH_CHOICES), default=None)
     parser.add_argument("--doc-languages", choices=sorted(DOC_LANGUAGE_CHOICES), default=None)
-    parser.add_argument("--ui-languages", choices=("en", "en,de"), default=None)
+    parser.add_argument("--ui-languages", choices=("en", "en,de"), default=None, help="UI-15")
     parser.add_argument("--ai-tools", default=None, help="comma-separated AI tools to keep")
     for block in ASKED_BLOCKS:
         parser.add_argument(f"--{block}", choices=("yes", "no"), default=None)
@@ -810,7 +1207,9 @@ def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--working-data", default=None, help="summary of working data location")
     parser.add_argument("--backup-working-data", choices=("yes", "no"), default=None)
     parser.add_argument("--dry-run", action="store_true", help="show changes without writing")
-    parser.add_argument("--relock", action="store_true", help="run uv lock and npm lock update")
+    parser.add_argument(
+        "--no-relock", action="store_true", help="leave uv.lock and package-lock.json (tests only)"
+    )
     parser.add_argument("--no-regenerate", action="store_true", help="skip regenerating notices")
 
 
@@ -834,27 +1233,36 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         return 0
     if args.command == "apply":
         try:
-            config = _config_from_args(args)
+            config = _config_from_args(args, root)
             report = apply_setup(
                 root,
                 config,
                 dry_run=args.dry_run,
-                relock=args.relock,
+                relock=not args.no_relock,
                 regenerate=not args.no_regenerate,
             )
-        except ValueError as error:
+        except (ValueError, RuntimeError, OSError) as error:
             sys.stderr.write(f"setup: {error}\n")
             return 2
+        except subprocess.CalledProcessError as error:
+            command = " ".join(map(str, error.cmd))
+            sys.stderr.write(f"setup: {command} failed with exit code {error.returncode}\n")
+            return 2
         mode = "dry-run" if args.dry_run else "applied"
-        sys.stdout.write(
-            f"setup ({mode}): {config.name} {config.resolved_version()} ({config.license})\n"
-            f"  pruned blocks: {', '.join(report.pruned_blocks) or 'none'}\n"
-            f"  pruned languages: {', '.join(report.pruned_languages) or 'none'}\n"
-            f"  pruned pointers: {', '.join(report.pruned_pointers) or 'none'}\n"
-        )
-        for step in report.next_actions:
-            sys.stdout.write(f"  next: {step}\n")
-        return 0
+        lines = [
+            f"setup ({mode}): {config.name} {config.resolved_version()} ({config.license})",
+            f"  pruned blocks: {', '.join(report.pruned_blocks) or 'none'}",
+            f"  pruned languages: {', '.join(report.pruned_languages) or 'none'}",
+            f"  pruned pointers: {', '.join(report.pruned_pointers) or 'none'}",
+            f"  {'would update' if args.dry_run else 'updated'}: {', '.join(report.updated_files)}",
+            f"  {'would create' if args.dry_run else 'created'}: "
+            f"{', '.join(report.created_files) or 'nothing'}",
+            f"  archived files in Git: {', '.join(report.git_files) or 'none'}",
+        ]
+        lines += [f"  leftover: {orphan}" for orphan in report.orphans]
+        lines += [f"  next: {step}" for step in report.next_actions]
+        sys.stdout.write("\n".join(lines) + "\n")
+        return 1 if report.orphans else 0
     return 2
 
 

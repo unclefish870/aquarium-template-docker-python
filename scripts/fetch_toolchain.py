@@ -24,9 +24,13 @@ do not count on it.
 
 Any missing or mismatching file stops the build, with every problem named.
 
+--leave-out <python folder>: only removes from that Python the parts [python] leave_out_modules
+and leave_out_paths name (LIC-05), for the runtime image; a name that matches nothing stops it.
+
 Usage:
     python fetch_toolchain.py --arch x86_64|aarch64 --targets <targets.toml>
         --toolchain <dir> --out <dir> [--kinds tool,model] [--base-status <dpkg status>]
+    python fetch_toolchain.py --targets <targets.toml> --leave-out <python folder>
 """
 
 import argparse
@@ -213,6 +217,30 @@ def copy_debs(archives: Path, names: set[str], folder: Path) -> int:
     return len(names)
 
 
+def leave_out(python: Path, section: dict[str, Any]) -> tuple[int, list[str]]:
+    """Remove the modules and paths [python] leaves out; return how many, and what matched nothing.
+
+    A module is its file in lib-dynload (`_dbm.cpython-315-x86_64-linux-gnu.so`); a path is a
+    pattern relative to the Python folder.
+    """
+    modules = section.get("leave_out_modules", [])
+    patterns = [f"lib/python3.*/lib-dynload/{name}.*.so" for name in modules]
+    patterns += section.get("leave_out_paths", [])
+    removed = 0
+    unmatched = []
+    for pattern in patterns:
+        found = sorted(python.glob(pattern))
+        if not found:
+            unmatched.append(pattern)
+        for path in found:
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            removed += 1
+    return removed, unmatched
+
+
 def kinds(value: str) -> set[str]:
     """Return the kinds of a comma-separated list; only those this script can load."""
     chosen = set(value.split(","))
@@ -224,10 +252,12 @@ def kinds(value: str) -> set[str]:
 def main() -> None:
     """Collect, verify and copy every file the build needs for one architecture."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--arch", required=True, choices=["x86_64", "aarch64"])
     parser.add_argument("--targets", required=True, type=Path)
-    parser.add_argument("--toolchain", required=True, type=Path)
-    parser.add_argument("--out", required=True, type=Path)
+    leaving = "--leave-out" in sys.argv
+    parser.add_argument("--leave-out", type=Path, help="only leave parts out of this Python")
+    parser.add_argument("--arch", required=not leaving, choices=["x86_64", "aarch64"])
+    parser.add_argument("--toolchain", required=not leaving, type=Path)
+    parser.add_argument("--out", required=not leaving, type=Path)
     parser.add_argument(
         "--kinds",
         default="tool,model,wheel,license",
@@ -238,6 +268,14 @@ def main() -> None:
     args = parser.parse_args()
 
     targets = tomllib.loads(args.targets.read_text(encoding="utf-8"))
+    if args.leave_out:
+        removed, unmatched = leave_out(args.leave_out, targets.get("python", {}))
+        if unmatched:
+            sys.exit(
+                f"fetch: nothing in Python matches {', '.join(unmatched)} ([python] leave_out)"
+            )
+        sys.stderr.write(f"fetch: {removed} parts of Python left out of the runtime\n")
+        return
     entries = targets.get("file", [])
     files, errors = fetch_files(entries, args.arch, args.kinds, args.toolchain, args.out)
     if errors:

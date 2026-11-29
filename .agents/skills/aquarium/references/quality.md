@@ -20,7 +20,8 @@ is cheaper than jumping several versions later. Missing wheels are the one legit
 
 **Rejected alternatives.** "Stay on an older version for stability": security support ends, and the eventual jump is
 larger. "Build missing wheels ourselves": the image would contain files nobody else verified; uv builds no package
-(`no-build`, FMT-14).
+(`no-build`, FMT-14). The one exception is a self-provided package (REL-03): built once, outside the build, from the
+unmodified upstream source, archived with its checksum, and only with the owner's approval.
 
 **Applies when.** Always; on every update of `targets.toml` and before every release.
 
@@ -267,7 +268,7 @@ stored layout.
 - **paths:** no two paths in the repository differ only in upper and lower case (CTR-01),
 - **pointer files:** they contain only the pointer (DOC-12),
 - **rule files:** the Aquarium rule files match their checksums (PRI-06), the rules block in `AGENTS.md` matches the
-  skill (PRI-13),
+  skill (PRI-13), and `AGENTS.md` "Current state" keeps its project-owned marker and required fields (DOC-11, GIT-12),
 - **consistency of forced duplicates** (PRI-13),
 - **package:** no blocked tool used (STK-07); every tool of the package has its workbench section (UI-12),
 - **API:** no JSON endpoint without a schema, `docs/openapi.json` and the generated client, types and Zod schemas
@@ -313,6 +314,7 @@ Docker (CTR-11). Four levels, each with a time budget on a current developer mac
 | ruff check and format, mypy strict, import-linter | yes | yes | yes |
 | deptry, vulture, typos (QUA-16) | yes | yes | yes |
 | unit, contract and structural tests | yes | yes | yes |
+| `AGENTS.md` "Current state": its form; in the commit hook also that the commit updates it (GIT-12) | yes | yes | yes |
 | gitleaks | yes | yes | yes |
 | Biome, ESLint, stylelint, `vue-tsc`, type coverage, knip, dependency-cruiser (UI-09, QUA-16) | yes | yes | yes |
 | integration tests in parallel (QUA-09), Schemathesis against the API's document among them (UI-18) | – | on a change to Python code, tests or configuration | yes, with coverage |

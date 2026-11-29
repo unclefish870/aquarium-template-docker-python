@@ -280,3 +280,49 @@ def test_a_damaged_local_file_stops_the_build_with_every_problem_named(
     message = capsys.readouterr().err
     assert "tool.tar.gz: SHA-256 does not match" in message
     assert "gone.tar.gz: not in the local toolchain" in message
+
+
+def _python_tree(root: Path) -> Path:
+    for name in (
+        "bin/python3",
+        "bin/idle3",
+        "bin/idle3.15",
+        "lib/libtcl9.0.so",
+        "lib/tcl9.0/init.tcl",
+        "lib/python3.15/lib-dynload/_dbm.cpython-315-x86_64-linux-gnu.so",
+        "lib/python3.15/lib-dynload/_tkinter.cpython-315-x86_64-linux-gnu.so",
+        "lib/python3.15/tkinter/__init__.py",
+        "lib/python3.15/dbm/sqlite3.py",
+    ):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(b"x")
+    return root
+
+
+def test_the_runtime_leaves_out_the_parts_python_does_not_need(tmp_path: Path) -> None:
+    """LIC-05: Berkeley DB (Sleepycat) and the Tk stack never reach the runtime image."""
+    python = _python_tree(tmp_path / "python")
+    section = {
+        "leave_out_modules": ["_dbm", "_tkinter"],
+        "leave_out_paths": ["bin/idle3*", "lib/libtcl*", "lib/tcl*", "lib/python3.*/tkinter"],
+    }
+    removed, unmatched = fetch_toolchain.leave_out(python, section)
+    assert (removed, unmatched) == (7, [])
+    left = sorted(str(p.relative_to(python)) for p in python.rglob("*") if p.is_file())
+    assert left == ["bin/python3", "lib/python3.15/dbm/sqlite3.py"]
+
+
+def test_a_part_to_leave_out_that_python_lacks_stops_the_build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    python = _python_tree(tmp_path / "python")
+    (tmp_path / "targets.toml").write_text(
+        '[python]\nleave_out_modules = ["_gdbm"]\nleave_out_paths = ["bin/idle3*"]\n',
+        encoding="utf-8",
+    )
+    argv = ["fetch_toolchain.py", "--targets", str(tmp_path / "targets.toml")]
+    monkeypatch.setattr(sys, "argv", [*argv, "--leave-out", str(python)])
+    with pytest.raises(
+        SystemExit, match=r"nothing in Python matches lib/python3\.\*/lib-dynload/_gdbm"
+    ):
+        fetch_toolchain.main()

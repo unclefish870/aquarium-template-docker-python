@@ -99,8 +99,9 @@ sentence it is explained with (BLK-02), files (paths or globs), its Python packa
 dev group), tests, documentation sections, import-linter contracts, its entries in `targets.toml`, its npm packages
 and top-level keys of `package.json`, its texts (prefixes of the i18n keys), the names core files may use only on lines
 marked for it, the blocks it requires, and whether it is template-only. A structural test assigns every file of the
-repository to exactly one owner: the core, one block, or template-only. `playground/` is outside the manifest and untouched by `scripts/prune`
-(PLN-20).
+repository to exactly one owner: the core, one block, an optional interface language (`[language.<code>]`), the
+pointer file of one AI tool (`[pointer.<tool>]`, SET-05), or template-only. `playground/` is outside the manifest and
+untouched by `scripts/prune` (PLN-20).
 
 **Why.** Pruning and restoring are only reliable if the manifest is complete. The test turns "complete" from a promise
 into a fact.
@@ -136,8 +137,13 @@ updated. "Remove blocks only in the setup step": requirements change during the 
 
 **Rule.** `scripts/prune` removes blocks (SET-03) and restores them: `scripts/prune --restore <block>` takes the
 block's files and entries from the template version recorded in `[standards]` of `targets.toml`, reading the template
-repository. It never mixes template versions. The restored block is then adapted to the project like any other code,
-in a planned step.
+repository (its tag `v<version>`) or a local copy given with `--from <path>`. It never mixes template versions: the
+source must name the same version and carry the same `.agents/skills/aquarium/SHA256SUMS` as the project. A restore is
+the reverse of the prune: packages go back where they were, texts and keys in the template's order; a file with marks
+of the restored block whose own owner is still removed stays away, and the script names it. Besides the blocks it
+takes `--without-language <code>`, `--pointer <tool>` and `--template-only` (not with `--restore`), `--dry-run` and
+`--no-lock`; it never follows a link. The restored block is then adapted to the project like any other code, in a
+planned step.
 
 **Why.** Needs change; a removed block must come back exactly as it was tested, matching the rest of the project.
 

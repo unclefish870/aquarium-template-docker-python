@@ -420,3 +420,96 @@ def test_cli_returns_expected_exit_codes(tmp_path: Path) -> None:
     assert prune.main(["--root", str(repo)]) == 2
     assert prune.main(["--root", str(repo), "nonexistent"]) == 1
     assert prune.main(["--root", str(repo), "--dry-run", "--no-lock", "beta"]) == 0
+
+
+def test_restore_leaves_away_a_file_whose_own_block_is_still_removed(tmp_path: Path) -> None:
+    """BLK-05: a file of gamma with a marker of alpha stays away while gamma is removed."""
+    template = _make_repo(tmp_path / "template")
+    _write(template, "src/gamma_alpha.py", f"GAMMA = 1\nA = 1  # {_M}block alpha\n")
+    blocks = template / "config/build/blocks.toml"
+    blocks.write_text(
+        blocks.read_text(encoding="utf-8").replace(
+            'files = ["src/gamma.py"]', 'files = ["src/gamma.py", "src/gamma_alpha.py"]'
+        ),
+        encoding="utf-8",
+    )
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    selection = prune.Selection(blocks=frozenset({"alpha", "gamma"}))
+    prune.prune_repository(project, selection, relock=False, regenerate_docs=False)
+    assert not (project / "src/gamma_alpha.py").exists()
+
+    restored = prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert restored.kept_away == ["src/gamma_alpha.py"]
+    assert not (project / "src/gamma_alpha.py").exists()
+    assert (project / "src/empty_after.py").is_file()  # a core file emptied by the markers
+
+
+def test_restore_is_the_exact_reverse_of_prune(tmp_path: Path) -> None:
+    """BLK-05: no package twice, the texts in their place, the JSON as it was."""
+    template = _make_repo(tmp_path / "template")
+    package = json.loads((template / "frontend/package.json").read_text(encoding="utf-8"))
+    package["description"] = "Grüße"
+    _write(
+        template, "frontend/package.json", json.dumps(package, indent=2, ensure_ascii=False) + "\n"
+    )
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    selection = prune.Selection(blocks=frozenset({"alpha", "beta"}))
+    prune.prune_repository(project, selection, relock=False, regenerate_docs=False)
+    pyproject = tomllib.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
+    assert any(pin.startswith("moved-to-dev") for pin in pyproject["dependency-groups"]["dev"])
+
+    prune.restore_repository(
+        project, selection, source=template, relock=False, regenerate_docs=False
+    )
+    pyproject = tomllib.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
+    assert not any(pin.startswith("moved-to-dev") for pin in pyproject["dependency-groups"]["dev"])
+    assert any(pin.startswith("moved-to-dev") for pin in pyproject["project"]["dependencies"])
+    for name in ("config/frontend/i18n/en.json", "frontend/package.json"):
+        assert (project / name).read_text(encoding="utf-8") == (template / name).read_text(
+            encoding="utf-8"
+        ), name
+
+
+def test_restore_refuses_a_source_with_other_skill_checksums(tmp_path: Path) -> None:
+    """BLK-05: the version alone does not bind the source, the skill's checksums do."""
+    template = _make_repo(tmp_path / "template")
+    _write(template, ".agents/skills/aquarium/SHA256SUMS", "aaaa  SKILL.md\n")
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    prune.prune_repository(
+        project, prune.Selection(blocks=frozenset({"beta"})), relock=False, regenerate_docs=False
+    )
+    _write(template, ".agents/skills/aquarium/SHA256SUMS", "bbbb  SKILL.md\n")
+    with pytest.raises(ValueError, match="SHA256SUMS differs"):
+        prune.restore_repository(
+            project,
+            prune.Selection(blocks=frozenset({"beta"})),
+            source=template,
+            relock=False,
+            regenerate_docs=False,
+        )
+
+
+def test_prune_never_writes_through_a_link(tmp_path: Path) -> None:
+    """A link may lead out of the repository; prune leaves it and its target alone."""
+    outside = tmp_path / "outside.py"
+    outside.write_text(f"X = 1  # {_M}block alpha\n", encoding="utf-8")
+    repo = _make_repo(tmp_path / "proj")
+    (repo / "src" / "linked.py").symlink_to(outside)
+    prune.prune_repository(
+        repo, prune.Selection(blocks=frozenset({"alpha"})), relock=False, regenerate_docs=False
+    )
+    assert outside.read_text(encoding="utf-8") == f"X = 1  # {_M}block alpha\n"
+
+
+def test_from_without_restore_is_refused(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path / "proj")
+    assert prune.main(["--root", str(repo), "--from", str(repo), "beta"]) == 2

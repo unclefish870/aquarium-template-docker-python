@@ -105,7 +105,7 @@ for the user and the agent, who share one working language.
 | `docs/adr/` | architecture decision records | always |
 | `CHANGELOG.md` | generated from Conventional Commits; German part per DOC-06 | always |
 | `SECURITY.md` | how to report vulnerabilities | always |
-| `LICENSE` | MIT with the copyright lines (LIC-01) | always |
+| `LICENSE` | the full text of the user's license with the project owner's copyright line (LIC-01, SET-09) | always |
 
 Documents belong to building blocks and are removed with them (SET-03).
 

@@ -287,8 +287,9 @@ document it was made for, and is written only while the document still has it; o
 program are read from `reference/seed/reference.tinydb` and never changed: the build's license inventory
 (`scripts/licenses.py generate`) writes the **component and license directory** (every shipped third-party Python,
 frontend, Debian, tool and vendored component plus the Aquarium template itself, with version, SPDX license, source
-and NOTICE text) into table `components` (and weak-copyleft, font and template license texts into `license_texts`),
-which the page About displays and lets users search (LIC-01, LIC-05).
+and NOTICE text) into table `components` (and weak-copyleft, font and template license texts into `license_texts`,
+and the license texts of the Rust crates and libraries compiled into the binaries, each once, into `notice_texts`,
+which a component names by id in `texts`), which the page About displays and lets users search (LIC-01, LIC-05).
 
 The program itself keeps one document there, the **tool directory with the system profile**. Every start describes
 the system it runs on (architecture, the CPU and memory limits of the container, the versions of Python, Django and

@@ -27,11 +27,18 @@ class ComponentNotice:
     Attributes:
         name: Component name.
         version: Installed or shipped version.
-        ecosystem: Origin group (`aquarium`, `tool`, `vendored`, `python`, `npm`, `debian`).
+        ecosystem: Origin group (`aquarium`, `tool`, `native`, `vendored`, `python`, `cargo`,
+            `npm`, `debian`).
         license: SPDX license expression.
-        inclusion: How the component is shipped.
+        inclusion: How the component is shipped, in English (as in THIRD_PARTY_NOTICES.md).
+        kind: The kind of inclusion as a text key for the page (`python`, `debian_base`, ...);
+            empty when the reference data predates it.
+        part_of: For a Rust crate or library compiled into a shipped binary, the binaries it is
+            compiled into (`granian, orjson`, `CPython (_ssl, _hashlib)`); empty otherwise.
         source: Upstream URL or source reference.
         notice: Attribution or NOTICE text, empty when none applies.
+        texts: For a component compiled into a shipped binary, the ids of the license texts it
+            ships with; each text is kept once for all components (`read_notice_texts`).
     """
 
     name: str
@@ -39,8 +46,11 @@ class ComponentNotice:
     ecosystem: str
     license: str
     inclusion: str = ""
+    kind: str = ""
+    part_of: str = ""
     source: str = ""
     notice: str = ""
+    texts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

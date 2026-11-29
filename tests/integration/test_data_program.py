@@ -14,7 +14,7 @@ from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.platform import multiwriter
+from app.platform import django_setup, multiwriter
 from conftest import ROOT, Run
 from databases import live
 from next_version import TAG, NextVersion
@@ -108,17 +108,36 @@ def test_a_program_app_of_the_next_version_gets_its_tables_in_the_program_databa
     assert len(list(program.backups.glob("*.tar*"))) == 1  # the data existed: a backup first
 
 
-def test_a_missing_program_database_is_created_after_a_backup(program: AppPaths) -> None:
+def test_a_missing_program_database_is_created_after_a_backup(
+    program: AppPaths, events: pytest.LogCaptureFixture
+) -> None:
     """As after a restore of a backup that holds none: the migration makes it anew (BAK-04)."""
     from app.platform.sqlite_backend.base import forget  # noqa: PLC0415 - Django is set up
 
     assert _run(program, "status").code == ExitCode.SUCCESS
-    for file in program.config.glob("program.sqlite*"):
-        file.unlink()
+    # As a restore switches the files: once no connection of any thread holds the database, which
+    # removes multiwriter's sidecars too; a log still open would bring the old file back.
+    django_setup.close_connections()
+    with multiwriter.exclusive([program.program_db], wait=30, again=django_setup.close_connections):
+        for file in program.config.glob("program.sqlite*"):
+            file.unlink()
     forget(program.program_db)  # as a new process, which never opened it
+    events.clear()
     assert _run(program, "status").code == ExitCode.SUCCESS
     assert _tables(program.program_db) == PROGRAM_TABLES
-    assert len(list(program.backups.glob("*.tar*"))) == 1
+    # What the start did instead, should the backup be missing: migrated, backed up, kept waiting.
+    seen = [
+        (record.msg, getattr(record, "file", None), getattr(record, "detail", None))
+        for record in events.records
+        if record.msg
+        in {
+            Event.MIGRATION_APPLIED,
+            Event.BACKUP_CREATED,
+            Event.BACKUP_FAILED,
+            Event.OUTBOX_WAITING,
+        }
+    ]
+    assert len(list(program.backups.glob("*.tar*"))) == 1, seen
 
 
 @pytest.mark.parametrize("argv", [("--help",), ("--version",), ("health",)])

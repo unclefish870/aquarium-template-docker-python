@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -96,10 +95,8 @@ def test_collect_image_licenses_writes_expected_collection(tmp_path: Path) -> No
 )
 def test_pruning_external_access_drops_jwcrypto_and_swagger_from_notices(tmp_path: Path) -> None:
     copy = pruned(tmp_path / "no-outside", with_dependents({"external-access", "example"}))
-    # Link frontend/node_modules and toolchain read-only so license collection sees package files.
+    # Link frontend/node_modules read-only so license collection sees package files.
     (copy / "frontend" / "node_modules").symlink_to(ROOT / "frontend" / "node_modules")
-    if (ROOT / "toolchain").is_dir():
-        shutil.copytree(ROOT / "toolchain" / ".base-image", copy / "toolchain" / ".base-image")
 
     count, notices_path, tinydb_path = license_tool.generate(copy)
     assert count > 100
@@ -117,3 +114,344 @@ def test_pruning_external_access_drops_jwcrypto_and_swagger_from_notices(tmp_pat
 
     # Clean symlink before tmp_path teardown.
     (copy / "frontend" / "node_modules").unlink()
+
+
+_INVENTORY = """
+[package."grep"]
+needed_by = ["base image"]
+license = "GPL-3+"
+x86_64 = "3.11-4"
+aarch64 = "3.11-4+b1"
+
+[package."libc6"]
+needed_by = ["base image"]
+license = "LGPL-2.1+"
+x86_64 = "2.41-12"
+aarch64 = "2.41-12"
+
+[package."libpq5"]
+needed_by = ["libpq5"]
+license = "PostgreSQL"
+x86_64 = "17.6-1"
+aarch64 = "17.6-1"
+"""
+
+
+def _targets(runtime: list[str], architectures: list[str]) -> dict[str, object]:
+    return {
+        "toolchain": {"architectures": architectures},
+        "debian_packages": {"snapshot": "20261123T000000Z", "runtime": runtime},
+    }
+
+
+def _inventory(root: Path, text: str = _INVENTORY) -> Path:
+    path = root / "config" / "build" / "debian_runtime.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return root
+
+
+def test_debian_packages_come_from_the_inventory_the_same_for_every_architecture(
+    tmp_path: Path,
+) -> None:
+    """LIC-05: both architectures' versions, never the running system's dpkg database."""
+    root = _inventory(tmp_path)
+    found = {
+        c.name: c
+        for c in license_tool.collect_debian(root, _targets(["libpq5"], ["x86_64", "aarch64"]))
+    }
+    assert found["grep"].version == "3.11-4 (x86-64), 3.11-4+b1 (ARM64)"
+    assert found["libc6"].version == "2.41-12"
+    assert (found["grep"].kind, found["libpq5"].kind) == ("debian_base", "debian_runtime")
+    one = license_tool.collect_debian(root, _targets(["libpq5"], ["aarch64"]))
+    assert {c.name: c.version for c in one}["grep"] == "3.11-4+b1"
+
+
+def test_a_debian_package_whose_root_is_pruned_leaves_the_inventory(tmp_path: Path) -> None:
+    root = _inventory(tmp_path)
+    names = {c.name for c in license_tool.collect_debian(root, _targets([], ["x86_64"]))}
+    assert names == {"grep", "libc6"}
+
+
+def test_a_missing_or_stale_debian_inventory_stops_the_inventory(tmp_path: Path) -> None:
+    """LIC-05: never a smaller inventory without a word."""
+    with pytest.raises(license_tool.InventoryError, match=r"debian_runtime\.toml is missing"):
+        license_tool.collect_debian(tmp_path, _targets(["libpq5"], ["x86_64"]))
+    root = _inventory(tmp_path)
+    with pytest.raises(license_tool.InventoryError, match="lacks ca-certificates"):
+        license_tool.collect_debian(root, _targets(["ca-certificates"], ["x86_64"]))
+    _inventory(tmp_path, _INVENTORY.replace('aarch64 = "2.41-12"\n', ""))
+    with pytest.raises(license_tool.InventoryError, match="libc6 lacks an architecture"):
+        license_tool.collect_debian(root, _targets([], ["x86_64", "aarch64"]))
+
+
+def test_cpython_names_the_archive_of_each_image_architecture() -> None:
+    targets = {
+        "toolchain": {"architectures": ["x86_64", "aarch64"]},
+        "python": {"version": "3.15.2", "build": "20261123"},
+        "file": [
+            {"kind": "python", "arch": "aarch64", "source": "https://example.org/aarch64.tar.gz"},
+            {"kind": "python", "arch": "x86_64", "source": "https://example.org/x86.tar.gz"},
+        ],
+    }
+    cpython = next(
+        c for c in license_tool.collect_targets(ROOT, targets) if c.name.startswith("CPython")
+    )
+    assert cpython.source == (
+        "https://example.org/x86.tar.gz (x86-64), https://example.org/aarch64.tar.gz (ARM64)"
+    )
+
+
+def test_the_audit_ends_with_a_message_when_a_source_is_missing(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing(*_: object) -> list[license_tool.Component]:
+        raise license_tool.InventoryError("config/build/debian_runtime.toml is missing")
+
+    monkeypatch.setattr(license_tool, "collect_debian", missing)
+    # Only this source is missing: a pruned copy's npm packages are not the test's concern.
+    monkeypatch.setattr(license_tool, "collect_npm", lambda *_, **__: [])
+    assert license_tool.main(["audit"]) == 1
+    assert "debian_runtime.toml is missing" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("dep5", "spdx"),
+    [
+        ("GPL-2+ AND GPL-2+ and curl AND Expat", "curl AND GPL-2.0-or-later AND MIT"),
+        ("GPL-3+ with Bison exception", "GPL-3.0-or-later"),
+        ("LGPL-2.1+-with-link-exception", "LGPL-2.1-or-later"),
+        (
+            "REGCOMP, and GPL-1+ or Artistic",
+            "Artistic-1.0-Perl AND GPL-1.0-or-later AND LicenseRef-REGCOMP",
+        ),
+        ("GFDL-NIV-1.3", "GFDL-1.3-no-invariants-only"),
+        ("BSD-3-clause AND public-domain", "BSD-3-Clause AND LicenseRef-public-domain"),
+        ("GPL", "GPL-1.0-or-later"),
+        ("", ""),
+    ],
+)
+def test_debian_copyright_licenses_become_spdx_expressions(dep5: str, spdx: str) -> None:
+    """LIC-05: every license a copyright file names, as SPDX (LicenseRef-… where SPDX has none)."""
+    assert license_tool.debian_spdx(dep5) == spdx
+
+
+def test_an_approval_holds_only_for_the_license_it_was_given_for() -> None:
+    """LIC-02: a package that changes its license needs a new decision."""
+    policy = license_tool.load_policy(ROOT)
+    changed = license_tool.Component(
+        name="certifi",
+        version="1.0.0",
+        ecosystem="python",
+        license="LGPL-2.1-only",
+        inclusion="Python runtime package",
+        source="https://github.com/certifi/python-certifi",
+        license_text="text",
+    )
+    assert any("decide again" in msg for msg in license_tool._audit_component(changed, policy))
+
+
+_BUNDLED = """
+[python]
+version = "3.15.2+20261123"
+license = "Python-2.0 AND CNRI-Python"
+text = "PSF LICENSE AGREEMENT"
+
+[wheel."orjson"]
+version = "{orjson}"
+x86_64 = "orjson-x86_64.whl"
+aarch64 = "orjson-aarch64.whl"
+sboms = ["orjson.cyclonedx.json"]
+
+[wheel."left-behind"]
+version = "1.0.0"
+x86_64 = "left_behind-x86_64.whl"
+sboms = []
+
+[[component]]
+name = "xxhash-rust"
+version = "0.8.19"
+ecosystem = "cargo"
+license = "BSL-1.0"
+source = "https://crates.io/crates/xxhash-rust/0.8.19"
+part_of = ["orjson"]
+architectures = ["aarch64", "x86_64"]
+texts = ["b51"]
+
+[[component]]
+name = "core_detect"
+version = "1.0.0"
+ecosystem = "cargo"
+license = "MIT OR Apache-2.0"
+source = "https://crates.io/crates/core_detect/1.0.0"
+part_of = ["orjson"]
+architectures = ["x86_64"]
+texts = ["a2", "m17"]
+
+[[component]]
+name = "openssl"
+version = "3.5.9"
+ecosystem = "native"
+license = "Apache-2.0"
+source = "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz"
+part_of = ["python"]
+modules = ["_hashlib", "_ssl"]
+architectures = ["aarch64", "x86_64"]
+texts = ["a2"]
+
+[[component]]
+name = "only-in-a-pruned-wheel"
+version = "1.0"
+ecosystem = "cargo"
+license = "MIT"
+source = "https://crates.io/crates/only-in-a-pruned-wheel/1.0"
+part_of = ["left-behind"]
+architectures = ["x86_64"]
+texts = ["m17"]
+
+[text."a2"]
+files = ["LICENSE-APACHE", "LICENSE.txt"]
+text = "Apache License"
+
+[text."b51"]
+files = ["LICENSE"]
+text = "Boost Software License"
+
+[text."m17"]
+files = ["LICENSE-MIT"]
+text = "Permission is hereby granted"
+"""
+
+
+def _bundled(root: Path, **changes: str) -> tuple[Path, dict[str, object]]:
+    """A project root with the real pyproject.toml and uv.lock and a small bundled inventory."""
+    root.mkdir(parents=True, exist_ok=True)
+    for name in ("pyproject.toml", "uv.lock"):
+        (root / name).write_bytes((ROOT / name).read_bytes())
+    _, _, versions = license_tool._reach_python(ROOT)
+    path = root / "config" / "build" / "bundled_runtime.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_BUNDLED.format(orjson=changes.get("orjson", versions["orjson"])), "utf-8")
+    targets = {
+        "toolchain": {"architectures": ["x86_64", "aarch64"]},
+        "python": {"version": changes.get("python", "3.15.2"), "build": "20261123"},
+    }
+    return root, targets
+
+
+def test_compiled_in_components_come_from_the_bundled_inventory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LIC-05: the Rust crates of the wheels and the libraries in CPython, per architecture."""
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "orjson")
+    root, targets = _bundled(tmp_path)
+    found = {c.name: c for c in license_tool.collect_bundled(root, targets)}
+    assert set(found) == {"xxhash-rust", "core_detect", "openssl"}  # a pruned wheel's crate leaves
+    assert (found["xxhash-rust"].kind, found["xxhash-rust"].part_of) == ("rust_crate", "orjson")
+    assert found["xxhash-rust"].inclusion == "Rust crate compiled into orjson"
+    assert found["core_detect"].inclusion == "Rust crate compiled into orjson, x86-64 only"
+    assert found["openssl"].part_of == "CPython (_hashlib, _ssl)"
+    assert found["openssl"].inclusion == "library compiled into CPython (_hashlib, _ssl)"
+    assert (found["openssl"].kind, found["openssl"].notice) == ("native_library", "")
+    assert [t.text for t in found["openssl"].texts] == ["Apache License"]
+    assert [(t.id, t.files) for t in found["core_detect"].texts] == [
+        ("a2", ("LICENSE-APACHE", "LICENSE.txt")),
+        ("m17", ("LICENSE-MIT",)),
+    ]
+
+
+def test_equal_license_texts_stand_once_with_every_component_that_ships_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LIC-05: the notices, the page "About" and the image's collection keep each text once."""
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "orjson")
+    root, targets = _bundled(tmp_path)
+    components = license_tool.collect_bundled(root, targets)
+    notices = license_tool.render_notices(components)
+    assert notices.count("Apache License") == 1
+    assert "### Text a2 (LICENSE-APACHE, LICENSE.txt)" in notices
+    assert "Shipped by: core_detect 1.0.0, openssl 3.5.9" in notices
+    tinydb = json.loads(license_tool.render_tinydb(components))
+    assert [t["id"] for t in tinydb["notice_texts"].values()] == ["a2", "b51", "m17"]
+    by_name = {c["name"]: c for c in tinydb["components"].values()}
+    assert by_name["core_detect"]["texts"] == ["a2", "m17"]
+    assert tinydb["components"]["1"]["notice"] == ""
+    (root / "reference" / "seed").mkdir(parents=True)
+    (root / "reference" / "seed" / "reference.tinydb").write_text(
+        license_tool.render_tinydb(components), encoding="utf-8"
+    )
+    out = tmp_path / "image-licenses"
+    assert license_tool.collect_image_licenses(root, out) == 3
+    shared = sorted(path.name for path in (out / "notices" / "texts").iterdir())
+    assert shared == ["a2.txt", "b51.txt", "m17.txt"]
+    crate = (out / "notices" / "cargo-core_detect-1.0.0.txt").read_text(encoding="utf-8")
+    assert "texts/a2.txt\ntexts/m17.txt" in crate
+    assert (out / "notices" / "texts" / "a2.txt").read_text(encoding="utf-8") == (
+        "Shipped as: LICENSE-APACHE, LICENSE.txt\n\nApache License\n"
+    )
+
+
+def test_a_license_text_the_inventory_does_not_hold_stops_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "orjson")
+    root, targets = _bundled(tmp_path)
+    path = root / "config" / "build" / "bundled_runtime.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace('[text."b51"]', '[text."b52"]'))
+    with pytest.raises(
+        license_tool.InventoryError, match=r"xxhash-rust 0\.8\.19 names the license"
+    ):
+        license_tool.collect_bundled(root, targets)
+
+
+def test_cpython_takes_its_license_and_text_from_the_bundled_inventory(tmp_path: Path) -> None:
+    root, targets = _bundled(tmp_path)
+    cpython = next(
+        c for c in license_tool.collect_targets(root, targets) if c.name.startswith("CPython")
+    )
+    assert (cpython.license, cpython.notice) == (
+        "Python-2.0 AND CNRI-Python",
+        "PSF LICENSE AGREEMENT",
+    )
+
+
+def test_a_missing_or_stale_bundled_inventory_stops_the_inventory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LIC-05: a new wheel version, a new compiled package or a new Python is never left out."""
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "orjson")
+    with pytest.raises(license_tool.InventoryError, match=r"bundled_runtime\.toml is missing"):
+        license_tool.read_bundled(tmp_path, {"python": {"version": "3.15.2", "build": "1"}})
+    root, targets = _bundled(tmp_path / "old-python", python="3.15.3")
+    with pytest.raises(license_tool.InventoryError, match=r"is for Python 3\.15\.2\+20261123"):
+        license_tool.collect_bundled(root, targets)
+    root, targets = _bundled(tmp_path / "old-wheel", orjson="0.0.1")
+    with pytest.raises(license_tool.InventoryError, match=r"out of date for orjson 0\.0\.1"):
+        license_tool.collect_bundled(root, targets)
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name in {"orjson", "brotli"})
+    root, targets = _bundled(tmp_path / "new-wheel")
+    with pytest.raises(license_tool.InventoryError, match=r"brotli \(not in it, but compiled\)"):
+        license_tool.collect_bundled(root, targets)
+
+
+def test_a_native_wheel_entry_holds_only_for_a_shipped_wheel_and_its_version() -> None:
+    """LIC-05: a new version must be checked again, an entry without its wheel goes."""
+    policy = license_tool.load_policy(ROOT)
+    runtime, _, versions = license_tool._reach_python(ROOT)
+    assert license_tool._audit_native_wheels(policy, runtime, versions) == []
+    old = {**versions, "cffi": "0.0.1"}
+    problems = license_tool._audit_native_wheels(policy, runtime - {"brotli"}, old)
+    assert len(problems) == 2
+    assert "python/brotli: stale [[native_wheel]]" in problems[0]
+    assert "python/cffi: [[native_wheel]] in config/build/licenses.toml is for 2.1.1" in problems[1]
+
+
+def test_the_collection_keeps_two_versions_of_one_library_apart(tmp_path: Path) -> None:
+    out = tmp_path / "image-licenses"
+    license_tool.collect_image_licenses(ROOT, out)
+    texts = sorted(path.name for path in (out / "notices").glob("native-openssl-*.txt"))
+    assert len(texts) == 2
+    first = (out / "notices" / texts[0]).read_text(encoding="utf-8")
+    shared = first.rsplit("LICENSE TEXTS (in texts/):\n", 1)[1].split()
+    assert shared == (out / "notices" / texts[1]).read_text(encoding="utf-8").split()[-1:]
+    assert "Apache License" in (out / "notices" / shared[0]).read_text(encoding="utf-8")

@@ -151,7 +151,8 @@ Ask what the program is about, then listen (PLN-03). The user may bring text, fi
 files in `inbox/` and list them in `records/inbox-index.md` (PLN-15); whenever you need material, say "put it into
 `inbox/` or give it to me here", and move what is worked through to `inbox/processed/`. Confirm a summary of what you understood, every
 time. Flag conflicts with fixed rules immediately and visibly; resolve them later with the solution ladder. If the
-user brings an existing program or repository, load `references/conversion.md` (PLN-17): two ways, inventory,
+user brings an existing program or repository, load `references/conversion.md` (PLN-17): assess Python/Docker
+suitability first with no rule shortcuts (CNV-11), then two ways, inventory (including AI-prototype pitfalls),
 deviation report and characterisation tests come first.
 
 When you have enough, ask the transition question: "I have a few targeted questions. Shall I ask them, or would you
@@ -250,22 +251,27 @@ records out of Git and upload depending on the variant. Then report done (REV-03
 | Check gates (every step) | `scripts/gates check` |
 | Full gates | `scripts/gates full` |
 | Mutation testing (milestone; `--all` for release and closing) | `scripts/gates mutation` |
+| Setup step M1-S1 | `scripts/setup check --plan records/plan.md`, `scripts/setup apply --from-plan records/plan.md` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
+| Third-party notices and license audit | `scripts/licenses generate`, `scripts/licenses audit` |
+| Closing milestone: checks and clean-up | `scripts/finish check`, `scripts/finish blocks`, `scripts/finish clean`, `scripts/finish inbox`, `scripts/finish secrets`, `scripts/finish records` |
 | Add or update a package (dev container) | `uv add <name>==<version>`, `npm install --save-exact <name>@<version>` |
 | Update Python, the tools, the browser, the Debian snapshot | `scripts/update_toolchain update` |
-| Mirror the base image and uv | `scripts/mirror_images` |
-| Update the Aquarium standards | `scripts/update_standards` |
+| Mirror the base image and uv, or keep them as files | `scripts/mirror_images [--confirm\|--save\|--load]` |
+| Update the Aquarium standards | `scripts/update_standards check`, `scripts/update_standards apply`, `scripts/update_standards decline <version>` |
+| Convert an existing repository (way A / visual check) | `scripts/convert prepare`, `scripts/convert check`, `scripts/convert screens` |
 | Program commands | `myprog --help`, `myprog --help --json`, `docs/cli.md` |
 
 Scripts start on the host and run their Python parts in the dev container (CTR-11, QUA-14).
 
 ## 12. Where to find the rules
 
-[references/index.md](references/index.md) lists all 287 rules by file and ID. Templates are in `assets/templates/`:
+[references/index.md](references/index.md) lists all 296 rules by file and ID. Templates are in `assets/templates/`:
 
 | Template | Becomes |
 | --- | --- |
 | `records-README.md`, `requirements.md`, `plan.md`, `decisions.md`, `inbox-index.md`, `standards-feedback.md` | the files of the same name in `records/` |
+| `conversion-inventory.md`, `conversion-deviation-report.md` | `records/conversion/inventory.md`, `records/conversion/deviation-report.md` (conversions only, CNV-02, CNV-03) |
 | `session-summary.md` | `records/sessions/<date>-<nn>-<slug>.md` |
 | `milestone-report.md`, `final-report.md` | `records/reports/` |
 | `review-rules.md`, `review-acceptance.md` | prompts for the independent reviews (REV-02) |

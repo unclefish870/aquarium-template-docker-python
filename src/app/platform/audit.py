@@ -21,6 +21,7 @@ import atexit
 import json
 import logging
 import threading
+import weakref
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -131,6 +132,20 @@ class Unwritten:
             tuple(_change(c) for c in changes),
             cast("str | None", fields["access"]),
         )
+
+
+# The audit logs of this process whose thread runs, which `close_all` stops.
+_STARTED: weakref.WeakSet[AuditLog] = weakref.WeakSet()
+
+
+def close_all() -> None:
+    """Closes every audit log of this process whose thread runs, for a process that starts over.
+
+    Such as a test: a log left running would go on reading the program database of the next
+    test every `AGAIN_SECONDS`, with its own clock and its own connection.
+    """
+    for log in list(_STARTED):
+        log.close()
 
 
 class AuditLog:
@@ -355,6 +370,7 @@ class AuditLog:
         """
         if self._again is not None:
             self._again.stop()
+        _STARTED.discard(self)
         with self._lock:
             left, self._kept = list(self._kept), deque()
         for entry in left:
@@ -367,6 +383,7 @@ class AuditLog:
             self._again = Periodic(
                 "audit", self.write_kept, seconds=AGAIN_SECONDS, paused=self._paused
             ).start()
+        _STARTED.add(self)
         atexit.register(self.close)
 
     def _refused(self, command: str, failure: DatabaseError) -> None:

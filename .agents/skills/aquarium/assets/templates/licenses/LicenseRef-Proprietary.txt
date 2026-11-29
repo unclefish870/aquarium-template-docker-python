@@ -1,0 +1,6 @@
+Copyright (c) {year} {owner}
+
+All rights reserved.
+
+No part of this software may be copied, distributed, modified or used without the prior
+written permission of the copyright holder.

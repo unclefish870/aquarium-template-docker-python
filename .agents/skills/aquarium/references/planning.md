@@ -476,15 +476,19 @@ lost without the user knowing.
 ## PLN-17 Converting or extending an existing program
 
 **Rule.** When the user brings an existing program or repository (`start_kind`, PLN-02), the agent loads
-`conversion.md` and follows it (CNV-01 to CNV-10). In short: as much as possible is kept; what already meets the rules
-stays as it is, what does not is rebuilt to the standard and the old part removed. Function and look are kept as
-exactly as possible unless the user wants changes (CNV-03, CNV-05). The agent offers two ways (Aquarium into the
-existing repository, or the program into the template) with a recommendation by the source material; the user
-decides. Inventory, deviation report, characterisation tests and a migration path for user data come before any
-change. **Extending** an existing program always starts with this conversion; the extension follows in its own
-milestone. A program that already follows the current Aquarium standard goes straight to the extension; one built on
-an older Aquarium version is first brought up to date (REL-12). Planning follows the same phases and mandatory items as
-a new project, plus `conversion_path` and `migration` (PLN-05).
+`conversion.md` and follows it (CNV-01 to CNV-11). First, it evaluates whether the program is suitable as a Python
+Docker application (CNV-11); if not, it says so openly. If it is suitable, every fixed Aquarium rule applies without
+shortcuts or half implementations: everything Aquarium already provides is used and adapted until it fits (STK-01,
+STK-05), only genuinely new functions are added as Aquarium modules (ARC-02–ARC-05, STK-06), and the rebuild spans from
+light adaptation to full reimplementation (including foreign-language rebuilds or reverse engineering) so that function
+and look match the original as closely as possible without breaking any rule (CNV-03, CNV-05, CNV-11). The agent offers
+two ways (Aquarium into the existing repository with `scripts/convert`, or the program into the template) with a
+recommendation by the source material; the user decides. Inventory (including origin tool and AI-prototype pitfalls),
+deviation report, characterisation tests and a migration path for user data come before any change. **Extending** an
+existing program always starts with this conversion; the extension follows in its own milestone. A program that already
+follows the current Aquarium standard goes straight to the extension; one built on an older Aquarium version is first
+brought up to date (REL-12). Planning follows the same phases and mandatory items as a new project, plus
+`conversion_path` and `migration` (PLN-05).
 
 **Why.** Rebuilding a working program without first pinning down its behaviour and look loses features and details
 nobody remembered to mention, and its users' data needs a safe way across. Extending a program that does not follow

@@ -2176,14 +2176,32 @@
       "components_all": "All ecosystems",
       "components_none": "No component matches this filter.",
       "components_notice": "Notice and attribution",
+      "components_texts": "License texts",
       "components_source": "Source",
+      "components_source_of": "Source of {name}",
+      "components_list": "Components",
+      "inclusion": {
+        "template": "Project template",
+        "python_runtime": "Bundled Python runtime",
+        "extension": "Compiled SQLite extension",
+        "vendored": "Vendored browser library",
+        "python": "Python package",
+        "python_wheel": "Python package (self-provided wheel)",
+        "npm": "Bundled frontend package",
+        "debian_base": "Debian package of the base image",
+        "debian_runtime": "Debian runtime package",
+        "rust_crate": "Rust crate compiled into {within}",
+        "native_library": "Library compiled into {within}"
+      },
       "ecosystem": {
         "aquarium": "Template",
         "tool": "Runtime",
         "vendored": "Browser library",
         "python": "Python",
         "npm": "Frontend",
-        "debian": "Debian"
+        "debian": "Debian",
+        "native": "Compiled library",
+        "cargo": "Rust"
       }
     },
     "two_factor": {

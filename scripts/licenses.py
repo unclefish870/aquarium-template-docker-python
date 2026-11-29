@@ -9,7 +9,13 @@ Implements LIC-01, LIC-02, LIC-05 and QUA-14 from one inventory:
   files are up to date (full gates, QUA-14).
 - `collect --out <dir>` writes the runtime image's license collection (`LICENSE`,
   `THIRD_PARTY_NOTICES.md`, the Aquarium template's MIT notice, NOTICE files of Apache-2.0
-  components, weak-copyleft license texts with source references, and OFL-1.1 font licenses).
+  components, weak-copyleft license texts with source references, OFL-1.1 font licenses, and the
+  license texts of the Rust crates and libraries compiled into the shipped binaries, each text
+  once in `notices/texts/`).
+
+What the binaries compile in (the Rust crates and libraries of the runtime wheels, the libraries
+in CPython) and the Debian packages come from inventories that `scripts/toolchain.py update`
+writes for every image architecture; nothing is read from the running system.
 """
 
 from __future__ import annotations
@@ -34,10 +40,11 @@ PACKAGE_JSON_PATH = Path("frontend/package.json")
 PACKAGE_LOCK_PATH = Path("frontend/package-lock.json")
 NOTICES_PATH = Path("THIRD_PARTY_NOTICES.md")
 REFERENCE_TINYDB_PATH = Path("reference/seed/reference.tinydb")
-BASE_STATUS_GLOB = "status-*"
-DPKG_STATUS = Path("/var/lib/dpkg/status")
-USR_SHARE_DOC = Path("/usr/share/doc")
+DEBIAN_INVENTORY_PATH = Path("config/build/debian_runtime.toml")
+BUNDLED_INVENTORY_PATH = Path("config/build/bundled_runtime.toml")
+# The dev and build stages copy the extension's LICENSE and NOTICE here (Dockerfile, stage native).
 SQLITE_MULTIWRITER_LICENSES = Path("/opt/aquarium/licenses/sqlite-multiwriter")
+ARCH_NAMES = {"x86_64": "x86-64", "aarch64": "ARM64"}
 
 # Standard MIT text for the Aquarium template entry in THIRD_PARTY_NOTICES.md and the image
 # license collection, kept independent of the project's own LICENSE file (LIC-01, SET-09).
@@ -88,10 +95,23 @@ _LICENSE_ALIASES: dict[str, str] = {
     "0bsd": "0BSD",
 }
 
+# The ecosystems whose components are linked or bundled into the program (LIC-02).
+_LINKED = frozenset({"python", "npm", "tool", "vendored", "cargo", "native"})
 _SPDX_TOKENS = re.compile(r"\(|\)|\bAND\b|\bOR\b|\bWITH\b|[A-Za-z0-9.+-]+")
-_DEB_PKG_NAME = re.compile(r"\s*([a-z0-9+.-]+)")
 _MAX_NOTICE_CHARS = 16000
 _MAX_SHORT_LICENSE_CHARS = 80
+
+
+@dataclass(frozen=True, slots=True)
+class SharedText:
+    """A license text that several compiled-in components ship with, kept once (LIC-05).
+
+    `id` is the start of its SHA-256, `files` the names it ships as.
+    """
+
+    id: str
+    files: tuple[str, ...]
+    text: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,10 +124,13 @@ class Component:
     license: str
     inclusion: str
     source: str
+    kind: str = ""
+    part_of: str = ""
     changes: str = "unchanged"
     notice: str = ""
     license_text: str = ""
     dev_only: bool = False
+    texts: tuple[SharedText, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +145,7 @@ class LicensePolicy:
     approved_weak: dict[tuple[str, str], dict[str, str]]
     overrides: dict[tuple[str, str], dict[str, str]]
     extra_notices: dict[tuple[str, str], str]
+    native_wheels: dict[str, str]
 
 
 def normalize_package(name: str) -> str:
@@ -145,6 +169,10 @@ def load_policy(root: Path = ROOT) -> LicensePolicy:
         (str(item["ecosystem"]), str(item["name"]).lower()): str(item["note"])
         for item in data.get("extra_notice", [])
     }
+    native = {
+        normalize_package(str(item["name"])): str(item["version"])
+        for item in data.get("native_wheel", [])
+    }
     return LicensePolicy(
         permissive=frozenset(policy["permissive"]),
         font=frozenset(policy["font"]),
@@ -154,6 +182,7 @@ def load_policy(root: Path = ROOT) -> LicensePolicy:
         approved_weak=approved,
         overrides=overrides,
         extra_notices=extra,
+        native_wheels=native,
     )
 
 
@@ -368,17 +397,20 @@ def collect_python(
         try:
             dist = importlib.metadata.distribution(name)
         except importlib.metadata.PackageNotFoundError:
-            lic = override.get("license", "")
-            src = override.get("source", f"https://pypi.org/project/{name}/")
+            if not is_dev:
+                raise InventoryError(
+                    f"the runtime package {name} is not installed here; run it in the dev container"
+                ) from None
             items.append(
                 Component(
                     name=name,
                     version=version,
                     ecosystem="python",
-                    license=lic,
-                    inclusion="dev dependency" if is_dev else "Python runtime package",
-                    source=src,
-                    dev_only=is_dev,
+                    license=override.get("license", ""),
+                    inclusion="dev dependency",
+                    source=override.get("source", f"https://pypi.org/project/{name}/"),
+                    kind="dev",
+                    dev_only=True,
                 )
             )
             continue
@@ -411,6 +443,7 @@ def collect_python(
                 license=lic,
                 inclusion=inclusion,
                 source=src,
+                kind="dev" if is_dev else "python_wheel" if name in self_provided else "python",
                 notice=notice,
                 license_text=lic_text,
                 dev_only=is_dev,
@@ -524,6 +557,11 @@ def collect_npm(root: Path, policy: LicensePolicy, *, include_dev: bool) -> list
         if key in dedup and not dedup[key].dev_only:
             continue
         pkg_dir = root / "frontend" / path
+        if not is_dev and not (pkg_dir / "package.json").is_file():
+            raise InventoryError(
+                f"frontend/{path} is missing; install the npm packages "
+                "(scripts/dev scripts/vue.py build)"
+            )
         override = policy.overrides.get(("npm", name.lower()), {})
         lic = override.get("license") or str(entry.get("license") or "")
         if not lic and (pkg_dir / "package.json").is_file():
@@ -546,6 +584,7 @@ def collect_npm(root: Path, policy: LicensePolicy, *, include_dev: bool) -> list
             license=lic,
             inclusion="dev dependency" if is_dev else "bundled frontend package",
             source=src,
+            kind="dev" if is_dev else "npm",
             notice=notice,
             license_text=lic_text,
             dev_only=is_dev,
@@ -553,114 +592,236 @@ def collect_npm(root: Path, policy: LicensePolicy, *, include_dev: bool) -> list
     return sorted(dedup.values(), key=lambda c: (c.name.lower(), c.version))
 
 
-def _parse_dpkg_status(path: Path) -> dict[str, dict[str, str]]:
-    """Parses a dpkg status file into package records."""
-    if not path.is_file():
-        return {}
-    records: dict[str, dict[str, str]] = {}
-    for block in path.read_text(encoding="utf-8", errors="replace").strip().split("\n\n"):
-        rec: dict[str, str] = {}
-        for line in block.splitlines():
-            if not line.startswith(" ") and ":" in line:
-                key, value = line.split(":", 1)
-                rec[key.strip()] = value.strip()
-        if "Package" in rec:
-            records[rec["Package"]] = rec
-    return records
-
-
-def _base_sbom_licenses(root: Path, targets: dict[str, Any]) -> dict[str, str]:
-    """Reads Debian base-image package licenses from the syft SPDX SBOM in toolchain/sources."""
-    licenses: dict[str, str] = {}
-    for entry in targets.get("file", []):
-        if entry.get("kind") != "sbom":
-            continue
-        path = root / "toolchain" / "sources" / str(entry["name"])
-        if not path.is_file():
-            continue
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        for pkg in doc.get("packages", []):
-            name = str(pkg.get("name", ""))
-            declared = str(pkg.get("licenseDeclared") or pkg.get("licenseConcluded") or "")
-            if name and declared and declared != "NOASSERTION":
-                licenses.setdefault(name, declared)
-    return licenses
-
-
-def _copyright_licenses(package: str) -> str:
-    """Extracts DEP-5 License headers from `/usr/share/doc/<package>/copyright`."""
-    path = USR_SHARE_DOC / package / "copyright"
-    if not path.is_file():
-        return ""
-    found: list[str] = []
-    for match in re.finditer(
-        r"^License:\s*(.+)$", path.read_text(encoding="utf-8", errors="replace"), re.MULTILINE
-    ):
-        value = match.group(1).strip()
-        if value and value not in found:
-            found.append(value)
-    return " AND ".join(found)
-
-
-def _dpkg_dep_names(record: dict[str, str]) -> list[str]:
-    """Extracts package names from Depends and Pre-Depends fields."""
-    raw = ", ".join(filter(None, (record.get("Depends", ""), record.get("Pre-Depends", ""))))
-    out: list[str] = []
-    for group in raw.split(","):
-        for alt in group.split("|"):
-            match = _DEB_PKG_NAME.match(alt)
-            if match:
-                out.append(match.group(1))
-                break
-    return out
-
-
-def collect_debian(root: Path, policy: LicensePolicy, targets: dict[str, Any]) -> list[Component]:
-    """Collects runtime Debian packages (base image + [debian_packages] runtime)."""
-    base_dir = root / "toolchain" / ".base-image"
-    status_files = sorted(base_dir.glob(BASE_STATUS_GLOB)) if base_dir.is_dir() else []
-    base_pkgs = _parse_dpkg_status(status_files[0]) if status_files else {}
-    installed = _parse_dpkg_status(DPKG_STATUS)
-    sbom_licenses = _base_sbom_licenses(root, targets)
-    snapshot = str(targets.get("debian_packages", {}).get("snapshot", ""))
-    source_ref = (
-        f"Debian snapshot {snapshot} (source packages in sources release, REL-04)"
-        if snapshot
-        else "Debian base image (source packages in sources release, REL-04)"
+# DEP-5 short names that are not SPDX identifiers as they stand, and their SPDX identifier.
+_DEP5_TO_SPDX = {
+    "expat": "MIT",
+    "mit/x11": "X11",
+    "zlib": "Zlib",
+    "artistic": "Artistic-1.0-Perl",
+    "public-domain": "LicenseRef-public-domain",
+    "psf-2": "PSF-2.0",
+    "python": "PSF-2.0",
+    "apache-2": "Apache-2.0",
+    "artistic-2": "Artistic-2.0",
+    "bsl-1": "BSL-1.0",
+    # Without a version, the GPL means any version and the LGPL any from 2.0 on (DEP-5).
+    "gpl": "GPL-1.0-or-later",
+    "lgpl": "LGPL-2.0-or-later",
+}
+# SPDX identifiers that the Debian copyright files of the base image and runtime use, spelled as
+# SPDX spells them (DEP-5 is case-insensitive).
+_SPDX_KNOWN = {
+    name.lower(): name
+    for name in (
+        "0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSD-4-Clause", "BSD-4-Clause-UC",
+        "BSL-1.0", "Beerware", "CC0-1.0", "FSFAP", "FSFULLR", "ISC", "Latex2e", "MIT", "MPL-2.0",
+        "OpenLDAP-2.8", "PostgreSQL", "Sleepycat", "SunPro", "TCL", "Unicode-DFS-2016", "X11",
+        "Zlib", "curl", "Ms-PL", "BSD-3-Clause-Attribution", "GAP", "Unlicense", "MIT-CMU",
+        "FSFUL", "CC-BY-3.0", "Artistic-2.0", "Kazlib", "BSD-2-Clause-NetBSD",
     )
+}  # fmt: skip
+_DEP5_NO_INVARIANTS = re.compile(
+    r"(?i)^(?:GFDL-(\d\.\d)(\+)?-no-invariants?|GFDL-NIV-(\d\.\d)(\+)?)$"
+)
+_DEP5_VERSIONED = re.compile(r"(?i)^(A?L?GPL|GFDL)-(\d)(?:\.(\d))?(\+|-only|-or-later)?$")
 
-    runtime_names = set(base_pkgs)
-    waiting = list(targets.get("debian_packages", {}).get("runtime", []))
-    while waiting:
-        pkg = waiting.pop()
-        if pkg in runtime_names or pkg not in installed:
+
+def debian_spdx(raw: str) -> str:
+    """Turns the License fields of a Debian copyright file into one SPDX expression (LIC-05).
+
+    Every license named counts, whether the file joins them with `and`, `or` or a comma, so the
+    expression lists them all with AND, sorted; an exception after `with` stays out, a name that
+    SPDX does not know becomes `LicenseRef-<name>`.
+    """
+    found: set[str] = set()
+    for part in re.split(r"(?i)\s+(?:and|or)\s+|,\s*|\s+AND\s+", raw):
+        name = re.sub(r"(?i)^(?:and|or)\s+", "", part.strip())
+        name = re.split(r"(?i)[\s-]+with[\s-]+", name, maxsplit=1)[0].strip().rstrip(",-")
+        if not name:
             continue
-        runtime_names.add(pkg)
-        for dep in _dpkg_dep_names(installed[pkg]):
-            if dep in installed and dep not in runtime_names:
-                waiting.append(dep)
+        low = name.lower()
+        if low in _DEP5_TO_SPDX:
+            found.add(_DEP5_TO_SPDX[low])
+        elif low in _SPDX_KNOWN:
+            found.add(_SPDX_KNOWN[low])
+        elif match := _DEP5_NO_INVARIANTS.match(name):
+            version, later = match.group(1) or match.group(3), match.group(2) or match.group(4)
+            found.add(f"GFDL-{version}-no-invariants-{'or-later' if later else 'only'}")
+        elif match := _DEP5_VERSIONED.match(name):
+            family, major, minor, later = match.groups()
+            if family.upper() == "LGPL" and major == "2" and minor is None:
+                minor = "0"
+            suffix = "or-later" if later in ("+", "-or-later") else "only"
+            found.add(f"{family.upper()}-{major}.{minor or '0'}-{suffix}")
+        else:
+            found.add("LicenseRef-" + re.sub(r"[^A-Za-z0-9.-]+", "-", name).strip("-"))
+    return " AND ".join(sorted(found, key=str.lower))
 
-    items: list[Component] = []
-    for name in sorted(runtime_names):
-        rec = installed.get(name) or base_pkgs.get(name, {})
-        version = rec.get("Version", "")
-        override = policy.overrides.get(("debian", name.lower()), {})
-        lic = (
-            override.get("license")
-            or sbom_licenses.get(name)
-            or _copyright_licenses(name)
-            or "See /usr/share/doc/" + name + "/copyright"
+
+class InventoryError(RuntimeError):
+    """A source the inventory needs is missing; the inventory is never written incomplete."""
+
+
+def _architectures(targets: dict[str, Any]) -> list[str]:
+    """The image architectures of [toolchain], in a fixed order (PLN-02)."""
+    chosen = targets.get("toolchain", {}).get("architectures", [])
+    return [arch for arch in ("x86_64", "aarch64") if arch in chosen]
+
+
+def _per_architecture(values: dict[str, str]) -> str:
+    """One value, or each architecture's value when they differ (`3.11-4 (x86-64), …`)."""
+    if len(set(values.values())) == 1:
+        return next(iter(values.values()))
+    return ", ".join(f"{value} ({ARCH_NAMES[arch]})" for arch, value in values.items())
+
+
+def collect_debian(root: Path, targets: dict[str, Any]) -> list[Component]:
+    """Collects the runtime image's Debian packages from config/build/debian_runtime.toml.
+
+    The file holds both architectures, written by `scripts/toolchain.py update`; nothing is read
+    from the running system, so the result is the same on every machine (LIC-05).
+    """
+    runtime = targets.get("debian_packages", {}).get("runtime")
+    if runtime is None:
+        return []
+    path = root / DEBIAN_INVENTORY_PATH
+    if not path.is_file():
+        raise InventoryError(
+            f"{DEBIAN_INVENTORY_PATH} is missing; run scripts/update_toolchain update"
         )
-        origin = "Debian base image package" if name in base_pkgs else "Debian runtime package"
+    packages = tomllib.loads(path.read_text(encoding="utf-8")).get("package", {})
+    snapshot = str(targets.get("debian_packages", {}).get("snapshot", ""))
+    source_ref = f"Debian snapshot {snapshot} (source packages in sources release, REL-04)"
+    wanted = {"base image", *runtime}
+    if unknown := sorted(set(runtime) - {r for p in packages.values() for r in p["needed_by"]}):
+        raise InventoryError(
+            f"{DEBIAN_INVENTORY_PATH} lacks {', '.join(unknown)}; "
+            "run scripts/update_toolchain update"
+        )
+    items: list[Component] = []
+    for name, entry in sorted(packages.items()):
+        if not wanted & set(entry["needed_by"]):
+            continue
+        versions = {arch: str(entry[arch]) for arch in _architectures(targets) if arch in entry}
+        if len(versions) != len(_architectures(targets)):
+            raise InventoryError(
+                f"{DEBIAN_INVENTORY_PATH}: {name} lacks an architecture; "
+                "run scripts/update_toolchain update"
+            )
+        base = "base image" in entry["needed_by"]
         items.append(
             Component(
                 name=name,
-                version=version,
+                version=_per_architecture(versions),
                 ecosystem="debian",
-                license=lic,
-                inclusion=origin,
+                license=debian_spdx(str(entry.get("license", "")))
+                or f"LicenseRef-see-usr-share-doc-{name}-copyright",
+                inclusion="Debian base image package" if base else "Debian runtime package",
+                kind="debian_base" if base else "debian_runtime",
                 source=source_ref,
                 notice=f"Copyright and license text in /usr/share/doc/{name}/copyright.",
+            )
+        )
+    return items
+
+
+def read_bundled(root: Path, targets: dict[str, Any]) -> dict[str, Any]:
+    """Reads config/build/bundled_runtime.toml for the Python build of targets.toml (LIC-05)."""
+    path = root / BUNDLED_INVENTORY_PATH
+    if not path.is_file():
+        raise InventoryError(
+            f"{BUNDLED_INVENTORY_PATH} is missing; run scripts/update_toolchain update"
+        )
+    data: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
+    py = targets.get("python", {})
+    wanted = f"{py.get('version', '')}+{py.get('build', '')}"
+    if py and data.get("python", {}).get("version") != wanted:
+        raise InventoryError(
+            f"{BUNDLED_INVENTORY_PATH} is for Python {data.get('python', {}).get('version')}, "
+            f"not {wanted}; run scripts/update_toolchain update"
+        )
+    return data
+
+
+def _compiled(name: str) -> bool:
+    """Whether the installed distribution of a Python package has a compiled part."""
+    try:
+        files = importlib.metadata.distribution(name).files or []
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return any(str(file).endswith(".so") or ".so." in str(file) for file in files)
+
+
+def collect_bundled(root: Path, targets: dict[str, Any]) -> list[Component]:
+    """Collects what the shipped binaries compile in, from config/build/bundled_runtime.toml.
+
+    The Rust crates and libraries of the runtime wheels with a compiled part and the libraries in
+    CPython, per architecture (LIC-05), each with the license texts it ships with (kept once in
+    the inventory, `[text.<id>]`). A wheel the inventory names for another version, an installed
+    runtime package with a compiled part that it does not name, and a text it does not hold stop
+    the inventory.
+    """
+    data = read_bundled(root, targets)
+    runtime, _, versions = _reach_python(root)
+    wheels = data.get("wheel", {})
+    problems = [
+        f"{name} {wheel['version']} (uv.lock has {versions[name]})"
+        for name, wheel in sorted(wheels.items())
+        if name in runtime and wheel["version"] != versions[name]
+    ]
+    problems += [
+        f"{name} (not in it, but compiled)"
+        for name in sorted(runtime)
+        if name not in wheels and _compiled(name)
+    ]
+    if problems:
+        raise InventoryError(
+            f"{BUNDLED_INVENTORY_PATH} is out of date for {', '.join(problems)}; "
+            "run scripts/update_toolchain update"
+        )
+    every = _architectures(targets)
+    kept = data.get("text", {})
+    items: list[Component] = []
+    for entry in data.get("component", []):
+        if missing := [i for i in entry.get("texts", []) if i not in kept]:
+            raise InventoryError(
+                f"{BUNDLED_INVENTORY_PATH}: {entry['name']} {entry['version']} names the license "
+                f"text {', '.join(missing)}, which it does not hold; run scripts/update_toolchain "
+                "update"
+            )
+        hosts = [h for h in entry["part_of"] if h == "python" or h in runtime]
+        if not hosts:
+            continue
+        names = [
+            f"CPython ({', '.join(entry.get('modules', []))})" if h == "python" else h
+            for h in hosts
+        ]
+        within = ", ".join(names)
+        only = [a for a in every if a in entry.get("architectures", every)]
+        place = (
+            within
+            if only == every
+            else f"{within}, {' and '.join(ARCH_NAMES[a] for a in only)} only"
+        )
+        rust = entry["ecosystem"] == "cargo"
+        items.append(
+            Component(
+                name=str(entry["name"]),
+                version=str(entry["version"]),
+                ecosystem=str(entry["ecosystem"]),
+                license=str(entry.get("license", "")),
+                inclusion=f"{'Rust crate' if rust else 'library'} compiled into {place}",
+                source=str(entry.get("source", "")),
+                kind="rust_crate" if rust else "native_library",
+                part_of=within,
+                texts=tuple(
+                    SharedText(
+                        id=str(key),
+                        files=tuple(str(f) for f in kept[key].get("files", [])),
+                        text=str(kept[key]["text"]),
+                    )
+                    for key in entry.get("texts", [])
+                ),
             )
         )
     return items
@@ -681,25 +842,31 @@ def collect_targets(root: Path, targets: dict[str, Any]) -> list[Component]:
                 license=aq_license,
                 inclusion="project template (LIC-01)",
                 source=str(standards.get("repository", "")),
+                kind="template",
                 notice=f"{copyright_line}\n\n{_MIT_BODY}".strip(),
                 license_text=f"MIT License\n\n{copyright_line}\n\n{_MIT_BODY}".strip(),
             )
         )
     py = targets.get("python", {})
     if py:
-        py_entry: dict[str, Any] = next(
-            (e for e in targets.get("file", []) if e.get("kind") == "python"), {}
-        )
+        bundled = read_bundled(root, targets)["python"]
+        archives = {
+            str(e["arch"]): str(e["source"])
+            for e in targets.get("file", [])
+            if e.get("kind") == "python" and e.get("arch") in _architectures(targets)
+        }
         items.append(
             Component(
                 name="CPython (python-build-standalone)",
                 version=f"{py.get('version', '')}+{py.get('build', '')}",
                 ecosystem="tool",
-                license="PSF-2.0",
+                license=str(bundled["license"]),
                 inclusion="bundled Python runtime",
-                source=str(
-                    py_entry.get("source", "https://github.com/astral-sh/python-build-standalone")
-                ),
+                source=_per_architecture(dict(sorted(archives.items(), reverse=True)))
+                if archives
+                else "https://github.com/astral-sh/python-build-standalone",
+                kind="python_runtime",
+                notice=str(bundled.get("text", "")),
             )
         )
     mw = targets.get("sqlite_multiwriter", {})
@@ -707,16 +874,12 @@ def collect_targets(root: Path, targets: dict[str, Any]) -> list[Component]:
         mw_entry: dict[str, Any] = next(
             (e for e in targets.get("file", []) if e.get("tool") == "sqlite-multiwriter"), {}
         )
-        mw_notice = (
-            (SQLITE_MULTIWRITER_LICENSES / "NOTICE").read_text(encoding="utf-8").strip()
-            if (SQLITE_MULTIWRITER_LICENSES / "NOTICE").is_file()
-            else ""
-        )
-        mw_lic = (
-            (SQLITE_MULTIWRITER_LICENSES / "LICENSE").read_text(encoding="utf-8").strip()
-            if (SQLITE_MULTIWRITER_LICENSES / "LICENSE").is_file()
-            else ""
-        )
+        if not (SQLITE_MULTIWRITER_LICENSES / "NOTICE").is_file():
+            raise InventoryError(
+                f"{SQLITE_MULTIWRITER_LICENSES} is missing; run it in the dev container"
+            )
+        mw_notice = (SQLITE_MULTIWRITER_LICENSES / "NOTICE").read_text(encoding="utf-8").strip()
+        mw_lic = (SQLITE_MULTIWRITER_LICENSES / "LICENSE").read_text(encoding="utf-8").strip()
         items.append(
             Component(
                 name="sqlite-multiwriter",
@@ -725,6 +888,7 @@ def collect_targets(root: Path, targets: dict[str, Any]) -> list[Component]:
                 license=str(mw.get("license", "Apache-2.0")),
                 inclusion="compiled SQLite extension (/opt/aquarium/lib/multiwriter.so)",
                 source=str(mw_entry.get("source", "")),
+                kind="extension",
                 notice=mw_notice,
                 license_text=mw_lic,
             )
@@ -743,6 +907,7 @@ def collect_targets(root: Path, targets: dict[str, Any]) -> list[Component]:
                 license=str(vendored.get("license", "")),
                 inclusion=f"vendored browser library ({rel})",
                 source=str(vendored.get("source", "")),
+                kind="vendored",
             )
         )
     return items
@@ -756,9 +921,19 @@ def collect_shipped(root: Path = ROOT) -> list[Component]:
         *collect_targets(root, targets),
         *collect_python(root, policy, targets, include_dev=False),
         *collect_npm(root, policy, include_dev=False),
-        *collect_debian(root, policy, targets),
+        *collect_debian(root, targets),
+        *collect_bundled(root, targets),
     ]
-    order = {"aquarium": 0, "tool": 1, "vendored": 2, "python": 3, "npm": 4, "debian": 5}
+    order = {
+        "aquarium": 0,
+        "tool": 1,
+        "native": 2,
+        "vendored": 3,
+        "python": 4,
+        "cargo": 5,
+        "npm": 6,
+        "debian": 7,
+    }
     return sorted(
         components,
         key=lambda c: (order.get(c.ecosystem, 9), c.name.lower(), c.version),
@@ -770,6 +945,21 @@ def _md_cell(value: str) -> str:
     return " ".join(value.replace("|", "\\|").splitlines())
 
 
+def shared_texts(components: list[Component]) -> list[tuple[SharedText, list[Component]]]:
+    """Returns each shared license text once, with the components that ship it, in their order."""
+    found: dict[str, tuple[SharedText, list[Component]]] = {}
+    for item in components:
+        for text in item.texts:
+            found.setdefault(text.id, (text, []))[1].append(item)
+    return list(found.values())
+
+
+def _fence(text: str) -> str:
+    """A Markdown code fence longer than any run of backticks in the text."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    return "`" * max(3, longest + 1)
+
+
 def render_notices(components: list[Component]) -> str:
     """Renders `THIRD_PARTY_NOTICES.md` from the shipped component list (LIC-05)."""
     lines = [
@@ -778,6 +968,8 @@ def render_notices(components: list[Component]) -> str:
         "Generated by `scripts/licenses.py generate` (LIC-01, LIC-05); do not edit by hand.",
         "Lists every third-party component shipped in the runtime image or browser bundle.",
         "Debian base-image and runtime sources are provided in the sources release (REL-04).",
+        "A Debian package lists every license its copyright file names, as SPDX identifiers",
+        "(`LicenseRef-…` where SPDX has none); the full texts are in /usr/share/doc in the image.",
         "",
         "## Components",
         "",
@@ -810,10 +1002,29 @@ def render_notices(components: list[Component]) -> str:
             lines.append("```")
             lines.append("")
 
+    shared = shared_texts(components)
+    if shared:
+        lines.extend(
+            [
+                "## License texts of the compiled-in components",
+                "",
+                "The Rust crates and libraries compiled into the shipped binaries come with",
+                "these license texts; each stands here once, with every component that ships it.",
+                "",
+            ]
+        )
+        for text, users in shared:
+            fence = _fence(text.text)
+            lines.append(f"### Text {text.id} ({', '.join(text.files)})")
+            lines.append("")
+            lines.append(f"Shipped by: {', '.join(f'{c.name} {c.version}' for c in users)}")
+            lines.append("")
+            lines.extend([f"{fence}text", text.text, fence, ""])
+
     weak = [
         item
         for item in components
-        if item.ecosystem in {"python", "npm", "tool", "vendored"}
+        if item.ecosystem in _LINKED
         and any(tok in item.license for tok in ("LGPL", "MPL", "OFL"))
         and item.license_text
     ]
@@ -833,7 +1044,11 @@ def render_notices(components: list[Component]) -> str:
 
 
 def render_tinydb(components: list[Component]) -> str:
-    """Renders TinyDB JSON for `reference/seed/reference.tinydb` (DAT-07, LIC-01)."""
+    """Renders TinyDB JSON for `reference/seed/reference.tinydb` (DAT-07, LIC-01).
+
+    A component names the shared license texts it ships with (`texts`); each stands once in
+    the table `notice_texts` (LIC-05).
+    """
     records: dict[str, dict[str, Any]] = {}
     texts: dict[str, dict[str, Any]] = {}
     text_id = 0
@@ -844,13 +1059,15 @@ def render_tinydb(components: list[Component]) -> str:
             "ecosystem": item.ecosystem,
             "license": item.license,
             "inclusion": item.inclusion,
+            "kind": item.kind,
+            "part_of": item.part_of,
             "source": item.source,
             "changes": item.changes,
             "notice": item.notice,
+            "texts": [text.id for text in item.texts],
         }
         needs_text = item.ecosystem == "aquarium" or (
-            item.ecosystem in {"python", "npm", "tool", "vendored"}
-            and any(tok in item.license for tok in ("LGPL", "MPL", "OFL"))
+            item.ecosystem in _LINKED and any(tok in item.license for tok in ("LGPL", "MPL", "OFL"))
         )
         if needs_text and item.license_text:
             text_id += 1
@@ -862,7 +1079,13 @@ def render_tinydb(components: list[Component]) -> str:
                 "source": item.source,
                 "text": item.license_text,
             }
-    payload = {"components": records, "license_texts": texts}
+    shared = {
+        str(index): {"id": text.id, "files": list(text.files), "text": text.text}
+        for index, (text, _) in enumerate(
+            sorted(shared_texts(components), key=lambda pair: pair[0].id), 1
+        )
+    }
+    payload = {"components": records, "license_texts": texts, "notice_texts": shared}
     return json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
@@ -876,6 +1099,12 @@ def _audit_weak_copyleft(item: Component, policy: LicensePolicy, tag: str) -> li
             "config/build/licenses.toml [[approved_weak_copyleft]] (LIC-02)"
         ]
     problems: list[str] = []
+    approved = policy.approved_weak[(item.ecosystem, item.name.lower())].get("license", "")
+    if approved != item.license:
+        problems.append(
+            f"{tag}: the approval in config/build/licenses.toml is for {approved!r}, the package "
+            f"now says {item.license!r}; decide again (LIC-02)"
+        )
     if not item.source:
         problems.append(f"{tag}: weak copyleft requires a source reference (LIC-02)")
     if not item.license_text:
@@ -900,6 +1129,25 @@ def _audit_component(item: Component, policy: LicensePolicy) -> list[str]:
     return [f"{tag}: unknown or missing license {item.license!r} (LIC-02)"]
 
 
+def _audit_native_wheels(
+    policy: LicensePolicy, runtime: set[str], versions: dict[str, str]
+) -> list[str]:
+    """Checks that every [[native_wheel]] entry is for a shipped wheel and its locked version."""
+    problems = []
+    for name, version in sorted(policy.native_wheels.items()):
+        if name not in runtime:
+            problems.append(
+                f"python/{name}: stale [[native_wheel]] entry in config/build/licenses.toml "
+                "(package is not shipped)"
+            )
+        elif version != versions.get(name):
+            problems.append(
+                f"python/{name}: [[native_wheel]] in config/build/licenses.toml is for {version}, "
+                f"uv.lock has {versions.get(name)}; check what the new wheel compiles in (LIC-05)"
+            )
+    return problems
+
+
 def audit(root: Path = ROOT, *, check_drift: bool = True) -> list[str]:
     """Audits every shipped and development component and optionally checks file drift (QUA-14)."""
     policy = load_policy(root)
@@ -912,6 +1160,9 @@ def audit(root: Path = ROOT, *, check_drift: bool = True) -> list[str]:
     problems: list[str] = []
     for item in [*shipped, *dev_only]:
         problems.extend(_audit_component(item, policy))
+
+    runtime, _, versions = _reach_python(root)
+    problems.extend(_audit_native_wheels(policy, runtime, versions))
 
     shipped_keys = {(c.ecosystem, c.name.lower()) for c in shipped}
     for key in sorted(policy.approved_weak):
@@ -941,11 +1192,42 @@ def _safe_filename(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("_")
 
 
+def _write_shared_texts(notices_dir: Path, shared: dict[str, dict[str, Any]]) -> None:
+    """Writes each shared license text once to `texts/` below the notices (LIC-05)."""
+    if not shared:
+        return
+    texts_dir = notices_dir / "texts"
+    texts_dir.mkdir(exist_ok=True)
+    for key, entry in sorted(shared.items()):
+        head = f"Shipped as: {', '.join(str(f) for f in entry.get('files', []))}"
+        body = f"{head}\n\n{str(entry['text']).rstrip()}\n"
+        (texts_dir / f"{_safe_filename(key)}.txt").write_text(body, encoding="utf-8")
+
+
+def _notice_file(item: dict[str, Any], lic_text: str, own_texts: list[str]) -> str:
+    """The notice file of one component: its facts, NOTICE, license text and shared texts."""
+    parts = [
+        f"Component: {item.get('name', '')} {item.get('version', '')}",
+        f"Ecosystem: {item.get('ecosystem', '')}",
+        f"License: {item.get('license', '')}",
+        f"Source: {item.get('source', '')}",
+    ]
+    if notice := str(item.get("notice", "")):
+        parts.extend(["", "NOTICE:", notice])
+    if lic_text:
+        parts.extend(["", "LICENSE:", lic_text])
+    if own_texts:
+        parts.extend(["", "LICENSE TEXTS (in texts/):"])
+        parts.extend(f"texts/{_safe_filename(key)}.txt" for key in own_texts)
+    return "\n".join(parts).rstrip() + "\n"
+
+
 def collect_image_licenses(root: Path, out: Path, *, top_files_dir: Path | None = None) -> int:
     """Writes the runtime image's license collection below `out` from shipped files (LIC-05).
 
     Reads only `LICENSE`, `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` so it
     works inside the Dockerfile `build` stage without network, `node_modules` or `toolchain/`.
+    The license texts that compiled-in components share stand once in `notices/texts/`.
     """
     out.mkdir(parents=True, exist_ok=True)
     top = top_files_dir or root
@@ -954,43 +1236,35 @@ def collect_image_licenses(root: Path, out: Path, *, top_files_dir: Path | None 
         if src.is_file():
             shutil.copyfile(src, out / name)
     tinydb = json.loads((root / REFERENCE_TINYDB_PATH).read_text(encoding="utf-8"))
-    components: list[dict[str, str]] = list(tinydb.get("components", {}).values())
+    components: list[dict[str, Any]] = list(tinydb.get("components", {}).values())
     texts_by_key = {
         (str(entry["ecosystem"]), str(entry["name"])): str(entry["text"])
         for entry in tinydb.get("license_texts", {}).values()
     }
+    shared = {str(entry["id"]): entry for entry in tinydb.get("notice_texts", {}).values()}
     written = 0
     notices_dir = out / "notices"
     notices_dir.mkdir(exist_ok=True)
+    _write_shared_texts(notices_dir, shared)
     for item in components:
         eco = str(item.get("ecosystem", ""))
         name = str(item.get("name", ""))
-        lic = str(item.get("license", ""))
         notice = str(item.get("notice", ""))
         lic_text = texts_by_key.get((eco, name), "")
+        own_texts = [str(key) for key in item.get("texts", [])]
+        if unknown := [key for key in own_texts if key not in shared]:
+            raise InventoryError(f"{name}: the license texts {', '.join(unknown)} are missing")
         if eco == "aquarium":
             aq_dir = out / "aquarium-template"
             aq_dir.mkdir(exist_ok=True)
             (aq_dir / "LICENSE").write_text((lic_text or notice) + "\n", encoding="utf-8")
             written += 1
-            continue
-        if eco == "debian":
-            continue
-        if not (notice or lic_text):
-            continue
-        parts = [
-            f"Component: {name} {item.get('version', '')}",
-            f"Ecosystem: {eco}",
-            f"License: {lic}",
-            f"Source: {item.get('source', '')}",
-        ]
-        if notice:
-            parts.extend(["", "NOTICE:", notice])
-        if lic_text:
-            parts.extend(["", "LICENSE:", lic_text])
-        target = notices_dir / f"{_safe_filename(eco)}-{_safe_filename(name)}.txt"
-        target.write_text("\n".join(parts).rstrip() + "\n", encoding="utf-8")
-        written += 1
+        elif eco != "debian" and (notice or lic_text or own_texts):
+            # Two versions of one library can ship (one in CPython, one in a wheel).
+            label = f"{name}-{item.get('version', '')}" if eco in {"cargo", "native"} else name
+            target = notices_dir / f"{_safe_filename(eco)}-{_safe_filename(label)}.txt"
+            target.write_text(_notice_file(item, lic_text, own_texts), encoding="utf-8")
+            written += 1
     return written
 
 
@@ -1023,7 +1297,15 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         "--top-files", default=None, type=Path, help="folder with LICENSE and THIRD_PARTY_NOTICES"
     )
     args = parser.parse_args(argv)
+    try:
+        return _run(args, root)
+    except InventoryError as error:
+        sys.stderr.write(f"licenses: {error}\n")
+        return 1
 
+
+def _run(args: argparse.Namespace, root: Path) -> int:
+    """Runs one command of `main`."""
     if args.command == "generate":
         count, notices, tinydb = generate(root)
         sys.stdout.write(f"licenses: {count} shipped components -> {notices.name}, {tinydb.name}\n")

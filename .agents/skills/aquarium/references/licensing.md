@@ -12,8 +12,9 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 **Rule.** The user chooses the program's license (`license`, PLN-05); the agent recommends MIT and explains the
 consequences of the alternatives (for example Apache-2.0, GPL-3.0, AGPL-3.0 for network programs, or proprietary).
-Every license is possible, because every tool of the package is permissively licensed. `LICENSE` holds the user's
-license with the project owner's copyright line (SET-09). The Aquarium template is a third-party component like every
+Every license is possible, because every tool of the package is permissively licensed. `LICENSE` holds the full text
+of the user's license with the project owner's copyright line (SET-09); a program that is not open source is
+`LicenseRef-Proprietary` in `pyproject.toml` and the image labels. The Aquarium template is a third-party component like every
 other: its notice "Aquarium template, MIT, Copyright (c) 2026 Andreas Manz [unclefish870]" stays in
 `THIRD_PARTY_NOTICES.md` and in the image's license collection (LIC-05), as the template's MIT license requires. The
 Vue app's "About" page shows the program's name, version and license, "Built with Aquarium" with a link, and every
@@ -97,13 +98,33 @@ tool legal.
 
 **Rule.** `THIRD_PARTY_NOTICES.md` is generated: component, version, SPDX identifier, how it is included, source
 location, changes. It covers Python packages, npm packages, the tools and files in `targets.toml`, the Debian runtime
-packages, the Rust components of bundled binaries (from their SBOM) and the Aquarium template itself (LIC-01). NOTICE
-files of Apache-2.0 components go into the image's license collection, and so do the license text and source reference
-of every weak-copyleft library (LIC-02), for example `psycopg` (LGPL-3.0) of the block `external-db` and `jwcrypto`
-(LGPL-3.0-or-later) of the block `external-access`. The license audit (an own script over `uv.lock` with
-`importlib.metadata`, `package-lock.json` and `targets.toml`) runs in the full gates and blocks the release workflow
-if a component's class is not allowed or its decision is missing. Published images come with an SBOM (syft) and with
-the base image's source packages and SBOM (REL-04). The license table is drafted in the plan (`dependencies`).
+packages, what is compiled into the shipped binaries (the Rust crates and libraries of the runtime wheels, the
+libraries in CPython) and the Aquarium template itself (LIC-01). NOTICE files of Apache-2.0 components go into the
+image's license collection, and so do the license text and source reference of every weak-copyleft library (LIC-02),
+for example `psycopg` (LGPL-3.0) of the block `external-db` and `jwcrypto` (LGPL-3.0-or-later) of the block
+`external-access`, and the license texts of every Rust crate and library compiled into a shipped binary.
+`scripts/licenses generate` writes the notices and the directory of the page "About" in `reference.tinydb` from one
+inventory; it reads only what the repository and the dev container hold, never the running system, so the result is the
+same on every machine and architecture. `scripts/update_toolchain update` writes two inventories for every image
+architecture. The Debian packages come from `config/build/debian_runtime.toml`: each package with its version per
+architecture and the licenses its Debian copyright file names, as SPDX identifiers (`LicenseRef-…` where SPDX has none).
+What the binaries compile in comes from `config/build/bundled_runtime.toml`: for each runtime wheel with a compiled part
+the components of its SBOM (`*.dist-info/sboms/`), or, for a wheel without one, the `[[native_wheel]]` entry of
+`config/build/licenses.toml` for exactly the locked version, checked against the wheel's build (every library it
+compiles in that is not the project's own, with its license text checked against a SHA-256); for CPython the libraries
+its extension modules link, read from the full python-build-standalone archive of the same build, without the modules
+the runtime image leaves out (CTR-03). Every Rust crate brings the license files it ships with (`LICENSE*`, `COPYING*`,
+`NOTICE*`), as MIT and Apache-2.0 ask for in a compiled program too: from its archive on crates.io, checked against the
+checksum of the crates.io index (one published without them: from its repository at the commit it was packaged from), a
+Git crate from its repository at the fixed commit, a crate of the wheel's own source distribution under the wheel's
+license files. Equal texts are kept once, and they stand once in the notices, the license collection and the page
+"About", with every component that ships them. A missing source, a compiled wheel without its entry, an entry for
+another version and a component without a license text stop the inventory; it is never written smaller. The license
+audit (`scripts/licenses audit`, over `uv.lock` with `importlib.metadata`, `package-lock.json`,
+`targets.toml` and the policy in `config/build/licenses.toml`) runs in the full gates and blocks the release workflow
+if a component's class is not allowed or its decision is missing; an approval of a weak-copyleft component holds for
+the license it was given for. Published images come with an SBOM (syft) and with the base image's source packages and
+SBOM (REL-04). The license table is drafted in the plan (`dependencies`).
 
 **Why.** Compliance that is generated and checked does not depend on someone remembering a new dependency.
 

@@ -12,6 +12,9 @@
 !pyproject.toml
 !uv.lock
 !scripts/fetch_toolchain.py
+!scripts/licenses.py
+!LICENSE
+!THIRD_PARTY_NOTICES.md
 !src/
 
 # Never in the build context. Records, inbox and toolchain exist only at the top, so a program module of the same

@@ -15,13 +15,16 @@ permissive = [
     "BSD-3-Clause",
     "BSD-3-Clause-Clear",
     "BSD-3-Clause-LBNL",
+    "BSL-1.0",
     "BlueOak-1.0.0",
     "CC-BY-3.0",
     "CC-BY-4.0",
     "CC0-1.0",
+    "CNRI-Python",
     "HPND",
     "ISC",
     "JSON",
+    "LicenseRef-public-domain",
     "MIT",
     "MIT-0",
     "MIT-CMU",
@@ -31,7 +34,9 @@ permissive = [
     "Unicode-DFS-2016",
     "Unlicense",
     "WTFPL",
+    "X11",
     "Zlib",
+    "bzip2-1.0.6",
 ]
 # Font licenses allowed for bundled font files shipped unchanged with their license text (LIC-02).
 font = ["OFL-1.1"]
@@ -179,6 +184,84 @@ ecosystem = "debian"
 name = "libkrb5support0"
 license = "MIT"
 evidence = "Verified /usr/share/doc/libkrb5support0/copyright (MIT Kerberos license)."
+
+# Runtime wheels with a compiled part (LIC-05). A wheel whose SBOM (`*.dist-info/sboms/`) names
+# every component it compiles in with a license needs no entry here. Any other needs one for exactly
+# the locked version, checked against its build (the source distribution and the project's own
+# build scripts): every library compiled in that is not the project's own is a [[native_wheel.bundle]]
+# with its license text (`text_url`, checked against `text_sha256`); none means it is built from
+# its own sources only. scripts/update_toolchain update stops at a compiled wheel without its
+# entry or at an entry for another version, and scripts/licenses audit at an entry for no
+# shipped wheel; the components end up in config/build/bundled_runtime.toml.
+
+[[native_wheel]]
+name = "brotli"
+version = "1.2.1"
+evidence = "C extension over the Brotli library of its own repository (google/brotli, MIT); the source distribution holds no third-party code."
+
+[[native_wheel]]
+name = "cffi"
+version = "2.1.1"
+evidence = "The Linux wheels link libffi 3.4.6 statically: .github/workflows/ci.yaml at v2.1.1 builds it from github.com/libffi/libffi/archive/v3.4.6.tar.gz; _cffi_backend has no libffi of its own to load (no cffi.libs)."
+
+[[native_wheel.bundle]]
+name = "libffi"
+version = "3.4.6"
+license = "MIT"
+source = "https://github.com/libffi/libffi/releases/tag/v3.4.6"
+text_url = "https://raw.githubusercontent.com/libffi/libffi/v3.4.6/LICENSE"
+text_sha256 = "67894089811f93fca47a76f85e017da6f8582d4ba0905963c6e0f1ad6df7a195"
+
+[[native_wheel]]
+name = "charset-normalizer"
+version = "3.5.3"
+evidence = "Compiled from its own Python sources by its build hook (_build_hook/backend.py); the source distribution holds no third-party code."
+
+[[native_wheel]]
+name = "cryptography"
+version = "50.0.2"
+evidence = "The Rust crates are in sboms/cryptography-rust.cyclonedx.json; sboms/sbom.json names the statically linked OpenSSL 4.0.3 without a license, and OpenSSL 3.0 and later are Apache-2.0 (LICENSE.txt at openssl-4.0.3)."
+
+[[native_wheel.bundle]]
+name = "openssl"
+version = "4.0.3"
+license = "Apache-2.0"
+source = "https://github.com/openssl/openssl/releases/tag/openssl-4.0.3"
+text_url = "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/LICENSE.txt"
+text_sha256 = "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+
+[[native_wheel]]
+name = "markupsafe"
+version = "3.0.4"
+evidence = "C speedups from its own sources (src/markupsafe/_speedups.c); no third-party code."
+
+[[native_wheel]]
+name = "psutil"
+version = "7.2.2"
+evidence = "C extension from its own sources (psutil/arch/, psutil/_psutil_linux.c); no third-party code."
+
+[[native_wheel]]
+name = "pyyaml"
+version = "6.0.4"
+evidence = "The Linux wheels link libyaml 0.2.6 statically: .github/workflows/ci.yaml at 6.0.4 builds LIBYAML_REF 0.2.6 from github.com/yaml/libyaml; yaml._yaml.get_version_string() reports 0.2.6."
+
+[[native_wheel.bundle]]
+name = "libyaml"
+version = "0.2.6"
+license = "MIT"
+source = "https://github.com/yaml/libyaml/releases/tag/0.2.6"
+text_url = "https://raw.githubusercontent.com/yaml/libyaml/0.2.6/License"
+text_sha256 = "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29"
+
+[[native_wheel]]
+name = "sqlalchemy"
+version = "2.1.9"
+evidence = "Cython extensions from its own sources (lib/sqlalchemy/**/_*_cy.py); Cython's generated code carries no license of its own."
+
+[[native_wheel]]
+name = "wcwidth"
+version = "0.9.5"
+evidence = "C extension over libwcwidth of its own repository (libwcwidth/, MIT, the same author and license as the package)."
 
 # Additional attribution notes attached to shipped components (LIC-05).
 

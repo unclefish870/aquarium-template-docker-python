@@ -107,9 +107,15 @@ one.
   packages,
 - `TODO`, `FIXME` and commented-out code,
 - the playground: `playground/` is empty or missing, and every topic's result is in the records or an ADR (PLN-20),
-- suggestions in `records/plan.md` that were implemented or rejected (moved to the decisions).
+- suggestions in `records/plan.md`: each one is decided, implemented or rejected, and moves to the decisions; none
+  stays in the plan.
 
 The banner `src/app/banner.txt` shows the program's name, no longer the template's picture (SET-10).
+
+`scripts/finish check` finds what is left of this list in one run (unused and missing blocks, blocks the code uses but
+the plan does not keep, the purpose table, the structural tests, leftovers of the template, TODO and FIXME comments,
+suggestions left in the plan, the playground, the inbox, the records); `scripts/finish blocks --remove` and
+`scripts/finish clean --apply` remove through `scripts/prune`, never a block the code still uses.
 
 What stays and what goes is fixed:
 
@@ -134,7 +140,8 @@ fresh.
 **Rule.** Every item in `inbox/` and `inbox/processed/` is either incorporated or marked as not relevant in
 `records/inbox-index.md` (PLN-15). Then the agent shows the list and asks once whether everything may be deleted;
 deleting is the default. Items the user wants to keep are moved out of the project by the user, then both folders are
-deleted.
+deleted. `scripts/finish inbox` lists both folders against `records/inbox-index.md`; after the user's answer,
+`scripts/finish inbox --delete` deletes them, and refuses while an item is waiting or not in the index.
 
 **Why.** The inbox often contains personal material and has no place in a finished program. One question protects the
 user's only copy without turning the clean-up into a negotiation.
@@ -160,7 +167,10 @@ Nothing that is needed is simply deleted.
   The agent transfers an entry only after consent, and empties `.secrets/` only once the replacement is confirmed
   working. CI secrets go into GitHub Actions secrets (`gh secret set`, only with permission).
 
-Finally gitleaks scans the whole Git history.
+Finally gitleaks scans the whole Git history. `scripts/finish secrets` lists the entries with their mode and ignore
+entries and reports any secret value that leaked into a file, never the value itself (the frame of a key file, such as
+the armour of a PEM key, is no secret); it runs on the host with its `python3` (3.9 or newer, only the standard
+library), because the dev container does not see `.secrets/` (SEC-06).
 
 **Why.** Secrets left in a working folder outlive the project's attention; secrets deleted too early break the
 program. The procedure moves each one to a safe, working home.
@@ -185,7 +195,8 @@ they are": with GitHub, a later mistake could publish them.
 
 In both GitHub variants the folder stays locally, outside Git. That `records/` stays visible in the Git history is
 explicitly accepted; therefore the records never contain passwords, tokens or personal data, which the agent checks
-before removing them.
+before removing them. `scripts/finish records` checks completeness and credentials; `scripts/finish records --apply`
+removes the folder from Git and adds it to `.gitignore` where the variant asks for it.
 
 **Why.** The records explain how the program came about; they are valuable for the user and for agents, but they are
 not part of the published program.
@@ -203,7 +214,9 @@ is already out of Git otherwise).
 **Rule.** For "local first, then GitHub" the upload happens in the closing milestone, only with permission:
 
 1. Archived files outside the small zone move to the project's own toolchain release or, in the large zones, to their
-   source (SET-07, REL-03); the base image and uv are mirrored into the project's registry (SET-08).
+   source (SET-07, REL-03); the base image and uv are mirrored into the project's registry: `scripts/mirror_images
+   --confirm` points the mirrors at it, copies the images by digest and sets `[toolchain] images = "registry"`
+   (SET-08).
 2. Upload as chosen in planning (`permissions`, follow-up question):
    - **Full history:** push `main` with its complete history. Possible only if no file in the history ever exceeded
      GitHub's limit of 100 MiB; otherwise only the fresh start is offered.

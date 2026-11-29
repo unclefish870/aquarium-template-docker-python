@@ -110,6 +110,8 @@ class RestoreReport:
     restored_files: list[str] = field(default_factory=list)
     updated_files: list[str] = field(default_factory=list)
     skipped_files: list[str] = field(default_factory=list)
+    # Files with markers of a restored part whose own owner is still removed (BLK-05).
+    kept_away: list[str] = field(default_factory=list)
     manual_hunks: list[str] = field(default_factory=list)
 
 
@@ -136,7 +138,10 @@ def repo_files(root: Path) -> list[str]:
         return sorted(
             name
             for name in names
-            if name and (root / name).is_file() and not _is_skipped(PurePosixPath(name))
+            if name
+            and (root / name).is_file()
+            and not (root / name).is_symlink()
+            and not _is_skipped(PurePosixPath(name))
         )
     found: list[str] = []
     for current, dirs, filenames in os.walk(root):
@@ -144,7 +149,8 @@ def repo_files(root: Path) -> list[str]:
         dirs[:] = sorted(d for d in dirs if not _is_skipped(PurePosixPath(*(rel / d).parts)))
         for filename in filenames:
             posix = PurePosixPath(*(rel / filename).parts)
-            if not _is_skipped(posix):
+            # A link is never followed: its target may lie outside the repository.
+            if not _is_skipped(posix) and not (Path(current) / filename).is_symlink():
                 found.append(posix.as_posix())
     return sorted(found)
 
@@ -443,7 +449,7 @@ def _prune_package_json_text(text: str, gone_npm: set[str], gone_keys: set[str])
             manifest[group] = {k: v for k, v in manifest[group].items() if k not in gone_npm}
     for key in gone_keys:
         manifest.pop(key, None)
-    return json.dumps(manifest, indent=2) + "\n"
+    return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
 
 
 def _prune_targets_text(text: str, gone_tools: set[str], gone_packages: set[str]) -> str:
@@ -793,7 +799,7 @@ def _fetch_template_version(repository: str, version: str, dest: Path) -> Path:
     tag = f"v{version}"
     url = repository if "://" in repository else f"https://github.com/{repository}.git"
     done = subprocess.run(  # noqa: S603 - fixed git clone of recorded template tag
-        ["git", "clone", "--quiet", "--depth", "1", "--branch", tag, url, str(dest)],  # noqa: S607
+        ["git", "clone", "--quiet", "--depth", "1", "--branch", tag, "--", url, str(dest)],  # noqa: S607
         capture_output=True,
         text=True,
         check=False,
@@ -856,6 +862,14 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
             f"template version mismatch (BLK-05): project uses {expected_version}, "
             f"source has {source_version}"
         )
+    # The version alone does not bind the source: between two releases the template keeps the
+    # same number. The skill's checksums do; the project keeps the skill unchanged (PRI-06).
+    sums = PurePosixPath(".agents/skills/aquarium/SHA256SUMS")
+    if (root / sums).is_file() and read_text(root / sums) != read_text(template / sums):
+        raise ValueError(
+            f"the source is not template {expected_version} the project started from (BLK-05): "
+            f"its {sums} differs"
+        )
     tpl_manifest = load_manifest(template)
     _validate_selection(tpl_manifest, selection)
     cur_manifest = load_manifest(root)
@@ -879,7 +893,8 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
 
     _restore_owned_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
     _restore_manifest_sections(root, template, effective, report, dry_run=dry_run)
-    _restore_marked_regions(root, template, effective, report, dry_run=dry_run)
+    present = _owners_after_restore(cur_manifest, tpl_manifest, effective)
+    _restore_marked_regions(root, template, effective, report, present, dry_run=dry_run)
     _restore_structured_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
     if not dry_run:
         _post_restore_hooks(
@@ -912,7 +927,7 @@ def _restore_owned_files(  # noqa: PLR0913 - mirrors prune file pass
         report.restored_files.append(name)
         if not dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(template / name, target)
+            shutil.copy2(template / name, target, follow_symlinks=False)
 
 
 def _extract_sections(manifest_text: str, headers: set[str]) -> list[str]:
@@ -1056,14 +1071,36 @@ def _find_insertion_point(
     return None
 
 
-def _restore_marked_regions(
+def _owners_after_restore(
+    current: dict[str, Any], template: dict[str, Any], effective: Selection
+) -> list[dict[str, Any]]:
+    """The manifest entries of the owners the project has once the restore is done."""
+    blocks = set(current.get("block", {})) | effective.blocks
+    languages = set(current.get("language", {})) | effective.languages
+    pointers = set(current.get("pointer", {})) | effective.pointers
+    entries = [template["core"]]
+    entries += [entry for name, entry in template.get("block", {}).items() if name in blocks]
+    entries += [entry for name, entry in template.get("language", {}).items() if name in languages]
+    entries += [entry for name, entry in template.get("pointer", {}).items() if name in pointers]
+    if "template_only" in current and "template_only" in template:
+        entries.append(template["template_only"])
+    return entries
+
+
+def _restore_marked_regions(  # noqa: PLR0913 - mirrors the other restore passes
     root: Path,
     template: Path,
     effective: Selection,
     report: RestoreReport,
+    present: list[dict[str, Any]],
     *,
     dry_run: bool,
 ) -> None:
+    """Puts the marked regions back; a missing file comes back whole only for a present owner.
+
+    A file that removing markers emptied belongs to an owner the project keeps. A file that is
+    missing because its own owner is still removed stays away (BLK-05).
+    """
     markers = effective.markers()
     if not markers:
         return
@@ -1078,11 +1115,18 @@ def _restore_marked_regions(
             continue
         target = root / name
         if not target.is_file():
-            # File was deleted because removing markers made it empty: restore whole file.
+            owned = any(
+                PurePosixPath(name).full_match(glob)
+                for entry in present
+                for glob in entry.get("files", [])
+            )
+            if not owned:
+                report.kept_away.append(name)
+                continue
             report.restored_files.append(name)
             if not dry_run:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(template / name, target)
+                shutil.copy2(template / name, target, follow_symlinks=False)
             continue
         _apply_file_hunks(target, name, hunks, report, dry_run=dry_run)
 
@@ -1120,7 +1164,8 @@ def _merge_i18n_prefixes(
             merged[key] = _merge_i18n_prefixes(
                 existing if isinstance(existing, dict) else {}, value, prefixes, f"{dotted}."
             )
-    return merged
+    # In the template's order, so that a restore puts every key back where it was (BLK-05).
+    return _in_order_of(template, merged)
 
 
 def _restore_structured_files(  # noqa: PLR0913 - mirrors _prune_structured_files
@@ -1232,11 +1277,18 @@ def _merge_pyproject_entries(
         for pkg in sorted(need_rt | need_dev)
         if pkg in pins.sources and pkg not in cur.sources
     ]
+    # A package that prune moved into the dev group goes back to the runtime alone (BLK-05).
+    leave_dev = {
+        pkg for pkg in need_rt if pkg in pins.rt and pkg in cur.dev and pkg not in pins.dev
+    }
     out: list[str] = []
     section = ""
     in_list: str | None = None
     for line in text.splitlines(keepends=True):
         stripped = line.strip()
+        pin = _PIN.match(line)
+        if in_list == "dev" and pin and normalize_package(pin.group(2)) in leave_dev:
+            continue
         if stripped.startswith("["):
             if section == "[tool.uv.sources]" and add_src:
                 out.extend(add_src)
@@ -1256,6 +1308,12 @@ def _merge_pyproject_entries(
     if section == "[tool.uv.sources]" and add_src:
         out.extend(add_src)
     return "".join(out)
+
+
+def _in_order_of(template: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    """The keys of `current` in the template's order, the project's own ones after them."""
+    ordered = {key: current[key] for key in template if key in current}
+    return ordered | {key: value for key, value in current.items() if key not in ordered}
 
 
 def _restore_package_json(  # noqa: PLR0913 - restores npm packages and keys
@@ -1284,11 +1342,11 @@ def _restore_package_json(  # noqa: PLR0913 - restores npm packages and keys
         for pkg in sorted(need_npm):
             if pkg in tpl_group and pkg not in cur_group:
                 cur_group[pkg] = tpl_group[pkg]
-        current[group] = dict(sorted(cur_group.items()))
+        current[group] = _in_order_of(tpl_group, cur_group)
     for key in sorted(need_keys):
         if key in tpl_pkg and key not in current:
             current[key] = tpl_pkg[key]
-    after = json.dumps(current, indent=2) + "\n"
+    after = json.dumps(_in_order_of(tpl_pkg, current), indent=2, ensure_ascii=False) + "\n"
     _record_restore_write(
         target, PACKAGE_JSON_PATH.as_posix(), before, after, report, dry_run=dry_run
     )
@@ -1345,7 +1403,8 @@ def _restore_debian_runtime(head: str, tpl_head: str, need_tools: set[str]) -> s
             body, suffix = rest.rsplit("]", 1)
             items = [item.strip().strip('"') for item in body.split(",") if item.strip()]
             items.extend(pkg for pkg in wanted if pkg not in items)
-            lines[index] = f"{prefix}[{', '.join(f'"{i}"' for i in items)}]{suffix}"
+            quoted = ", ".join('"' + item + '"' for item in items)
+            lines[index] = f"{prefix}[{quoted}]{suffix}"
             break
     return "".join(lines)
 
@@ -1452,9 +1511,42 @@ def _print_restore(report: RestoreReport, *, dry_run: bool) -> None:
         f"updated files: {len(report.updated_files)}, "
         f"already present: {len(report.skipped_files)}\n"
     )
+    if report.kept_away:
+        sys.stdout.write("  kept away, their own part is still removed:\n")
+        sys.stdout.writelines(f"    {name}\n" for name in report.kept_away)
     if report.manual_hunks:
         sys.stderr.write("prune: apply these hunks by hand (project file diverged):\n")
         sys.stderr.writelines(f"  {item}\n" for item in report.manual_hunks)
+
+
+def _usage_error(args: argparse.Namespace, selection: Selection) -> str:
+    """Why these options do not go together, or an empty string."""
+    if selection.is_empty():
+        return "specify at least one block, --pointer, --without-language or --template-only"
+    if args.source is not None and not args.restore:
+        return "--from names the template of --restore; add --restore"
+    if args.restore and args.template_only:
+        return "--template-only cannot be combined with --restore"
+    return ""
+
+
+def _run(args: argparse.Namespace, selection: Selection) -> int:
+    """Prunes or restores as the options say and prints the report."""
+    if args.restore:
+        report = restore_repository(
+            args.root,
+            selection,
+            source=args.source,
+            dry_run=args.dry_run,
+            relock=not args.no_lock,
+        )
+        _print_restore(report, dry_run=args.dry_run)
+        return 0
+    pruned_report = prune_repository(
+        args.root, selection, dry_run=args.dry_run, relock=not args.no_lock
+    )
+    _print_prune(pruned_report, dry_run=args.dry_run)
+    return 1 if pruned_report.orphans else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1466,33 +1558,21 @@ def main(argv: list[str] | None = None) -> int:
         pointers=frozenset(args.pointer),
         template_only=bool(args.template_only),
     )
-    if selection.is_empty():
-        sys.stderr.write(
-            "prune: specify at least one block, --pointer, --without-language or --template-only\n"
-        )
+    if problem := _usage_error(args, selection):
+        sys.stderr.write(f"prune: {problem}\n")
         return 2
     try:
-        if args.restore:
-            if args.template_only:
-                sys.stderr.write("prune: --template-only cannot be combined with --restore\n")
-                return 2
-            report = restore_repository(
-                args.root,
-                selection,
-                source=args.source,
-                dry_run=args.dry_run,
-                relock=not args.no_lock,
-            )
-            _print_restore(report, dry_run=args.dry_run)
-            return 0
-        pruned_report = prune_repository(
-            args.root, selection, dry_run=args.dry_run, relock=not args.no_lock
-        )
-    except (ValueError, RuntimeError) as error:
+        return _run(args, selection)
+    except (ValueError, RuntimeError, OSError) as error:
         sys.stderr.write(f"prune: {error}\n")
         return 1
-    _print_prune(pruned_report, dry_run=args.dry_run)
-    return 1 if pruned_report.orphans else 0
+    except subprocess.CalledProcessError as error:
+        command = " ".join(map(str, error.cmd))
+        sys.stderr.write(
+            f"prune: {command} failed with exit code {error.returncode}; the files are changed "
+            "already: run it again by hand, or go back with Git\n"
+        )
+        return 1
 
 
 if __name__ == "__main__":

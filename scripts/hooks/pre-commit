@@ -1,5 +1,19 @@
 #!/usr/bin/env bash
 # Fast gates on every commit (QUA-14, SEC-12): the pre-commit hooks on the staged files, in the dev container.
 # Activated by scripts/dev (git config core.hooksPath scripts/hooks).
+#
+# Two things only the host can see, for the current-state hook (GIT-12): whether this is `git commit --amend` (the
+# command line of the Git process that runs the hook; then AQUARIUM_COMMIT=amend), and whether AGENTS.md has changes
+# that are not staged (pre-commit sets them aside before its hooks run, so the hint comes from here).
 set -euo pipefail
-exec "$(git rev-parse --show-toplevel)/scripts/dev" pre-commit run --hook-stage pre-commit
+root=$(git rev-parse --show-toplevel)
+case " $(ps -o args= -p "$PPID" 2>/dev/null || true) " in
+  *" --amend "*) export AQUARIUM_COMMIT=amend ;;
+esac
+status=0
+"$root/scripts/dev" pre-commit run --hook-stage pre-commit || status=$?
+if ((status != 0)) && ! git diff --quiet -- AGENTS.md; then
+  echo 'pre-commit: AGENTS.md has changes that are not staged; if they update "Current state", run' \
+    'git add AGENTS.md and commit again (GIT-12)' >&2
+fi
+exit "$status"

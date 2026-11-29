@@ -136,6 +136,8 @@ line-length = 100
 target-version = "py315"
 src = ["src", "scripts", "tests"]
 extend-exclude = ["playground", "toolchain"]
+# Runs with the host's python3 (FIN-08): formatted and checked for the oldest one a host may bring.
+per-file-target-version = { "scripts/finish_secrets.py" = "py39" }
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "C90", "PL", "D", "S", "PTH",
@@ -209,8 +211,10 @@ known_first_party = ["app"]
 # Used without an import: Granian is started as a program (UI-02), SQLAlchemy loads psycopg by the name in the
 # database address (DAT-13), and `zoneinfo` reads tzdata.
 DEP002 = ["granian", "psycopg", "tzdata"]
-# Scripts of the dev container: the app icons are drawn with the browser, the toolchain update reads certifi's version.
+# Scripts of the dev container: app icons use Playwright, update_toolchain reads certifi's version,
+# and scripts/convert.py builds side-by-side screenshot comparisons with Pillow.
 DEP004 = [
+    "PIL",
     "certifi",
     "playwright",
     # Optional bridge for libraries that ship classic httpx; installed only in dev for tests (STK-06).
@@ -303,9 +307,13 @@ ignore_names = [
 # a word that is right although the tool knows it as a mistake is added below.
 [tool.typos.files]
 extend-exclude = [
+    # The license texts of others, word for word as their components ship them (LIC-05).
+    "THIRD_PARTY_NOTICES.md",
+    "config/build/bundled_runtime.toml",
     "config/frontend/i18n/de.json",  # aquarium:language de
     "docs/reference/",
     "frontend/package-lock.json",
+    "reference/seed/reference.tinydb",
     "src/app/entrypoints/web/static/vendor/",
     "uv.lock",
 ]
@@ -318,11 +326,15 @@ aadd = "aadd"
 [tool.typos.default.extend-words]
 # names
 certifi = "certifi"
+mathematisch = "mathematisch"  # Stichting Mathematisch Centrum, in the license of CPython (LIC-05)
+stichting = "stichting"
+writeable = "writeable"  # a Rust crate compiled into a shipped wheel (LIC-05)
 spawnve = "spawnve"
 spezial = "spezial"
-# German words in the tests of German texts
+# German words in the tests of German texts, and in the answers of a German plan (scripts/setup.py)
 ende = "ende"
 ist = "ist"
+lokal = "lokal"
 offen = "offen"
 programm = "programm"
 sie = "sie"
@@ -454,12 +466,14 @@ source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
 # Files the unit tests read besides the code: frontend/src/styles/ and frontend/build/tokens.ts for the check that the
 # styles use only tokens of ui.json, frontend/stryker.config.json for the files Stryker leaves out, .agents/ for the
-# verb rule tests of test_catalog.py;
+# verb rule tests of test_catalog.py; LICENSE, THIRD_PARTY_NOTICES.md and uv.lock for the license inventory (LIC-05),
+# Dockerfile and .gitignore for the base image and the files the setup keeps in Git (SET-07, SET-08);
 # .git/, so that the copy counts as the dev checkout and the program skips the mount check of /data (CTR-13).
 # mutmut copies a single file only into a folder that is already there: frontend/build/ goes as a whole.
 also_copy = [
     ".agents/", "config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/",
-    "frontend/package-lock.json", "frontend/stryker.config.json", ".git/",
+    "frontend/package-lock.json", "frontend/stryker.config.json", ".git/", "LICENSE", "THIRD_PARTY_NOTICES.md",
+    "uv.lock", "Dockerfile", ".gitignore",
 ]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]
 # Every mutant meets the tests in the same order, so that two runs give the same score.

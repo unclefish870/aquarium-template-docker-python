@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Checks for newer Aquarium standards releases and updates template-owned files (REL-12, REL-13):
+# the skill, active AI tool pointers, template-owned blocks of AGENTS.md and the chat package.
+# Respects pruned building blocks and unused AI tools. Runs in the dev container when called on the
+# host; a folder after --from is taken as written from the caller's folder and mounted when it lies
+# outside the project (scripts/dev --paths).
+#
+#   scripts/update_standards [check [--include-prerelease] [--force] [--json]]
+#   scripts/update_standards apply [--version <ver>] [--from <path>] [--include-prerelease] [--dry-run]
+#   scripts/update_standards decline <version>
+set -euo pipefail
+scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+  exec python3 "$scripts/update_standards.py" "$@"
+fi
+exec "$scripts/dev" --paths python3 scripts/update_standards.py "$@"

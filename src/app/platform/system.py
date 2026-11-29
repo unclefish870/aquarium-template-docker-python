@@ -73,7 +73,16 @@ def read_components(reference_documents: Path) -> tuple[ComponentNotice, ...]:
         rows = Documents.of(reference_documents, shipped=True).all("components")
     except DocumentsError:
         return ()
-    order = {"aquarium": 0, "tool": 1, "vendored": 2, "python": 3, "npm": 4, "debian": 5}
+    order = {
+        "aquarium": 0,
+        "tool": 1,
+        "native": 2,
+        "vendored": 3,
+        "python": 4,
+        "cargo": 5,
+        "npm": 6,
+        "debian": 7,
+    }
     items = [
         ComponentNotice(
             name=str(row.get("name", "")),
@@ -81,14 +90,32 @@ def read_components(reference_documents: Path) -> tuple[ComponentNotice, ...]:
             ecosystem=str(row.get("ecosystem", "")),
             license=str(row.get("license", "")),
             inclusion=str(row.get("inclusion", "")),
+            kind=str(row.get("kind", "")),
+            part_of=str(row.get("part_of", "")),
             source=str(row.get("source", "")),
             notice=str(row.get("notice", "")),
+            texts=tuple(str(key) for key in row.get("texts", ()) or ()),
         )
         for row in rows
         if row.get("name")
     ]
     items.sort(key=lambda c: (order.get(c.ecosystem, 9), c.name.lower(), c.version))
     return tuple(items)
+
+
+def read_notice_texts(reference_documents: Path) -> dict[str, str]:
+    """Reads the license texts that compiled-in components share, by id (LIC-05, DAT-07).
+
+    Each text stands once in `reference.tinydb`, and a component names the ones it ships with
+    (`ComponentNotice.texts`). Empty when the file is missing or unreadable, as for the components.
+    """
+    if not reference_documents.is_file():
+        return {}
+    try:
+        rows = Documents.of(reference_documents, shipped=True).all("notice_texts")
+    except DocumentsError:
+        return {}
+    return {str(row["id"]): str(row.get("text", "")) for row in rows if row.get("id")}
 
 
 def _standards(targets: Path | None) -> Standards:

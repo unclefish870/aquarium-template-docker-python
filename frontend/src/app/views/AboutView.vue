@@ -4,8 +4,9 @@
 // program's name beside it is the heading screen readers hear. Its font grows with the card's width, so that every
 // line fits on a phone too, without scrolling or a break. Below it stand what the last start of the program recorded
 // (DAT-07), read from `status`, and the searchable directory of shipped third-party components and licenses from
-// `reference.tinydb` (LIC-01, LIC-05).
+// `reference.tinydb` (LIC-01, LIC-05); from about 200 of them only the rows in view are drawn (STK-02).
 import { useQuery } from "@pinia/colada";
+import { useVirtualizer } from "@tanstack/vue-virtual";
 import { BAlert, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, ref, useId } from "vue";
 import { about, type ComponentNotice, keys, status } from "../../api/generated";
@@ -16,8 +17,12 @@ import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
 import { useTexts } from "../session";
 import { TOOL_TONE, type Tool } from "../tools";
+import AboutComponent from "./AboutComponent.vue";
 
-const KNOWN_ECOSYSTEMS = new Set(["aquarium", "tool", "vendored", "python", "npm", "debian"]);
+/** From this many components the list is virtual (STK-02); a row is about this high before it is measured. */
+const VIRTUAL_FROM = 200;
+const ROW = 64;
+const KNOWN_ECOSYSTEMS = new Set(["aquarium", "tool", "native", "vendored", "python", "cargo", "npm", "debian"]);
 
 const { t, format } = useTexts();
 const id = useId();
@@ -27,6 +32,7 @@ const info = computed(() => query.data.value);
 const report = useQuery({ key: keys.status(), query: ({ signal }) => status({ signal }) });
 const tools = computed(() => report.data.value?.tools ?? []);
 const components = computed<ComponentNotice[]>(() => info.value?.components ?? []);
+const noticeTexts = computed<Record<string, string>>(() => info.value?.notice_texts ?? {});
 const search = ref("");
 const ecosystem = ref<string | null>(null);
 
@@ -60,7 +66,23 @@ const filteredComponents = computed<ComponentNotice[]>(() => {
   });
 });
 
-const isHttpUrl = (value: string): boolean => value.startsWith("https://") || value.startsWith("http://");
+const scroller = ref<HTMLElement | null>(null);
+const virtual = computed(() => filteredComponents.value.length >= VIRTUAL_FROM);
+const virtualizer = useVirtualizer(
+  computed(() => ({
+    count: filteredComponents.value.length,
+    getScrollElement: () => scroller.value,
+    estimateSize: () => ROW,
+    overscan: 10,
+  })),
+);
+const rows = computed(() => virtualizer.value.getVirtualItems());
+const measure = (element: unknown): void => {
+  if (element instanceof Element) {
+    virtualizer.value.measureElement(element);
+  }
+};
+const componentKey = (item: ComponentNotice): string => `${item.ecosystem}:${item.name}:${item.version}`;
 
 /**
  * The banner's size: as large as the card's width lets the widest line fit, a character of Geist Mono being 0.6 of
@@ -205,7 +227,7 @@ const toolFacts = (tool: Tool): KeyValue[] => [
           {{ t("vue.about.components_count", { shown: format(filteredComponents.length), total: format(components.length) }) }}
         </span>
       </div>
-      <div class="card-body border-bottom">
+      <div class="card-body about-filter">
         <form class="row g-3 align-items-end" @submit.prevent>
           <BFormGroup
             :label="t('vue.about.components_search')"
@@ -235,31 +257,35 @@ const toolFacts = (tool: Tool): KeyValue[] => [
       <div v-if="filteredComponents.length === 0" class="card-body text-secondary">
         {{ t("vue.about.components_none") }}
       </div>
+      <div
+        v-else-if="virtual"
+        ref="scroller"
+        class="about-components"
+        tabindex="0"
+        role="list"
+        :aria-label="t('vue.about.components_list')"
+      >
+        <div class="about-components-body" :style="{ height: `${virtualizer.getTotalSize()}px` }">
+          <div
+            v-for="row in rows"
+            :key="componentKey(filteredComponents[row.index] as ComponentNotice)"
+            :ref="measure"
+            :data-index="row.index"
+            class="list-group-item about-components-row"
+            role="listitem"
+            :style="{ transform: `translateY(${row.start}px)` }"
+          >
+            <AboutComponent
+              :item="filteredComponents[row.index] as ComponentNotice"
+              :ecosystem="ecosystemLabel((filteredComponents[row.index] as ComponentNotice).ecosystem)"
+              :texts="noticeTexts"
+            />
+          </div>
+        </div>
+      </div>
       <ul v-else class="list-group list-group-flush">
-        <li
-          v-for="item in filteredComponents"
-          :key="`${item.ecosystem}:${item.name}:${item.version}`"
-          class="list-group-item"
-        >
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <strong>{{ item.name }}</strong>
-            <span v-if="item.version" class="text-secondary">{{ item.version }}</span>
-            <StatusBadge tone="info" :label="ecosystemLabel(item.ecosystem)" />
-            <code class="ms-auto">{{ item.license }}</code>
-          </div>
-          <div v-if="item.inclusion || item.source" class="small text-secondary mt-1 d-flex flex-wrap gap-3">
-            <span v-if="item.inclusion">{{ item.inclusion }}</span>
-            <a v-if="isHttpUrl(item.source)" :href="item.source" rel="noopener">
-              {{ t("vue.about.components_source") }}
-            </a>
-            <span v-else-if="item.source">{{ item.source }}</span>
-          </div>
-          <details v-if="item.notice" class="mt-2">
-            <summary class="small text-secondary">
-              {{ t("vue.about.components_notice") }}
-            </summary>
-            <pre class="small mt-2 mb-0 text-wrap">{{ item.notice }}</pre>
-          </details>
+        <li v-for="item in filteredComponents" :key="componentKey(item)" class="list-group-item">
+          <AboutComponent :item="item" :ecosystem="ecosystemLabel(item.ecosystem)" :texts="noticeTexts" />
         </li>
       </ul>
     </section>

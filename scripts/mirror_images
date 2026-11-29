@@ -1,62 +1,226 @@
 #!/usr/bin/env bash
-# Copies the images the build and compose.yaml start from, by digest, into the registry named in their `mirror`
-# (REL-04, SET-08, CTR-02): every section of config/build/targets.toml with a mirror, such as the Debian base image
-# ([base_image]) and uv ([uv]).
+# Keeps the images the build and compose.yaml start from, by digest (REL-04, SET-08, CTR-02): every section of
+# config/build/targets.toml with a mirror, such as the Debian base image ([base_image]) and uv ([uv]). Where they live
+# is `[toolchain] images`: "registry" (the mirrors in the project's registry, with GitHub) or "local" (one .tar per
+# image and architecture in toolchain/images/, for local only and local first).
 #
-#   scripts/mirror_images             shows what it would copy
-#   scripts/mirror_images --confirm   copies every architecture and checks that each digest stayed the same
+#   scripts/mirror_images             shows what --confirm would copy
+#   scripts/mirror_images --confirm   copies every architecture into the registry and checks that each digest stayed the
+#                                     same; with "local" (the upload of local first, FIN-10) it first points the mirrors
+#                                     at the project's registry (ghcr.io/<[toolchain] repository>/<name>) and then sets
+#                                     "registry"
+#   scripts/mirror_images --save      "local": pulls each image for every architecture of [toolchain] and keeps it as
+#                                     toolchain/images/<name>-<version>-<digest>-<arch>.tar; scripts/setup apply runs it
+#   scripts/mirror_images --load      "local": loads the kept images that Docker lacks (docker load, for docker run) and
+#                                     unpacks them as OCI layouts that the build takes by the same digest, through
+#                                     toolchain/images/compose.<service>.yaml; scripts/update_toolchain fetch runs it
 #
 # The copy goes registry to registry (docker buildx imagetools), so the index digest stays the same and switching
-# the Dockerfile to the mirror changes nothing in the image. The source packages and SBOMs that belong to the base
-# image go into the sources release (scripts/update_toolchain update, then upload). Writing to ghcr.io needs the
-# user's permission (GIT-10) and a gh token with write:packages (gh auth refresh -s write:packages).
+# the Dockerfile to the mirror changes nothing in the image. A kept .tar holds the image's own index with that digest
+# and the blobs of one architecture (scripts/toolchain.py split-image). BuildKit asks the registry for an image pinned
+# by digest even when Docker holds it, so the build gets the layout as a named context under the exact name of the
+# Dockerfile's FROM. The source packages and SBOMs that belong to the base image go into the sources release
+# (scripts/update_toolchain update, then upload). Writing to ghcr.io needs the user's permission (GIT-10) and a gh
+# token with write:packages (gh auth refresh -s write:packages).
 #
 # MIRROR_PREFIX=<registry/path> copies to <registry/path>/<name> instead, for example a local test registry.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 TARGETS=config/build/targets.toml
+IMAGES=toolchain/images
 
 value() {  # $1 = section, $2 = key
   awk -v section="[$1]" -v key="$2" '/^\[/ { inside = ($0 == section) }
     inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' "$TARGETS"
 }
 
-# One line per image: source by digest, target, digest.
+set_value() {  # $1 = section, $2 = key, $3 = value; the key must be there
+  local temp
+  temp=$(mktemp "$TARGETS.XXXXXX")
+  awk -v section="[$1]" -v key="$2" -v new="$3" '/^\[/ { inside = ($0 == section) }
+    inside && $1 == key && !done { sub(/"[^"]*"/, "\"" new "\""); done = 1 } { print }
+    END { if (!done) exit 3 }' "$TARGETS" >"$temp" || {
+    rm -f "$temp"
+    echo "mirror_images: $2 is missing in [$1] of $TARGETS" >&2
+    exit 1
+  }
+  mv "$temp" "$TARGETS"
+}
+
+architectures() {
+  awk '/^\[/ { inside = ($0 == "[toolchain]") } inside && $1 == "architectures" {
+    gsub(/[][",]/, " "); for (i = 3; i <= NF; i++) print $i; exit }' "$TARGETS"
+}
+
+# One line per image: section, source by digest, target, digest, the file name stem in toolchain/images/.
 images() {
   local digest mirror
   digest=$(value base_image index_digest)
   mirror=$(value base_image mirror)
   [[ -z ${MIRROR_PREFIX:-} ]] || mirror=$MIRROR_PREFIX/${mirror##*/}
-  echo "$(value base_image name):$(value base_image release)@$digest $mirror:$(value base_image release) $digest"
+  echo "base_image $(value base_image name):$(value base_image release)@$digest $mirror:$(value base_image release)" \
+    "$digest $(value base_image name)-$(value base_image release)-${digest:7:12}"
   digest=$(value uv index_digest)
   mirror=$(value uv mirror)
   [[ -z ${MIRROR_PREFIX:-} ]] || mirror=$MIRROR_PREFIX/${mirror##*/}
-  echo "$(value uv image):$(value uv version)@$digest $mirror:$(value uv version) $digest"
+  echo "uv $(value uv image):$(value uv version)@$digest $mirror:$(value uv version) $digest" \
+    "uv-$(value uv version)-${digest:7:12}"
   # aquarium:begin block external-db
   digest=$(value postgres index_digest)
   mirror=$(value postgres mirror)
   [[ -z ${MIRROR_PREFIX:-} ]] || mirror=$MIRROR_PREFIX/${mirror##*/}
-  echo "$(value postgres image):$(value postgres version)@$digest $mirror:$(value postgres version) $digest"
+  echo "postgres $(value postgres image):$(value postgres version)@$digest $mirror:$(value postgres version) $digest" \
+    "postgres-$(value postgres version)-${digest:7:12}"
   # aquarium:end block external-db
 }
 
+host_platform() {
+  case $(uname -m) in
+    x86_64 | amd64) echo amd64 ;; aarch64 | arm64) echo arm64 ;;
+    *) echo "mirror_images: unsupported architecture $(uname -m)" >&2; return 1 ;;
+  esac
+}
+
+platform_of() {  # $1 = x86_64 or aarch64
+  case $1 in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) return 1 ;; esac
+}
+
+# --save: every image for every architecture, one .tar each.
+save() {
+  local section source target digest stem arch saved
+  [[ $(value toolchain images) == local ]] || {
+    echo "mirror_images: [toolchain] images is not \"local\"; the images live in the registry (SET-08)" >&2
+    exit 1
+  }
+  mkdir -p "$IMAGES"
+  # scripts/dev loads the toolchain first, and with it the images; until they are kept, that waits.
+  export MIRROR_IMAGES_SAVING=1
+  while read -r section source target digest stem; do
+    for arch in $(architectures); do
+      docker pull --quiet --platform "linux/$(platform_of "$arch")" "$source" >/dev/null </dev/null
+    done
+    saved=$IMAGES/.$stem.saved.tar
+    rm -f "$saved"
+    docker save --output "$saved" "$source" </dev/null
+    for arch in $(architectures); do
+      scripts/dev --no-build python3 scripts/toolchain.py split-image --archive "$saved" --image "$source" \
+        --arch "$arch" --out "$IMAGES/$stem-$arch.tar" </dev/null
+    done
+    rm -f "$saved"
+  done <<<"$(images)"
+  unset MIRROR_IMAGES_SAVING
+  load
+}
+
+# The compose file that points the FROM of the Dockerfile at the unpacked layouts, for one service.
+compose_file() {  # $1 = service
+  local section source target digest stem
+  echo "# Written by scripts/mirror_images --load (SET-08); do not edit. The build takes the images from the layouts."
+  echo "services:"
+  echo "  $1:"
+  echo "    build:"
+  echo "      additional_contexts:"
+  while read -r section source target digest stem; do
+    # Only the images the Dockerfile starts from; the others are run, not built on.
+    case $section in base_image | uv) ;; *) continue ;; esac
+    echo "        \"$source\": \"oci-layout://./$IMAGES/$stem@$digest\""
+  done <<<"$(images)"
+}
+
+# --load: the kept images into Docker and as layouts; without "local" it removes what an earlier load wrote.
+load() {
+  local section source target digest stem arch file host
+  [[ -z ${MIRROR_IMAGES_SAVING:-} ]] || return 0
+  if [[ $(value toolchain images) != local ]]; then
+    rm -f "$IMAGES/compose.app.yaml" "$IMAGES/compose.dev.yaml"
+    return 0
+  fi
+  host=$(host_platform)
+  while read -r section source target digest stem; do
+    for arch in $(architectures); do
+      file=$IMAGES/$stem-$arch.tar
+      [[ -f $file ]] || {
+        echo "mirror_images: $file is missing; run scripts/mirror_images --save (SET-08)" >&2
+        exit 1
+      }
+      grep -q "\"digest\": *\"$digest\"\|\"digest\":\"$digest\"" <(tar -xOf "$file" index.json) || {
+        echo "mirror_images: $file does not hold $source; run scripts/mirror_images --save" >&2
+        exit 1
+      }
+      # The layouts of all architectures share one folder: the same index, the blobs of each.
+      if [[ ! -f $IMAGES/.$stem-$arch.unpacked ]]; then
+        mkdir -p "$IMAGES/$stem"
+        tar -xf "$file" -C "$IMAGES/$stem"
+        : >"$IMAGES/.$stem-$arch.unpacked"
+      fi
+      if [[ $(platform_of "$arch") == "$host" ]] &&
+        ! docker image inspect --platform "linux/$host" "$source" >/dev/null 2>&1; then
+        docker load --quiet --input "$file" >/dev/null </dev/null
+        echo "mirror_images: loaded $source ($arch)" >&2
+      fi
+    done
+  done <<<"$(images)"
+  compose_file app >"$IMAGES/compose.app.yaml"
+  compose_file dev >"$IMAGES/compose.dev.yaml"
+}
+
+# --confirm with "local": the mirrors move from the template's copies to the project's registry (FIN-10).
+to_registry() {
+  local repository section source target digest stem
+  repository=$(value toolchain repository)
+  [[ $repository == */* && $repository != local/* ]] || {
+    echo "mirror_images: [toolchain] repository names no GitHub repository ($repository); set it first (FIN-10)" >&2
+    exit 1
+  }
+  while read -r section source target digest stem; do
+    set_value "$section" mirror "ghcr.io/$repository/${stem%%-*}"
+  done <<<"$(images)"
+}
+
+case ${1:-} in
+  --save)
+    [[ $# -eq 1 ]] || { echo "usage: scripts/mirror_images --save" >&2; exit 2; }
+    save
+    exit 0
+    ;;
+  --load)
+    [[ $# -eq 1 ]] || { echo "usage: scripts/mirror_images --load" >&2; exit 2; }
+    load
+    exit 0
+    ;;
+  --confirm | "") ;;
+  *) echo "usage: scripts/mirror_images [--confirm|--save|--load]" >&2; exit 2 ;;
+esac
+
+local_now=0
+[[ $(value toolchain images) != local ]] || local_now=1
 list=$(images)
-if grep -qE '^[^ ]+ :' <<<"$list"; then
+if grep -qE '^[^ ]+ [^ ]+ :' <<<"$list"; then
   echo "mirror_images: a mirror is missing in $TARGETS" >&2
   exit 1
 fi
 
 if [[ ${1:-} != --confirm ]]; then
   [[ $# -eq 0 ]] || { echo "usage: scripts/mirror_images [--confirm]" >&2; exit 2; }
-  while read -r source target _; do
+  if ((local_now == 1)); then
+    echo "mirror_images: [toolchain] images is \"local\"; --confirm first points the mirrors at" \
+      "ghcr.io/$(value toolchain repository)/<name> (FIN-10)" >&2
+  fi
+  while read -r _ source target _ stem; do
+    # With "local", --confirm copies to the project's registry (to_registry), not to the mirrors named today.
+    ((local_now == 0)) || target=${MIRROR_PREFIX:-ghcr.io/$(value toolchain repository)}/${stem%%-*}:${target##*:}
     echo "mirror_images: would copy $source to $target" >&2
   done <<<"$list"
   echo "mirror_images: publishing needs the user's permission; then add --confirm (GIT-10)" >&2
   exit 0
 fi
 
-if grep -q ' ghcr.io/' <<<"$list"; then
+if ((local_now == 1)); then
+  to_registry
+  list=$(images)
+fi
+if awk '$3 ~ /^ghcr\.io\// { found = 1 } END { exit !found }' <<<"$list"; then
   scopes=$(gh api --include user 2>/dev/null | tr -d '\r' | grep -i '^x-oauth-scopes:' || true)
   [[ $scopes == *write:packages* ]] || {
     echo "mirror_images: the gh token lacks write:packages; run: gh auth refresh -h github.com -s write:packages" >&2
@@ -79,7 +243,7 @@ if grep -q ' ghcr.io/' <<<"$list"; then
     exit 1
   }
 fi
-while read -r source target digest; do
+while read -r _ source target digest _; do
   docker buildx imagetools create --tag "$target" "$source"
   copied=$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}')
   if [[ $copied != "$digest" ]]; then
@@ -88,3 +252,8 @@ while read -r source target digest; do
   fi
   echo "mirror_images: $target is $source, digest $digest" >&2
 done <<<"$list"
+if ((local_now == 1)); then
+  set_value toolchain images registry
+  load
+  echo "mirror_images: [toolchain] images is now \"registry\"; the kept .tar files in $IMAGES are no longer read" >&2
+fi

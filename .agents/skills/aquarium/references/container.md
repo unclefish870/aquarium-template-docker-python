@@ -80,10 +80,14 @@ bundled tools and the health check.
 
 **Rule.** Python comes from python-build-standalone, the version pinned in `targets.toml` (QUA-01), one archive per
 architecture, loaded from the vendor's release in the `fetch` stage and checked against its SHA-256 in `targets.toml`.
-The distribution's `python3` is not used.
+The distribution's `python3` is not used. The runtime image leaves out what a server program never uses and what would
+bind it: the parts `[python] leave_out_modules` and `leave_out_paths` name (`_dbm` with Berkeley DB under the
+Sleepycat license, which obliges every program that uses it to publish its source, and the Tk stack); a name that
+matches nothing stops the build. `dbm.sqlite3` and `dbm.dumb` stay, and the dev image keeps everything.
 
 **Why.** The exact Python version is independent of the Debian release, new versions are available immediately, and
-the build contains no GPL components (libedit instead of readline, `_gdbm` disabled).
+the runtime contains no GPL or source-binding components (libedit instead of readline, `_gdbm` disabled, `_dbm` left
+out).
 
 **Rejected alternatives.** "Debian's `python3`": the version is tied to the Debian release and lags behind. "The
 official `python` Docker image": Python would be tied to the image's release, and the build would need a second way to
@@ -132,7 +136,7 @@ in something unchecked would multiply.
 
 | What | Source | Pinned and checked by |
 | --- | --- | --- |
-| Python packages | PyPI, the only index | `uv.lock` with the SHA-256 of every file; `uv sync --frozen`, only wheels (`no-build`) |
+| Python packages | PyPI, the only index; a self-provided package from the toolchain release (REL-03) | `uv.lock` with the SHA-256 of every file; `uv sync --frozen`, only wheels (`no-build`) |
 | npm packages | the npm registry | `frontend/package-lock.json` with the integrity checksum of every package; `npm ci` without install scripts (UI-10) |
 | Debian packages | the Debian snapshot archive (main and security) at the point in time of `[debian_packages]` in `targets.toml` | apt with Debian's signed package index; installed later with `dpkg`, without network |
 | Python, Node.js and the tools | the vendor's release | version, address and SHA-256 per architecture in `targets.toml` |
@@ -145,7 +149,8 @@ in something unchecked would multiply.
   decision may skip the wait for one package with a one-time command-line switch (`uv add` or `uv lock --upgrade-package`
   with `--exclude-newer-package <name>=false`; npm: `npm install --save-exact --min-release-age=0`), never by leaving a
   temporary exception in `pyproject.toml`, with the reason in `records/decisions.md`.
-- **No fallback.** The snapshot is apt's only source, uv uses only PyPI and npm only its registry. A source that cannot
+- **No fallback.** The snapshot is apt's only source, uv uses only PyPI (and for a self-provided package only its
+  file of the toolchain release, through `[tool.uv.sources]`, REL-03) and npm only its registry. A source that cannot
   be reached stops the build (apt with `--error-on=any`); nothing falls back to a moving archive or another index.
 - **Debian runtime packages.** What the program needs from Debian at runtime (for example the CA certificates) is in
   the group `runtime` of `[debian_packages]` and goes into the stage `system`; the other groups go only into `dev`. A

@@ -2176,14 +2176,32 @@
       "components_all": "Alle Bereiche",
       "components_none": "Keine Komponente passt zu diesem Filter.",
       "components_notice": "Lizenzhinweis",
+      "components_texts": "Lizenztexte",
       "components_source": "Quelle",
+      "components_source_of": "Quelle von {name}",
+      "components_list": "Komponenten",
+      "inclusion": {
+        "template": "Projekt-Template",
+        "python_runtime": "Mitgelieferte Python-Laufzeit",
+        "extension": "Kompilierte SQLite-Erweiterung",
+        "vendored": "Mitgelieferte Browser-Bibliothek",
+        "python": "Python-Paket",
+        "python_wheel": "Python-Paket (selbst bereitgestelltes Wheel)",
+        "npm": "Gebündeltes Frontend-Paket",
+        "debian_base": "Debian-Paket des Basis-Images",
+        "debian_runtime": "Debian-Laufzeitpaket",
+        "rust_crate": "Rust-Crate, einkompiliert in {within}",
+        "native_library": "Bibliothek, einkompiliert in {within}"
+      },
       "ecosystem": {
         "aquarium": "Template",
         "tool": "Laufzeit",
         "vendored": "Browser-Bibliothek",
         "python": "Python",
         "npm": "Frontend",
-        "debian": "Debian"
+        "debian": "Debian",
+        "native": "Einkompilierte Bibliothek",
+        "cargo": "Rust"
       }
     },
     "two_factor": {

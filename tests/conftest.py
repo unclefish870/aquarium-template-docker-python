@@ -4,6 +4,7 @@ import io
 import logging
 import os
 import shutil
+import sys
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
@@ -163,6 +164,21 @@ def _cache_shards_closed() -> Iterator[None]:
     from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
 
     cache_shards.close_all()
+
+
+@pytest.fixture(autouse=True)
+def _audit_logs_closed() -> Iterator[None]:
+    """Stops the audit logs a started program left running (LOG-14).
+
+    A program staged an entry and started the thread that moves staged entries; it ends only with
+    the process. Left running, it would read the next test's program database every few seconds,
+    with its own clock and connection: it would move that test's staged entries and hold its file
+    open while the test removes it.
+    """
+    yield
+    audit = sys.modules.get("app.platform.audit")  # only where a test loaded it
+    if audit is not None:
+        audit.close_all()
 
 
 @pytest.fixture(autouse=True)
