@@ -16,7 +16,7 @@ _MARK = "aquarium"
 
 BLOCKS_TEMPLATE = """\
 [core]
-files = ["AGENTS.md", "config/build/**", ".agents/skills/aquarium/**"]
+files = ["AGENTS.md", "config/build/**", ".agents/skills/aquarium-*/**"]
 
 [block.alpha]
 kind = "asked"
@@ -29,7 +29,7 @@ about = "Beta feature."
 files = ["src/beta/**"]
 
 [pointer.claude]
-files = ["CLAUDE.md", ".claude/skills/aquarium/**"]
+files = ["CLAUDE.md", ".claude/skills/aquarium-*/**"]
 
 [pointer.gemini]
 files = ["GEMINI.md"]
@@ -37,7 +37,7 @@ files = ["GEMINI.md"]
 
 BLOCKS_PROJECT = """\
 [core]
-files = ["AGENTS.md", "config/build/**", ".agents/skills/aquarium/**"]
+files = ["AGENTS.md", "config/build/**", ".agents/skills/aquarium-*/**"]
 
 [block.beta]
 kind = "by need"
@@ -45,7 +45,7 @@ about = "Beta feature."
 files = ["src/beta/**"]
 
 [pointer.claude]
-files = ["CLAUDE.md", ".claude/skills/aquarium/**"]
+files = ["CLAUDE.md", ".claude/skills/aquarium-*/**"]
 """
 
 
@@ -98,8 +98,10 @@ def _agents(version: str, *, name: str, rule_text: str, extra_block: str = "") -
     )
 
 
-def _write_skill(root: Path, files: dict[str, str], *, corrupt: bool = False) -> None:
-    skill = root / ".agents/skills/aquarium"
+def _write_skill(
+    root: Path, files: dict[str, str], *, corrupt: bool = False, name: str = "aquarium-main"
+) -> None:
+    skill = root / ".agents/skills" / name
     for rel, content in files.items():
         _write(skill, rel, content)
     lines = []
@@ -112,11 +114,11 @@ def _write_skill(root: Path, files: dict[str, str], *, corrupt: bool = False) ->
 
 
 def _make_project(root: Path, version: str = "1.0.0", **kwargs: object) -> Path:
-    _write(root, "config/build/targets.toml", _targets(version, **kwargs))  # type: ignore[arg-type]
+    _write(root, "config/build/targets.toml", _targets(version, **kwargs))  # type: ignore[arg-type]  # keyword arguments from a dict
     _write(root, "config/build/blocks.toml", BLOCKS_PROJECT)
     _write(root, "AGENTS.md", _agents(version, name="my-app", rule_text="Rule v1"))
     _write(root, "CLAUDE.md", "Old Claude pointer\n")
-    _write(root, ".claude/skills/aquarium/SKILL.md", "Old Claude skill pointer\n")
+    _write(root, ".claude/skills/aquarium-main/SKILL.md", "Old Claude skill pointer\n")
     _write(root, "src/app/custom.py", "CUSTOM = True\n")
     _write_skill(
         root,
@@ -126,6 +128,7 @@ def _make_project(root: Path, version: str = "1.0.0", **kwargs: object) -> Path:
             "references/release.md": "release v1\n",
         },
     )
+    _write_skill(root, {"SKILL.md": "a skill the template no longer has\n"}, name="aquarium-old")
     return root
 
 
@@ -147,7 +150,7 @@ def _make_template(
         ),
     )
     _write(root, "CLAUDE.md", f"Claude pointer {version}\n")
-    _write(root, ".claude/skills/aquarium/SKILL.md", f"Claude skill pointer {version}\n")
+    _write(root, ".claude/skills/aquarium-main/SKILL.md", f"Claude skill pointer {version}\n")
     _write(root, "GEMINI.md", f"Gemini pointer {version}\n")
     _write(root, "src/app/custom.py", "TEMPLATE = True\n")
     _write_skill(
@@ -261,7 +264,7 @@ def test_apply_replaces_only_template_owned_files_and_respects_pruned_parts(
 
     dry = std.apply_update(project, source=template, dry_run=True)
     assert dry.kind == "major"
-    assert (project / ".agents/skills/aquarium/references/old.md").exists()
+    assert (project / ".agents/skills/aquarium-main/references/old.md").exists()
     assert std.load_standards(project).version == std.parse_version("1.0.0")
 
     report = std.apply_update(project, source=template, dry_run=False)
@@ -272,9 +275,12 @@ def test_apply_replaces_only_template_owned_files_and_respects_pruned_parts(
     assert "Initial release" not in report.migration_notes
 
     # Skill mirrored cleanly and passes checksums.
-    assert (project / ".agents/skills/aquarium/references/new.md").is_file()
-    assert not (project / ".agents/skills/aquarium/references/old.md").exists()
-    assert std.verify_skill_checksums(project / ".agents/skills/aquarium") == []
+    assert (project / ".agents/skills/aquarium-main/references/new.md").is_file()
+    assert not (project / ".agents/skills/aquarium-main/references/old.md").exists()
+    assert std.verify_skill_checksums(project / ".agents/skills/aquarium-main") == []
+    # A skill the template no longer has goes, with its folder.
+    assert not (project / ".agents/skills/aquarium-old").exists()
+    assert ".agents/skills/aquarium-old/SKILL.md" in report.removed_files
 
     # Active pointer updated; pruned pointer NOT restored.
     assert (project / "CLAUDE.md").read_text(encoding="utf-8") == "Claude pointer 2.0.0\n"
@@ -354,7 +360,7 @@ def test_parse_release_list_ignores_drafts_and_toolchain_tags() -> None:
 
 def test_shell_wrapper_runs_help_in_dev_container() -> None:
     wrapper = ROOT / "scripts" / "update_standards"
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603 - a fixed command line of the test
         [str(wrapper), "--help"],
         cwd=ROOT,
         env={"PATH": "/usr/bin:/bin:/opt/python/bin", "AQUARIUM_DEV_CONTAINER": "1"},
@@ -421,3 +427,34 @@ def test_apply_never_writes_through_a_link(tmp_path: Path) -> None:
     assert "CLAUDE.md" in report.links
     assert "Claude pointer" not in (project / "AGENTS.md").read_text(encoding="utf-8")
     assert agents_before.split("<!--")[0] in (project / "AGENTS.md").read_text(encoding="utf-8")
+
+
+def test_apply_keeps_the_skill_of_a_pruned_block_and_its_pointer_away(tmp_path: Path) -> None:
+    """BLK-03: a block's own skill comes only with its block, its pointer only with the skill."""
+    project = _make_project(tmp_path / "project")
+    _write(project, ".claude/skills/aquarium-alpha/SKILL.md", "a pointer left behind\n")
+    template = _make_template(tmp_path / "template")
+    blocks = template / "config/build/blocks.toml"
+    blocks.write_text(
+        blocks.read_text(encoding="utf-8")
+        .replace(
+            'files = ["src/alpha/**"]',
+            'files = ["src/alpha/**", ".agents/skills/aquarium-alpha/**"]',
+        )
+        .replace(
+            'files = ["src/beta/**"]', 'files = ["src/beta/**", ".agents/skills/aquarium-beta/**"]'
+        ),
+        encoding="utf-8",
+    )
+    for skill in ("aquarium-alpha", "aquarium-beta"):
+        _write_skill(template, {"SKILL.md": f"{skill}\n"}, name=skill)
+        _write(template, f".claude/skills/{skill}/SKILL.md", f"{skill} pointer\n")
+
+    report = std.apply_update(project, source=template)
+
+    assert not (project / ".agents/skills/aquarium-alpha").exists()  # alpha was pruned
+    assert not (project / ".claude/skills/aquarium-alpha").exists()
+    assert ".claude/skills/aquarium-alpha/SKILL.md" in report.removed_files
+    assert (project / ".agents/skills/aquarium-beta/SKILL.md").is_file()  # beta is kept
+    assert (project / ".claude/skills/aquarium-beta/SKILL.md").is_file()
+    assert std.verify_all_skill_checksums(project) == []

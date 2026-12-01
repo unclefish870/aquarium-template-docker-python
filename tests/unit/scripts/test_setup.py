@@ -19,7 +19,7 @@ from blocks import ROOT
 def _copy_repo(target: Path) -> Path:
     """Copies tracked template files into `target` for isolated setup tests."""
     listing = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607 - git from PATH
         cwd=ROOT,
         capture_output=True,
         check=True,
@@ -37,16 +37,28 @@ def _copy_repo(target: Path) -> Path:
     return target
 
 
-def test_scope_versions_cover_all_six_options() -> None:
-    expected = {
-        "walking-skeleton": "0.1.0",
-        "playground": "0.1.0",
-        "minimal": "1.0.0",
-        "single-modules": "1.0.0",
-        "pre-release": "1.0.0-beta.1",
-        "full": "1.0.0",
+def test_every_scope_starts_at_version_zero() -> None:
+    assert set(setup_tool.SCOPES) == {
+        "walking-skeleton",
+        "playground",
+        "minimal",
+        "single-modules",
+        "pre-release",
+        "full",
     }
-    assert expected == setup_tool.SCOPE_VERSIONS
+    for scope in setup_tool.SCOPES:
+        config = setup_tool.SetupConfig(name="p", description="d", owner="o", scope=scope)
+        assert config.resolved_version() == "0.0.0"
+    kept = setup_tool.SetupConfig(name="p", description="d", owner="o", version="2.3.1")
+    assert kept.resolved_version() == "2.3.1"
+
+
+def test_a_pre_release_needs_a_project_that_publishes() -> None:
+    config = setup_tool.SetupConfig(
+        name="p", description="d", owner="o", scope="pre-release", git_variant="local-only"
+    )
+    with pytest.raises(ValueError, match="pre-release"):
+        config.validate()
 
 
 def _plan(answers: dict[str, str], blocks: dict[str, str], *, german: bool = False) -> str:
@@ -143,6 +155,38 @@ def _args(**changes: object) -> argparse.Namespace:
     return args
 
 
+@pytest.mark.parametrize(
+    ("answer", "scope"),
+    [
+        ("minimal version", "minimal"),
+        ("Minimal version (`1.0.0`)", "minimal"),
+        ("Minimalversion", "minimal"),
+        ("trial: walking skeleton", "walking-skeleton"),
+        ("Probe: Durchstich", "walking-skeleton"),
+        ("Probe: Spielwiese", "playground"),
+        ("single modules: invoices, customers", "single-modules"),
+        ("Einzelne Module", "single-modules"),
+        ("pre-release (beta)", "pre-release"),
+        ("Vorabversion", "pre-release"),
+        ("full version", "full"),
+        ("Vollversion (1.0.0)", "full"),
+        ("full", "full"),
+    ],
+)
+def test_the_scope_is_read_in_any_working_language(answer: str, scope: str) -> None:
+    """PLN-19, SET-01: the plan's words, with or without a note, give the scope."""
+    assert setup_tool._scope(answer) == scope
+
+
+def test_a_scope_answer_that_names_none_or_two_is_refused() -> None:
+    for answer in ("", "something small", "minimal version, later the full version"):
+        config = setup_tool.SetupConfig(
+            name="p", description="d", owner="o", scope=setup_tool._scope(answer)
+        )
+        with pytest.raises(ValueError, match="unknown scope"):
+            config.validate()
+
+
 def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path) -> None:
     """A4: languages, architecture, license and Git variant from the plan; flags win."""
     repo = _project(tmp_path)
@@ -187,6 +231,7 @@ def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path
     ("changes", "message"),
     [
         ({"license": "BSD-3-Clause"}, "no license text"),
+        ({"license": "BSD 3 Clause"}, "no SPDX identifier"),
         ({"repository": "https://gitlab.com/jane/ledger"}, "not a GitHub repository"),
         ({"repository": ""}, "needs the GitHub repository"),
         ({"git_variant": "local-only"}, "local only has no repository"),
@@ -201,7 +246,7 @@ def test_a_setup_it_cannot_carry_out_is_refused(changes: dict[str, object], mess
         repository="https://github.com/jane/ledger",
     )
     with pytest.raises(ValueError, match=message):
-        dataclasses.replace(config, **changes).validate()  # type: ignore[arg-type]
+        dataclasses.replace(config, **changes).validate()  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
 @pytest.mark.parametrize("license_id", setup_tool.LICENSE_CHOICES)
@@ -228,11 +273,118 @@ def test_license_writes_the_full_text_with_the_owners_line(tmp_path: Path, licen
     assert words[license_id] in text
 
 
+@pytest.mark.parametrize(
+    ("brought", "expected"),
+    [
+        (
+            "BSD 3-Clause License\n\nCopyright (c) [year], [fullname]\n\nRedistribution and use\n",
+            "BSD 3-Clause License\n\nCopyright (c) 2026 Jane Doe\n\nRedistribution and use\n",
+        ),
+        (
+            "Mozilla Public License Version 2.0\n",
+            "Copyright (c) 2026 Jane Doe\n\nMozilla Public License Version 2.0\n",
+        ),
+    ],
+)
+def test_any_other_license_is_written_from_the_text_the_user_brought(
+    tmp_path: Path, brought: str, expected: str
+) -> None:
+    """LIC-01, SET-09: every license is possible; its full text comes from inbox/."""
+    (tmp_path / "inbox").mkdir()
+    (tmp_path / "inbox" / "license.txt").write_text(brought, encoding="utf-8")
+    config = setup_tool.SetupConfig(
+        name="x",
+        description="x",
+        owner="Jane Doe",
+        license="BSD-3-Clause",
+        license_file="inbox/license.txt",
+        repository="https://github.com/jane/x",
+    )
+    config.validate()
+    setup_tool._write_license(tmp_path, config)
+    assert (tmp_path / "LICENSE").read_text(encoding="utf-8") == expected
+    missing = dataclasses.replace(config, license_file="inbox/none.txt")
+    with pytest.raises(ValueError, match=r"inbox/none\.txt is missing"):
+        setup_tool._write_license(tmp_path, missing)
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("MIT (recommended)", "MIT"),
+        ("`Apache-2.0`", "Apache-2.0"),
+        ("GPL", "GPL-3.0-only"),
+        ("proprietary, not open source", "LicenseRef-Proprietary"),
+        ("GPL-2.0-only", "GPL-2.0-only"),
+        ("BSD-3-Clause", "BSD-3-Clause"),
+        ("MPL-2.0", "MPL-2.0"),
+        ("LicenseRef-Acme", "LicenseRef-Acme"),
+    ],
+)
+def test_a_license_identifier_with_a_version_is_never_mapped(answer: str, expected: str) -> None:
+    assert setup_tool._plan_license(answer) == expected
+
+
+def test_the_license_file_comes_as_a_flag(tmp_path: Path) -> None:
+    repo = _project(tmp_path)
+    plan = repo / "records" / "plan.md"
+    answers = {
+        "program_name": "`ledger`",
+        "start_kind": "new",
+        "working_language": "English",
+        "scope": "full",
+        "architecture": "x86-64",
+        "doc_languages": "English",
+        "ui_languages": "English",
+        "license": "BSD-3-Clause",
+        "permissions": "local only",
+    }
+    plan.write_text(_plan(answers, {}), encoding="utf-8")
+    flags = {"from_plan": plan, "license_file": "inbox/bsd.txt"}
+    config = setup_tool._config_from_args(_args(**flags), repo)
+    assert (config.license, config.license_file) == ("BSD-3-Clause", "inbox/bsd.txt")
+    config.validate()
+
+
+def test_the_examples_name_the_programs_command_and_keep_what_names_the_template(
+    tmp_path: Path,
+) -> None:
+    """SET-10: the command is the program's; paths, labels, keys and matchers stay."""
+    (tmp_path / "docs" / "adr").mkdir(parents=True)
+    (tmp_path / "compose.yaml").write_text(
+        "#   docker compose exec app aquarium <command> a command\n"
+        "      - /run/aquarium:size=33%\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "docs" / "backup.md").write_text(
+        "docker exec -i <container> aquarium restore - --dry-run < x.tar.gz\n"
+        "`aquarium status`, `aquarium --version` and `aquarium type job 7`\n",
+        encoding="utf-8",
+    )
+    kept = (
+        "Built with Aquarium, /opt/aquarium/bin, aquarium.commands, AQUARIUM_UID,\n"
+        "aquarium-main, `aquarium sealed 1:` stays, @aquarium path /aquarium\n"
+        "<!-- aquarium:begin first-action v1.0.0 -->\n"
+    )
+    (tmp_path / "docs" / "adr" / "0001.md").write_text(kept, encoding="utf-8")
+    config = setup_tool.SetupConfig(name="ledger", description="x", owner="x")
+    changed = setup_tool._name_the_command(tmp_path, config)
+    assert changed == ["compose.yaml", "docs/backup.md"]
+    assert (tmp_path / "compose.yaml").read_text(encoding="utf-8") == (
+        "#   docker compose exec app ledger <command> a command\n      - /run/aquarium:size=33%\n"
+    )
+    assert (tmp_path / "docs" / "backup.md").read_text(encoding="utf-8") == (
+        "docker exec -i <container> ledger restore - --dry-run < x.tar.gz\n"
+        "`ledger status`, `ledger --version` and `ledger type job 7`\n"
+    )
+    assert (tmp_path / "docs" / "adr" / "0001.md").read_text(encoding="utf-8") == kept
+
+
 def test_check_start_flags_template_git_remote(tmp_path: Path) -> None:
     repo = tmp_path / "cloned"
     (repo / "config" / "build").mkdir(parents=True)
     shutil.copyfile(ROOT / "config/build/targets.toml", repo / "config/build/targets.toml")
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)  # noqa: S607
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)  # noqa: S607 - git from PATH
     cmd = [
         "git",
         "remote",
@@ -240,7 +392,7 @@ def test_check_start_flags_template_git_remote(tmp_path: Path) -> None:
         "origin",
         "https://github.com/unclefish870/aquarium-template-docker-python.git",
     ]
-    subprocess.run(cmd, cwd=repo, check=True)  # noqa: S603
+    subprocess.run(cmd, cwd=repo, check=True)  # noqa: S603 - a fixed command line of the test
     problems = setup_tool.check_start(repo)
     assert any("template repository" in msg for msg in problems)
 
@@ -248,14 +400,14 @@ def test_check_start_flags_template_git_remote(tmp_path: Path) -> None:
 def _assert_metadata_and_notices(repo: Path) -> None:
     pp = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
     assert pp["project"]["name"] == "ledger-box"
-    assert pp["project"]["version"] == "1.0.0-beta.1"
+    assert pp["project"]["version"] == "0.0.0"
     assert pp["project"]["license"] == "Apache-2.0"
     assert pp["tool"]["app"]["docs"]["languages"] == ["en", "de"]
     assert len(pp["tool"]["uv"]["environments"]) == 1
 
     dockerfile = (repo / "Dockerfile").read_text(encoding="utf-8")
     assert 'org.opencontainers.image.title="ledger-box"' in dockerfile
-    assert 'org.opencontainers.image.version="1.0.0-beta.1"' in dockerfile
+    assert 'org.opencontainers.image.version="0.0.0"' in dockerfile
     assert 'org.opencontainers.image.licenses="Apache-2.0"' in dockerfile
 
     targets = tomllib.loads(
@@ -348,6 +500,27 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     (repo / "frontend" / "node_modules").unlink()
 
 
+@pytest.mark.parametrize(
+    ("working", "docs", "glossary"),
+    [
+        ("de", ("en",), False),
+        ("en", ("en", "de"), True),
+        ("de", ("de",), True),
+        ("en", ("en",), False),
+    ],
+)
+def test_the_glossary_comes_with_german_documents_not_with_the_working_language(
+    tmp_path: Path, working: str, docs: tuple[str, ...], glossary: bool
+) -> None:
+    """DOC-07: the glossary serves German documents, whatever language the conversation is in."""
+    config = setup_tool.SetupConfig(
+        name="x", description="x", owner="Jane Doe", working_language=working, doc_languages=docs
+    )
+    created = setup_tool._ensure_doc_skeleton(tmp_path, config)
+    assert ("docs/glossary.md" in created) is glossary
+    assert (tmp_path / "docs" / "glossary.md").is_file() is glossary
+
+
 def _copy_archived(repo: Path, *, small_only: bool) -> list[str]:
     """Copies the archived toolchain files the setup keeps in Git; returns their paths."""
     targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
@@ -391,9 +564,9 @@ def test_local_only_keeps_every_archived_file_in_git_and_names_no_repository(
     assert any("scripts/mirror_images --save" in step for step in steps)
     ignore = (repo / ".gitignore").read_text(encoding="utf-8")
     assert all(f"!/{path}" in ignore for path in archived)
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)  # noqa: S607
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)  # noqa: S607 - git from PATH
     command = ["git", "check-ignore", "--no-index", *archived, "toolchain/python/x.tar.gz"]
-    ignored = subprocess.run(  # noqa: S603
+    ignored = subprocess.run(  # noqa: S603 - a fixed command line of the test
         command,
         cwd=repo,
         capture_output=True,
@@ -415,7 +588,7 @@ def test_local_only_keeps_every_archived_file_in_git_and_names_no_repository(
 
 
 def test_complete_records_includes_conversion_templates_when_requested(tmp_path: Path) -> None:
-    tpl_dir = tmp_path / ".agents/skills/aquarium/assets/templates"
+    tpl_dir = tmp_path / ".agents/skills/aquarium-main/assets/templates"
     tpl_dir.mkdir(parents=True)
     for name in (
         "records-README.md",

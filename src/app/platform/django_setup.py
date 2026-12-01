@@ -25,6 +25,8 @@ import os
 import re
 import sqlite3
 import sys
+
+# Any (QUA-02): Django's migration plan and inner parts are not in the stubs.
 import typing
 import zoneinfo
 from collections.abc import Callable, Mapping, Sequence
@@ -157,8 +159,8 @@ def setup(values: Mapping[str, object]) -> None:
         values: The settings of `core_settings()`.
     """
     import django  # noqa: PLC0415 - Django only when it is set up
-    from django.conf import settings  # noqa: PLC0415
-    from django.db import close_old_connections  # noqa: PLC0415
+    from django.conf import settings  # noqa: PLC0415 - Django only when it is set up
+    from django.db import close_old_connections  # noqa: PLC0415 - Django only when it is set up
 
     if not settings.configured:
         settings.configure(**values)
@@ -196,7 +198,7 @@ def close_connections() -> None:
     """
     if not _apps_ready():
         return
-    from app.platform.sqlite_backend.base import release_everywhere  # noqa: PLC0415
+    from app.platform.sqlite_backend.base import release_everywhere  # noqa: PLC0415 - imports Django's database backend
 
     _close_all()
     release_everywhere()
@@ -217,7 +219,7 @@ def extend(values: Mapping[str, object]) -> None:
     handler is built, templates at the first page.
     """
     from django.conf import settings  # noqa: PLC0415 - Django only when it is set up
-    from django.db import router  # noqa: PLC0415
+    from django.db import router  # noqa: PLC0415 - Django only when it is set up
 
     for name, value in values.items():
         if name == "DATABASES":
@@ -231,7 +233,7 @@ def extend(values: Mapping[str, object]) -> None:
 def _databases(databases: Mapping[str, Mapping[str, object]]) -> None:
     """The connections share these dictionaries; they open the new files from now on."""
     from django.conf import settings  # noqa: PLC0415 - Django is set up
-    from django.db import connections  # noqa: PLC0415
+    from django.db import connections  # noqa: PLC0415 - Django is set up
 
     for alias, database in databases.items():
         if alias not in settings.DATABASES:  # a new one, with Django's other keys
@@ -390,8 +392,8 @@ def migrate(lock: Path, before: Callable[[], object] | None) -> tuple[str, ...]:
         UnsupportedVersionError: The data comes from a newer version.
     """
     from django.conf import settings  # noqa: PLC0415 - Django is set up
-    from django.db import connections  # noqa: PLC0415
-    from django.db.migrations.executor import MigrationExecutor  # noqa: PLC0415
+    from django.db import connections  # noqa: PLC0415 - Django is set up
+    from django.db.migrations.executor import MigrationExecutor  # noqa: PLC0415 - Django is set up
 
     files = {alias: Path(settings.DATABASES[alias]["NAME"]) for alias in (CORE, PROGRAM)}
     if up_to_date(*files.values()):  # the quick way, without loading every migration
@@ -420,7 +422,7 @@ def migrate(lock: Path, before: Callable[[], object] | None) -> tuple[str, ...]:
 def _apply(alias: str, plan: Sequence[tuple[Any, bool]], database: Path) -> list[str]:
     """Runs Django's migrations of one database; returns those of its own apps, logged."""
     from django.core.management import call_command  # noqa: PLC0415 - Django is set up
-    from django.db import router  # noqa: PLC0415
+    from django.db import router  # noqa: PLC0415 - Django is set up
 
     call_command("migrate", database=alias, interactive=False, verbosity=0)
     applied = []
@@ -445,7 +447,7 @@ def migrate_restored(lock: Path) -> tuple[str, ...]:
     """
     from django.conf import settings  # noqa: PLC0415 - Django is set up
 
-    from app.platform.sqlite_backend.base import forget  # noqa: PLC0415
+    from app.platform.sqlite_backend.base import forget  # noqa: PLC0415 - imports Django's database backend
 
     _close_all()
     for alias in (CORE, PROGRAM):

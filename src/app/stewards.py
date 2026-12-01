@@ -87,8 +87,8 @@ def log_settings(paths: AppPaths) -> LogSettings:
             raise TypeError(f"{STEWARD_VARIABLE} holds no settings")
         return LogSettings(**raw["log"])
     # The whole wiring only here, in the deputy of a command line while `serve` does not run.
-    from app.bootstrap import Bootstrap  # noqa: PLC0415
-    from app.entrypoints.application import StartOptions  # noqa: PLC0415
+    from app.bootstrap import Bootstrap  # noqa: PLC0415 - the whole wiring only here
+    from app.entrypoints.application import StartOptions  # noqa: PLC0415 - the whole wiring only here
 
     peek = StartOptions(None, logging.WARNING, peek_settings=True, prepare_data=False,
                         check_volume=False, finish_update=False, django=False)  # fmt: skip

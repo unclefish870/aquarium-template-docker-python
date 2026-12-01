@@ -272,7 +272,7 @@ class WebSettings:
             the steward takes.
         backup_key: Whether backups hold the secret key that signs the logins (`backup_key`,
             PLN-05); whoever can read such a backup could forge a login.
-        workers_max: Caps the web workers the regulator starts (`WEB_WORKERS_MAX`, UI-02): empty
+        max_workers: Caps the web workers the regulator starts (`WEB_MAX_WORKERS`, UI-02): empty
             for no cap, otherwise at least 2 and at most one per core (`capacity.ceiling`).
     """
 
@@ -282,7 +282,7 @@ class WebSettings:
     base_path: str
     max_request_bytes: Annotated[int, AtLeast(1), AtMost(STEWARD_BODY_MB * 1024 * 1024)]
     backup_key: bool
-    workers_max: str
+    max_workers: str
     two_factor_admins: bool  # aquarium:block two-factor
 
 

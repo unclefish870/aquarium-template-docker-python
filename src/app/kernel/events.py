@@ -93,7 +93,7 @@ class Event(StrEnum):
     DOWNLOAD_STARTED = "download_started"
     LIST_EXPORTED = "list_exported"
     NOTIFICATION_FAILED = "notification_failed"
-    PASSWORD_CHANGED = "password_changed"  # noqa: S105
+    PASSWORD_CHANGED = "password_changed"  # noqa: S105 - an event's name, no password
     WEB_STARTED = "web_started"
     WEB_STOPPED = "web_stopped"
     PROCESS_RESTARTED = "process_restarted"

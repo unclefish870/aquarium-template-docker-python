@@ -7,6 +7,7 @@ mends.
 
 import threading
 from collections.abc import Iterator
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -202,7 +203,7 @@ def test_threads_read_one_instance_while_the_file_changes(tmp_path: Path) -> Non
     def read() -> None:
         try:
             while not stop.is_set():
-                found = documents.equal("t", "n", documents.get("t", 1)["n"])  # type: ignore[index]
+                found = documents.equal("t", "n", documents.get("t", 1)["n"])  # type: ignore[index]  # a document as it is stored
                 assert len(found) <= 1
         except BaseException as error:
             errors.append(error)
@@ -374,6 +375,5 @@ def test_a_query_that_cannot_be_cached_is_not() -> None:
 
 def test_the_installed_smartcache_is_the_one_the_mends_are_for() -> None:
     """A newer smartcache may mend these faults itself; then `DocumentTable` is checked again."""
-    from importlib.metadata import version  # noqa: PLC0415
 
     assert (version("tinydb"), version("tinydb-smartcache")) == ("4.9.0", "2.0.0")

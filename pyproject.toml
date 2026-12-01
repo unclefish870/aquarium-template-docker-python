@@ -134,14 +134,14 @@ forbidden_imports = ["csv", "decimal", "fractions", "statistics", "sqlalchemy"]
 [tool.ruff]
 line-length = 100
 target-version = "py315"
-src = ["src", "scripts", "tests"]
+src = ["src", "scripts", "tests", "tests/support"]
 extend-exclude = ["playground", "toolchain"]
 # Runs with the host's python3 (FIN-08): formatted and checked for the oldest one a host may bring.
 per-file-target-version = { "scripts/finish_secrets.py" = "py39" }
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "C90", "PL", "D", "S", "PTH",
-          "RUF", "TID", "ARG", "ERA", "T20"]
+          "RUF", "TID", "ARG", "ERA", "T10", "T20"]
 preview = true
 explicit-preview-rules = true
 extend-select = ["PLR1702"]
@@ -174,14 +174,14 @@ max-nested-blocks = 3
 [tool.ruff.lint.per-file-ignores]
 # assert, docstrings, literal values and made-up passwords are the substance of tests
 "tests/**" = ["S101", "S105", "S106", "D", "PLR2004"]
-# Django writes the migrations (`manage makemigrations`); its long help texts stay as they are.
+# Django writes the migrations (`scripts/migrations.py new`); its long help texts stay as they are.
 "src/app/**/migrations/*" = ["E501", "D", "RUF012"]
 "tests/fakes/*/migrations/*" = ["RUF012"]
 
 [tool.mypy]
 python_version = "3.15"
 strict = true
-mypy_path = "src:scripts:tests"
+mypy_path = "src:scripts:tests:tests/support"
 files = ["src", "scripts", "tests"]
 warn_unreachable = true
 
@@ -330,7 +330,6 @@ mathematisch = "mathematisch"  # Stichting Mathematisch Centrum, in the license 
 stichting = "stichting"
 writeable = "writeable"  # a Rust crate compiled into a shipped wheel (LIC-05)
 spawnve = "spawnve"
-spezial = "spezial"
 # German words in the tests of German texts, and in the answers of a German plan (scripts/setup.py)
 ende = "ende"
 ist = "ist"
@@ -347,7 +346,7 @@ warnig = "warnig"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "scripts", "tests"]
+pythonpath = ["src", "scripts", "tests", "tests/support"]
 # importlib: test files in different folders may share a name; fakes are imported as `fakes.<name>`.
 addopts = [
     "--strict-markers",
@@ -459,8 +458,8 @@ modules = [
     "app.modules.dashboard",  # aquarium:block dashboard
 ]
 
-# Mutation testing (QUA-11): domain and application layers of every module, and the kernel. scripts/gates full runs
-# it and fails below 80 % killed mutants; surviving mutants are killed by a new test or justified in the report.
+# Mutation testing (QUA-11): domain and application layers of every module, and the kernel. scripts/gates mutation
+# runs it and fails below 80 % killed mutants; surviving mutants are killed by a new test or justified in the report.
 [tool.mutmut]
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]

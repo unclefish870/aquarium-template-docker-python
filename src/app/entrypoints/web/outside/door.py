@@ -15,6 +15,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
+
+# Any (QUA-02): Django's account and a session's stored data.
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -235,9 +237,9 @@ class BearerMiddleware:
             refused(found, Refusal.ADDRESS, path=request.path)
             text = web.translator.text("error.access_closed")
             return http_error(HTTPStatus.FORBIDDEN, text)
-        request.user = request._cached_user = user  # type: ignore[attr-defined]
-        request.access = found  # type: ignore[attr-defined]
-        request._dont_enforce_csrf_checks = True  # type: ignore[attr-defined]
+        request.user = request._cached_user = user  # type: ignore[attr-defined]  # Django's authentication reads them
+        request.access = found  # type: ignore[attr-defined]  # the door's mark for the API
+        request._dont_enforce_csrf_checks = True  # type: ignore[attr-defined]  # Django's CSRF check reads it
         via_proxy = bool(request.META.get(VIA_PROXY))
         self._check.admitted(web, found, address, secure=request.is_secure(), via_proxy=via_proxy)
         return self.get_response(request)

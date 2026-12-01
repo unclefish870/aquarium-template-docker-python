@@ -16,6 +16,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from types import ModuleType
+
+# Any (QUA-02): patches whatever the program's modules hold.
 from typing import Any
 
 # Seconds between two rounds of the clean-up, and how long it keeps answers by request ID.
@@ -115,7 +117,7 @@ class _Shortening(importlib.abc.MetaPathFinder):
             run(module)
             SHORTEN[fullname](module)
 
-        spec.loader.exec_module = exec_module  # type: ignore[method-assign]
+        spec.loader.exec_module = exec_module  # type: ignore[method-assign]  # the test replaces the method
         return spec
 
 

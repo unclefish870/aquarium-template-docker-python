@@ -1,0 +1,140 @@
+# Standards updates and what is new
+
+How the project learns of a newer Aquarium version, how the user is asked, how the update is applied, and how the
+agent tells the user what it brings. The binding rules are REL-12 and REL-13 ([rules-release.md](rules-release.md));
+the project's deviations from the rules are PRI-06 (`aquarium-main`).
+
+The Aquarium version of the project is `[standards].version` in `config/build/targets.toml`. It names the version of
+the skills, the pointer files of the AI tools, the template-owned blocks of `AGENTS.md` and the chat package; the
+program's own version is something else ([guide-versions.md](guide-versions.md)).
+
+## 1. The check
+
+At the start of every session and of every extension cycle, before any other work (REL-13):
+
+```bash
+scripts/update_standards check
+```
+
+| It says | What the agent does |
+| --- | --- |
+| `standards are current` | nothing; no word to the user |
+| `check skipped (update_check = false …)` | nothing; the user switched it off |
+| `check skipped (cannot reach …)` | one short line: "The update check was skipped (offline)." |
+| `check skipped (… private or does not exist; … GH_TOKEN …)` | one line: a private template needs `GH_TOKEN` with read access; the user decides whether to set it |
+| `vX was declined; waiting for a newer version` | nothing |
+| `vA -> vB (major/minor/patch …)` with the release notes and "Load the update? yes/no" | propose it (§2) |
+
+Pre-releases of Aquarium are offered only when the user asks for them (`check --include-prerelease`).
+`check --json` gives the same result for a script.
+
+## 2. Proposing the update
+
+The agent recommends the update and asks; the user decides (REL-12). In the working language, short:
+
+> A newer Aquarium version is out: **1.3.0** (you have 1.2.4), a minor version: new rules, options or building
+> blocks; your code stays as it is.
+> What it brings: … (two to five points from the release notes, in plain words, for this project)
+> My recommendation: load it now, between two steps; it changes only the Aquarium files.
+> Load the update? yes / no
+
+- **The kind in the user's terms:** PATCH = clarifications and fixes of the rules; MINOR = new rules, options or
+  building blocks, the code stays; MAJOR = the code needs a migration, planned as a milestone of its own.
+- **Only what concerns this project:** a new option for a pruned block, or for an AI tool the project does not use,
+  is left out or named as such.
+- **The moment:** never in the middle of a step. The update is a step of its own in the current milestone, or the
+  first step of the next one, with a clean working tree, where the milestone's work goes (GIT-02).
+- **Autonomous mode:** no update without the user; the agent keeps the current version, notes the question and asks
+  it in the closing milestone (AUT-10).
+- The user's answer goes into `records/decisions.md`.
+
+## 3. Applying it
+
+After the user's yes, where the milestone's work goes (`main`, or with GitHub the milestone branch), with a clean
+working tree:
+
+```bash
+scripts/update_standards apply --version 1.3.0 --dry-run   # what would change
+scripts/update_standards apply --version 1.3.0
+```
+
+The command loads the tag of that version from the template repository read-only, checks every skill's
+`SHA256SUMS`, and replaces only template-owned files: the skills `.agents/skills/aquarium-*/` (a skill the template
+dropped goes), the pointer files of the AI tools in use, the template-owned blocks of `AGENTS.md`, the chat package,
+and `[standards]` in `targets.toml`. Pruned building blocks, languages and unused AI tools stay away; project code is
+never touched.
+
+Read its report:
+
+| Line | Means | Do |
+| --- | --- | --- |
+| `updated / added / removed` | the files it changed | compare with the dry run |
+| `pruned pointers kept absent` | tools the project does not use | nothing |
+| `links left alone` | a template-owned file is a link in the project | replace the link by the file, then apply again |
+| `new template-owned AGENTS.md block(s) to review` | a block the project did not have | read it; it applies from now |
+| `action: major standards update …` | the code needs a migration | plan the migration milestone (§5) |
+| `--- Standards changelog ---` | the entries of every version between the old one and the new one | the source of §4 |
+
+Then:
+
+1. `scripts/licenses generate` when the notices name the template's version, and `scripts/gates fast`.
+2. Read `aquarium-main` again and every skill the current work uses: the files changed under the session, and the
+   rules of the new version apply from the next action on.
+3. One commit: `chore(standards): update to Aquarium 1.3.0`, with "Current state" (GIT-12).
+
+**Without network** or with a copy of the template at hand: `scripts/update_standards apply --from <checkout>`; the
+checkout may lie outside the project. **A wrong update** is undone like any commit, by reverting the step's commit.
+
+## 4. Telling the user what is new
+
+Once, right after the update, the agent tells the user what changed for them, from the changelog the command printed,
+in the working language and in plain words:
+
+- **New for you:** new options or building blocks the project could use, each with one line on what it would give;
+  the update brings only their rules, never their code. Taking one over is a change of its own that the user decides
+  and that is planned like any other.
+- **New rules:** what the agent will now do differently ("From now on every milestone end checks the API against the
+  last version.").
+- **Your code:** whether the existing code meets every new or changed rule. Where it does not, the agent names the
+  places and proposes a step; nothing is changed without the user. A MAJOR version's migration notes become their own
+  milestone (§5).
+- **Deviations:** every entry under "Deviations from the standard" in `AGENTS.md` (PRI-06) is checked against the new
+  version: a deviation the new version makes unnecessary is proposed for removal; one whose rule changed is named.
+
+Five to ten short lines in total; the full changelog stays one command away. The agent does not repeat it in later
+sessions.
+
+## 5. A MAJOR version: the migration milestone
+
+A MAJOR Aquarium version needs code changes in the project, for example a new major version of a tool of the package.
+The changelog's `### Migration` section lists them.
+
+1. The skills are updated first (§3); they describe the new version.
+2. The agent turns every migration item into a step of a milestone of its own in `records/plan.md`, with acceptance
+   criteria, and the user approves it like any plan.
+3. The milestone runs like every other: test first, gates, report, its version (GIT-07). That version of the program
+   is often a MAJOR one too, when users of the program are affected ([guide-compatibility.md](guide-compatibility.md)).
+
+Until that milestone is done, new features wait; fixes may go on.
+
+## 6. Declining
+
+After the user's no:
+
+```bash
+scripts/update_standards decline 1.3.0
+```
+
+- It records exactly that version in `[standards].declined`; the next check stays quiet until a newer version is out,
+  and then offers the newest one not declined, also a MINOR after a declined MAJOR.
+- `apply` without `--version` never takes a declined version; a user who changes their mind runs
+  `apply --version 1.3.0`.
+- The change to `targets.toml` goes with the next step's commit; the decision into `records/decisions.md`.
+- Switching the check off is the user's choice: `update_check = false` in `[standards]`.
+
+## 7. What is not part of it
+
+- Packages, Python, Node.js and the toolchain entries of `targets.toml` are not changed by a standards update. Newer
+  Aquarium entries for them are offered at package updates (REL-02, `aquarium-stack`).
+- The skills are never edited in the project: their `SHA256SUMS` would break and the next update would fail. A rule
+  the user wants loosened goes the way of PRI-06; an improvement for everyone goes to the feedback channel (REV-05).

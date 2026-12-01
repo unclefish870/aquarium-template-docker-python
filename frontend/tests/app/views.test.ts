@@ -118,7 +118,7 @@ describe("the status page", () => {
     const { wrapper } = await mountApp("/");
     const card = wrapper.find("#operation-title").element.closest(".card");
     const text = card?.textContent ?? "";
-    expect(text).toContain("at most 3 (WEB_WORKERS_MAX)");
+    expect(text).toContain("at most 3 (WEB_MAX_WORKERS)");
     expect(text).toContain("at most 8 at a time (the program's limit)");
     expect(text).toContain("at most 51 requests at once");
     expect(text).toContain("at most 12 requests at once");

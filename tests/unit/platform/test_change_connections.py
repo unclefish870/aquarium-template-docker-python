@@ -1,6 +1,8 @@
 """The connections for changes: a thread's own beside Django's, closed with it (DAT-11)."""
 
 from pathlib import Path
+
+# Any (QUA-02): Django's connections.
 from typing import Any
 
 import pytest
@@ -23,15 +25,15 @@ def _in_use() -> dict[str, Any]:
 
 
 def _settings_version() -> int:
-    from app.platform.models import Version  # noqa: PLC0415
+    from app.platform.models import Version  # noqa: PLC0415 - the model needs Django set up
 
     return Version.objects.get(name="settings").value
 
 
 def _raise_settings_version() -> None:
-    from django.db.models import F  # noqa: PLC0415
+    from django.db.models import F  # noqa: PLC0415 - Django is set up
 
-    from app.platform.models import Version  # noqa: PLC0415
+    from app.platform.models import Version  # noqa: PLC0415 - the model needs Django set up
 
     Version.objects.filter(name="settings").update(value=F("value") + 1)
 

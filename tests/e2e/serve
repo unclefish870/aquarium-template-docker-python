@@ -373,7 +373,7 @@ print(f"mcp over the network: {len(tools)} tools for the role read, status answe
 }
 # aquarium:end block external-access
 
-# SEC-07: a reverse proxy with HTTPS in front (tests/https_proxy.py), in a network of its own without a way out. The
+# SEC-07: a reverse proxy with HTTPS in front (tests/support/https_proxy.py), in a network of its own without a way out. The
 # program trusts the proxy's address only; a client in the same network reaches it through the proxy and directly.
 # A second proxy serves it below /aquarium on a host name it shares (web.base_path), the first without the path.
 proxied=$run_id-proxied
@@ -396,12 +396,12 @@ start_proxied() {  # the network, the certificate, the proxies, and `serve` that
   containers+=("$proxy")
   docker run -d --name "$proxy" --network "$proxy_network" --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$certificates:/certificates:ro" \
-    -v "$PWD/tests/https_proxy.py:/https_proxy.py:ro" --entrypoint python3 "$image" \
+    -v "$PWD/tests/support/https_proxy.py:/https_proxy.py:ro" --entrypoint python3 "$image" \
     /https_proxy.py /certificates/cert.pem /certificates/key.pem 8443 "$proxied:8080" "$proxied:8081" >/dev/null
   containers+=("$proxy_path")
   docker run -d --name "$proxy_path" --network "$proxy_network" --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$certificates:/certificates:ro" \
-    -v "$PWD/tests/https_proxy.py:/https_proxy.py:ro" --entrypoint python3 "$image" \
+    -v "$PWD/tests/support/https_proxy.py:/https_proxy.py:ro" --entrypoint python3 "$image" \
     /https_proxy.py /certificates/cert.pem /certificates/key.pem 8443 "$proxied:8080" "$proxied:8081" \
     --base-path /aquarium >/dev/null
   proxy_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$proxy")

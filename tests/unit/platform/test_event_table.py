@@ -8,6 +8,8 @@ import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+# Any (QUA-02): a stand-in that passes on any arguments.
 from typing import Any
 
 import pytest
@@ -47,7 +49,7 @@ def _record(msg: object, level: int = logging.INFO, **extra: object) -> logging.
 
 
 def _handled(table: EventSink, *records: logging.LogRecord, **options: object) -> None:
-    handler = EventTableHandler(table, **options)  # type: ignore[arg-type]
+    handler = EventTableHandler(table, **options)  # type: ignore[arg-type]  # keyword arguments from a dict
     for record in records:
         handler.handle(record)
     handler.close()

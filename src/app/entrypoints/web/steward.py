@@ -658,7 +658,7 @@ class Steward:
                     return HTTPStatus.SERVICE_UNAVAILABLE
                 # A conflict comes again at once, after a short random wait that grows with the
                 # tries, so that two requests that conflicted do not meet again (DAT-11).
-                wait = lost.wait + random.random() * min(tries, 8) * CONFLICT_STEP_SECONDS  # noqa: S311
+                wait = lost.wait + random.random() * min(tries, 8) * CONFLICT_STEP_SECONDS  # noqa: S311 - a random wait, no secret
                 await asyncio.sleep(min(wait, max(0.0, DEADLINE_SECONDS - (now - came))))
                 continue
             self._answered(tries, came, began)

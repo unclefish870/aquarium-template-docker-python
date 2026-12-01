@@ -4,6 +4,8 @@ import threading
 import time
 from decimal import Decimal
 from itertools import count
+
+# Any (QUA-02): values as the cache returns them.
 from typing import Any
 
 import pytest

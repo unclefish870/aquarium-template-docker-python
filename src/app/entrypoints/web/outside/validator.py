@@ -5,6 +5,8 @@ imports by its name once Django is set up: the toolkit's validator needs its mod
 """
 
 from datetime import UTC, datetime
+
+# Any (QUA-02): oauthlib's request and the toolkit's objects bring no types.
 from typing import Any
 
 from oauth2_provider.oauth2_validators import OAuth2Validator

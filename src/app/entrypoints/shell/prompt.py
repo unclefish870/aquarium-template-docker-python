@@ -6,6 +6,8 @@ the highlighting marks the words that name a command. `prompt_toolkit` is import
 
 import re
 from collections.abc import Callable, Iterable, Sequence
+
+# Any (QUA-02): the completion tree nests freely.
 from typing import Any
 
 from prompt_toolkit import PromptSession
@@ -62,7 +64,7 @@ def command_words(commands: Sequence[Command]) -> frozenset[str]:
         if not command.session
         for word in (command.verb, command.object)
     }
-    return frozenset({*names, *SHELL_WORDS} - {None})  # type: ignore[arg-type]
+    return frozenset({*names, *SHELL_WORDS} - {None})  # type: ignore[arg-type]  # without `None` only `str` is left
 
 
 class CatalogCompleter(Completer):

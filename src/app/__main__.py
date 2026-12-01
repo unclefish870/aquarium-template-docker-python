@@ -15,7 +15,7 @@ from app.entrypoints.cli.calls import CALL_VARIABLE, call_of
 def _here(words: Sequence[str]) -> int:
     """Runs a command line in this process, without announcement (entrypoints/cli/parent.py)."""
     from app.bootstrap import Bootstrap  # noqa: PLC0415 - the whole program only here
-    from app.entrypoints.cli.run import main  # noqa: PLC0415
+    from app.entrypoints.cli.run import main  # noqa: PLC0415 - the whole program only here
 
     return main(list(words), Bootstrap())
 
@@ -24,14 +24,14 @@ def _main() -> int:
     call = call_of(os.environ)
     if call is None:
         from app.entrypoints.cli.parent import Parent  # noqa: PLC0415 - without Django
-        from app.kernel.paths import AppPaths  # noqa: PLC0415
+        from app.kernel.paths import AppPaths  # noqa: PLC0415 - without Django
 
         child = [sys.executable, "-m", "app"]
         return Parent(AppPaths.container(), os.environ, child, _here).run(sys.argv[1:])
     # The child's own children, such as a job process, are no command line's child.
     os.environ.pop(CALL_VARIABLE, None)
     from app.bootstrap import Bootstrap  # noqa: PLC0415 - the whole program only in the child
-    from app.entrypoints.cli.run import main  # noqa: PLC0415
+    from app.entrypoints.cli.run import main  # noqa: PLC0415 - the whole program only in the child
 
     return main(sys.argv[1:], Bootstrap(), call=call)
 

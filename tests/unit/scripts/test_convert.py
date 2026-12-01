@@ -24,10 +24,10 @@ def _clean_git_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 BLOCKS_SAMPLE = """\
 [core]
-files = ["AGENTS.md", "config/build/**", ".agents/skills/aquarium/**", "README.md", "src/**"]
+files = ["AGENTS.md", "config/build/**", ".agents/skills/aquarium-*/**", "README.md", "src/**"]
 
 [pointer.claude]
-files = ["CLAUDE.md", ".claude/skills/aquarium/**"]
+files = ["CLAUDE.md", ".claude/skills/aquarium-*/**"]
 
 [pointer.gemini]
 files = ["GEMINI.md"]
@@ -58,8 +58,10 @@ def _write(root: Path, rel: str, content: str) -> Path:
     return path
 
 
-def _write_skill(root: Path, files: dict[str, str], *, corrupt: bool = False) -> None:
-    skill = root / ".agents/skills/aquarium"
+def _write_skill(
+    root: Path, files: dict[str, str], *, corrupt: bool = False, name: str = "aquarium-main"
+) -> None:
+    skill = root / ".agents/skills" / name
     for rel, content in files.items():
         _write(skill, rel, content)
     lines = []
@@ -76,7 +78,7 @@ def _make_template(root: Path, *, corrupt_skill: bool = False) -> Path:
     _write(root, "config/build/targets.toml", TARGETS_SAMPLE)
     _write(root, "AGENTS.md", "# AGENTS.md\nTemplate rules.\n")
     _write(root, "CLAUDE.md", "Claude pointer\n")
-    _write(root, ".claude/skills/aquarium/SKILL.md", "Claude skill pointer\n")
+    _write(root, ".claude/skills/aquarium-main/SKILL.md", "Claude skill pointer\n")
     _write(root, "GEMINI.md", "Gemini pointer\n")
     _write(root, "README.md", "# Template README\n")
     _write(root, "src/app/bootstrap.py", "# bootstrap\n")
@@ -86,8 +88,6 @@ def _make_template(root: Path, *, corrupt_skill: bool = False) -> Path:
         root,
         {
             "SKILL.md": "skill 1.0.0\n",
-            "references/conversion.md": "CNV rules\n",
-            "references/planning.md": (ROOT / setup_tool.PLANNING_RULES).read_text("utf-8"),
             "assets/templates/conversion-inventory.md": (
                 "# Conversion Inventory\nVerdict: <Suitable for Aquarium / Not suitable>\n"
             ),
@@ -97,21 +97,34 @@ def _make_template(root: Path, *, corrupt_skill: bool = False) -> Path:
         },
         corrupt=corrupt_skill,
     )
+    _write_skill(
+        root,
+        {"SKILL.md": "skill\n", "references/rules-conversion.md": "CNV rules\n"},
+        name="aquarium-conversion",
+    )
+    _write_skill(
+        root,
+        {
+            "SKILL.md": "skill\n",
+            "references/rules-planning.md": (ROOT / setup_tool.PLANNING_RULES).read_text("utf-8"),
+        },
+        name="aquarium-planning",
+    )
     return root
 
 
 def _init_git_repo(root: Path, *, remote_url: str = "") -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)  # noqa: S607
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)  # noqa: S607 - git from PATH
     email_cmd = ["git", "config", "user.email", "dev@example.test"]
-    subprocess.run(email_cmd, cwd=root, check=True)  # noqa: S603
-    subprocess.run(["git", "config", "user.name", "Dev"], cwd=root, check=True)  # noqa: S607
+    subprocess.run(email_cmd, cwd=root, check=True)  # noqa: S603 - a fixed command line of the test
+    subprocess.run(["git", "config", "user.name", "Dev"], cwd=root, check=True)  # noqa: S607 - git from PATH
     _write(root, "README.md", "# Existing Project\n")
     _write(root, "legacy.py", "print('hello')\n")
-    subprocess.run(["git", "add", "."], cwd=root, check=True)  # noqa: S607
-    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=root, check=True)  # noqa: S607
+    subprocess.run(["git", "add", "."], cwd=root, check=True)  # noqa: S607 - git from PATH
+    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=root, check=True)  # noqa: S607 - git from PATH
     if remote_url:
-        subprocess.run(["git", "remote", "add", "origin", remote_url], cwd=root, check=True)  # noqa: S603, S607
+        subprocess.run(["git", "remote", "add", "origin", remote_url], cwd=root, check=True)  # noqa: S603, S607 - git from PATH, fixed arguments
     return root
 
 
@@ -253,7 +266,7 @@ def test_check_conversion_enforces_way_a_records_suitability_and_plan(tmp_path: 
         "origin",
         "https://github.com/example/aquarium-template.git",
     ]
-    subprocess.run(remote_cmd, cwd=target, check=True)  # noqa: S603
+    subprocess.run(remote_cmd, cwd=target, check=True)  # noqa: S603 - a fixed command line of the test
     assert any("template repository" in item for item in conv.check_conversion(target, way="a"))
 
 
@@ -329,7 +342,7 @@ def test_cli_prepare_check_screens_and_shell_wrapper(
     assert "compared 1 screen(s)" in capsys.readouterr().out
 
     wrapper = ROOT / "scripts" / "convert"
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603 - a fixed command line of the test
         [str(wrapper), "--help"],
         cwd=ROOT,
         env={"PATH": "/usr/bin:/bin:/opt/python/bin", "AQUARIUM_DEV_CONTAINER": "1"},
@@ -404,7 +417,7 @@ def test_prepare_never_writes_through_a_link_of_the_target(tmp_path: Path) -> No
         conv.PrepareConfig(source=template, target=target, template_owned_only=True)
     )
     assert "CLAUDE.md" in report.overlaps
-    assert ".agents/skills/aquarium/SKILL.md" in report.overlaps
+    assert ".agents/skills/aquarium-main/SKILL.md" in report.overlaps
     assert not (tmp_path / "missing.md").exists()
     assert list(elsewhere.iterdir()) == []
 

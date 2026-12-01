@@ -124,7 +124,7 @@ def read_texts() -> dict[str, dict[str, str]]:
 
 
 def _load(lock: Path, name: str, digest: str, fill: Callable[[], None], now: datetime) -> bool:
-    from app.platform.models import Shipped  # noqa: PLC0415
+    from app.platform.models import Shipped  # noqa: PLC0415 - the model needs Django set up
 
     if _loaded_digest(name) == digest:
         return False

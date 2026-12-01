@@ -1,8 +1,8 @@
 """The interface in a real browser (UI-10, UI-12, UI-14, SEC-08): Playwright against `serve`.
 
-The server, the browser and the signed-in account come from tests/browsing.py, shared by every
-browser test. Vite's dev server runs in front of `serve` for the tests of `scripts/vue.py dev`.
-Every page must load without a console error, which includes every violation of the CSP.
+The server, the browser and the signed-in account come from tests/support/browsing.py, shared by
+every browser test. Vite's dev server runs in front of `serve` for the tests of `scripts/vue.py
+dev`. Every page must load without a console error, which includes every violation of the CSP.
 """
 
 import base64
@@ -15,6 +15,8 @@ import time
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
+
+# Any (QUA-02): fixtures that only have to run, and JSON the page returns.
 from typing import Any, Literal
 
 import pytest
@@ -940,7 +942,7 @@ def test_on_a_narrow_screen_the_views_are_in_a_side_panel_that_closes_on_a_choic
 
 
 @pytest.fixture
-def leaving(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]:  # noqa: ARG001
+def leaving(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]:  # noqa: ARG001 - a fixture that only has to run first
     """A browser that is not signed in and signs out again.
 
     Once signed out, the app's page may come from the browser, which keeps it for an installed
@@ -1104,7 +1106,7 @@ def dev_server(server: Running) -> Iterator[Running]:
     deadline = time.monotonic() + 60
     while True:
         try:
-            with urllib.request.urlopen(f"{base}/static/build/vue/@vite/client", timeout=2):  # noqa: S310
+            with urllib.request.urlopen(f"{base}/static/build/vue/@vite/client", timeout=2):  # noqa: S310 - the test's own local server
                 break
         except OSError:
             if process.poll() is not None or time.monotonic() > deadline:

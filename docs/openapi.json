@@ -14193,7 +14193,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i <container> app restore - --yes < backup.tar.gz"
+                    "description": "the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i <container> <program> restore - --yes < backup.tar.gz"
                   },
                   "from_": {
                     "type": "string",

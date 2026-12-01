@@ -68,9 +68,9 @@ def test_once_a_job_ended_its_events_are_in_the_event_table(app: Application) ->
 
     def watched(job: int, **outcome: object) -> None:
         seen.append([entry.event for entry in table.latest(50)])
-        complete(job, **outcome)  # type: ignore[arg-type]
+        complete(job, **outcome)  # type: ignore[arg-type]  # keyword arguments from a dict
 
-    store.complete = watched  # type: ignore[method-assign]
+    store.complete = watched  # type: ignore[method-assign]  # the test replaces the method
     assert run_job(app, _taken(app, "backup")) == ExitCode.SUCCESS
     assert seen and "backup_created" in seen[0]
 
@@ -182,7 +182,7 @@ def test_a_command_without_retries_fails_at_once_on_a_tool_failure(app: Applicat
     app = replace(app, actions={**app.actions, "export_job": failing})
     job = _taken(app, "export_job")
     assert run_job(app, job) == ExitCode.TOOL
-    assert _queue(app).get(job).state is JobState.FAILED  # type: ignore[union-attr]
+    assert _queue(app).get(job).state is JobState.FAILED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def _due_and_taken(app: Application, job: int) -> int:

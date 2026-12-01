@@ -73,7 +73,7 @@ def test_a_wrong_password_is_told_apart_from_damage() -> None:
 )
 def test_a_changed_or_truncated_stream_is_refused(tamper: object) -> None:
     blob = _encrypt(bytes(range(256)) * 50)
-    changed = tamper(blob)  # type: ignore[operator]
+    changed = tamper(blob)  # type: ignore[operator]  # a parametrized function
     assert changed != blob
     with pytest.raises(BackupPasswordError):
         _decrypt(changed)

@@ -11,6 +11,8 @@ import re
 import time
 from collections.abc import Iterator
 from pathlib import Path
+
+# Any (QUA-02): JSON of the API and of the page.
 from typing import Any
 
 import pytest

@@ -43,7 +43,7 @@ services:
       TZ: ${TZ:-Etc/UTC}
       # Optional caps, empty by default: the program fits its web workers and jobs to the cores and memory it measures,
       # and a cap only lowers the most (CTR-16). For a smaller share of the host, Docker's own limits come first.
-      WEB_WORKERS_MAX: ${WEB_WORKERS_MAX:-}
+      WEB_MAX_WORKERS: ${WEB_MAX_WORKERS:-}
       JOBS_MAX_PARALLEL: ${JOBS_MAX_PARALLEL:-}
       # aquarium:begin block external-db
       # Where the program's own external database is (DAT-13); without a host it stays silent. Its password is the

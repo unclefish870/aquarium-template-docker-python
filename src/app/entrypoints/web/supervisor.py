@@ -337,7 +337,7 @@ class Supervisor:
                 )
             return
         step.before()
-        self._switch = subprocess.Popen(list(step.command()), env=self.environ)  # noqa: S603
+        self._switch = subprocess.Popen(list(step.command()), env=self.environ)  # noqa: S603 - the program's own command line, no shell
         self._restoring = RESTORE_SWITCHING
         logger.info(Event.RESTORE_SWITCH, extra={"step": "switching", "seconds": round(waited, 3)})
 
@@ -371,7 +371,7 @@ class Supervisor:
             child.socket.unlink(missing_ok=True)  # not /config: a killed child's socket
         command = list(child.command())
         # A fixed command line from the program itself; no shell.
-        child.process = subprocess.Popen(command, env=self.environ)  # noqa: S603
+        child.process = subprocess.Popen(command, env=self.environ)  # noqa: S603 - the program's own command line, no shell
 
     def _reap(self) -> None:
         """Collects every child that ended, also orphans that were handed to PID 1."""
@@ -528,7 +528,7 @@ class Supervisor:
     @staticmethod
     def _restore(previous: dict[int, object]) -> None:
         for number, handler in previous.items():
-            signal.signal(number, handler)  # type: ignore[arg-type]
+            signal.signal(number, handler)  # type: ignore[arg-type]  # handlers kept as `object`, as `signal.getsignal` gives them
 
 
 def _forget_board(child: Child, pid: int) -> None:

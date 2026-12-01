@@ -14,41 +14,51 @@ belong to the project.
 ## 2. Mandatory first action
 
 <!-- aquarium:begin first-action v1.0.0 -->
-Before any planning, coding, review or answer about this project, load the Aquarium skill:
-`.agents/skills/aquarium/SKILL.md`. If your tool does not load skills automatically, read that file directly. Then
-load the reference files in `.agents/skills/aquarium/references/` that it names for the current phase.
+Before any planning, coding, review or answer about this project, load the Aquarium main skill:
+`.agents/skills/aquarium-main/SKILL.md`. If your tool does not load skills automatically, read that file directly.
+Then load the skills in `.agents/skills/` that it names for the current phase and topic.
 
 If this is a new project (section 1 still says "not decided yet – run the planning workflow"), start with the start
-round of the skill (§4).
+round in the skill `aquarium-planning`.
 <!-- aquarium:end first-action -->
 
 ## 3. Binding rules summary
 
 <!-- aquarium:begin rules-summary v1.0.0 -->
-1. Load the Aquarium skill (`.agents/skills/aquarium/SKILL.md`) before any planning, coding, review or answer about
-   this project, and the reference files it names for the current phase.
+1. Load the Aquarium main skill (`.agents/skills/aquarium-main/SKILL.md`) before any planning, coding, review or
+   answer about this project, and the skills it names for the current phase and topic.
 2. Precedence: skill rules, then user decisions, then project rules in `AGENTS.md`, then everything else. Owner
    decisions are final; deviate only as PRI-03, PRI-05 and PRI-06 allow. Never edit the skill files. (PRI-01–PRI-06)
 3. Never simply refuse a wish: prescribed means first, then a middle path, then an architecture change, then a rule
    deviation with consequences and the user's explicit decision. Another tool for a purpose of the package is the one
    exception: it is declined. (PRI-04, PRI-05, STK-05)
-4. The package: for every purpose exactly one tool from `stack.md`, used by its rule of use; never a second tool for
-   the same purpose; what the package does not cover is added with an ADR; blocked tools never. (STK-01–STK-07)
+4. The package: for every purpose exactly one tool from `aquarium-stack`, used by its rule of use; never a second tool for
+   the same purpose; what the package does not cover is added with an ADR; blocked tools never. Packages before own
+   code: a finished package is made to fit even at effort; own code only under a proven limit. (STK-01–STK-08)
 5. Ask by the kind of question: recommend on expert questions, present preferences as equal options, help find out
    facts; never ask twice. At most three questions per round, own answer always possible. (PRI-09, PLN-07)
 6. Start round: working language, kind of start (new, conversion, extension), deployment targets, architecture, AI
    tools. Then listen, confirm summaries, ask the transition question before targeted questions. (PLN-02–PLN-04)
-7. Completion gate: no plan approval and no project code while an applicable mandatory item is open. (PLN-05, PLN-06)
+7. Completion gate: no plan approval and no project code while an applicable mandatory item is open; before every
+   approval a fresh context reviews the plan from the documents alone. (PLN-05, PLN-06, PLN-21)
 8. No project code before plan approval; build only what the approved plan and its scope contain; own ideas go to the
    suggestions list; experiments only in `playground/`, never moved into the program. (PLN-13, PLN-14, PLN-19, PLN-20)
 9. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
-10. Never work on `main`: one branch per milestone, one atomic commit per step with green check gates, tests and
-    documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. A refactoring is a step of its
-    own that changes no behaviour. (GIT-02–GIT-08, QUA-15)
-11. Push, release, registry and repository settings only with permission. (GIT-10)
-12. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
-    questions and logs them at once. The block list applies in every mode. (AUT-02, AUT-03, AUT-08, PRI-09)
+10. Git always. Without GitHub the work happens on `main`; with GitHub one branch per milestone, merged through a
+    pull request with a merge commit. One atomic commit per step with green check gates, tests and documentation.
+    Commit messages by GIT-08: Conventional Commits in English, imperative, subject at most 50 characters (72 hard),
+    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behaviour. (GIT-01–GIT-09,
+    QUA-15)
+11. Every milestone ends with its version by SemVer, derived from the commits, and a tag `vX.Y.Z`, also when nobody
+    asks for it. A tag publishes nothing. Push, release, registry and repository settings only with permission;
+    releases and pre-releases (alpha, beta, rc) only in a project that publishes, where the user chooses for every
+    version whether and how it goes out. (GIT-07, GIT-10, REL-07, REL-08)
+12. Three modes, each explained to the user with its own part, duration and stops before the choice: autonomous
+    asks nothing during the build; guided asks facts, preferences, forks of content or structure and the important
+    decisions (W1–W7), and decides everything technical itself and logs it; expert also asks technical questions,
+    bundled and with a recommendation. In every mode the user also chooses planned stops for usage limits; every stop
+    ends with a short report. The block list applies in every mode. (AUT-01–AUT-04, AUT-08, PRI-09)
 13. The image brings everything: the build installs only what the lock files and `targets.toml` pin, with checksums and
     5 days of waiting time for new versions; only `fetch` has network; the container never downloads. On the host and
     in the development environment install only with consent and only if the project cannot do it otherwise. The host
@@ -57,7 +67,9 @@ round of the skill (§4).
     interface; import-linter enforces it. Entry points stay thin: a program function is a use case and a catalog
     command, never a route or a view of its own. (ARC-02–ARC-05, ARC-13)
 15. One canonical pattern per concept; the template code is the reference. (ARC-08)
-16. Every fact has one source; forced duplicates need a consistency test. Data is not code. (PRI-13, PRI-14)
+16. Every fact has one source; forced duplicates need a consistency test. Data is not code: every fact the code works
+    with (lookups, mappings, texts, allowed transitions) lives in the internal databases, shipped data as seeds in Git;
+    the code keeps only its logic. (PRI-13, PRI-14, DAT-15)
 17. The CLI is complete; one command catalog generates CLI, shell, the HTTP API with OpenAPI, the browser's types,
     help, `docs/cli.md` and, with access from outside, the MCP tools. One name per thing, lowercase, the fixed verbs
     of the Aquarium CLI; changing commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
@@ -99,14 +111,16 @@ round of the skill (§4).
 | Check gates (every step) | `scripts/gates check` |
 | Full gates (milestone, release, closing) | `scripts/gates full` |
 | Mutation testing (milestone; `--all` for release and closing) | `scripts/gates mutation` |
-| Setup step M1-S1 | `scripts/setup check --plan records/plan.md`, `scripts/setup apply --from-plan records/plan.md` |
+| Setup step M1-S1 | `scripts/setup check --plan records/plan.md`, `scripts/setup apply --from-plan records/plan.md --description "…" --owner "…" --backup-working-data yes\|no` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
 | Third-party notices and license audit | `scripts/licenses generate`, `scripts/licenses audit` |
 | Closing milestone: checks and clean-up | `scripts/finish check`, `scripts/finish blocks`, `scripts/finish clean`, `scripts/finish inbox`, `scripts/finish secrets`, `scripts/finish records` |
-| Convert an existing repository (way A / visual check) | `scripts/convert prepare`, `scripts/convert check`, `scripts/convert screens` |
 | Add or update a package (dev container) | `uv add <name>==<version>`, `npm install --save-exact <name>@<version>` |
 | Update Python, the tools, the browser, the Debian snapshot | `scripts/update_toolchain update` |
-| Update the Aquarium standards | `scripts/update_standards` |
+| Mirror the base image and uv, or keep them as files | `scripts/mirror_images [--confirm\|--save\|--load]` |
+| Update the Aquarium standards | `scripts/update_standards check`, `scripts/update_standards apply`, `scripts/update_standards decline <version>` |
+| Convert an existing repository (way A / visual check) | `scripts/convert prepare`, `scripts/convert check`, `scripts/convert screens` |
+| Program commands | `<program> --help`, `<program> --help --json`, `docs/cli.md` |
 
 Scripts start on the host and run their Python parts in the dev container (CTR-11, QUA-14). How AI agents find the
 program's own commands: README section "For AI agents and scripts", `docs/cli.md`, `<program> --help --json`, the OCI
@@ -147,5 +161,5 @@ None yet. Project rules refine the Aquarium rules, never contradict them, and us
 - Milestone: not decided yet – run the planning workflow
 - Step: –
 - Done: –
-- Next: start round (skill §4)
+- Next: start round (skill `aquarium-planning`)
 - Open points: –

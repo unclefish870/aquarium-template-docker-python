@@ -3,6 +3,8 @@
 import ast
 import subprocess
 from pathlib import Path
+
+# Any (QUA-02): the checks under test and stand-ins that pass on any arguments.
 from typing import Any
 
 import pytest
@@ -99,8 +101,8 @@ def _project(root: Path) -> Path:
     """A small project: manifest, plan, purpose table, the files that must stay and the records."""
     _write(root, "config/build/blocks.toml", BLOCKS)
     _write(root, "config/build/targets.toml", "[standards]\n")
-    _write(root, ".agents/skills/aquarium/references/stack.md", STACK)
-    _write(root, ".agents/skills/aquarium/SKILL.md", "skill\n")
+    _write(root, ".agents/skills/aquarium-stack/references/rules-stack.md", STACK)
+    _write(root, ".agents/skills/aquarium-main/SKILL.md", "skill\n")
     _write(root, "records/plan.md", PLAN)
     _write(root, "records/inbox-index.md", INDEX)
     for name in ("AGENTS.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "uv.lock", "docs/index.md"):
@@ -111,7 +113,7 @@ def _project(root: Path) -> Path:
 
 
 def _git(root: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)  # noqa: S603, S607
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)  # noqa: S603, S607 - git from PATH, fixed arguments
 
 
 def _findings(check: Any, root: Path, *extra: Any) -> list[str]:
@@ -310,6 +312,9 @@ def test_secrets_must_be_ignored_by_git_and_by_docker(tmp_path: Path) -> None:
         ("local only", "local"),
         ("Local first, then GitHub (fresh start)", "local-first"),
         ("full GitHub", "github"),
+        ("nur lokal", "local"),
+        ("lokal zuerst, dann GitHub", "local-first"),
+        ("GitHub", "github"),
         ("<open>", None),
     ],
 )
@@ -323,7 +328,7 @@ def test_the_records_hold_no_credentials_and_leave_git_for_the_github_variants(
     root = _project(tmp_path)
     for name in ("requirements.md", "decisions.md", "standards-feedback.md", "README.md"):
         _write(root, f"records/{name}", "x\n")
-    _write(root, "records/reports/final.md", "done\n")
+    _write(root, "records/reports/final-report-2026-12-15.md", "done\n")
     _write(root, "records/sessions/one.md", "contact: jane@private.org\ntoken = abcdefghijkl\n")
     _git(root, "init", "-q")
     _git(root, "add", "records")
@@ -345,7 +350,7 @@ def test_the_records_hold_no_credentials_and_leave_git_for_the_github_variants(
     assert len(done) == 2
     assert (
         subprocess.run(
-            ["git", "ls-files", "records"],  # noqa: S607
+            ["git", "ls-files", "records"],  # noqa: S607 - git from PATH
             cwd=root,
             capture_output=True,
             text=True,
@@ -361,6 +366,7 @@ def test_the_records_hold_no_credentials_and_leave_git_for_the_github_variants(
 
 def test_incomplete_records_and_a_missing_report_are_findings(tmp_path: Path) -> None:
     root = _project(tmp_path)
+    _write(root, "records/reports/M1-report.md", "milestone\n")
     findings = "\n".join(_findings(finish.check_records, root, "local"))
     assert "records/requirements.md" in findings
     assert "no final report in records/reports/" in findings
@@ -419,7 +425,7 @@ def test_inbox_secrets_and_records_commands_report_their_state(
 
 def test_the_shell_wrapper_refuses_secrets_inside_the_dev_container() -> None:
     wrapper = ROOT / "scripts" / "finish"
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603 - a fixed command line of the test
         [str(wrapper), "secrets"],
         cwd=ROOT,
         env={"PATH": "/usr/bin:/bin", "AQUARIUM_DEV_CONTAINER": "1"},

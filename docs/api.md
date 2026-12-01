@@ -213,8 +213,9 @@ through an access from outside or MCP: these commands answer `403` to a bearer t
 
 The API only grows: a new endpoint, a new optional argument, a new field in an answer. Removing or renaming something,
 making an argument required or narrowing what it takes waits for `/api/v2/`. The fast gate holds this:
-`scripts/api_stability.py` compares `docs/openapi.json` with the one of the last release (the newest tag `vX.Y.Z`)
-with oasdiff, and a change oasdiff rates breaking fails; without a release there is nothing to compare yet.
+`scripts/api_stability.py` compares `docs/openapi.json` with the one of the last stable version (the newest tag
+`vX.Y.Z` from `v1.0.0` on) with oasdiff, and a change oasdiff rates breaking fails; in 0.x there is nothing to compare
+yet.
 
 <!-- aquarium:end block external-access -->
 ## Addresses and methods

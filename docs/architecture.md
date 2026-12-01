@@ -2,8 +2,8 @@
 
 How the program is built: its layers and modules, the ports and their adapters, the wall between its own data and the
 user's, the processes of the container, how a call travels through them, and which tool serves which purpose. The rules
-behind it are in `.agents/skills/aquarium/references/architecture.md` (ARC), `container.md` (CTR) and `stack.md` (STK);
-this document describes what this program does with them.
+behind it are in the Aquarium skills `aquarium-architecture` (ARC), `aquarium-container` and `aquarium-operations`
+(CTR) and `aquarium-stack` (STK) in `.agents/skills/`; this document describes what this program does with them.
 
 ## The Aquarium Principles
 
@@ -188,7 +188,7 @@ caller gets 503 with `Retry-After`; a request that ended a worker twice is a poi
 fits into one fewer, and gives the jobs the cores the web does not use; the memory regulator
 (`src/app/platform/memory_regulator.py`) gives every cache its budget, so that the memory used stays between 75 and
 80 % of the limit. Only when every cache holds its least does the emergency mode follow, in three stages. Two optional
-caps, `WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL`, only lower the most.
+caps, `WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, only lower the most.
 
 **A command in a terminal** (`docker exec … aquarium <command>`) is a parent and its child: the parent announces the
 command to the command line's Steward and runs it as its child in the same terminal, and starts it again with the same
@@ -301,9 +301,10 @@ these frames and the error and maintenance pages (UI-03).
 | Folder of `frontend/src/` | Holds |
 | --- | --- |
 | `api/` | the generated client and the one HTTP function under it |
-| `app/` | the app's frame, router, views, the command palette, connection and new versions, signals |
+| `app/` | the app's frame, router, the base views (`views/`), the command palette, connection and new versions, signals |
 | `components/` | the template's own components on Tabler's parts |
-| `pages/` | the views of the router |
+| one folder per module of the program | the module's views, components and composable, like `connections/` |
+| `pages/` | the script of the Django error and maintenance pages |
 | `charts/`, `logview/`, `transfer/` | charts, the log view, uploads and downloads |
 | `islands/` | the setup, sign-in and signed-out pages |
 | `styles/` | Tabler's Sass, the tokens of `ui.json` and the modern layer |
@@ -334,7 +335,10 @@ all of that (SET-03), and a structural test assigns every file of the repository
 <!-- aquarium:begin block external-connections -->
 ## Calls to other services
 
-Every call to another service goes through `src/app/platform/outgoing.py` (UI-20):
+Every call to another service goes through `src/app/platform/outgoing.py` (UI-20). The adapter of a need gets its
+caller from `bootstrap.py`, asked at each use so that a changed address or secret applies at once:
+`lambda: caller_of(connections.reach("shop", need="shop"))` (`caller_of` in
+`src/app/modules/connections/adapters/http_outside.py`).
 
 - **`Outgoing.call`** for ordinary API calls up to 10 MiB (`BUFFER_BYTES`), buffered with a whole-answer deadline.
 - **`Outgoing.stream`** for large downloads and uploads (above 10 MiB in jobs and CLI; refused in web and MCP workers
@@ -354,7 +358,7 @@ Every call to another service goes through `src/app/platform/outgoing.py` (UI-20
 ## Purpose table
 
 The package gives one tool per purpose, each with its rule of use (STK-01). The full table, with the tool, the rule of
-use, what it is not for and its kind, is STK-02 in `.agents/skills/aquarium/references/stack.md`; this program uses it
+use, what it is not for and its kind, is STK-02 in `.agents/skills/aquarium-stack/references/rules-stack.md`; this program uses it
 as it is.
 
 A tool this program adds for a purpose the package does not cover (STK-06) gets an ADR (DOC-03) and a row here,

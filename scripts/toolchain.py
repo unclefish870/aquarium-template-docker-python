@@ -79,6 +79,8 @@ import zipfile
 from compression import zstd
 from http import HTTPStatus
 from pathlib import Path
+
+# Any (QUA-02): targets.toml, registry answers and package indexes as they are read.
 from typing import IO, Any
 
 import certifi
@@ -218,10 +220,10 @@ def open_url(url: str, method: str = "GET") -> Any:
     """Open an https URL with the CA bundle of certifi; retry server errors and lost connections."""
     if not url.startswith("https://"):
         sys.exit(f"toolchain: only https sources are allowed: {url}")
-    request = urllib.request.Request(url, method=method)  # noqa: S310 (scheme checked above)
+    request = urllib.request.Request(url, method=method)  # noqa: S310 - scheme checked above
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            return urllib.request.urlopen(request, context=TLS, timeout=60)  # noqa: S310
+            return urllib.request.urlopen(request, context=TLS, timeout=60)  # noqa: S310 - an https address from targets.toml
         except urllib.error.HTTPError as error:
             transient = (
                 error.code >= HTTPStatus.INTERNAL_SERVER_ERROR
@@ -617,7 +619,7 @@ class Apt:
         command = [tool, *(arg for option in options for arg in ("-o", option)), *args]
         env = {**os.environ, "APT_CONFIG": str(self.config)}
         # A fixed command line; only package names from targets.toml and from apt are inserted.
-        return subprocess.run(command, capture_output=True, text=True, check=False, env=env)  # noqa: S603
+        return subprocess.run(command, capture_output=True, text=True, check=False, env=env)  # noqa: S603 - a fixed command line with names from targets.toml and apt
 
     def update(self) -> None:
         """Load the package index; the snapshot is often busy, so failures are retried."""
@@ -812,7 +814,7 @@ def sbom_entries() -> list[dict[str, Any]]:
         ]
         env = {**os.environ, "SSL_CERT_FILE": certifi.where(), "SYFT_CHECK_FOR_APP_UPDATE": "false"}
         # A fixed command line; only the image from targets.toml and a file name are inserted.
-        subprocess.run(command, check=True, env=env)  # noqa: S603
+        subprocess.run(command, check=True, env=env)  # noqa: S603 - a fixed command line with the image from targets.toml
         new = {
             "name": name,
             "kind": "sbom",
@@ -1639,7 +1641,7 @@ def split_image(archive: Path, reference: str, arch: str, out: Path) -> int:
     digest = reference.rpartition("@")[2]
     with tarfile.open(archive) as saved:
         blobs = oci_blobs(saved)
-        root = json.load(saved.extractfile("index.json"))  # type: ignore[arg-type]
+        root = json.load(saved.extractfile("index.json"))  # type: ignore[arg-type]  # an image archive always holds `index.json`
     top = next((m for m in root.get("manifests", []) if m.get("digest") == digest), None)
     if top is None or digest not in blobs:
         sys.exit(f"toolchain: {archive.name} does not hold the image {reference}")

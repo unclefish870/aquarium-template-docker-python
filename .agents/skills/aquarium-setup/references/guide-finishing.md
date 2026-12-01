@@ -1,0 +1,170 @@
+# Guide: finishing the setup step by hand
+
+What `scripts/setup apply` leaves for the agent, in the order its `next:` lines name it, and how the step ends: green,
+one commit, an honest report. The binding rules are SET-01 to SET-13 in [rules-setup-milestone.md](rules-setup-milestone.md).
+
+## 1. The order
+
+1. Leftovers of pruned blocks, until `apply` ends with exit 0 ([guide-apply.md](guide-apply.md) §5).
+2. The program's name everywhere, and the banner (§2, §3).
+3. The license, if it is not one of the five shipped texts (§4).
+4. The documents: skeleton, languages, README, `AGENTS.md`, `records/` (§5).
+5. The files of the deployment targets (§6).
+6. The archived files and the images of the variant ([guide-decoupling.md](guide-decoupling.md)).
+7. The checks, "Current state", the commit and the report (§7 to §9).
+
+Every layer of the project carries the same choice: the name, the license, the languages and the kept blocks are each
+written in several files. A step that changes one place and forgets another leaves a project that contradicts itself.
+So each part below ends with a search that proves no old value is left.
+
+## 2. The name everywhere (SET-10)
+
+**What `apply` already set:** `[project] name`, `version` (`0.0.0`), `description`, `license`, `authors` and
+`[project.urls] Repository` (none for local only) in `pyproject.toml`; `[tool.app.repository] description_en`; the
+OCI labels and `aquarium.commands`, `aquarium.cli-reference`, `aquarium.mcp` in the `Dockerfile`; `[toolchain]` in
+`config/build/targets.toml`; the README; `AGENTS.md` section 1.
+
+**What `apply` also wrote:** the program's command in the examples of `compose.yaml`, `compose.dev.yaml` and
+`docs/` that showed the template's `aquarium <command>` (`docker exec … aquarium restore …` and the like).
+
+**What follows from it without work:** the program's command in the image (`/opt/python/bin/<name>`, written by the
+`Dockerfile` from `pyproject.toml`), `docs/cli.md` and the API documents (`scripts/dev scripts/generate_docs.py`).
+
+**What the agent changes:**
+
+- `[tool.app.repository]` in `pyproject.toml`: `topics` for the program (English, lowercase, hyphenated; the template's
+  `template` and `agent-skills` go), `description_de` when German is a documentation language, `homepage` if there is
+  one (DOC-08). The GitHub "About" text and topics are set from there with `gh repo edit` only with permission.
+- A check that no example still shows the template's command, also in files outside the ones `apply` reads (a
+  deployment file, a README section written by hand):
+
+  ```bash
+  git grep -n -I -E "(^|[ \`\"(])aquarium (--|[a-z]+ |<)" -- . ':!.agents' ':!.claude' ':!toolchain' \
+    ':!src' ':!tests' ':!frontend/tests' ':!scripts'
+  ```
+
+  A hit that shows the program's command gets the program's name; a hit of the list below stays.
+
+**What keeps the name Aquarium, always:** the internal package `app`; the paths `/opt/aquarium`, `/run/aquarium` and
+`/dev/shm/aquarium`; the image labels `aquarium.*`; the variables `AQUARIUM_*`; the stored prefix `aquarium sealed 1:`
+(changing it makes stored secrets unreadable); the markers `<!-- aquarium:begin … -->`; the skills `aquarium-*`;
+`[standards]` in `targets.toml`; the template's notice in `THIRD_PARTY_NOTICES.md` and the README's "Built with
+Aquarium"; the banner's last line. These name the template the program is built with, not the program.
+
+## 3. The banner (SET-10, CLI-05)
+
+`src/app/banner.txt` shows the template's aquarium until the agent draws the program's name. The agent draws it itself,
+in plain ASCII, without a tool such as `figlet` and without copying a font: a structural test fails while a program of
+another name still shows the template's picture.
+
+The form, checked by `tests/structure/test_banner.py`:
+
+- printable ASCII, LF line ends, no tabs, no trailing spaces, at most 60 columns and 10 lines, ending with a newline;
+- the first line is part of the picture, not empty;
+- the last line is exactly `><(((o> built with Aquarium`; above it only the name or a picture, no other words.
+
+An example for a program called `myprog`, five rows of `#`, one letter five columns wide, two spaces between letters:
+
+```text
+#   #  #   #  ####   ####    ###    ####
+## ##   # #   #   #  #   #  #   #  #
+# # #    #    ####   ####   #   #  #  ##
+#   #    #    #      #  #   #   #  #   #
+#   #    #    #      #   #   ###    ####
+><(((o> built with Aquarium
+```
+
+A long name needs fewer columns per letter (three or four) or two lines of letters; a name of more than about eight
+letters in five-column letters does not fit into 60 columns. Show the banner to the user once; it greets them in the
+shell and above `--version` (CLI-05). Run `scripts/dev pytest tests/structure/test_banner.py` after drawing it.
+
+## 4. The license (SET-09, LIC-01)
+
+`apply` writes `LICENSE` with the full text of MIT, Apache-2.0, GPL-3.0-only, AGPL-3.0-only or the proprietary notice,
+with the line `Copyright (c) <year> <owner>`; the template's own MIT notice moves to `THIRD_PARTY_NOTICES.md`. The
+agent reads the written `LICENSE` once: the year, the owner as the user wrote it, the full text, no pointer to a web
+page.
+
+**Any other license** (BSD-3-Clause, MPL-2.0, LGPL-3.0-only and every other one, LIC-01): the user puts its full text
+into `inbox/`, from the license's own source, not from memory. Then:
+
+```bash
+scripts/setup apply --from-plan records/plan.md --license BSD-3-Clause --license-file inbox/bsd-3-clause.txt …
+```
+
+`--license` is the identifier from the SPDX list; it goes into `pyproject.toml`, the image label and the README badge.
+`apply` writes `LICENSE` from the file: a copyright line with a placeholder (`Copyright (c) [year], [fullname]`) is
+replaced by the owner's line; a text without one gets the line above it. The agent reads the result once more: the
+placeholder gone, no second owner, the text complete. A license without an SPDX identifier is `LicenseRef-<name>`.
+Whether the license fits the package's tools is LIC-02 in `aquarium-stack`; every tool of the package is permissive,
+so every license is possible.
+
+## 5. The documents (SET-11, SET-12, DOC-03)
+
+- **The skeleton.** `apply` created every document of DOC-03 the template does not bring, each with a first line in the
+  documentation languages: `docs/index.md`, `functional-spec.md`, `user-guide.md`, `installation.md`, `ui.md`,
+  `development.md`, `licensing.md`, `adr/README.md`, `CHANGELOG.md`, `SECURITY.md`, and `docs/glossary.md` with German.
+  The agent writes into them what the approved plan already says (the purpose, the deployment targets, the license,
+  the first glossary terms); the rest grows with the step that builds it (DOC-09). Nothing is invented to fill a
+  section: an open point stays visibly open.
+- **The languages (DOC-06).** With English and German, or German only, the `next:` line lists the template's documents
+  still in English only. Each one gets the form of DOC-06: for two languages both parts complete, the same headings in
+  the same order, commands and paths unchanged. `docs/cli.md` and `docs/openapi.json` stay English (generated).
+- **Backup of the working data (BAK-08).** When the user chose not to back up the working data through the program,
+  `docs/backup.md` says that the external system backs them up, and what that means for a restore.
+- **The README (DOC-04).** Written from `aquarium-main/assets/templates/project-README.md`; the lines of
+  `external-access` and `external-connections` go with those blocks. The agent reads it once against the pruned
+  blocks and the plan: no feature of a pruned block, no placeholder in angle brackets.
+- **`AGENTS.md` (DOC-11).** `apply` wrote sections 1, 6 and 9. Its section 6 is a summary: the agent completes it
+  with every mandatory item of the plan in short form, so that it holds all decisions without `records/`. Section 5
+  gets the modules of the module cut in a few lines with the link to `docs/architecture.md`. The agent adds what the
+  approved plan decided for sections 7 (a deviation the user approved, with its ADR) and 8 (a project rule in the rule form). A section the plan
+  does not decide keeps its "None" line.
+- **`records/` (SET-12).** `apply` added the missing files and folders; the planning records written before the
+  approval are committed now, for the first time.
+
+## 6. The deployment targets (SET-06, CTR-12)
+
+After the name is set, one file per chosen target in `deploy/<target>/`, written and tested as
+`aquarium-container` describes in `references/guide-deploy.md`: the list every file meets, the memory limit asked
+there, the three steps of the start test, the target's chapter in `docs/installation.md`. `compose.yaml` and
+`compose.dev.yaml` always stay. A target that cannot be tested on this machine is said, with what was checked instead.
+
+## 7. The checks (SET-13, QUA-14)
+
+```bash
+scripts/setup check                                # the start conditions still hold
+scripts/dev scripts/generate_docs.py               # docs/cli.md and the API documents with the program's name
+scripts/gates full                                 # every gate, the image per architecture, start and health
+```
+
+`full` is the level of a milestone end: it proves that the pruned project still builds, starts and answers `health`,
+and that the block, orphan, owner, pointer-file and banner tests pass. When the user decided other levels for the
+project (`records/decisions.md`, QUA-14), those apply. A red gate is fixed, never weakened (AUT-08). An architecture
+this machine cannot build, or Docker missing, is said plainly with what was not checked; the step is then not "done"
+but "done except", and the user decides.
+
+## 8. "Current state" and the one commit
+
+- **"Current state" (GIT-12).** `apply` wrote a provisional section 9; before the commit it says what is done (the
+  setup, with the pruned blocks in one line), what comes next (M1-S2 from the plan), and the open points (a permission
+  still to ask, an architecture not checked). The commit hook refuses a commit that leaves it unchanged.
+- **Everything in one commit (SET-13, GIT-08).** The archived files kept in Git (`git add` them explicitly; `.gitignore`
+  lets in only those), the generated documents, `records/`:
+
+  ```text
+  chore(setup): set up myprog from Aquarium v1.0.0
+
+  Refs: M1-S1
+  ```
+
+  The version is the one in `[standards]`. With GitHub the commit is on the milestone branch; a push only within
+  `permissions` (GIT-10).
+
+## 9. The report to the user
+
+Short and checkable: the program name and the version `0.0.0`; the blocks pruned and kept, in the user's words; the
+license and owner; the variant and where the toolchain and the images now live; the files of the deployment targets
+and how each was tested; what still needs the user's permission (the image mirrors, the toolchain upload, the GitHub
+description); what was not verified and why; the next step from the plan. Each statement rests on a command run in
+this step, never on what should have happened.

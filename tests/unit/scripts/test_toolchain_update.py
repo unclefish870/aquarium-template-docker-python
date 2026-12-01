@@ -9,6 +9,8 @@ import tomllib
 import zipfile
 from compression import zstd
 from pathlib import Path
+
+# Any (QUA-02): entries as tomllib reads them, and stand-ins.
 from typing import Any
 from urllib.error import URLError
 
@@ -192,7 +194,7 @@ def test_the_debian_sources_are_those_of_every_package_the_groups_bring(
     """REL-04: the sources release covers each resolved package of every group, per architecture."""
     monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64",))
     groups = {"runtime": ["ca-certificates"], "git": ["git"]}
-    sources = toolchain.deb_sources(_Apt(), groups)  # type: ignore[arg-type]
+    sources = toolchain.deb_sources(_Apt(), groups)  # type: ignore[arg-type]  # a fake of apt
     assert sources == {("ca-certificates", "1"), ("openssl", "3"), ("git", "2"), ("curl", "8.0-1")}
 
 
@@ -200,7 +202,7 @@ def test_the_compiler_group_counts_on_the_runtime_alone(monkeypatch: pytest.Monk
     """REL-04: `native` is resolved as the fetch stage resolves it, on top of `runtime` alone."""
     monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64",))
     groups = {"runtime": ["ca-certificates"], "native": ["git"], "late": ["git"]}
-    packages = toolchain.group_packages(_Apt(), "amd64", groups)  # type: ignore[arg-type]
+    packages = toolchain.group_packages(_Apt(), "amd64", groups)  # type: ignore[arg-type]  # a fake of apt
     assert packages == [
         ("runtime", "ca-certificates", "1"),
         ("runtime", "openssl", "3"),

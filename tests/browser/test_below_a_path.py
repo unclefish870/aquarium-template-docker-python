@@ -1,9 +1,9 @@
 """The program below a path of a host name it shares, behind a reverse proxy with HTTPS (SEC-07).
 
-`serve` runs with `web.base_path` `/aquarium`, a proxy of the test (tests/https_proxy.py) serves it
-only there and answers every other address as another program's. Through it the whole interface
-works: the setup, the sign-in and `next`, the app with its fonts, a reload of a deep address, the
-sign-out, an upload and a download, and the service worker in the scope below the path.
+`serve` runs with `web.base_path` `/aquarium`, a proxy of the test (tests/support/https_proxy.py)
+serves it only there and answers every other address as another program's. Through it the whole
+interface works: the setup, the sign-in and `next`, the app with its fonts, a reload of a deep
+address, the sign-out, an upload and a download, and the service worker in the scope below the path.
 """
 
 import re

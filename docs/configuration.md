@@ -127,7 +127,7 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `web.trusted_proxies` | a list separated by commas of text matching `[0-9A-Fa-f.:]+(/[0-9]{1,3})?` | empty | system | `WEB_TRUSTED_PROXIES` | at the next start | IP addresses and networks of the reverse proxies in front of the program, comma-separated, for example 172.18.0.0/16 for a proxy container in the same Docker network. Only a request from these may name the client's address and HTTPS (X-Forwarded-For, X-Forwarded-Proto). Never the whole home network: any device in it could then claim another address. | |
 | `web.base_path` | text matching `/?([A-Za-z0-9._~\-]+(/[A-Za-z0-9._~\-]+)*/?)?` | empty | system | `WEB_BASE_PATH` | at the next start | The path under which a reverse proxy serves the program on a host name it shares with others, for example /aquarium for https://nas.example.org/aquarium/. The proxy passes the path on as it came, without cutting it off. Empty: the program has the host name to itself. Directly at the container the program answers without the path as well. | |
 | `web.backup_key` | `true`, `false` | `false` | system | – | at the next start | Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again. | |
-| `web.workers_max` | text matching `([0-9]{1,4})?` | empty | only the environment | `WEB_WORKERS_MAX` | at the next start | Empty: as many as the cores allow. A number caps the web workers the program starts by the load: at least 2, at most one per core; only its environment variable changes it. | |
+| `web.max_workers` | text matching `([0-9]{1,4})?` | empty | only the environment | `WEB_MAX_WORKERS` | at the next start | Empty: as many as the cores allow. A number caps the web workers the program starts by the load: at least 2, at most one per core; only its environment variable changes it. | |
 | `web.two_factor_admins` | `true`, `false` | `false` | system | – | at the next start | Administrators must sign in with a second factor; one without it sets it up right after signing in. | <!-- aquarium:block two-factor --> |
 | `transfer.max_upload_gb` | whole number, 1 to 10000, in GB | `10` | system | – | at once | The largest file the browser may upload, for example a backup; a purpose of the program may allow less. The upload also needs this much free space on /config. | |
 | `jobs.executor` | `thread`, `process` | `thread` | only the environment | `JOBS_EXECUTOR` | at the next start | Threads for files and external programs, processes for CPU-bound work; only its environment variable changes it. | |
@@ -276,7 +276,7 @@ Commands read paths only below `/config`, `/data` and these folders, and write o
 ## Values for Compose: .env
 
 A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone, the
-two optional caps on web workers and jobs (`WEB_WORKERS_MAX`, `JOBS_MAX_PARALLEL`, docs/operations.md, Capacity and
+two optional caps on web workers and jobs (`WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL`, docs/operations.md, Capacity and
 memory) and, with an external database, where that database is (`.env.example` shows every variable with its default;
 `config/build/environment.toml` explains each). It holds only values that may be seen: never a password, a token or
 a key, which are secrets (below), with one exception: the external database's password `DB_PASSWORD`, when you chose
@@ -304,7 +304,7 @@ only a fallback, because `docker inspect` shows it, and an empty one counts as n
 
 Formats other than TOML, YAML, JSON, XML and CSV appear only where a tool requires them: `frontend/.npmrc` (npm),
 `compose*.yaml`, `.pre-commit-config.yaml`, `devcontainer.json`, `.aider.conf.yml`, the SPDX SBOM,
-`.agents/skills/aquarium/SHA256SUMS` (checksums of the rule files, `sha256sum` format), the JSON output of the
+`.agents/skills/aquarium-*/SHA256SUMS` (checksums of the skill files, `sha256sum` format), the JSON output of the
 command line (`--json`) and `src/app/banner.txt`, the ASCII banner of `--version`, the shell and the page "About".
 Logs are plain text in logfmt.
 

@@ -9,11 +9,15 @@ import tempfile
 import tomllib
 from collections import Counter
 from pathlib import Path, PurePosixPath
+
+# Any (QUA-02): TOML, YAML and JSON as they are read.
 from typing import Any
 
 import pytest
 import yaml
 
+import current_state
+import prune
 from app.bootstrap import Bootstrap
 from app.catalog.commands import COMMANDS
 from app.entrypoints.application import StartOptions
@@ -21,9 +25,50 @@ from app.kernel.paths import AppPaths
 from app.platform.i18n import load_texts
 from blocks import BLOCKS, MARKER, ROOT, files, text, with_dependents
 
-SKILL = ROOT / ".agents" / "skills" / "aquarium"
+SKILLS = ROOT / ".agents" / "skills"
+MAIN_SKILL = SKILLS / "aquarium-main"
+# Tools of the package; no skill is named after one, skills are named by area or purpose (STK-02).
+TOOL_NAMES = frozenset(
+    {
+        "apprise",
+        "biome",
+        "bootstrap",
+        "bootstrapvuenext",
+        "colada",
+        "compose",
+        "croniter",
+        "diskcache",
+        "django",
+        "docker",
+        "echarts",
+        "granian",
+        "htmx",
+        "httpx",
+        "hypothesis",
+        "lucide",
+        "mutmut",
+        "mypy",
+        "npm",
+        "orjson",
+        "pinia",
+        "playwright",
+        "pytest",
+        "python",
+        "ruff",
+        "sqlalchemy",
+        "sqlite",
+        "stryker",
+        "tabler",
+        "tinydb",
+        "typescript",
+        "uv",
+        "vite",
+        "vitest",
+        "vue",
+    }
+)
 # The licenses `scripts/setup` writes, word for word as their authors wrote them (LIC-01).
-LICENSE_TEXTS = ".agents/skills/aquarium/assets/templates/licenses/"
+LICENSE_TEXTS = ".agents/skills/aquarium-main/assets/templates/licenses/"
 # The notices and inventories with the license texts of shipped components word for word (LIC-05).
 SHIPPED_LICENSE_TEXTS = (
     "THIRD_PARTY_NOTICES.md",
@@ -99,7 +144,7 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
         if (
             content is None
             or name in skipped
-            or name.startswith(("config/frontend/i18n/", ".agents/skills/aquarium/"))
+            or name.startswith(("config/frontend/i18n/", ".agents/skills/aquarium-"))
         ):
             continue
         if not any(path.full_match(glob) for glob in core):
@@ -171,7 +216,6 @@ def test_the_npm_packages_of_the_blocks_are_those_of_package_json() -> None:
 
 def _lock_packages() -> tuple[set[str], set[str]]:
     """All runtime and dev packages reachable in uv.lock from pyproject.toml's direct pins."""
-    import prune  # noqa: PLC0415
 
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -225,7 +269,6 @@ def test_the_toolchain_entries_of_the_blocks_are_those_of_targets_toml() -> None
 
 def test_no_file_becomes_empty_after_pruning_any_block() -> None:
     """BLK-03: a shared file never turns empty when a block's markers leave; prune deletes it."""
-    import prune  # noqa: PLC0415
 
     all_blocks = set(BLOCKS.get("block", {}))
     all_languages = set(BLOCKS.get("language", {}))
@@ -372,7 +415,9 @@ BLOCK_KINDS = ("asked", "by need", "reference")
 
 def test_every_block_says_how_it_is_chosen_and_explains_itself_in_one_sentence() -> None:
     """BLK-02, BLK-03: the kind of the rule's table, and the sentence the block is offered with."""
-    rule = (SKILL / "references" / "blocks.md").read_text(encoding="utf-8")
+    rule = (SKILLS / "aquarium-architecture" / "references" / "rules-blocks.md").read_text(
+        encoding="utf-8"
+    )
     table = rule.split("\n## BLK-02 ")[1].split("\n## ")[0]
     kinds = {
         cells[1].strip("`"): cells[3]
@@ -1039,6 +1084,114 @@ def test_no_two_paths_differ_only_in_case() -> None:
     assert [path for path in paths if counts[path.casefold()] > 1] == []
 
 
+_SNAKE = re.compile(r"_{0,2}[a-z0-9]+(?:_[a-z0-9]+)*_{0,2}")
+_KEBAB = re.compile(r"_?[a-z0-9]+(?:-[a-z0-9]+)*")
+_PASCAL = re.compile(r"[A-Z][A-Za-z0-9]*")
+_FRONTEND = ("frontend/src/", "frontend/tests/", "frontend/build/")
+
+
+def _stem(path: PurePosixPath) -> str:
+    """The name without its endings: `ComboBox.test.ts` → `ComboBox`."""
+    return path.name.split(".")[0]
+
+
+def _name_findings(names: list[str]) -> list[str]:
+    """Names that break the spelling of their place: Python `snake_case`; in the frontend components
+    `PascalCase`, their tests by the component, everything else `kebab-case` (a Sass partial with
+    `_`); `config/` `snake_case`, its frontend part `kebab-case`; YAML `.yaml`, `.yml` only where
+    GitHub and Aider expect it."""
+    found = []
+    for name in names:
+        path = PurePosixPath(name)
+        stem = _stem(path)
+        if path.name.startswith("."):
+            continue
+        if path.suffix == ".yml":
+            ok = name.startswith(".github/")
+        elif path.suffix == ".py":
+            ok = bool(_SNAKE.fullmatch(path.stem))
+        elif name.startswith(_FRONTEND) and path.suffix == ".vue":
+            ok = bool(_PASCAL.fullmatch(stem))
+        elif name.startswith(_FRONTEND):
+            test_of_component = path.name.endswith(".test.ts") and bool(_PASCAL.fullmatch(stem))
+            ok = test_of_component or bool(_KEBAB.fullmatch(stem))
+        elif name.startswith("config/frontend/"):
+            ok = bool(_KEBAB.fullmatch(stem))
+        elif name.startswith("config/"):
+            ok = bool(_SNAKE.fullmatch(stem))
+        else:
+            continue
+        if not ok:
+            found.append(name)
+    return found
+
+
+def test_every_file_name_is_spelled_as_its_place_spells_names() -> None:
+    assert _name_findings(files()) == []
+
+
+def test_the_spelling_check_finds_each_kind() -> None:
+    names = [
+        "src/app/jobQueue.py",
+        "frontend/src/app/jobActions.ts",
+        "frontend/src/app/views/job-view.vue",
+        "frontend/tests/app/combo_box.test.ts",
+        "config/build/audit-exceptions.toml",
+        "config/frontend/ui_texts.json",
+        "compose.dev.yml",
+        # right
+        "src/app/__main__.py",
+        "frontend/src/app/job-actions.ts",
+        "frontend/src/styles/_forms.scss",
+        "frontend/src/app/views/JobView.vue",
+        "frontend/tests/app/ComboBox.test.ts",
+        "config/build/audit_exceptions.toml",
+        "config/frontend/ui.json",
+        ".github/workflows/ci.yml",
+        ".aider.conf.yml",
+    ]
+    assert _name_findings(names) == names[:7]
+
+
+def _unmirrored(folders: list[str], sources: set[str]) -> list[str]:
+    """Folders of the unit tests without their source folder: `tests/unit/<path>` tests
+    `src/app/<path>`, `tests/unit/scripts` the scripts."""
+    return [folder for folder in folders if folder != "scripts" and folder not in sources]
+
+
+def test_the_unit_tests_mirror_the_source() -> None:
+    """A test of `src/app/<path>/x.py` lies in `tests/unit/<path>/` (QUA-13), so it is found by its
+    source."""
+    unit = PurePosixPath("tests/unit")
+    folders = sorted(
+        {
+            str(PurePosixPath(name).parent.relative_to(unit))
+            for name in files()
+            if PurePosixPath(name).is_relative_to(unit)
+        }
+    )
+    sources = {
+        str(PurePosixPath(name).parent.relative_to("src/app"))
+        for name in files()
+        if name.startswith("src/app/")
+    }
+    sources |= {str(parent) for source in list(sources) for parent in PurePosixPath(source).parents}
+    assert _unmirrored(folders, sources) == []
+
+
+def test_the_mirror_check_finds_a_folder_without_its_source() -> None:
+    sources = {"entrypoints", "entrypoints/web", "modules", "modules/accounts"}
+    folders = [
+        "entrypoints/web",
+        "modules/accounts",
+        "scripts",
+        "web",
+        "outside",
+        "modules/connections",
+    ]
+    assert _unmirrored(folders, sources) == ["web", "outside", "modules/connections"]
+
+
 @pytest.mark.parametrize(
     ("pointer", "name", "extra"),
     [
@@ -1063,37 +1216,133 @@ def test_the_aider_pointer_only_reads_the_instructions() -> None:
     assert [line for line in lines if not line.startswith("#")] == [
         "read:",
         "  - AGENTS.md",
-        "  - .agents/skills/aquarium/SKILL.md",
+        "  - .agents/skills/aquarium-main/SKILL.md",
     ]
 
 
-def test_the_pointer_skill_holds_no_rules() -> None:
+def _skills() -> list[Path]:
+    return sorted(path for path in SKILLS.iterdir() if path.name.startswith("aquarium-"))
+
+
+def _head(path: Path) -> str:
+    text = path.read_text(encoding="utf-8")
+    return text[: text.index("\n---\n", 4) + 5]
+
+
+def test_every_skill_has_one_pointer_for_claude() -> None:
+    """DOC-12: a pointer in `.claude/skills/` is its skill's head and one reference, no more."""
+    pointers = ROOT / ".claude" / "skills"
     if "claude" not in BLOCKS.get("pointer", {}):
-        assert not (ROOT / ".claude" / "skills" / "aquarium" / "SKILL.md").exists()
+        assert not pointers.exists()
         return
-    body = (
-        (ROOT / ".claude" / "skills" / "aquarium" / "SKILL.md")
-        .read_text(encoding="utf-8")
-        .split("\n---\n", 1)[1]
+    assert sorted(path.name for path in pointers.iterdir()) == [skill.name for skill in _skills()]
+    for skill in _skills():
+        pointer = pointers / skill.name / "SKILL.md"
+        assert sorted(path.name for path in pointer.parent.iterdir()) == ["SKILL.md"], skill.name
+        assert _head(pointer) == _head(skill / "SKILL.md"), skill.name
+        body = pointer.read_text(encoding="utf-8").removeprefix(_head(pointer))
+        assert body == (
+            f"\n# {skill.name} (pointer)\n\n"
+            f"The skill `{skill.name}` lives in `.agents/skills/{skill.name}/`. "
+            f"Read `.agents/skills/{skill.name}/SKILL.md` now and follow it,\n"
+            "including the files it names.\n\n"
+            "Do not add rules here.\n"
+        ), skill.name
+
+
+def test_every_skill_names_its_area_and_says_when_to_use_it() -> None:
+    """Skills are named by area or purpose, never by tool; the description says when, when not."""
+    targets = tomllib.loads(
+        (ROOT / "config" / "build" / "targets.toml").read_text(encoding="utf-8")
     )
-    assert body.strip().endswith("Do not add rules here.")
-    assert len(body.strip().splitlines()) <= 6
+    version = targets["standards"]["version"]
+    for skill in _skills():
+        head = yaml.safe_load(_head(skill / "SKILL.md").strip().strip("-"))
+        assert head["name"] == skill.name
+        words = set(skill.name.removeprefix("aquarium-").split("-"))
+        assert not words & TOOL_NAMES, skill.name
+        assert " Use when: " in head["description"], skill.name
+        assert " Not for: " in head["description"], skill.name
+        # The Agent Skills format allows 1024 characters; tools may cut or refuse longer ones.
+        assert len(head["description"]) <= 1024, skill.name
+        assert head["metadata"]["version"] == version, skill.name
+
+
+def _map_of_skills() -> list[tuple[str, str]]:
+    """The rows of the main skill's map: each skill and what it is for."""
+    text = (MAIN_SKILL / "SKILL.md").read_text(encoding="utf-8")
+    return re.findall(r"^\| `(aquarium-[\w-]+)` \| ([^|]+) \| [^|]+ \|$", text, re.MULTILINE)
+
+
+def _skills_of_pruned_blocks() -> set[str]:
+    """The skills the map gives to a block this project pruned: their folders went with it."""
+    return {
+        name
+        for name, purpose in _map_of_skills()
+        if (block := re.search(r"only with the block `([\w-]+)`", purpose))
+        and block.group(1) not in BLOCKS.get("block", {})
+    }
+
+
+def test_the_main_skill_maps_every_skill() -> None:
+    """The main skill names every skill with its trigger, also for tools that load no skills.
+
+    A block's own skill goes with the block; its row stays, since the skills never change in a
+    project (PRI-06), and names the block.
+    """
+    mapped = [name for name, _ in _map_of_skills()]
+    assert mapped[0] == MAIN_SKILL.name
+    gone = _skills_of_pruned_blocks()
+    assert sorted(set(mapped) - gone) == [skill.name for skill in _skills()]
+    assert not any((SKILLS / name).exists() for name in gone)
+
+
+def test_a_block_s_skill_belongs_to_its_block() -> None:
+    """A skill the map gives to a block is that block's files, and its block's alone (BLK-03)."""
+    for name, purpose in _map_of_skills():
+        if block := re.search(r"only with the block `([\w-]+)`", purpose):
+            owned = prune.block_skills(BLOCKS, {block.group(1)})
+            assert name in owned or block.group(1) not in BLOCKS.get("block", {}), name
+
+
+def test_every_rule_lives_in_exactly_one_skill() -> None:
+    """PRI-13: a rule has one source; the index of the main skill names every rule.
+
+    The rules of a pruned block's skill stay in the index and are gone with the skill.
+    """
+    ids: list[str] = []
+    for path in sorted(SKILLS.glob("aquarium-*/references/rules-*.md")):
+        prose = re.sub(
+            r"^```.*?^```", "", path.read_text(encoding="utf-8"), flags=re.MULTILINE | re.DOTALL
+        )
+        ids += re.findall(r"^## ([A-Z]{2,3}-\d\d) ", prose, re.MULTILINE)
+    assert len(ids) == len(set(ids))
+    index = (MAIN_SKILL / "references" / "index.md").read_text(encoding="utf-8")
+    gone = _skills_of_pruned_blocks()
+    listed = [
+        rule
+        for section in re.split(r"^(?=## )", index, flags=re.MULTILINE)
+        if not any(f"`{name}`" in section.split("\n", 1)[0] for name in gone)
+        for rule in re.findall(r"^\| ([A-Z]{2,3}-\d\d) \|", section, re.MULTILINE)
+    ]
+    assert sorted(listed) == sorted(ids)
 
 
 def test_the_rule_files_match_their_checksums() -> None:
-    """PRI-06: projects loosen rules by ADR, never by editing the rule files."""
-    listed = {}
-    for line in (SKILL / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
-        digest, name = line.split("  ", 1)
-        listed[name] = digest
-    present = {
-        str(path.relative_to(SKILL))
-        for path in SKILL.rglob("*")
-        if path.is_file() and path.name != "SHA256SUMS"
-    }
-    assert set(listed) == present
-    for name, digest in listed.items():
-        assert hashlib.sha256((SKILL / name).read_bytes()).hexdigest() == digest, name
+    """PRI-06: projects loosen rules by ADR, never by editing the skill files."""
+    for skill in _skills():
+        listed = {}
+        for line in (skill / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+            digest, name = line.split("  ", 1)
+            listed[name] = digest
+        present = {
+            str(path.relative_to(skill))
+            for path in skill.rglob("*")
+            if path.is_file() and path.name != "SHA256SUMS"
+        }
+        assert set(listed) == present, skill.name
+        for name, digest in listed.items():
+            assert hashlib.sha256((skill / name).read_bytes()).hexdigest() == digest, name
 
 
 def test_the_rules_block_in_agents_md_is_the_skills_summary() -> None:
@@ -1103,12 +1352,11 @@ def test_the_rules_block_in_agents_md_is_the_skills_summary() -> None:
             0
         ]
 
-    assert block(ROOT / "AGENTS.md") == block(SKILL / "SKILL.md")
+    assert block(ROOT / "AGENTS.md") == block(MAIN_SKILL / "SKILL.md")
 
 
 def test_agents_md_current_state_has_the_required_fields() -> None:
     """DOC-11, GIT-12: AGENTS.md keeps the project-owned Current state section with all fields."""
-    import current_state  # noqa: PLC0415
 
     assert current_state.validate_file(ROOT / "AGENTS.md") == []
 
@@ -1201,7 +1449,7 @@ def test_every_status_number_and_yes_no_column_has_its_limits() -> None:
 
     schema_copy(Path(tempfile.mkdtemp()) / "core.sqlite")  # sets Django up, migrated
     from django.apps import apps  # noqa: PLC0415 - set up above
-    from django.db import models  # noqa: PLC0415
+    from django.db import models  # noqa: PLC0415 - set up above
 
     positive = (models.PositiveIntegerField, models.PositiveBigIntegerField)
     missing = []

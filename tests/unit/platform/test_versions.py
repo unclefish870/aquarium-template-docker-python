@@ -1,5 +1,6 @@
 """The versions of what a process keeps in memory, and its own cache (DAT-18)."""
 
+import asyncio
 import functools
 import threading
 import warnings
@@ -143,7 +144,7 @@ def test_signing_out_removes_the_session_also_under_a_newer_version() -> None:
     of the same session cached it under the new version; signing out removes that copy too."""
     from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
 
-    from app.platform.sessions import ENDED, SessionStore  # noqa: PLC0415
+    from app.platform.sessions import ENDED, SessionStore  # noqa: PLC0415 - imports Django, set up by the fixture
 
     cache = caches["default"]
     versions.request_started()
@@ -190,7 +191,7 @@ def test_a_session_signed_out_never_comes_back_from_a_worker_that_read_it_meanwh
     from the database before the commit and puts it into the cache, which must not keep it."""
     from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
 
-    from app.platform.sessions import SessionStore  # noqa: PLC0415
+    from app.platform.sessions import SessionStore  # noqa: PLC0415 - imports Django, set up by the fixture
 
     session = SessionStore()
     session["_auth_user_id"] = "1"
@@ -219,7 +220,7 @@ def test_a_session_signed_out_never_comes_back_from_a_worker_that_read_it_meanwh
 def test_a_session_written_in_a_transaction_that_rolls_back_never_reaches_the_cache() -> None:
     from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
 
-    from app.platform.sessions import SessionStore  # noqa: PLC0415
+    from app.platform.sessions import SessionStore  # noqa: PLC0415 - imports Django, set up by the fixture
 
     session = SessionStore()
     session["_auth_user_id"] = "1"
@@ -234,7 +235,7 @@ def test_a_session_written_in_a_transaction_that_rolls_back_never_reaches_the_ca
 @pytest.mark.usefixtures("signed")
 def test_a_signed_out_session_written_again_becomes_a_new_one() -> None:
     """DAT-18: a request with the old cookie that writes to its session gets a fresh session."""
-    from app.platform.sessions import SessionStore  # noqa: PLC0415
+    from app.platform.sessions import SessionStore  # noqa: PLC0415 - imports Django, set up by the fixture
 
     session = SessionStore()
     session["_auth_user_id"] = "1"
@@ -251,11 +252,10 @@ def test_a_signed_out_session_written_again_becomes_a_new_one() -> None:
 
 @pytest.mark.usefixtures("signed")
 def test_the_asynchronous_session_calls_keep_the_same_rules() -> None:
-    import asyncio  # noqa: PLC0415
 
     from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
 
-    from app.platform.sessions import ENDED, SessionStore  # noqa: PLC0415
+    from app.platform.sessions import ENDED, SessionStore  # noqa: PLC0415 - imports Django, set up by the fixture
 
     session = SessionStore()
     session["_auth_user_id"] = "1"

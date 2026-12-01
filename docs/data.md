@@ -235,6 +235,11 @@ data. A database with migrations this version does not
 know is refused with exit code `6`: update the program, or restore an older backup with `restore`, which works on any
 version. Removing a building block removes its app with its migrations.
 
+A new migration is made in the dev container from the changed models: `scripts/dev scripts/migrations.py new <app>
+"<what it changes>"` writes the app's next one, named and documented by the message (`--empty` for a data migration with
+`RunPython`). Read it before committing it; a migration that ran on any machine is never changed, a correction is a new
+one. A test fails when the models and the migrations differ.
+
 ## Caches
 
 The program's caches are Aquarium Halo, and each holds copies only (DAT-18): a record goes to the database at once,

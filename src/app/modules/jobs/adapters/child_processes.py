@@ -88,7 +88,7 @@ class ChildJobProcesses:
         piped = subprocess.PIPE if self._record is not None else None
         try:
             # A fixed command line from the program itself; no shell.
-            process = subprocess.Popen(  # noqa: S603
+            process = subprocess.Popen(  # noqa: S603 - the program's own command line, no shell
                 list(self._command(job)),
                 env=self._environ,
                 stdin=subprocess.DEVNULL,
@@ -442,7 +442,7 @@ class _Meter:
 
     def __init__(self, pid: int) -> None:
         # Only the worker measures, so the CLI starts without it; psutil ships no types.
-        import psutil  # type: ignore[import-untyped]  # noqa: PLC0415
+        import psutil  # type: ignore[import-untyped]  # noqa: PLC0415 - only the worker measures; psutil ships no types
 
         self._psutil = psutil
         self._process = psutil.Process(pid)

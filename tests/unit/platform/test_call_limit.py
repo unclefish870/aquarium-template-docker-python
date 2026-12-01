@@ -97,7 +97,7 @@ def test_a_count_the_cache_dropped_meanwhile_is_counted_again(tmp_path: Path) ->
             raise ValueError(f"Key '{key}' not found.")
         return incr(key, delta, version)
 
-    cache.incr = once_missing  # type: ignore[method-assign]
+    cache.incr = once_missing  # type: ignore[method-assign]  # the test replaces the method
     assert limit.take("anna", "status", 2) == 0
     assert dropped
     assert cache.get(f"count:calls:{int(START.timestamp()) // 60}:status:anna") == 1

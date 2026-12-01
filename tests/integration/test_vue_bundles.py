@@ -101,9 +101,9 @@ def _loaded_first(folder: Path, entry: str) -> set[str]:
         key = pending.pop()
         if key not in keys:
             keys.add(key)
-            pending.extend(manifest[key].get("imports", []))  # type: ignore[arg-type]
+            pending.extend(manifest[key].get("imports", []))  # type: ignore[arg-type]  # the manifest is JSON
     files = {str(manifest[key]["file"]) for key in keys}
-    return files | {css for key in keys for css in manifest[key].get("css", [])}  # type: ignore[attr-defined]
+    return files | {css for key in keys for css in manifest[key].get("css", [])}  # type: ignore[attr-defined]  # the manifest is JSON
 
 
 def _matching(files: set[str] | list[str], patterns: tuple[str, ...]) -> list[str]:
@@ -167,7 +167,7 @@ def test_every_built_file_has_a_hash_in_its_name_and_is_in_the_manifest(
         str(name)
         for entry in _manifest(folder).values()
         for kind in ("css", "assets")
-        for name in entry.get(kind, [])  # type: ignore[attr-defined]
+        for name in entry.get(kind, [])  # type: ignore[attr-defined]  # the manifest is JSON
     }
     hashed = [name for name in _built_files(folder) if name not in UNHASHED]
     assert [name for name in hashed if not _HASHED.search(name)] == []

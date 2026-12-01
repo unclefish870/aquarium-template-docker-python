@@ -33,6 +33,9 @@ export default defineConfig(
   },
   {
     rules: {
+      // No left-over of a debugging session: warnings and errors reach the console on purpose (src/app/errors.ts).
+      "no-console": ["error", { allow: ["warn", "error"] }],
+      "no-debugger": "error",
       "vue/block-lang": ["error", { script: { lang: "ts" } }],
       "vue/component-api-style": ["error", ["script-setup"]],
       "vue/max-attributes-per-line": ["error", { singleline: { max: 3 } }],

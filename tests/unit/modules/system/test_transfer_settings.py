@@ -69,7 +69,7 @@ class KeptNotes:
     def replace(self, account: str, given: object) -> bool:
         self.check(given)
         changed = self.kept.get(account) != given
-        self.kept[account] = dict(given)  # type: ignore[call-overload]
+        self.kept[account] = dict(given)  # type: ignore[call-overload]  # the fake takes what the port takes
         return changed
 
     def forget(self, account: str) -> None:

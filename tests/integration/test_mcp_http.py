@@ -255,7 +255,7 @@ def _issued_for(token: str, resource: str) -> None:
     """Gives a token a resource indicator (RFC 8707), as a token of the MCP sign-in has one."""
     from oauth2_provider.models import get_access_token_model  # noqa: PLC0415 - after setup
 
-    from app.modules.accounts.adapters.django_accesses import checksum  # noqa: PLC0415
+    from app.modules.accounts.adapters.django_accesses import checksum  # noqa: PLC0415 - after setup
 
     rows = get_access_token_model().objects.filter(token_checksum=checksum(token))
     assert rows.update(resource=[resource]) == 1

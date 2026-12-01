@@ -5,6 +5,8 @@ import json
 import subprocess
 import tomllib
 from pathlib import Path
+
+# Any (QUA-02): npm's JSON audit report and its exception list.
 from typing import Any
 
 import pytest
@@ -154,7 +156,7 @@ def test_an_exception_npm_no_longer_reports_fails_so_that_the_list_stays_true() 
 def test_the_audit_asks_npm_again_without_the_devdependencies(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, in_shipped: bool, code: int
 ) -> None:
-    exceptions = tmp_path / "audit-exceptions.toml"
+    exceptions = tmp_path / "audit_exceptions.toml"
     exceptions.write_text(
         f'[[exception]]\nid = "{DEEPMERGE}"\npackage = "deepmerge"\nreason = "build only"\n'
         f"review = {TODAY + datetime.timedelta(days=365)}\n",

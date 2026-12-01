@@ -10,6 +10,8 @@ import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 from types import SimpleNamespace
+
+# Any (QUA-02): Django's database configurations.
 from typing import Any
 
 from blocks import ROOT
@@ -79,7 +81,7 @@ def test_the_check_finds_a_new_core_app_and_a_listed_program_app() -> None:
 
     _installed()
     from django.apps import apps  # noqa: PLC0415 - set up above
-    from django.conf import settings  # noqa: PLC0415
+    from django.conf import settings  # noqa: PLC0415 - set up above
 
     class Notes(ProgramApp):
         pass
@@ -128,7 +130,7 @@ def test_the_relation_check_finds_a_crossing_relation() -> None:
     """The counter-check: a program model with a `ForeignKey` to an account is found."""
     _installed()
     from django.apps import apps  # noqa: PLC0415 - set up above
-    from django.conf import settings  # noqa: PLC0415
+    from django.conf import settings  # noqa: PLC0415 - set up above
 
     account = apps.get_model("accounts", "Account")
     owner = SimpleNamespace(is_relation=True, related_model=account, name="owner")

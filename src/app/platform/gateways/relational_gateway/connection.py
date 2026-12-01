@@ -215,7 +215,7 @@ class ExternalDatabase:
                 the kind, since the server's message may quote a value (LOG-11).
         """
         from sqlalchemy.exc import DBAPIError  # noqa: PLC0415 - only with a database
-        from sqlalchemy.orm import Session  # noqa: PLC0415
+        from sqlalchemy.orm import Session  # noqa: PLC0415 - only with a database
 
         connection = self._connect()
         try:

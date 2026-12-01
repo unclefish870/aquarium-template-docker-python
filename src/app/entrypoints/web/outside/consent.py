@@ -14,6 +14,8 @@ program's `/mcp` (RFC 8707). "Deny" sends the client `access_denied`.
 """
 
 from http import HTTPStatus
+
+# Any (QUA-02): Django's template context and the toolkit's view arguments.
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 

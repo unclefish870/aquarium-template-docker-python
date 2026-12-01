@@ -13,6 +13,8 @@ it, as MCP over the network needs it too. Meanwhile the loop keeps answering the
 import asyncio
 import logging
 from collections.abc import Callable, Mapping, Sequence
+
+# Any (QUA-02): the MCP library's server is generic over a lifespan state the program does not use.
 from typing import Any
 
 from asgiref.sync import sync_to_async

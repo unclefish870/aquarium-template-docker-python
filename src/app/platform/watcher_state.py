@@ -84,8 +84,8 @@ class CapacityState:
         decided: It decided at least once; until then `serve` keeps the workers it started.
         target: The web workers that take requests.
         drain: The web workers `serve` drains and ends.
-        most: The most web workers: one per usable core, or fewer with `WEB_WORKERS_MAX`.
-        ceiling: What `WEB_WORKERS_MAX` allows, 0 for no cap; above the cores it changes nothing.
+        most: The most web workers: one per usable core, or fewer with `WEB_MAX_WORKERS`.
+        ceiling: What `WEB_MAX_WORKERS` allows, 0 for no cap; above the cores it changes nothing.
         cap: The most the emergency mode allows, 0 for none.
         status: What it does now (`steady`, `starting`, `draining`, `pausing`, `most`,
             `cpu_full`, `memory_short`).
@@ -269,7 +269,7 @@ def read_watcher_state(path: Path) -> WatcherState | None:
 
 def _known(raw: object, kind: type) -> dict[str, Any]:  # Any (QUA-02): JSON, checked after
     """The fields of a dataclass a JSON object brings; none from anything else."""
-    fields = kind.__dataclass_fields__  # type: ignore[attr-defined]
+    fields = kind.__dataclass_fields__  # type: ignore[attr-defined]  # `kind` is a dataclass, which `type` does not show
     return {k: v for k, v in raw.items() if k in fields} if isinstance(raw, dict) else {}
 
 

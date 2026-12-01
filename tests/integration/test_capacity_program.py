@@ -1,10 +1,10 @@
 """The capacity regulator in the real program (CTR-16, UI-02): more web workers under load.
 
-`serve` runs on temporary volumes (tests/serving.py) with its real watcher, stewards and Granians.
-Many callers at once fill the steward's queue: the watcher's regulator asks for a third worker,
-`serve` starts it. Once the load is low for a minute, the regulator drains the oldest worker: the
-steward sends it nothing new, `serve` ends it once nothing is open at it. A light load runs on
-meanwhile, and every one of its requests gets an answer of the program.
+`serve` runs on temporary volumes (tests/support/serving.py) with its real watcher, stewards and
+Granians. Many callers at once fill the steward's queue: the watcher's regulator asks for a third
+worker, `serve` starts it. Once the load is low for a minute, the regulator drains the oldest
+worker: the steward sends it nothing new, `serve` ends it once nothing is open at it. A light load
+runs on meanwhile, and every one of its requests gets an answer of the program.
 """
 
 import json
@@ -76,7 +76,7 @@ def serving(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Serving]:
     port = _free_port()
     paths = {"program": str(ROOT), **{name: str(path) for name, path in folders.items()}}
     environ = {**os.environ, PATHS_VARIABLE: json.dumps(paths)}
-    command = [sys.executable, str(ROOT / "tests" / "serving.py"), str(port)]
+    command = [sys.executable, str(ROOT / "tests" / "support" / "serving.py"), str(port)]
     process = subprocess.Popen(command, env=environ)  # noqa: S603 - the test's own script
     try:
         serving = Serving(f"http://127.0.0.1:{port}", folders["config"], paths_from(environ))
@@ -130,7 +130,7 @@ class Load:
 
 def _until(seconds: float, done: object) -> None:
     deadline = time.monotonic() + seconds
-    while not done():  # type: ignore[operator]
+    while not done():  # type: ignore[operator]  # the caller passes a function
         assert time.monotonic() < deadline
         time.sleep(0.5)
 

@@ -194,7 +194,7 @@ class CallSteward:
                 raise _RefusedError(HTTPStatus.BAD_REQUEST)
             if _whole(number):  # it would start again: not while the databases are switched
                 self._refuse_while_restoring()
-            again = self.ended(key, signal=number if _whole(number) else None)  # type: ignore[arg-type]
+            again = self.ended(key, signal=number if _whole(number) else None)  # type: ignore[arg-type]  # `_whole` checked that it is an `int`
             return HTTPStatus.OK, {"again": again}
         raise _RefusedError(HTTPStatus.NOT_FOUND)
 
@@ -288,7 +288,7 @@ class CallSteward:
         moment, so that it does not take memory running short for the call's fault.
         """
         parts = path.strip("/").split("/")
-        if len(parts) != 3 or parts[2] != "ended" or not _whole(body.get("signal")):  # noqa: PLR2004
+        if len(parts) != 3 or parts[2] != "ended" or not _whole(body.get("signal")):  # noqa: PLR2004 - /calls/<id>/ended
             return
         key = request_ids.key_of(parts[1])
         call = self.calls.get(key) if key is not None else None
@@ -389,9 +389,9 @@ def _whole(value: object) -> bool:
 def _pid(value: object, *, required: bool) -> int | None:
     if value is None and not required:
         return None
-    if not _whole(value) or value <= 0:  # type: ignore[operator]
+    if not _whole(value) or value <= 0:  # type: ignore[operator]  # `_whole` checked that it is an `int`
         raise _RefusedError(HTTPStatus.BAD_REQUEST)
-    return value  # type: ignore[return-value]
+    return value  # type: ignore[return-value]  # `_whole` checked that it is an `int`
 
 
 def _limit(value: object) -> float | None:

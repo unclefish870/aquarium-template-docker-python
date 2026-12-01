@@ -19,7 +19,7 @@ class DatabaseThrottleStore:
         self, address: str, change: Callable[[Failures | None], tuple[Failures | None, T]]
     ) -> T:
         """Reads, changes and stores the address's entry in one transaction."""
-        from app.platform.models import SignInThrottle  # noqa: PLC0415
+        from app.platform.models import SignInThrottle  # noqa: PLC0415 - the model needs Django set up
 
         for attempt in retrying():
             with attempt:
@@ -45,7 +45,7 @@ class DatabaseThrottleStore:
     # aquarium:begin block external-access
     def get(self, address: str) -> Failures | None:
         """Reads the address's entry, without a transaction of its own."""
-        from app.platform.models import SignInThrottle  # noqa: PLC0415
+        from app.platform.models import SignInThrottle  # noqa: PLC0415 - the model needs Django set up
 
         row = SignInThrottle.objects.filter(address=address).first()
         if row is None:
@@ -56,7 +56,7 @@ class DatabaseThrottleStore:
 
     def forget(self, before: float) -> None:
         """Removes the addresses whose last failure, wait and check lie before `before`."""
-        from app.platform.models import SignInThrottle  # noqa: PLC0415
+        from app.platform.models import SignInThrottle  # noqa: PLC0415 - the model needs Django set up
 
         old = SignInThrottle.objects.filter(last__lt=before, until__lt=before, checking__lt=before)
         retried(old.delete)

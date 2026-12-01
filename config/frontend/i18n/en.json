@@ -308,7 +308,7 @@
       "summary": "restore a backup",
       "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.",
       "arguments": {
-        "name": "the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i <container> app restore - --yes < backup.tar.gz",
+        "name": "the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i <container> <program> restore - --yes < backup.tar.gz",
         "from": "a backup file in /data or an external folder to restore instead of one in /data/backups, such as one copied to the share by hand",
         "signed-by": "the fingerprint of the key that signed the backup, when it is not this installation's key; status shows this installation's",
         "internal-only": "only the data on /config; the external database stays as it is, for example when it cannot be reached"
@@ -722,7 +722,7 @@
         "trusted_proxies": "Trusted reverse proxies",
         "base_path": "Path behind the reverse proxy",
         "backup_key": "Back up the key that signs the logins",
-        "workers_max": "Most web workers",
+        "max_workers": "Most web workers",
         "two_factor_admins": "Administrators sign in with a second factor"
       },
       "jobs": {
@@ -767,7 +767,7 @@
         "trusted_proxies": "IP addresses and networks of the reverse proxies in front of the program, comma-separated, for example 172.18.0.0/16 for a proxy container in the same Docker network. Only a request from these may name the client's address and HTTPS (X-Forwarded-For, X-Forwarded-Proto). Never the whole home network: any device in it could then claim another address.",
         "base_path": "The path under which a reverse proxy serves the program on a host name it shares with others, for example /aquarium for https://nas.example.org/aquarium/. The proxy passes the path on as it came, without cutting it off. Empty: the program has the host name to itself. Directly at the container the program answers without the path as well.",
         "backup_key": "Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again.",
-        "workers_max": "Empty: as many as the cores allow. A number caps the web workers the program starts by the load: at least 2, at most one per core; only its environment variable changes it.",
+        "max_workers": "Empty: as many as the cores allow. A number caps the web workers the program starts by the load: at least 2, at most one per core; only its environment variable changes it.",
         "two_factor_admins": "Administrators must sign in with a second factor; one without it sets it up right after signing in."
       },
       "jobs": {
@@ -834,7 +834,7 @@
     "workers_most": "Web workers: at most {most} ({source})",
     "workers_source": {
       "cores": "one per core",
-      "environment": "WEB_WORKERS_MAX"
+      "environment": "WEB_MAX_WORKERS"
     },
     "jobs_most": "Jobs: at most {most} at a time ({source})",
     "jobs_source": {

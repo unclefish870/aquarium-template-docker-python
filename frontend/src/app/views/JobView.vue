@@ -16,7 +16,7 @@ import TimelineList, { type TimelineEntry } from "../../components/TimelineList.
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
 import { BADGE, load, messageParams, progress, continuable, retryable, stoppable, what } from "../jobs";
-import { useJobActions } from "../jobActions";
+import { useJobActions } from "../job-actions";
 import { usePolling } from "../polling";
 import { sessionQuery, useTexts } from "../session";
 import { ApiError } from "../../api/http";

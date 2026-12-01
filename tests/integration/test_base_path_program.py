@@ -9,6 +9,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
 from pathlib import Path
+
+# Any (QUA-02): a WSGI environ and what start_response gets.
 from typing import Any
 from urllib.parse import urlencode
 from wsgiref.util import setup_testing_defaults
@@ -83,7 +85,7 @@ class Browser:
         def start_response(status: str, given: list[tuple[str, str]], *_: object) -> None:
             started.extend((int(status.split(maxsplit=1)[0]), given))
 
-        answer: Iterable[bytes] = application(environ, start_response)  # type: ignore[arg-type]
+        answer: Iterable[bytes] = application(environ, start_response)  # type: ignore[arg-type]  # the test's `start_response`
         try:
             content = b"".join(answer)
         finally:

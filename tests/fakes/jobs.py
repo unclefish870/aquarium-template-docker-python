@@ -125,7 +125,7 @@ class InMemoryJobStore:
         finally:
             self.shared -= 1
 
-    def add_items(self, job: int, items: Iterable[str], batch: int) -> int:  # noqa: ARG002
+    def add_items(self, job: int, items: Iterable[str], batch: int) -> int:  # noqa: ARG002 - the port's signature
         added = 0
         for item in items:
             if item not in self._jobs[job].items:
@@ -589,14 +589,14 @@ class FakeProcesses:
         """The current parent of each process another executor started; missing: its starter."""
         self.ended_left: list[int] = []
 
-    def end_left(self, pid: int, parent: int, grace: float) -> bool:  # noqa: ARG002
+    def end_left(self, pid: int, parent: int, grace: float) -> bool:  # noqa: ARG002 - the port's signature
         if self.parents.get(pid, parent) == parent:
             return False
         self.ended_left.append(pid)
         self._store.release(pid - 1000)
         return True
 
-    def start(self, job: int, lock: int) -> FakeProcess:  # noqa: ARG002
+    def start(self, job: int, lock: int) -> FakeProcess:  # noqa: ARG002 - the port's signature
         process = FakeProcess(self._store, job, ends_on_term=self.ends_on_term)
         self.started[job] = process
         return process

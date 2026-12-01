@@ -138,7 +138,7 @@ class Gateway:
 
         def ready(connection: object) -> None:
             self.ready_calls += 1
-            self.migrations.require_current(connection)  # type: ignore[arg-type]
+            self.migrations.require_current(connection)  # type: ignore[arg-type]  # a SQLAlchemy connection, as the gateway hands it
 
         self.database = ExternalDatabase(settings, lambda: None, engine=make, ready=ready)
         self.files = ConfigFiles(self.config, reserve=0)
@@ -203,7 +203,7 @@ def test_a_new_database_gets_every_revision_without_a_backup(
     assert {"runs", "alembic_version"} <= gateway.tables()
     assert gateway.migrations.schema().state == "current"
     events = [r for r in caplog.records if r.msg == Event.MIGRATION_APPLIED]
-    assert [(r.database, r.migration) for r in events] == [  # type: ignore[attr-defined]
+    assert [(r.database, r.migration) for r in events] == [  # type: ignore[attr-defined]  # a field the log event adds
         ("aquarium on db:5432", "0001"),
         ("aquarium on db:5432", "0002"),
     ]
@@ -301,11 +301,11 @@ def test_the_start_leaves_a_database_that_is_away_or_newer_and_goes_on(
     def unreachable(*, retry: bool = True) -> Schema:  # noqa: ARG001 - the signature of `schema`
         raise away
 
-    gateway.migrations.schema = unreachable  # type: ignore[method-assign]
+    gateway.migrations.schema = unreachable  # type: ignore[method-assign]  # the test replaces the method
     with caplog.at_level(logging.WARNING):
         gateway.migrations.at_start(None)
     warnings = [r for r in caplog.records if r.msg == Event.EXTERNAL_DB_NOT_MIGRATED]
-    assert [r.reason for r in warnings] == ["too_new", "unavailable"]  # type: ignore[attr-defined]
+    assert [r.reason for r in warnings] == ["too_new", "unavailable"]  # type: ignore[attr-defined]  # a field the log event adds
     assert not gateway.stamp.exists()
 
 
@@ -341,7 +341,7 @@ def _with(**changes: str) -> ExternalDbSettings:
         "pool_size": SETTINGS.pool_size,
         "max_overflow": SETTINGS.max_overflow,
     }
-    return ExternalDbSettings(**{**values, **changes})  # type: ignore[arg-type]
+    return ExternalDbSettings(**{**values, **changes})  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
 def test_the_status_names_tables_that_lack_migrations(gateway: Gateway) -> None:

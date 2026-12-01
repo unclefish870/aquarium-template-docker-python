@@ -476,7 +476,7 @@ class Outgoing:
         streamed.close()
         answer = Answer(streamed.status, streamed.headers, body_bytes)
         if answer.status >= 400 and answer.status not in accept:  # noqa: PLR2004 - HTTP errors
-            kind = OutgoingError if answer.status >= 500 else OutgoingRefusedError  # noqa: PLR2004
+            kind = OutgoingError if answer.status >= 500 else OutgoingRefusedError  # noqa: PLR2004 - HTTP server errors
             raise kind("outgoing_answer", connection=self._target.name, status=answer.status)
         return answer
 
@@ -537,9 +537,9 @@ class Outgoing:
         if streamed.buffered:
             self._log(request, streamed.status, started, tries[0])
         try:
-            if streamed.status >= 400 and streamed.status not in accept:  # noqa: PLR2004
+            if streamed.status >= 400 and streamed.status not in accept:  # noqa: PLR2004 - HTTP errors
                 kind = (
-                    OutgoingError if streamed.status >= 500 else OutgoingRefusedError  # noqa: PLR2004
+                    OutgoingError if streamed.status >= 500 else OutgoingRefusedError  # noqa: PLR2004 - HTTP server errors
                 )
                 raise kind("outgoing_answer", connection=self._target.name, status=streamed.status)
             yield streamed
@@ -1020,7 +1020,7 @@ class Outgoing:
         }
         if total_bytes is not None:
             fields["bytes"] = total_bytes
-        if failure is None and status is not None and status < 400:  # noqa: PLR2004
+        if failure is None and status is not None and status < 400:  # noqa: PLR2004 - HTTP errors
             logger.info(Event.OUTGOING_CALL, extra=fields)
             return
         logger.warning(Event.OUTGOING_FAILED, extra={**fields, "failure": failure or "status"})

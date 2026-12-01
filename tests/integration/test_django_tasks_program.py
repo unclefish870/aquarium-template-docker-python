@@ -28,7 +28,7 @@ type Cli = Callable[..., Run]
 def app(paths: AppPaths, cli: Cli) -> Iterator[Application]:
     cli("status")  # migrates the core database
     program = Bootstrap(paths, {}).start(StartOptions(None, logging.WARNING))
-    program.sessions["serve"].interface.ready(program)  # type: ignore[attr-defined]
+    program.sessions["serve"].interface.ready(program)  # type: ignore[attr-defined]  # only the session of `serve` has it
     previous = signal.getsignal(signal.SIGTERM)
     yield program
     signal.signal(signal.SIGTERM, previous)

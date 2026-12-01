@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from app.catalog.commands import COMMANDS
+from app.entrypoints.web.site import WebParts
 from blocks import BLOCKS, ROOT, leaving, pruned, with_dependents
 from web_client import WebFactory
 
@@ -147,8 +149,6 @@ def test_the_core_database_has_the_tables_of_connections_only_with_the_block(
 
 
 def test_the_commands_the_worker_and_the_one_way_are_there_only_with_the_block() -> None:
-    from app.catalog.commands import COMMANDS  # noqa: PLC0415
-    from app.entrypoints.web.site import WebParts  # noqa: PLC0415
 
     names = {command.key for command in COMMANDS}
     assert ({"dir_connection", "new_webhook"} <= names) is WITH

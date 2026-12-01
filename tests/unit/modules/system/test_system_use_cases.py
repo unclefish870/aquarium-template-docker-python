@@ -5,6 +5,8 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
+
+# Any (QUA-02): settings as JSON holds them, and use cases called with any arguments.
 from typing import Any
 
 import pytest
@@ -80,7 +82,7 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
     language = "de"  # aquarium:language de
     settings = settings_with(
         LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000),
-        language,  # type: ignore[arg-type]
+        language,  # type: ignore[arg-type]  # a language of the program as a plain `str`
     )
     volumes = FakeVolumes({Path("/config"): 1234}, writable={Path("/config")})
     report = ShowStatus(

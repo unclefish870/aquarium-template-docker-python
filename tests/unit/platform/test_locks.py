@@ -47,7 +47,7 @@ def _ask(path: str, stop: float) -> None:
 
 
 def test_asking_never_takes_the_lock_from_a_process_that_wants_it(tmp_path: Path) -> None:
-    """Asking used to take the lock briefly; a job could then start without its lock."""
+    """Asking must not take the lock, not even briefly: a job could start without its lock."""
     path = tmp_path / "job-1.lock"
     path.touch()
     context = multiprocessing.get_context("forkserver")

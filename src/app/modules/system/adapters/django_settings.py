@@ -17,6 +17,8 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+
+# Any (QUA-02): Django's manager, known only once Django is set up.
 from typing import Any, cast
 
 from app.kernel.errors import ChangedMeanwhileError, NotFoundError, SettingsError
@@ -392,7 +394,7 @@ class DjangoSettingsRepository:
                 touched = set(old_keys.values_list("scope", "subject"))  # read before the change
                 with connection.cursor() as cursor:
                     for old, new in renamed.items():
-                        # Spezial-SQL: a value the new key has already stays; the ORM cannot.
+                        # Raw SQL: a value the new key has already stays; the ORM cannot.
                         cursor.execute(
                             "UPDATE OR IGNORE setting SET key = %s WHERE key = %s", [new, old]
                         )
@@ -554,7 +556,7 @@ def peek_system_values(database: Path) -> tuple[int, dict[str, str]]:
     """
     if not database.is_file():
         return -1, {}
-    try:  # Spezial-SQL: before Django and the migrations, also in `serve`
+    try:  # Raw SQL: before Django and the migrations, also in `serve`
         with closing(reading(database.resolve())) as connection:
             version = connection.execute(
                 "SELECT value FROM version WHERE name = 'settings'"

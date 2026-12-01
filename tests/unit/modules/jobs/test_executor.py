@@ -49,7 +49,7 @@ def _executor(  # noqa: PLR0913 - the parts a test changes
 def _setup(**options: int | bool) -> tuple[InMemoryJobStore, FakeProcesses, Clock, JobExecutor]:
     store, clock = InMemoryJobStore(), Clock()
     processes = FakeProcesses(store)
-    return store, processes, clock, _executor(store, processes, clock, **options)  # type: ignore[arg-type]
+    return store, processes, clock, _executor(store, processes, clock, **options)  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
 def _backup(store: InMemoryJobStore, time_limit: int | None = None, *, n: int = 0) -> int:
@@ -71,7 +71,7 @@ def test_as_many_jobs_start_as_cores_leave_room_for_oldest_first() -> None:
     first, second, third = (_backup(store, n=n) for n in (1, 2, 3))
     executor.round()
     assert executor.running == (first, second)
-    assert store.summary(third).state is JobState.QUEUED  # type: ignore[union-attr]
+    assert store.summary(third).state is JobState.QUEUED  # type: ignore[union-attr]  # the test made it, so it is there
     assert executor.waiting == (third, "cores")
     processes.started[first].end(0)
     executor.round()
@@ -139,7 +139,7 @@ def test_an_exclusive_job_runs_alone() -> None:
     processes.started[first].end(0)
     executor.round()
     assert executor.running == (restore,)
-    assert store.summary(later).state is JobState.QUEUED  # type: ignore[union-attr]
+    assert store.summary(later).state is JobState.QUEUED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 @pytest.mark.parametrize(("stage", "started"), [(0, 3), (1, 1), (2, 1), (3, 0)])
@@ -188,11 +188,11 @@ def test_what_a_running_job_uses_is_measured_every_few_seconds() -> None:
     executor.round()
     clock.now += executor_module.LOAD_SECONDS - 0.1
     executor.round()
-    assert store.summary(job).cpu is None  # type: ignore[union-attr]
+    assert store.summary(job).cpu is None  # type: ignore[union-attr]  # the test made it, so it is there
     clock.now += 0.1
     executor.round()
     summary = store.summary(job)
-    assert (summary.cpu, summary.memory) == (80.0, 2048)  # type: ignore[union-attr]
+    assert (summary.cpu, summary.memory) == (80.0, 2048)  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_a_restore_that_gave_its_number_to_another_job_learns_nothing() -> None:
@@ -260,7 +260,7 @@ def test_a_job_that_ignores_sigterm_is_killed_after_the_grace_period() -> None:
     executor.round()
     executor.round()
     assert processes.started[job].signals == ["TERM", "KILL"]
-    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_the_shutdown_interrupts_every_job_and_kills_the_stubborn_ones(
@@ -270,11 +270,11 @@ def test_the_shutdown_interrupts_every_job_and_kills_the_stubborn_ones(
     processes.ends_on_term = False
     first, second = _backup(store), _backup(store, n=1)
     executor.round()
-    processes.started[first].terminate = lambda: processes.started[first].end(130)  # type: ignore[method-assign]
+    processes.started[first].terminate = lambda: processes.started[first].end(130)  # type: ignore[method-assign]  # the test replaces the method
     executor.shutdown()
     assert processes.started[second].signals == ["TERM", "KILL"]
     assert clock.now >= GRACE
-    assert [store.summary(job).state for job in (first, second)] == [  # type: ignore[union-attr]
+    assert [store.summary(job).state for job in (first, second)] == [  # type: ignore[union-attr]  # the test made it, so it is there
         JobState.INTERRUPTED,
         JobState.INTERRUPTED,
     ]
@@ -293,7 +293,7 @@ def test_a_job_being_stopped_stays_stopped_at_the_shutdown() -> None:
     executor.round()
     processes.started[job].end(130)
     executor.shutdown()
-    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_a_process_that_never_ends_is_given_up(events: pytest.LogCaptureFixture) -> None:
@@ -301,7 +301,7 @@ def test_a_process_that_never_ends_is_given_up(events: pytest.LogCaptureFixture)
     processes.ends_on_term = False
     job = _backup(store)
     executor.round()
-    processes.started[job].kill = lambda: None  # type: ignore[method-assign]
+    processes.started[job].kill = lambda: None  # type: ignore[method-assign]  # the test replaces the method
     executor.shutdown()
     assert executor.running == ()
     assert logged(events, Event.JOB_PROCESS_FAILED) == {
@@ -319,7 +319,7 @@ def test_a_crashed_job_process_leaves_the_job_interrupted(
     executor.round()
     processes.started[job].end(-11)
     executor.round()
-    assert store.summary(job).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.INTERRUPTED  # type: ignore[union-attr]  # the test made it, so it is there
     assert logged(events, Event.JOB_PROCESS_FAILED) == {"job": job, "exit_code": -11}
 
 
@@ -330,7 +330,7 @@ def test_a_job_that_ended_on_its_own_is_left_as_its_process_stored_it() -> None:
     store.complete(job, status="finished", exit_code=0, result="{}")
     processes.started[job].end(0)
     executor.round()
-    assert store.summary(job).state is JobState.FINISHED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.FINISHED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_interrupted_jobs_of_repeatable_commands_are_queued_again(
@@ -345,7 +345,7 @@ def test_interrupted_jobs_of_repeatable_commands_are_queued_again(
         assert store.take(job) is not None
         store.release(job)
     assert executor.requeue_interrupted() == (jobs[0],)
-    assert [store.summary(job).state for job in jobs] == [  # type: ignore[union-attr]
+    assert [store.summary(job).state for job in jobs] == [  # type: ignore[union-attr]  # the test made it, so it is there
         JobState.QUEUED,
         JobState.INTERRUPTED,
     ]
@@ -394,13 +394,13 @@ def test_a_failing_round_is_logged_and_the_next_one_runs(
         failure = next(failures, None)
         if failure is not None:
             raise failure
-        return heads(now)  # type: ignore[arg-type]
+        return heads(now)  # type: ignore[arg-type]  # `flaky` stands in for `heads`
 
-    store.heads = flaky  # type: ignore[method-assign,assignment]
+    store.heads = flaky  # type: ignore[method-assign,assignment]  # the test replaces the method
     stop = threading.Event()
     rounds = iter([False, False, True])
-    stop.is_set = lambda: next(rounds, True)  # type: ignore[method-assign]
-    stop.wait = lambda _timeout=None: True  # type: ignore[method-assign,assignment]
+    stop.is_set = lambda: next(rounds, True)  # type: ignore[method-assign]  # the test replaces the method
+    stop.wait = lambda _timeout=None: True  # type: ignore[method-assign,assignment]  # the test replaces the method
     executor.run(stop)
     assert any(r.msg is Event.EXECUTOR_FAILED for r in events.records)
     assert processes.started[job].signals == ["TERM"]  # it started, then the shutdown ended it
@@ -413,8 +413,8 @@ def test_run_one_runs_only_its_own_job_and_stops_it_when_asked() -> None:
     assert executor.run_one(mine, lambda: next(asked, True))
     assert list(processes.started) == [mine]
     assert processes.started[mine].signals == ["TERM"]
-    assert store.summary(mine).state is JobState.STOPPED  # type: ignore[union-attr]
-    assert store.summary(other).state is JobState.QUEUED  # type: ignore[union-attr]
+    assert store.summary(mine).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
+    assert store.summary(other).state is JobState.QUEUED  # type: ignore[union-attr]  # the test made it, so it is there
     assert not executor.run_one(mine, lambda: False)  # not waiting any more
 
 
@@ -501,7 +501,7 @@ def test_run_one_waits_for_the_next_attempt_of_a_retried_job() -> None:
     )
     assert executor.run_one(job, lambda: False)
     assert attempts == [job, job]
-    assert store.get(job).attempt == 2  # type: ignore[union-attr]
+    assert store.get(job).attempt == 2  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_run_one_takes_a_job_waiting_for_its_retry_out_when_stopped() -> None:
@@ -516,9 +516,9 @@ def test_run_one_takes_a_job_waiting_for_its_retry_out_when_stopped() -> None:
         process.end(4)
         return process
 
-    processes.start = start  # type: ignore[method-assign,assignment]
+    processes.start = start  # type: ignore[method-assign,assignment]  # the test replaces the method
     assert executor.run_one(job, lambda: next(stops, True))
-    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_the_worker_loop_requeues_runs_and_shuts_down() -> None:
@@ -535,11 +535,11 @@ def test_the_worker_loop_requeues_runs_and_shuts_down() -> None:
         JobExecutor.round(executor)
         stop.set()
 
-    executor.round = round_then_stop  # type: ignore[method-assign]
+    executor.round = round_then_stop  # type: ignore[method-assign]  # the test replaces the method
     executor.run(stop, tick=0)
     assert calls == 1
     assert processes.started[interrupted].signals == ["TERM"]
-    assert store.summary(interrupted).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert store.summary(interrupted).state is JobState.INTERRUPTED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_run_one_requeues_an_interrupted_repeatable_job_when_restarted(
@@ -570,9 +570,9 @@ def test_run_one_requeues_an_interrupted_repeatable_job_when_restarted(
         sleep=sleep,
     )
     assert not executor.run_one(repeatable, lambda: False)
-    assert store.summary(repeatable).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert store.summary(repeatable).state is JobState.INTERRUPTED  # type: ignore[union-attr]  # the test made it, so it is there
     assert not executor.run_one(non_repeatable, lambda: False, restarted=True)
-    assert store.summary(non_repeatable).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert store.summary(non_repeatable).state is JobState.INTERRUPTED  # type: ignore[union-attr]  # the test made it, so it is there
     assert executor.run_one(repeatable, lambda: False, restarted=True)
     assert list(processes.started) == [repeatable]
     assert logged(events, Event.JOB_REQUEUED) == {"job": repeatable, "command": "backup"}
@@ -589,5 +589,5 @@ def test_run_one_yields_when_another_process_takes_an_interrupted_job() -> None:
         store.alive.add(job)
         return original_requeue(job, retry=retry)
 
-    store.requeue = taken_meanwhile  # type: ignore[method-assign]
+    store.requeue = taken_meanwhile  # type: ignore[method-assign]  # the test replaces the method
     assert not executor.run_one(job_id, lambda: False, restarted=True)

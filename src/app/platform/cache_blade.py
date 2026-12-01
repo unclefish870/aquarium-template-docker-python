@@ -29,6 +29,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
+
+# Any (QUA-02): Django's cache interface takes and returns any value.
 from typing import Any
 
 import orjson

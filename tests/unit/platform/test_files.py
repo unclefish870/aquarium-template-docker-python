@@ -57,7 +57,7 @@ def test_invalid_files_are_rejected(
     tmp_path: Path, reader: object, name: str, content: str
 ) -> None:
     with pytest.raises(ConfigError) as raised:
-        reader(_file(tmp_path, name, content))  # type: ignore[operator]
+        reader(_file(tmp_path, name, content))  # type: ignore[operator]  # a parametrized function
     assert raised.value.message_key == "config_invalid"
 
 

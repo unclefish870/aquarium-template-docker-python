@@ -54,7 +54,7 @@ def upload(base: str, browser: Browser, size: int) -> float:
     connection.request("POST", "/api/v1/uploads", b"", announce)
     answer = connection.getresponse()
     answer.read()
-    if answer.status != 201:  # noqa: PLR2004
+    if answer.status != 201:  # noqa: PLR2004 - 201 Created
         raise SystemExit(f"FAIL  announcing the upload answered {answer.status}")
     address = answer.getheader("Location") or ""
     started = time.monotonic()
@@ -126,7 +126,7 @@ def main() -> int:
     parser.add_argument("--sha256", help="only the slow download, checked against this")
     arguments = parser.parse_args()
     browser = Browser(arguments.base)
-    if browser.sign_in().status != 200:  # noqa: PLR2004
+    if browser.sign_in().status != 200:  # noqa: PLR2004 - 200 OK
         raise SystemExit("FAIL  sign-in")
     if arguments.sha256:
         slow_download(arguments.base, browser, arguments.download, arguments.size, arguments.sha256)

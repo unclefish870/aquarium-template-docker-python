@@ -170,9 +170,9 @@ def _check_approvals_cleaned(
     states = {name: store.get(approval.id) for name, approval in approvals.items()}
     assert states["lapsed"] is None
     assert states["rejected"] is None
-    assert states["sending"].state is ApprovalState.SENDING  # type: ignore[union-attr]
+    assert states["sending"].state is ApprovalState.SENDING  # type: ignore[union-attr]  # the test made it, so it is there
     assert states["fresh"] == approvals["fresh"]
-    assert states["recent"].state is ApprovalState.EXPIRED  # type: ignore[union-attr]
+    assert states["recent"].state is ApprovalState.EXPIRED  # type: ignore[union-attr]  # the test made it, so it is there
     assert logged(events, Event.DATA_PRUNED)["approvals"] == 2
 
 

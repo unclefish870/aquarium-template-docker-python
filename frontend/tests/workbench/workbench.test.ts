@@ -45,7 +45,10 @@ const SOURCES = resolve(ROOT, "frontend/src");
 
 /** The rows of one part of the purpose table (STK-02): the first column and the kind. */
 function purposeRows(part: string): { purpose: string; kind: string }[] {
-  const text = readFileSync(resolve(ROOT, ".agents/skills/aquarium/references/stack.md"), "utf8");
+  const text = readFileSync(
+    resolve(ROOT, ".agents/skills/aquarium-stack/references/rules-stack.md"),
+    "utf8",
+  );
   const rule = text.split("\n## STK-02 ")[1]?.split("\n## ")[0] ?? "";
   const table = rule.split(`\n**${part}**\n`)[1]?.split("\n**")[0] ?? "";
   return table

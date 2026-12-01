@@ -29,6 +29,8 @@ import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+# Any (QUA-02): TOML files and package.json as they are read.
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]

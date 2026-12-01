@@ -5,9 +5,9 @@ Removed from user projects in M1-S1 (`SET-04`, `[template_only]` in `config/buil
 
 Commands:
 - `check --version <ver> [--previous <ver>] [--changelog <path>]`:
-  verifies that `[standards].version`, `pyproject.toml`, `SKILL.md`,
-  `.claude/skills/aquarium/SKILL.md`, every template-owned block marker in `AGENTS.md` and
-  `SKILL.md`, the `rules-summary` block parity, and `.agents/skills/aquarium/SHA256SUMS` agree on
+  verifies that `[standards].version`, `pyproject.toml`, the `SKILL.md` of every Aquarium skill
+  and its pointer in `.claude/skills/`, every template-owned block marker in `AGENTS.md` and the
+  main skill, the `rules-summary` block parity, and every skill's `SHA256SUMS` agree on
   `<ver>`, and so does the line `- Built with: Aquarium v<ver>` in `AGENTS.md`. For a major
   release (a higher major than the newest older `v*` tag or `--previous`; without either, a
   version `X.0.0` from `2.0.0` on), such as a Bootstrap 6 upgrade, requires a `Migration`
@@ -29,7 +29,7 @@ import update_standards as std
 
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT_PATH = Path("pyproject.toml")
-CLAUDE_SKILL = Path(".claude/skills/aquarium/SKILL.md")
+CLAUDE_SKILLS_DIR = Path(".claude/skills")
 _FRONTMATTER_VERSION = re.compile(r'^\s*version:\s*"([^"]+)"\s*$', re.MULTILINE)
 _BLOCK_VERSION = re.compile(r"<!-- aquarium:begin ([\w-]+) v([^\s>]+) -->")
 _CHANGELOG_HEADING = re.compile(r"^##\s+\[?(v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?")
@@ -53,7 +53,7 @@ def _previous_tag_version(root: Path, target: std.SemVer) -> std.SemVer | None:
     if not (root / ".git").exists():
         return None
     done = subprocess.run(
-        ["git", "tag", "--list", "v*"],  # noqa: S607
+        ["git", "tag", "--list", "v*"],  # noqa: S607 - git from PATH
         cwd=root,
         capture_output=True,
         text=True,
@@ -79,7 +79,7 @@ def determine_release_kind(
     prev = previous if previous is not None else _previous_tag_version(root, target)
     if prev is not None:
         return std.classify_change(prev, target)
-    if target.major >= 2 and target.minor == 0 and target.patch == 0:  # noqa: PLR2004
+    if target.major >= 2 and target.minor == 0 and target.patch == 0:  # noqa: PLR2004 - a major version from 2 on
         return "major"
     if target.minor > 0 and target.patch == 0:
         return "minor"
@@ -157,10 +157,16 @@ def _check_metadata_versions(root: Path, target: std.SemVer) -> list[str]:
         problems.append("missing pyproject.toml")
 
     problems.extend(_check_built_with(root, expected))
-    for rel in (std.SKILL_DIR / "SKILL.md", CLAUDE_SKILL):
+    skills = std.skill_dirs(root)
+    if not skills:
+        problems.append(f"missing {std.MAIN_SKILL_DIR / 'SKILL.md'}")
+    for rel in [
+        *(skill / "SKILL.md" for skill in skills),
+        *(CLAUDE_SKILLS_DIR / skill.name / "SKILL.md" for skill in skills),
+    ]:
         path = root / rel
         if not path.is_file():
-            if rel == std.SKILL_DIR / "SKILL.md":
+            if rel.parts[0] != CLAUDE_SKILLS_DIR.parts[0]:
                 problems.append(f"missing {rel}")
             continue
         match = _FRONTMATTER_VERSION.search(path.read_text(encoding="utf-8"))
@@ -173,7 +179,7 @@ def _check_metadata_versions(root: Path, target: std.SemVer) -> list[str]:
 def _check_block_markers(root: Path, target: std.SemVer) -> list[str]:
     problems: list[str] = []
     expected = str(target)
-    for rel in (std.AGENTS_PATH, std.SKILL_DIR / "SKILL.md"):
+    for rel in (std.AGENTS_PATH, std.MAIN_SKILL_DIR / "SKILL.md"):
         path = root / rel
         if not path.is_file():
             problems.append(f"missing {rel}")
@@ -185,13 +191,13 @@ def _check_block_markers(root: Path, target: std.SemVer) -> list[str]:
             if found_ver != expected:
                 problems.append(f"{rel} block `{block_name}` is v{found_ver}, expected v{expected}")
     agents = root / std.AGENTS_PATH
-    skill = root / std.SKILL_DIR / "SKILL.md"
+    skill = root / std.MAIN_SKILL_DIR / "SKILL.md"
     if (
         agents.is_file()
         and skill.is_file()
         and _rules_summary_block(agents) != _rules_summary_block(skill)
     ):
-        problems.append("AGENTS.md rules-summary block differs from SKILL.md")
+        problems.append("AGENTS.md rules-summary block differs from the main skill's SKILL.md")
     return problems
 
 
@@ -211,7 +217,7 @@ def check_release(
 
     problems = _check_metadata_versions(root, target)
     problems.extend(_check_block_markers(root, target))
-    problems.extend(std.verify_skill_checksums(root / std.SKILL_DIR))
+    problems.extend(std.verify_all_skill_checksums(root))
 
     changelog = changelog_path if changelog_path is not None else root / std.CHANGELOG_PATH
     if changelog.is_file():

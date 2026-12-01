@@ -12,6 +12,7 @@ import pytest
 
 from app.kernel.errors import ChangedMeanwhileError
 from app.platform import locks
+from app.platform import scribe as scribe_module
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset, Delete, Put, from_wire, transaction
 from app.platform.documents import Documents, DocumentsError, encode, group_file
@@ -66,7 +67,7 @@ def served(files: DocumentFiles, tmp_path: Path) -> Iterator[tuple[Scribe, Path]
 
 
 def _stored(folder: Path, group: str) -> dict[str, object]:
-    return orjson.loads(group_file(folder, group).read_bytes())  # type: ignore[no-any-return]
+    return orjson.loads(group_file(folder, group).read_bytes())  # type: ignore[no-any-return]  # JSON as it was read
 
 
 # -- the code that writes --------------------------------------------------------------------
@@ -175,7 +176,6 @@ def test_the_ids_of_written_changesets_stay_only_a_while(tmp_path: Path, folder:
 def test_a_clock_set_back_keeps_no_id_longer_and_the_journal_has_a_most(
     tmp_path: Path, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.platform import scribe as scribe_module  # noqa: PLC0415
 
     monkeypatch.setattr(scribe_module, "APPLIED_MOST", 3)
     clock = [1000.0]
@@ -222,8 +222,8 @@ def test_an_unwritable_folder_is_reported(files: DocumentFiles, folder: Path) ->
 
 def test_a_process_writes_through_its_scribe_or_itself(files: DocumentFiles) -> None:
     through = writer_of({SCRIBE_VARIABLE: "/run/aquarium/web/scribe.sock"}, files)
-    assert isinstance(through.__self__, ScribeClient)  # type: ignore[attr-defined]
-    assert through.__self__.socket == Path("/run/aquarium/web/scribe.sock")  # type: ignore[attr-defined]
+    assert isinstance(through.__self__, ScribeClient)  # type: ignore[attr-defined]  # a bound method
+    assert through.__self__.socket == Path("/run/aquarium/web/scribe.sock")  # type: ignore[attr-defined]  # a bound method
     assert writer_of({}, files) == files.write_one
 
 
@@ -242,7 +242,7 @@ class _Counted(DocumentFiles):
     def write(self, group: str, changesets: object) -> list[ChangedMeanwhileError | None]:
         if self.in_flight is not None:
             self.marks.append(sorted(p.name for p in self.in_flight.iterdir()))
-        given = list(changesets)  # type: ignore[call-overload]
+        given = list(changesets)  # type: ignore[call-overload]  # the fake takes what the port takes
         self.writes.append((group, len(given)))
         if group == "broken":
             raise DocumentsError("documents_damaged", file=group)
@@ -277,7 +277,7 @@ def test_an_unexpected_error_is_never_answered_as_written(tmp_path: Path) -> Non
         def write(
             self,
             group: str,
-            changesets: object,  # noqa: ARG002
+            changesets: object,  # noqa: ARG002 - the signature it stands in for
         ) -> list[ChangedMeanwhileError | None]:
             raise RuntimeError(group)
 
@@ -298,7 +298,7 @@ def test_the_mark_tells_the_watcher_the_limit_and_the_start(tmp_path: Path) -> N
     class Looking(DocumentFiles):
         def write(
             self,
-            group: str,  # noqa: ARG002
+            group: str,  # noqa: ARG002 - the signature it stands in for
             changesets: Sequence[Changeset],
         ) -> list[ChangedMeanwhileError | None]:
             seen.extend(json.loads(p.read_text()) for p in in_flight.iterdir())

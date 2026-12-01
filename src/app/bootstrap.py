@@ -685,7 +685,7 @@ class Bootstrap:
             # The file or the variable DB_PASSWORD, as the user chose: both are equal (SEC-05).
             lambda: parts.secrets.read(EXTERNAL_DB_SECRET, variable_allowed=True),
             # Late: the migrations need the connection, which checks its tables through them.
-            ready=lambda connection: external_migrations.require_current(connection),  # noqa: PLW0108
+            ready=lambda connection: external_migrations.require_current(connection),  # noqa: PLW0108 - `external_migrations` is made after this line
         )
         external_migrations = ExternalMigrations(
             external_db, stamp=paths.config / EXTERNAL_DB_STAMP, files=parts.files
@@ -1299,7 +1299,7 @@ def _server(paths: AppPaths, settings: Settings) -> ServeStateServer:
         rack_cache=paths.rack_cache,
     )
     ceilings = Ceilings(
-        workers=ceiling(settings.web.workers_max, least=MIN_WORKERS, most=sys.maxsize),
+        workers=ceiling(settings.web.max_workers, least=MIN_WORKERS, most=sys.maxsize),
         jobs=most_jobs(settings.jobs.max_parallel),
         jobs_capped=bool(settings.jobs.max_parallel),
     )
@@ -1521,7 +1521,7 @@ def django_core(
     values["OAUTH2_PROVIDER"] = OAUTH2_PROVIDER
     # The toolkit's own models, which the table `access` points at; Django asks for them by name.
     values["OAUTH2_PROVIDER_APPLICATION_MODEL"] = "oauth2_provider.Application"
-    values["OAUTH2_PROVIDER_ACCESS_TOKEN_MODEL"] = "oauth2_provider.AccessToken"  # noqa: S105
+    values["OAUTH2_PROVIDER_ACCESS_TOKEN_MODEL"] = "oauth2_provider.AccessToken"  # noqa: S105 - a model's name, no password
     # aquarium:end block external-access
     return values
 
@@ -2125,6 +2125,10 @@ def _wire_connections(
     connections = Connections(
         needs, DjangoConnectionStore(ready, sealer, parts.registry.add), secrets.read
     )
+    # The adapters of the program's needs are wired here, each with a function that gives the caller
+    # of its need at every use (UI-20): for a need `shop` the adapter gets `caller_of` of
+    # `connections.reach("shop", need="shop")`, for a `multiple` need `printer` a function of the
+    # instance's name that passes it to `connections.reach(name, need="printer")`.
     check = CheckConnection(connections, outside)
     if needs:
         probes.append(_ConnectionStatus(connections, check))

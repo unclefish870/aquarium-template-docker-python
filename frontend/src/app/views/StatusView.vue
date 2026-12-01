@@ -27,7 +27,7 @@ import { usePolling } from "../polling";
 import { proxyNotTrusted } from "../proxy";
 import { sessionQuery, useTexts } from "../session";
 import { TOOL_TONE } from "../tools";
-import { useJobActions } from "../jobActions";
+import { useJobActions } from "../job-actions";
 import HttpsWarning from "../../outside/HttpsWarning.vue"; // aquarium:block external-access
 
 const StatusCharts = defineAsyncComponent(() => import("../../charts/StatusCharts.vue"));

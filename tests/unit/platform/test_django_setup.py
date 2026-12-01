@@ -4,9 +4,12 @@ import shutil
 import sqlite3
 import threading
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sqlite3 import dbapi2
 from types import SimpleNamespace
+
+# Any (QUA-02): Django's app configs and stand-ins that pass on any arguments.
 from typing import Any
 
 import pytest
@@ -62,7 +65,7 @@ def _app(label: str) -> Any:
 def test_each_app_has_its_tables_in_one_database(tmp_path: Path) -> None:
     """DAT-03: core apps in `default`, program apps in `program`, the reference app read only."""
     from django.apps import apps  # noqa: PLC0415 - after setup
-    from django.conf import settings  # noqa: PLC0415
+    from django.conf import settings  # noqa: PLC0415 - after setup
 
     _set_up(tmp_path / "core.sqlite")
     router = DatabaseRouter()
@@ -241,7 +244,6 @@ def test_a_conflict_outside_retrying_is_told_as_busy(tmp_path: Path) -> None:
 
 def test_the_newest_row_is_never_removed_so_that_no_id_comes_back(tmp_path: Path) -> None:
     """DAT-11: SQLite gives the next ID after the largest; `after=<id>` must never see it again."""
-    from datetime import UTC, datetime, timedelta  # noqa: PLC0415
 
     from databases import core_database  # noqa: PLC0415 - only this test
 
@@ -341,9 +343,9 @@ def test_a_program_thread_closes_its_connection_when_it_ends(tmp_path: Path) -> 
         thread.start()
         thread.join()
     closed, left_open = seen
-    assert closed.connection is None  # type: ignore[attr-defined]
-    assert left_open.connection is not None  # type: ignore[attr-defined]
-    left_open.connection.close()  # type: ignore[attr-defined]
+    assert closed.connection is None  # type: ignore[attr-defined]  # the connection of Django's wrapper
+    assert left_open.connection is not None  # type: ignore[attr-defined]  # the connection of Django's wrapper
+    left_open.connection.close()  # type: ignore[attr-defined]  # the connection of Django's wrapper
 
 
 def test_a_program_thread_closes_its_connection_after_an_error(
@@ -363,7 +365,7 @@ def test_a_program_thread_closes_its_connection_after_an_error(
     thread = threads.ProgramThread(target=work)
     thread.start()
     thread.join()
-    assert seen[0].connection is None  # type: ignore[attr-defined]
+    assert seen[0].connection is None  # type: ignore[attr-defined]  # the connection of Django's wrapper
 
 
 def test_a_file_that_is_no_database_leaves_no_connection_open(

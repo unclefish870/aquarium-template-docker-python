@@ -70,7 +70,7 @@ repos:
         always_run: true
       # aquarium:begin block external-access
       - id: api-stability
-        name: no breaking change of the API against the last release (oasdiff, UI-18)
+        name: no breaking change of the API against the last stable version (oasdiff, UI-18)
         entry: python3 scripts/api_stability.py
         language: system
         files: ^docs/openapi\.json$

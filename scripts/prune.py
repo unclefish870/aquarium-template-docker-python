@@ -23,6 +23,8 @@ import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+
+# Any (QUA-02): blocks.toml, package.json and the lock files as they are read.
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +50,10 @@ _SKIP_ORPHAN_FILES = frozenset(
         "config/build/blocks.toml",
     }
 )
+# The skills and the folder of their pointers for Claude, one pointer per skill (DOC-12). A skill a
+# block owns goes and comes with the block, and its pointer with it (BLK-03).
+SKILLS_DIR = PurePosixPath(".agents/skills")
+SKILL_POINTERS_DIR = PurePosixPath(".claude/skills")
 # REL-04: source packages and SBOMs for distributed images are never removed by pruning.
 _PROTECTED_KINDS = frozenset({"source", "sbom"})
 _PIN = re.compile(r'^(\s*)"([\w.-]+)==[^"]*",?.*$')
@@ -129,7 +135,7 @@ def repo_files(root: Path) -> list[str]:
     """Every repository file below `root`, skipping `.git/`, `playground/` and build caches."""
     if (root / ".git").exists():
         listing = subprocess.run(
-            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607 - git from PATH
             cwd=root,
             capture_output=True,
             check=True,
@@ -268,6 +274,38 @@ def _selected_entries(manifest: dict[str, Any], selection: Selection) -> list[di
     if selection.template_only and "template_only" in manifest:
         entries.append(manifest["template_only"])
     return entries
+
+
+def block_skills(manifest: dict[str, Any], blocks: set[str] | frozenset[str]) -> set[str]:
+    """The skill folders the named blocks own: a glob `.agents/skills/<name>/**` in their files."""
+    owned: set[str] = set()
+    for name in blocks:
+        for glob in manifest.get("block", {}).get(name, {}).get("files", []):
+            parts = PurePosixPath(glob).parts
+            if parts[:2] == SKILLS_DIR.parts and len(parts) > 2 and "*" not in parts[2]:  # noqa: PLR2004 - the skill's folder follows the two parts
+                owned.add(parts[2])
+    return owned
+
+
+def skill_of_pointer(name: str) -> str | None:
+    """The skill whose pointer for Claude the file `name` is part of, or `None`."""
+    parts = PurePosixPath(name).parts
+    if parts[:2] == SKILL_POINTERS_DIR.parts and len(parts) > 3:  # noqa: PLR2004 - folder and file follow
+        return parts[2]
+    return None
+
+
+def _pointer_globs(skills: set[str]) -> list[str]:
+    return [f"{SKILL_POINTERS_DIR}/{skill}/**" for skill in sorted(skills)]
+
+
+def _has_skill_pointers(manifest: dict[str, Any], pointers: set[str]) -> bool:
+    """Whether one of `pointers` owns the skills' pointers for Claude."""
+    return any(
+        PurePosixPath(glob).parts[:2] == SKILL_POINTERS_DIR.parts
+        for name in pointers
+        for glob in manifest.get("pointer", {}).get(name, {}).get("files", [])
+    )
 
 
 def _remaining_entries(manifest: dict[str, Any], selection: Selection) -> list[dict[str, Any]]:
@@ -541,7 +579,7 @@ def find_orphans(root: Path, manifest: dict[str, Any], pruned_blocks: set[str]) 
     found: list[str] = []
     for name in repo_files(root):
         if name in _SKIP_ORPHAN_FILES or name.startswith(
-            ("config/frontend/i18n/", ".agents/skills/aquarium/")
+            ("config/frontend/i18n/", ".agents/skills/aquarium-")
         ):
             continue
         if not any(PurePosixPath(name).full_match(glob) for glob in core_globs):
@@ -613,6 +651,8 @@ def _prune_files(
     globs = [
         glob for owner in _selected_entries(manifest, effective) for glob in owner.get("files", [])
     ]
+    # A pruned block's skill takes its pointer for Claude along, which the pointer's owner lists.
+    globs += _pointer_globs(block_skills(manifest, effective.blocks))
     markers = effective.markers()
     deleted_paths: list[Path] = []
     for name in repo_files(root):
@@ -799,7 +839,7 @@ def _fetch_template_version(repository: str, version: str, dest: Path) -> Path:
     tag = f"v{version}"
     url = repository if "://" in repository else f"https://github.com/{repository}.git"
     done = subprocess.run(  # noqa: S603 - fixed git clone of recorded template tag
-        ["git", "clone", "--quiet", "--depth", "1", "--branch", tag, "--", url, str(dest)],  # noqa: S607
+        ["git", "clone", "--quiet", "--depth", "1", "--branch", tag, "--", url, str(dest)],  # noqa: S607 - git from PATH
         capture_output=True,
         text=True,
         check=False,
@@ -863,13 +903,14 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
             f"source has {source_version}"
         )
     # The version alone does not bind the source: between two releases the template keeps the
-    # same number. The skill's checksums do; the project keeps the skill unchanged (PRI-06).
-    sums = PurePosixPath(".agents/skills/aquarium/SHA256SUMS")
-    if (root / sums).is_file() and read_text(root / sums) != read_text(template / sums):
-        raise ValueError(
-            f"the source is not template {expected_version} the project started from (BLK-05): "
-            f"its {sums} differs"
-        )
+    # same number. The skills' checksums do; the project keeps the skills unchanged (PRI-06).
+    for skill in sorted((root / ".agents/skills").glob("aquarium-*/SHA256SUMS")):
+        sums = PurePosixPath(skill.relative_to(root).as_posix())
+        if read_text(root / sums) != read_text(template / sums):
+            raise ValueError(
+                f"the source is not template {expected_version} the project started from (BLK-05): "
+                f"its {sums} differs"
+            )
     tpl_manifest = load_manifest(template)
     _validate_selection(tpl_manifest, selection)
     cur_manifest = load_manifest(root)
@@ -891,7 +932,16 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
     if effective.is_empty():
         return report
 
-    _restore_owned_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
+    _restore_owned_files(
+        root,
+        template,
+        tpl_manifest,
+        effective,
+        report,
+        blocks_after=present_blocks | effective.blocks,
+        pointers_after=set(cur_manifest.get("pointer", {})) | effective.pointers,
+        dry_run=dry_run,
+    )
     _restore_manifest_sections(root, template, effective, report, dry_run=dry_run)
     present = _owners_after_restore(cur_manifest, tpl_manifest, effective)
     _restore_marked_regions(root, template, effective, report, present, dry_run=dry_run)
@@ -910,6 +960,8 @@ def _restore_owned_files(  # noqa: PLR0913 - mirrors prune file pass
     effective: Selection,
     report: RestoreReport,
     *,
+    blocks_after: set[str],
+    pointers_after: set[str],
     dry_run: bool,
 ) -> None:
     globs = [
@@ -917,8 +969,15 @@ def _restore_owned_files(  # noqa: PLR0913 - mirrors prune file pass
         for owner in _selected_entries(tpl_manifest, effective)
         for glob in owner.get("files", [])
     ]
+    # A skill's pointer for Claude stands only beside its skill: it comes with a restored block's
+    # skill while the project has the pointers, and never for a skill whose block stays away.
+    if _has_skill_pointers(tpl_manifest, pointers_after):
+        globs += _pointer_globs(block_skills(tpl_manifest, effective.blocks))
+    absent = block_skills(tpl_manifest, set(tpl_manifest.get("block", {})) - blocks_after)
     for name in repo_files(template):
         if not any(PurePosixPath(name).full_match(glob) for glob in globs):
+            continue
+        if skill_of_pointer(name) in absent:
             continue
         target = root / name
         if target.exists():

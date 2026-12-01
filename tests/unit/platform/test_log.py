@@ -269,7 +269,7 @@ def test_several_processes_share_one_rotating_log_without_losing_a_line(tmp_path
     """The web workers, the worker process and the jobs write the same files (LOG-08, UI-02)."""
     log = tmp_path / "app.log"
     writers = [
-        subprocess.Popen([sys.executable, "-c", _WRITER, str(log), name])  # noqa: S603
+        subprocess.Popen([sys.executable, "-c", _WRITER, str(log), name])  # noqa: S603 - a fixed command line of the test
         for name in ("a", "b", "c")
     ]
     assert [writer.wait(60) for writer in writers] == [0, 0, 0]

@@ -152,7 +152,7 @@ def _start[T, R](  # noqa: PLR0913 - one dispatch step
         item = next(source, _END)
         if item is _END:
             return
-        future = executor.submit(call, item)  # type: ignore[arg-type]
+        future = executor.submit(call, item)  # type: ignore[arg-type]  # the source's items are the function's items
         future.add_done_callback(_timer(tuner.setting, time.monotonic(), timings))
         running.append(future)
 
@@ -200,7 +200,7 @@ def _pool[T, R](
             initializer=_start_worker,
             initargs=(queue, cast("Callable[[object], object]", function), initialize),
         ) as executor:
-            yield executor, _call  # type: ignore[misc]
+            yield executor, _call  # type: ignore[misc]  # each worker applies `function`, set when it starts
     finally:
         listener.stop()
 
@@ -263,7 +263,7 @@ class _ProgramThreads(ThreadPoolExecutor):
         cls, initializer: Callable[..., object] | None, initargs: tuple[object, ...]
     ) -> tuple[Callable[[], WorkerContext], Callable[..., object]]:
         """The thread's context closes its connections when the thread ends."""
-        return _ClosingContext.prepare(initializer, initargs)  # type: ignore[arg-type]
+        return _ClosingContext.prepare(initializer, initargs)  # type: ignore[arg-type]  # the thread pool's own types of the initializer
 
 
 def _in_unit[T, R](function: Callable[[T], R]) -> Callable[[T], R]:

@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from app.bootstrap import Bootstrap
+from app.catalog.commands import COMMANDS
 from blocks import ROOT, leaving, pruned, with_dependents
 from web_client import WebFactory
 
@@ -158,7 +160,7 @@ def test_the_core_database_has_the_tables_of_the_toolkit_and_the_accesses_only_w
     web: WebFactory,
 ) -> None:
     from django.core.management import call_command  # noqa: PLC0415 - Django set up by `web`
-    from django.db import connection  # noqa: PLC0415
+    from django.db import connection  # noqa: PLC0415 - Django set up by `web`
 
     web()
     tables = set(connection.introspection.table_names())
@@ -172,7 +174,7 @@ def test_the_core_database_has_the_tables_of_the_toolkit_and_the_accesses_only_w
 def test_the_addresses_of_oauth_are_there_only_with_the_block(
     web: WebFactory,
 ) -> None:
-    from django.urls import URLPattern, URLResolver, get_resolver  # noqa: PLC0415
+    from django.urls import URLPattern, URLResolver, get_resolver  # noqa: PLC0415 - Django set up by `web`
 
     web()
 
@@ -209,8 +211,6 @@ def test_the_api_takes_a_bearer_token_only_with_the_block(
 
 
 def test_mcp_is_there_only_with_the_block() -> None:
-    from app.bootstrap import Bootstrap  # noqa: PLC0415
-    from app.catalog.commands import COMMANDS  # noqa: PLC0415
 
     names = {command.key for command in COMMANDS}
     assert ("mcp" in names) is WITH
@@ -254,3 +254,13 @@ def test_the_interface_has_the_pages_of_the_block_only_with_it() -> None:
     assert ('"/account/accesses"' in router) is WITH
     islands = (ROOT / "frontend" / "src" / "islands" / "main.ts").read_text(encoding="utf-8")
     assert bool(re.search(r"\bconsent:", islands)) is WITH
+
+
+def test_the_block_s_skill_and_its_pointer_are_there_only_with_the_block() -> None:
+    """The skill `aquarium-external-access` is the block's own: it goes with it, and its pointer."""
+    skill = "aquarium-external-access"
+    assert (ROOT / ".agents" / "skills" / skill / "SKILL.md").is_file() is WITH
+    assert (ROOT / ".claude" / "skills" / skill / "SKILL.md").is_file() is WITH
+    # The main skill keeps its row, which names the block (the skills never change, PRI-06).
+    main = (ROOT / ".agents" / "skills" / "aquarium-main" / "SKILL.md").read_text(encoding="utf-8")
+    assert f"`{skill}`" in main

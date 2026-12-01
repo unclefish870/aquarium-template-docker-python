@@ -74,7 +74,7 @@ def parse_digest(output: str) -> str:
     """
     line = output.split("\n", 1)[0].removeprefix("\\")
     digest, separator = line[:64], line[64:66]
-    if len(digest) != 64 or not _HEX.issuperset(digest) or separator not in {"  ", " *"}:  # noqa: PLR2004
+    if len(digest) != 64 or not _HEX.issuperset(digest) or separator not in {"  ", " *"}:  # noqa: PLR2004 - 64 hex digits, as sha256sum writes them
         raise AdapterError("tool_output_invalid", tool="sha256sum")
     return digest
 
@@ -94,6 +94,6 @@ def parse_version(output: str) -> str:
         AdapterError: The output does not start like that.
     """
     words = output.split("\n", 1)[0].split()
-    if len(words) < 2 or words[0] != "sha256sum" or not words[-1][:1].isdigit():  # noqa: PLR2004
+    if len(words) < 2 or words[0] != "sha256sum" or not words[-1][:1].isdigit():  # noqa: PLR2004 - the program's name and its version
         raise AdapterError("tool_output_invalid", tool="sha256sum")
     return words[-1]

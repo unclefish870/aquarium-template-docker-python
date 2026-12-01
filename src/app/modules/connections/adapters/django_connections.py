@@ -7,6 +7,8 @@ like the Docker secrets the secrets reader reads.
 import logging
 from collections.abc import Callable
 from datetime import datetime
+
+# Any (QUA-02): Django's rows, known only once Django is set up.
 from typing import Any, cast
 
 from app.kernel.errors import DomainError

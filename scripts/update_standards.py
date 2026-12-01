@@ -6,9 +6,10 @@ Commands:
   Skips cleanly when `update_check = false` or when offline; skips a declined version until a newer
   version exists.
 - `apply`: fetches a newer template version (read-only) and replaces only template-owned files:
-  `.agents/skills/aquarium/**`, pointer files of active AI tools, template-owned blocks of
-  `AGENTS.md` and `chat/**` (when present). Respects pruned building blocks, languages and unused
-  AI tool pointers and never restores them or touches project code.
+  the Aquarium skills `.agents/skills/aquarium-*/**`, pointer files of active AI tools,
+  template-owned blocks of `AGENTS.md` and `chat/**` (when present); a skill the template dropped
+  goes. Respects pruned building blocks (their skills and those skills' pointers too), languages
+  and unused AI tool pointers and never restores them or touches project code.
 - `decline <version>`: records a version in `[standards].declined` of `config/build/targets.toml`
   so it is not offered again.
 """
@@ -31,6 +32,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path, PurePosixPath
+
+# Any (QUA-02): the releases' JSON and the manifests as they are read.
 from typing import Any
 
 import prune
@@ -38,7 +41,10 @@ import prune
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS_PATH = Path("config/build/targets.toml")
 AGENTS_PATH = Path("AGENTS.md")
-SKILL_DIR = Path(".agents/skills/aquarium")
+SKILLS_DIR = Path(".agents/skills")
+# Every template-owned skill is a folder `aquarium-<area>` (PRI-06); the main skill comes first.
+SKILL_PREFIX = "aquarium-"
+MAIN_SKILL_DIR = SKILLS_DIR / "aquarium-main"
 CHAT_DIR = Path("chat")
 CHANGELOG_PATH = Path("CHANGELOG.md")
 GITHUB_API = "https://api.github.com/repos"
@@ -246,7 +252,7 @@ def fetch_releases(
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)  # noqa: S310 - validated https URL
     context = _ssl_context()
-    with urllib.request.urlopen(request, timeout=timeout, context=context) as response:  # noqa: S310
+    with urllib.request.urlopen(request, timeout=timeout, context=context) as response:  # noqa: S310 - the https address of the template's releases
         payload: Any = json.loads(response.read().decode("utf-8"))
     if not isinstance(payload, list):
         raise ValueError("unexpected response from GitHub releases API")
@@ -413,8 +419,30 @@ def decline_version(root: Path, raw_version: str) -> list[str]:
     return values
 
 
+def skill_dirs(root: Path) -> list[Path]:
+    """Returns the template-owned skill folders below `root`, relative to it, sorted by name."""
+    base = root / SKILLS_DIR
+    if not base.is_dir():
+        return []
+    return sorted(
+        SKILLS_DIR / path.name
+        for path in base.iterdir()
+        if path.is_dir() and path.name.startswith(SKILL_PREFIX)
+    )
+
+
+def verify_all_skill_checksums(root: Path) -> list[str]:
+    """Checks the `SHA256SUMS` of every Aquarium skill below `root` (PRI-06)."""
+    dirs = skill_dirs(root)
+    if not dirs:
+        return [f"no Aquarium skills in {SKILLS_DIR}"]
+    return [
+        f"{rel.name}: {problem}" for rel in dirs for problem in verify_skill_checksums(root / rel)
+    ]
+
+
 def verify_skill_checksums(skill_dir: Path) -> list[str]:
-    """Checks `.agents/skills/aquarium/SHA256SUMS` against every file in `skill_dir` (PRI-06)."""
+    """Checks the skill's `SHA256SUMS` against every file in `skill_dir` (PRI-06)."""
     sums_file = skill_dir / "SHA256SUMS"
     if not sums_file.is_file():
         return [f"missing {sums_file.name} in {skill_dir}"]
@@ -423,7 +451,7 @@ def verify_skill_checksums(skill_dir: Path) -> list[str]:
         if not line.strip():
             continue
         parts = line.split("  ", 1)
-        if len(parts) != 2:  # noqa: PLR2004
+        if len(parts) != 2:  # noqa: PLR2004 - a checksum and a name
             return [f"malformed SHA256SUMS line: {line!r}"]
         listed[parts[1]] = parts[0]
     present = {
@@ -446,7 +474,7 @@ def verify_skill_checksums(skill_dir: Path) -> list[str]:
 def _fetch_template_tag(repository: str, version: SemVer, dest: Path) -> Path:
     url = repository if "://" in repository else f"https://github.com/{repository}.git"
     done = subprocess.run(  # noqa: S603 - fixed read-only git clone of template tag
-        ["git", "clone", "--quiet", "--depth", "1", "--branch", version.tag, url, str(dest)],  # noqa: S607
+        ["git", "clone", "--quiet", "--depth", "1", "--branch", version.tag, url, str(dest)],  # noqa: S607 - git from PATH
         capture_output=True,
         text=True,
         check=False,
@@ -515,6 +543,16 @@ def _sync_tree(  # noqa: PLR0913 - mirrors one template-owned subtree cleanly
             _prune_empty_parents(root, (root / rel).parent)
 
 
+def _remove_tree(root: Path, rel_dir: Path, report: UpdateReport, *, dry_run: bool) -> None:
+    """Removes every file of `root / rel_dir`, a template-owned folder the template dropped."""
+    for path in sorted((root / rel_dir).rglob("*")):
+        if path.is_file():
+            report.removed_files.append(path.relative_to(root).as_posix())
+            if not dry_run:
+                path.unlink()
+                _prune_empty_parents(root, path.parent)
+
+
 def _sync_single_file(  # noqa: PLR0913 - copies/updates one template-owned file
     root: Path,
     template: Path,
@@ -574,6 +612,7 @@ def _sync_active_pointers(  # noqa: PLR0913 - updates files of active AI tool po
     active_pointers: list[str],
     report: UpdateReport,
     *,
+    away: set[str],
     dry_run: bool,
     removed_markers: set[tuple[str, str]],
 ) -> None:
@@ -581,8 +620,12 @@ def _sync_active_pointers(  # noqa: PLR0913 - updates files of active AI tool po
     proj_files = prune.repo_files(root)
     for pointer in active_pointers:
         globs: list[str] = template_manifest["pointer"][pointer].get("files", [])
+        # A pointer stands only beside its skill: none for the skill of a pruned block.
         src_matched = {
-            name for name in tpl_files if any(PurePosixPath(name).full_match(g) for g in globs)
+            name
+            for name in tpl_files
+            if any(PurePosixPath(name).full_match(g) for g in globs)
+            and prune.skill_of_pointer(name) not in away
         }
         dst_matched = {
             name for name in proj_files if any(PurePosixPath(name).full_match(g) for g in globs)
@@ -698,7 +741,7 @@ def _apply_from_dir(
         return UpdateReport(
             old_version=project_cfg.version, new_version=template_cfg.version, kind=kind
         )
-    if checksum_errors := verify_skill_checksums(template / SKILL_DIR):
+    if checksum_errors := verify_all_skill_checksums(template):
         raise ValueError(
             f"template skill checksum verification failed: {'; '.join(checksum_errors)}"
         )
@@ -718,14 +761,22 @@ def _apply_from_dir(
         ),
     )
 
-    # Skill files stay exact (SHA256SUMS protects them, PRI-06).
-    _sync_tree(root, template, SKILL_DIR, report, dry_run=dry_run, removed_markers=set())
+    # Skill files stay exact (SHA256SUMS protects them, PRI-06); a skill the template dropped goes,
+    # and so does the skill of a block the project pruned, with its pointer (BLK-03).
+    pruned_blocks = set(tpl_manifest.get("block", {})) - set(proj_manifest.get("block", {}))
+    away = prune.block_skills(tpl_manifest, pruned_blocks)
+    template_skills = [rel for rel in skill_dirs(template) if rel.name not in away]
+    for rel in template_skills:
+        _sync_tree(root, template, rel, report, dry_run=dry_run, removed_markers=set())
+    for rel in sorted(set(skill_dirs(root)) - set(template_skills)):
+        _remove_tree(root, rel, report, dry_run=dry_run)
     _sync_active_pointers(
         root,
         template,
         tpl_manifest,
         active_pointers,
         report,
+        away=away,
         dry_run=dry_run,
         removed_markers=removed_markers,
     )

@@ -11,6 +11,8 @@ import threading
 import time
 from contextlib import closing
 from pathlib import Path
+
+# Any (QUA-02): a stand-in that passes on any arguments.
 from typing import Any
 
 import pytest
@@ -269,7 +271,7 @@ def test_kill_9_under_load_leaves_nothing_locked_or_broken(tmp_path: Path) -> No
             victim = writers[killed % len(writers)]
             victim.send_signal(signal.SIGKILL)
             victim.wait()
-            writers[killed % len(writers)] = subprocess.Popen(command)  # noqa: S603
+            writers[killed % len(writers)] = subprocess.Popen(command)  # noqa: S603 - a fixed command line of the test
             killed += 1
     finally:
         for writer in writers:

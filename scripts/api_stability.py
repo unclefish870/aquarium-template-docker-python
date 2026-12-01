@@ -3,11 +3,12 @@
 
     scripts/dev scripts/api_stability.py
 
-Compares docs/openapi.json with the same file in the last release, the newest tag `vX.Y.Z`
-(pre-releases do not count, REL-08) that the current commit contains, with oasdiff. A change that
-oasdiff rates an error fails; one it rates a warning is shown and passes. Without a release, or
-when the last release had no OpenAPI document, there is nothing to promise yet. A breaking change
-waits for `/api/v2/`. Runs in the fast gate whenever the document changes.
+Compares docs/openapi.json with the same file in the last stable version, the newest tag `vX.Y.Z`
+from `v1.0.0` on that the current commit contains (pre-releases and 0.x do not count: 0.x promises
+nothing yet, REL-08), with oasdiff. A change that oasdiff rates an error fails; one it rates a
+warning is shown and passes. Without a stable version, or when it had no OpenAPI document, there is
+nothing to promise yet. A breaking change waits for `/api/v2/`. Runs in the fast gate whenever the
+document changes.
 """
 
 import re
@@ -17,24 +18,27 @@ import tempfile
 from pathlib import Path
 
 DOCUMENT = "docs/openapi.json"
-_RELEASE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+_VERSION = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 
 
-def last_release(tags: list[str]) -> str | None:
-    """The newest release among Git tags: the highest `vX.Y.Z`, pre-releases left out.
+def last_stable(tags: list[str]) -> str | None:
+    """The newest stable version among Git tags: the highest `vX.Y.Z` from `v1.0.0` on.
+
+    Pre-releases and 0.x versions are left out: the promise of the API starts with 1.0.0 (REL-08).
 
     Args:
         tags: Tag names.
 
     Returns:
-        The tag, or `None` without a release.
+        The tag, or `None` without a stable version.
     """
-    releases = [
-        (tuple(int(part) for part in match.groups()), tag)
+    versions = [
+        (numbers, tag)
         for tag in tags
-        if (match := _RELEASE.fullmatch(tag))
+        if (match := _VERSION.fullmatch(tag))
+        and (numbers := tuple(int(part) for part in match.groups()))[0] >= 1
     ]
-    return max(releases)[1] if releases else None
+    return max(versions)[1] if versions else None
 
 
 def _git(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -47,7 +51,7 @@ def _git(*arguments: str) -> subprocess.CompletedProcess[str]:
 
 
 def released_document(tag: str) -> str | None:
-    """The OpenAPI document as the release `tag` had it, or `None` when it had none."""
+    """The OpenAPI document as the version `tag` had it, or `None` when it had none."""
     shown = _git("show", f"{tag}:{DOCUMENT}")
     return shown.stdout if shown.returncode == 0 else None
 
@@ -74,19 +78,19 @@ def compare(released: str, current: Path) -> int:
 
 
 def main() -> int:
-    """Compares the document with the last release."""
+    """Compares the document with the last stable version."""
     tags = _git("tag", "--list", "v*", "--merged", "HEAD").stdout.split()
-    tag = last_release(tags)
+    tag = last_stable(tags)
     if tag is None:
-        print("api stability: no release yet, nothing to compare")  # noqa: T201
+        print("api stability: no version from 1.0.0 on yet, nothing to compare")  # noqa: T201 - the script's report
         return 0
     released = released_document(tag)
     if released is None:
-        print(f"api stability: {tag} has no {DOCUMENT}, nothing to compare")  # noqa: T201
+        print(f"api stability: {tag} has no {DOCUMENT}, nothing to compare")  # noqa: T201 - the script's report
         return 0
-    print(f"api stability: {DOCUMENT} against {tag}")  # noqa: T201
+    print(f"api stability: {DOCUMENT} against {tag}")  # noqa: T201 - the script's report
     if compare(released, Path(DOCUMENT)) != 0:
-        print(  # noqa: T201
+        print(  # noqa: T201 - the script's report
             f"api stability: a breaking change against {tag}; inside v1 the API only grows, "
             "a breaking change waits for /api/v2/ (UI-18)",
             file=sys.stderr,

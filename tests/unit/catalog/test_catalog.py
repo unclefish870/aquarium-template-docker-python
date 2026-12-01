@@ -6,6 +6,8 @@ import re
 import shlex
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+
+# Any (QUA-02): texts as JSON holds them.
 from typing import Any
 
 import pytest
@@ -29,7 +31,7 @@ from app.kernel.exit_codes import ExitCode
 from app.platform.constraints import COMMAND_LEVELS
 
 ROOT = Path(__file__).resolve().parents[3]
-RULES = ROOT / ".agents/skills/aquarium/references/cli.md"
+RULES = ROOT / ".agents/skills/aquarium-backend/references/rules-cli.md"
 TEXTS = {
     path.stem: json.loads(path.read_text(encoding="utf-8"))
     for path in sorted((ROOT / "config/frontend/i18n").glob("*.json"))
@@ -44,7 +46,7 @@ GLOBAL_NAMES = {"help", "version", "json", "yes", "dry-run", "lang", "no-color"}
 
 @pytest.fixture(params=COMMANDS, ids=lambda command: command.name)
 def command(request: pytest.FixtureRequest) -> Command:
-    return request.param  # type: ignore[no-any-return]
+    return request.param  # type: ignore[no-any-return]  # a fixture's parameter
 
 
 def test_names_are_lowercase_with_hyphens(command: Command) -> None:

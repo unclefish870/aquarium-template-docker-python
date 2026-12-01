@@ -10,6 +10,8 @@ contrast of texts (WCAG); they are measured here to stay readable at all.
 
 import io
 from collections.abc import Iterator
+
+# Any (QUA-02): fixtures that only have to run; their value is not used.
 from typing import Any, Literal, cast
 
 import pytest

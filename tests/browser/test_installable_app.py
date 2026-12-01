@@ -11,6 +11,8 @@ import subprocess
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+
+# Any (QUA-02): a fixture that only has to run; its value is not used.
 from typing import Any
 from urllib.parse import urlparse
 

@@ -32,7 +32,7 @@ help = "The data volume (/data) with every backup: a Docker volume name or a fol
 type = "volume"
 default = "data"
 
-[variable.WEB_WORKERS_MAX]
+[variable.WEB_MAX_WORKERS]
 help = "Optional cap on the web workers, at least 2; empty: the program fits them to the cores and the load alone"
 type = "cap"
 default = ""

@@ -101,7 +101,7 @@ def _route(request: HttpRequest) -> str:
 
 def staff_only[V: View](view: V) -> V:
     """Marks a view for administrators only (D2); others get 403."""
-    view.staff_only = True  # type: ignore[attr-defined]
+    view.staff_only = True  # type: ignore[attr-defined]  # a mark on the view that the middleware reads
     return view
 
 
@@ -124,7 +124,7 @@ class GuardMiddleware:
         _cookies_below(response, base_of(request))
         if through_dev_server(web.app.paths.development, request.headers):
             # The attribute Django's csp_override sets; its middleware comes after this one.
-            response._csp_config = DEV_SERVER_POLICY  # type: ignore[attr-defined]
+            response._csp_config = DEV_SERVER_POLICY  # type: ignore[attr-defined]  # Django's own attribute, set by `csp_override`
         if not _asset(request):
             response.headers.setdefault("Cache-Control", "no-store")
             ms = (time.monotonic() - started) * 1000

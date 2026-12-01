@@ -16,9 +16,10 @@ container has room, and runs in a job process of its own with a time limit. `run
 defers it, `priority` moves it forward, `get_result()` reads its job. The signals `task_enqueued`,
 `task_started` and `task_finished` are sent as Django sends them.
 
-The task function lives in program code at module level, as Django requires; it calls use cases
-and keeps the program's data out of the ORM (B2). Catalog commands do not go through here: the CLI
-queues `backup`, `verify` and `restore` without Django (DAT-04).
+The task function lives at module level, as Django requires, in code that speaks Django's task API
+(a Django app, a library); a program function is a queued catalog command or a task with items
+instead (DAT-10). Catalog commands do not go through here: the CLI queues `backup`, `verify` and
+`restore` without Django (DAT-04).
 """
 
 import json
@@ -27,6 +28,8 @@ import signal
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+
+# Any (QUA-02): Django's tasks take and return any value.
 from typing import Any
 
 from django.tasks import Task, TaskContext, TaskResult, TaskResultStatus
@@ -251,4 +254,4 @@ def _connected() -> JobQueue:
 
 def _serve_interface(app: Application) -> Any:
     """The Django interface of `serve`, which sets Django up for this program."""
-    return app.sessions["serve"].interface  # type: ignore[attr-defined]
+    return app.sessions["serve"].interface  # type: ignore[attr-defined]  # only the session of `serve` has the interface

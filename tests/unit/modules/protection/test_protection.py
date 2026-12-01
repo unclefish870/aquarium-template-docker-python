@@ -38,7 +38,7 @@ def protection(tmp_path: Path) -> tuple[DjangoUndoLog, LocalOriginals]:
             "INSERT INTO job (id, command, task, arguments, way, status, created, updated) "
             "VALUES (1, 'run_t', 't', '{}', 'cli', 'finished', '', '')"
         )
-    now = lambda: datetime(2026, 10, 22, tzinfo=UTC)  # noqa: E731
+    now = lambda: datetime(2026, 10, 22, tzinfo=UTC)  # noqa: E731 - a clock in one line
     return DjangoUndoLog(now), _originals(tmp_path)
 
 

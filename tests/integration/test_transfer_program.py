@@ -5,6 +5,8 @@ import logging
 import subprocess  # aquarium:block example
 from collections.abc import Mapping
 from pathlib import Path
+
+# Any (QUA-02): JSON answers.
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest  # aquarium:block example
@@ -166,7 +168,7 @@ def test_a_backup_downloads_whole_and_in_parts(web: WebFactory) -> None:
     backup = cast("BackupReport", browser.site.app.actions["backup"]())
     address = f"/api/v1/downloads/backup/{backup.name}"
     whole = browser.client.get(address)
-    content = b"".join(whole.streaming_content)  # type: ignore[attr-defined]
+    content = b"".join(whole.streaming_content)  # type: ignore[attr-defined]  # a streamed answer
     assert whole.status_code == 200
     assert len(content) == int(whole["Content-Length"]) == backup.size
     assert whole["Accept-Ranges"] == "bytes"
@@ -175,7 +177,7 @@ def test_a_backup_downloads_whole_and_in_parts(web: WebFactory) -> None:
     rest = browser.client.get(address, headers={"Range": "bytes=100-", "If-Range": whole["ETag"]})
     assert rest.status_code == 206
     assert rest["Content-Range"] == f"bytes 100-{len(content) - 1}/{len(content)}"
-    assert b"".join(rest.streaming_content) == content[100:]  # type: ignore[attr-defined]
+    assert b"".join(rest.streaming_content) == content[100:]  # type: ignore[attr-defined]  # a streamed answer
     changed = browser.client.get(address, headers={"Range": "bytes=100-", "If-Range": '"0-0"'})
     assert changed.status_code == 200
     # The steward continues with `If-Match`: the rest of the same file, or nothing.
@@ -308,7 +310,7 @@ def test_the_example_module_takes_and_gives_files(
     again = _announce(browser, "files", "notes.bin", 3)
     assert _piece(browser, again["Location"], 0, b"new").status_code == 422  # never replaced
     got = browser.client.get("/api/v1/downloads/files/notes.bin", headers={"Range": "bytes=-10"})
-    content = b"".join(got.streaming_content)  # type: ignore[attr-defined]
+    content = b"".join(got.streaming_content)  # type: ignore[attr-defined]  # a streamed answer
     assert (got.status_code, content) == (206, data[-10:])
     for outside in ("../../config/x", "%2E%2E/backups/x", "", "."):
         refused = browser.client.get(f"/api/v1/downloads/files/{outside}")
@@ -334,9 +336,9 @@ def test_a_list_exports_as_csv_that_only_its_account_downloads_once(web: WebFact
     assert other.client.get(address).status_code == 404  # another account's file is not even named
     first = browser.client.get(address, headers={"Range": "bytes=0-9"})
     assert first.status_code == 206
-    assert b"".join(first.streaming_content) == b"\xef\xbb\xbfname,ro"  # type: ignore[attr-defined]
+    assert b"".join(first.streaming_content) == b"\xef\xbb\xbfname,ro"  # type: ignore[attr-defined]  # a streamed answer
     whole = browser.client.get(address)
-    content = b"".join(whole.streaming_content)  # type: ignore[attr-defined]
+    content = b"".join(whole.streaming_content)  # type: ignore[attr-defined]  # a streamed answer
     lines = content.decode("utf-8-sig").splitlines()
     assert lines[0].startswith("name,role,")
     assert [line.split(",")[0] for line in lines[1:]] == ["anna", "ben"]
@@ -378,7 +380,7 @@ def test_an_administrator_downloads_the_settings_and_imports_an_uploaded_documen
     assert exported.json()["name"] == "nas.json"
     sent = browser.client.get("/api/v1/downloads/setting/nas.json")
     assert sent.status_code == 200
-    content = b"".join(sent.streaming_content)  # type: ignore[attr-defined]
+    content = b"".join(sent.streaming_content)  # type: ignore[attr-defined]  # a streamed answer
     assert content == (paths.data / "exports" / "nas.json").read_bytes()
     assert (paths.data / "exports" / "nas.json").is_file()  # kept: the administrators' copy
     edited = content.replace(b'"ui.theme": "system"', b'"ui.theme": "dark"', 1)
@@ -421,7 +423,7 @@ def test_an_account_takes_its_preferences_along_and_brings_them_back(
     name = exported.json()["file"]
     assert ben.call("/api/v1/export/preference", {"user": "anna"}).status_code == 403
     address = f"/api/v1/downloads/export/{name}"
-    content = b"".join(ben.client.get(address).streaming_content)  # type: ignore[attr-defined]
+    content = b"".join(ben.client.get(address).streaming_content)  # type: ignore[attr-defined]  # a streamed answer
     assert ben.client.get(address).status_code == 404  # sent whole once: removed
     assert not list((paths.data / "exports").glob("*preferences*"))
     document = content.replace(b'"ui.theme": "dark"', b'"ui.theme": "light"', 1)

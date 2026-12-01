@@ -178,8 +178,8 @@ class WebServer:
     def __call__(
         self,
         app: Application,
-        terminal: Terminal,  # noqa: ARG002
-        arguments: Sequence[str] = (),  # noqa: ARG002
+        terminal: Terminal,  # noqa: ARG002 - every session runner takes them
+        arguments: Sequence[str] = (),  # noqa: ARG002 - every session runner takes them
     ) -> ExitCode:
         """Supervises the web and the worker process until SIGTERM or Ctrl+C."""
         with locks.held(app.paths.instance_lock, wait=False) as mine:
@@ -388,7 +388,7 @@ class WebServer:
         files = app.files
         path = files.relative(app.paths.web / SETUP_CODE)
         files.remove(path)
-        if app.settings.web.password_setup != "code" or self.parts.accounts_exist():  # noqa: S105
+        if app.settings.web.password_setup != "code" or self.parts.accounts_exist():  # noqa: S105 - a setting's value, no password
             return
         code = new_setup_code()
         files.write(path, code.encode("ascii"), mode=0o640)
@@ -434,7 +434,7 @@ def run_to_end(command: Sequence[str], environ: Mapping[str, str]) -> int:
     program's own migrations already.
     """
     # A fixed command line from the program itself; no shell.
-    child = subprocess.Popen(command, env=environ)  # noqa: S603
+    child = subprocess.Popen(command, env=environ)  # noqa: S603 - the program's own command line, no shell
     try:
         return child.wait()
     except KeyboardInterrupt:
@@ -456,7 +456,7 @@ class WatcherError(AppError):
 
 def _popen(command: Sequence[str], environ: Mapping[str, str]) -> subprocess.Popen[bytes]:
     # A fixed command line from the program itself; no shell.
-    return subprocess.Popen(list(command), env=dict(environ))  # noqa: S603
+    return subprocess.Popen(list(command), env=dict(environ))  # noqa: S603 - the program's own command line, no shell
 
 
 def _stop_process(process: subprocess.Popen[bytes]) -> None:

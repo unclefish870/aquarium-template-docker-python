@@ -308,7 +308,7 @@
       "summary": "eine Sicherung wiederherstellen",
       "description": "Zeigt, was eine Sicherung enthält und was sie ersetzt, und fragt nach. Sichert dann den jetzigen Stand und ersetzt die Daten auf /config. Verweigert, solange Jobs laufen, und verweigert Sicherungen einer neueren Programmversion; eine ältere Sicherung wird danach migriert. Eine veränderte Sicherung wird verweigert. Eine Sicherung, die ein anderer Schlüssel als der dieser Installation signiert hat, etwa eine von vor dem Verlust von /config, wird mit einer Warnung wiederhergestellt; mit backup.signature: strict wird ihr Fingerabdruck vorher bestätigt: das Ja bestätigt ihn, mit --yes --signed-by, und mit dem Docker-Secret backup_signing_key nur --signed-by. Eine Sicherung mit der externen Datenbank bringt auch sie zurück, in einer Transaktion, die erst festgeschrieben wird, wenn /config ersetzt ist; --internal-only lässt sie, wie sie ist.",
       "arguments": {
-        "name": "der Dateiname der Sicherung in /data/backups; - liest die Sicherung von der Standardeingabe (mit --yes), zum Beispiel docker exec -i <Container> app restore - --yes < sicherung.tar.gz",
+        "name": "der Dateiname der Sicherung in /data/backups; - liest die Sicherung von der Standardeingabe (mit --yes), zum Beispiel docker exec -i <Container> <Programm> restore - --yes < sicherung.tar.gz",
         "from": "eine Sicherungsdatei in /data oder einem externen Ordner, die statt einer aus /data/backups wiederhergestellt wird, zum Beispiel eine von Hand auf die Freigabe kopierte",
         "signed-by": "der Fingerabdruck des Schlüssels, der die Sicherung signiert hat, wenn es nicht der Schlüssel dieser Installation ist; status zeigt den dieser Installation",
         "internal-only": "nur die Daten auf /config; die externe Datenbank bleibt, wie sie ist, zum Beispiel wenn sie nicht erreichbar ist"
@@ -722,7 +722,7 @@
         "trusted_proxies": "Vertrauenswürdige Reverse-Proxys",
         "base_path": "Pfad hinter dem Reverse-Proxy",
         "backup_key": "Den Schlüssel der Anmeldungen mitsichern",
-        "workers_max": "Höchstens Web-Worker",
+        "max_workers": "Höchstens Web-Worker",
         "two_factor_admins": "Administratoren melden sich mit zweitem Faktor an"
       },
       "jobs": {
@@ -767,7 +767,7 @@
         "trusted_proxies": "IP-Adressen und Netze der Reverse-Proxys vor dem Programm, durch Kommas getrennt, zum Beispiel 172.18.0.0/16 für einen Proxy-Container im selben Docker-Netz. Nur eine Anfrage von dort darf die Adresse des Clients und HTTPS nennen (X-Forwarded-For, X-Forwarded-Proto). Nie das ganze Heimnetz: Jedes Gerät darin könnte sich dann eine andere Adresse geben.",
         "base_path": "Der Pfad, unter dem ein Reverse-Proxy das Programm auf einem Hostnamen anbietet, den es mit anderen teilt, zum Beispiel /aquarium für https://nas.example.org/aquarium/. Der Proxy gibt den Pfad unverändert weiter, ohne ihn abzuschneiden. Leer: Das Programm hat den Hostnamen für sich. Direkt am Container antwortet das Programm auch ohne den Pfad.",
         "backup_key": "Sicherungen enthalten /config/web/secret_key, der die Anmeldungen signiert: Wer eine solche Sicherung lesen kann, könnte eine Anmeldung fälschen. Ohne ihn behält eine Wiederherstellung den aktuellen Schlüssel, und auf einem neuen Rechner melden sich alle neu an.",
-        "workers_max": "Leer: so viele, wie die Kerne erlauben. Eine Zahl begrenzt die Web-Worker, die das Programm nach Last startet: mindestens 2, höchstens einer je Kern; nur ihre Umgebungsvariable ändert sie.",
+        "max_workers": "Leer: so viele, wie die Kerne erlauben. Eine Zahl begrenzt die Web-Worker, die das Programm nach Last startet: mindestens 2, höchstens einer je Kern; nur ihre Umgebungsvariable ändert sie.",
         "two_factor_admins": "Administratoren müssen sich mit einem zweiten Faktor anmelden; wer noch keinen hat, richtet ihn direkt nach der Anmeldung ein."
       },
       "jobs": {
@@ -834,7 +834,7 @@
     "workers_most": "Web-Worker: höchstens {most} ({source})",
     "workers_source": {
       "cores": "einer je Kern",
-      "environment": "WEB_WORKERS_MAX"
+      "environment": "WEB_MAX_WORKERS"
     },
     "jobs_most": "Jobs: höchstens {most} gleichzeitig ({source})",
     "jobs_source": {

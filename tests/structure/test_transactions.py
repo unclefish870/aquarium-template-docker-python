@@ -196,7 +196,7 @@ def _stepwise(source: str) -> list[int]:
         for keyword in node.keywords:
             value = keyword.value
             whole = isinstance(value, ast.UnaryOp) and isinstance(value.operand, ast.Constant)
-            if keyword.arg == "pages" and not (whole and value.operand.value == 1):  # type: ignore[attr-defined]
+            if keyword.arg == "pages" and not (whole and value.operand.value == 1):  # type: ignore[attr-defined]  # `whole` checked that it is an `ast.UnaryOp`
                 found.append(node.lineno)
         if len(node.args) > 1:  # `pages` as the second argument
             found.append(node.lineno)

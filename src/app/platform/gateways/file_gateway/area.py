@@ -565,7 +565,7 @@ def _ls(fd: int) -> list[dict[str, object]]:
         LocalFileSystem,
     )
 
-    return LocalFileSystem().ls(safe_walk.fd_path(fd, ""), detail=True)  # type: ignore[no-any-return]
+    return LocalFileSystem().ls(safe_walk.fd_path(fd, ""), detail=True)  # type: ignore[no-any-return]  # fsspec ships no types
 
 
 def _walk(fd: int, base: PurePosixPath) -> Iterator[FileInfo]:
@@ -589,10 +589,10 @@ def _listed(base: PurePosixPath, entry: dict[str, object]) -> FileInfo:
     mtime = entry.get("mtime")
     return FileInfo(
         path=base / _entry_name(entry),
-        size=0 if folder else int(entry["size"]),  # type: ignore[call-overload]
-        modified=datetime.fromtimestamp(float(mtime)).astimezone(),  # type: ignore[arg-type]
+        size=0 if folder else int(entry["size"]),  # type: ignore[call-overload]  # fsspec's entries are untyped; the key holds a number
+        modified=datetime.fromtimestamp(float(mtime)).astimezone(),  # type: ignore[arg-type]  # fsspec's entries are untyped; the key holds a number
         folder=folder,
-        inode=int(entry.get("ino", 0)),  # type: ignore[call-overload]
+        inode=int(entry.get("ino", 0)),  # type: ignore[call-overload]  # fsspec's entries are untyped; the key holds a number
     )
 
 

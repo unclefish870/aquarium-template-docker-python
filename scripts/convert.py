@@ -24,6 +24,8 @@ import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+
+# Any (QUA-02): the manifest blocks.toml as tomllib reads it.
 from typing import Any
 
 import prune
@@ -35,7 +37,7 @@ TARGETS_PATH = Path("config/build/targets.toml")
 CONVERSION_DIR = Path("records/conversion")
 SCREENS_SUBDIR = CONVERSION_DIR / "screens"
 COMPARISON_SUBDIR = CONVERSION_DIR / "comparison"
-TEMPLATES_DIR = Path(".agents/skills/aquarium/assets/templates")
+TEMPLATES_DIR = Path(".agents/skills/aquarium-main/assets/templates")
 CONVERSION_TEMPLATES: dict[str, str] = {
     "inventory.md": "conversion-inventory.md",
     "deviation-report.md": "conversion-deviation-report.md",
@@ -111,7 +113,7 @@ def _candidate_files(config: PrepareConfig, manifest: dict[str, Any]) -> list[st
     all_files = prune.repo_files(config.source)
     if config.template_owned_only:
         allowed = [
-            ".agents/skills/aquarium/**",
+            ".agents/skills/aquarium-*/**",
             "AGENTS.md",
             "chat/**",
             # The planning so far (start round, suitability, way) moves with the work (CNV-01).
@@ -199,7 +201,7 @@ def prepare_way_a(config: PrepareConfig) -> PrepareReport:
     if source == target:
         raise ValueError("source template and target repository must be different directories")
     standards = std.load_standards(source)
-    if checksum_errors := std.verify_skill_checksums(source / std.SKILL_DIR):
+    if checksum_errors := std.verify_all_skill_checksums(source):
         raise ValueError(
             f"template skill checksum verification failed: {'; '.join(checksum_errors)}"
         )
@@ -233,7 +235,7 @@ def _check_git_way_a(root: Path) -> list[str]:
     if not (root / ".git").exists():
         return ["Way A requires an existing Git repository (.git missing, CNV-01, CNV-07)"]
     head = subprocess.run(
-        ["git", "rev-parse", "--verify", "HEAD"],  # noqa: S607
+        ["git", "rev-parse", "--verify", "HEAD"],  # noqa: S607 - git from the dev container's PATH
         cwd=root,
         capture_output=True,
         text=True,
@@ -329,7 +331,7 @@ def check_conversion(
             std.load_standards(root)
         except ValueError as error:
             problems.append(f"{error} (CNV-06)")
-    problems.extend(std.verify_skill_checksums(root / std.SKILL_DIR))
+    problems.extend(std.verify_all_skill_checksums(root))
     if way == "a":
         problems.extend(_check_git_way_a(root))
     problems.extend(_check_conversion_records(root, require_approved=plan_path is not None))

@@ -12,6 +12,7 @@ up to date is told from its `django_migrations` alone (platform/django_setup.py)
 imported only inside the functions: `serve` (PID 1) reads the names here and loads no Django.
 """
 
+# Any (QUA-02): Django's models and rows, as the router interface passes them.
 from typing import Any
 
 CORE = "default"
@@ -31,7 +32,7 @@ def database_of(app_label: str) -> str:
         return _ROUTED[app_label]
     from django.apps import apps  # noqa: PLC0415 - Django is set up when it routes
 
-    from app.platform.apps import ProgramApp  # noqa: PLC0415
+    from app.platform.apps import ProgramApp  # noqa: PLC0415 - Django is set up when it routes
 
     try:
         config = apps.get_app_config(app_label)

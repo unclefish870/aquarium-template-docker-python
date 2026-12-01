@@ -15,6 +15,8 @@ import threading
 import urllib.request
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# Any (QUA-02): fixtures that only have to run, and options passed on to Playwright.
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -75,7 +77,7 @@ def client_id(server: Running, signed_in: Any) -> str:  # noqa: ARG001 - the set
     request = urllib.request.Request(  # noqa: S310 - the test's own server
         f"{server.base}/o/register/", body, {"Content-Type": "application/json"}, method="POST"
     )
-    with urllib.request.urlopen(request, timeout=10) as answer:  # noqa: S310
+    with urllib.request.urlopen(request, timeout=10) as answer:  # noqa: S310 - the test's own local server
         registered: dict[str, str] = json.load(answer)
     return registered["client_id"]
 

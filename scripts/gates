@@ -4,7 +4,7 @@
 #   scripts/gates fast             every commit (≤ 3 min): the pre-commit hooks on all files, uncommitted ones included
 #   scripts/gates check            every work step (1–5 min): the fast gates, then only the slower tests the change
 #                                  since the last green check or full gate can break (see `selected` below)
-#   scripts/gates full             milestone end, release, closing, before a commit that closes a step (≤ 15 min): fast
+#   scripts/gates full             milestone end, release, closing milestone (≤ 15 min): fast
 #                                  gates, all tests with coverage and Hypothesis at full strength, Vitest with coverage,
 #                                  the security gate (SEC-13), the image build, the ldd gate (CTR-10), the end-to-end
 #                                  tests of the image and the load test against it
@@ -74,16 +74,16 @@ MUTATION_MINIMUM=80
 PYTHON='src/* tests/* config/* reference/* scripts/* pyproject.toml uv.lock'
 FRONTEND='frontend/* config/frontend/*'
 # A change that can alter what the browser gets or how serve answers it.
-WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/frontend/* config/settings/* tests/browser/* tests/browsing.py'
+WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/frontend/* config/settings/* tests/browser/* tests/support/browsing.py'
 # Inputs of the bundle and prune checks.
 BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* config/frontend/* tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
 # What scripts/prune reads, besides the marks of the block in the changed files themselves (marked).
 PRUNE='config/build/* pyproject.toml uv.lock frontend/package.json frontend/package-lock.json scripts/prune'
-PRUNE+=' scripts/prune.py tests/blocks.py tests/template/*'
+PRUNE+=' scripts/prune.py tests/support/blocks.py tests/template/*'
 # serve and its worker processes.
-WORKERS='src/app/entrypoints/web/* src/app/entrypoints/watcher.py src/app/platform/* src/app/processes.py tests/integration/test_web_workers.py tests/integration/test_capacity_program.py tests/integration/test_crashes_program.py tests/integration/test_steady_program.py tests/steady/* tests/serving.py'
+WORKERS='src/app/entrypoints/web/* src/app/entrypoints/watcher.py src/app/platform/* src/app/processes.py tests/integration/test_web_workers.py tests/integration/test_capacity_program.py tests/integration/test_crashes_program.py tests/integration/test_steady_program.py tests/steady/* tests/support/serving.py'
 # Inputs of the image and its end-to-end tests.
-IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/processes.py src/app/__main__.py tests/e2e/* tests/https_proxy.py scripts/gates'
+IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/processes.py src/app/__main__.py tests/e2e/* tests/support/https_proxy.py scripts/gates'
 
 # Succeeds when one of the changed paths ($1, one per line, `*` for all) matches one of the patterns in $2.
 touches() {
@@ -158,7 +158,7 @@ check_code() {  # $1 = changed paths
   # aquarium:end block external-access
   # aquarium:begin block external-connections
   if [[ -d tests/template ]] \
-    && { touches "$changed" 'config/build/* pyproject.toml uv.lock tests/blocks.py tests/template/*' \
+    && { touches "$changed" 'config/build/* pyproject.toml uv.lock tests/support/blocks.py tests/template/*' \
       || marked "$changed" external-connections; }; then
     echo "== the program without the block external-connections: no call outside, and the copy's own tests"
     pytest -q -n "$HEAVY_WORKERS" tests/template/test_pruned_connections.py

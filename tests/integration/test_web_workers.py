@@ -1,7 +1,7 @@
 """The web with several Granian workers (UI-02, ARC-01): any worker answers any request.
 
-`serve` runs on temporary volumes (tests/serving.py), with 2 to 4 workers by the cores, each a
-Granian of its own behind the steward. The requests of each test use a new connection each and run
+`serve` runs on temporary volumes (tests/support/serving.py), with 2 to 4 workers by the cores, each
+a Granian of its own behind the steward. The requests of each test use a new connection each and run
 in parallel, so the steward spreads them over the workers; the context switches of each worker's
 threads (`/proc/<pid>/task/*/status`, on every kernel, unlike `/proc/<pid>/io`) show that at
 least two of them answered. A worker that kept a
@@ -87,7 +87,7 @@ def serving(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Serving]:
     port = _free_port()
     paths = {"program": str(ROOT), **{name: str(path) for name, path in folders.items()}}
     environ = {**os.environ, PATHS_VARIABLE: json.dumps(paths)}
-    command = [sys.executable, str(ROOT / "tests" / "serving.py"), str(port)]
+    command = [sys.executable, str(ROOT / "tests" / "support" / "serving.py"), str(port)]
     process = subprocess.Popen(command, env=environ)  # noqa: S603 - the test's own script
     try:
         _wait_for_workers(folders["config"], process)

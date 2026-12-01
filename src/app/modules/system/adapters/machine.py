@@ -91,7 +91,7 @@ class Ceilings:
     """The optional caps of the environment, as this process read them (`capacity.ceiling`).
 
     Attributes:
-        workers: `WEB_WORKERS_MAX`, `None` without one.
+        workers: `WEB_MAX_WORKERS`, `None` without one.
         jobs: The most jobs at a time, with `JOBS_MAX_PARALLEL` or without.
         jobs_capped: Whether `JOBS_MAX_PARALLEL` set `jobs`.
     """

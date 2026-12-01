@@ -13,6 +13,8 @@ from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+# Any (QUA-02): stand-ins that pass on any arguments.
 from typing import Any
 
 import pytest
@@ -165,8 +167,8 @@ def test_a_backup_holds_the_data_without_logs_and_locks(
     assert manifest.reason == "manual"
     with tarfile.open(volumes.backups / report.name) as tar:
         names = tar.getnames()
-        text = tar.extractfile("manifest.json").read()  # type: ignore[union-attr]
-        sums = tar.extractfile("SHA256SUMS").read().decode()  # type: ignore[union-attr]
+        text = tar.extractfile("manifest.json").read()  # type: ignore[union-attr]  # a regular file of the archive
+        sums = tar.extractfile("SHA256SUMS").read().decode()  # type: ignore[union-attr]  # a regular file of the archive
     assert names[:4] == ["manifest.json", "SHA256SUMS", "SHA256SUMS.sig", "backup_signing.pub"]
     assert sums == manifest.sha256sums(text)
     assert "keys/backup_signing.key" not in names  # never in a backup (BAK-03)
@@ -276,10 +278,10 @@ def test_a_sound_backup_verifies(volumes: Volumes) -> None:
 def _rewrite(archive: Path, change: object, rename: dict[str, str] | None = None) -> None:
     """Rewrites an archive: `change(name, data)` returns new data, `rename` gives new names."""
     with tarfile.open(archive) as tar:
-        members = [(m, tar.extractfile(m).read()) for m in tar.getmembers()]  # type: ignore[union-attr]
+        members = [(m, tar.extractfile(m).read()) for m in tar.getmembers()]  # type: ignore[union-attr]  # a regular file of the archive
     with tarfile.open(archive, "w:gz") as tar:
         for member, data in members:
-            new = change(member.name, data)  # type: ignore[operator]
+            new = change(member.name, data)  # type: ignore[operator]  # a parametrized function
             if new is not None:
                 member.size = len(new)
                 member.name = (rename or {}).get(member.name, member.name)
@@ -833,7 +835,7 @@ def test_an_archive_with_a_link_is_refused(volumes: Volumes) -> None:
     name = volumes.create().name
     path = volumes.backups / name
     with tarfile.open(path) as tar:
-        members = [(m, tar.extractfile(m).read()) for m in tar.getmembers()]  # type: ignore[union-attr]
+        members = [(m, tar.extractfile(m).read()) for m in tar.getmembers()]  # type: ignore[union-attr]  # a regular file of the archive
     with tarfile.open(path, "w:gz") as tar:
         for member, data in members:
             tar.addfile(member, io.BytesIO(data))
@@ -1025,7 +1027,7 @@ def test_an_archive_replaced_after_its_check_is_refused(volumes: Volumes, tmp_pa
         (volumes.backups / archive).write_bytes(forged.read_bytes())
         return extract(archive, folder, external)
 
-    archives.extract = swapped  # type: ignore[method-assign,assignment]
+    archives.extract = swapped  # type: ignore[method-assign,assignment]  # the test replaces the method
     with pytest.raises(BackupOtherKeyError):
         volumes.restore(strict=True)(name)
     assert volumes.notes() == ["kept"]
@@ -1053,7 +1055,7 @@ def test_an_archive_is_checked_without_the_program(volumes: Volumes, tmp_path: P
 
 
 def _run(folder: Path, *command: str) -> bytes:
-    return subprocess.run(command, cwd=folder, capture_output=True, check=True).stdout  # noqa: S603
+    return subprocess.run(command, cwd=folder, capture_output=True, check=True).stdout  # noqa: S603 - a fixed command line of the test
 
 
 def _signed_by(signature: bytes, public: bytes) -> Callable[[str, bytes], bytes]:
@@ -1072,7 +1074,7 @@ def _other_key(folder: Path) -> SigningKey:
 
 def _member(archive: Path, name: str) -> bytes:
     with tarfile.open(archive) as tar:
-        return tar.extractfile(name).read()  # type: ignore[union-attr]
+        return tar.extractfile(name).read()  # type: ignore[union-attr]  # a regular file of the archive
 
 
 def _store(
@@ -1213,7 +1215,7 @@ def test_the_waiting_backups_are_bounded_by_backup_keep_and_the_oldest_go_first(
     finally:
         volumes.backups.chmod(0o700)
     dropped = [r for r in events.records if r.msg == Event.BACKUP_DROPPED]
-    assert [(r.levelname, r.backup, r.keep) for r in dropped] == [  # type: ignore[attr-defined]
+    assert [(r.levelname, r.backup, r.keep) for r in dropped] == [  # type: ignore[attr-defined]  # a field the log event adds
         ("WARNING", names[0], 3),
         ("WARNING", names[1], 3),
     ]
@@ -1389,7 +1391,7 @@ def test_a_backup_holds_the_external_database_as_its_second_part(
     assert manifest.external.tables == ("run", "note")
     with tarfile.open(volumes.backups / report.name) as tar:
         names = tar.getnames()
-        sums = tar.extractfile("SHA256SUMS").read().decode()  # type: ignore[union-attr]
+        sums = tar.extractfile("SHA256SUMS").read().decode()  # type: ignore[union-attr]  # a regular file of the archive
     assert names[4:] == [
         "config/core.sqlite",
         "config/settings/notes.xml",

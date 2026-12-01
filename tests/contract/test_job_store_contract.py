@@ -93,11 +93,11 @@ def test_a_taken_job_runs_as_long_as_its_lock_is_held(store: Store) -> None:
     job = _new(store)
     taken = _taken(store)
     assert (taken.job.id, taken.job.state) == (job, JobState.RUNNING)
-    assert store.summary(job).state is JobState.RUNNING  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.RUNNING  # type: ignore[union-attr]  # the test made it, so it is there
     assert store.running() == (job,)
     assert store.interrupted() == ()
     _release(store, taken)
-    assert store.summary(job).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.INTERRUPTED  # type: ignore[union-attr]  # the test made it, so it is there
     assert [found.id for found in store.interrupted()] == [job]
     assert store.running() == ()
 
@@ -142,7 +142,7 @@ def test_a_job_that_ended_keeps_its_result_or_error(store: Store) -> None:
         None,
     )
     assert (failed.state, failed.result, failed.error) == (JobState.FAILED, None, failure)
-    assert store.summary(bad).exit_code == 4  # type: ignore[union-attr]
+    assert store.summary(bad).exit_code == 4  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_a_job_finished_while_it_is_read_is_never_seen_interrupted_without_its_result(
@@ -214,7 +214,7 @@ def test_a_job_whose_process_ended_without_its_end_stays_interrupted(store: Stor
     found = store.get(job)
     assert found is not None
     assert (found.state, found.result) == (JobState.INTERRUPTED, None)
-    assert store.summary(job).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.INTERRUPTED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_a_job_that_ended_is_queued_again_without_its_result(store: Store) -> None:
@@ -225,7 +225,7 @@ def test_a_job_that_ended_is_queued_again_without_its_result(store: Store) -> No
     _release(store, _taken(store))
     store.complete(job, status="finished", exit_code=1, result="{}")
     assert store.requeue(job, retry=False) == 0
-    assert store.summary(job).counts.failed == 1  # type: ignore[union-attr]
+    assert store.summary(job).counts.failed == 1  # type: ignore[union-attr]  # the test made it, so it is there
     found = store.get(job)
     assert found is not None
     assert (found.state, found.exit_code, found.result) == (JobState.QUEUED, None, None)
@@ -263,8 +263,8 @@ def test_only_a_waiting_job_is_cancelled(store: Store) -> None:
     taken = _taken(store, running)
     assert store.cancel(waiting)
     assert not store.cancel(running)
-    assert store.summary(waiting).state is JobState.STOPPED  # type: ignore[union-attr]
-    assert store.summary(running).state is JobState.RUNNING  # type: ignore[union-attr]
+    assert store.summary(waiting).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
+    assert store.summary(running).state is JobState.RUNNING  # type: ignore[union-attr]  # the test made it, so it is there
     _release(store, taken)
 
 
@@ -279,7 +279,7 @@ def test_what_the_executor_marks_never_undoes_a_finished_job(store: Store) -> No
     store.complete(interrupted, status="stopped", exit_code=130, result="{}")
     store.interrupt(interrupted)
     store.interrupt(finished)
-    assert [store.summary(job).state for job in (finished, stopped, interrupted)] == [  # type: ignore[union-attr]
+    assert [store.summary(job).state for job in (finished, stopped, interrupted)] == [  # type: ignore[union-attr]  # the test made it, so it is there
         JobState.FINISHED,
         JobState.STOPPED,
         JobState.INTERRUPTED,
@@ -312,7 +312,7 @@ def test_a_restore_whose_number_is_taken_gets_a_new_one(store: Store) -> None:
     taken = _taken(store, job)
     number = store.restored(taken.job, exit_code=0, result="{}")  # the backup had the number
     assert number != job
-    assert store.get(number).state is JobState.FINISHED  # type: ignore[union-attr]
+    assert store.get(number).state is JobState.FINISHED  # type: ignore[union-attr]  # the test made it, so it is there
     _release(store, taken)
 
 
@@ -340,7 +340,7 @@ def test_results_are_recorded_and_failures_kept(store: Store) -> None:
             ItemResult(d, "d", ItemState.FAILED, "item_unexpected", {}, 1, "E-1234"),
         ],
     )
-    counts = store.summary(job).counts  # type: ignore[union-attr]
+    counts = store.summary(job).counts  # type: ignore[union-attr]  # the test made it, so it is there
     assert (counts.done, counts.skipped, counts.failed, counts.pending) == (1, 1, 2, 0)
     assert [(f.item, f.error, dict(f.params), f.error_id) for f in store.failures(job, 10)] == [
         ("c", "file_missing", {"path": "/c"}, None),
@@ -355,9 +355,9 @@ def test_status_and_stop_requests(store: Store) -> None:
     assert store.stop_requested(job)
     store.set_status(job, "stopped")
     assert not store.stop_requested(job)
-    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
     store.set_status(job, "finished")
-    assert store.summary(job).state is JobState.FINISHED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.FINISHED  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_jobs_are_listed_newest_first(store: Store) -> None:
@@ -494,7 +494,7 @@ def test_a_retried_job_keeps_its_failed_attempt_and_waits_until_it_is_due(store:
         store.requeue(job, retry=False)
     store.complete(job, status="finished", exit_code=4)  # its last attempt failed too
     store.requeue(job, retry=False)
-    assert store.get(job).attempt == 1  # type: ignore[union-attr]
+    assert store.get(job).attempt == 1  # type: ignore[union-attr]  # the test made it, so it is there
     assert store.take(job) is not None
     assert len(store.attempts(job)) == 1
 

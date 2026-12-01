@@ -28,6 +28,7 @@ read as ended is like one the database no longer has: writing to it makes a new 
 asynchronous calls run the same code in a thread, so that the same rules hold for them.
 """
 
+# Any (QUA-02): a session holds whatever the program stored in it.
 from typing import Any, cast
 
 from asgiref.sync import sync_to_async

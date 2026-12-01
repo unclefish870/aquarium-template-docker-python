@@ -9,6 +9,8 @@ live data; the app's content beside its frame is covered.
 
 import io
 from collections.abc import Iterator
+
+# Any (QUA-02): fixtures that only have to run, and options passed on to Playwright.
 from typing import Any, Literal
 
 import pytest

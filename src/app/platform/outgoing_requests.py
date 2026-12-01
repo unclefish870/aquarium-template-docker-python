@@ -11,6 +11,8 @@ apply automatically.
 import email.message
 from collections.abc import Iterable, Iterator, Mapping
 from http import HTTPStatus
+
+# Any (QUA-02): the requests library's request and header objects, typed loosely.
 from typing import IO, Any, cast
 
 import requests

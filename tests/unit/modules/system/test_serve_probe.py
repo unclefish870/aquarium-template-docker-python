@@ -218,7 +218,7 @@ def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> 
 
 
 def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: Path) -> None:
-    """`WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL`, the watcher, the scribe, the rack cache."""
+    """`WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, the watcher, the scribe, the rack cache."""
     state = tmp_path / "s.json"
     ServeState(
         cores=8, workers=2, workers_by_cores=8, steward_requests=51, draining=["web-3"]

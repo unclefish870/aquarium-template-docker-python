@@ -37,7 +37,7 @@ def translated(alias: str = CORE) -> Iterator[None]:
     try:
         yield
     except Error as error:
-        from django.db import connections  # noqa: PLC0415
+        from django.db import connections  # noqa: PLC0415 - Django is set up
 
         file = str(connections[alias].settings_dict.get("NAME", ""))
         if is_busy(error):  # lost against other writers outside `retrying()` (DAT-11)
@@ -119,5 +119,5 @@ def json_value(value: object) -> object:
 
 
 def stored_datetime(value: datetime) -> str:
-    """A datetime as Django stores it in SQLite: UTC, without the offset, for Spezial-SQL."""
+    """A datetime as Django stores it in SQLite: UTC, without the offset, for raw SQL."""
     return str(value.astimezone(UTC).replace(tzinfo=None))

@@ -1,0 +1,138 @@
+# Guide: working data outside the program
+
+How a module reaches the user's data: files on `/data` and in external paths through the file gateway, records in
+the program's own external database through the relational database gateway, a foreign database, large inputs, and
+the safeguards when the program changes the user's data. Not binding by itself; the rules are DAT-01, DAT-08, DAT-12,
+DAT-13, DAT-17 and BAK-08 in `rules-persistence.md` and `rules-backup.md`. References in the template: the module
+`example` (`area_files.py`, `sql_models.py`, `sql_run_history.py`, `sql_foreign_catalog.py`, `check file`).
+
+## 1. Files on `/data` and in external paths
+
+**The places.** `/data` holds the program's folders, each listed with its purpose under `data.folders` in
+`config/backend/app_config.yaml` and with an entry in the data map (`kind = "data-folder"`, `kept` as the user decided
+in planning). The template brings `files/` (rename it to what it holds), `exports/` and `originals/`; `backups/` is
+fixed and written only by the backup. A folder of another program is an external path:
+
+```yaml
+external_paths:
+  photos: {path: /media/photos, read_only: true, purpose: "photos to import"}
+```
+
+with its volume in `compose.yaml`, the host folder in `.env` (`config/build/environment.toml`), and its entry in the
+data map (`kind = "external-path"`, `where = "external_paths.photos"`). The program never cleans up an external path,
+writes there only where it is not `read_only`, and holds no lock there.
+
+**The way.** A module never names a path below `/data` and never calls `open()`, `Path.read_bytes()`, `os.listdir` or
+`shutil` on working data (`test_working_data_paths.py`). Its adapter gets a `FileArea` from the wiring
+(`parts.areas[paths.data].below("<folder>")` for its own folder) and speaks to it in paths relative to the area:
+
+| Need | `FileArea` |
+| --- | --- |
+| does it exist, what is it | `info(path)`; `FileMissingError` when not; never an `exists()` before the act |
+| the entries of a folder | `children(folder)`; every file below it, sorted and one at a time: `files_below(folder)` |
+| read, also a range | `with area.read(path, start=..., end=...) as stream:` |
+| write atomically | `write(path, content_or_pieces, new_only=True, size=expected)` returns `Written(size, sha256)` |
+| copy, move, delete | `copy(..., new_only=...)`, `move(...)`, `delete(path)`; `delete_tree` only in the program's own area |
+| space, reachable | `free_bytes()`, `healthy()`, `capabilities` |
+
+A write goes to a part file and is renamed when complete; a killed write leaves a part file the upkeep removes after a
+day. A full volume stops the one write with `data_volume_full`, before the reserve is touched. A `/data` that is away
+fails only the commands that need it, with exit code 4.
+
+**Files and rows that belong together** (BAK-08): incoming files are never replaced (`new_only=True`); the SHA-256 that
+`write` returns is stored with path and size in a table of the module, in the same use case; importing the same bytes
+under the same name again changes nothing, different bytes under an existing name are refused; a `check` command reads
+the file and reports `intact`, `changed` or `unknown`. The example's `RecordedFile` and `check file` are the pattern.
+
+## 2. Data the program changes
+
+The plan lists every operation that changes, overwrites or deletes the user's data, and the user chose its safeguard
+(`data_protection`, DAT-12): a dry run (`--dry-run` checks everything and changes nothing), copies of the originals
+(under `/data/originals/` through the file gateway, kept "with its job"), an undo log (a table of the module, so that
+`undo job` restores), a start warning (`confirm`, `--yes`). An operation that moves or renames files writes the undo
+entry before the change, in a short transaction of its own (DAT-11).
+
+## 3. Large inputs
+
+Data that grows with the input is streamed: `files_below` yields one file at a time, a CSV is read row by row, an
+answer of a service in pieces (DAT-08). What must be collected, sorted or joined goes into a temporary SQLite database,
+never into a list of everything; `/tmp` holds only 128 MiB in memory and is no place for it. A job that processes many items lists them one at a time as items of a
+task (DAT-10, `aquarium-backend`), and runs them in parallel only after a measurement (DAT-11).
+
+## 4. The program's own external database
+
+With the block `external-db`, working data that need a database live in PostgreSQL, reached only through the
+relational database gateway (DAT-13). The user installed the server (DAT-02, AUT-09); the connection comes from
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password`. Without `DB_HOST` the gateway is silent and
+nothing loads SQLAlchemy.
+
+**A table:**
+
+1. The model in `adapters/sql_models.py` on the gateway's `Base`, typed with `Mapped[...]`; the file named in
+   `EXTERNAL_MODELS` of `bootstrap.py` (between the block's markers when a block owns the module).
+2. Its entry in the data map: `name` = the table, `kind = "external-db"`, `where = "external-db"`, `kept` as the user
+   decided for these data, `backup = true` (a structural test compares the entries with the models).
+3. The revision: `scripts/dev scripts/external_migration.py new "<what it changes>"` writes it into
+   `platform/gateways/relational_gateway/migrations/versions/` from the difference between the models and the
+   revisions; read it before keeping it.
+4. The store `adapters/sql_<thing>.py`: SQLAlchemy and the models imported inside the methods; every method one unit
+   of work in `with self._database.transaction() as session:`, which commits at its end and rolls back on an error;
+   domain objects out, never a row object.
+5. A fake and the contract test (against SQLite in memory in the fast gate); the e2e test against a real PostgreSQL in
+   the full gate.
+6. A clean-up command of the module (`schedulable`, a dry run, its limit as a setting) when the user decided the data
+   go after a time or beyond a number (DAT-17).
+
+**Schema for PostgreSQL:**
+
+- Primary keys as a growing integer (`Mapped[int] = mapped_column(primary_key=True)`; `BigInteger` for a table that
+  may pass two billion rows); a public identifier that must not be guessed is a second unique column (a UUIDv7), never a
+  random UUID as the key.
+- Constraints and indexes get their names from the naming convention of `Base`; a `CheckConstraint` gets a short
+  `name=`, so that a later revision finds it.
+- `Text` or `String(n)` for text, `DateTime(timezone=True)` for every time (stored as `timestamptz`, written in UTC),
+  `Numeric` for money, never a float; `JSONB` only for values never filtered by.
+- `NOT NULL` wherever a value is required (`Mapped[str]`, not `Mapped[str | None]`); a fixed set of values as a
+  `CheckConstraint`, not a native enum type (an enum type is hard to change in a revision).
+- Every foreign key column inside the database has its index (PostgreSQL creates none), with `ON DELETE` stated.
+  An account is a name with an index, never a relation: the accounts live in the program's core.
+
+**Revisions:** "expand first, remove later". A version adds a column (nullable or with a default), fills it, and moves
+the code over; a later version drops the old column. A revision has no way back: a failed migration is rolled back by
+the database, and the copies of the SQLite files are put back (DAT-04). A revision that ran on a user's database is
+never changed. Never `DROP`, a type change that rewrites a large table, or a new `NOT NULL` without a default in the
+same version that still reads the old shape.
+
+**Queries:** the same as in `guide-tables.md` §4 (keyset paging, an index per query path, bare columns in filters, no
+query per row: `selectinload` for the many side, `joinedload` for one-to-one, or one query with `in_()`), plus:
+
+- Keep each transaction short; nothing waits for a person, a file or a service inside it. A connection idle inside a
+  transaction holds back PostgreSQL's clean-up for the whole database.
+- PostgreSQL's default isolation sees a new snapshot per statement; a unit of work that reads, decides and writes
+  either writes conditionally (`UPDATE ... WHERE state = 'waiting'`, the row count tells who won), or takes the row
+  with `with_for_update()`.
+- A refusal that may pass later (a lost connection, a serialization failure, a deadlock, a lock or statement timeout)
+  becomes `ExternalDatabaseUnavailableError`, exit code 4: a job with `retries` runs again. Any other refusal is a
+  `RefusedError` and is not tried again. The store does not retry by itself.
+- Many rows in batches of a few hundred to a few thousand per statement; a large import as a task with items.
+- Each process keeps a small pool (`external_db.pool_size`, `max_overflow`); processes × (pool + overflow) stays below
+  the server's `max_connections`, as `docs/operations.md` shows. Never raise the pool to solve a slow query.
+
+**When it is away:** the commands that need it fail with exit code 4 and name host and database; `health` stays
+healthy; nothing else of the program stops. A use case that writes the external database and the SQLite files writes
+the business data first, then the core (no transaction across both).
+
+## 5. A foreign database
+
+A database another system owns is read, never migrated and never backed up (DAT-13). The agent adds it as a second
+`ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, and reads it with SQLAlchemy
+Core and reflection behind a port (`sql_foreign_catalog.py` is the reference), on PostgreSQL inside a read-only
+transaction. Its tables have no models in `EXTERNAL_MODELS` and no entries of kind `external-db`; the place is named in
+the data map as what it is.
+
+## 6. Backup of working data
+
+The program's own external database is the second part of every backup (BAK-02). For the files on `/data`, the
+external paths and a foreign database, the agent always offers a backup and the user decides how: through the program
+(a tool of the external system called through a tool adapter) or through the system's own backup; the plan records it
+(BAK-08). Backups lie in `/data/backups/`, so the agent recommends a `/data` on another disk than `/config` (BAK-05).

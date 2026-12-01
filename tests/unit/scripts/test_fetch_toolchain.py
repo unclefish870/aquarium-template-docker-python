@@ -8,6 +8,8 @@ import sys
 import urllib.error
 from email.message import Message
 from pathlib import Path
+
+# Any (QUA-02): entries as tomllib reads them.
 from typing import Any
 
 import pytest

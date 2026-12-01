@@ -42,8 +42,8 @@ from app.stewards import children_paths, log_settings, log_to_spool
 
 # The folder of the watcher belongs to the program alone, as the other run folders.
 FOLDER_MODE = 0o770
-# The setting of the cap on the web workers (`WEB_WORKERS_MAX`).
-WORKERS_MAX = "web.workers_max"
+# The setting of the cap on the web workers (`WEB_MAX_WORKERS`).
+MAX_WORKERS = "web.max_workers"
 # How long the probe waits for a lock of SQLite: a database that is busy answers with an error,
 # never with a freeze.
 PROBE_BUSY_SECONDS = 0.2
@@ -78,17 +78,17 @@ def watch() -> int:
         counts=places_of(paths, WEB).counts,
         rack_cache=paths.rack_cache,
     )
-    Watcher(places, probe, workers_max=workers_max(paths, os.environ)).run(stop)
+    Watcher(places, probe, max_workers=max_workers(paths, os.environ)).run(stop)
     return 0
 
 
-def workers_max(paths: AppPaths, environ: Mapping[str, str]) -> int | None:
-    """The cap of `WEB_WORKERS_MAX` on the web workers, as settings.xml defines it (UI-02).
+def max_workers(paths: AppPaths, environ: Mapping[str, str]) -> int | None:
+    """The cap of `WEB_MAX_WORKERS` on the web workers, as settings.xml defines it (UI-02).
 
     The watcher has no database and reads the variable itself; `serve` refused an invalid value
     at its start already, so one here is no cap. At least `MIN_WORKERS`, without a word.
     """
-    setting = load_definition(paths.settings_definition).settings[WORKERS_MAX]
+    setting = load_definition(paths.settings_definition).settings[MAX_WORKERS]
     try:
         value = setting.parse(environ.get(setting.environment or "", ""))
     except SettingsError:

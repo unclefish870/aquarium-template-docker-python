@@ -7,7 +7,7 @@ import signal
 import subprocess
 from pathlib import Path
 
-import brotli  # type: ignore[import-untyped]
+import brotli  # type: ignore[import-untyped]  # brotli ships no types
 import pytest
 
 import vue

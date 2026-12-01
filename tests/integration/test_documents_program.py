@@ -116,7 +116,7 @@ def test_a_writer_killed_in_the_middle_leaves_the_file_whole(
     killed, *others = _processes(send, *((socket, GROUP, n * 1000, 200) for n in range(1, 4)))
     while not group_file(paths.documents, GROUP).exists():
         time.sleep(0.01)
-    os.kill(killed.pid, signal.SIGKILL)  # type: ignore[arg-type]
+    os.kill(killed.pid, signal.SIGKILL)  # type: ignore[arg-type]  # the process was started, so it has a pid
     assert _joined([killed, *others]) == [-signal.SIGKILL, 0, 0]
     stored = _stored(paths)
     mine = sorted(doc_id for doc_id, document in stored.items() if document["by"] == 1000)

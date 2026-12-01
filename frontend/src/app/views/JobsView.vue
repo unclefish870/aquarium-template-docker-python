@@ -16,7 +16,7 @@ import ExportButton from "../../transfer/ExportButton.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
 import { BADGE, type JobState, progress, continuable, retryable, STATES, stoppable, useJobList, what } from "../jobs";
-import { useJobActions } from "../jobActions";
+import { useJobActions } from "../job-actions";
 import { sessionQuery, useTexts } from "../session";
 import { vScrollable } from "../../components/scrolling";
 

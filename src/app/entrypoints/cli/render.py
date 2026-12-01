@@ -6,6 +6,8 @@ missing.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+
+# Any (QUA-02): a renderer takes the result of any command.
 from typing import Any
 
 from app.catalog.commands import COMMANDS

@@ -426,7 +426,7 @@ class Deputy:
 
 def _start(command: Sequence[str], environ: Mapping[str, str]) -> subprocess.Popen[bytes]:
     # A fixed command line of the program itself and the user's words as arguments; no shell.
-    return subprocess.Popen(list(command), env=dict(environ))  # noqa: S603
+    return subprocess.Popen(list(command), env=dict(environ))  # noqa: S603 - the program's own command line, no shell
 
 
 def _wait(process: subprocess.Popen[bytes]) -> int:
@@ -493,4 +493,4 @@ def _unmarked(paths: AppPaths, call: Call, pid: int, detail: str) -> None:
 
 def _restore(previous: dict[int, object]) -> None:
     for number, handler in previous.items():
-        signal.signal(number, handler)  # type: ignore[arg-type]
+        signal.signal(number, handler)  # type: ignore[arg-type]  # handlers kept as `object`, as `signal.getsignal` gives them

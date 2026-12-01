@@ -14,6 +14,8 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
+
+# Any (QUA-02): the MCP server and JSON answers.
 from typing import Any
 
 import pytest

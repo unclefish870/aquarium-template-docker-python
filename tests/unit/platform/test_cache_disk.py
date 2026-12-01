@@ -57,7 +57,7 @@ def test_a_pickled_value_is_refused_removed_and_never_run(
     assert not marker.exists()
     assert not cache.has_key("session")  # removed
     refused = [r for r in events.records if r.msg is Event.CACHE_ENTRY_REFUSED]
-    assert [r.detail for r in refused] == ["mode 4, bytes"]  # type: ignore[attr-defined]
+    assert [r.detail for r in refused] == ["mode 4, bytes"]  # type: ignore[attr-defined]  # a field the log event adds
 
 
 def test_a_pickled_key_is_never_read(tmp_path: Path) -> None:
@@ -89,7 +89,7 @@ def test_rows_the_program_never_writes_are_refused(
     _inject(cache, "entry", raw=1, mode=mode, value=value)
     assert cache.get("entry", "missing") == "missing"
     refused = [r for r in events.records if r.msg is Event.CACHE_ENTRY_REFUSED]
-    assert [r.detail for r in refused] == [detail]  # type: ignore[attr-defined]
+    assert [r.detail for r in refused] == [detail]  # type: ignore[attr-defined]  # a field the log event adds
 
 
 def test_values_are_json_or_raw_numbers(tmp_path: Path) -> None:

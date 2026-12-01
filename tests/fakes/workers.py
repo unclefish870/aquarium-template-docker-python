@@ -33,6 +33,6 @@ def django_database(_number: int) -> str:
 
     if "django.conf" not in sys.modules:
         return ""
-    from django.conf import settings  # noqa: PLC0415
+    from django.conf import settings  # noqa: PLC0415 - only when Django is loaded
 
     return str(settings.DATABASES["default"]["NAME"]) if settings.configured else ""

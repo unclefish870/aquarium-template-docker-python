@@ -3,6 +3,8 @@
 import datetime
 import tomllib
 from pathlib import Path
+
+# Any (QUA-02): pip-audit's JSON report and its exception list.
 from typing import Any
 
 import python_audit

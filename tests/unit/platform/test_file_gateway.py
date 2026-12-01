@@ -16,7 +16,7 @@ from typing import NoReturn
 
 import pytest
 import stamina
-from boltons.fileutils import atomic_save  # type: ignore[import-untyped]
+from boltons.fileutils import atomic_save  # type: ignore[import-untyped]  # boltons ships no types
 
 from app.kernel.errors import AdapterError
 from app.kernel.files import FileMissingError, Reach, StorageCapabilities
@@ -225,7 +225,7 @@ def test_a_passing_error_of_a_share_is_tried_again_and_a_final_one_is_not(
         calls.append(str(path))
         if stale.pop() if stale else False:
             raise OSError(errno.ESTALE, "stale file handle")
-        return real(path, *args, **kwargs)  # type: ignore[arg-type]
+        return real(path, *args, **kwargs)  # type: ignore[arg-type]  # the original, with what it was given
 
     monkeypatch.setattr(os, "stat", flaky)
     with stamina.set_testing(True, attempts=4, cap=True):

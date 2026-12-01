@@ -130,7 +130,7 @@ def serving(tmp_path: Path) -> Iterator[Serving]:
         "PYTHONPATH": python_path,
         "STEADY_SHORT": "1",
     }
-    command = [sys.executable, str(ROOT / "tests" / "serving.py"), *map(str, ports)]
+    command = [sys.executable, str(ROOT / "tests" / "support" / "serving.py"), *map(str, ports)]
     process = subprocess.Popen(command, env=environ)  # noqa: S603 - the test's own script
     try:
         base = f"http://127.0.0.1:{ports[0]}"
@@ -447,7 +447,7 @@ def _rows(serving: Serving) -> dict[str, int]:
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             ).fetchall()
             for (table,) in tables:
-                count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()  # noqa: S608
+                count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()  # noqa: S608 - a table name SQLite listed
                 rows[f"{name}.{table}"] = int(count[0])
     return rows
 

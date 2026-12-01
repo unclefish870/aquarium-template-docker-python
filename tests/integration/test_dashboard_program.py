@@ -23,11 +23,11 @@ MOVED = [{"id": "jobs", "x": 6, "y": 1, "w": 6, "h": 2}]
 def _layouts(cli: Cli, user: str) -> dict[str, object]:
     shown = cli("type", "layout", "--user", user, "--json")
     assert shown.code == ExitCode.SUCCESS, shown.stderr
-    return json.loads(shown.stdout)  # type: ignore[no-any-return]
+    return json.loads(shown.stdout)  # type: ignore[no-any-return]  # JSON as it was read
 
 
 def _places(cli: Cli, user: str) -> dict[str, object]:
-    return {one["name"]: one["places"] for one in _layouts(cli, user)["dashboards"]}  # type: ignore[attr-defined]
+    return {one["name"]: one["places"] for one in _layouts(cli, user)["dashboards"]}  # type: ignore[attr-defined]  # JSON as the CLI printed it
 
 
 def test_the_layout_is_kept_with_the_documents_and_goes_with_the_account(

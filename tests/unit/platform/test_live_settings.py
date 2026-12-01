@@ -27,7 +27,7 @@ class Stored:
 
     def settings(self) -> Settings:
         self.reads += 1
-        return replace(START, ui=replace(START.ui, language=self.language))  # type: ignore[arg-type]
+        return replace(START, ui=replace(START.ui, language=self.language))  # type: ignore[arg-type]  # a language of the program as a plain `str`
 
     def change(self, language: str) -> None:
         self.language = language

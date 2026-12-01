@@ -12,6 +12,8 @@ import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+
+# Any (QUA-02): the test client's extra headers and JSON answers.
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlencode
 from wsgiref.util import setup_testing_defaults
@@ -468,7 +470,7 @@ def _answer_of_the_wsgi_server(
     def start_response(status: str, given: list[tuple[str, str]], *_: object) -> None:
         started.extend((int(status.split(maxsplit=1)[0]), dict(given)))
 
-    answer = application(environ, start_response)  # type: ignore[arg-type]
+    answer = application(environ, start_response)  # type: ignore[arg-type]  # the test's `start_response`
     try:
         body = json.loads(b"".join(answer))
     finally:
@@ -610,7 +612,7 @@ def test_calls_per_minute_count_per_user_and_per_access(web: WebFactory) -> None
     limit = _Limit()
     _call(limit, _access(access_id=1))
     assert limit.taken == ["ben", "access:1"]
-    from app.entrypoints.web.api_calls import RequestError  # noqa: PLC0415
+    from app.entrypoints.web.api_calls import RequestError  # noqa: PLC0415 - Django set up by `web`
 
     with pytest.raises(RequestError) as waiting:
         _call(limit, _access(access_id=2))  # the user's minute is used up
@@ -635,7 +637,7 @@ def test_a_backup_downloads_from_outside_when_the_role_lists_backups(web: WebFac
     keeper = _token(browser, "ben", "keeper", name="nas")
     whole = _get(browser, address, keeper)
     assert whole.status_code == 200
-    content = b"".join(whole.streaming_content)  # type: ignore[attr-defined]
+    content = b"".join(whole.streaming_content)  # type: ignore[attr-defined]  # a streamed answer
     assert content == (browser.site.app.paths.data / "backups" / backup.name).read_bytes()
     part = _get(browser, address, keeper, HTTP_RANGE="bytes=0-9")
     assert (part.status_code, part["Content-Range"]) == (206, f"bytes 0-9/{backup.size}")

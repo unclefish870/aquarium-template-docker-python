@@ -8,6 +8,8 @@ without the token or with a wrong one 401.
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+
+# Any (QUA-02): schemathesis' case is generic.
 from typing import Any
 
 import pytest
@@ -32,7 +34,7 @@ class _Token:
     def get(self, case: Case[Any], context: AuthContext) -> str:  # noqa: ARG002 - its protocol
         return _TOKENS[-1]
 
-    def set(self, case: Case[Any], data: str, context: AuthContext) -> None:  # noqa: ARG002
+    def set(self, case: Case[Any], data: str, context: AuthContext) -> None:  # noqa: ARG002 - the signature schemathesis calls
         case.headers["Authorization"] = f"Bearer {data}"
 
 

@@ -104,8 +104,8 @@ def _sqlite_engine(file: Path) -> Callable[[], Engine]:
         @event.listens_for(engine, "connect")
         def keys(connection: object, _record: object) -> None:
             connection.autocommit = True  # type: ignore[attr-defined]  # a pragma outside it
-            connection.execute("PRAGMA foreign_keys = ON")  # type: ignore[attr-defined]
-            connection.autocommit = False  # type: ignore[attr-defined]
+            connection.execute("PRAGMA foreign_keys = ON")  # type: ignore[attr-defined]  # SQLite's own connection below SQLAlchemy's
+            connection.autocommit = False  # type: ignore[attr-defined]  # SQLite's own connection below SQLAlchemy's
 
         return engine
 

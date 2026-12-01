@@ -11,6 +11,8 @@ process that the others would miss.
 
 import threading
 from collections.abc import Callable
+
+# Any (QUA-02): the pickled state of a dataclass.
 from typing import Any
 
 from app.kernel.errors import AppError

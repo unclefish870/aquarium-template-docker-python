@@ -30,7 +30,7 @@ None yet.
 - Milestone: not decided yet \u2013 run the planning workflow
 - Step: \u2013
 - Done: \u2013
-- Next: start round (skill §4)
+- Next: start round (skill `aquarium-planning`)
 - Open points: \u2013
 """
 
@@ -65,7 +65,7 @@ def _configured_agents(
 
 def _git(folder: Path, *args: str) -> None:
     subprocess.run(  # noqa: S603 - fixed git commands in test repo
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *args],  # noqa: S607
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *args],  # noqa: S607 - git from PATH
         cwd=folder,
         check=True,
         capture_output=True,

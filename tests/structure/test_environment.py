@@ -11,6 +11,8 @@ import subprocess
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
+
+# Any (QUA-02): TOML as tomllib reads it.
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -167,7 +169,7 @@ def test_compose_env_example_and_the_listing_agree() -> None:
 def test_a_local_env_is_ignored_and_follows_the_same_rules() -> None:
     """A user's .env is never committed (git check-ignore, like .secrets/) and holds no secret."""
     ignored = subprocess.run(
-        ["git", "check-ignore", "--quiet", ".env"],  # noqa: S607
+        ["git", "check-ignore", "--quiet", ".env"],  # noqa: S607 - git from PATH
         cwd=ROOT,
         check=False,
     )

@@ -250,6 +250,6 @@ def read_report(path: Path) -> dict[str, tuple[int, int, int, int]] | None:
             continue
         numbers = [values.get(name) for name in ("used", "hits", "misses", "units")]
         if all(type(n) is int and n >= 0 for n in numbers):
-            used, hits, misses, units = (int(n) for n in numbers)  # type: ignore[arg-type]
+            used, hits, misses, units = (int(n) for n in numbers)  # type: ignore[arg-type]  # checked to be `int` just above
             found[kind] = (used, hits, misses, units)
     return found

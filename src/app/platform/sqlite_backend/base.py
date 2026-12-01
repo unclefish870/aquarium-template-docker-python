@@ -52,6 +52,8 @@ import time
 import weakref
 from collections.abc import Callable
 from pathlib import Path
+
+# Any (QUA-02): Django's database backend passes on any arguments and parameters.
 from typing import Any
 
 from django.db.backends.sqlite3 import base

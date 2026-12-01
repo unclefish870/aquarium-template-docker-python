@@ -262,8 +262,8 @@ scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0
 | `scripts/mirror_images --load` | loads the kept images that Docker lacks and unpacks them as OCI layouts the build takes by the same digest (`toolchain/images/compose.<service>.yaml`); `scripts/update_toolchain fetch` runs it |
 | `scripts/prune <block>… [--without-language <code>] [--pointer <tool>] [--template-only] [--dry-run] [--no-lock]`, `scripts/prune --restore <block>… [--from <path>]` | removes building blocks, an interface language, the pointer of an AI tool or the template-only files with everything that belongs to them, and relocks; `--restore` brings them back from the template version in `[standards]` (its tag, or the copy after `--from`, which must carry the same skill checksums); exit 1 while leftovers remain (SET-03, BLK-05) |
 | `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05); reads only the repository and the dev container, and stops when a source is missing or out of date (the Debian inventory, the inventory of what the binaries compile in, the npm packages, the extension's license) |
-| `scripts/setup check [--plan records/plan.md]`, `scripts/setup apply [--from-plan records/plan.md] [flags] [--dry-run]` | `check` verifies the start (SET-02) and that every mandatory item of PLN-05 that applies is answered; `apply` carries out steps 2 to 7 of M1-S1 (SET-01): pruning with relocking, program name and first version from `scope`, decoupling with the archived files in Git or the project's release (SET-07), `LICENSE` with its full text, project README, the documents of DOC-03, `AGENTS.md`, `records/`, the notices; the plan is read by its keys, flags win, and `--owner`, `--description` and `--backup-working-data` are always given; `--dry-run` lists every file it would write |
-| `scripts/convert prepare --from <template> --target <repo>\|check\|screens` | assists conversions (CNV-01, CNV-05, CNV-06, CNV-11): `prepare` copies template files (with `--template-owned-only` the skill, `AGENTS.md`, the pointers and `records/`) into an existing repository (Way A) without overwriting a file or writing through a link and sets `[standards]`, `check` verifies conversion preconditions and `records/conversion/`, and `screens` builds side-by-side PNG comparisons of old vs. rebuilt UI screens; the folders after `--from` and `--target` count from where the command runs, also outside the project (`scripts/dev --paths`) |
+| `scripts/setup check [--plan records/plan.md]`, `scripts/setup apply [--from-plan records/plan.md] [flags] [--dry-run]` | `check` verifies the start (SET-02) and that every mandatory item of PLN-05 that applies is answered; `apply` carries out steps 2 to 7 of M1-S1 (SET-01): pruning with relocking, program name and the version `0.0.0` (REL-08), the program's command in the examples, decoupling with the archived files in Git or the project's release (SET-07), `LICENSE` with its full text (any other license than the five shipped ones from `--license-file inbox/<file>`), project README, the documents of DOC-03, `AGENTS.md`, `records/`, the notices; the plan is read by its keys, flags win, and `--owner`, `--description` and `--backup-working-data` are always given; `--dry-run` lists every file it would write |
+| `scripts/convert prepare --from <template> --target <repo>\|check\|screens` | assists conversions (CNV-01, CNV-05, CNV-06, CNV-11): `prepare` copies template files (with `--template-owned-only` the skills, `AGENTS.md`, the pointers and `records/`) into an existing repository (Way A) without overwriting a file or writing through a link and sets `[standards]`, `check` verifies conversion preconditions and `records/conversion/`, and `screens` builds side-by-side PNG comparisons of old vs. rebuilt UI screens; the folders after `--from` and `--target` count from where the command runs, also outside the project (`scripts/dev --paths`) |
 | `scripts/finish check` | the read-only checks of the clean-up in the closing milestone (FIN-01, FIN-06 to FIN-09): building blocks against `records/plan.md` (unused, gone, unverified, used but not planned), the purpose table of the building blocks (STK-02), the structural tests for blocked tools and documentation drift, template leftovers, what stays, TODO and FIXME comments, suggestions left in the plan, the banner, the playground, the inbox, the records; exit 1 while anything is open |
 | `scripts/finish blocks [--remove [<block>…]]`, `scripts/finish clean --apply` | remove the blocks the plan does not keep (or the named ones), the reference blocks and the template-only files through `scripts/prune`; `--dry-run` shows what would go |
 | `scripts/finish inbox [--delete]` | lists `inbox/` and `inbox/processed/` against `records/inbox-index.md`; `--delete` removes both after the one question to the user (FIN-07) |
@@ -309,7 +309,7 @@ not yet committed:
 | pytest | the unit, contract and structural tests, in parallel |
 | `scripts/current_state.py` | `AGENTS.md` "Current state" keeps its required fields; in the commit hook of a configured project also that the commit updates it (an amend against the commit before; not the first commit, merge, rebase, cherry-pick, revert, or a commit of only `playground/` or `records/`); the gates check only the form (GIT-12, DOC-11) |
 | gitleaks | secrets in the files |
-| `scripts/api_stability.py` | with oasdiff, a breaking change of the API against the last release (docs/api.md, UI-18) | <!-- aquarium:block external-access -->
+| `scripts/api_stability.py` | with oasdiff, a breaking change of the API against the last stable version (docs/api.md, UI-18) | <!-- aquarium:block external-access -->
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
 break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
@@ -321,8 +321,8 @@ break. It compares the files Git would commit now with the state that last passe
 | `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration or to `config/frontend/` (tokens, texts) |
 | the interface, the web entry point, the kernel, the interface's texts and tokens, the browser tests | the browser tests (`tests/browser/`) |
 | the npm packages, `vite.config.ts`, `config/build/`, `config/frontend/`, or a file of the interface that marks a block | the bundle and prune checks of the interface |
-| `config/build/`, the packages, `tests/blocks.py`, `tests/template/`, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> |
-| `config/build/`, `pyproject.toml`, `uv.lock`, `tests/blocks.py`, `tests/template/`, or a file that marks a part of `external-connections` | in the template only: the program without `external-connections` (and so without `external-access`), which calls nothing outside, and the unit and structural tests of that copy | <!-- aquarium:block external-connections --> |
+| `config/build/`, the packages, `tests/support/blocks.py`, `tests/template/`, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> |
+| `config/build/`, `pyproject.toml`, `uv.lock`, `tests/support/blocks.py`, `tests/template/`, or a file that marks a part of `external-connections` | in the template only: the program without `external-connections` (and so without `external-access`), which calls nothing outside, and the unit and structural tests of that copy | <!-- aquarium:block external-connections --> |
 | the web entry point, the platform or the processes of `serve` | the web workers under load |
 | the Dockerfile, Compose, the packages, the entry points, the processes of `serve`, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
 
@@ -372,7 +372,7 @@ failed run, and fix the test that leaves something behind, not the order.
 every operation of `docs/openapi.json`, valid and invalid, and sends them to the program in-process, signed in as an
 administrator. No answer may be a server error, each must match its status code, headers and schema, and invalid
 input and a call without the sign-in or with a wrong one must be refused. Each operation is a test of its own
-(`-k "dir/job"`); a finding names the call as `curl`. Its settings are in `tests/schema_calls.py`: 50 calls per
+(`-k "dir/job"`); a finding names the call as `curl`. Its settings are in `tests/support/schema_calls.py`: 50 calls per
 operation, 200 at full strength; the operations that need the external database at once are left out (the relational
 database gateway part of the full gate has one). "Every call the schema allows succeeds" is off: the catalog checks
 more than a schema can say (a dry run before `confirm`, `If-Match`, the rules of names and paths).
@@ -406,7 +406,7 @@ scripts), then runs the command:
 | `scripts/dev scripts/vue.py related [<file>…]` | Vitest without coverage, only the tests that import one of the files (paths below `frontend/`), all without files; part of the check gates |
 | `scripts/dev scripts/vue.py mutation [<file>…]` | Stryker changes the TypeScript modules line by line and runs the tests that cover the line, only the given modules if named; fails below the limit in `frontend/stryker.config.json` (QUA-11); part of the mutation gates |
 | `scripts/dev scripts/vue.py treemap` | builds once more and draws `frontend/reports/treemap.html`: which package takes how much of which built file |
-| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit-exceptions.toml` accepts (`docs/security.md`); part of the full gates (SEC-13) |
+| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit_exceptions.toml` accepts (`docs/security.md`); part of the full gates (SEC-13) |
 
 The build writes every file with a content hash in its name and lists them in `.vite/manifest.json`; Django links
 the stylesheet, `icons.svg` and the pages' script from there, serves the app's page `index.html` (built from
@@ -498,14 +498,14 @@ publication needs the owner's permission (GIT-10).
 ## Standards updates
 
 The project records its Aquarium version in `[standards]` of `config/build/targets.toml` (REL-12, REL-13).
-`scripts/update_standards` reads the template repository's releases and replaces only template-owned files (the skill,
+`scripts/update_standards` reads the template repository's releases and replaces only template-owned files (the skills,
 the pointer files of the AI tools in use, the template-owned blocks of `AGENTS.md` and the chat package); pruned
 building blocks, languages and unused AI tool pointers stay removed, and project code is never touched.
 
 | Command | What it does |
 | --- | --- |
 | `scripts/update_standards check [--include-prerelease] [--force] [--json]` | default command: read-only check against GitHub releases; skips cleanly when offline or when `update_check = false`, names a private template (it needs `GH_TOKEN`), and offers the newest version that is not declined (REL-13) |
-| `scripts/update_standards apply [--version <ver>] [--from <path>] [--include-prerelease] [--dry-run]` | verifies the skill's `SHA256SUMS`, replaces template-owned files (never through a link), updates `[standards]` and prints changelog/migration notes (REL-12); without `--version` never a declined version; `--from` may lie outside the project |
+| `scripts/update_standards apply [--version <ver>] [--from <path>] [--include-prerelease] [--dry-run]` | verifies every skill's `SHA256SUMS`, replaces template-owned files (never through a link), updates `[standards]` and prints changelog/migration notes (REL-12); without `--version` never a declined version; `--from` may lie outside the project |
 | `scripts/update_standards decline <version>` | records exactly this version in `[standards].declined` so it is not offered again (REL-13) |
 
 Standards releases follow SemVer: **major** = code migration needed in existing projects (planned as a milestone of its

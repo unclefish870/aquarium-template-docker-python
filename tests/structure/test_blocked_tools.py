@@ -10,6 +10,8 @@ import json
 import re
 import tomllib
 from fnmatch import fnmatchcase
+
+# Any (QUA-02): TOML as tomllib reads it.
 from typing import Any
 
 from blocks import ROOT, files, text
@@ -17,7 +19,7 @@ from blocks import ROOT, files, text
 BLOCKED: list[dict[str, Any]] = tomllib.loads(
     (ROOT / "config" / "build" / "blocked.toml").read_text(encoding="utf-8")
 )["blocked"]
-STACK = ROOT / ".agents" / "skills" / "aquarium" / "references" / "stack.md"
+STACK = ROOT / ".agents" / "skills" / "aquarium-stack" / "references" / "rules-stack.md"
 KINDS = ("python", "npm", "imports", "text")
 _SOURCES = (".ts", ".vue", ".scss")
 # An import path in TypeScript, Vue and Sass, after `from`, `import`, `import(`, `@use`, `@forward`.
@@ -34,9 +36,9 @@ def _hit(entry: dict[str, Any], what: str) -> str:
 _OUTGOING_BRIDGES: dict[str, set[str]] = {
     # aquarium:begin block external-connections
     "src/app/platform/outgoing_requests.py": {"requests"},
-    "tests/unit/connections/test_outgoing_requests.py": {"requests"},
+    "tests/unit/platform/test_outgoing_requests.py": {"requests"},
     "src/app/platform/outgoing_httpx.py": {"httpx"},
-    "tests/unit/connections/test_outgoing_httpx.py": {"httpx"},
+    "tests/unit/platform/test_outgoing_httpx.py": {"httpx"},
     # aquarium:end block external-connections
 }
 

@@ -182,7 +182,7 @@ def test_the_url_is_built_from_the_parts_with_the_secret() -> None:
         assert (engine.url.username, engine.url.password) == ("app", PASSWORD)
         assert PASSWORD not in str(engine.url)
         assert PASSWORD not in repr(engine)
-        assert engine.pool.size() == 2  # type: ignore[attr-defined]
+        assert engine.pool.size() == 2  # type: ignore[attr-defined]  # SQLAlchemy's `QueuePool`
         assert database.shown == "aquarium on db:5433"
     finally:
         database.close()

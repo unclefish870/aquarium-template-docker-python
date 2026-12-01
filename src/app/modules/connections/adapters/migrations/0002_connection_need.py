@@ -1,5 +1,6 @@
 # Adds the need column and its index to connection (UI-20).
 
+# Any (QUA-02): the app registry and schema editor Django hands a migration.
 from typing import Any
 
 from django.db import migrations, models

@@ -1,7 +1,7 @@
 """SQLite for what the ORM does not do (DAT-03, DAT-11, DAT-14), building block `program-db`.
 
 Django's ORM keeps the program's data (platform/django_setup.py); its migrations make the schema.
-This module stays for Spezial-SQL without Django: `serve`'s own events (it loads no Django) and
+This module stays for raw SQL without Django: `serve`'s own events (it loads no Django) and
 the seeds of the reference database, which `scripts/reference.py dump` writes from its tables.
 Each connection here is short-lived and used by one thread.
 
@@ -193,7 +193,7 @@ def attempts[T](  # noqa: PLR0913 - one per part a caller decides
             raise DatabaseBusyError(
                 "database_busy", file=str(file), tries=tries
             ) from attempt.conflict
-        sleep(random.random() * min(tries, _WAIT_STEPS) * _WAIT_STEP_SECONDS)  # noqa: S311
+        sleep(random.random() * min(tries, _WAIT_STEPS) * _WAIT_STEP_SECONDS)  # noqa: S311 - a random wait, no secret
 
 
 def run_again[T](
@@ -273,7 +273,7 @@ def check_sidecars(path: Path) -> None:
 
 
 class Database:
-    """One SQLite database file, for Spezial-SQL without Django.
+    """One SQLite database file, for raw SQL without Django.
 
     Args:
         path: The database file.
@@ -450,7 +450,7 @@ class Database:
         """
         name = f"{_identifier(schema)}.{_identifier(table)}"
         with self.connect() as connection:
-            return int(connection.execute(f"SELECT count(*) FROM {name}").fetchone()[0])  # noqa: S608
+            return int(connection.execute(f"SELECT count(*) FROM {name}").fetchone()[0])  # noqa: S608 - names quoted by `_identifier`
 
     @contextmanager
     def _translated(self) -> Iterator[None]:
@@ -483,7 +483,7 @@ def shared_file(path: Path) -> None:
     for file in (path, *path.parent.glob(path.name + "-*")):
         try:
             info = file.stat()
-            if info.st_uid == os.geteuid() and info.st_mode & 0o060 != 0o060:  # noqa: PLR2004
+            if info.st_uid == os.geteuid() and info.st_mode & 0o060 != 0o060:  # noqa: PLR2004 - the group's read and write bits
                 file.chmod(stat.S_IMODE(info.st_mode) | 0o060)
         except OSError:
             continue
@@ -556,4 +556,4 @@ def _sorted_rows(connection: sqlite3.Connection, table: str, schema: str) -> sql
     keys = [row[1] for row in sorted(info, key=lambda row: row[5]) if row[5] > 0]
     order = ", ".join(_identifier(key) for key in keys) or "rowid"
     name = f"{_identifier(schema)}.{_identifier(table)}"
-    return connection.execute(f"SELECT * FROM {name} ORDER BY {order}")  # noqa: S608
+    return connection.execute(f"SELECT * FROM {name} ORDER BY {order}")  # noqa: S608 - names quoted by `_identifier`

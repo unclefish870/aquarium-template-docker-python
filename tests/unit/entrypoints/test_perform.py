@@ -328,7 +328,7 @@ def test_a_staged_entry_that_cannot_be_read_is_logged_and_holds_back_none_behind
         perform(_app(audit), EDIT, lambda: "done", way=Way.WEB, actor="ben", arguments={})
     assert audit.move_staged(older=0) == 1
     (lost,) = _logged(events, Event.AUDIT_LOST)
-    assert (lost.entry, lost.detail) == ('{"way": "x"}', "unreadable")  # type: ignore[attr-defined]
+    assert (lost.entry, lost.detail) == ('{"way": "x"}', "unreadable")  # type: ignore[attr-defined]  # a field the log event adds
     assert [e.actor for e in audit.latest(10)] == ["ben"]
     assert not StagedAudit.objects.using(PROGRAM).exists()
     audit.close()

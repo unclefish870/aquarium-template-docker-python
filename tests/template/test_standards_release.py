@@ -51,15 +51,15 @@ def _make_template_tree(
         f"- Built with: Aquarium v{version} (see `[standards]` in `config/build/targets.toml`)\n"
     )
     _write(root, "AGENTS.md", first_action + built + summary)
-    skill_md = f'---\nname: aquarium\nmetadata:\n  version: "{version}"\n---\n{summary}'
-    skill_dir = root / ".agents/skills/aquarium"
+    skill_md = f'---\nname: aquarium-main\nmetadata:\n  version: "{version}"\n---\n{summary}'
+    skill_dir = root / ".agents/skills/aquarium-main"
     _write(skill_dir, "SKILL.md", skill_md)
     digest = hashlib.sha256((skill_dir / "SKILL.md").read_bytes()).hexdigest()
     _write(skill_dir, "SHA256SUMS", f"{digest}  SKILL.md\n")
     _write(
         root,
-        ".claude/skills/aquarium/SKILL.md",
-        f'---\nname: aquarium\nmetadata:\n  version: "{version}"\n---\nPointer.\n',
+        ".claude/skills/aquarium-main/SKILL.md",
+        f'---\nname: aquarium-main\nmetadata:\n  version: "{version}"\n---\nPointer.\n',
     )
     if changelog is not None:
         _write(root, "CHANGELOG.md", changelog)

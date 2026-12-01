@@ -24,7 +24,7 @@ from app.platform.files import read_yaml
 from app.platform.settings_definition import Definition, Number, SettingDefinition
 
 # Any (QUA-02): type hints are any typing construct (a class, `Literal[...]`, an alias), which the
-# functions below inspect at runtime.
+# functions below inspect at runtime, and parsed YAML holds whatever its author wrote until checked.
 
 SCHEMA_VERSION = 1
 _META_KEYS = frozenset({"schema_version"})
@@ -352,7 +352,7 @@ def _check_limits(value: object, hint: Any, key: str, path: Path) -> None:
         raise _invalid(path, key, f"must be at most {maximum}")
 
 
-def _convert(value: object, hint: Any, key: str, path: Path) -> object:  # noqa: PLR0911
+def _convert(value: object, hint: Any, key: str, path: Path) -> object:  # noqa: PLR0911 - one return per kind of type
     target = _unalias(hint)
     if typing.get_origin(target) is Annotated:
         converted = _convert(value, typing.get_args(target)[0], key, path)

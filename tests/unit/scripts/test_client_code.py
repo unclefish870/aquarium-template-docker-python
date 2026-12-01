@@ -1,5 +1,6 @@
 """The browser's API client written from the OpenAPI document (UI-18, UI-08)."""
 
+# Any (QUA-02): an OpenAPI document nests freely.
 from typing import Any
 
 import client_code

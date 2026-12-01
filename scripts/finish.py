@@ -27,6 +27,8 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+
+# Any (QUA-02): the blocks of blocks.toml as tomllib reads them.
 from typing import Any
 
 import prune
@@ -36,7 +38,7 @@ from finish_secrets import check_secrets
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = Path("records/plan.md")
 INBOX_INDEX = Path("records/inbox-index.md")
-STACK = Path(".agents/skills/aquarium/references/stack.md")
+STACK = Path(".agents/skills/aquarium-stack/references/rules-stack.md")
 BANNER = Path("src/app/banner.txt")
 STRUCTURE_TESTS = (
     "tests/structure/test_blocked_tools.py",
@@ -50,7 +52,7 @@ STAYS = (
     "AGENTS.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
-    ".agents/skills/aquarium/SKILL.md",
+    ".agents/skills/aquarium-main/SKILL.md",
     "config/build/targets.toml",
     "docs",
     "uv.lock",
@@ -74,7 +76,9 @@ _NO_USE = (
 _SCAN_DIRS = ("src/", "frontend/src/", "frontend/tests/", "scripts/", "tests/")
 _SCAN_SKIP = ("scripts/finish.py", "tests/unit/scripts/test_finish.py")
 _WAITING = re.compile(r"(?:#|//|/\*|<!--|^\s*\*)\s*(?:TODO|FIXME)\b")
-_VARIANTS = (("github", "full github"), ("local-first", "local first"), ("local", "local only"))
+# The Git variants of `permissions` (GIT-09) as `--variant` names them, keyed by how
+# scripts/setup reads the answer.
+_VARIANTS = {"github": "github", "local-first": "local-first", "local-only": "local"}
 _CREDENTIALS = (
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
@@ -124,8 +128,8 @@ class BlockStatus:
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     """Runs git in `root`; the arguments are fixed words and paths of this script."""
-    return subprocess.run(  # noqa: S603
-        ["git", *args],  # noqa: S607
+    return subprocess.run(  # noqa: S603 - fixed words and paths of this script
+        ["git", *args],  # noqa: S607 - git from PATH
         cwd=root,
         capture_output=True,
         text=True,
@@ -294,7 +298,7 @@ def check_structure_tests(root: Path, report: Report) -> None:
     if not present:
         return
     command = [sys.executable, "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider"]
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603 - pytest with fixed options
         [*command, *present], cwd=root, capture_output=True, text=True, check=False
     )
     if result.returncode:
@@ -452,9 +456,12 @@ def delete_inbox(root: Path) -> list[str]:
 
 
 def permissions_variant(answer: str) -> str | None:
-    """`local`, `local-first` or `github` from the answer to `permissions` (PLN-05)."""
-    text = answer.lower()
-    return next((variant for variant, phrase in _VARIANTS if phrase in text), None)
+    """`local`, `local-first` or `github` from the answer to `permissions` (PLN-05).
+
+    Read in every working language exactly as `scripts/setup` reads it, so that both agree.
+    """
+    variant, _ = setup_tool._plan_git(answer)
+    return _VARIANTS.get(variant)
 
 
 def plan_variant(root: Path) -> str | None:
@@ -506,8 +513,8 @@ def check_records(root: Path, report: Report, variant: str | None = None) -> Non
     ]
     if missing:
         report.find("FIN-09", f"missing: {', '.join(missing)}")
-    if not any((root / "records" / "reports").glob("*.md")):
-        report.find("FIN-12", "no final report in records/reports/")
+    if not any((root / "records" / "reports").glob("final-report-*.md")):
+        report.find("FIN-12", "no final report in records/reports/ (final-report-<date>.md)")
     strong, weak = credentials_in_records(root)
     if strong:
         report.find("FIN-09", f"credentials in the records: {', '.join(strong)}")
@@ -697,7 +704,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="every read-only check except secrets")
     check.add_argument("--no-tests", action="store_true", help="skip the structural tests")
-    check.add_argument("--variant", choices=[name for name, _ in _VARIANTS], default=None)
+    check.add_argument("--variant", choices=sorted(_VARIANTS.values()), default=None)
     blocks = sub.add_parser("blocks", help="building blocks against the plan (BLK-04)")
     blocks.add_argument("names", nargs="*", help="blocks to remove (default: the unused ones)")
     blocks.add_argument("--remove", action="store_true", help="remove them with scripts/prune")
@@ -711,7 +718,7 @@ def _parser() -> argparse.ArgumentParser:
     inbox.add_argument("--delete", action="store_true", help="delete both folders (after asking)")
     sub.add_parser("secrets", help="the entries of .secrets/ (FIN-08), on the host")
     records = sub.add_parser("records", help="records complete, out of Git per variant (FIN-09)")
-    records.add_argument("--variant", choices=[name for name, _ in _VARIANTS], default=None)
+    records.add_argument("--variant", choices=sorted(_VARIANTS.values()), default=None)
     records.add_argument("--apply", action="store_true", help="take records/ out of Git")
     return parser
 

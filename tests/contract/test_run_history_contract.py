@@ -47,7 +47,7 @@ def _migrated(tmp_path: Path) -> ExternalDatabase:
     engine = _memory()
 
     def ready(connection: object) -> None:
-        migrations.require_current(connection)  # type: ignore[arg-type]
+        migrations.require_current(connection)  # type: ignore[arg-type]  # a SQLAlchemy connection, as the gateway hands it
 
     database = ExternalDatabase(SETTINGS, lambda: None, engine=lambda: engine, ready=ready)
     files = ConfigFiles(tmp_path, reserve=0)

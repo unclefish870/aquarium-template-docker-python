@@ -583,7 +583,7 @@ def _until_committed[R](attempt: Callable[[], R]) -> R:
         except LostCommit:
             if time.monotonic() - began >= CONFLICT_SECONDS:
                 raise
-            time.sleep(random.random() * min(tries, 8) * CONFLICT_STEP_SECONDS)  # noqa: S311
+            time.sleep(random.random() * min(tries, 8) * CONFLICT_STEP_SECONDS)  # noqa: S311 - a random wait, no secret
 
 
 def _answer_of(command: Command, outcome: object) -> request_ids.Answer:
@@ -695,7 +695,7 @@ def _from_stdin(command: Command, action: object, terminal: Terminal, *, yes: bo
     if not yes:
         raise InvocationError("stdin_needs_yes", command=f"{command.verb} {command.object}")
     stream = getattr(terminal.stdin, "buffer", terminal.stdin)
-    return str(action.receive(stream))  # type: ignore[attr-defined]
+    return str(action.receive(stream))  # type: ignore[attr-defined]  # the caller checked `receive` with `hasattr`
 
 
 def _submitted(

@@ -1,0 +1,141 @@
+# Guide: files in and out, other services, notifications
+
+How a module takes files from the browser and gives files back, calls another service, sends events to a webhook and
+tells the user through their notification service. Not binding by itself; the rules are UI-16, UI-19 and UI-20 in
+`rules-server.md`. The protocols, limits, checks and retries are built; a module registers what it needs and writes
+only its own part.
+
+## 1. Uploads
+
+A module that takes files registers an `UploadPurpose` in `bootstrap.py`; the module `transfer` does the rest: pieces
+after the tus protocol, continuing after a broken line or a reload, the free space, the size, the rights, the clean-up
+of an upload that stopped.
+
+```python
+uploads.append(UploadPurpose("statement", Access.ACCOUNT, _imported(ImportStatement(statements, area, _now)),
+                             max_bytes=50 * 2**20, suffixes=("csv", "xml")))
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | the purpose in the API and in `<UploadZone purpose="statement">` of the app |
+| `access` | `Access.ADMIN` or `Access.ACCOUNT` (every signed-in account, each for its own uploads) |
+| `take` | gets the complete file (`TakenFile`: `name`, `size`, `path`, `owner`) and answers what the browser learns |
+| `max_bytes` | the largest file of this purpose, below `transfer.max_upload_gb` |
+| `suffixes` | the endings it takes, lowercase; empty takes any |
+| `setup` | also on the page of the first setup, before any account exists (only the restore) |
+
+`take` is the bridge to the module's use case, as `_saved()` is for the example's purpose `files`: it opens the file,
+hands the stream to the use case, and returns a small mapping (the stored name, its checksum). The use case writes
+through its port to the file gateway (`FileArea.write`, atomic, with the disk reserve) and takes the SHA-256 from that
+write, never by reading the file again; `taken.sha256()` is only for a purpose that keeps the file without copying it.
+The file's name comes from the browser: the use case checks it like any input (SEC-03), and an `AppError` it raises
+fails the upload with its message.
+
+`take` may run again: when the worker ends in the middle of it, the last piece comes again. Write the result so that a
+second `take` of the same upload finds it done or does it once. A file that is large or whose processing takes long
+is taken first and processed by a job (a queued command or a task, `guide-jobs.md`) that `take` queues.
+
+## 2. Downloads
+
+```python
+downloads.append(DownloadPurpose("statement", Access.ACCOUNT, _statement_file(OpenStatement(statements, area))))
+```
+
+`open(key, caller)` finds the file by its key for the caller and returns a `Download`: `name`, `size`, `modified`,
+`read(start, end)` (a stream opened at `start`, for `Range`), and `sent` for a file fetched once (removed after its
+last byte). It raises a `NotFoundError` when there is none or none for this caller; it never tells another account's
+files apart from missing ones. A purpose of `Access.ADMIN` names `command` when a role that may run that command may
+download too (`dir_backup` for the backups). In the app: `DownloadButton`; a list's CSV is the built-in purpose
+`export` with `ExportButton` (DAT-06).
+
+**Never** `request.FILES`, `FileResponse`, `StreamingHttpResponse`, a static folder or `tus-js-client` outside
+`frontend/src/transfer/upload.ts`; structural tests refuse them (UI-19). The CLI takes a path in `/data` or standard
+input and writes an export to standard output; it never goes through `transfer`.
+
+## 3. Calls to another service
+
+Block `external-connections`. What the program calls is fixed when it is built; where the service is and its secret
+belong to the installation.
+
+**The need** in `config/backend/app_config.yaml`:
+
+```yaml
+connections:
+  needs:
+    shop: {purpose: "fetches the orders", auth: [bearer], probe: "api/health"}
+    printer: {purpose: "prints the labels", auth: [none], probe: "", multiple: true}
+```
+
+`auth` lists the ways it may sign in (`none`, `bearer`, `header`, `basic`), `probe` the path that tells whether it
+answers, `multiple: true` that an installation connects several of its kind. Each need has its text
+`status.connection_name.<need>` in every UI language; the start refuses a need without it. The administrator sets it
+up on the page "Connections" or with `edit connection` and `edit connection-secret` (`new connection <name> --need
+printer` for each instance of a `multiple` need); the status page, `status` and `/metrics` ask it every half minute.
+
+**The adapter** of the business module builds the other API's request and reads its answer; `app.platform.outgoing`
+sends it. The adapter gets a function that gives the caller of its need at each use, wired in `_wire_connections` of
+`bootstrap.py`, where `connections` is (its comment shows both forms):
+
+```python
+ShopOrders(lambda: caller_of(connections.reach("shop", need="shop")))
+PrinterQueue(lambda name: caller_of(connections.reach(name, need="printer")))   # a `multiple` need, by instance
+```
+
+`caller_of` (`app.modules.connections.adapters.http_outside`) builds the `Outgoing` of the connection as it is set up
+now, with its address, its way of signing in, its own certificate authority and its time limit; the status page's
+probe uses it too. So a changed address or secret applies at the next call, and a connection not set up raises
+`connection_not_ready`, which the command shows. `Connections.for_need("printer")` lists the instances of a
+`multiple` need; `need=` keeps a module to its own.
+
+```python
+class ShopOrders:
+    """Adapter: the orders of the shop's API (need `shop`)."""
+
+    def __init__(self, caller: Callable[[], Outgoing]) -> None:
+        self._caller = caller
+
+    def since(self, day: date) -> tuple[Order, ...]:
+        answer = self._caller().call("GET", "orders", params={"since": day.isoformat()})
+        return tuple(_order(row) for row in _rows(answer))          # read only the fields the module needs
+```
+
+| Use | When |
+| --- | --- |
+| `call(method, path, params=, json_body=, content=, headers=, idempotency_key=, accept=)` | an ordinary call; the answer is buffered up to 10 MiB |
+| `stream(...)` as a context manager, `answer.chunks()` into `FileArea.write` | a transfer above 10 MiB; only in a job or the CLI (web and MCP workers refuse it) |
+| `relay`, `httpx2_transport`, `RequestsAdapter`, `HttpxTransport` | a library or SDK that brings its own HTTP client: mount the bridge so its requests take the same way (STK-06) |
+
+- **The path** is below the base address, without a query (that goes in `params`); an absolute URL, `//` or `..` is
+  refused.
+- **Sending twice:** `GET`, `HEAD`, `PUT`, `DELETE` are tried again after a failed connection, a timeout, 429, 502,
+  503 or 504. A `POST` or `PATCH` is tried again only with `idempotency_key`; give one to every call that creates or
+  pays something, made from the record's own ID, so a retry or a second run of the job is the same request.
+- **Answers:** read only the fields the module needs and check them; an answer is input from outside (SEC-01). A
+  status of 400 or above raises: 400–499 an `OutgoingRefusedError` (never tried again), 500 and above an
+  `OutgoingError`, both with the status. An error status that is an answer for the module (a 404 for "no such order")
+  goes into `accept`. The adapter turns a refusal into the module's error where the module has something to say
+  ("The shop refused the order 4711.").
+- **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in.
+- **Long calls** are jobs: a command whose calls may take longer than a request or move more than 10 MiB is
+  `queued` (DAT-10).
+- **Tests** never reach the network: the adapter gets `lambda: caller_of(reach, transport=httpx2.MockTransport(…),
+  resolve=lambda _h, _p: ("10.0.0.3",))` with a `Reach` of the test, and a contract test runs the port's cases against
+  the fake and the adapter with recorded answers.
+
+## 4. Webhooks
+
+Webhooks send chosen events to other services; the administrator names an address and its events, the program signs
+every delivery and tries it again on its own plan (UI-20). A module offers an event to webhooks by adding it to the
+event enum (LOG-06), logging it where it happens, and adding it to `connections.webhook_events` in `app_config.yaml`;
+nothing else ever leaves through a webhook. An event carries only what a receiver may learn: names and numbers, never
+a secret or the content of a user's file. A service that should control the program uses the API with an access
+(`aquarium-external-access`), not a webhook.
+
+## 5. Notifications
+
+The user's notification service (e-mail, ntfy, Gotify, Telegram and others through Apprise) gets the log events listed
+in `notifications.events` of `app_config.yaml`, which the plan decides with the user (UI-16, PLN-05). A module that
+has something worth telling (an import failed, a limit was reached) adds an event to the enum, logs it with its
+context fields, and the plan adds it to the list. The service's address is a Docker secret; without it nothing is
+sent. A message inside the app after an action is the app's feedback (`notify()`), not a notification.

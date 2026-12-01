@@ -4,6 +4,8 @@ import hashlib
 import re
 import tomllib
 from pathlib import Path
+
+# Any (QUA-02): TOML as tomllib reads it.
 from typing import Any
 
 from app.entrypoints.cli.output import ACCENT

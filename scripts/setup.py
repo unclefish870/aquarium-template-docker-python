@@ -10,12 +10,14 @@ Supports two subcommands:
   via explicit CLI flags) in a single repeatable pass:
   - prunes unselected building blocks, `example`/`example-db`, unused AI pointer files, optional
     UI languages and template-only files via `scripts/prune.py` (SET-03, SET-04, SET-05, SET-11),
-  - sets program name, initial version from `scope` (PLN-19), description, license, owner,
+  - sets program name, the version `0.0.0` (REL-08), description, license, owner,
     repository URL and architectures across `pyproject.toml`, `Dockerfile` and `targets.toml`
     (SET-09, SET-10),
   - decouples `[toolchain]` and image mirrors in `config/build/targets.toml` (SET-07, SET-08),
   - writes the user's `LICENSE` while keeping the Aquarium template in `[standards]` and
-    `THIRD_PARTY_NOTICES.md` (LIC-01, SET-09),
+    `THIRD_PARTY_NOTICES.md` (LIC-01, SET-09): one of the shipped texts, or any other license
+    from the text the user put into `inbox/` (`--license-file`),
+  - names the program's command in the examples of the documents and compose files (SET-10),
   - replaces `README.md` from `assets/templates/project-README.md`, prepares the documentation
     skeleton in the chosen `doc_languages`, fills the project-owned sections of `AGENTS.md`
     (SET-04, SET-11), and completes `records/` from `assets/templates/` (SET-12).
@@ -51,7 +53,7 @@ TOOLCHAIN_FOLDERS: dict[str, str] = {
 }
 _GIT_FILES_HEAD = "# Archived files kept in Git (SET-07, REL-03), written by scripts/setup apply"
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES_DIR = Path(".agents/skills/aquarium/assets/templates")
+TEMPLATES_DIR = Path(".agents/skills/aquarium-main/assets/templates")
 TARGETS_PATH = Path("config/build/targets.toml")
 PYPROJECT_PATH = Path("pyproject.toml")
 DOCKERFILE_PATH = Path("Dockerfile")
@@ -59,32 +61,22 @@ AGENTS_PATH = Path("AGENTS.md")
 LICENSE_PATH = Path("LICENSE")
 README_PATH = Path("README.md")
 
-# Initial version derived from the chosen scope (PLN-19).
-SCOPE_VERSIONS: dict[str, str] = {
-    "walking-skeleton": "0.1.0",
-    "playground": "0.1.0",
-    "minimal": "1.0.0",
-    "single-modules": "1.0.0",
-    "pre-release": "1.0.0-beta.1",
-    "full": "1.0.0",
-}
+# The six options of the scope (PLN-19); the pre-release only for a project that publishes (REL-07).
+SCOPES = ("walking-skeleton", "playground", "minimal", "single-modules", "pre-release", "full")
 
-# Human-readable labels from plan.md mapped to canonical scope keys.
-_SCOPE_ALIASES: dict[str, str] = {
-    "trial: walking skeleton": "walking-skeleton",
-    "walking skeleton": "walking-skeleton",
-    "walking-skeleton": "walking-skeleton",
-    "trial: playground": "playground",
-    "playground": "playground",
-    "minimal version": "minimal",
-    "minimal": "minimal",
-    "single modules": "single-modules",
-    "single-modules": "single-modules",
-    "pre-release": "pre-release",
-    "prerelease": "pre-release",
-    "full version": "full",
-    "full": "full",
-}
+# No version before the first milestone ends; every milestone end sets the next one (REL-08).
+INITIAL_VERSION = "0.0.0"
+
+# How the plan names each scope (PLN-19), in English and German, with or without a note
+# such as "(1.0.0)".
+_SCOPE_WORDS: tuple[tuple[str, str], ...] = (
+    ("walking-skeleton", r"walking[- ]?skeleton|durchstich"),
+    ("playground", r"playground|spielwiese"),
+    ("minimal", r"minimal"),
+    ("single-modules", r"single[- ]?modules?|einzelne[n]? module|einzelmodul"),
+    ("pre-release", r"pre-?release|vorab"),
+    ("full", r"\bfull\b|\bvoll"),
+)
 
 START_KINDS = ("new", "convert", "extend")
 DOC_LANGUAGE_CHOICES: dict[str, list[str]] = {
@@ -117,7 +109,7 @@ REFERENCE_BLOCKS: tuple[str, ...] = ("example", "example-db")
 
 # The rule file whose tables list the mandatory items (PLN-05); `setup check --plan` reads them
 # from there, so rule and script never disagree.
-PLANNING_RULES = Path(".agents/skills/aquarium/references/planning.md")
+PLANNING_RULES = Path(".agents/skills/aquarium-planning/references/rules-planning.md")
 # Mandatory items that decide an asked block, and the block (BLK-02, PLN-05).
 ITEM_BLOCKS: dict[str, str] = {
     "two_factor": "two-factor",
@@ -153,6 +145,16 @@ LICENSE_CHOICES: tuple[str, ...] = (
     "AGPL-3.0-only",
     "LicenseRef-Proprietary",
 )
+# An SPDX identifier or `LicenseRef-<name>` for a license brought as a text (LIC-01).
+_SPDX_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+# A copyright line of a license text with a placeholder for year or holder, such as BSD's
+# `Copyright (c) [year], [fullname]`; the owner's line replaces it (SET-09).
+_COPYRIGHT_PLACEHOLDER = re.compile(r"(?im)^[ \t]*copyright\b[^\n]*[<\[{][^\n]*$")
+# The template's command in examples, where the project's command is meant (SET-10): `aquarium`
+# followed by an option, a placeholder or a verb; never a path, a label, a key, a matcher or the
+# stored prefix `aquarium sealed 1:` (platform/sealed.py).
+_TEMPLATE_COMMAND = re.compile(r"(?<![\w./@-])aquarium(?! sealed )(?= (?:--|<|[a-z]+[ `'\"\n]))")
+COMMAND_EXAMPLE_FILES: tuple[str, ...] = ("compose.yaml", "compose.dev.yaml", "docs/**/*.md")
 # Free-text answers of the plan's `license` item mapped to an SPDX identifier (LIC-01).
 _LICENSE_WORDS: tuple[tuple[str, str], ...] = (
     (r"\bAGPL", "AGPL-3.0-only"),
@@ -184,6 +186,7 @@ class SetupConfig:
     start_kind: str = "new"
     working_language: str = "en"
     license: str = "MIT"
+    license_file: str = ""
     year: int = 2026
     repository: str = ""
     decouple_repo: str = ""
@@ -197,8 +200,8 @@ class SetupConfig:
     backup_working_data: bool = False
 
     def resolved_version(self) -> str:
-        """Returns the explicit version or derives it from `scope` (PLN-19)."""
-        return self.version or SCOPE_VERSIONS[self.scope]
+        """Returns the explicit version (a conversion keeps its own) or `0.0.0` (REL-08)."""
+        return self.version or INITIAL_VERSION
 
     def resolved_repo_slug(self) -> str:
         """Returns the GitHub `owner/repo` of the project, or an empty string for local only."""
@@ -225,16 +228,25 @@ class SetupConfig:
     def _validate_choices(self) -> None:
         if not _NAME_PATTERN.fullmatch(self.name):
             raise ValueError(f"invalid program name {self.name!r} (lowercase letters, digits, -)")
-        if self.scope not in SCOPE_VERSIONS:
+        if self.scope not in SCOPES:
             raise ValueError(f"unknown scope {self.scope!r}")
+        if self.scope == "pre-release" and self.git_variant == "local-only":
+            raise ValueError(
+                "a pre-release is published, and local only publishes nothing (PLN-19)"
+            )
         if self.start_kind not in START_KINDS:
             raise ValueError(f"unknown start_kind {self.start_kind!r}")
         if not self.owner.strip():
             raise ValueError("the copyright owner is unknown; ask the user, pass --owner (SET-09)")
-        if self.license not in LICENSE_CHOICES:
+        if not _SPDX_ID.fullmatch(self.license):
             raise ValueError(
-                f"no license text for {self.license!r}; choose one of {', '.join(LICENSE_CHOICES)}"
-                ", or put the text the user chose into inbox/ and write LICENSE by hand (LIC-01)"
+                f"{self.license!r} is no SPDX identifier; give it as in the SPDX list, for "
+                "example BSD-3-Clause, or LicenseRef-<name> (LIC-01)"
+            )
+        if self.license not in LICENSE_CHOICES and not self.license_file:
+            raise ValueError(
+                f"no license text for {self.license!r}; the user puts its full text into inbox/, "
+                "then --license-file inbox/<file> (SET-09, LIC-01)"
             )
         if self.git_variant not in GIT_VARIANTS:
             raise ValueError(f"unknown Git variant {self.git_variant!r} (GIT-09)")
@@ -370,7 +382,7 @@ def _check_template_remote(root: Path, template_repo: str) -> list[str]:
     if not ((root / ".git").exists() and template_slug):
         return []
     remotes = subprocess.run(
-        ["git", "remote", "-v"],  # noqa: S607
+        ["git", "remote", "-v"],  # noqa: S607 - git from PATH
         cwd=root,
         capture_output=True,
         text=True,
@@ -630,15 +642,38 @@ def _write_license(root: Path, config: SetupConfig) -> None:
     """Writes the full text of the chosen license with the owner's copyright line (LIC-01, SET-09).
 
     MIT and the proprietary notice carry the line in their text; the Apache and GNU licenses are
-    written verbatim below it, as their texts ask.
+    written verbatim below it, as their texts ask. A text the user brought (`--license-file`) gets
+    the line in place of its copyright line with a placeholder, or above it when it has none.
     """
-    text = (root / LICENSES_DIR / f"{config.license}.txt").read_text(encoding="utf-8")
     line = f"Copyright (c) {config.year} {config.owner}"
-    if "{owner}" in text:
-        text = text.replace("{year}", str(config.year)).replace("{owner}", config.owner)
+    if config.license_file:
+        source = root / config.license_file
+        if not source.is_file():
+            raise ValueError(f"{config.license_file} is missing; the user puts the text there")
+        text = source.read_text(encoding="utf-8")
+        text = _COPYRIGHT_PLACEHOLDER.sub(lambda _match: line, text)
+        if line not in text:
+            text = f"{line}\n\n{text}"
     else:
-        text = f"{line}\n\n{text}"
+        text = (root / LICENSES_DIR / f"{config.license}.txt").read_text(encoding="utf-8")
+        if "{owner}" in text:
+            text = text.replace("{year}", str(config.year)).replace("{owner}", config.owner)
+        else:
+            text = f"{line}\n\n{text}"
     (root / LICENSE_PATH).write_text(text, encoding="utf-8")
+
+
+def _name_the_command(root: Path, config: SetupConfig) -> list[str]:
+    """Writes the program's command into the examples that show the template's (SET-10)."""
+    changed = []
+    for pattern in COMMAND_EXAMPLE_FILES:
+        for path in sorted(root.glob(pattern)):
+            text = path.read_text(encoding="utf-8")
+            named = _TEMPLATE_COMMAND.sub(config.name, text)
+            if named != text:
+                path.write_text(named, encoding="utf-8")
+                changed.append(str(path.relative_to(root)))
+    return changed
 
 
 def _write_project_readme(root: Path, config: SetupConfig) -> None:
@@ -764,9 +799,9 @@ def _doc_text(config: SetupConfig, parts: tuple[str, str, str, str]) -> str:
 
 
 def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
-    """Creates the missing documents of DOC-03 in the chosen languages (SET-11, DOC-06)."""
+    """Creates the missing documents of DOC-03 in the chosen languages (SET-11, DOC-06, DOC-07)."""
     skeletons = dict(_DOC_SKELETONS)
-    if config.working_language == "de":
+    if "de" in config.doc_languages:
         skeletons["docs/glossary.md"] = _GLOSSARY
     created: list[str] = []
     for rel, parts in skeletons.items():
@@ -814,7 +849,7 @@ def _update_agents_md(root: Path, config: SetupConfig) -> None:
         "## 6. Project decisions\n\n",
         "<!-- project-owned -->\n",
         f"- Start kind: `{config.start_kind}`\n",
-        f"- Scope: `{config.scope}` (initial version `{config.resolved_version()}`)\n",
+        f"- Scope: `{config.scope}` (version after the setup step `{config.resolved_version()}`)\n",
         f"- License: `{config.license}` (Copyright (c) {config.year} {config.owner})\n",
         f"- Architectures: {', '.join(config.architectures)}\n",
         f"- Documentation languages: {', '.join(config.doc_languages)}; "
@@ -916,7 +951,7 @@ def apply_setup(
             rel
             for rel in [*_DOC_SKELETONS, "docs/glossary.md"]
             if not (root / rel).is_file()
-            and (rel != "docs/glossary.md" or config.working_language == "de")
+            and (rel != "docs/glossary.md" or "de" in config.doc_languages)
         )
         if regenerate:
             report.updated_files.extend([str(license_tool.NOTICES_PATH), "reference.tinydb"])
@@ -934,6 +969,7 @@ def apply_setup(
     _write_project_readme(root, config)
     _update_agents_md(root, config)
     report.updated_files.extend(str(path) for path in _WRITTEN)
+    report.updated_files.extend(_name_the_command(root, config))
     if report.git_files:
         report.updated_files.append(".gitignore")
     created = _ensure_doc_skeleton(root, config)
@@ -1024,9 +1060,16 @@ def _plan_languages(value: str) -> tuple[str, ...]:
 
 
 def _plan_license(value: str) -> str:
-    """The SPDX identifier the answer names, or the answer itself when it names none (LIC-01)."""
+    """The SPDX identifier the answer names, or the answer itself when it names none (LIC-01).
+
+    An identifier with a version (`GPL-2.0-only`, `BSD-3-Clause`) or `LicenseRef-` is taken as it
+    is; only words such as "Apache" or "proprietary" are mapped.
+    """
     cleaned = value.strip("` ")
-    if cleaned in LICENSE_CHOICES:
+    exact = _SPDX_ID.fullmatch(cleaned) and (
+        re.search(r"\d", cleaned) or cleaned.startswith("LicenseRef-")
+    )
+    if cleaned in LICENSE_CHOICES or exact:
         return cleaned
     for pattern, spdx in _LICENSE_WORDS:
         if re.search(pattern, cleaned):
@@ -1057,6 +1100,16 @@ def _choose[T](flag: str | None, plan: str, parse: Callable[[str], T], what: str
     if not value:
         raise ValueError(f"{what}: the plan's answer {plan!r} names no known value; give the flag")
     return value
+
+
+def _scope(raw: str) -> str:
+    """The scope key from a flag or the plan's answer in any working language (PLN-19).
+
+    An answer that names no scope, or more than one, stays as written, and `validate` refuses it.
+    """
+    low = raw.strip().lower()
+    found = {key for key, words in _SCOPE_WORDS if re.search(words, low)}
+    return found.pop() if len(found) == 1 else low
 
 
 def _start_kind(raw: str) -> str:
@@ -1129,8 +1182,7 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
     languages = _choose(
         args.working_language, plan.get("working_language", ""), _plan_languages, "working_language"
     )
-    raw_scope = (args.scope or plan.get("scope", "")).strip().lower()
-    scope = _SCOPE_ALIASES.get(raw_scope, raw_scope)
+    scope = _scope(args.scope or plan.get("scope", ""))
     start_kind = _start_kind(args.start_kind or plan.get("start_kind", ""))
     architectures = _choose(
         args.architecture and " ".join(ARCH_CHOICES[args.architecture]),
@@ -1166,6 +1218,7 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         start_kind=start_kind,
         working_language="de" if languages == ("de",) else "en",
         license=license_id,
+        license_file=args.license_file or "",
         year=args.year,
         repository=repository,
         decouple_repo=args.decouple_repo or "",
@@ -1187,9 +1240,14 @@ def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--description", default=None, help="one-line description (DOC-08)")
     parser.add_argument("--owner", default=None, help="copyright owner name (SET-09)")
     parser.add_argument("--year", type=int, default=datetime.date.today().year, help="license year")
-    parser.add_argument("--license", choices=LICENSE_CHOICES, default=None, help="LIC-01")
-    parser.add_argument("--scope", choices=sorted(SCOPE_VERSIONS), default=None, help="PLN-19")
-    parser.add_argument("--version", default=None, help="override initial version from scope")
+    parser.add_argument("--license", default=None, help="SPDX identifier (LIC-01)")
+    parser.add_argument(
+        "--license-file", default=None, help="full text of another license, in inbox/ (SET-09)"
+    )
+    parser.add_argument("--scope", choices=sorted(SCOPES), default=None, help="PLN-19")
+    parser.add_argument(
+        "--version", default=None, help="the version to keep instead of 0.0.0 (a conversion)"
+    )
     parser.add_argument("--start-kind", choices=START_KINDS, default=None, help="PLN-02")
     parser.add_argument("--working-language", choices=("en", "de"), default=None, help="PLN-02")
     parser.add_argument("--repository", default=None, help="project repository URL")

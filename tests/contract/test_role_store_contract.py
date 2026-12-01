@@ -62,11 +62,11 @@ def test_an_own_role_is_created_changed_renamed_and_deleted(
         roles.create("auditor", ())
     assert taken.value.message_key == "role_exists"
     roles.assign("ben", "auditor")
-    assert accounts.get("ben").role == "auditor"  # type: ignore[union-attr]
+    assert accounts.get("ben").role == "auditor"  # type: ignore[union-attr]  # the test made it, so it is there
     changed = roles.change("auditor", commands=("backup",), new_name="reviewer")
     assert (changed.name, changed.commands, changed.accounts) == ("reviewer", ("backup",), 1)
     assert roles.get("auditor") is None
-    assert accounts.get("ben").role == "reviewer"  # type: ignore[union-attr]
+    assert accounts.get("ben").role == "reviewer"  # type: ignore[union-attr]  # the test made it, so it is there
     roles.create("other", ())
     with pytest.raises(DomainError) as clash:
         roles.change("reviewer", commands=(), new_name="other")
@@ -79,9 +79,9 @@ def test_an_own_role_is_created_changed_renamed_and_deleted(
 def test_the_role_admin_makes_an_administrator(stores: tuple[AccountStore, RoleStore]) -> None:
     accounts, roles = stores
     roles.assign("ben", "admin")
-    assert accounts.get("ben").admin  # type: ignore[union-attr]
+    assert accounts.get("ben").admin  # type: ignore[union-attr]  # the test made it, so it is there
     roles.assign("ben", "read")
-    assert not accounts.get("ben").admin  # type: ignore[union-attr]
+    assert not accounts.get("ben").admin  # type: ignore[union-attr]  # the test made it, so it is there
     assert {r.name for r in roles.roles() if r.fixed} == set(FIXED_ROLES)
 
 

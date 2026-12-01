@@ -142,7 +142,7 @@ class SharedFileHandler(logging.handlers.RotatingFileHandler):
         filename: str,
         mode: str = "a",
         maxBytes: int = 0,  # noqa: N803 - the name dictConfig passes
-        backupCount: int = 0,  # noqa: N803
+        backupCount: int = 0,  # noqa: N803 - the name dictConfig passes
         encoding: str | None = None,
         delay: bool = False,
         errors: str | None = None,

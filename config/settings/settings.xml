@@ -50,8 +50,8 @@
              label="settings.label.web.base_path" help="settings.help.web.base_path"/>
     <setting key="web.backup_key" type="bool" default="false" scopes="system" restart="true"
              label="settings.label.web.backup_key" help="settings.help.web.backup_key"/>
-    <setting key="web.workers_max" type="string" default="" scopes="" restart="true" env="WEB_WORKERS_MAX"
-             pattern="([0-9]{1,4})?" label="settings.label.web.workers_max" help="settings.help.web.workers_max"/>
+    <setting key="web.max_workers" type="string" default="" scopes="" restart="true" env="WEB_MAX_WORKERS"
+             pattern="([0-9]{1,4})?" label="settings.label.web.max_workers" help="settings.help.web.max_workers"/>
     <!-- aquarium:begin block two-factor -->
     <setting key="web.two_factor_admins" type="bool" default="false" scopes="system" restart="true"
              label="settings.label.web.two_factor_admins" help="settings.help.web.two_factor_admins"/>

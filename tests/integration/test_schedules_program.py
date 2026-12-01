@@ -117,7 +117,7 @@ def test_the_clock_of_the_worker_process_queues_a_due_schedule(cli: Cli, paths: 
     cli("status")
     assert cli("new", "schedule", "nightly", "@hourly", "--command", "verify b.tar.gz").code == 0
     app = _program(paths)
-    clock = app.sessions["serve"].parts.clock  # type: ignore[attr-defined]
+    clock = app.sessions["serve"].parts.clock  # type: ignore[attr-defined]  # only the session of `serve` has it
     assert isinstance(clock, ScheduleClock)
     assert clock.tick() == ()
     later = datetime.now(UTC) + timedelta(hours=2)

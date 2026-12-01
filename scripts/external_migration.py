@@ -67,7 +67,7 @@ def new(message: str, url: str | None, metadata: MetaData, versions: Path = VERS
     if path is None:  # pragma: no cover - Alembic always writes one file without branches
         raise SystemExit("Alembic wrote no revision")
     for fix in (["check", "--fix", "--quiet"], ["format", "--quiet"]):
-        subprocess.run([sys.executable, "-m", "ruff", *fix, str(path)], check=False)  # noqa: S603
+        subprocess.run([sys.executable, "-m", "ruff", *fix, str(path)], check=False)  # noqa: S603 - ruff with fixed options on the new file
     return path
 
 
@@ -80,8 +80,8 @@ def main() -> int:
     making.add_argument("--url", help="compare with this PostgreSQL instead of SQLite in memory")
     arguments = parser.parse_args()
     path = new(arguments.message, arguments.url, model_modules(EXTERNAL_MODELS))
-    print(f"{path.relative_to(Path.cwd()) if path.is_relative_to(Path.cwd()) else path}")  # noqa: T201
-    print("Read it and adapt it before it is committed.")  # noqa: T201
+    print(f"{path.relative_to(Path.cwd()) if path.is_relative_to(Path.cwd()) else path}")  # noqa: T201 - the script's report
+    print("Read it and adapt it before it is committed.")  # noqa: T201 - the script's report
     return 0
 
 

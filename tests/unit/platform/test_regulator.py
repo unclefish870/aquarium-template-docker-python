@@ -75,7 +75,7 @@ class Serve:
             for name, born in sorted(self.started.items())
         )
         fields: dict[str, object] = {"memory": ROOM, **load}
-        return Reading(self.now, workers, tuple(self.draining), **fields)  # type: ignore[arg-type]
+        return Reading(self.now, workers, tuple(self.draining), **fields)  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
 def _run(

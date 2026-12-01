@@ -345,7 +345,7 @@ def test_an_account_continues_or_undoes_only_its_own_jobs_of_commands_it_may_run
     for refused in (jobs["anna", "backup"], jobs["ben", "dump"]):
         with pytest.raises(NotAllowedError):
             call(refused, ben)
-        assert store.summary(refused).state is JobState.FINISHED  # type: ignore[union-attr]
+        assert store.summary(refused).state is JobState.FINISHED  # type: ignore[union-attr]  # the test made it, so it is there
     assert call(jobs["ben", "backup"], ben) > 0
     assert call(jobs["anna", "dump"], Requester("cleo", "admin")) > 0
     assert call(jobs["ben", "dump"], TERMINAL) > 0
@@ -424,7 +424,7 @@ def test_stop_asks_a_running_job_and_marks_an_interrupted_one() -> None:
     assert store.take(second) is not None
     store.release(second)  # its process died
     assert StopJob(store, store)(second, requester=TERMINAL).state is JobState.INTERRUPTED
-    assert store.summary(second).state is JobState.STOPPED  # type: ignore[union-attr]
+    assert store.summary(second).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
     with pytest.raises(JobNotRunningError):
         StopJob(store, store)(second, requester=TERMINAL)
     with pytest.raises(JobNotFoundError):
@@ -447,7 +447,7 @@ def test_stop_takes_a_waiting_job_out_of_the_queue() -> None:
     store = InMemoryJobStore()
     job = _submit(store, FakeTask(ITEMS))
     assert StopJob(store, store)(job, requester=TERMINAL).state is JobState.QUEUED
-    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]
+    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
     assert store.take() is None
 
 
@@ -686,7 +686,7 @@ def test_many_fast_items_share_a_transaction(monkeypatch: pytest.MonkeyPatch) ->
         sizes.append(len(results))
         record(job, results)
 
-    store.record = counted  # type: ignore[method-assign]
+    store.record = counted  # type: ignore[method-assign]  # the test replaces the method
     monkeypatch.setattr(runner_module, "MAX_BATCH", 2)
     job = store.new()
     assert store.take(job) is not None

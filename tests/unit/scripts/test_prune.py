@@ -481,13 +481,13 @@ def test_restore_is_the_exact_reverse_of_prune(tmp_path: Path) -> None:
 def test_restore_refuses_a_source_with_other_skill_checksums(tmp_path: Path) -> None:
     """BLK-05: the version alone does not bind the source, the skill's checksums do."""
     template = _make_repo(tmp_path / "template")
-    _write(template, ".agents/skills/aquarium/SHA256SUMS", "aaaa  SKILL.md\n")
+    _write(template, ".agents/skills/aquarium-main/SHA256SUMS", "aaaa  SKILL.md\n")
     project = tmp_path / "project"
     shutil.copytree(template, project)
     prune.prune_repository(
         project, prune.Selection(blocks=frozenset({"beta"})), relock=False, regenerate_docs=False
     )
-    _write(template, ".agents/skills/aquarium/SHA256SUMS", "bbbb  SKILL.md\n")
+    _write(template, ".agents/skills/aquarium-main/SHA256SUMS", "bbbb  SKILL.md\n")
     with pytest.raises(ValueError, match="SHA256SUMS differs"):
         prune.restore_repository(
             project,
@@ -513,3 +513,100 @@ def test_prune_never_writes_through_a_link(tmp_path: Path) -> None:
 def test_from_without_restore_is_refused(tmp_path: Path) -> None:
     repo = _make_repo(tmp_path / "proj")
     assert prune.main(["--root", str(repo), "--from", str(repo), "beta"]) == 2
+
+
+def _with_skills(root: Path) -> Path:
+    """The mini repository with skills; block alpha owns `aquarium-alpha`; each has a pointer."""
+    blocks = root / "config/build/blocks.toml"
+    blocks.write_text(
+        blocks.read_text(encoding="utf-8").replace(
+            'files = ["src/alpha/**"]',
+            'files = ["src/alpha/**", ".agents/skills/aquarium-alpha/**"]',
+        )
+        + '\n[pointer.claude]\nfiles = ["CLAUDE.md", ".claude/skills/aquarium-*/**"]\n',
+        encoding="utf-8",
+    )
+    for skill in ("aquarium-main", "aquarium-alpha"):
+        _write(root, f".agents/skills/{skill}/SKILL.md", f"# {skill}\n")
+        _write(root, f".agents/skills/{skill}/references/guide.md", "Guide.\n")
+        _write(root, f".claude/skills/{skill}/SKILL.md", f"# {skill} (pointer)\n")
+    _write(root, "CLAUDE.md", "Read AGENTS.md.\n")
+    return root
+
+
+def test_a_block_s_skill_goes_with_the_block_and_takes_its_pointer_along(tmp_path: Path) -> None:
+    """BLK-03: the skill of a pruned block leaves nothing behind, not its pointer for Claude."""
+    repo = _with_skills(_make_repo(tmp_path / "proj"))
+    selection = prune.Selection(blocks=frozenset({"alpha"}))
+    preview = prune.prune_repository(repo, selection, dry_run=True)
+    assert {
+        ".agents/skills/aquarium-alpha/SKILL.md",
+        ".agents/skills/aquarium-alpha/references/guide.md",
+        ".claude/skills/aquarium-alpha/SKILL.md",
+    } <= set(preview.removed_files)
+    assert (repo / ".claude/skills/aquarium-alpha/SKILL.md").is_file()  # a dry run changes nothing
+
+    prune.prune_repository(repo, selection, relock=False, regenerate_docs=False)
+    assert not (repo / ".agents/skills/aquarium-alpha").exists()
+    assert not (repo / ".claude/skills/aquarium-alpha").exists()
+    assert (repo / ".agents/skills/aquarium-main/SKILL.md").is_file()
+    assert (repo / ".claude/skills/aquarium-main/SKILL.md").is_file()
+
+
+def test_a_restored_block_brings_its_skill_and_its_pointer_only_where_pointers_are(
+    tmp_path: Path,
+) -> None:
+    """BLK-05: the pointer comes back with its skill, but never without the pointers of Claude."""
+    template = _with_skills(_make_repo(tmp_path / "template"))
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    prune.prune_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"}), pointers=frozenset({"claude"})),
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert not (project / ".claude").exists()
+
+    # The pointers of Claude come back, but not one for the skill of the block still away.
+    prune.restore_repository(
+        project,
+        prune.Selection(pointers=frozenset({"claude"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert (project / ".claude/skills/aquarium-main/SKILL.md").is_file()
+    assert not (project / ".claude/skills/aquarium-alpha").exists()
+
+    # The block comes back with its skill and, as the project has the pointers, its pointer.
+    restored = prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert ".agents/skills/aquarium-alpha/SKILL.md" in restored.restored_files
+    assert ".claude/skills/aquarium-alpha/SKILL.md" in restored.restored_files
+
+
+def test_a_restored_block_brings_no_pointer_to_a_project_without_claude(tmp_path: Path) -> None:
+    template = _with_skills(_make_repo(tmp_path / "template"))
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    prune.prune_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"}), pointers=frozenset({"claude"})),
+        relock=False,
+        regenerate_docs=False,
+    )
+    prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert (project / ".agents/skills/aquarium-alpha/SKILL.md").is_file()
+    assert not (project / ".claude").exists()

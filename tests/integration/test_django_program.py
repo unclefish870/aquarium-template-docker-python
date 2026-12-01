@@ -311,7 +311,7 @@ def test_a_failing_rack_cache_fails_the_request_instead_of_working_without_it(
     monkeypatch.setattr("app.platform.cache_shards._Shard.get", broken)
     ben.client.raise_request_exception = False  # as a browser sees it
     assert ben.client.get("/api/v1/session").status_code == 500
-    assert [r.detail for r in events.records if r.msg is Event.CACHE_FAILED] == ["disk I/O error"]  # type: ignore[attr-defined]
+    assert [r.detail for r in events.records if r.msg is Event.CACHE_FAILED] == ["disk I/O error"]  # type: ignore[attr-defined]  # a field the log event adds
 
 
 def test_an_error_page_replaces_the_whole_page_also_for_htmx(web: WebFactory) -> None:
@@ -1123,4 +1123,7 @@ def test_the_migrations_hold_every_change_of_the_models(paths: AppPaths) -> None
     try:
         call_command("makemigrations", "--check", "--dry-run", verbosity=0)
     except SystemExit as missing:  # Django exits with 1 when a migration is missing
-        pytest.fail(f"a migration is missing (exit {missing.code}): run makemigrations")
+        pytest.fail(
+            f"a migration is missing (exit {missing.code}): "
+            'scripts/dev scripts/migrations.py new <app> "<what it changes>"'
+        )

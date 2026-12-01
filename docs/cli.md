@@ -672,7 +672,7 @@ aquarium restore [<name>] [--from <path>] [--signed-by <text>] [--internal-only]
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i \<container\> app restore - --yes \< backup.tar.gz |
+| `<name>` | the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i \<container\> \<program\> restore - --yes \< backup.tar.gz |
 | `--from` | a backup file in /data or an external folder to restore instead of one in /data/backups, such as one copied to the share by hand |
 | `--signed-by` | the fingerprint of the key that signed the backup, when it is not this installation's key; status shows this installation's |
 | `--internal-only` | only the data on /config; the external database stays as it is, for example when it cannot be reached |

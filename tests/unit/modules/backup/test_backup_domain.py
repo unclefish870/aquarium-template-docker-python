@@ -88,7 +88,7 @@ def test_the_manifest_reads_back_and_agrees_with_sha256sums(
     schemas: dict[str, int],
     entries: list[ManifestFile],
 ) -> None:
-    manifest = Manifest("myprog", version, created, reason, schemas, tuple(entries))  # type: ignore[arg-type]
+    manifest = Manifest("myprog", version, created, reason, schemas, tuple(entries))  # type: ignore[arg-type]  # drawn values, typed wider than the fields
     assert Manifest.from_document(manifest.document()) == manifest
     text = manifest.text()
     assert Manifest.from_document(json.loads(text)) == manifest
@@ -123,7 +123,7 @@ def test_the_manifest_reads_back_and_agrees_with_sha256sums(
 )
 def test_a_broken_manifest_is_damaged(change: object) -> None:
     document = Manifest("p", "1", MOMENT, "manual", {}, ()).document()
-    change(document)  # type: ignore[operator]
+    change(document)  # type: ignore[operator]  # a parametrized function
     with pytest.raises(BackupDamagedError) as raised:
         Manifest.from_document(document)
     assert (raised.value.message_key, raised.value.params) == (

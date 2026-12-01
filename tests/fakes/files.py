@@ -59,7 +59,7 @@ class InMemoryFileStore:
             template, path=resolved, size=len(text.encode()), folder=False
         )
 
-    def save(self, path: Path, content: BinaryIO, size: int) -> SavedFile:  # noqa: ARG002
+    def save(self, path: Path, content: BinaryIO, size: int) -> SavedFile:  # noqa: ARG002 - the port's signature
         resolved = self._resolve(path)
         if resolved in self._entries:
             raise FileExistsAlreadyError("file_exists", path=str(path))

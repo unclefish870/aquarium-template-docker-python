@@ -136,6 +136,6 @@ def forget(before: datetime) -> int:
 
 def _model(using: str) -> Any:  # Any (QUA-02): Django's model class, imported here
     from app.platform.answers.models import ProgramAnswer  # noqa: PLC0415 - Django is set up
-    from app.platform.models import RequestAnswer  # noqa: PLC0415
+    from app.platform.models import RequestAnswer  # noqa: PLC0415 - Django is set up
 
     return ProgramAnswer if using == PROGRAM else RequestAnswer

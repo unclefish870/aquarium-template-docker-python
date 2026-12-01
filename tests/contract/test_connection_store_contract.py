@@ -50,7 +50,7 @@ def test_a_second_connection_of_the_same_name_is_refused_and_the_first_stays(
 def test_a_deleted_connection_frees_its_name(store: ConnectionStore) -> None:
     store.add(_bank("sparkasse"))
     store.save_secret("sparkasse", "pin-1234")
-    assert store.get("sparkasse").stored_secret  # type: ignore[union-attr]
+    assert store.get("sparkasse").stored_secret  # type: ignore[union-attr]  # the test made it, so it is there
     assert store.delete("sparkasse")
     assert not store.delete("sparkasse")
     store.add(_bank("sparkasse"))

@@ -112,7 +112,7 @@ class CallLimit:
         """
         from django.db import connection  # noqa: PLC0415 - Django is set up
 
-        from app.platform.models import ApiCall  # noqa: PLC0415
+        from app.platform.models import ApiCall  # noqa: PLC0415 - the model needs Django set up
 
         with self._lock:
             changed, self._changed = self._changed, set()
@@ -125,7 +125,7 @@ class CallLimit:
             for attempt in retrying():
                 with translated(), attempt, connection.cursor() as cursor:
                     ApiCall.objects.filter(minute__lt=minute - 1).delete()
-                    # Spezial-SQL: the ORM cannot keep the larger of two counts in one upsert.
+                    # Raw SQL: the ORM cannot keep the larger of two counts in one upsert.
                     cursor.executemany(
                         "INSERT INTO api_call (account, command, minute, calls)"
                         " VALUES (%s, %s, %s, %s) ON CONFLICT (account, command, minute)"

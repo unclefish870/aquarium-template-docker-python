@@ -4,6 +4,8 @@ import dataclasses
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+
+# Any (QUA-02): setting definitions built from keyword arguments.
 from typing import Annotated, Any
 
 import pytest
@@ -31,13 +33,13 @@ def _write(tmp_path: Path, content: dict[str, object]) -> Path:
 
 
 def _valid() -> dict[str, object]:
-    return yaml.safe_load(SHIPPED.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+    return yaml.safe_load(SHIPPED.read_text(encoding="utf-8"))  # type: ignore[no-any-return]  # YAML as it was read
 
 
 def _changed(name: str, /, **fields: object) -> Definition:
     """The shipped definition with one setting changed."""
     settings = dict(DEFINITION.settings)
-    settings[name] = dataclasses.replace(settings[name], **fields)  # type: ignore[arg-type]
+    settings[name] = dataclasses.replace(settings[name], **fields)  # type: ignore[arg-type]  # keyword arguments from a dict
     return dataclasses.replace(DEFINITION, settings=settings)
 
 
@@ -57,7 +59,7 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
         "web.base_path": "WEB_BASE_PATH",
         "jobs.executor": "JOBS_EXECUTOR",
         "jobs.max_parallel": "JOBS_MAX_PARALLEL",
-        "web.workers_max": "WEB_WORKERS_MAX",
+        "web.max_workers": "WEB_MAX_WORKERS",
         "external_db.host": "DB_HOST",  # aquarium:block external-db
         "external_db.port": "DB_PORT",  # aquarium:block external-db
         "external_db.name": "DB_NAME",  # aquarium:block external-db
@@ -116,7 +118,7 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "web.base_path",
         "web.max_request_bytes",
         "web.backup_key",
-        "web.workers_max",
+        "web.max_workers",
         "web.two_factor_admins",  # aquarium:block two-factor
         # aquarium:begin block external-access
         "mcp.schedule_changes",
@@ -151,7 +153,7 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
 )
 def test_wrong_keys_and_values_stop_the_start(tmp_path: Path, change: object, detail: str) -> None:
     content = _valid()
-    change(content)  # type: ignore[operator]
+    change(content)  # type: ignore[operator]  # a parametrized function
     with pytest.raises(ConfigError) as raised:
         load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
     params = raised.value.params
@@ -206,10 +208,10 @@ def test_external_paths_are_read(tmp_path: Path) -> None:
 
 # aquarium:begin block external-connections
 def test_connection_needs_allow_optional_multiple_and_check_its_type(tmp_path: Path) -> None:
-    from app.modules.connections import ConnectionsSettings  # noqa: PLC0415
+    from app.modules.connections import ConnectionsSettings  # noqa: PLC0415 - the block's module, only in its marked test
 
     content = _valid()
-    content["connections"]["needs"] = {  # type: ignore[index]
+    content["connections"]["needs"] = {  # type: ignore[index]  # the YAML as it was loaded
         "ha": {"purpose": "lights", "auth": ["bearer"], "probe": "api/"},
         "fints": {"purpose": "banks", "auth": ["none"], "probe": "", "multiple": True},
     }
@@ -217,7 +219,7 @@ def test_connection_needs_allow_optional_multiple_and_check_its_type(tmp_path: P
     needs = loaded.defaults.modules.of(ConnectionsSettings).needs
     assert needs["ha"].multiple is False
     assert needs["fints"].multiple is True
-    content["connections"]["needs"]["fints"]["multiple"] = "yes"  # type: ignore[index]
+    content["connections"]["needs"]["fints"]["multiple"] = "yes"  # type: ignore[index]  # the YAML as it was loaded
     with pytest.raises(ConfigError) as raised:
         load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
     assert raised.value.params["key"] == "connections.needs.fints.multiple"
@@ -303,7 +305,7 @@ def test_values_are_read_and_replaced_by_dotted_key(shipped: AppConfig) -> None:
 def test_a_yaml_list_of_texts_loads_or_is_refused(value: object) -> None:
     """QUA-12: `backup.exclude`, a YAML list, accepts texts only."""
     content = _valid()
-    content["backup"]["exclude"] = value  # type: ignore[index]
+    content["backup"]["exclude"] = value  # type: ignore[index]  # the YAML as it was loaded
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "app_config.yaml"
         path.write_text(yaml.safe_dump(content), encoding="utf-8")
@@ -312,7 +314,7 @@ def test_a_yaml_list_of_texts_loads_or_is_refused(value: object) -> None:
         except ConfigError:
             assert not (isinstance(value, list) and all(isinstance(v, str) for v in value))
             return
-    assert loaded.defaults.backup.exclude == tuple(value)  # type: ignore[arg-type]
+    assert loaded.defaults.backup.exclude == tuple(value)  # type: ignore[arg-type]  # the case's list of strings
 
 
 @dataclass(frozen=True, slots=True)

@@ -32,7 +32,7 @@ FLUSH_SECONDS = 5.0
 class MetricStore:
     """The table `metric` in the core database.
 
-    Adding is Spezial-SQL on Django's connection: the ORM has no upsert that adds to the stored
+    Adding is raw SQL on Django's connection: the ORM has no upsert that adds to the stored
     counts (`count = count + excluded.count`). Reading goes through the ORM.
     """
 

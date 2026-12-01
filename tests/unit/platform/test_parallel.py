@@ -25,7 +25,7 @@ _SETTINGS = shipped_config().defaults
 
 @pytest.mark.parametrize("kind", ["thread", "process"])
 def test_results_come_in_the_items_order(kind: str) -> None:
-    workers = PoolWorkers(kind, 3)  # type: ignore[arg-type]
+    workers = PoolWorkers(kind, 3)  # type: ignore[arg-type]  # a parametrized kind
     assert list(workers.map(square, range(20), lambda: False)) == [n * n for n in range(20)]
 
 

@@ -532,7 +532,7 @@ class TarArchiveStore:
         """The regular files of an archive stream, decrypted when it is encrypted."""
         try:
             stream = self._decrypting(encrypted, raw)
-            with tarfile.open(fileobj=stream, mode="r|gz") as tar:  # type: ignore[call-overload]
+            with tarfile.open(fileobj=stream, mode="r|gz") as tar:  # type: ignore[call-overload]  # typeshed has no overload for a stream from a file object
                 yield _files(tar)
         except AppError:
             raise

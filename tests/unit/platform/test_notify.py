@@ -70,7 +70,7 @@ def test_a_chosen_event_notifies_in_the_users_language(handler_for: object) -> N
     sent = Sent()
     language = "en"
     language = "de"  # aquarium:language de
-    handler = handler_for(sent, language)  # type: ignore[operator]
+    handler = handler_for(sent, language)  # type: ignore[operator]  # the fixture gives a function
     fields = {"job": 3, "task": "checksum", "state": "finished", "done": 2, "skipped": 0}
     logger.info(Event.JOB_FINISHED, extra=fields | {"failed": 1, "pending": 0, "ms": 5})
     logger.info(Event.BACKUP_CREATED, extra={"backup": "b"})  # not chosen
@@ -90,7 +90,7 @@ def test_a_chosen_event_notifies_in_the_users_language(handler_for: object) -> N
 
 def test_an_event_without_its_own_text_lists_its_fields(handler_for: object) -> None:
     sent = Sent()
-    handler = handler_for(sent)  # type: ignore[operator]
+    handler = handler_for(sent)  # type: ignore[operator]  # the fixture gives a function
     logger.error(Event.BACKUP_FAILED, extra={"reason": "scheduled"})  # no `backup`, no `error`
     handler.close()
     assert sent.messages[0] == ("myprog: backup failed", "backup_failed: reason=scheduled")
@@ -99,7 +99,7 @@ def test_an_event_without_its_own_text_lists_its_fields(handler_for: object) -> 
 def test_an_event_another_process_spooled_notifies_when_it_is_chosen(handler_for: object) -> None:
     """The watcher and the stewards have no notifications of their own (app/processes.py)."""
     sent = Sent()
-    handler = handler_for(sent)  # type: ignore[operator]
+    handler = handler_for(sent)  # type: ignore[operator]  # the fixture gives a function
     handler.pass_on("backup_failed", {"reason": "scheduled"})
     handler.pass_on("backup_created", {"backup": "b"})  # not chosen
     handler.pass_on("no_such_event", {})
@@ -110,7 +110,7 @@ def test_an_event_another_process_spooled_notifies_when_it_is_chosen(handler_for
 
 def test_an_error_key_is_shown_as_its_message(handler_for: object) -> None:
     sent = Sent()
-    handler = handler_for(sent)  # type: ignore[operator]
+    handler = handler_for(sent)  # type: ignore[operator]  # the fixture gives a function
     logger.error(Event.BACKUP_FAILED, extra={"backup": "b", "error": "backup_password_missing"})
     handler.close()
     assert "Docker secret backup_password is missing" in sent.messages[0][1]
@@ -120,7 +120,7 @@ def test_a_failing_service_is_logged_and_never_notifies_about_itself(
     handler_for: object, caplog: pytest.LogCaptureFixture
 ) -> None:
     sent = Sent(works=False)
-    handler = handler_for(sent)  # type: ignore[operator]
+    handler = handler_for(sent)  # type: ignore[operator]  # the fixture gives a function
     logging.getLogger("app.platform.notify").addHandler(caplog.handler)
     try:
         logger.error(Event.BACKUP_FAILED, extra={"backup": "b", "error": "full"})
@@ -135,7 +135,7 @@ def test_secret_values_never_leave_in_a_notification(handler_for: object) -> Non
     sent = Sent()
     registry = SecretRegistry()
     registry.add("s3cret-token")
-    handler = handler_for(sent)  # type: ignore[operator]
+    handler = handler_for(sent)  # type: ignore[operator]  # the fixture gives a function
     handler.addFilter(SecretFilter(registry))
     logger.error(Event.BACKUP_FAILED, extra={"backup": "b", "error": "auth s3cret-token"})
     handler.close()

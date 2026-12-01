@@ -118,8 +118,8 @@ class ServerStatus:
         rack_most: The most the rack cache may hold: half its tmpfs.
         cache_tmpfs: The size of the rack cache's tmpfs, its ceiling.
         workers_most: The most web workers the regulator starts now: `workers_by_cores`, or
-            fewer with `WEB_WORKERS_MAX` (`workers_ceiling`).
-        workers_ceiling: The cap of `WEB_WORKERS_MAX`, `None` without one.
+            fewer with `WEB_MAX_WORKERS` (`workers_ceiling`).
+        workers_ceiling: The cap of `WEB_MAX_WORKERS`, `None` without one.
         draining: The web workers being drained now.
         jobs_most: The most jobs at a time: 8, or fewer with `JOBS_MAX_PARALLEL`.
         jobs_ceiling: The cap of `JOBS_MAX_PARALLEL`, `None` without one.

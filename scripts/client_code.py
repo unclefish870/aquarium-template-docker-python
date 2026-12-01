@@ -19,7 +19,7 @@ TARGET = "frontend/src/api/generated.ts"
 # Words a function may not be named; an operation of that name gets `Call` added. Written as
 # text, which reads better than a list of 45 strings.
 _RESERVED = frozenset(
-    "break case catch class const continue debugger default delete do else enum export "  # noqa: SIM905
+    "break case catch class const continue debugger default delete do else enum export "  # noqa: SIM905 - the reserved words, readable as one line
     "extends false finally for function if import in instanceof new null return super switch "
     "this throw true try typeof var void while with yield let static implements interface "
     "package private protected public await".split()

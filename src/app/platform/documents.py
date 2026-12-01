@@ -170,7 +170,7 @@ def file_state(path: Path) -> FileState | None:
 
 
 # smartcache brings no types, so mypy sees `Any` as the base class.
-class DocumentTable(SmartCacheTable):  # type: ignore[misc]
+class DocumentTable(SmartCacheTable):  # type: ignore[misc]  # smartcache brings no types
     """TinyDB with smartcache, Aquarium edition: TinyDB 4.9's table with a query cache.
 
     The query cache stays up to date on a change instead of being emptied. tinydb-smartcache 2.0.0
@@ -210,7 +210,7 @@ class DocumentTable(SmartCacheTable):  # type: ignore[misc]
         doc_ids: Iterable[int] | None = None,
     ) -> list[int]:
         """Updates documents and replaces them in the cached results."""
-        updated = Table.update(self, fields, cond, doc_ids)  # type: ignore[arg-type]
+        updated = Table.update(self, fields, cond, doc_ids)  # type: ignore[arg-type]  # TinyDB's own `update` is typed narrower than it takes
         self._drop_from_cache(set(updated))
         found = Table.get(self, doc_ids=list(updated)) if updated else []
         self._add_to_cache(found)

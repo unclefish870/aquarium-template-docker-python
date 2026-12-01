@@ -78,7 +78,7 @@ def most_workers(cores: int) -> int:
 
 
 def ceiling(text: str | None, *, least: int, most: int) -> int | None:
-    """An optional cap from the environment (`WEB_WORKERS_MAX`, `JOBS_MAX_PARALLEL`).
+    """An optional cap from the environment (`WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL`).
 
     Empty or unset is no cap, `None`: the measurement alone decides. A number below `least` is
     `least`, one above `most` is `most`, both without a word: a cap only ever lowers the limit

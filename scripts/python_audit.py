@@ -1,6 +1,6 @@
 """pip-audit over every package of uv.lock, with the accepted advisories (SEC-13), full gates.
 
-An advisory passes only as a `[[python_exception]]` in config/build/audit-exceptions.toml: no fixed
+An advisory passes only as a `[[python_exception]]` in config/build/audit_exceptions.toml: no fixed
 version exists, the program never takes the affected path, and a test proves it (`guard`, a test
 file of this repository). Each entry names the advisory (its ID or any alias, such as the CVE), the
 package, the reason and the date by which it is checked again, and is a row in docs/security.md.
@@ -18,10 +18,12 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
+
+# Any (QUA-02): pip-audit's JSON report and the exception list as they are read.
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-EXCEPTIONS = ROOT / "config" / "build" / "audit-exceptions.toml"
+EXCEPTIONS = ROOT / "config" / "build" / "audit_exceptions.toml"
 UV_LOCK = ROOT / "uv.lock"
 
 
@@ -43,7 +45,7 @@ def audit_problems(
 
     Args:
         report: `pip-audit --format json` over every locked package.
-        exceptions: The `[[python_exception]]` entries of config/build/audit-exceptions.toml.
+        exceptions: The `[[python_exception]]` entries of config/build/audit_exceptions.toml.
         today: The day the review dates are compared with.
         root: The repository, where each entry's test must be.
     """
@@ -101,7 +103,7 @@ def _run_pip_audit(requirements: Path, *, require_hashes: bool) -> dict[str, Any
     command = ["pip-audit", "--disable-pip", "--progress-spinner", "off", "--format", "json"]
     command.append("--require-hashes" if require_hashes else "--no-deps")
     command += ["-r", str(requirements)]
-    done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+    done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603 - a fixed command line; only a file name is inserted
     try:
         report: dict[str, Any] = json.loads(done.stdout)
     except json.JSONDecodeError:
@@ -117,7 +119,7 @@ def report_of_lock() -> dict[str, Any] | None:
         exported = ["uv", "export", "--frozen", "--all-groups", "--format", "requirements-txt"]
         exported += ["--quiet", "--output-file", str(locked)]
         # Fixed command lines; only a temporary file name is inserted.
-        subprocess.run(exported, check=True, cwd=ROOT)  # noqa: S603
+        subprocess.run(exported, check=True, cwd=ROOT)  # noqa: S603 - fixed command lines; only a temporary file name is inserted
         locked.write_text(
             strip_local_requirements(locked.read_text(encoding="utf-8")), encoding="utf-8"
         )

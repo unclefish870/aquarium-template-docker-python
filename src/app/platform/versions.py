@@ -29,6 +29,8 @@ import hashlib
 import secrets
 import threading
 from collections.abc import Callable
+
+# Any (QUA-02): the cached value is whatever JSON holds.
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
@@ -73,7 +75,7 @@ def connect() -> None:
     from django.core.signals import (  # noqa: PLC0415 - Django is set up
         request_finished as finished,
     )
-    from django.core.signals import (  # noqa: PLC0415
+    from django.core.signals import (  # noqa: PLC0415 - Django is set up
         request_started as started,
     )
 
@@ -130,7 +132,7 @@ def cached[T](kind: str, key: str, build: Callable[[], object], restore: Callabl
     """
     from django.db import connection  # noqa: PLC0415 - Django is set up
 
-    from app.platform.cache_blade import copy  # noqa: PLC0415
+    from app.platform.cache_blade import copy  # noqa: PLC0415 - imports Django
 
     if connection.in_atomic_block:
         return restore(copy(build()))
@@ -154,11 +156,11 @@ def raise_version(kind: str) -> int:
     """
     from django.db import connection  # noqa: PLC0415 - Django is set up
 
-    from app.platform.orm import translated  # noqa: PLC0415
+    from app.platform.orm import translated  # noqa: PLC0415 - imports Django
 
     _REQUEST.versions = None
     with translated(), connection.cursor() as cursor:
-        # Spezial-SQL: the ORM cannot return the new value of an update.
+        # Raw SQL: the ORM cannot return the new value of an update.
         cursor.execute(
             "UPDATE version SET value = value + 1 WHERE name = %s RETURNING value", [kind]
         )
@@ -173,7 +175,7 @@ def token(name: str) -> int:
         DatabaseError: The database cannot be read.
     """
     from app.platform.models import Version  # noqa: PLC0415 - Django is set up
-    from app.platform.orm import translated  # noqa: PLC0415
+    from app.platform.orm import translated  # noqa: PLC0415 - Django is set up
 
     with translated():
         found = Version.objects.filter(name=_token_name(name)).values_list("value", flat=True)
@@ -188,10 +190,10 @@ def raise_token(name: str) -> int:
     """
     from django.db import connection  # noqa: PLC0415 - Django is set up
 
-    from app.platform.orm import translated  # noqa: PLC0415
+    from app.platform.orm import translated  # noqa: PLC0415 - imports Django
 
     with translated(), connection.cursor() as cursor:
-        # Spezial-SQL: the ORM has no upsert that returns the new value.
+        # Raw SQL: the ORM has no upsert that returns the new value.
         cursor.execute(
             "INSERT INTO version (name, value) VALUES (%s, 1) "
             "ON CONFLICT (name) DO UPDATE SET value = value + 1 RETURNING value",
@@ -204,7 +206,7 @@ def raise_token(name: str) -> int:
 def drop_token(name: str) -> None:
     """Removes the token of a record that is gone, as part of the change that removed it."""
     from app.platform.models import Version  # noqa: PLC0415 - Django is set up
-    from app.platform.orm import translated  # noqa: PLC0415
+    from app.platform.orm import translated  # noqa: PLC0415 - Django is set up
 
     with translated():
         Version.objects.filter(name=_token_name(name)).delete()
@@ -220,7 +222,7 @@ def jump() -> None:
     """Raises every counter and every token by a random amount, after a restore (BAK-04)."""
     from django.db import connection  # noqa: PLC0415 - Django is set up
 
-    from app.platform.orm import retrying, translated  # noqa: PLC0415
+    from app.platform.orm import retrying, translated  # noqa: PLC0415 - imports Django
 
     _REQUEST.versions = None
     low, high = _JUMP
@@ -240,7 +242,7 @@ def jump() -> None:
 
 def _read() -> dict[str, int]:
     from app.platform.models import Version  # noqa: PLC0415 - Django is set up
-    from app.platform.orm import translated  # noqa: PLC0415
+    from app.platform.orm import translated  # noqa: PLC0415 - Django is set up
 
     with translated():
         found = dict(Version.objects.filter(name__in=KINDS).values_list("name", "value"))

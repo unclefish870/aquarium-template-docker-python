@@ -1,0 +1,126 @@
+# Gates: running, reading, going deeper
+
+Guidance, not binding: how the agent uses `scripts/gates` in an Aquarium program, what it does with a red gate, and
+how it recommends checks beyond the shipped ones. The binding rules are QUA-10, QUA-11 and QUA-14 in
+[rules-testing.md](rules-testing.md); the full list of what each level runs is in `docs/build.md`, "The gates".
+
+## 1. Which level, when
+
+| Moment | Command | Then |
+| --- | --- | --- |
+| while working on a step | the tests of the file at hand: `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>` | quick feedback; it decides nothing |
+| a step is done | `scripts/gates check` | green: the step may count as done and be committed |
+| every commit | `scripts/gates fast`, run by the pre-commit hook | never `--no-verify` |
+| a milestone ends, a release, the closing milestone | `scripts/gates full`, then `scripts/gates mutation` (`--all` before a release and when closing) | the milestone report names both results |
+
+Run the gates on the host. In the dev container `check` and `full` run the code part only and end with exit code 3
+when the image gates are due; then run the same command on the host. Without Docker on the host the image gates
+cannot run: say so in the report (REV-03), never call the step done as if they had.
+
+`check` compares the files Git would commit with the state of its last green run (a Git tree in
+`.git/aquarium/green`) and adds what the difference can break: the integration tests after a change of Python code,
+tests or configuration; the Vitest tests of the changed frontend files (all of them after a change of the frontend's
+configuration); the browser tests after a change of the interface, the web entry point, the kernel, texts or tokens;
+the image and its end-to-end tests after a change of the Dockerfile, the packages or the entry points. Without a
+recorded state, after work on another machine for one, it runs everything; that takes longer and is expected.
+
+## 2. Reading a red gate
+
+Every stage prints its name (`== ...`) before it runs; the last one printed is the red one. Fix the cause, repeat
+that stage or the one test, then run `check` again. Never start the whole gate again to see whether it was chance.
+
+| Red stage | Look at | Then |
+| --- | --- | --- |
+| ruff, mypy, import-linter, deptry, vulture, typos, Biome, ESLint, stylelint, `vue-tsc`, knip, dependency-cruiser | the file and line it names | fix the code (`aquarium-code-quality`); an ignore rule only with its reason, never to get green |
+| pytest | the first failure, its assertion and the seed in the first lines of the run | classify (SKILL §7), repeat with `--randomly-seed=<seed>` and the one test |
+| Vitest | the test name, the expected and the received value; a console message that failed it | the same; a console warning is a real finding |
+| the browser tests | the locator and what it found, a console or CSP error | run the one test alone with `-n 0` (`guide-interface-tests.md` §7) |
+| coverage below 90 % | the table of `coverage report`: file and missing lines | §3 |
+| the image build, ldd gate, `tests/e2e/*` | the log of the container the script prints | on the host; a missing library is a package of the stage `runtime` (`aquarium-container`) |
+| the load test | the kind of request, the status codes it got, its p95 against the limit | a 5xx or a job twice is a bug; a time over the limit is measured again once before it is called a regression |
+| pip-audit, npm audit, the license audit | the package and the finding | `aquarium-stack`, `aquarium-security`; never an exception without the user |
+| mutation | the score and the surviving mutants | §4 |
+
+## 3. Coverage
+
+The limit is 90 % of the lines and branches of the kernel and of every module's domain and application layers, and
+the limits of `vite.config.ts` for the interface (QUA-10). When it is short:
+
+1. Look at the missing lines: the full gate prints them; `scripts/dev coverage report --show-missing
+   --include='src/app/modules/invoices/*'` after a run with `--cov` shows one module.
+2. Ask what behaviour the missing lines are: an error nobody tested, a branch of a rule, a dry run. Write the test of
+   that behaviour, with its criterion where there is one.
+3. A line that can never run (an `AssertionError` after a loop that always returns) gets
+   `# pragma: no cover - <why it cannot run>`, as the template's own code has it; never a test that only executes it
+   and never a pragma for a line that can run.
+
+## 4. Mutation testing
+
+`scripts/gates mutation` mutates the files changed since its last green run: mutmut the kernel and the domain and
+application layers, Stryker the TypeScript modules of the interface. It needs at least 80 % killed of each.
+
+When it is red:
+
+1. **Python:** `mutants/` stays after a red run. `scripts/dev mutmut results` lists the survivors,
+   `scripts/dev mutmut show <name>` shows one as a diff.
+2. **Interface:** the report is `frontend/reports/mutation/index.html`; each survivor with its line and change.
+3. **For each survivor decide:**
+   - a test is missing: the changed line would be a real mistake (`<` for `<=`, a dropped condition, a constant
+     changed). Write the test that tells the two apart, with an expected value from the rule, not from the code.
+   - the mutant behaves the same (an equivalent mutant, a log text, a default nobody can observe): name it and why in
+     the milestone report (QUA-11). A whole module without logic in the interface (a list of modules to register, a
+     call handed to the browser) gets `// Stryker disable all: <why>` or `// Stryker disable next-line all: <why>`.
+4. Run `scripts/gates mutation` again; it takes the same files until it is green.
+
+A survivor is never killed by a test that asserts the implementation (`assert limit_check.__code__ …`) or by deleting
+the line it mutated without asking whether the line was needed.
+
+## 5. A flaky test and a slow gate
+
+**Flaky** means red and green without a change. It is a bug, either in the test or in the program; never a retry.
+
+1. Get it red again: the seed of the red run; the test alone and in its file; `-n 4` and `-n 0`.
+2. Red only with others: another test left something (a thread, a log handler, an open file, an environment
+   variable, a record in a shared `serve`). The autouse fixtures in `tests/conftest.py` show what is cleaned up today.
+3. Red alone now and then: a wait for a time, an order of events taken for granted, a clock read twice. Wait for the
+   state instead; pass the time in.
+4. Fix it, then run the test several times with different seeds before calling it fixed.
+
+**Over its budget** (QUA-14) a gate is a defect too. `scripts/dev pytest --durations=20 <folder>` names the slowest
+tests. Make them faster (less data, a fake where the real adapter proves nothing more, one program for several
+checks), run them in parallel, or merge tests that check the same thing. A test never leaves the gate for being slow.
+
+## 6. Going deeper: recommend, the user decides
+
+The shipped gates are where a project starts. When a change carries more risk than they cover, the agent recommends
+a further check, in one message, with:
+
+- **what it would find** that the gates do not,
+- **its time**, measured on this machine or honestly estimated and called an estimate,
+- **when it would run:** once now, before every release, on every push, on demand.
+
+The user decides: yes, no, or less than the shipped gates. The decision goes into `records/decisions.md` with its
+reason; a change of `scripts/gates`, a limit or a stage names it in its commit. Never on the agent's own, never to
+turn a gate green (AUT-08).
+
+| Further check | Finds | Time | Fits when |
+| --- | --- | --- | --- |
+| `scripts/gates mutation --all` outside a release | tests across the whole code that would not notice a mistake | about an hour for a program of the template's size; more with more code | after a large rework, before handing the program over |
+| `scripts/gates full` in the middle of a milestone | what `check` did not pick: audits, every browser test, the full Hypothesis profile | up to 15 minutes, its budget | after a change across many modules, before a long pause |
+| `HYPOTHESIS_PROFILE=full scripts/dev pytest tests/unit/modules/<module>` | rare inputs of one parser or rule | seconds to minutes; measure once | a new import format, a parser of files from other programs |
+| a property-based test for a rule that has none | inputs nobody wrote down | minutes to write, seconds per run | money, dates, paths, names, anything users type |
+| a browser journey for a flow not yet covered | the view and the server out of step | some minutes to write, seconds per run, `heavy` | a flow users depend on daily |
+| the full gate on the other architecture (ARM64 or x86-64) | a package or a binary that differs there | up to 15 minutes on that machine | the program will run on both |
+| the program against a copy of the user's real data | sizes, names and contents no fixture has | depends on the data; measure once | before the first real use; only a copy, never the originals (DAT-12) |
+| a test repeated with many seeds | a test that depends on the order | the test's time times the repeats | after a flaky failure, before calling it fixed |
+
+A run of hours under load, a test of days, or a repeat of the whole suite belongs to no gate; it is a task of its own
+that the user plans, on demand. The shipped tests stay short (QUA-09).
+
+### How to say it
+
+> The new CSV import reads files from your bank's export. The shipped gates test it with the three examples from the
+> plan. I recommend a property-based test of the reader with generated rows (odd quotes, empty fields, other line
+> endings): about 15 minutes to write, a few seconds in every gate. Your call: add it, or keep the three examples.
+
+One recommendation per risk, at the moment it arises; never a list of everything that could still be tested.

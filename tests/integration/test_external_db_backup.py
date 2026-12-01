@@ -388,7 +388,7 @@ def test_rows_go_in_batches_of_bytes(
 
     def counted(connection: object, statement: str, batch: list[bytes]) -> None:
         sent.append(len(batch))
-        real(connection, statement, batch)  # type: ignore[arg-type]
+        real(connection, statement, batch)  # type: ignore[arg-type]  # the original, with what it was given
 
     monkeypatch.setattr(backup_module, "BATCH_BYTES", 300)
     monkeypatch.setattr(backup_module, "_insert", counted)
@@ -408,7 +408,7 @@ def test_the_export_reads_every_table_at_the_same_moment(
     other = create_engine(gateway.engine.url)
 
     def meanwhile(connection: object, table: str, oid: int, path: Path) -> None:
-        real(connection, table, oid, path)  # type: ignore[arg-type]
+        real(connection, table, oid, path)  # type: ignore[arg-type]  # the original, with what it was given
         if table == "ledger":  # before owner and sample
             with other.connect() as writing, writing.begin():
                 writing.exec_driver_sql(

@@ -426,7 +426,7 @@ class Watcher:
         sleep: Waits, while the stacks are written.
         parent: The process that started the watcher, never ended by it.
         gauges: What the capacity regulator measures; tests pass their own.
-        workers_max: The cap of `WEB_WORKERS_MAX` on the web workers, `None` for none.
+        max_workers: The cap of `WEB_MAX_WORKERS` on the web workers, `None` for none.
     """
 
     def __init__(  # noqa: PLR0913, PLR0915 - the parts tests replace, a line per part of its state
@@ -441,10 +441,10 @@ class Watcher:
         sleep: Callable[[float], None] = time.sleep,
         parent: int | None = None,
         gauges: Gauges | None = None,
-        workers_max: int | None = None,
+        max_workers: int | None = None,
     ) -> None:
         self.places = places
-        self._workers_max = workers_max
+        self._max_workers = max_workers
         self.state = WatcherState(pid=os.getpid())
         self._probe = probe
         self._http = http or answers_over
@@ -1002,7 +1002,7 @@ class Watcher:
         if self._regulator is None:
             most = max(MIN_WORKERS, serve.workers_by_cores)
             self._regulator = Regulator(
-                most=most if self._workers_max is None else min(most, self._workers_max),
+                most=most if self._max_workers is None else min(most, self._max_workers),
                 cores=max(1, serve.cores),
                 target=max(MIN_WORKERS, serve.workers),
             )
@@ -1193,7 +1193,7 @@ class Watcher:
         state.target = step.target
         state.drain = list(step.drain)
         state.most = 0 if regulator is None else regulator.most
-        state.ceiling = self._workers_max or 0
+        state.ceiling = self._max_workers or 0
         state.cap = 0 if regulator is None else regulator.emergency.cap
         state.status = step.status
         state.stage = step.stage

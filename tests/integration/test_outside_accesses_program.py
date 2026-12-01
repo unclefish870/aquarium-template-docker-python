@@ -8,6 +8,8 @@ import base64
 import contextlib
 import json
 from collections.abc import Callable
+
+# Any (QUA-02): the test client's extra headers and JSON answers.
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
@@ -225,7 +227,7 @@ def test_the_export_holds_only_one_s_own_accesses_and_never_a_token(web: WebFact
     name = job["result"]["file"]
     download = ben.client.get(f"/api/v1/downloads/export/{name}")
     assert download.status_code == 200
-    text = b"".join(download.streaming_content).decode("utf-8-sig")  # type: ignore[attr-defined]
+    text = b"".join(download.streaming_content).decode("utf-8-sig")  # type: ignore[attr-defined]  # a streamed answer
     rows = text.splitlines()
     assert rows[0].startswith("name,user,kind,role,created,expires,last_used,expired")
     assert len(rows) == 2 and rows[1].startswith("script,ben,token,read,")

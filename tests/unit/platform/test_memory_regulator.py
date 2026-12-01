@@ -41,7 +41,7 @@ def _full(budget: dict[str, int] | None = None, units: int = 2) -> dict[str, Cac
 
 def _reading(now: float, need: int, **kwargs: object) -> MemoryReading:
     kwargs.setdefault("caches", _full())
-    return MemoryReading(now, need, LIMIT, **kwargs)  # type: ignore[arg-type]
+    return MemoryReading(now, need, LIMIT, **kwargs)  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
 def test_in_the_band_between_75_and_80_percent_nothing_changes() -> None:

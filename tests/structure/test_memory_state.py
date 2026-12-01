@@ -66,8 +66,8 @@ def _names_changed(node: ast.AST, names: set[str]) -> set[str]:
         targets = [node.target]
     bases = [t.value for t in targets if isinstance(t, ast.Subscript | ast.Attribute)]
     call = isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-    if call and node.func.attr in _MUTATING:  # type: ignore[attr-defined]
-        bases.append(node.func.value)  # type: ignore[attr-defined]
+    if call and node.func.attr in _MUTATING:  # type: ignore[attr-defined]  # `call` checked that it is an `ast.Attribute`
+        bases.append(node.func.value)  # type: ignore[attr-defined]  # `call` checked that it is an `ast.Attribute`
     return {b.id for b in bases if isinstance(b, ast.Name) and b.id in names}
 
 

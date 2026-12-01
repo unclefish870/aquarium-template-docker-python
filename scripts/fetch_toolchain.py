@@ -47,6 +47,8 @@ import urllib.error
 import urllib.request
 from http import HTTPStatus
 from pathlib import Path
+
+# Any (QUA-02): the entries of targets.toml as tomllib reads them.
 from typing import Any
 
 # Folder per file kind, the same layout as the local toolchain/ folder.
@@ -95,7 +97,7 @@ def load(entry: dict[str, Any], target: Path, context: ssl.SSLContext) -> str | 
         part = Path(temp) / entry["name"]
         # The scheme is checked by download(), and the content is verified against its SHA-256.
         with (
-            urllib.request.urlopen(entry["source"], context=context, timeout=60) as response,  # noqa: S310
+            urllib.request.urlopen(entry["source"], context=context, timeout=60) as response,  # noqa: S310 - an https address from targets.toml
             part.open("wb") as out,
         ):
             left = entry["size"] + 1
@@ -180,7 +182,7 @@ def apt_download(packages: list[str], status: Path, archives: Path) -> set[str]:
     command = ["apt-get", "-qq", *(f"-o{key}={value}" for key, value in options.items())]
     command += ["install", "--download-only", "--no-install-recommends", "--yes", *packages]
     # A fixed command line; only package names from targets.toml are inserted.
-    done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+    done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603 - a fixed command line with names from targets.toml
     if done.returncode != 0:
         sys.exit(f"fetch: apt cannot install {' '.join(packages)}:\n{done.stdout}{done.stderr}")
     return {path.name for path in archives.glob("*.deb")}

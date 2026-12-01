@@ -32,7 +32,7 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> ScheduleStore:
 
 def _schedule(name: str = "nightly", **changes: object) -> Schedule:
     base = Schedule(name, "0 0 * * *", "dump", "dump", {}, "anna", False, due=NOW)
-    return replace(base, **changes)  # type: ignore[arg-type]
+    return replace(base, **changes)  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
 def test_a_new_schedule_is_stored_at_version_one(store: ScheduleStore) -> None:

@@ -75,7 +75,7 @@ class EventTable:
 
     def add(self, entries: Sequence[StoredEvent]) -> None:
         """Stores entries; their `id` is ignored, the table gives the next one."""
-        from app.platform.models import Event as Row  # noqa: PLC0415
+        from app.platform.models import Event as Row  # noqa: PLC0415 - the model needs Django set up
 
         rows = [
             Row(

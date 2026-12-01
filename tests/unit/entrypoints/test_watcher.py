@@ -101,7 +101,7 @@ class Probe:
         self.verdicts: list[tuple[Verdict, str]] = []
         self.restarts = 0
 
-    def check(self, timeout: float) -> tuple[Verdict, str]:  # noqa: ARG002
+    def check(self, timeout: float) -> tuple[Verdict, str]:  # noqa: ARG002 - the port's signature
         return self.verdicts.pop(0) if self.verdicts else (Verdict.OK, "")
 
     def restart(self) -> None:
@@ -136,7 +136,7 @@ class Meter(Gauges):
     def folder_bytes(self, folder: Path) -> int:  # noqa: ARG002 - the test sets it
         return self.shared
 
-    def file_system_bytes(self, folder: Path) -> int | None:  # noqa: ARG002
+    def file_system_bytes(self, folder: Path) -> int | None:  # noqa: ARG002 - the port's signature
         return 1 << 30
 
     shared = 0
@@ -189,7 +189,7 @@ def _watcher(
     clock: Clock,
     *,
     gauges: Gauges | None = None,
-    workers_max: int | None = None,
+    max_workers: int | None = None,
 ) -> Watcher:
     """A watcher with stand-in PIDs: a container worker can land on a small test PID like 511."""
     found = Watcher(
@@ -201,7 +201,7 @@ def _watcher(
         sleep=clock.advance,
         parent=PARENT,
         gauges=gauges or Meter(),
-        workers_max=workers_max,
+        max_workers=max_workers,
     )
     found.state.pid = SELF
     found._spared = {1, SELF, PARENT}
@@ -363,7 +363,7 @@ def test_a_frozen_database_ends_every_registered_process_but_its_parent(
         written.append(json.loads(places.state.read_text()))  # why is written before the kill
         return kill(pid)
 
-    kernel.kill = killing  # type: ignore[method-assign]
+    kernel.kill = killing  # type: ignore[method-assign]  # the test replaces the method
     _beat(watcher, (Verdict.FROZEN, "no answer within 1 s"))
     assert sorted(kernel.killed) == [201, 202]
     assert written[0]["killed"] == {"201": FROZEN, "202": FROZEN}
@@ -489,7 +489,7 @@ def test_a_web_request_beyond_its_limit_has_its_stacks_logged_and_its_worker_end
         with stacks.open("a") as file:
             file.write('Thread 0x7f (most recent call first):\n  File "views.py", line 9 in slow\n')
 
-    kernel.signal_stacks = signal_stacks  # type: ignore[method-assign]
+    kernel.signal_stacks = signal_stacks  # type: ignore[method-assign]  # the test replaces the method
     _mark(places, "301-17-r1", age=watching.REQUEST_SECONDS + 1)
     _mark(places, "301-18-r2", age=watching.REQUEST_SECONDS - 1)  # still within its limit
     _mark(places, "301-19-r3", age=60, content="a")  # answering: a long download
@@ -518,7 +518,7 @@ def _stacks_written(places: WatchPlaces, kernel: Kernel, process: int) -> None:
         with stacks.open("a") as file:
             file.write('Thread 0x7f (most recent call first):\n  File "orm.py", line 3 in commit\n')
 
-    kernel.signal_stacks = signal_stacks  # type: ignore[method-assign]
+    kernel.signal_stacks = signal_stacks  # type: ignore[method-assign]  # the test replaces the method
 
 
 def test_a_stopped_process_beyond_the_limit_is_halted_and_no_fault_of_its_request(
@@ -590,7 +590,7 @@ def _running(places: WatchPlaces, kernel: Kernel, *processes: int) -> None:
             with watched.stacks_path(places.registered, pid).open("a") as file:
                 file.write('Thread 0x7f (most recent call first):\n  File "orm.py" in commit\n')
 
-    kernel.signal_stacks = signal_stacks  # type: ignore[method-assign]
+    kernel.signal_stacks = signal_stacks  # type: ignore[method-assign]  # the test replaces the method
 
 
 def _behind_a_frozen_one(watcher: Watcher, places: WatchPlaces, kernel: Kernel) -> Path:
@@ -1324,7 +1324,7 @@ def _serving(
 
 def _steward_counted(places: WatchPlaces, **fields: object) -> None:
     assert places.counts is not None
-    places.counts.write_text(json.dumps(asdict(Counts(**fields))))  # type: ignore[arg-type]
+    places.counts.write_text(json.dumps(asdict(Counts(**fields))))  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
 def _answered(watcher: Watcher, clock: Clock, *workers: int) -> None:
@@ -1353,10 +1353,10 @@ def test_a_queue_with_room_in_the_cpu_and_the_memory_asks_serve_for_one_more_wor
     assert (step["change"], step["reason"], step["workers"]) == ("up", "queue", 3)
 
 
-def test_web_workers_max_caps_the_most_workers_and_the_load_still_decides_below_it(
+def test_web_max_workers_caps_the_most_workers_and_the_load_still_decides_below_it(
     places: WatchPlaces, kernel: Kernel, clock: Clock
 ) -> None:
-    capped = _watcher(places, kernel, clock, workers_max=3)
+    capped = _watcher(places, kernel, clock, max_workers=3)
     try:
         _serving(places, 1, 2)
         _answered(capped, clock, 1, 2)
@@ -1375,7 +1375,7 @@ def test_web_workers_max_caps_the_most_workers_and_the_load_still_decides_below_
         capped._probe.close()
 
 
-def test_without_web_workers_max_the_cores_alone_decide(
+def test_without_web_max_workers_the_cores_alone_decide(
     watcher: Watcher, places: WatchPlaces, clock: Clock
 ) -> None:
     _serving(places, 1, 2)

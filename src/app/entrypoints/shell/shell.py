@@ -22,7 +22,7 @@ from app.kernel.exit_codes import ExitCode
 def run_shell(
     app: Application,
     terminal: Terminal,
-    arguments: Sequence[str] = (),  # noqa: ARG001
+    arguments: Sequence[str] = (),  # noqa: ARG001 - every session runner takes the arguments
 ) -> ExitCode:
     """Reads and runs commands until `exit` or the end of the input (Ctrl+D)."""
     output = Output(terminal.stdout, terminal.stderr, app.translator, no_color=terminal.no_color)

@@ -3,7 +3,7 @@
 One table holds the queue and the jobs, so one class serves both ports, `JobStore` and
 `QueueStore`. Everything goes through Django's ORM except two reads it cannot express well:
 the heads of the fair order (a window over the shares, DAT-10) and the ended jobs per hour; they
-are Spezial-SQL on Django's connection.
+are raw SQL on Django's connection.
 """
 
 import os
@@ -393,7 +393,7 @@ class DjangoJobStore:
         return _jobs().filter(id=job).first() if changed else None
 
     def heads(self, now: datetime) -> tuple[Head, ...]:
-        """The first waiting job of each share that is due now (Spezial-SQL: a window)."""
+        """The first waiting job of each share that is due now (raw SQL: a window)."""
         from django.db import connection
 
         with translated():
@@ -429,7 +429,7 @@ class DjangoJobStore:
         """The jobs that ended since `since`, counted per hour (UTC) and by how they ended.
 
         Hours without an ended job are left out; `failed` is a finished job with a failed item or
-        an exit code other than 0, as `dir job` shows it. Spezial-SQL: a count per hour of the
+        an exit code other than 0, as `dir job` shows it. Raw SQL: a count per hour of the
         stored text.
         """
         from django.db import connection
@@ -938,7 +938,7 @@ def _second(moment: datetime) -> datetime:
 
 
 def _parsed(stored: object) -> datetime | None:
-    """A datetime as Django stored it, read by Spezial-SQL: UTC without its offset."""
+    """A datetime as Django stored it, read by raw SQL: UTC without its offset."""
     if stored is None:
         return None
     return datetime.fromisoformat(str(stored)).replace(tzinfo=UTC)

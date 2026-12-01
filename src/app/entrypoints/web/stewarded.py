@@ -109,7 +109,7 @@ class Stewarded:
             return start_response(status, [*headers, MARK], exc_info)
 
         try:
-            answer = self.application(environ, marked)  # type: ignore[arg-type]
+            answer = self.application(environ, marked)  # type: ignore[arg-type]  # `marked` has the signature of WSGI's `start_response`
         except BaseException:
             _unmark(mark)
             raise

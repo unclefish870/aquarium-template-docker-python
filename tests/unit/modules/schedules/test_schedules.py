@@ -182,7 +182,7 @@ def test_hold_and_unhold_check_rights_version_and_name(parts: Parts) -> None:
         parts.hold(held=False)("missing", requester=ROOT)
     preview = parts.hold()("nightly", requester=ANNA, dry_run=True)
     assert (preview.changed, preview.schedule.held) == (False, True)
-    assert parts.store.get("nightly").held is False  # type: ignore[union-attr]
+    assert parts.store.get("nightly").held is False  # type: ignore[union-attr]  # the test made it, so it is there
     report = parts.hold()("nightly", requester=ROOT, version=1)
     assert (report.schedule.owner, report.schedule.version) == ("anna", 2)
 
@@ -214,7 +214,7 @@ def test_a_new_deleting_command_of_a_schedule_shows_its_dry_run(parts: Parts) ->
     parts.create()("nightly", "@daily", "dump", requester=ANNA)
     report = parts.change()("nightly", requester=ANNA, command="clean /x", dry_run=True)
     assert report.preview == ("would delete below /x",)
-    assert parts.store.get("nightly").line == "dump"  # type: ignore[union-attr]
+    assert parts.store.get("nightly").line == "dump"  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_a_schedule_is_deleted_by_its_account_or_an_administrator(parts: Parts) -> None:
@@ -288,7 +288,7 @@ def test_the_clock_queues_due_schedules_and_counts_the_next_time_from_now(
     parts.now = MOMENT + timedelta(days=3)  # the program was down for two of its times
     assert clock.tick() == (1,)  # the missed times run once
     assert parts.runs.submitted == [("nightly", "dump", "anna", "schedule")]
-    assert parts.store.get("nightly").due == (parts.now + timedelta(days=1)).replace(hour=0)  # type: ignore[union-attr]
+    assert parts.store.get("nightly").due == (parts.now + timedelta(days=1)).replace(hour=0)  # type: ignore[union-attr]  # the test made it, so it is there
     assert logged(events, Event.SCHEDULE_QUEUED) == {"schedule": "nightly", "job": 1}
     assert clock.tick() == ()
 
@@ -320,7 +320,7 @@ def test_a_schedule_whose_run_cannot_be_queued_keeps_no_other_from_running(
         "schedule": "a_first",
         "reason": "file_missing",
     }
-    assert parts.store.get("a_first").due > parts.now  # type: ignore[union-attr, operator]
+    assert parts.store.get("a_first").due > parts.now  # type: ignore[union-attr, operator]  # the test made it, with its time
     events.clear()
     assert clock.tick() == ()
     assert not [r for r in events.records if r.msg is Event.SCHEDULE_REFUSED]
@@ -331,12 +331,12 @@ def test_an_error_nobody_expected_names_its_schedule_and_moves_it_on(
 ) -> None:
     parts.create()("a_first", "@hourly", "dump", requester=ANNA)
     parts.create()("b_second", "@hourly", "dump", requester=ANNA)
-    parts.runs.refusing["a_first"] = RuntimeError("broken")  # type: ignore[assignment]
+    parts.runs.refusing["a_first"] = RuntimeError("broken")  # type: ignore[assignment]  # an error outside the hierarchy, on purpose
     clock = parts.clock()
     parts.now += timedelta(hours=1)
     assert clock.tick() == (1,)
     assert logged(events, Event.SCHEDULE_REFUSED) == {"schedule": "a_first", "reason": "clock"}
-    assert parts.store.get("a_first").due > parts.now  # type: ignore[union-attr, operator]
+    assert parts.store.get("a_first").due > parts.now  # type: ignore[union-attr, operator]  # the test made it, with its time
 
 
 def test_a_run_queued_just_before_the_process_ended_is_recorded_not_queued_again(
@@ -350,8 +350,8 @@ def test_a_run_queued_just_before_the_process_ended_is_recorded_not_queued_again
     assert parts.store.get("nightly") == due  # the process ended before `planned`
     assert parts.clock().tick() == (1,)
     assert len(parts.runs.submitted) == 1
-    assert parts.store.get("nightly").last_job == 1  # type: ignore[union-attr]
-    assert parts.store.get("nightly").due > parts.now  # type: ignore[union-attr, operator]
+    assert parts.store.get("nightly").last_job == 1  # type: ignore[union-attr]  # the test made it, so it is there
+    assert parts.store.get("nightly").due > parts.now  # type: ignore[union-attr, operator]  # the test made it, with its time
 
 
 def test_a_schedule_whose_owner_is_gone_is_held_and_refused_once(
@@ -366,7 +366,7 @@ def test_a_schedule_whose_owner_is_gone_is_held_and_refused_once(
         "schedule": "nightly",
         "reason": "schedule_owner_missing",
     }
-    assert parts.store.get("nightly").held  # type: ignore[union-attr]
+    assert parts.store.get("nightly").held  # type: ignore[union-attr]  # the test made it, so it is there
     events.clear()
     parts.now += timedelta(days=1)
     assert clock.tick() == ()
@@ -381,11 +381,11 @@ def test_the_clock_refuses_what_the_catalog_no_longer_allows(
     parts: Parts, events: pytest.LogCaptureFixture, change: object, reason: str
 ) -> None:
     parts.create()("nightly", "@daily", "dump", requester=ANNA)
-    change(parts)  # type: ignore[operator]
+    change(parts)  # type: ignore[operator]  # a parametrized function
     parts.now += timedelta(days=1)
     assert parts.clock().tick() == ()
     assert logged(events, Event.SCHEDULE_REFUSED) == {"schedule": "nightly", "reason": reason}
-    assert parts.store.get("nightly").due > parts.now  # type: ignore[union-attr, operator]
+    assert parts.store.get("nightly").due > parts.now  # type: ignore[union-attr, operator]  # the test made it, with its time
 
 
 def test_an_administrator_command_runs_only_while_its_owner_is_one(
@@ -447,7 +447,7 @@ def test_the_clock_loop_ticks_until_stopped_and_survives_an_error(
         stop.set()
         return ()
 
-    clock.tick = tick  # type: ignore[method-assign]
+    clock.tick = tick  # type: ignore[method-assign]  # the test replaces the method
     clock.run(stop, tick=0)
     assert calls == 2
     assert logged(events, Event.SCHEDULE_REFUSED)["reason"] == "clock"
@@ -471,7 +471,7 @@ def test_during_a_restore_the_clock_loop_leaves_the_database_alone(parts: Parts)
         parts.store, parts.cron, parts.lines, parts.runs,
         owners=parts.owners, now=lambda: parts.now, paused=paused,
     )  # fmt: skip
-    clock.tick = lambda: pytest.fail("a round ran during the restore")  # type: ignore[method-assign]
+    clock.tick = lambda: pytest.fail("a round ran during the restore")  # type: ignore[method-assign]  # the test replaces the method
     clock.run(stop, tick=0)
     assert rounds == 3
 

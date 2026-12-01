@@ -11,6 +11,8 @@ import secrets
 import time
 from collections.abc import Iterator
 from pathlib import Path
+
+# Any (QUA-02): JSON the page returns.
 from typing import Any
 
 import pytest

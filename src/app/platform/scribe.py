@@ -50,6 +50,8 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+# Any (QUA-02): documents are schemaless by definition (DAT-07).
 from typing import Any
 
 import orjson

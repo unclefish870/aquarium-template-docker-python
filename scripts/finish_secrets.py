@@ -63,8 +63,8 @@ class Report:
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     """Runs git in `root`; the arguments are fixed words and paths of this script."""
-    return subprocess.run(  # noqa: S603
-        ["git", *args],  # noqa: S607
+    return subprocess.run(  # noqa: S603 - fixed words and paths of this script
+        ["git", *args],  # noqa: S607 - git from PATH
         cwd=root,
         capture_output=True,
         text=True,

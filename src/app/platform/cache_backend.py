@@ -39,6 +39,8 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+
+# Any (QUA-02): Django's cache interface takes and returns any value.
 from typing import Any
 
 from diskcache.core import Timeout

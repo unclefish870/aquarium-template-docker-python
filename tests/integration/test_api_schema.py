@@ -9,6 +9,8 @@ with a wrong session must be refused.
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+
+# Any (QUA-02): schemathesis' case is generic.
 from typing import Any
 
 import pytest
@@ -41,7 +43,7 @@ class _SignedIn:
     def get(self, case: Case[Any], context: AuthContext) -> _Browser:  # noqa: ARG002 - protocol
         return _BROWSERS[-1]
 
-    def set(self, case: Case[Any], data: _Browser, context: AuthContext) -> None:  # noqa: ARG002
+    def set(self, case: Case[Any], data: _Browser, context: AuthContext) -> None:  # noqa: ARG002 - the signature schemathesis calls
         case.cookies = {**(case.cookies or {}), **data.session}
 
 

@@ -32,6 +32,9 @@ import urllib.parse
 from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
+
+# Any (QUA-02): the program's JSON answers as they arrive.
 from typing import Any
 
 PASSWORD = "load test passphrase 1"  # noqa: S105 - a throwaway account of the test
@@ -176,7 +179,7 @@ class Results:
         with self.lock:
             self.times[kind].append(seconds)
             self.statuses[kind][status] += 1
-            if status >= 500 or status not in EXPECTED.get(kind, {status}):  # noqa: PLR2004
+            if status >= 500 or status not in EXPECTED.get(kind, {status}):  # noqa: PLR2004 - HTTP server errors
                 self.errors.append(f"{kind}: unexpected status {status}")
 
 
@@ -189,7 +192,7 @@ def _user(browser: Browser, results: Results, deadline: float, seed: int) -> Non
         answer = browser.request(
             "GET", f"/api/v1/events?after={after}", kind="events", headers=headers
         )
-        if answer.status == 200:  # noqa: PLR2004
+        if answer.status == 200:  # noqa: PLR2004 - 200 OK
             after, etag = answer.json()["last"], answer.headers.get("etag", "")
         browser.request("GET", "/api/v1/status", kind="status")
         browser.request("GET", "/api/v1/dir/job?limit=20", kind="jobs")
@@ -201,7 +204,7 @@ def _user(browser: Browser, results: Results, deadline: float, seed: int) -> Non
 
 def _start_backup(browser: Browser, results: Results) -> None:
     started = browser.request("POST", "/api/v1/backup", kind="backup", body={})
-    if started.status == 202:  # noqa: PLR2004
+    if started.status == 202:  # noqa: PLR2004 - 202 Accepted
         with results.lock:
             results.jobs.add(started.json()["job"])
 
@@ -224,7 +227,7 @@ def _wait_for_jobs(browser: Browser, results: Results, seconds: float = 300) -> 
     for job in sorted(results.jobs):
         while True:
             answer = browser.request("GET", f"/api/v1/jobs/{job}", kind="job")
-            state = answer.json()["job"] if answer.status == 200 else {}  # noqa: PLR2004
+            state = answer.json()["job"] if answer.status == 200 else {}  # noqa: PLR2004 - 200 OK
             if state.get("state") in {"finished", "failed", "stopped", "interrupted"}:
                 break
             if time.monotonic() > deadline:
@@ -285,7 +288,7 @@ def check(base: str, code: str, users: int, seconds: float) -> tuple[Results, di
     time.sleep(METRICS_SECONDS)
     sent = admin.sent + sum(browser.sent for browser in browsers)
     metrics = admin.request("GET", "/metrics")
-    if metrics.status != 200:  # noqa: PLR2004
+    if metrics.status != 200:  # noqa: PLR2004 - 200 OK
         results.errors.append(f"/metrics answered {metrics.status}")
         return results, {}
     text = metrics.body.decode()
@@ -372,8 +375,7 @@ def main() -> int:
     table = report(results, server, arguments.users, arguments.seconds)
     sys.stdout.write(table)
     if arguments.report:
-        with open(arguments.report, "w", encoding="utf-8") as file:  # noqa: PTH123
-            file.write(table)
+        Path(arguments.report).write_text(table, encoding="utf-8")
     limits = _limits(arguments.limits)
     limit = limits.get(platform.machine(), max(limits.values()))
     slow = [

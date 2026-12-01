@@ -195,7 +195,7 @@ class AuditLog:
         Raises:
             DatabaseError: The core database refused it.
         """
-        from app.platform.models import Audit  # noqa: PLC0415
+        from app.platform.models import Audit  # noqa: PLC0415 - the model needs Django set up
 
         for attempt in retrying():
             with translated(), attempt:

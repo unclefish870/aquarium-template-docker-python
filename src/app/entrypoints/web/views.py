@@ -62,23 +62,23 @@ def index(_request: HttpRequest) -> HttpResponseBase:
     return redirect("vue_app")
 
 
-def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:  # noqa: ARG001
+def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:  # noqa: ARG001 - Django's signature of an error view
     """A state-changing request without the session's CSRF token: forbidden (SEC-08)."""
     rejected(request, "csrf")
     return error_page(request, 403, site(request).translator.text("web.error.csrf"))
 
 
-def bad_request(request: HttpRequest, exception: Exception) -> HttpResponse:  # noqa: ARG001
+def bad_request(request: HttpRequest, exception: Exception) -> HttpResponse:  # noqa: ARG001 - Django's signature of an error view
     """Django's 400, for example a request larger than `web.max_request_bytes`."""
     return error_page(request, 400)
 
 
-def forbidden(request: HttpRequest, exception: Exception) -> HttpResponse:  # noqa: ARG001
+def forbidden(request: HttpRequest, exception: Exception) -> HttpResponse:  # noqa: ARG001 - Django's signature of an error view
     """Django's 403: an administrator page for someone else."""
     return error_page(request, 403)
 
 
-def not_found(request: HttpRequest, exception: Exception) -> HttpResponse:  # noqa: ARG001
+def not_found(request: HttpRequest, exception: Exception) -> HttpResponse:  # noqa: ARG001 - Django's signature of an error view
     """Django's 404."""
     return error_page(request, 404)
 

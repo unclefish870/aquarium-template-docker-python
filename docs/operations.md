@@ -441,7 +441,7 @@ fields:
 | Stop timeout | 60 seconds, so that a running job may end and save its state |
 | tmpfs `/run/aquarium` | `size=33%` with the mode 1777, as `compose.yaml` mounts it: the cache every process shares; the size is only a ceiling, a third of the host's memory, which the kernel measures at each start and which reserves nothing (the memory regulator gives the cache at most half of it), at least 64 MiB; the program does not start without it (`cache_not_tmpfs`) |
 | Shared memory (`shm_size`) | `1g`, as `compose.yaml` sets it: the database engine maps the files its processes share into `/dev/shm`; a ceiling that reserves nothing. Docker's own 64 MiB are too little: the program does not start below the files of three databases whole (`shm_too_small`) |
-| Caps | `WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL`, optional and empty (Capacity and memory, above) |
+| Caps | `WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, optional and empty (Capacity and memory, above) |
 | Health check | keep the one of the image; the system then shows whether the program is healthy |
 
 The systems that take a Compose file take the settings as `compose.yaml` writes them, with `image:` and the fixed
@@ -476,7 +476,7 @@ The program runs as one container from the Docker tab ("Add Container"):
 | Extra Parameters | `--user 99:100`, so that files on the shares belong to `nobody:users`; `--tmpfs /run/aquarium:size=33%,mode=1777`, the cache every process shares, without which the program does not start (the size is a ceiling, a third of the host's memory, at least 64 MiB); `--shm-size 1g`, the shared memory of the database engine (a ceiling as well); `--stop-timeout 60`, so that a running job may end and save its state before the container stops (Docker waits only 10 seconds otherwise) |
 | Variable `TZ` | your time zone, for example `Europe/Berlin` |
 | Variable `WEB_ALLOWED_HOSTS` | the server's name, for example `tower.local`, if you open the program by name |
-| Variables `WEB_WORKERS_MAX`, `JOBS_MAX_PARALLEL` | optional caps among the advanced settings, empty by default (Capacity and memory) |
+| Variables `WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL` | optional caps among the advanced settings, empty by default (Capacity and memory) |
 
 Unraid knows no Docker secrets. Put each secret into a file on the server, readable only by `root` and the container's
 user, and add it as a path to `/run/secrets/<name>`, read only (docs/configuration.md, Secrets). The container's log
@@ -502,7 +502,7 @@ It names each deleted user whose module cleanups have not all run yet, with the 
 worker's upkeep ran it. Who is no administrator sees the cleanups without the user name. Then the web server and the Regulator (Capacity and memory, below):
 
 - the usable cores and the CPU quota; the web workers now and their range (2 to one per core, or fewer with
-  `WEB_WORKERS_MAX`), the threads per worker at most and of all workers now; the jobs at most at a time (the program's
+  `WEB_MAX_WORKERS`), the threads per worker at most and of all workers now; the jobs at most at a time (the program's
   limit, or `JOBS_MAX_PARALLEL`),
 - the state of the capacity regulator (steady, waits for a new web worker, drains one, CPU full …) and its last step
   with the reason,
@@ -627,7 +627,7 @@ room for one more web worker or job. In a small container the caches stay near t
 memory means small caches, as intended. Only when every cache holds its least and the memory is still short does the
 emergency mode follow (Emergency modes, below).
 
-**Two optional caps** lower a limit and change nothing else: `WEB_WORKERS_MAX`, the most web workers (never below 2),
+**Two optional caps** lower a limit and change nothing else: `WEB_MAX_WORKERS`, the most web workers (never below 2),
 and `JOBS_MAX_PARALLEL`, the most jobs at a time (never below 1). Both are empty by default; `compose.yaml` passes them
 from `.env`. A value above what the program measured changes nothing, and the regulator goes on up and down within the
 cap. For a smaller share of the host, Docker's own limits come first, `cpus:` and `mem_limit:` in Compose (`--cpus`,

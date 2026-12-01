@@ -26,6 +26,8 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from http import HTTPStatus
+
+# Any (QUA-02): an ASGI scope and its messages.
 from typing import Any
 from urllib.parse import urlsplit
 

@@ -460,10 +460,10 @@ def _operation(prefix: str, server: ServerStatus | None) -> Iterator[str]:
     values: list[tuple[str, str, float | None]] = [
         (
             "web_workers_most",
-            "The most web workers the regulator starts: one per core, or WEB_WORKERS_MAX.",
+            "The most web workers the regulator starts: one per core, or WEB_MAX_WORKERS.",
             server.workers_most,
         ),
-        ("web_workers_ceiling", "The cap of WEB_WORKERS_MAX.", server.workers_ceiling),
+        ("web_workers_ceiling", "The cap of WEB_MAX_WORKERS.", server.workers_ceiling),
         ("jobs_most", "The most jobs at a time: 8, or JOBS_MAX_PARALLEL.", server.jobs_most),
         ("jobs_ceiling", "The cap of JOBS_MAX_PARALLEL.", server.jobs_ceiling),
         ("shm_bytes", "The size of /dev/shm, where the database engine maps.", server.shm_size),

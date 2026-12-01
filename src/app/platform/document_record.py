@@ -52,6 +52,8 @@ tinyrecord's license:
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import TracebackType
+
+# Any (QUA-02): documents are schemaless by definition (DAT-07).
 from typing import Any, Self
 
 from app.kernel.errors import ChangedMeanwhileError

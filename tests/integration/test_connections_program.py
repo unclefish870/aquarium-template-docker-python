@@ -6,14 +6,17 @@ network, and the refusal is what the commands and the status show.
 """
 
 import contextlib
+import io
 import json
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
+from app.entrypoints.web.metrics import _connections
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
+from app.modules.system import ConnectionStatus
 from conftest import Run, program_with
 from databases import live
 
@@ -123,8 +126,8 @@ def test_del_connection_forgets_it(cli: Cli) -> None:
 
 def test_a_need_without_its_status_text_stops_the_start(tmp_path: Path) -> None:
     from app.bootstrap import Bootstrap  # noqa: PLC0415 - the start of a copy
-    from app.entrypoints.application import StartOptions  # noqa: PLC0415
-    from app.kernel.errors import ConfigError  # noqa: PLC0415
+    from app.entrypoints.application import StartOptions  # noqa: PLC0415 - the start of a copy
+    from app.kernel.errors import ConfigError  # noqa: PLC0415 - the start of a copy
 
     paths = program_with(tmp_path, "  needs: {}", NEED)
     with pytest.raises(ConfigError) as stopped:
@@ -163,11 +166,10 @@ def test_an_offered_event_is_spooled_for_the_worker(cli: Cli, paths: AppPaths) -
 
 
 def _multiple_program(tmp_path: Path) -> tuple[AppPaths, Cli]:
-    import io  # noqa: PLC0415
 
-    from app.bootstrap import Bootstrap  # noqa: PLC0415
-    from app.entrypoints.application import Terminal  # noqa: PLC0415
-    from app.entrypoints.cli.run import main  # noqa: PLC0415
+    from app.bootstrap import Bootstrap  # noqa: PLC0415 - the start of a copy
+    from app.entrypoints.application import Terminal  # noqa: PLC0415 - the start of a copy
+    from app.entrypoints.cli.run import main  # noqa: PLC0415 - the start of a copy
 
     needs = (
         "  needs:\n"
@@ -253,8 +255,6 @@ def test_multiple_need_instances_work_through_cli_and_secrets(tmp_path: Path) ->
 
 def test_multiple_need_instances_appear_in_status_and_metrics(tmp_path: Path) -> None:
     """UI-20: status and /metrics report each named instance and an unconfigured multiple need."""
-    from app.entrypoints.web.metrics import _connections  # noqa: PLC0415
-    from app.modules.system import ConnectionStatus  # noqa: PLC0415
 
     paths, cli = _multiple_program(tmp_path)
     status_before = cli("status")

@@ -33,7 +33,7 @@ def store(request: pytest.FixtureRequest, paths: AppPaths) -> tuple[AccountStore
 
     def real_session(name: str) -> str:
         from django.contrib.auth import get_user_model  # noqa: PLC0415 - set up by now
-        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415 - set up by now
 
         session = SessionStore()
         session["_auth_user_id"] = str(get_user_model().objects.get(username=name).pk)

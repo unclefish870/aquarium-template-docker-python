@@ -22,7 +22,7 @@ checksums checked, without install scripts (frontend/.npmrc). A new or updated p
 with `npm install --save-exact`, which takes only versions at least 5 days old (REL-02).
 The Dockerfile installs the same lock file in its fetch stage and runs the same build offline.
 
-`audit` fails on every advisory npm reports, except one that config/build/audit-exceptions.toml
+`audit` fails on every advisory npm reports, except one that config/build/audit_exceptions.toml
 accepts with its reason until its review date (SEC-13): a low one, or a moderate one that npm does
 not report without the devDependencies, because only development and build use the package. An
 accepted advisory that npm no longer reports fails as well, so that the list stays true.
@@ -56,11 +56,13 @@ import tomllib
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+# Any (QUA-02): npm's JSON audit report and the exception list as they are read.
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
-EXCEPTIONS = ROOT / "config" / "build" / "audit-exceptions.toml"
+EXCEPTIONS = ROOT / "config" / "build" / "audit_exceptions.toml"
 # Marks which lock file node_modules was installed from.
 INSTALLED = ".aquarium-lock"
 # How long `serve` may take to stop after the dev server ended (its children have 50 s, CTR-15).
@@ -100,7 +102,7 @@ _ADVISORY = re.compile(r"/(GHSA(?:-[0-9a-z]{4}){3})$")
 
 def npm(frontend: Path, *arguments: str) -> None:
     """Runs npm in the frontend folder; stops with its exit code if it fails."""
-    done = subprocess.run(["npm", *arguments], cwd=frontend, check=False)  # noqa: S603, S607
+    done = subprocess.run(["npm", *arguments], cwd=frontend, check=False)  # noqa: S603, S607 - npm from the dev container
     if done.returncode != 0:
         sys.exit(done.returncode)
 
@@ -126,7 +128,7 @@ def compress(folder: Path) -> list[Path]:
     the whole build, so the files are compressed side by side.
     """
     import brotli  # type: ignore[import-untyped]  # noqa: F401, PLC0415 - else WhiteNoise writes only gzip
-    from whitenoise.compress import Compressor  # type: ignore[import-untyped]  # noqa: PLC0415
+    from whitenoise.compress import Compressor  # type: ignore[import-untyped]  # noqa: PLC0415 - only for this command; whitenoise ships no types
 
     compressor = Compressor(quiet=True)
     files = [
@@ -143,7 +145,7 @@ def dev(frontend: Path) -> int:
     """Runs `serve` and the dev server until the dev server ends; returns the dev server's code."""
     serving = subprocess.Popen([sys.executable, "-m", "app", "serve"], cwd=ROOT)
     try:
-        done = subprocess.run(["npm", "run", "dev"], cwd=frontend, check=False)  # noqa: S607
+        done = subprocess.run(["npm", "run", "dev"], cwd=frontend, check=False)  # noqa: S607 - npm from the dev container
     except KeyboardInterrupt:  # Ctrl+C reached both; serve stops by itself
         done = subprocess.CompletedProcess([], 130)
     finally:
@@ -206,7 +208,7 @@ def audit_problems(
 
     Args:
         report: `npm audit --json` over every package.
-        exceptions: The entries of config/build/audit-exceptions.toml.
+        exceptions: The entries of config/build/audit_exceptions.toml.
         today: The day the review dates are compared with.
         shipped: The advisories `npm audit --omit=dev` reports: packages the program ships; the
             packages of `BUNDLED` count as shipped too.
@@ -240,8 +242,8 @@ def bundled(package: str) -> bool:
 
 def audit_report(frontend: Path, *options: str) -> dict[str, Any] | None:
     """`npm audit --json` with the options; None, said on stderr, when npm gave no report."""
-    done = subprocess.run(  # noqa: S603 (the options come only from this script)
-        ["npm", "audit", "--json", *options],  # noqa: S607
+    done = subprocess.run(  # noqa: S603 - the options come only from this script
+        ["npm", "audit", "--json", *options],  # noqa: S607 - npm from the dev container
         cwd=frontend,
         check=False,
         capture_output=True,

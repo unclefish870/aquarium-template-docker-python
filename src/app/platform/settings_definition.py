@@ -23,8 +23,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
-from defusedxml import DefusedXmlException  # type: ignore[import-untyped]
-from defusedxml.ElementTree import fromstring  # type: ignore[import-untyped]
+from defusedxml import DefusedXmlException  # type: ignore[import-untyped]  # defusedxml ships no types
+from defusedxml.ElementTree import fromstring  # type: ignore[import-untyped]  # defusedxml ships no types
 
 from app.kernel.errors import ConfigError, SettingsError
 from app.kernel.settings import Scope

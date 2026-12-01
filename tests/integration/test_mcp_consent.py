@@ -15,6 +15,8 @@ import re
 import secrets
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
+
+# Any (QUA-02): JSON of the consent page and the answers.
 from typing import TYPE_CHECKING, Any, ClassVar
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -538,7 +540,7 @@ def test_a_redirect_address_is_https_or_the_user_s_own_computer(
 ) -> None:
     """MCP-05, RFC 8252: `http` only to loopback, on any port."""
     web()  # sets Django up, which the toolkit's views need
-    from app.entrypoints.web.outside import clients  # noqa: PLC0415
+    from app.entrypoints.web.outside import clients  # noqa: PLC0415 - Django set up by `web`
 
     assert clients.REGISTRATIONS_PER_HOUR == REGISTRATIONS_PER_HOUR
     assert clients.redirect_allowed(uri) is allowed
@@ -684,7 +686,7 @@ def test_an_inactive_user_s_connection_gets_no_new_token(web: WebFactory) -> Non
     from web_client import account_model  # noqa: PLC0415 - after setup
 
     account_model().objects.filter(username="ben").update(is_active=False)
-    from app.platform.versions import ACCOUNTS, raise_version  # noqa: PLC0415
+    from app.platform.versions import ACCOUNTS, raise_version  # noqa: PLC0415 - after setup
 
     raise_version(ACCOUNTS)
     assert _refresh(browser.client, client_id, tokens["refresh_token"]).status_code == 400
@@ -692,7 +694,7 @@ def test_an_inactive_user_s_connection_gets_no_new_token(web: WebFactory) -> Non
 
 def test_an_expired_connection_gets_no_new_token(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
-    from app.modules.accounts.adapters.accesses.models import Access as Row  # noqa: PLC0415
+    from app.modules.accounts.adapters.accesses.models import Access as Row  # noqa: PLC0415 - Django set up by `web`
 
     client_id = _registered(browser)
     tokens = _connect(browser, client_id)

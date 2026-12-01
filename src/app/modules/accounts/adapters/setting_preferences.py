@@ -43,7 +43,7 @@ class SettingPreferences:
     def get(self, name: str) -> Preferences:
         """Returns what applies to the account."""
         settings = self._read(name)
-        language: Language = settings[_KEYS["language"]].value  # type: ignore[assignment]
+        language: Language = settings[_KEYS["language"]].value  # type: ignore[assignment]  # the setting allows only the program's languages
         return Preferences(theme=Theme(settings[_KEYS["theme"]].value), language=language)
 
     def forget(self, name: str) -> None:

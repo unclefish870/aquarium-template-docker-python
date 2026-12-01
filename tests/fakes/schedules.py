@@ -167,7 +167,7 @@ class FakeRuns:
 
     def end(self, job: int, state: str, **fields: object) -> None:
         """The job's run ended in this state."""
-        self.states[job] = replace(self.states[job], state=state, **fields)  # type: ignore[arg-type]
+        self.states[job] = replace(self.states[job], state=state, **fields)  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
 # What the test role of accounts that are no administrators grants: not `backup`.

@@ -52,7 +52,7 @@ def test_a_decision_changes_a_request_only_from_the_state_it_was_read_in(
     assert not store.change(waiting.reject(NOW), was=ApprovalState.WAITING)
     assert store.get(waiting.id) == approved
     assert store.change(approved.sent(), was=ApprovalState.SENDING)
-    assert store.get(waiting.id).state is ApprovalState.SENT  # type: ignore[union-attr]
+    assert store.get(waiting.id).state is ApprovalState.SENT  # type: ignore[union-attr]  # the test made it, so it is there
 
 
 def test_of_two_approvals_at_once_exactly_one_wins(store: ApprovalStore) -> None:
@@ -103,8 +103,8 @@ def test_waiting_requests_whose_time_is_over_expire_and_only_they(store: Approva
     assert store.expire_waiting(waiting.expires - timedelta(seconds=1)) == 0
     assert store.expire_waiting(waiting.expires) == 1
     assert store.get(waiting.id) == waiting.lapse(waiting.expires)
-    assert store.get(sending.id).state is ApprovalState.SENDING  # type: ignore[union-attr]
-    assert store.get(rejected.id).state is ApprovalState.REJECTED  # type: ignore[union-attr]
+    assert store.get(sending.id).state is ApprovalState.SENDING  # type: ignore[union-attr]  # the test made it, so it is there
+    assert store.get(rejected.id).state is ApprovalState.REJECTED  # type: ignore[union-attr]  # the test made it, so it is there
     assert store.expire_waiting(waiting.expires + timedelta(days=30)) == 0
     # Once expired, it is an ended request like any other and goes after its time.
     assert store.forget_ended(waiting.expires + timedelta(seconds=1)) == 2
