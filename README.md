@@ -1,0 +1,867 @@
+<h1 align="center">
+  <img src=".github/readme/aquarium-banner.png" alt="Aquarium. We build the tank. You bring the fish." width="100%">
+</h1>
+
+<p align="center"><b>English</b> · <a href="README.de.md">Deutsch</a></p>
+
+<p align="center">
+  A GitHub template for mid-sized, self-hosted Python apps that run around the clock in one Docker container.<br>
+  Your AI agent builds the program. Aquarium brings a tested core and the rules to build on it.
+</p>
+
+<p align="center">
+  <a href="https://github.com/unclefish870/aquarium-template-docker-python/actions/workflows/ci.yml"><img src="https://github.com/unclefish870/aquarium-template-docker-python/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/unclefish870/aquarium-template-docker-python/releases"><img src="https://img.shields.io/github/v/release/unclefish870/aquarium-template-docker-python" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/python-3.15-3776ab" alt="Python 3.15">
+  <img src="https://img.shields.io/badge/django-6.1-0c4b33" alt="Django 6.1">
+  <img src="https://img.shields.io/badge/vue-3-42b883" alt="Vue 3">
+  <img src="https://img.shields.io/badge/linux-x86--64%20%7C%20ARM64-555555" alt="Linux on x86-64 and ARM64">
+</p>
+
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#what-you-get">What you get</a> ·
+  <a href="#aquarium-core">Aquarium Core</a> ·
+  <a href="#the-aquarium-cli">The CLI</a> ·
+  <a href="#built-for-ai-agents">For AI agents</a> ·
+  <a href="#tech-stack">Tech stack</a> ·
+  <a href="#faq">FAQ</a>
+</p>
+
+Aquarium is a starting point for programs that are meant to stay: a complete web app with a command line and an API,
+running in one container on your home server or NAS. It supplies the part underneath: processes that are supervised,
+data that is backed up, caches and logs that stay within bounds, and a build you can repeat.
+
+It is made for mid-sized programs that run in one container, with a database container alongside it if you want one.
+An archive for invoices and receipts, a tool for a photo or media collection, an inventory for your home or your
+network, a collector that fetches readings on a schedule and shows them as charts: these are only examples, and
+there is room for many more ideas.
+
+For a small app, such as a simple notebook or a calendar, this stack can be more than it needs. For those a small
+version named Cove is planned. And where this stack could be too small, because the work needs a GPU, a cache server
+or database servers in containers of their own, or other specialists, a larger one named Atoll is planned.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/aquarium-status-dark.png">
+    <img src=".github/readme/aquarium-status-light.png" alt="The status page: cores, web workers, memory, the emergency mode, three running jobs with their progress and the volumes" width="100%">
+  </picture>
+</p>
+<p align="center"><sub>The status page of the template as it ships, filled with example data.</sub></p>
+
+## Why Aquarium?
+
+Getting an app to run once is the easy part. Keeping it running for years on a home server is the part that takes
+engineering.
+
+AI agents write good code, but they cannot read minds. What nobody asks for does not get built. In a feature you
+notice that at once, the agent fixes it, and all is well. In the core of a container that runs around the clock you
+notice it weeks later: temporary files pile up, memory keeps growing, files are orphaned, one fixed worker handles
+everything, or the system throttles the container.
+
+Aquarium takes care of that part once. It ships a tested core for exactly this kind of program, together with a rule
+set that tells your agent how to build on it. Your time and your tokens go into your program, not into its plumbing.
+
+> You could build this foundation yourself with your agent. The point is that you do not have to.
+
+What a container that runs for years needs, and where Aquarium has it:
+
+| A long-running container needs | Aquarium brings | Read more |
+| --- | --- | --- |
+| a stack that stays the same from session to session | one tool per purpose with a rule of use, a list of blocked tools that names what to use instead, and fixed rules for adding what the stack does not cover | [Tech stack](#tech-stack) |
+| processes that survive a crash or a hang | Aquarium Core supervises every process, ends one that hangs and sends its request again | [Aquarium Core](#aquarium-core) |
+| data that does not grow without end | every internal store has a bound and a clean-up, and a test refuses a table without one | [docs/data.md](docs/data.md) |
+| a fit to the machine it runs on | Aquarium Core fits web workers, jobs and caches to the cores and the memory, every second | [docs/operations.md](docs/operations.md#capacity-and-memory) |
+| more than one way in | a web app, a CLI, an HTTP API and, if you want it, MCP for AI agents, all from one command catalog | [The Aquarium CLI](#the-aquarium-cli) |
+| updates you can roll back | a backup before every update; a failed migration restores the data | [docs/operations.md](docs/operations.md#updates) |
+| a build you can repeat | every file pinned with its checksum, new versions wait 5 days, the container never downloads anything | [docs/build.md](docs/build.md) |
+| a way to know it still works | gates on every commit, every step and every milestone, down to mutation testing | [Shown, not claimed](#shown-not-claimed) |
+
+## What you get
+
+Aquarium brings the frame that every such program needs. Your program is what you build inside it.
+
+**Always there**
+
+- **A web app** with a status page that shows the last 24 hours, jobs, schedules, backups, users and roles, settings,
+  events, an audit log and measurements. Light and dark, English and German, and a command palette on Ctrl+K.
+- **The Aquarium CLI and its shell.** Every function of the program is a command, with `--json` and `--dry-run`.
+- **An HTTP API** with an OpenAPI document, generated from the same commands.
+- **Jobs and schedules.** One queue, each job in a process of its own, batch work that can stop and continue.
+- **Backup and restore.** Signed archives, a check for every archive, a restore that does not need the program
+  stopped, and a backup before every update.
+- **Uploads and downloads.** Uploads come in pieces and resume after an interruption, downloads are streamed, and
+  every list exports as CSV.
+- **Users and sign-in.** Three fixed roles and roles of your own, and a sign-in protection that slows attackers down
+  instead of locking people out.
+- **Notifications** to ntfy, Gotify, e-mail, Telegram, Matrix and other services.
+- **Logs with error IDs, an event table and `/metrics`** in the format Prometheus reads.
+
+**Building blocks**
+
+These are shipped and tested like the rest, and they are settled while planning: some your agent asks about, others
+follow from what your program needs. One command removes a block the program does not use, with its code, tests,
+packages and texts.
+
+| Block | What it adds |
+| --- | --- |
+| `two-factor` | sign-in with a second factor from an authenticator app, with recovery codes |
+| `backup-encryption` | backups encrypted with a password |
+| `external-access` | other programs reach yours from outside: access tokens, OAuth clients, MCP for AI agents, an API reference |
+| `external-connections` | your program calls other services and tells them through webhooks when something happened |
+| `external-db` | working data in an external database, for example PostgreSQL in a container of its own |
+| `installable-app` | the web app installs from the browser, with its own icon and window |
+| `feedback` | a sound, a spoken message or a system notification when one of your jobs has ended |
+| `dashboard` | a view whose tiles each user arranges and resizes |
+| `sortable` | a list whose order the user decides, by dragging or with the keyboard |
+| `panes` | two areas side by side whose sizes the user changes |
+
+**Supported out of the box**
+
+| | Today | Coming |
+| --- | --- | --- |
+| External databases, through the relational database gateway | PostgreSQL | further databases are planned |
+| Storage for working files, through the file gateway | local folders and mounted shares, such as a NAS share | further kinds of storage are planned |
+
+This list is not a limit. A database or a kind of storage that is not on it can be added as an adapter behind its
+gateway, by fixed rules and with the same contract tests.
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/readme/aquarium-charts.png" alt="Charts of the last 24 hours: memory, jobs and requests"><br><sub>The last 24 hours: memory, jobs and requests</sub></td>
+    <td width="50%"><img src=".github/readme/aquarium-jobs.png" alt="The list of jobs in the dark scheme, with the jobs of the last day drawn on their slots"><br><sub>Jobs, with the last day on its slots</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/readme/aquarium-palette.png" alt="The command palette in the dark scheme, searching for back and offering views and commands"><br><sub>The command palette on Ctrl+K</sub></td>
+    <td align="center"><img src=".github/readme/aquarium-phone.png" alt="The status page on a phone" width="42%"><br><sub>The same app on a phone</sub></td>
+  </tr>
+</table>
+
+<sub>All pictures show the template as it ships, in its default look, filled with example data.</sub>
+
+## What is fixed and what is yours
+
+Aquarium is a foundation, not a finished program. The pages it brings, such as status, jobs and backups, are the frame
+around your program. What the program does, and how it looks, is up to you.
+
+- **Your functions.** Each area of your program becomes a module with its own logic, its own data and its own
+  screens. Every function you add is at once a command, an API endpoint and, if you want it, a tool for agents.
+- **Your look.** The look the template ships is only a sample. Before the first screen is built there is a design
+  phase: your agent shows you two or three directions, or follows a model or a finished design that you bring.
+  Colours for light and dark, fonts, spacing, corners, shadows, motion and the icon all come from one file of design
+  tokens. The components underneath stay the same, Tabler's on Bootstrap, and they can be shaped in many places. A
+  workbench in the development build shows every design token and every component with a live example and its rule
+  of use.
+- **Where the working data live.** In files on a volume or a NAS share, in an external database, or in both.
+- **More than the stack.** What the stack does not cover can be added: a library, a tool, a function nobody foresaw.
+  The rules say how, not whether. Extensions are welcome.
+- **Your call on the rules.** In your own project you can loosen a rule or test less, at your own risk. The agent
+  records what you decided.
+
+Fixed are the foundation underneath and one thing in the stack: for a purpose it covers there is one tool, and the
+agent does not add a second one alongside it. That is what keeps a program maintainable over years and from one agent
+session to the next.
+
+## Is Aquarium for you?
+
+| A good fit | Probably not the right template |
+| --- | --- |
+| a complete self-hosted app with its own logic and a web interface | a small command line tool or a single script |
+| a program that should run for years on a home server or a NAS | a small program for which all of this is too heavy |
+| building with an AI agent | several containers, a cluster or work on a GPU |
+| converting an existing program into something you can maintain | a program without a web interface: every Aquarium program has one |
+| wanting the foundation decided, so that your attention goes into the program | wanting to pick each part of the stack yourself |
+
+Some of the right column is on its way. Aquarium is planned as a family of three sizes, and this template is the
+middle one. A lighter variant named Cove is planned for small programs, and a larger one named Atoll with several
+containers and room for things like a GPU. Once they exist, this template will carry the name Reef.
+
+If you would rather choose your own stack, another template will serve you better, and that is perfectly fine.
+
+## Quickstart
+
+You need a Linux environment with Docker and Git: Linux itself, WSL2 on Windows, or a Linux VM on macOS. Everything
+else lives in the image.
+
+### Start your own project
+
+**1. Create your repository.** Pick one of three ways. A plain `git clone` of this repository is not one of them:
+your project gets its own history and no remote that points here.
+
+- On GitHub, press **Use this template** at the top of this page.
+- With the GitHub CLI:
+
+  ```bash
+  gh repo create my-program --private --clone \
+    --template unclefish870/aquarium-template-docker-python
+  ```
+
+- Without GitHub, download the source of a release, unpack it and start a repository of your own:
+
+  ```bash
+  git init -b main
+  git add .
+  git commit -m "chore: start from Aquarium v1.0.0"
+  ```
+
+**2. Check your computer.**
+
+```bash
+scripts/doctor
+```
+
+It looks at Git, Docker with Compose and buildx, the kernel, the architecture, the memory, the clock and the free
+space, and names the fix for anything that fails.
+
+**3. Tell your agent what you want to build.** Open the folder in your AI tool and describe your program. The agent
+reads [`AGENTS.md`](AGENTS.md), loads the Aquarium skills and starts with five short questions: your language, a new
+program or a conversion, where it will run, the architecture, and your AI tools. Then it listens, asks what is still
+open, writes a plan and waits for your approval. Only then does it build: first the setup step that turns the
+template into your project, then one milestone after the other.
+
+### Just want to look first?
+
+The template is a complete program in itself. For a look, a plain clone is enough:
+
+```bash
+git clone https://github.com/unclefish870/aquarium-template-docker-python.git
+cd aquarium-template-docker-python
+scripts/update_toolchain fetch
+docker compose up --build
+```
+
+The first build downloads and checks everything once and takes about 15 minutes. Later builds come from Docker's
+cache. Then open `http://localhost:8080`. The setup page asks for a one-time code, which you find in the log as
+`web_setup_code` (`docker compose logs app`).
+
+<details>
+<summary><b>Notes for each kind of computer</b></summary>
+
+| Computer | What you need | Good to know |
+| --- | --- | --- |
+| Linux | Docker Engine with the Compose and buildx plugins, and Git | a kernel from 5.3 on; your user needs the right to use Docker |
+| Windows | WSL2 with a Linux distribution, Docker inside it or Docker Desktop, and Git in WSL | keep the project in the Linux file system of WSL, not on a Windows drive; WSL1 does not work |
+| macOS | a Linux VM that runs Docker, for example Colima, Docker Desktop, OrbStack or Rancher Desktop | check the license of the product you pick; Apple Silicon is ARM64 |
+
+The Docker engine needs at least 1 GiB of memory. Below that the program does not run stably. `scripts/doctor` also
+warns when free space is short: it looks for about 10 GiB for the project and 30 GiB for Docker. Those are safety
+margins and working room for building, for the cached build files, the development image and Docker's build cache.
+They do not mean that your finished program will be that large.
+
+I develop on Linux, on Windows with WSL2 and on macOS. If something does not work on your system, please tell me.
+
+</details>
+
+## Aquarium Core
+
+Aquarium Core is the base every Aquarium program runs on. It comes with the template as one package under one name,
+built and tested for one kind of program: a container that runs around the clock. It does the work that another
+stack hands to a process manager, a proxy in front of the workers and a cache server.
+
+What it does for your program:
+
+- It starts every process, watches it and brings it back when it ends or hangs.
+- It makes sure a change is carried out exactly once, even if a process dies mid-request.
+- It fits web workers, jobs and caches to the cores and the memory the container has at that moment.
+- It lets every process write to the internal database at the same time.
+- It keeps every internal table, folder, cache and log within a stated bound.
+
+You do not run it, configure it or tune it. It works underneath, and your agent builds on it through fixed
+interfaces.
+
+**Aquarium Halo** is its cache. Halo 1 sits in the memory of each process. Halo 2 is shared by the whole container
+and lives in files on a tmpfs, where another stack would run a cache server. A cache here only ever holds copies:
+every record goes to the database at once, and version counters in the database keep each copy current. Every cache
+has a budget, so memory use stays within the limit of the container.
+
+Want to see inside? [What is Aquarium Core?](AQUARIUM_CORE.md) opens it up: the parts, how they sit in the container,
+how each one is tested and what the load test measures. That page goes into detail on purpose. Do not let it put you
+off: a finished package is no less complex inside, you just rarely open it.
+
+## The Aquarium CLI
+
+Every Aquarium program has a complete command line. Whatever the web app can do, a command can do as well, which
+makes the program easy to script and easy for an agent to operate.
+
+<p align="center">
+  <img src=".github/readme/aquarium-cli.png" alt="The Aquarium CLI in a terminal: the banner with the version, a backup, the lists of jobs and schedules, and a mistyped command with its hints" width="86%">
+</p>
+
+A command that changes something shows first what it would do, and every command speaks JSON:
+
+```text
+$ docker compose exec app aquarium del schedule backup --dry-run
+Dry run: nothing was changed.
+The schedule backup would be deleted.
+  daily at 03:00  backup  held
+
+$ docker compose exec app aquarium type job 7 --json
+Error: There is no job 7.
+{
+  "schema_version": 1,
+  "error": {
+    "message": "There is no job 7.",
+    "exit_code": 5,
+    "error_id": null,
+    "argument": null
+  }
+}
+```
+
+- **A fixed set of verbs, each with one meaning.** `dir` lists, `type` shows one object, `new`, `edit`, `del` and
+  `ren` do what they say, `cont` continues a job, `hold` holds a schedule back. There are 27 of them and no aliases.
+  For functions your program adds, the rules keep further verbs in reserve, each with its own fixed meaning. This
+  is the vocabulary of the Aquarium CLI: an agent reads the command reference once and knows it, and for people
+  every command answers `--help`.
+- **Made for scripts.** Data goes to standard output, messages go to standard error, `--json` has a versioned
+  schema, lists come in pages, and the exit codes are documented.
+- **Careful with your data.** A command that deletes or overwrites asks first or needs `--yes`, and `--dry-run`
+  shows exactly what would happen. There is no `--force`.
+- **An interactive shell** with suggestions, highlighting and a menu on Tab.
+- **Helpful when something is wrong.** A refusal names the cause and what to do about it, and an unexpected error
+  carries an ID such as `E-3F9A` that leads to its record.
+
+The part I like best is where the commands come from. A function of the program is one entry in the command catalog
+and one use case. This is a whole entry, the one behind `type error`:
+
+```python
+TYPE_ERROR = Command(
+    verb="type",
+    object="error",
+    arguments=(Argument("error-id", Kind.TEXT, positional=True, required=True),),
+    examples=("type error E-3F9A", "type error e-3f9a --json"),
+    result=ErrorDetails,
+    exit_codes=(*_COMMON, ExitCode.INPUT),  # an error ID the table does not keep
+    level=Level.OPERATE,
+)
+```
+
+From these lines come the command `aquarium type error E-3F9A`, the endpoint `/api/v1/type/error`, the MCP tool
+`type_error`, the help text and the level an account needs to run it. Every entry works the same way:
+
+```mermaid
+flowchart LR
+    entry["one catalog entry and one use case"]
+    entry --> cli["command of the Aquarium CLI and the shell"]
+    entry --> api["endpoint of the HTTP API, with OpenAPI"]
+    entry --> mcp["MCP tool for AI agents"]
+    entry --> client["typed client of the web app"]
+    entry --> reference["help texts and the command reference"]
+    entry --> rest["schedules, roles and the audit log"]
+```
+
+So a command, its endpoint and its MCP tool can never drift apart, because they are the same thing. The steps for a
+new function are in [docs/architecture.md](docs/architecture.md#a-new-function), every command is in
+[docs/cli.md](docs/cli.md).
+
+## Built for AI agents
+
+The whole template is written so that an agent knows how to work here from its first message.
+
+**How your agent works.** It starts with five questions, listens to what you want, and asks only what is still open,
+at most three questions at a time. It writes down the requirements and a plan with milestones and acceptance
+criteria, has the plan reviewed in a fresh context, and waits for your approval. Then it builds step by step: a test
+first, one commit per step, green gates before it moves on. You choose how much it asks along the way: `autonomous`,
+`guided` or `expert`.
+
+**The rule set.** 23 skills hold 298 rules. Every rule has an ID, a reason, the alternatives that were rejected and
+why, and when it applies. An agent that is tempted to do it differently can read why not. It does not carry all of
+them at once: it loads the skills that belong to the phase and the topic at hand. The entry is
+[`AGENTS.md`](AGENTS.md), the skills are in [`.agents/skills`](.agents/skills).
+
+**Guardrails that make a wrong path fail.** Rules alone are only a hope. These checks make them hold:
+
+| Guardrail | What it catches |
+| --- | --- |
+| import contracts in [`pyproject.toml`](pyproject.toml) | code that reaches across a layer or into another module |
+| structural tests in [`tests/structure`](tests/structure) | a second way to the data, a table without a bound, a document that drifted from the code, a file without an owner |
+| the list of blocked tools in [`config/build/blocked.toml`](config/build/blocked.toml) | a second tool for a purpose the stack already covers; the message names what to use instead |
+| gates in four levels | `fast` before every commit, `check` after every step, `full` at every milestone, `mutation` to test the tests |
+| API tests from the OpenAPI document | an endpoint that answers differently than it is documented |
+
+**Your tools.** Claude Code, Gemini CLI, Qwen Code, GitHub Copilot and Aider get a small pointer file. Codex, Cursor,
+Windsurf, Cline and every other tool that reads `AGENTS.md` need nothing extra. Some tools ask you to trust a project
+folder before they apply its instructions. If yours does, accept that prompt.
+
+**Without an agent.** Aquarium is made for working with an agent, and that is where it is at its best. The scripts
+work by hand as well: `scripts/setup` turns the template into your project and `scripts/prune` removes blocks. The
+rules are long, though, and they were written to be read by agents.
+
+**Agents as users of your program.** A program built on Aquarium explains itself to scripts and agents: a command
+reference, `--help --json`, a short `/llms.txt`, the OpenAPI document and, with the block `external-access`, an MCP
+server whose tools are the catalog's commands. Locally an agent connects without a port and without a token, and it
+starts with read access only. The details are in [docs/mcp.md](docs/mcp.md).
+
+One honest note on cost. The rules are strict and the gates are thorough, so building here takes longer and uses
+more tokens than building without them. That is on purpose: what gets built is a program that runs around the clock
+for years, not one you start, use and close. The gates have fixed time budgets: 3 minutes before every commit, 1 to
+5 minutes after a step and 15 minutes at the end of a milestone.
+
+How much is tested is yours to set. More tests mean more safety, more time and more tokens. Fewer tests mean a
+faster build and more risk. The shipped depth is what I recommend for a program in 24/7 operation. You can ask for
+more, or go with less at your own risk. The agent records what you decided and never lowers a limit on its own.
+
+## The Aquarium Principles
+
+Eight principles explain most of the choices you will find here. Each one is carried by rules and checked by tests,
+which [docs/architecture.md](docs/architecture.md#the-aquarium-principles) lists.
+
+| Principle | What follows from it |
+| --- | --- |
+| **The Glass Wall** | internal data inside, external data only through the gateways; the line follows what the data are for, not whose they are. That is why there are two ORMs, each made for its side |
+| **One way** | one tool per purpose, never a second client, cache or writer alongside the first |
+| **Build on what is there** | a new need extends the mechanism the program already has |
+| **Proven before new** | where a finished package solves the problem, it is used; code of our own exists only where none fits, and it carries a name |
+| **Nothing grows unchecked** | every internal store has a bound, and Aquarium Core fits the program to the machine |
+| **Everything in the image** | nothing is installed or fetched while the container runs |
+| **Data is not code** | facts live in the databases, and data the program reads never runs as code |
+| **Shown, not claimed** | every promise rests on a test, a gate or a measurement |
+
+## Tech stack
+
+A proven core with a modern face. When I choose a tool, popularity alone is never the reason. What counts is what it
+can do for a program that has to run for years: stability, reliability, how much of the machine it needs, and speed.
+That leads to a mix of well-known parts, a few less common ones and some of Aquarium's own. Where a package had a
+limit or a problem, I solved it with code of my own around the package and tested it, instead of changing the
+package. A package marked Aquarium Edition is exactly that: the package as its authors publish it, with Aquarium's
+code around it, tested together.
+
+The stack is where a program starts, not where it ends. For a purpose it does not cover, your agent adds a tool or
+builds what is missing, by fixed rules: a finished package first, own code where none fits, and a short record of the
+choice.
+
+**Inside the container**
+
+| Purpose | Tool | Why this one |
+| --- | --- | --- |
+| The base | [Aquarium Core](AQUARIUM_CORE.md) | one package for what a container needs to run around the clock: it supervises the processes, carries out every change exactly once, fits the program to the machine and keeps its data within bounds |
+| Web framework | [Django](https://www.djangoproject.com) | accounts, sessions and security middleware that are mature and well known; the business logic lives outside of it, in use cases |
+| HTTP server | [Granian](https://github.com/emmett-framework/granian) | one small server per web worker, so that a single worker can be added, drained or renewed without touching the others |
+| Internal data | [SQLite](https://www.sqlite.org) with multiple writers, through [sqlite-multiwriter](https://github.com/sqliteai/sqlite-multiwriter) (Aquarium Edition) | no second container to run, and every process writes at the same time |
+| Documents | [TinyDB](https://github.com/msiemens/tinydb) (Aquarium Edition) | information without a fixed structure that is read all the time and changed rarely: every process holds it in memory, and one writer of Aquarium Core writes it. Everything relational and everything written often stays in SQLite. Each has its purpose, and each purpose has one way |
+| Caches | Aquarium Halo, on [cachetools](https://github.com/tkem/cachetools/) and [diskcache](https://github.com/grantjenks/python-diskcache) | files on a tmpfs do the work of a cache server |
+| Background work | a job queue in SQLite | every job is a process of its own and survives a restart of the container |
+| Command line | the Aquarium CLI, on argparse, [Rich](https://github.com/Textualize/rich) and [prompt_toolkit](https://github.com/prompt-toolkit/python-prompt-toolkit) | generated from the command catalog |
+
+**To the outside**
+
+| Purpose | Tool | Why this one |
+| --- | --- | --- |
+| Working files | the file gateway, on [fsspec](https://github.com/fsspec/filesystem_spec) and [boltons](https://github.com/mahmoud/boltons) | one way to `/data` and to mounted folders, with atomic writes |
+| An external database | the relational database gateway, on [SQLAlchemy](https://www.sqlalchemy.org), [Alembic](https://github.com/sqlalchemy/alembic/) and [psycopg](https://github.com/psycopg/psycopg) | PostgreSQL today, more are planned; a database that is not on the list comes as an adapter behind the gateway |
+| Calls to other services | [httpx2](https://github.com/pydantic/httpx2) | one way out, with time limits and checks of the address |
+| Notifications | [Apprise](https://github.com/caronc/apprise) | one library for many services |
+| AI agents | the official [MCP SDK](https://github.com/modelcontextprotocol/python-sdk) | the tools are generated, none is written by hand |
+| Sign-in from outside | [django-oauth-toolkit](https://github.com/django-oauth/django-oauth-toolkit) | access tokens and OAuth clients on a maintained base |
+
+**The interface**
+
+| Purpose | Tool | Why this one |
+| --- | --- | --- |
+| The app | [Vue](https://vuejs.org) 3 with TypeScript, Vue Router, [Pinia](https://pinia.vuejs.org) and Pinia Colada | one app over the program's own API, every screen built the same way |
+| The look | [Tabler](https://tabler.io) on [Bootstrap](https://getbootstrap.com), through Sass and design tokens | a clean, calm look made for application interfaces; the whole look changes in one file |
+| Components | BootstrapVueNext, TanStack Table and Virtual | focus handling, positioning and ARIA done once and tested by many |
+| Charts | [Apache ECharts](https://echarts.apache.org) | every chart of the app |
+| Build | [Vite](https://vite.dev) | hashed files, built once into the image |
+
+**Build and quality**
+
+| Purpose | Tool | Why these |
+| --- | --- | --- |
+| Base image and packages | Debian slim pinned by digest, [uv](https://docs.astral.sh/uv/) and npm with lock files and checksums | the same build today and in a year |
+| Tests | pytest, Hypothesis, Schemathesis, Vitest, Playwright with axe-core | each kind of test has its tool: units, generated cases, the API from its own document, the interface in a real browser with accessibility checks |
+| Checks | ruff, mypy in strict mode, import-linter, Biome, ESLint, vue-tsc | each checks what the others cannot: Biome formats the TypeScript and checks JavaScript, CSS and JSON, ESLint checks the Vue components and their accessibility, vue-tsc checks the types |
+| Mutation testing | mutmut and Stryker | one for Python and one for TypeScript; they test the tests |
+
+The full list with the rule of use for every tool is the purpose table in
+[`rules-stack.md`](.agents/skills/aquarium-stack/references/rules-stack.md). Every component that ships, with its
+license, is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Everything in the image
+
+The image contains everything the program needs, and the build installs only what the repository pins: Python and npm
+packages through their lock files, Debian packages from a fixed point in time, Python and the tools with their
+checksums. A new version has to be at least 5 days old before a build may take it, because most compromised releases
+are found within that time. A security update can skip the wait on purpose, for that one package. Only one stage of
+the build, `fetch`, has network access. Every later stage builds without it, and the running container never
+downloads anything.
+
+The reasons, the costs and the alternatives that were weighed are in [docs/build.md](docs/build.md).
+
+## Security at a glance
+
+- The container runs as a user without root rights, with a read-only file system and without any capabilities.
+- Secrets come as Docker secrets and never end up in the image, in Git or in a log.
+- Every backup is signed, so that a changed archive is noticed. Encryption is a building block.
+- Passwords are hashed with scrypt, and a second factor is a building block.
+- The port is published on `127.0.0.1` only. For HTTPS you put your own reverse proxy in front.
+- [docs/security.md](docs/security.md) is the threat model: for every kind of input the danger, the countermeasure,
+  the place in the code and the test that proves it. Its last section lists the known limits.
+
+## Shown, not claimed
+
+A README can say anything. This is what stands behind the sentences above:
+
+| What | How it is checked |
+| --- | --- |
+| Layers and boundaries | 8 import contracts and the structural tests, on every commit |
+| The tests themselves | mutation testing: at least 80 % of the changes it makes to the code must be noticed by a test |
+| Load and memory | a load test and the memory emergency mode run against the image in the full gate |
+| The API | every operation of the OpenAPI document is called with generated valid and invalid input |
+| The interface | browser tests with accessibility checks, contrast measured in both colour schemes, a visual comparison |
+| Supply chain | audits of the Python and npm packages, a license audit, a secret scan over the whole history |
+| Coverage | at least 90 % of the kernel and of the domain and application layers |
+| Behaviour | more than 3,000 test functions in Python and more than 500 test cases in TypeScript, from unit tests to end-to-end runs against the image as it ships |
+
+The gates run on x86-64 and on ARM64. What each level runs is described in
+[docs/build.md](docs/build.md#the-gates).
+
+**Where to check a claim.**
+
+| Claim | Where to look |
+| --- | --- |
+| every protection has a test | [docs/security.md](docs/security.md) |
+| a request survives the end of its worker and changes nothing twice | [`steward.py`](src/app/entrypoints/web/steward.py), [`once.py`](src/app/platform/once.py) and their tests |
+| nothing internal grows without a bound | [`data_map.toml`](config/build/data_map.toml), [`test_internal_stores.py`](tests/structure/test_internal_stores.py) |
+| the layers hold | the import contracts in [`pyproject.toml`](pyproject.toml), [`tests/structure`](tests/structure) |
+| the figures of the load test | [`load_test.py`](scripts/load_test.py), [docs/operations.md](docs/operations.md#load-test) |
+| the build is pinned | [`targets.toml`](config/build/targets.toml), [`Dockerfile`](Dockerfile), [docs/build.md](docs/build.md) |
+
+**Choices that may look unusual.** Each one is argued in the rule that carries it, together with the alternatives
+that were rejected:
+
+| Choice | Where it is argued |
+| --- | --- |
+| SQLite with several writers instead of a database server | DAT-11 in [`rules-persistence.md`](.agents/skills/aquarium-data/references/rules-persistence.md), [docs/data.md](docs/data.md) |
+| an own supervisor instead of a process manager | CTR-15 in [`rules-processes.md`](.agents/skills/aquarium-operations/references/rules-processes.md) |
+| caches without a cache server | DAT-18 in [`rules-persistence.md`](.agents/skills/aquarium-data/references/rules-persistence.md) |
+| polling instead of live connections | UI-02 in [`rules-server.md`](.agents/skills/aquarium-backend/references/rules-server.md) |
+| one tool per purpose, with no exception on request | STK-01 and STK-05 in [`rules-stack.md`](.agents/skills/aquarium-stack/references/rules-stack.md) |
+
+Known limits are listed under [Fair doubts, honest answers](#fair-doubts-honest-answers), in
+[docs/security.md](docs/security.md#known-limits) and in [docs/build.md](docs/build.md#what-it-costs).
+
+Programs have already been built on Aquarium, and beyond the gates I have tested it in real 24/7 operation over a
+long period.
+
+Even so, I cannot test everything, and I cannot know what you will build. If something does not run as it should,
+Aquarium gives your agent what it needs to find the cause and fix it properly, and I would like to hear about it. See
+[If something goes wrong](#if-something-goes-wrong).
+
+There are costs, and you should know them. The first build needs the internet and some disk space, new package
+versions arrive 5 days late, and the strict rules cost time and tokens in every build. How much of that you take on
+is your decision, as described under [Built for AI agents](#built-for-ai-agents).
+
+## If something goes wrong
+
+**What your agent has to work with.** A program built on Aquarium keeps track of itself, so an agent does not have to
+guess:
+
+- Every unexpected error gets an ID such as `E-3F9A`, and `type error E-3F9A` shows its full record with the
+  traceback.
+- `dir event` lists the warnings and errors, `dir job` and `type job` show what a job did and where it failed, and
+  `dir audit` shows who changed what.
+- `status` and `/metrics` show what the program is doing right now and how the last 24 hours went.
+- The rules include a method for debugging: first a command that reproduces the fault, then the proven cause, then a
+  test, then the fix.
+
+Your agent reads all of this from the running program, through the command line or, with the block
+`external-access`, through MCP.
+
+**Please tell me.** If you find a bug, or you just notice something that looks wrong, please
+[open an issue](https://github.com/unclefish870/aquarium-template-docker-python/issues). An observation is welcome
+too, it does not have to be a finished bug report. It helps a lot if you add:
+
+- the version line of `aquarium --version`,
+- the output of `scripts/doctor`,
+- what you did, what you expected and what happened instead,
+- the record of the error (`type error <ID>`), if there is one.
+
+Secret values are masked before the program stores anything. Still, read what you paste into a public issue.
+
+Your agent can put a report together for you. When a program is finished, it also shows you what it noted about the
+rules themselves along the way and asks whether it may send that as feedback. Nothing is sent without your consent.
+
+## Working with it
+
+<details>
+<summary><b>Daily use: the commands</b></summary>
+
+All scripts start on the host. What needs Python, uv or npm runs in the dev container, which the scripts start
+themselves.
+
+| Purpose | Command |
+| --- | --- |
+| Check this computer | `scripts/doctor` |
+| A shell or a command in the dev container | `scripts/dev`, `scripts/dev <command>` |
+| The interface with hot reload | `scripts/dev scripts/vue.py dev` |
+| Gates before a commit, after a step, at a milestone | `scripts/gates fast`, `scripts/gates check`, `scripts/gates full` |
+| Mutation testing | `scripts/gates mutation` |
+| The setup step | `scripts/setup check`, `scripts/setup apply` |
+| Remove or restore building blocks | `scripts/prune <block>`, `scripts/prune --restore <block>` |
+| Licenses and notices | `scripts/licenses generate`, `scripts/licenses audit` |
+| The final checks of a project | `scripts/finish check` |
+| Convert an existing repository | `scripts/convert prepare`, `scripts/convert check` |
+| Run the program | `docker compose up --build` |
+| A command in the running program | `docker compose exec app aquarium <command>` |
+
+</details>
+
+<details>
+<summary><b>File map: what is where</b></summary>
+
+| Path | What it holds |
+| --- | --- |
+| `AGENTS.md` | the entry point for every AI agent |
+| `CLAUDE.md`, `GEMINI.md`, `QWEN.md`, `.aider.conf.yml`, `.github/copilot-instructions.md` | pointer files that lead each tool to `AGENTS.md` |
+| `.agents/skills/` | the Aquarium skills: the rules and the guides for agents |
+| `.claude/skills/` | pointers so that Claude Code finds the skills |
+| `src/app/` | the program: kernel, platform, modules, command catalog, entry points |
+| `frontend/` | the Vue app |
+| `config/` | behaviour (`backend/`), the build (`build/`), look and texts (`frontend/`), the settings users change (`settings/`) |
+| `docs/` | the documentation of the program |
+| `docs/reference/` | an offline reference of the interface parts, for agents; it is documentation |
+| `reference/` | the reference data the program ships, as CSV seeds; it is data |
+| `tests/` | the tests by kind: `unit`, `integration`, `contract`, `structure`, `browser`, `e2e` |
+| `scripts/` | the commands of the table above |
+| `toolchain/` | a local cache for the few build files that have no dependable source; Git ignores it |
+| `Dockerfile`, `compose.yaml`, `compose.dev.yaml`, `compose.database.yaml`, `.env.example` | the image, the program as it runs, the dev container, a PostgreSQL for the block `external-db`, the values for your machine |
+| `pyproject.toml`, `uv.lock` | the project, its Python packages and the configuration of the tools |
+| `.devcontainer/` | the dev container for editors |
+| `biome.json`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitignore`, `.dockerignore` | the settings of the checks, the hooks, Git and Docker |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md` | the license, and every component that ships with its license |
+
+</details>
+
+<details>
+<summary><b>Updating</b></summary>
+
+- **A package:** `scripts/dev uv lock --upgrade-package <name>` for Python, and in the dev container
+  `npm install --save-exact <name>@<version>` in `frontend/` for the interface. Both take only versions that are at
+  least 5 days old.
+- **Python, the tools and the Debian snapshot:** `scripts/update_toolchain update`, then the full gates.
+- **Aquarium itself:** `scripts/update_standards check` shows a newer version of the rules, and
+  `scripts/update_standards apply` takes it. It replaces only the files that belong to the template and never
+  touches your code. That works because the template's files are a fixed list: the skills, the pointer files of
+  your AI tools and the marked blocks of `AGENTS.md`. The update verifies the checksums of the skills and replaces
+  nothing else. Changes to the code of the foundation come with the same release, as migration notes, and your
+  agent carries them out in your project as a step of its own. So a project that already exists keeps getting
+  fixes and improvements, and you decide when.
+- **A running program:** start the new image on the same volumes. The program backs up first and migrates then. If
+  a migration fails, it restores the data and says so.
+
+More in [docs/build.md](docs/build.md#keeping-packages-and-tools-current) and
+[docs/operations.md](docs/operations.md#updates).
+
+</details>
+
+<details>
+<summary><b>Troubleshooting the first start</b></summary>
+
+Every refusal of the program names what is wrong and what to do. These are the ones you are most likely to meet at
+the beginning. The full table is in [docs/operations.md](docs/operations.md#troubleshooting).
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| `scripts/doctor` stops at WSL1 or at Windows without WSL | Docker needs a Linux kernel | install WSL2, as the message describes |
+| `kernel_too_old` | the kernel is older than 5.3, which Aquarium Core needs | update the operating system of the host |
+| `shm_too_small` | the container has Docker's default of 64 MiB shared memory | start it as `compose.yaml` does, with `shm_size: 1g` |
+| `cache_not_tmpfs` | `/run/aquarium` is not a tmpfs | mount it as `compose.yaml` does |
+| `config_volume_network`, `config_volume_fuse` | `/config` is on a network share or a FUSE file system, where the databases would get damaged | put `/config` on a local disk; on Unraid below `/mnt/cache/appdata/` |
+| `data_volume_not_mounted` | `/data` is missing | mount it; the program never writes into the container instead |
+| `config_volume_not_writable`, `data_volume_not_writable` | the user of the container may not write the folder | give the folder to that user, or start with `--user` set to its owner |
+| the setup page asks for a code | no user exists yet | the code is the event `web_setup_code` in the log of the container |
+| `request_rejected` with `reason=host` | you opened the program by a name it does not know | add the name to `web.allowed_hosts` |
+
+</details>
+
+Where your program will run is one of the first questions your agent asks: Unraid, TrueNAS SCALE, Synology,
+Portainer, CasaOS or plain Docker Compose. The template ships no ready-made files for these systems. Your agent
+writes them for your program in the setup step, by fixed rules, and
+[docs/operations.md](docs/operations.md#running-on-another-system) names the values each system needs.
+
+## Fair doubts, honest answers
+
+**"It has one maintainer."** So far I have built Aquarium alone. A second maintainer is about to join, and later I
+want to open the project for contributors. Either way, the load-bearing parts have names, tests and
+documents instead of living in one head. And a project built from the template is your own copy with all of its
+code. It does not depend on me or on any service of mine while it runs.
+
+**"It brings infrastructure of its own."** It does, in one place and under one name: Aquarium Core, built where no
+finished package did the job. The reason for the effort is stability. This is a foundation for a program that runs
+around the clock for years, not for one you start, use and close. Everything else is a finished package, used by its
+rule of use. Aquarium Core is opened up in [What is Aquarium Core?](AQUARIUM_CORE.md) and documented in
+[docs/architecture.md](docs/architecture.md), and each of its parts has tests of its own.
+
+**"An agent will not understand these abstractions."** Agents do not have to guess. The parts have fixed names, the
+rules say which one to use for what, and a wrong path fails a test instead of slipping through.
+
+**"What happens when Django or Vue release a new major version?"** The versions are pinned, updates run through the
+gates, and a change that needs work in existing projects comes as a major version of Aquarium with migration notes.
+You decide if and when you take it. Fixes and improvements to Aquarium itself reach a project that already exists
+the same way: see Updating under [Working with it](#working-with-it).
+
+**"The rules are a lot."** They are, and you do not have to read them. Your agent does. For you there are this page
+and the documents in [`docs`](docs).
+
+**Limits you should know.** Aquarium programs compute on the CPU only, and one container works with the data of one
+installation at a time, so there is no scaling across several machines. The internal data need a local disk.
+PostgreSQL is the external database that is tested today, and more are planned.
+
+## FAQ
+
+<details>
+<summary><b>Why Django and Granian, and not FastAPI?</b></summary>
+
+Django's accounts, sessions and security middleware are mature, and many people and models know them well. Aquarium
+uses Django for exactly that and keeps the business logic outside of it, in use cases that the CLI, the API and the
+jobs share. Granian runs one small server per web worker, which lets Aquarium Core add, drain or renew a single
+worker while the others keep serving.
+
+</details>
+
+<details>
+<summary><b>Why Tabler and Bootstrap, and not Tailwind?</b></summary>
+
+Tabler gives a clean, calm look that was made for application interfaces, and it brings the parts such a program
+shows: cards with figures, states, empty states, timelines. Aquarium uses only its Sass. The behaviour stays with
+Vue, and the whole look lives in one file of design tokens, so a program changes its colours and fonts in one place.
+A second styling system alongside it would mean two ways to build every screen.
+
+</details>
+
+<details>
+<summary><b>Why SQLite inside and a database server only outside?</b></summary>
+
+Internal data, such as accounts, settings, jobs and the audit log, are what the program needs to run. They are
+bounded and belong to the container. Keeping them in SQLite means there is no second container to run, to back up
+and to keep in step. External data, the data your program works on, are another matter: they can live in files on
+`/data` or in an external database such as PostgreSQL, reached through a gateway. What is supported today is listed
+in [docs/data.md](docs/data.md).
+
+</details>
+
+<details>
+<summary><b>Why not plain SQLite, with one writer at a time?</b></summary>
+
+Plain SQLite lets one connection write at a time, and every other writer waits for it. In an Aquarium program the
+web workers, the jobs and the command line all write. With sqlite-multiwriter each transaction works on a snapshot
+of its own, and only two that touch the same page meet. The load test in the full gate runs against exactly this.
+
+</details>
+
+<details>
+<summary><b>Why no Redis and no Celery?</b></summary>
+
+Both are good tools, and both mean more moving parts to run and to watch. For one container on one machine, files on
+a tmpfs do what the cache needs, and a queue in the database does what the jobs need. Each job runs as a process of
+its own, and work that was interrupted can continue after a restart, which matters on machines that reboot for
+updates.
+
+</details>
+
+<details>
+<summary><b>Why polling instead of WebSockets?</b></summary>
+
+With several processes, live connections need a shared channel between them, which would be another service.
+Progress every few seconds does not need that. A poll with an ETag costs almost nothing while nothing changes.
+
+</details>
+
+<details>
+<summary><b>Why two ORMs?</b></summary>
+
+Because of the Glass Wall. Django's ORM serves the internal data, SQLAlchemy serves an external database, and each is
+made for its side. No code crosses from one to the other, and a structural test keeps it that
+way.
+
+</details>
+
+<details>
+<summary><b>Can I swap a part of the stack?</b></summary>
+
+For a purpose the stack covers, no. The agent will decline and tell you openly that Aquarium may then not be the
+right template. For anything the stack does not cover, you are free: the agent adds a tool by fixed rules, with a
+short record of why.
+
+</details>
+
+<details>
+<summary><b>Does the program need the internet while it runs?</b></summary>
+
+No. The container never downloads anything. It reaches out only where you set that up yourself, for example for
+notifications or for a service your program calls.
+
+</details>
+
+<details>
+<summary><b>Does it run on Windows or macOS?</b></summary>
+
+Aquarium builds Linux containers. On Windows that means WSL2, on macOS a Linux VM that runs Docker. See the notes
+under [Quickstart](#quickstart).
+
+</details>
+
+<details>
+<summary><b>Can I convert a program I already have?</b></summary>
+
+Yes. The agent first checks that the program can be a Python program in a Linux container, then records what it does
+today, lets you decide what stays, and rebuilds it step by step. A program in another language is rebuilt in Python
+from its behaviour.
+
+</details>
+
+## About the name and about me
+
+For years my nickname in games and on social media has been unclefish870. It goes back to my star sign, from when
+I was young. So the name was an obvious choice. It also fits the idea.
+
+To me a Docker app is a bit like an aquarium: a fixed shell that you are free to arrange inside, and you decide
+which fish live in it. But a tank has to do its job first. It has to be watertight. It needs a pump that keeps
+running, because when the pump stops, the fish die. The water has to circulate, someone has to keep an eye on the
+oxygen, the temperature has to stay stable, and depending on the fish so do the salinity or the hardness and the pH.
+
+That is the part I want to hand you finished: a tank that works. What lives in it, what it is for and how it looks
+inside is yours.
+
+I am Andreas, a developer and an open source fan, and I enjoy what AI agents make possible. Aquarium is my attempt to
+take the worry about the foundation off your hands. You build the program, its logic and what it does. I supply the
+tested foundation, made for working with agents, and I have been running it 24/7 myself for a long time.
+
+## What is next
+
+Aquarium is planned as a family of three sizes.
+
+- **Cove** will be the light one, for small programs.
+- **Reef** is the middle one. That is this template, and it will carry the name once the others exist.
+- **Atoll** will be the large one, with several containers and room for more load and for things like a GPU.
+
+Cove and Atoll are planned and do not exist yet, so nothing on this page depends on them. Further databases and kinds
+of storage for the gateways are planned as well.
+
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [AQUARIUM_CORE.md](AQUARIUM_CORE.md) | what Aquarium Core is: its parts, how they sit in the container and how each one is tested |
+| [docs/architecture.md](docs/architecture.md) | layers, modules, processes, the Glass Wall, building blocks, how to add a function |
+| [docs/operations.md](docs/operations.md) | volumes, updates, other systems, logs, status, capacity, emergency modes, troubleshooting |
+| [docs/data.md](docs/data.md) | where every piece of data lives and how long it is kept |
+| [docs/backup.md](docs/backup.md) | backup, verify, restore, signature and encryption |
+| [docs/configuration.md](docs/configuration.md) | files, settings, secrets, notifications |
+| [docs/security.md](docs/security.md) | the threat model with the test for every protection |
+| [docs/build.md](docs/build.md) | the image, the toolchain, the gates and the tests |
+| [docs/cli.md](docs/cli.md), [docs/api.md](docs/api.md), [docs/mcp.md](docs/mcp.md) | the three ways in for people, scripts and agents |
+
+## License and thanks
+
+Aquarium is released under the [MIT license](LICENSE). Programs you build with it are yours, under the license you
+choose.
+
+Aquarium stands on the work of many projects, among them Django, Granian, Vue, Tabler, Bootstrap, SQLite,
+sqlite-multiwriter and TinyDB. All of them are listed with their licenses in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Thank you to everyone who builds and maintains them.
+
+To start, press **Use this template** and tell your agent what you want to build. If Aquarium saves you time, a star
+helps other people find it. And if something does not work, an issue helps me fix it.

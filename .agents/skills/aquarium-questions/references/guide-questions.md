@@ -64,11 +64,11 @@ Weak: "Which database do you want?" (an expert question asked as a preference, w
 decides). Strong: "Your statements are files; a database adds a server to run. a) Keep them as files under `/data`
 (recommended: nothing extra to operate) b) An external PostgreSQL database c) Your own answer."
 
-## 4. The devil's advocate
+## 4. Questioning in depth
 
-Review depth 3 (PLN-08), for the whole planning or, when the user asks to have something challenged, for one plan,
-design, decision or idea. Go through its tree branch by branch and stay on each branch until its answer is precise.
-Question the user's wishes, never the fixed rules. The techniques:
+Review depth 3 (PLN-08), for the whole planning or, when the user wants something put to the test, for that part
+alone: the whole plan or one choice. Go through its tree branch by branch and stay on each branch until its answer is
+precise. Question the user's wishes, never the fixed rules. The techniques:
 
 - **Scenarios at the edges.** Make the user decide concrete cases: the same file imported twice, an empty file, two
   people changing the same entry at once, the NAS share missing at start, a backup restored on a new machine. Every
@@ -85,9 +85,8 @@ Question the user's wishes, never the fixed rules. The techniques:
 - **What would change the answer.** Ask which fact would make the user choose differently; if that fact is still
   unknown, it becomes a question of its own.
 
-End the challenge with a short list: what was decided (now in `records/decisions.md`), what is still open, what goes
-to the suggestions list. Ask the user to confirm that the list matches their understanding before any of it is acted
-on.
+Close with a short list: what was decided (now in `records/decisions.md`), what is still open, what goes to the
+suggestions list. Nothing on it is acted on until the user has confirmed the list.
 
 ## 5. When a question did not land
 

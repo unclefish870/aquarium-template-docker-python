@@ -618,10 +618,16 @@ files = [".github/copilot-instructions.md"]
 files = [".aider.conf.yml"]
 
 [template_only]
-# removed in the setup step (SET-04): the checks and release automation of the template itself (QUA-14, REL-12)
+# removed in the setup step (SET-04): the checks and release automation of the template itself (QUA-14, REL-12), and
+# the template's own README with its pictures and its page on Aquarium Core, which the project README replaces
+# (DOC-04)
 files = [
     "tests/template/**",
     ".github/workflows/standards-release.yml",
     "scripts/standards_release.py",
+    "README.md",
+    "README.de.md",
+    "AQUARIUM_CORE.md",
+    ".github/readme/**",
 ]
 requirements_dev = ["click", "python-dateutil", "skills-ref", "strictyaml", "tzdata"]

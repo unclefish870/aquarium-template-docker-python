@@ -310,6 +310,7 @@ extend-exclude = [
     # The license texts of others, word for word as their components ship them (LIC-05).
     "THIRD_PARTY_NOTICES.md",
     "config/build/bundled_runtime.toml",
+    "README.de.md",  # the template's README in German, removed in the setup step (SET-04)
     "config/frontend/i18n/de.json",  # aquarium:language de
     "docs/reference/",
     "frontend/package-lock.json",

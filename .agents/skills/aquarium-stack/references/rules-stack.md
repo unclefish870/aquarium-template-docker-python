@@ -53,7 +53,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Base image and runtime | `debian:13-slim` by digest, Python from python-build-standalone (CTR-02, CTR-03) | missing system parts as Debian packages from a fixed snapshot (CTR-05) | base |
 | Packages | uv for Python (`uv.lock`), npm for the frontend (`package-lock.json`), each with checksums and 5 days of waiting time (CTR-05, REL-02) | add, update and remove only with them, in the dev container; never pip | base |
 | Processes | one container; `serve` is PID 1 and supervises the web server and the worker process (UI-02) | the processes talk only through the database | base |
-| HTTP server | Granian (WSGI) (UI-02) | 2–4 workers by measured cores, up to 32 threads each | base |
+| HTTP server | Granian (WSGI) (UI-02) | one Granian per web worker, from 2 up to one per usable core by the load, up to 32 threads each (CTR-16) | base |
 | Web framework | Django (UI-04) | its ORM only for accounts, sessions and sign-in protection | base |
 | Static files | WhiteNoise, with Brotli and gzip copies written at build (`scripts/vue.py build`, the image's `build` stage) | hashed names `immutable`, `index.html` `no-store` (UI-10); never compressed per request | base |
 | Commands | the command catalog (CLI-02) | single source for CLI, API, MCP, schedules and the command palette | base |

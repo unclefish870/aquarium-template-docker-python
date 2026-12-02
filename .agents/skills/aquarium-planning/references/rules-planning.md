@@ -232,9 +232,9 @@ the same without forcing an order on the conversation. "Start building and ask l
 
 | Level | Behaviour |
 | --- | --- |
-| 1 Fast | only missing mandatory items; no objections to project wishes |
-| 2 Senior architect (default) | questions unnecessary features, dependencies and complexity according to proportionality (PRI-11) |
-| 3 Devil's advocate | actively searches for edge cases, asks for a reason for every project wish, runs a pre-mortem of failures |
+| 1 Light | only missing mandatory items; no objections to project wishes |
+| 2 Standard (default) | questions unnecessary features, dependencies and complexity according to proportionality (PRI-11) |
+| 3 Deep | actively searches for edge cases, asks for a reason for every project wish, asks in advance what could make a decision fail |
 
 The review depth applies only to the user's wishes, never to the fixed rules; those are decided. On every level the
 fixed rules are enforced, a provable defect is named, and all mandatory items stay mandatory. Level 2 is the default

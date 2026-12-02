@@ -1,6 +1,6 @@
 ---
 name: aquarium-questions
-description: "How to ask the user in an Aquarium project: what to look up instead of asking, the kind of every question, the decision tree asked in short rounds, the review depth up to the devil's advocate, and what to do when the user cannot answer. Use when: asking the user anything in any phase, a round of targeted questions, the user wants a plan, design or decision challenged (\"grill me\", \"poke holes in it\", devil's advocate), the user cannot answer a question alone or did not understand one. Not for: deciding expert questions alone (logged by aquarium-workflow) or writing the plan (aquarium-planning)."
+description: "How to ask the user in an Aquarium project: what to look up instead of asking, the kind of every question, the decision tree asked in short rounds, the review depth from light to deep, and what to do when the user cannot answer. Use when: asking the user anything in any phase, a round of targeted questions, the user wants a plan or a single choice put to the test (\"question this hard\", \"find the weak spots\", \"what am I missing\"), the user cannot answer a question alone or did not understand one. Not for: deciding expert questions alone (logged by aquarium-workflow) or writing the plan (aquarium-planning)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -11,7 +11,7 @@ metadata:
 
 How the agent asks the user: what it looks up instead of asking, which kind a question is, in which order the
 questions come and how each one is put. The same technique serves the start round, the targeted questions of
-planning, every decision during the build and every challenge of a plan the user asks for.
+planning, every decision during the build and every time the user wants a plan put to the test.
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
 the map of all skills are there. The kinds of question are PRI-09 in `aquarium-main`; the mandatory items and their
@@ -44,8 +44,8 @@ question weighs. Keep the open decisions as a tree and ask it from the root outw
 3. **After the answers:** record each decision at once in `records/decisions.md` (during planning also in the
    mandatory items table); an answer that implies further decisions adds them to the tree; check every earlier
    assumption the answer touched.
-4. **Done** when no open decision is left and nothing rests on a silent assumption. Confirm the common understanding
-   as a summary (PLN-09) before anything is built on it; during planning the completion gate decides (PLN-06).
+4. **Done** when every decision of the tree is recorded and none of them is a guess. Show the result as a summary
+   (PLN-09) and build on it only after the user has agreed; during planning the completion gate decides (PLN-06).
 
 How to draw the tree and keep it current: [guide-questions.md](references/guide-questions.md) §2.
 
@@ -105,12 +105,12 @@ and mandatory items stay mandatory on every level.
 
 | Level | What the agent does |
 | --- | --- |
-| 1 Fast | asks only the missing mandatory items |
-| 2 Senior architect (default, applies without asking) | questions unneeded features, dependencies and complexity (PRI-11) |
-| 3 Devil's advocate | looks for edge cases, asks for the reason behind every wish, runs a pre-mortem |
+| 1 Light | asks only the missing mandatory items |
+| 2 Standard (default, applies without asking) | questions unneeded features, dependencies and complexity (PRI-11) |
+| 3 Deep | looks for edge cases, asks for the reason behind every wish, asks in advance what could make a decision fail |
 
-Mention levels 1 and 3 once. When the user asks to have a plan, design, decision or idea challenged, apply level 3 to
-that topic, in any phase, with the techniques of guide §4. What comes out are decisions, open points and
+Mention levels 1 and 3 once. When the user wants something put to the test, the whole plan or one choice, apply
+level 3 to that part, in any phase, with the techniques of guide §4. What comes out are decisions, open points and
 suggestions; a new wish goes through planning as an extension cycle (PLN-18) before anything is built.
 
 ## 6. Questions during the build
@@ -154,4 +154,4 @@ PLN-09 (requirements summary), PLN-12 (brainstorming) in `aquarium-planning`; AU
 | File | Load when |
 | --- | --- |
 | [references/rules-questions.md](references/rules-questions.md) | before every round of questions: the binding technique (PLN-07) |
-| [references/guide-questions.md](references/guide-questions.md) | drawing the decision tree, wording hard questions, the devil's advocate, putting a question again, questionnaires, helping with a preference |
+| [references/guide-questions.md](references/guide-questions.md) | drawing the decision tree, wording hard questions, questioning in depth, putting a question again, questionnaires, helping with a preference |
