@@ -406,7 +406,7 @@ class ChildJobProcess:
         return self._usage
 
     def load(self) -> tuple[float, int] | None:
-        """Percent of one core since the call before and bytes in memory, of the whole tree."""
+        """Percentage of one core since the call before and bytes in memory, of the whole tree."""
         if self._process.returncode is not None:
             return None
         if self._meter is None:
@@ -449,7 +449,7 @@ class _Meter:
         self._before: tuple[float, float] | None = None
 
     def measure(self) -> tuple[float, int] | None:
-        """Percent of one core and bytes in memory; `None` the first time and once it ended."""
+        """Percentage of one core and bytes in memory; `None` the first time and once it ended."""
         try:
             tree = [self._process, *self._process.children(recursive=True)]
         except self._psutil.Error:

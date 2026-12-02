@@ -23,6 +23,29 @@ HEADINGS = {
     "What /config holds": {"en": "What /config holds", "de": "Was /config enthält"},
 }
 PART_HEADINGS = {"en": "English", "de": "Deutsch"}
+# The frame of every document in docs/ except the map (DOC-03): the first and the last section,
+# and between them, after the document's own topics, these five in this order where they appear.
+FRAME = {
+    "en": (
+        "Overview",
+        "Configuration",
+        "Usage",
+        "Checking",
+        "Good practice",
+        "Development and operation",
+        "See also",
+    ),
+    "de": (
+        "Überblick",
+        "Konfiguration",
+        "Benutzung",
+        "Prüfen",
+        "Gute Praxis",
+        "Entwicklung und Betrieb",
+        "Siehe auch",
+    ),
+}
+_FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 
 
 def parts(path: Path) -> dict[str, str]:
@@ -43,3 +66,12 @@ def section(part: str, heading: str, language: str) -> str:
     rest = part[found.end() :]
     end = re.search(rf"^#{{1,{level}}} ", rest, re.MULTILINE)
     return rest[: end.start()] if end else rest
+
+
+def top_sections(part: str) -> list[str]:
+    """The headings of a part at its highest level, outside code blocks."""
+    found = re.findall(r"^(#+) (.+)$", _FENCE.sub("", part), re.MULTILINE)
+    if not found:
+        return []
+    level = min(len(marks) for marks, _ in found)
+    return [name.strip() for marks, name in found if len(marks) == level]

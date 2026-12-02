@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Buttons (UI-06): one primary action per view, quiet ones beside it, the dangerous one in the danger colour and only
+// Buttons (UI-06): one primary action per view, quiet ones beside it, the dangerous one in the danger color and only
 // behind a confirmation; a Lucide icon in front where it helps, never alone without a name.
 import { Check, Trash2 } from "@lucide/vue";
 import { BButton } from "bootstrap-vue-next";

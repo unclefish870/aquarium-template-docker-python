@@ -95,7 +95,7 @@ def test_the_atomic_check_finds_each_form() -> None:
 
 
 def test_no_transaction_takes_the_lock_of_one_writer() -> None:
-    """DAT-11: multiwriter has none; `BEGIN IMMEDIATE` would only serialise the writers again."""
+    """DAT-11: multiwriter has none; `BEGIN IMMEDIATE` would only serialize the writers again."""
     found = [
         str(path.relative_to(ROOT))
         for path in _sources()

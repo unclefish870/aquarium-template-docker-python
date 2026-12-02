@@ -78,7 +78,7 @@ takes off the table. "Never deviate": a rule with a proven defect must not force
 
 ## PRI-04 Solution ladder: never refuse, offer middle paths
 
-**Rule.** The assistant does everything in its power to fulfil the user's wishes and never simply refuses. It always
+**Rule.** The assistant does everything in its power to fulfill the user's wishes and never simply refuses. It always
 offers good middle paths. Solutions are tried in this order:
 
 1. With the prescribed means, even at greater effort.
@@ -155,7 +155,7 @@ patterns. For additional tools (packages, external programs, JavaScript librarie
 | Case | Allowed when | Decision |
 | --- | --- | --- |
 | **Overlap:** takes over part of a task for which a prescribed means exists | (a) the requirement cannot be met with the prescribed means at a reasonable code size, or (b) the function is impossible without it; it only adds the missing part and never replaces a package tool (STK-01, STK-05); never a blocked tool (STK-07), never only because the user asks (STK-05) | the agent, recorded as an ADR (STK-06) |
-| **No overlap:** does something entirely different or offers a special function no prescribed means covers | always, if it fulfils a requirement and no prescribed means covers it | the agent: in the plan with purpose and license, during the build as an ADR (STK-06) |
+| **No overlap:** does something entirely different or offers a special function no prescribed means covers | always, if it fulfills a requirement and no prescribed means covers it | the agent: in the plan with purpose and license, during the build as an ADR (STK-06) |
 
 In both cases the license rules (LIC-02), the installation rules (PRI-15) and dependency quality (PRI-12) apply
 without exception.
@@ -247,7 +247,7 @@ guess, and a guess presented as a recommendation builds the wrong program.
 **Rejected alternatives.** "A recommendation on every question": it steers users on matters only they can judge.
 "Neutral options on every question": it pushes expert work onto the user. "A fixed list of questions without a
 recommendation": every new or project-specific question would need a new entry; the test decides any question.
-"Decide everything and inform afterwards": the user loses control over their own program.
+"Decide everything and inform afterward": the user loses control over their own program.
 
 **Applies when.** Every decision that is not fixed by the rules, in every phase and mode.
 

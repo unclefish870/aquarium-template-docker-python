@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The colours the interface puts on top of each other (UI-14), in each scheme: the WCAG ratio as the program's start
+// The colors the interface puts on top of each other (UI-14), in each scheme: the WCAG ratio as the program's start
 // check computes it, against the pair's minimum, and beside it the APCA contrast Lc with the text it carries. WCAG
 // decides; APCA shows where a pair that passes is still weak for small text.
 import { BAlert } from "bootstrap-vue-next";

@@ -31,7 +31,7 @@ data is stored behind the ports in `aquarium-data`.
 | `platform/` | services every module shares: loaders, logging, i18n, secrets, `ConfigFiles`, the Scribe, the database with multiwriter, Halo, the gateways, the tool runner, `outgoing`, `notify` | `kernel`, libraries | nothing for its business |
 | `modules/<m>/domain/` | values, rules, results and errors as frozen dataclasses and `AppError` subclasses | `kernel`, the standard library | the module's rules |
 | `modules/<m>/application/` | `use_cases/`, `ports/` (`Protocol`s), `settings.py` | its own `domain`, `kernel`, the standard library | every program function |
-| `modules/<m>/adapters/` | what fulfils the ports: Django models and stores, SQLAlchemy stores, file stores, tool wrappers, calls out | its ports and domain, `kernel`, `platform`, libraries | the module's I/O |
+| `modules/<m>/adapters/` | what fulfills the ports: Django models and stores, SQLAlchemy stores, file stores, tool wrappers, calls out | its ports and domain, `kernel`, `platform`, libraries | the module's I/O |
 | `modules/<m>/__init__.py` | the public interface: the names others may import, in `__all__` | – | every name `bootstrap.py` and the catalog need |
 | `catalog/` | every command, defined once (CLI-02) | `kernel`, public interfaces | the catalog entries |
 | `entrypoints/` | CLI, shell, web, API, MCP, the job runner, the clock; thin (ARC-13) | `catalog`, `kernel`, `platform`, what a use case returns | nothing |
@@ -107,7 +107,7 @@ A deep import (`app.modules.orders.domain`) stays red, and a line nobody uses fa
 
 - **A port sits at an edge** of the module: storage, files, a tool, a package that does a task, a service, the clock,
   another module (ARC-06). Never between two classes inside one module.
-- **The business code speaks the program's standard language** (ARC-06): standardised commands and values in its own
+- **The business code speaks the program's standard language** (ARC-06): standardized commands and values in its own
   terms. One adapter per tool and per package translates both ways; the tool's names, options, syntax and output
   formats exist only there. Translation tables are rows of the reference database (DAT-15), never a `dict` in the
   adapter. A new tool is a new adapter, its rows and a green contract test; the business code does not change.
@@ -184,7 +184,7 @@ code changed most (`git log --stat`), find the friction (logic in an entry point
 reaching into another, a second pattern, a port without a fake, state at module level, a module named after a
 technique), test each suspect by deleting it in your head, and present the candidates with what they would gain.
 The user chooses; a change of the module cut or of a public interface is a plan change (ARC-03), carried out under the
-tests that pin today's behaviour. A decision that is hard to reverse, surprising without its reason and the result
+tests that pin today's behavior. A decision that is hard to reverse, surprising without its reason and the result
 of a real choice gets an ADR; an architectural mistake of the agent becomes a project rule (DOC-14).
 
 Guide: [guide-review.md](references/guide-review.md).

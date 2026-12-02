@@ -67,7 +67,7 @@ commits. "Trunk-based development on `main` with GitHub": `main` would contain s
 committed only after a green `scripts/gates check` and with green fast gates, enforced by the pre-commit hook (QUA-14),
 and only together with its tests, its
 documentation in every required language (DOC-09) and the updated resumable state (GIT-12). Corrections are separate
-commits (`fix: …`), and so is every refactoring (`refactor: …`), which never shares a commit with a change of behaviour
+commits (`fix: …`), and so is every refactoring (`refactor: …`), which never shares a commit with a change of behavior
 (QUA-15).
 
 **Why.** One commit per step makes every step revertable and reviewable on its own, and the changelog reflects the
@@ -145,7 +145,7 @@ releases": a project that never publishes would have no versions.
 
 ## GIT-08 Commit messages: Conventional Commits, 50/72, English, with a `Refs:` footer
 
-**Rule.** Every commit message follows Conventional Commits and the 50/72 rule, in English. It is short, standardised
+**Rule.** Every commit message follows Conventional Commits and the 50/72 rule, in English. It is short, standardized
 and says enough to understand the change without narrating the diff or giving away internals.
 
 ```text
@@ -172,8 +172,8 @@ Refs: M2-S3, M2-S3-AC1
 | --- | --- |
 | `feat` | a new function for users or the API |
 | `fix` | a bug fix |
-| `refactor` | restructuring without a change of behaviour (QUA-15) |
-| `perf` | a performance improvement without a change of behaviour |
+| `refactor` | restructuring without a change of behavior (QUA-15) |
+| `perf` | a performance improvement without a change of behavior |
 | `docs` | documentation or comments only |
 | `test` | tests added, changed or fixed |
 | `build` | dependencies, the image, the build scripts |

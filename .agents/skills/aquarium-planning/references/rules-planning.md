@@ -1,6 +1,6 @@
 # Planning (PLN)
 
-How a project goes from the first message to an approved plan, and how it keeps growing afterwards, including its
+How a project goes from the first message to an approved plan, and how it keeps growing afterward, including its
 scope and the playground. Load this file for the start round, discovery, targeted questions, the plan, every
 extension cycle and whenever the playground is used during the build.
 
@@ -20,7 +20,7 @@ approval.
 5. **Requirements summary** confirmed (PLN-09).
 6. **Plan** (PLN-10), its **review** in a fresh context (PLN-21) and **plan approval** by the user.
 7. **Build**: milestone M1 starts with the setup step (SET-01); the last milestone is the closing milestone (FIN-01).
-8. **Done**, then the feedback question (REV-05). Afterwards the program can keep growing in extension cycles
+8. **Done**, then the feedback question (REV-05). Afterward the program can keep growing in extension cycles
    (PLN-18).
 
 Every session starts by reading `AGENTS.md` (section "Current state") and checking for a newer template version
@@ -147,7 +147,7 @@ and each part follows its own kind.
 | `non_goals` | what the program explicitly does not do; the agent lists candidates from the requirements, none marked | preference |
 | `program_name` | name of image, repository and command; the internal package stays `app`. Its form: lowercase letters, digits and `-`, starting with a letter, at most 64 characters (`scripts/setup` refuses any other); a display name for the documents may differ | preference |
 | `two_factor` | whether the program offers two-factor sign-in (SEC-09); the template can do both; the asked block `two-factor` follows the answer (BLK-02) | preference |
-| `copyright_owner` | the name in the line `Copyright (c) <year> <name>` of `LICENSE` (SET-09): a person or an organisation, exactly as it is to appear; the Git author name is a suggestion, never the answer | fact |
+| `copyright_owner` | the name in the line `Copyright (c) <year> <name>` of `LICENSE` (SET-09): a person or an organization, exactly as it is to appear; the Git author name is a suggestion, never the answer | fact |
 | `license` | the program's license (LIC-01); the agent recommends MIT and explains the consequences of the alternatives; Aquarium stays visible as a third-party component | expert question |
 | `installable_app` | whether the program can be installed as an app of its own (UI-05); the agent says plainly what the browsers allow: over plain HTTP at most a shortcut in a window of its own; over HTTPS (or on `localhost`) the installed app with its service worker, which opens the app without a connection and says that the program cannot be reached; never push messages; the asked block `installable-app` follows the answer | preference |
 | `feedback` | whether accounts can let the program play a tone, speak or show a notification of the system when one of their jobs ended (STK-02), each off until the account turns it on; the asked block `feedback` follows the answer | preference; not asked when the confirmed requirements already call for it |
@@ -192,7 +192,7 @@ and each part follows its own kind.
 | `version` | not asked: the setup step writes `0.0.0`, every milestone end sets the next version, the closing milestone the version of `scope` (PLN-19, REL-08) |
 
 For `reverse_proxy` and `https`, the assistant explicitly recommends both for anything beyond "this machine only"; the
-user decides. If the user declines, the assistant names the consequences openly (for example, passwords travelling in
+user decides. If the user declines, the assistant names the consequences openly (for example, passwords traveling in
 clear text across the network) and records an ADR (SEC-07).
 
 **Evidence.** `records/plan.md` contains the mandatory items table with key, answer, origin (first message, round of
@@ -230,7 +230,7 @@ the same without forcing an order on the conversation. "Start building and ask l
 
 **Rule.** The review depth decides how critically the assistant questions the user's project wishes.
 
-| Level | Behaviour |
+| Level | Behavior |
 | --- | --- |
 | 1 Light | only missing mandatory items; no objections to project wishes |
 | 2 Standard (default) | questions unnecessary features, dependencies and complexity according to proportionality (PRI-11) |
@@ -410,16 +410,16 @@ a sample design, only the starting value (UI-11); every program gets its own.
    something the package covers (STK-05). What the package does not cover, an effect for instance, is added by STK-06:
    built on tokens in a partial of the program's own, else the smallest maintained tool (UI-11).
 4. **Where a rule stands in the way** of an exact rebuild (contrast of 4.5:1 and 3:1, the CSP, accessibility, Lucide
-   as the only icon set), the agent takes the nearest allowed solution (a colour changed in lightness only, the most
+   as the only icon set), the agent takes the nearest allowed solution (a color changed in lightness only, the most
    similar Lucide icon), tells the user with the reason and records it.
 5. **Fonts:** Geist and Geist Mono are only the template's default. The agent asks which fonts the program uses,
    recommending the default or the model's fonts; another font comes in by the rules of STK-02: self-hosted, under a
-   free licence (LIC-02), only the character sets the program's languages need, named in the tokens `font`,
+   free license (LIC-02), only the character sets the program's languages need, named in the tokens `font`,
    `font-heading` (headings, when they differ) and `font-mono`, shown in the workbench, never from a font service.
 6. Record the result in `records/design/`: the directions or the model with screenshots, the choice and its reason,
    and every deviation of item 4.
-7. Agree every colour and font of the chosen direction with the user, the sidebar, the bar, the icons, the borders and
-   the headings' colour and font included, and write them as design tokens into `ui.json`, and only there (UI-11);
+7. Agree every color and font of the chosen direction with the user, the sidebar, the bar, the icons, the borders and
+   the headings' color and font included, and write them as design tokens into `ui.json`, and only there (UI-11);
    never into a stylesheet or a component.
 8. Check the workbench (UI-12) with the new tokens, including the contrast measurement (UI-14).
 9. Then implement the interface; the prototypes are deleted with the playground topic.
@@ -427,7 +427,7 @@ a sample design, only the starting value (UI-11); every program gets its own.
 The design phase is a planned step of the plan and also confirms which building blocks of the interface the program
 needs (BLK-04). When the user wants the build to run autonomously, the design phase (points 1 to 7) runs before plan
 approval, while the user is still there to choose; if it cannot, the agent takes the direction closest to the user's
-material, marks every choice of colour and font as provisional and asks about them in the closing milestone (AUT-10). The prototypes are playground code, never product code (PLN-14). Playwright lets the assistant see,
+material, marks every choice of color and font as provisional and asks about them in the closing milestone (AUT-10). The prototypes are playground code, never product code (PLN-14). Playwright lets the assistant see,
 test and check the accessibility of the interface.
 
 **Why.** Users judge an interface by seeing and clicking it, not by reading about it. Choosing between concrete
@@ -456,17 +456,17 @@ light adaptation to full reimplementation (including foreign-language rebuilds o
 and look match the original as closely as possible without breaking any rule (CNV-03, CNV-05, CNV-11). The agent offers
 two ways (Aquarium into the existing repository with `scripts/convert`, or the program into the template) with a
 recommendation by the source material; the user decides. Inventory (including origin tool and AI-prototype pitfalls),
-deviation report, characterisation tests and a migration path for user data come before any change. **Extending** an
+deviation report, characterization tests and a migration path for user data come before any change. **Extending** an
 existing program always starts with this conversion; the extension follows in its own milestone. A program that already
 follows the current Aquarium standard goes straight to the extension; one built on an older Aquarium version is first
 brought up to date (REL-12). Planning follows the same phases and mandatory items as a new project, plus
 `conversion_path` and `migration` (PLN-05).
 
-**Why.** Rebuilding a working program without first pinning down its behaviour and look loses features and details
+**Why.** Rebuilding a working program without first pinning down its behavior and look loses features and details
 nobody remembered to mention, and its users' data needs a safe way across. Extending a program that does not follow
 the rules would build new code on two sets of rules.
 
-**Rejected alternatives.** "Start over from the template and port features": undocumented behaviour gets lost, and
+**Rejected alternatives.** "Start over from the template and port features": undocumented behavior gets lost, and
 user data has no migration path. "Keep the existing program as it is and add Aquarium around it": the project would
 follow two sets of rules. "Extend first, convert later": the extension would be built twice.
 
@@ -512,7 +512,7 @@ that is not answered yet, the agent asks it first.
 Every milestone gets its version (REL-08): from `0.0.0` after the setup step through 0.x versions; the closing
 milestone sets the version below.
 
-| Option | What is built | Version of the closing milestone | Afterwards |
+| Option | What is built | Version of the closing milestone | Afterward |
 | --- | --- | --- | --- |
 | Trial: walking skeleton | one narrow path from input to output, to answer "does the idea work?"; test data only; no release and no published image; no migration path needed | the next 0.x | continue in extension cycles, or discard |
 | Trial: playground | two or three variants of a function, a module or a look, to answer "which way is better?" (PLN-20); the result is the decision plus the chosen variant rebuilt properly in the program's code; test data only; no release and no published image | the next 0.x | continue in extension cycles, or discard |
@@ -554,7 +554,7 @@ on it.
 ## PLN-20 Playground: compare variants, decide, rebuild, delete
 
 **Rule.** The playground compares two or three variants of a function, a module or a look before a decision. It is
-available in every scope option and phase, is created only when needed, is deleted afterwards, and may be used as
+available in every scope option and phase, is created only when needed, is deleted afterward, and may be used as
 often as needed.
 
 - **Trigger:** the user's wish, or the agent's offer when a W6 decision (AUT-02) is unclear. Whether the agent may use

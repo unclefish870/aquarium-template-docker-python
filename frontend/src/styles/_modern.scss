@@ -1,9 +1,9 @@
 // The modern layer (UI-11) on Tabler's ground, with tokens only: glass for the bar and the side panel, buttons that
 // give way when pressed, tiles that lift with a border in the accent's gradient, skeletons that shimmer, a fading dot
-// grid behind empty states and the centred pages, and toasts stacked into one deck that opens under the pointer or the
+// grid behind empty states and the centered pages, and toasts stacked into one deck that opens under the pointer or the
 // keyboard. Everything moves on the spring of components/motion.ts, as a CSS curve (`ease-spring`); with reduced motion
 // nothing moves or shimmers (UI-14), and the glass falls back to the plain surface where a browser cannot blur. A
-// mask counts only the alpha of its colours: `black` there is no colour of the look.
+// mask counts only the alpha of its colors: `black` there is no color of the look.
 
 // Glass: the bar stays at the top of the window and the view scrolls under it, frosted. The side panel of a narrow
 // screen lies over the view, frosted the same way. The sidebar of a wide screen has nothing behind it and stays plain.
@@ -36,7 +36,7 @@
   }
 }
 
-// A button gives way while it is pressed; Bootstrap's own transitions of colour and shadow stay.
+// A button gives way while it is pressed; Bootstrap's own transitions of color and shadow stay.
 .btn {
   transition:
     color var(--duration) ease-in-out,
@@ -67,10 +67,10 @@
   }
 }
 
-// Skeletons shimmer: a lighter band runs over the grey lines instead of Bootstrap's pulse.
+// Skeletons shimmer: a lighter band runs over the gray lines instead of Bootstrap's pulse.
 .placeholder-glow .placeholder {
   animation: placeholder-shimmer var(--duration-shimmer) linear infinite;
-  // stylelint-disable-next-line color-named -- a mask, not a colour: black shows, transparent hides
+  // stylelint-disable-next-line color-named -- a mask, not a color: black shows, transparent hides
   mask-image: linear-gradient(90deg, black 35%, color-mix(in srgb, black 45%, transparent) 50%, black 65%);
   mask-size: 300% 100%;
 }
@@ -85,7 +85,7 @@
   }
 }
 
-// A dot grid behind an empty state and the centred pages (sign-in, setup), fading towards the edges; the dots are as
+// A dot grid behind an empty state and the centered pages (sign-in, setup), fading toward the edges; the dots are as
 // light as a border, so that the text in front keeps its contrast.
 .empty,
 .page-center {
@@ -100,14 +100,14 @@
     content: "";
     background-image: radial-gradient(var(--color-border) 1px, transparent 1.5px);
     background-size: var(--dot-gap) var(--dot-gap);
-    // stylelint-disable-next-line color-named -- a mask, not a colour
+    // stylelint-disable-next-line color-named -- a mask, not a color
     mask-image: radial-gradient(closest-side, black, transparent);
   }
 }
 
-// On a centred page the card covers the middle; the dots show in a wide ring around it.
+// On a centered page the card covers the middle; the dots show in a wide ring around it.
 .page-center::before {
-  // stylelint-disable-next-line color-named -- a mask, not a colour
+  // stylelint-disable-next-line color-named -- a mask, not a color
   mask-image: radial-gradient(closest-side, black 50%, transparent);
 }
 

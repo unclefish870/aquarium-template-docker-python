@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The focus ring (UI-14): every control shows it in the focus colour when the keyboard reaches it, never only a
-// change of colour. Tab through the example to see it.
+// The focus ring (UI-14): every control shows it in the focus color when the keyboard reaches it, never only a
+// change of color. Tab through the example to see it.
 import { BButton, BFormInput } from "bootstrap-vue-next";
 import { useId } from "vue";
 import { useTexts } from "../../app/session";

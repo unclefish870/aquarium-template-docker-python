@@ -57,7 +57,7 @@ export function countLevels(entries: readonly EventEntry[]): Map<string, number>
   return counts;
 }
 
-/** The colour of a level's badge: errors red, warnings yellow, the rest muted; the badge says the level in words. */
+/** The color of a level's badge: errors red, warnings yellow, the rest muted; the badge says the level in words. */
 export function levelTone(level: string): Tone {
   if (level === "error" || level === "critical") {
     return "danger";
@@ -72,7 +72,7 @@ export function useEvents() {
   const query = useQuery({
     key,
     // Live data: every view asks anew. Colada also cancels the call of a view that closes while it waits, and a
-    // view opened in that moment would wait for the cancelled call until the next poll.
+    // view opened in that moment would wait for the canceled call until the next poll.
     refetchOnMount: "always",
     query: async ({ signal }) => {
       const known = cache.getQueryData<EventLog>(key);

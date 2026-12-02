@@ -29,15 +29,15 @@ Status: <draft / approved on YYYY-MM-DD by …> (`migration`, PLN-05)
 | Security & auth | <complies / deviates / n/a> | <…> | <Django accounts/roles, `/run/secrets`, CSP, throttling> | <…> | SEC-01–SEC-13 |
 | Container & deployment | <complies / deviates / n/a> | <…> | <debian:13-slim, uv/npm locks, `serve`, read-only, non-root> | <…> | CTR-01–CTR-16 |
 | Documentation & records | <complies / deviates / n/a> | <…> | <DOC-03 set, `docs/functional-spec.md`, `records/`> | <…> | DOC-01–DOC-14 |
-| Tests & quality gates | <complies / deviates / n/a> | <…> | <characterisation tests, pytest, Vitest, Playwright, gates> | <…> | QUA-01–QUA-16, CNV-05 |
+| Tests & quality gates | <complies / deviates / n/a> | <…> | <characterization tests, pytest, Vitest, Playwright, gates> | <…> | QUA-01–QUA-16, CNV-05 |
 | Licensing & notices | <complies / deviates / n/a> | <…> | <LIC-01–LIC-05, `THIRD_PARTY_NOTICES.md`, CNV-08> | <…> | LIC-01–LIC-05, CNV-08 |
 
-## 3. Existing functions (including undocumented behaviour)
+## 3. Existing functions (including undocumented behavior)
 
 Every function found in the inventory is accounted for. Dropping a function is always the user's decision and becomes
 a non-goal.
 
-| Function | Current implementation | Target Aquarium module / command / view | Decision | Characterisation / AC ID |
+| Function | Current implementation | Target Aquarium module / command / view | Decision | Characterization / AC ID |
 | --- | --- | --- | --- | --- |
 | `<name>` | `<file / route / job>` | `<module / verb noun / view>` | <keep / drop (user)> | <…> |
 
@@ -61,7 +61,7 @@ Files present in both the existing repository and the Aquarium template (reporte
 ## 6. Visual preservation and rule-forced UI differences (CNV-03, CNV-05)
 
 - **Reference screenshots:** `records/conversion/screens/`
-- **Transferred tokens:** `config/frontend/ui.json` (colours, fonts, spacing, sidebar, header)
+- **Transferred tokens:** `config/frontend/ui.json` (colors, fonts, spacing, sidebar, header)
 - **Side-by-side comparison:** generated with
   `scripts/convert screens --old records/conversion/screens --new <dir> --out records/conversion/comparison`
 

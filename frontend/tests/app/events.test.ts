@@ -34,7 +34,7 @@ describe("the event log", () => {
     ]);
   });
 
-  it("colours errors red, warnings yellow and the rest muted", () => {
+  it("colors errors red, warnings yellow and the rest muted", () => {
     expect(["critical", "error", "warning", "info"].map(levelTone)).toEqual([
       "danger",
       "danger",

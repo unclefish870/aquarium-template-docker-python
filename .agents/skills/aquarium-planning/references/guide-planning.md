@@ -118,9 +118,9 @@ experience it: purpose, trigger (page, command, MCP tool, schedule), inputs, out
 cases with their message or exit code, the permission it needs, whether it changes data and with which safeguard, and
 its acceptance criteria IDs.
 
-- Describe **behaviour** that can be observed and checked; leave out class names, libraries and the order of
+- Describe **behavior** that can be observed and checked; leave out class names, libraries and the order of
   implementation work. If the code could change without the user noticing, it does not belong here.
-- **One behaviour per rule.** A rule that says two things becomes two rules; examples and special cases are written
+- **One behavior per rule.** A rule that says two things becomes two rules; examples and special cases are written
   as cases: "when the same file is imported again, then no booking is stored twice."
 - Write the entry before the function is built (PLN-10) and keep it current with every step (DOC-09).
 

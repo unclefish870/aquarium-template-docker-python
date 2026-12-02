@@ -98,7 +98,7 @@ def test_a_program_without_the_block_calls_nothing_outside(tmp_path: Path) -> No
         for path in sorted((root / "src").rglob("*.py"))
         if "httpx2" in _imported(path)
     ]
-    assert importing == [STEWARD]  # towards its own workers only: no way out
+    assert importing == [STEWARD]  # toward its own workers only: no way out
     (root / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue").mkdir(parents=True)
     _run(["git", "init", "-q"], root)
     _run(

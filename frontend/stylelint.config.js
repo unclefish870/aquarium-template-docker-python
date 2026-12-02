@@ -1,5 +1,5 @@
-// stylelint checks the Sass partials (UI-06): the standard rules for SCSS, and no colour of their own. Every colour
-// is a token of ui.json, so a hex value, a colour name and a colour function fail.
+// stylelint checks the Sass partials (UI-06): the standard rules for SCSS, and no color of their own. Every color
+// is a token of ui.json, so a hex value, a color name and a color function fail.
 export default {
   extends: ["stylelint-config-standard-scss"],
   rules: {

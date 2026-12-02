@@ -131,8 +131,8 @@ produced mistakes. Each answer goes where it works best:
 | What happened | Where it goes |
 | --- | --- |
 | a mistake of a fixed shape repeated (a banned call, an import across modules, a file in the wrong place) | a check that catches it: a structural test in `tests/structure/`, a ruff or ESLint rule, an import-linter contract; built and green now |
-| a judgement the agents got wrong (which module owns a thing, how amounts are read) | a project rule in `AGENTS.md` section 8, in the rule form (DOC-14) |
-| the agents searched long for something | a pointer in `docs/index.md` or in the `AGENTS.md` section that leads there |
+| a judgment the agents got wrong (which module owns a thing, how amounts are read) | a project rule in `AGENTS.md` section 8, in the rule form (DOC-14) |
+| the agents searched long for something | a pointer in `docs/README.md` or in the `AGENTS.md` section that leads there |
 | a project rule nobody needs any more, or one a check now enforces | removed from section 8; `AGENTS.md` stays short |
 | a gap in Aquarium itself (it would happen in any project) | `records/standards-feedback.md`, without project details (REV-05) |
 
@@ -176,9 +176,9 @@ git grep -n "M3-S2-AC1" tests frontend/tests     # the tests that name the crite
 | M3-S2-AC1 an export of one month holds every booking of the month | `tests/integration/test_export.py::test_month_export_holds_every_booking` | passed |
 | M3-S2-AC2 an empty month gives an empty file with its header | – | not met: no test |
 
-- A criterion without a test whose behaviour exists: write the test, see it fail against a broken version, then pass;
+- A criterion without a test whose behavior exists: write the test, see it fail against a broken version, then pass;
   the gates of that file again.
-- A criterion whose behaviour does not exist: not met. It is built now if it is small and inside the plan, or named in
+- A criterion whose behavior does not exist: not met. It is built now if it is small and inside the plan, or named in
   the final report under "Acceptance criteria not met", with the user's decision.
 - Every function in `docs/functional-spec.md` has its criteria; a function without one is a finding of step 4.
 

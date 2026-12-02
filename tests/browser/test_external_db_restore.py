@@ -30,7 +30,7 @@ pytestmark = [
 
 @pytest.fixture
 def database() -> Iterator[dict[str, str]]:
-    """An empty database of its own, as the program's environment names it; dropped afterwards."""
+    """An empty database of its own, as the program's environment names it; dropped afterward."""
     name = f"browser_{secrets.token_hex(4)}"
     engine = create_engine(POSTGRES, isolation_level="AUTOCOMMIT")
     with engine.connect() as connection:

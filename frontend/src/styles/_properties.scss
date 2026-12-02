@@ -1,7 +1,7 @@
-// The tokens of ui.json as custom properties (UI-11): the light values on :root, the dark colours in the dark colour
+// The tokens of ui.json as custom properties (UI-11): the light values on :root, the dark colors in the dark color
 // mode, which follows the account's theme and, without one, the device's setting (build/styles.ts). Tabler reads its
-// colours, surfaces, borders and focus ring from its own custom properties; here they take the tokens, on every
-// element with a colour mode of its own too, so that a dark sidebar in a light page gets the dark ones, and a light
+// colors, surfaces, borders and focus ring from its own custom properties; here they take the tokens, on every
+// element with a color mode of its own too, so that a dark sidebar in a light page gets the dark ones, and a light
 // example in the workbench (UI-12) beside a dark one gets the light ones.
 @use "aquarium:tokens" as t;
 @use "config" as tb;
@@ -15,7 +15,7 @@
   --bs-body-color-rgb: #{tb.to-rgb(t.$color-text)};
   --bs-body-bg-rgb: #{tb.to-rgb(t.$color-background)};
 
-  // Headings take `color-heading`; without it Tabler's own colour (its darkest grey).
+  // Headings take `color-heading`; without it Tabler's own color (its darkest gray).
   --bs-heading-color: var(--color-heading, light-dark(var(--bs-gray-900), var(--bs-white)));
 }
 
@@ -28,7 +28,7 @@
   --bs-body-bg-rgb: #{tb.to-rgb(t.$dark-color-background)};
 
   // Tabler's dark headings `inherit` the custom property, which in a dark part of a light page (a workbench pane) is
-  // the light page's heading colour; they take `color-heading` of the dark scheme, without it the text colour.
+  // the light page's heading color; they take `color-heading` of the dark scheme, without it the text color.
   --bs-heading-color: var(--color-heading, var(--color-text));
 }
 

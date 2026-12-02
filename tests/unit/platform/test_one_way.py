@@ -1,6 +1,6 @@
 """The one way out (UI-20): no other HTTP than `outgoing.py`, never `verify=False`.
 
-That `httpx2` is imported only there, and by the steward towards the program's own web workers
+That `httpx2` is imported only there, and by the steward toward the program's own web workers
 over their Unix sockets, checks tests/structure/test_data_worlds.py.
 """
 

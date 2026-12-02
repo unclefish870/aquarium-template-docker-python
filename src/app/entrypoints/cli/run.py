@@ -81,7 +81,7 @@ _WAITING_NOTE_SECONDS = 2.0
 # to this much with each try (DAT-11).
 CONFLICT_SECONDS = 60.0
 CONFLICT_STEP_SECONDS = 0.001
-# Global options a session such as `serve` or `manage` cannot honour.
+# Global options a session such as `serve` or `manage` cannot honor.
 _NOT_FOR_SESSIONS = (("--dry-run", "dry_run"), ("--json", "json"), ("--yes", "yes"))
 # `restore -` and `import preference -`: the file comes from the standard input.
 STDIN = "-"

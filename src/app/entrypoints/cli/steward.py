@@ -43,7 +43,7 @@ from app.entrypoints.cli.calls import KINDS
 from app.entrypoints.web.steward_state import Counts, Places
 from app.kernel.events import Event
 from app.platform import request_ids
-from app.platform.event_loop import quiet_cancelled_wakeups
+from app.platform.event_loop import quiet_canceled_wakeups
 from app.platform.files import parse_json
 from app.platform.serve_state import read_state
 from app.platform.watcher_state import judged, read_watcher_state
@@ -131,7 +131,7 @@ class CallSteward:
         while True:
             message = await receive()
             if message["type"] == "lifespan.startup":
-                quiet_cancelled_wakeups()  # anyio's race (platform/event_loop.py)
+                quiet_canceled_wakeups()  # anyio's race (platform/event_loop.py)
                 self._background.append(asyncio.get_running_loop().create_task(self._loop()))
                 await send({"type": "lifespan.startup.complete"})
             elif message["type"] == "lifespan.shutdown":
@@ -241,7 +241,7 @@ class CallSteward:
             del self.calls[key]
             return False
         # The watcher ended it after a freeze, or the kernel's OOM killer did: no fault of the
-        # call, and no step towards poison.
+        # call, and no step toward poison.
         why = ENDED if pid is None else self._why_ended(pid)
         call.ends += why == ENDED
         call.memory_ends += why == MEMORY

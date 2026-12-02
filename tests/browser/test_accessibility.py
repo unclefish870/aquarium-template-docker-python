@@ -137,7 +137,7 @@ _STOP = """async (around) => {
 # Room around the box for the ring: the outline's width and offset, or the shadow's spread.
 _AROUND = 8
 # How much of the area of a 2px perimeter the ring must reach: rounded corners cut it a little, and
-# so does the marker of an active entry, drawn in the focus colour already.
+# so does the marker of an active entry, drawn in the focus color already.
 _SHARE = 0.85
 
 
@@ -151,7 +151,7 @@ def _luminance(color: tuple[int, int, int]) -> float:
 
 
 def contrast(first: tuple[int, int, int], second: tuple[int, int, int]) -> float:
-    """WCAG 2's contrast ratio of two colours."""
+    """WCAG 2's contrast ratio of two colors."""
     light, dark = sorted((_luminance(first), _luminance(second)), reverse=True)
     return (light + 0.05) / (dark + 0.05)
 

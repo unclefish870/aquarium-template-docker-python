@@ -297,10 +297,10 @@ class Parent:
             return {}
         previous: dict[int, object] = {}
         for number in (signal.SIGINT, signal.SIGTERM):
-            previous[number] = signal.signal(number, self._signalled)
+            previous[number] = signal.signal(number, self._signaled)
         return previous
 
-    def _signalled(self, number: int, _frame: FrameType | None) -> None:
+    def _signaled(self, number: int, _frame: FrameType | None) -> None:
         self._stopping = True
         process = self._running
         if process is None:

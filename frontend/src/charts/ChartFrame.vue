@@ -31,7 +31,7 @@ const tokens = useChartTokens();
 const still = useStill();
 const table = ref(false);
 
-/** The parts of an axis the base styles; a chart's own part, such as a label's formatter, keeps the base's colour. */
+/** The parts of an axis the base styles; a chart's own part, such as a label's formatter, keeps the base's color. */
 const AXIS_PARTS = ["axisLine", "axisTick", "axisLabel", "splitLine", "nameTextStyle"];
 
 /** Whether the chart has more than one series; a single one is named by the caption, and needs no legend. */

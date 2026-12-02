@@ -1,11 +1,11 @@
 // The app's frame (UI-05).
 @use "aquarium:tokens" as t;
 
-// The sidebar of a wide screen takes its colours from the tokens `color-sidebar-*` in each scheme (UI-11), never from
-// a colour mode of its own. A token ui.json leaves out keeps the sample design's dark sidebar, as Tabler draws it in
+// The sidebar of a wide screen takes its colors from the tokens `color-sidebar-*` in each scheme (UI-11), never from
+// a color mode of its own. A token ui.json leaves out keeps the sample design's dark sidebar, as Tabler draws it in
 // its dark mode: the dark surface, white text at 70 %, white for the active view and the name. Hovering moves the text
-// towards the active colour as far as Tabler does (70 % to 75 % white). Its focus ring has its own colour, since the
-// page's might not stand out on the sidebar (3:1, UI-14). The colour scheme (scroll bar) follows the background.
+// toward the active color as far as Tabler does (70 % to 75 % white). Its focus ring has its own color, since the
+// page's might not stand out on the sidebar (3:1, UI-14). The color scheme (scroll bar) follows the background.
 $sidebar-background: var(--color-sidebar-background, #{t.$dark-color-surface});
 $sidebar-border: var(--color-sidebar-border, #{t.$dark-color-border});
 
@@ -43,7 +43,7 @@ $sidebar-border: var(--color-sidebar-border, #{t.$dark-color-border});
 }
 
 // Tabler fixes the sidebar of a wide screen to the window: it stays in view while the page scrolls, but it is only as
-// tall as the window. Behind it the page draws a strip of its colour and its border down to its end, so that an image
+// tall as the window. Behind it the page draws a strip of its color and its border down to its end, so that an image
 // of the whole page, or a page longer than the window, shows the sidebar all the way down; the sidebar itself and how
 // it scrolls stay Tabler's.
 @media (width >= 992px) {

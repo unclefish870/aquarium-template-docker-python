@@ -1,4 +1,4 @@
-"""Adapter: a media catalogue in a database another system owns, through SQLAlchemy Core (DAT-13).
+"""Adapter: a media catalog in a database another system owns, through SQLAlchemy Core (DAT-13).
 
 The reference for reading a foreign database. The other system owns its tables, so there is no
 model and no revision: the adapter reads the table's columns from the database (reflection) once

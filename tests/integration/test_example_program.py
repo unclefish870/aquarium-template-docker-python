@@ -115,7 +115,7 @@ def test_deleting_a_user_clears_their_exclusions_owner(cli: Cli, paths: AppPaths
     assert deleted.code == ExitCode.SUCCESS
     told = deleted.stdout.splitlines()
     assert told[0] == "The user ben was deleted."
-    assert told[1].startswith("Cleanup runs afterwards: example.exclusions")  # its report names it
+    assert told[1].startswith("Cleanup runs afterward: example.exclusions")  # its report names it
     with closing(live(paths.program_db)) as program:
         owner = program.execute("SELECT owner FROM exclude_pattern WHERE name = 'raw'").fetchone()
     assert owner == (None,)

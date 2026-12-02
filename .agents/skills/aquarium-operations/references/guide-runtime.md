@@ -105,7 +105,7 @@ of the limit and takes from the caches first.
 | a worker that holds references by accident (listeners, closures, a growing list in a long-lived object) | the worker's memory grows | find it with `tracemalloc` (guide-performance); the Regulator renews a worker above 768 MiB and Granian's own net at 1 GiB, which hides a leak but does not fix it |
 
 When the memory still runs out, the emergency mode steps in (CTR-16) and, past it, the kernel ends a process: the
-Steward sends its requests again, and an end by the OOM killer counts towards no poison request; after three such ends
+Steward sends its requests again, and an end by the OOM killer counts toward no poison request; after three such ends
 a request gets 503.
 
 ## 7. Waits outside the program

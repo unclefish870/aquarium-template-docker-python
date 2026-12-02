@@ -76,7 +76,7 @@ def test_empty_fields_are_null_and_every_row_is_loaded(tmp_path: Path) -> None:
     "seed",
     [
         {"unknown.csv": "code\nx\n"},
-        {"media_type.csv": "extension,colour\nx,red\n"},
+        {"media_type.csv": "extension,color\nx,red\n"},
         {"media_type.csv": "extension,media_type\nx,\n"},  # an empty field is NULL; not here
     ],
 )

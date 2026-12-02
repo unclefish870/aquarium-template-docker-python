@@ -1,5 +1,5 @@
 // No data: addresses in the built stylesheets (SEC-08): the CSP allows images only from the program itself. Bootstrap
-// draws its check marks, arrows and close buttons as data: images whose colours Sass fills in from the tokens; this
+// draws its check marks, arrows and close buttons as data: images whose colors Sass fills in from the tokens; this
 // plugin writes every one into a file of its own with a hashed name and points the stylesheet at it. A data: address
 // of a type it does not know stops the build. The dev server keeps them; its CSP allows data: images (UI-10).
 import type { Plugin } from "vite";

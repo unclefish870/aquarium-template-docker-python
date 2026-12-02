@@ -29,7 +29,7 @@ cause is named only when one mechanism explains every observation; until then it
 "Simple" means the simplest whole program, not the smallest diff. Go down this ladder and take the first rung that
 fits without bending the architecture:
 
-1. **It exists.** The behaviour is already there: reuse it, or change nothing. A list with paging, an export, a job,
+1. **It exists.** The behavior is already there: reuse it, or change nothing. A list with paging, an export, a job,
    a schedule, an upload or a call to another service has its canonical form in the template (`transfer`,
    `outgoing`, the queue, the catalog verbs).
 2. **Its owner exists.** A module, type or helper is responsible for it: extend it there, in its layer (domain,
@@ -41,12 +41,12 @@ fits without bending the architecture:
    (STK-08). A detour that keeps a package beats a shortcut with own code.
 5. **A small new piece.** The program's own business rule, or own code under a proven limit of STK-08: write it where
    its invariant belongs, as a use case with its catalog command (ARC-13).
-6. **The structure hides the owner.** Refactor first, as a step of its own that changes no behaviour (QUA-15), then
+6. **The structure hides the owner.** Refactor first, as a step of its own that changes no behavior (QUA-15), then
    build on it.
 
 Signs that a change is cramped rather than simple: the same guard in a second place, logic in an entry point, a
 special case in a shared helper for one caller, a workaround instead of the cause. A coherent change across the layers
-that own the behaviour is simpler than any of these.
+that own the behavior is simpler than any of these.
 
 Signs of speculation: a mode or option nobody asked for, a setting for a value that never changes, an extension point
 for an imagined second case, a service of its own for one function. The ports the architecture prescribes
@@ -105,7 +105,7 @@ Agents of other tools and later sessions continue from what you write: project r
 "Current state" (GIT-12), session summaries, milestone reports, review prompts and ADRs. They act on it literally, so
 write it as instructions, not as a story.
 
-- **Say what to do.** State the behaviour you want ("write dates as ISO 8601 in exports"). A ban alone draws
+- **Say what to do.** State the behavior you want ("write dates as ISO 8601 in exports"). A ban alone draws
   attention to the banned thing; use one only as a hard guardrail, and then name the right way in the same sentence.
 - **Steps, then reference.** Put what the agent does in order first; facts it looks up go below; material that only
   some cases need goes into its own file, named by a line that says what it is and when to read it.

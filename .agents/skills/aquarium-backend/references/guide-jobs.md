@@ -90,7 +90,7 @@ class RemindInvoices:
   when the arguments do not fit (the folder is missing); then no job is created.
 - **`process`** is **atomic and idempotent**: after a stop, a crash or `retry job` the same item may come again, and
   the second run must find the work done (`skipped`) or do it once. An outside action that must not happen twice
-  carries a key the other side recognises, or the program records it before it acts and checks the record first.
+  carries a key the other side recognizes, or the program records it before it acts and checks the record first.
 - An item that fails raises an `AppError`; the job goes on, the item is `failed` with its error, and `retry job`
   repeats only the failed ones. Never catch everything to make the job look green.
 - **Data protection:** a task that changes or deletes the user's files keeps the original before the change through
@@ -158,7 +158,7 @@ held until the user lets it run (as the backup).
 - Mark a command `schedulable=True` when running it at times makes sense and it acts on the program's data, not for
   the one who asks: never with a secret argument and never with `requester` (a catalog test refuses both). Work a
   schedule should do for a user's records names them in its arguments.
-- A schedulable command that deletes data asks once when the schedule is made (the dry run of its line); afterwards
+- A schedulable command that deletes data asks once when the schedule is made (the dry run of its line); afterward
   it runs without asking. Its arguments must therefore say exactly what it deletes.
 - Every run is a job of the schedules' share, with the owner's rights checked before each run; a failed run is
   reported once (`schedule_failed`), which notifies when the user chose that event (UI-16).

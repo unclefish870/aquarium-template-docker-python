@@ -252,10 +252,10 @@ def test_a_refused_file_ends_the_upload(tmp_path: Path, events: pytest.LogCaptur
     assert list(uploads.files.root.iterdir()) == []
 
 
-def test_a_cancelled_upload_is_gone(uploads: Uploads, events: pytest.LogCaptureFixture) -> None:
+def test_a_canceled_upload_is_gone(uploads: Uploads, events: pytest.LogCaptureFixture) -> None:
     upload = uploads.start(ANN, "backup", "b.tar.gz", 3)
     uploads.cancel(ANN, upload.id)
-    assert logged(events, Event.UPLOAD_CANCELLED)["reason"] == "cancelled"
+    assert logged(events, Event.UPLOAD_CANCELED)["reason"] == "canceled"
     with pytest.raises(UploadNotFoundError):
         uploads.show(ANN, upload.id)
     assert list(uploads.files.root.iterdir()) == []
@@ -283,7 +283,7 @@ def test_the_clean_up_removes_resting_uploads_and_old_results(
         if not path.name.startswith(fresh.id):
             os.utime(path, (old, old))
     assert uploads.tidy() == 2
-    assert logged(events, Event.UPLOAD_CANCELLED) == {
+    assert logged(events, Event.UPLOAD_CANCELED) == {
         "upload": resting.id,
         "purpose": "backup",
         "reason": "unfinished",

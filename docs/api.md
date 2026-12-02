@@ -1,20 +1,23 @@
 # HTTP API
 
-Every command of the catalog is also an HTTP endpoint below `/api/v1/`, except the sessions `serve`, `shell` and
-`manage`. Commands, arguments and results are the same as in the CLI ([cli.md](cli.md)); the API runs the same use
-cases. The complete reference is the OpenAPI document: `/api/openapi.json` in the running program, and
-[openapi.json](openapi.json) in the repository, generated from the catalog.
+## Overview
+
+For developers and for scripts that call the program over HTTP. Every command of the catalog is also an HTTP
+endpoint below `/api/v1/`, except the sessions `serve`, `shell` and `manage`. Commands, arguments and results are the
+same as in the CLI ([cli.md](cli.md)); the API runs the same use cases. The complete reference is the OpenAPI
+document: `/api/openapi.json` in the running program, and [openapi.json](openapi.json) in the repository, generated
+from the catalog. This document explains what the reference leaves out: signing in, results and errors, versions,
+paging, polling, limits, uploads and downloads.
 
 ## Signing in
 
-The API uses the session of the web interface: sign in at `/login`, then send the session cookie with every call.
-The sign-in page itself calls `POST /api/v1/sign-in` and the steps after it, the setup page `POST /api/v1/setup`
-and its neighbours; these work without a session, with the CSRF token, and failed attempts answer `429` with
-`Retry-After`.
+The API uses the session of the web interface: sign in at `/login`, then send the session cookie with every call. The
+sign-in page itself calls `POST /api/v1/sign-in` and the steps after it, the setup page `POST /api/v1/setup` and its
+neighbors; these work without a session, with the CSRF token, and failed attempts answer `429` with `Retry-After`.
 Every changing call (`POST`, `DELETE`) also sends the CSRF token from the cookie `<program>_csrf` as the header
-`X-CSRFToken`; without it the call answers `403` before anything else is checked. Without a session every other address below `/api/` answers `401`, whose header
-`X-Aquarium-Signed-Out` says why (`signed-out`, `expired`, `password`, `removed`); the API never redirects to the
-sign-in page.
+`X-CSRFToken`; without it the call answers `403` before anything else is checked. Without a session every other address
+below `/api/` answers `401`, whose header `X-Aquarium-Signed-Out` says why (`signed-out`, `expired`, `password`,
+`removed`); the API never redirects to the sign-in page.
 
 Every user has exactly one role and calls only what that role grants; anything else answers `403`. The
 fixed roles are `read` (the commands of level `read`), `operate` (also those of level `operate`) and `admin` (every
@@ -170,8 +173,8 @@ the access next to the user.
 ### HTTPS
 
 The token travels in every request. From another machine, use the program only behind a reverse proxy with HTTPS
-([operations.md](operations.md), Reverse proxy and HTTPS); a call through an access from another machine without HTTPS
-works, but the log warns (`access_without_https`) and so does the status page. Calls from the container's own
+([installation.md](installation.md#reverse-proxy-and-https)); a call through an access from another machine without
+HTTPS works, but the log warns (`access_without_https`) and so does the status page. Calls from the container's own
 computer (`localhost`) need no HTTPS.
 
 ### Managing accesses
@@ -228,10 +231,10 @@ The address is the verb and the object of the command: `dir job` is `/api/v1/dir
 | `del`, for example `del user` | `DELETE` | in the query: `?name=anna&confirm=true` |
 | every other changing command, for example `backup`, `set`, and every long-running one, also `verify` | `POST` | a JSON object: `{"key": "log.level", "value": "debug"}` |
 
-`set` is also `GET` without `value` and `reset`, to read settings. The names of the arguments are those of the
-CLI with `_` for `-` (`dry_run`). An argument not given is left out: `null` in the body answers `400`; in the query
-an empty value counts as not given, except for an argument with a fixed set of values. A secret argument such as a password is only accepted in the body of a `POST`; it
-never appears in an answer, and the audit log masks it.
+`set` is also `GET` without `value` and `reset`, to read settings. The names of the arguments are those of the CLI with
+`_` for `-` (`dry_run`). An argument not given is left out: `null` in the body answers `400`; in the query an empty
+value counts as not given, except for an argument with a fixed set of values. A secret argument such as a password is
+only accepted in the body of a `POST`; it never appears in an answer, and the audit log masks it.
 
 ## Results and errors
 
@@ -285,12 +288,12 @@ five minutes in the session: `POST /api/v1/confirmation` with `{"password": "...
 ## Versions and `If-Match`
 
 A record that several people may change carries a version: the result names it as `version`, and the answer's `ETag`
-begins with it (`"7.3f2a91bc0d4e5a67"`: the version, then a mark of the answer's content, so that `If-None-Match` sees
-a change of what the answer shows beside the record). A call that changes it sends that `ETag`, or the version alone
+begins with it (`"7.3f2a91bc0d4e5a67"`: the version, then a mark of the answer's content, so that `If-None-Match` sees a
+change of what the answer shows beside the record). A call that changes it sends that `ETag`, or the version alone
 (`"7"`), as `If-Match`. If the record changed in the meantime, the call answers `412` and changes nothing; read it
 again. Without `If-Match` it answers `428`. In this program the settings (`set`) and the schedules (`edit schedule`,
-`hold schedule`, `unhold schedule`, `del schedule`) carry a version. The settings carry one per subject: the program's, each role's and each account's
-own values; two accounts changing their own theme at once never refuse each other.
+`hold schedule`, `unhold schedule`, `del schedule`) carry a version. The settings carry one per subject: the program's,
+each role's and each account's own values; two accounts changing their own theme at once never refuse each other.
 <!-- aquarium:begin block dashboard -->
 The layout of an account's dashboards carries one as well (`type layout`, `edit layout`, `del layout`).
 <!-- aquarium:end block dashboard -->
@@ -323,10 +326,10 @@ process measured them once a minute: memory, the stage of the emergency mode, jo
 ## Long-running commands
 
 `backup`, `verify`, `restore`, `export <object>`, `undo job`, `cont job`, `retry job` and `run <task>` run as jobs
-(DAT-10). The call answers `202` with `{"schema_version": 1, "job": 7}` and `Location: /api/v1/jobs/7`. `GET /api/v1/jobs/7` tells
-the job's state (`queued`, `running`, then `finished`, `failed`, `stopped` or `interrupted`) and, once it ended, the
-command's `result` as `--json` writes it, or its `error`; poll it with `If-None-Match`. A dry run answers at once with
-`200`. `POST /api/v1/stop/job` stops a job.
+(DAT-10). The call answers `202` with `{"schema_version": 1, "job": 7}` and `Location: /api/v1/jobs/7`.
+`GET /api/v1/jobs/7` tells the job's state (`queued`, `running`, then `finished`, `failed`, `stopped` or `interrupted`)
+and, once it ended, the command's `result` as `--json` writes it, or its `error`; poll it with `If-None-Match`. A dry
+run answers at once with `200`. `POST /api/v1/stop/job` stops a job.
 
 `GET /api/v1/jobs/7/output` returns what the job's process wrote, line by line with its stream (`stdout`, `stderr`),
 oldest first, and `last`; pass `last` as `after` while the job runs. `dropped` counts older lines that are no longer
@@ -366,8 +369,9 @@ def valid(secret: str, headers: dict[str, str], body: bytes) -> bool:
     )
 ```
 
-An answer of 2xx counts as delivered, a redirect is not followed; any other is tried again after 5 seconds, 5 and 30 minutes, 2, 5 and 10
-hours. A webhook only sends: a service that controls the program uses the API with an access from outside.
+An answer of 2xx counts as delivered, a redirect is not followed; any other is tried again after 5 seconds, 5 and 30
+minutes, 2, 5 and 10 hours. A webhook only sends: a service that controls the program uses the API with an access from
+outside.
 
 <!-- aquarium:end block external-connections -->
 ## Uploads and downloads
@@ -378,14 +382,16 @@ Files go in and out through the module `transfer` only, never through an endpoin
 
 Uploads follow the tus protocol 1.0.0 (Core, Creation, Termination), so that a large file goes in pieces and continues
 after a broken line or a reload. `POST /api/v1/uploads` with `Upload-Length` and `Upload-Metadata` (`purpose` and
-`filename`, Base64) announces it and answers `201` with its address in `Location`; the free space on `/config` must
-hold the whole file. `PATCH` on that address appends a piece of at most `transfer.chunk_mb` (`OPTIONS` names it in bytes as
-`Aquarium-Piece-Size`, and the page sends no larger one) at `Upload-Offset` (`Content-Type: application/offset+octet-stream`), whole or not at all; `HEAD` tells where the upload stands, `DELETE`
-cancels it. Every request carries `Tus-Resumable: 1.0.0` and, where it changes something, the CSRF token. After the
-last piece the purpose takes the file; `GET` on the upload's address then answers `UploadInfo` with the purpose's
-`result`, for example `{"backup": "<name>"}`, which `restore` takes. A purpose that writes the file into the working
-data names its SHA-256 there, computed while it was written, as the example's `files` does (`{"file": …, "sha256": …}`). An upload belongs to the user who began it;
-one that gets no piece for `transfer.unfinished_hours` is removed. The largest upload is `transfer.max_upload_gb`.
+`filename`, Base64) announces it and answers `201` with its address in `Location`; the free space on `/config` must hold
+the whole file. `PATCH` on that address appends a piece of at most `transfer.chunk_mb` (`OPTIONS` names it in bytes as
+`Aquarium-Piece-Size`, and the page sends no larger one) at `Upload-Offset`
+(`Content-Type: application/offset+octet-stream`), whole or not at all; `HEAD` tells where the upload stands, `DELETE`
+cancels it. Every request carries `Tus-Resumable: 1.0.0` and, where it changes something, the CSRF token. After the last
+piece the purpose takes the file; `GET` on the upload's address then answers `UploadInfo` with the purpose's `result`,
+for example `{"backup": "<name>"}`, which `restore` takes. A purpose that writes the file into the working data names
+its SHA-256 there, computed while it was written, as the example's `files` does (`{"file": …, "sha256": …}`). An upload
+belongs to the user who began it; one that gets no piece for `transfer.unfinished_hours` is removed. The largest upload
+is `transfer.max_upload_gb`.
 
 `GET /api/v1/downloads/<purpose>/<key>` sends a file as a stream, for example `/api/v1/downloads/backup/<name>`: a
 plain link, which the browser saves itself. One `Range` continues a download (`206`), `If-Range` with the `ETag` makes
@@ -446,3 +452,11 @@ Colada, and per command whether it asks for a confirmation, the own password or 
 (`frontend/src/api/generated.ts`, written by `scripts/generate_docs.py`; a test compares it). A reading call sends
 the `ETag` of its last answer, so polling an unchanged address costs a `304`.
 Administrators find the reference on the page "API" of the app, read-only; in development mode they can try the calls there. <!-- aquarium:block external-access -->
+
+## See also
+
+- [cli.md](cli.md): the same commands on the command line.
+- [openapi.json](openapi.json): every endpoint with its input and its result.
+- [mcp.md](mcp.md): the same commands as MCP tools for AI agents. <!-- aquarium:block external-access -->
+- [security.md](security.md): how web requests and accesses are checked.
+- [README.md](README.md): every document with one sentence.

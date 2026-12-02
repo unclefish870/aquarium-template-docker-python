@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Things that happened, newest first (STK-02): Tabler's timeline, for the audit, the events and the course of a job.
-// Each entry is a card with its time, a title and an optional detail; an icon on a light shade of the entry's colour
+// Each entry is a card with its time, a title and an optional detail; an icon on a light shade of the entry's color
 // stands beside it, or, simple, no icon at all. The time is the language's (UI-15) and a <time> for machines.
 import type { Component } from "vue";
 import { useTexts } from "../texts";

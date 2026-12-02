@@ -1254,7 +1254,7 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "summary": "sign in with name and password",
                 "description": "The first step of the sign-in; the session starts with `done` "
                 "or `recovery`, else the second factor follows. `next` is a page of this program "
-                "to open afterwards, else the app.",
+                "to open afterward, else the app.",
                 "tags": ["sign-in"],
                 "requestBody": _form_body(
                     {"username": text, "password": secret, "next": text}, "username", "password"
@@ -1367,7 +1367,7 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "summary": "restore a backup instead",
                 "description": "Queues the restore of a backup instead of a new account "
                 "(BAK-04): one in /data/backups by its name in `backup`, or one uploaded on this "
-                "page by its upload in `upload` (`/api/v1/setup/uploads`); afterwards the "
+                "page by its upload in `upload` (`/api/v1/setup/uploads`); afterward the "
                 "accounts of the backup sign in. A backup signed by another key than this "
                 "installation's needs that key's fingerprint, which the page showed and the user "
                 "confirmed, in `signed_by` (BAK-03). A backup with an external database, when "
@@ -1596,7 +1596,7 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
                 "summary": "cancel an upload (tus Termination)",
                 "tags": ["transfer"],
                 "parameters": [upload, tus, *extra],
-                "responses": {"204": {"description": "Cancelled."}, **common},
+                "responses": {"204": {"description": "Canceled."}, **common},
                 "x-aquarium-client": False,
             },
             "get": {

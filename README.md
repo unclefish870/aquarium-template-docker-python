@@ -74,7 +74,7 @@ What a container that runs for years needs, and where Aquarium has it:
 | data that does not grow without end | every internal store has a bound and a clean-up, and a test refuses a table without one | [docs/data.md](docs/data.md) |
 | a fit to the machine it runs on | Aquarium Core fits web workers, jobs and caches to the cores and the memory, every second | [docs/operations.md](docs/operations.md#capacity-and-memory) |
 | more than one way in | a web app, a CLI, an HTTP API and, if you want it, MCP for AI agents, all from one command catalog | [The Aquarium CLI](#the-aquarium-cli) |
-| updates you can roll back | a backup before every update; a failed migration restores the data | [docs/operations.md](docs/operations.md#updates) |
+| updates you can roll back | a backup before every update; a failed migration restores the data | [docs/installation.md](docs/installation.md#updates) |
 | a build you can repeat | every file pinned with its checksum, new versions wait 5 days, the container never downloads anything | [docs/build.md](docs/build.md) |
 | a way to know it still works | gates on every commit, every step and every milestone, down to mutation testing | [Shown, not claimed](#shown-not-claimed) |
 
@@ -134,7 +134,7 @@ gateway, by fixed rules and with the same contract tests.
   </tr>
   <tr>
     <td><img src=".github/readme/aquarium-palette.png" alt="The command palette in the dark scheme, searching for back and offering views and commands"><br><sub>The command palette on Ctrl+K</sub></td>
-    <td align="center"><img src=".github/readme/aquarium-phone.png" alt="The status page on a phone" width="42%"><br><sub>The same app on a phone</sub></td>
+    <td><div align="center"><img src=".github/readme/aquarium-phone.png" alt="The status page on a phone" width="42%"></div><sub>The same app on a phone</sub></td>
   </tr>
 </table>
 
@@ -149,7 +149,7 @@ around your program. What the program does, and how it looks, is up to you.
   screens. Every function you add is at once a command, an API endpoint and, if you want it, a tool for agents.
 - **Your look.** The look the template ships is only a sample. Before the first screen is built there is a design
   phase: your agent shows you two or three directions, or follows a model or a finished design that you bring.
-  Colours for light and dark, fonts, spacing, corners, shadows, motion and the icon all come from one file of design
+  Colors for light and dark, fonts, spacing, corners, shadows, motion and the icon all come from one file of design
   tokens. The components underneath stay the same, Tabler's on Bootstrap, and they can be shaped in many places. A
   workbench in the development build shows every design token and every component with a live example and its rule
   of use.
@@ -248,6 +248,9 @@ The Docker engine needs at least 1 GiB of memory. Below that the program does no
 warns when free space is short: it looks for about 10 GiB for the project and 30 GiB for Docker. Those are safety
 margins and working room for building, for the cached build files, the development image and Docker's build cache.
 They do not mean that your finished program will be that large.
+
+The way step by step, from a computer without Docker to a running program, with the options for macOS and their
+licenses, is in [docs/installation.md](docs/installation.md).
 
 I develop on Linux, on Windows with WSL2 and on macOS. If something does not work on your system, please tell me.
 
@@ -365,7 +368,7 @@ criteria, has the plan reviewed in a fresh context, and waits for your approval.
 first, one commit per step, green gates before it moves on. You choose how much it asks along the way: `autonomous`,
 `guided` or `expert`.
 
-**The rule set.** 23 skills hold 298 rules. Every rule has an ID, a reason, the alternatives that were rejected and
+**The rule set.** 23 skills hold 299 rules. Every rule has an ID, a reason, the alternatives that were rejected and
 why, and when it applies. An agent that is tempted to do it differently can read why not. It does not carry all of
 them at once: it loads the skills that belong to the phase and the topic at hand. The entry is
 [`AGENTS.md`](AGENTS.md), the skills are in [`.agents/skills`](.agents/skills).
@@ -509,13 +512,13 @@ A README can say anything. This is what stands behind the sentences above:
 | The tests themselves | mutation testing: at least 80 % of the changes it makes to the code must be noticed by a test |
 | Load and memory | a load test and the memory emergency mode run against the image in the full gate |
 | The API | every operation of the OpenAPI document is called with generated valid and invalid input |
-| The interface | browser tests with accessibility checks, contrast measured in both colour schemes, a visual comparison |
+| The interface | browser tests with accessibility checks, contrast measured in both color schemes, a visual comparison |
 | Supply chain | audits of the Python and npm packages, a license audit, a secret scan over the whole history |
 | Coverage | at least 90 % of the kernel and of the domain and application layers |
-| Behaviour | more than 3,000 test functions in Python and more than 500 test cases in TypeScript, from unit tests to end-to-end runs against the image as it ships |
+| Behavior | more than 3,000 test functions in Python and more than 500 test cases in TypeScript, from unit tests to end-to-end runs against the image as it ships |
 
 The gates run on x86-64 and on ARM64. What each level runs is described in
-[docs/build.md](docs/build.md#the-gates).
+[docs/development.md](docs/development.md#the-gates).
 
 **Where to check a claim.**
 
@@ -567,7 +570,8 @@ guess:
   test, then the fix.
 
 Your agent reads all of this from the running program, through the command line or, with the block
-`external-access`, through MCP.
+`external-access`, through MCP. The known problems with what helps, from the build to the connections, and the
+limits of the program are in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 **Please tell me.** If you find a bug, or you just notice something that looks wrong, please
 [open an issue](https://github.com/unclefish870/aquarium-template-docker-python/issues). An observation is welcome
@@ -579,6 +583,9 @@ too, it does not have to be a finished bug report. It helps a lot if you add:
 - the record of the error (`type error <ID>`), if there is one.
 
 Secret values are masked before the program stores anything. Still, read what you paste into a public issue.
+
+**A security vulnerability** goes privately, never into a public issue: [SECURITY.md](SECURITY.md) describes the
+way.
 
 Your agent can put a report together for you. When a program is finished, it also shows you what it noted about the
 rules themselves along the way and asks whether it may send that as feedback. Nothing is sent without your consent.
@@ -619,7 +626,7 @@ themselves.
 | `.claude/skills/` | pointers so that Claude Code finds the skills |
 | `src/app/` | the program: kernel, platform, modules, command catalog, entry points |
 | `frontend/` | the Vue app |
-| `config/` | behaviour (`backend/`), the build (`build/`), look and texts (`frontend/`), the settings users change (`settings/`) |
+| `config/` | behavior (`backend/`), the build (`build/`), look and texts (`frontend/`), the settings users change (`settings/`) |
 | `docs/` | the documentation of the program |
 | `docs/reference/` | an offline reference of the interface parts, for agents; it is documentation |
 | `reference/` | the reference data the program ships, as CSV seeds; it is data |
@@ -652,7 +659,7 @@ themselves.
   a migration fails, it restores the data and says so.
 
 More in [docs/build.md](docs/build.md#keeping-packages-and-tools-current) and
-[docs/operations.md](docs/operations.md#updates).
+[docs/installation.md](docs/installation.md#updates).
 
 </details>
 
@@ -660,7 +667,7 @@ More in [docs/build.md](docs/build.md#keeping-packages-and-tools-current) and
 <summary><b>Troubleshooting the first start</b></summary>
 
 Every refusal of the program names what is wrong and what to do. These are the ones you are most likely to meet at
-the beginning. The full table is in [docs/operations.md](docs/operations.md#troubleshooting).
+the beginning. The full table is in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 | What you see | Why | What to do |
 | --- | --- | --- |
@@ -679,7 +686,7 @@ the beginning. The full table is in [docs/operations.md](docs/operations.md#trou
 Where your program will run is one of the first questions your agent asks: Unraid, TrueNAS SCALE, Synology,
 Portainer, CasaOS or plain Docker Compose. The template ships no ready-made files for these systems. Your agent
 writes them for your program in the setup step, by fixed rules, and
-[docs/operations.md](docs/operations.md#running-on-another-system) names the values each system needs.
+[docs/installation.md](docs/installation.md#running-on-another-system) names the values each system needs.
 
 ## Fair doubts, honest answers
 
@@ -711,106 +718,10 @@ PostgreSQL is the external database that is tested today, and more are planned.
 
 ## FAQ
 
-<details>
-<summary><b>Why Django and Granian, and not FastAPI?</b></summary>
-
-Django's accounts, sessions and security middleware are mature, and many people and models know them well. Aquarium
-uses Django for exactly that and keeps the business logic outside of it, in use cases that the CLI, the API and the
-jobs share. Granian runs one small server per web worker, which lets Aquarium Core add, drain or renew a single
-worker while the others keep serving.
-
-</details>
-
-<details>
-<summary><b>Why Tabler and Bootstrap, and not Tailwind?</b></summary>
-
-Tabler gives a clean, calm look that was made for application interfaces, and it brings the parts such a program
-shows: cards with figures, states, empty states, timelines. Aquarium uses only its Sass. The behaviour stays with
-Vue, and the whole look lives in one file of design tokens, so a program changes its colours and fonts in one place.
-A second styling system alongside it would mean two ways to build every screen.
-
-</details>
-
-<details>
-<summary><b>Why SQLite inside and a database server only outside?</b></summary>
-
-Internal data, such as accounts, settings, jobs and the audit log, are what the program needs to run. They are
-bounded and belong to the container. Keeping them in SQLite means there is no second container to run, to back up
-and to keep in step. External data, the data your program works on, are another matter: they can live in files on
-`/data` or in an external database such as PostgreSQL, reached through a gateway. What is supported today is listed
-in [docs/data.md](docs/data.md).
-
-</details>
-
-<details>
-<summary><b>Why not plain SQLite, with one writer at a time?</b></summary>
-
-Plain SQLite lets one connection write at a time, and every other writer waits for it. In an Aquarium program the
-web workers, the jobs and the command line all write. With sqlite-multiwriter each transaction works on a snapshot
-of its own, and only two that touch the same page meet. The load test in the full gate runs against exactly this.
-
-</details>
-
-<details>
-<summary><b>Why no Redis and no Celery?</b></summary>
-
-Both are good tools, and both mean more moving parts to run and to watch. For one container on one machine, files on
-a tmpfs do what the cache needs, and a queue in the database does what the jobs need. Each job runs as a process of
-its own, and work that was interrupted can continue after a restart, which matters on machines that reboot for
-updates.
-
-</details>
-
-<details>
-<summary><b>Why polling instead of WebSockets?</b></summary>
-
-With several processes, live connections need a shared channel between them, which would be another service.
-Progress every few seconds does not need that. A poll with an ETag costs almost nothing while nothing changes.
-
-</details>
-
-<details>
-<summary><b>Why two ORMs?</b></summary>
-
-Because of the Glass Wall. Django's ORM serves the internal data, SQLAlchemy serves an external database, and each is
-made for its side. No code crosses from one to the other, and a structural test keeps it that
-way.
-
-</details>
-
-<details>
-<summary><b>Can I swap a part of the stack?</b></summary>
-
-For a purpose the stack covers, no. The agent will decline and tell you openly that Aquarium may then not be the
-right template. For anything the stack does not cover, you are free: the agent adds a tool by fixed rules, with a
-short record of why.
-
-</details>
-
-<details>
-<summary><b>Does the program need the internet while it runs?</b></summary>
-
-No. The container never downloads anything. It reaches out only where you set that up yourself, for example for
-notifications or for a service your program calls.
-
-</details>
-
-<details>
-<summary><b>Does it run on Windows or macOS?</b></summary>
-
-Aquarium builds Linux containers. On Windows that means WSL2, on macOS a Linux VM that runs Docker. See the notes
-under [Quickstart](#quickstart).
-
-</details>
-
-<details>
-<summary><b>Can I convert a program I already have?</b></summary>
-
-Yes. The agent first checks that the program can be a Python program in a Linux container, then records what it does
-today, lets you decide what stays, and rebuilds it step by step. A program in another language is rebuilt in Python
-from its behaviour.
-
-</details>
+The questions readers ask are answered in [docs/faq.md](docs/faq.md), each briefly and with a link to the detail:
+why Django and Granian and not FastAPI, why Tabler, why SQLite inside and why sqlite-multiwriter, why no Redis,
+no Celery and no WebSockets, whether it runs on Windows or macOS, how to convert a program you already have, and
+more.
 
 ## About the name and about me
 
@@ -842,17 +753,24 @@ of storage for the gateways are planned as well.
 
 ## Documentation
 
+Every document with one sentence, in the order to read them, is in [docs/README.md](docs/README.md).
+
 | Document | What it covers |
 | --- | --- |
 | [AQUARIUM_CORE.md](AQUARIUM_CORE.md) | what Aquarium Core is: its parts, how they sit in the container and how each one is tested |
+| [docs/faq.md](docs/faq.md) | the questions readers ask, each with a short answer |
 | [docs/architecture.md](docs/architecture.md) | layers, modules, processes, the Glass Wall, building blocks, how to add a function |
-| [docs/operations.md](docs/operations.md) | volumes, updates, other systems, logs, status, capacity, emergency modes, troubleshooting |
+| [docs/installation.md](docs/installation.md) | from nothing to a running program, volumes, updates and the way back, other systems, the reverse proxy |
+| [docs/operations.md](docs/operations.md) | logs, jobs, status, capacity, emergency modes, the web interface |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | every known problem with what helps, and the limits |
 | [docs/data.md](docs/data.md) | where every piece of data lives and how long it is kept |
 | [docs/backup.md](docs/backup.md) | backup, verify, restore, signature and encryption |
 | [docs/configuration.md](docs/configuration.md) | files, settings, secrets, notifications |
 | [docs/security.md](docs/security.md) | the threat model with the test for every protection |
-| [docs/build.md](docs/build.md) | the image, the toolchain, the gates and the tests |
+| [docs/development.md](docs/development.md) | the dev container, the gates and the tests |
+| [docs/build.md](docs/build.md) | the image and the toolchain |
 | [docs/cli.md](docs/cli.md), [docs/api.md](docs/api.md), [docs/mcp.md](docs/mcp.md) | the three ways in for people, scripts and agents |
+| [SECURITY.md](SECURITY.md) | how to report a vulnerability privately |
 
 ## License and thanks
 

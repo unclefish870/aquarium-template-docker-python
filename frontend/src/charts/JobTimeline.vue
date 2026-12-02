@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The jobs of the last day on a time axis (UI-13): a bar per job from its start to its end, on the lanes
-// of the slots in use at a time, coloured by how it ended, behind them the stages of the memory emergency mode. A bar,
+// of the slots in use at a time, colored by how it ended, behind them the stages of the memory emergency mode. A bar,
 // or a link in its table, leads to the job. The jobs page loads this file on its own, so that ECharts comes only with the chart.
 import { useQuery } from "@pinia/colada";
 import type { CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams } from "echarts";
@@ -45,7 +45,7 @@ const time = (at: number) => clock.value.format(at);
 const lane = (index: number) => t("vue.charts.slot", { slot: index + 1 });
 const label = (bar: Bar) => t("jobs.title", { job: bar.job, task: bar.what });
 
-function colour(tokens: ChartTokens, state: Bar["state"]): string {
+function color(tokens: ChartTokens, state: Bar["state"]): string {
   if (state === "finished") {
     return tokens.ok;
   }
@@ -105,7 +105,7 @@ function option(tokens: ChartTokens) {
         encode: { x: [1, 2], y: 0 },
         data: bars.value.map((bar) => ({
           value: [bar.lane, bar.from, bar.to, bar.job],
-          itemStyle: { color: colour(tokens, bar.state) },
+          itemStyle: { color: color(tokens, bar.state) },
         })),
         markArea: {
           silent: true,

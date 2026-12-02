@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The polled events by level and the newest one, as a card on the status page; a new event shows without a reload
-// (UI-02). Each level is a badge in its colour with the count in words.
+// (UI-02). Each level is a badge in its color with the count in words.
 import { vAutoAnimate } from "@formkit/auto-animate/vue";
 import { ScrollText } from "@lucide/vue";
 import { BAlert, BButton } from "bootstrap-vue-next";

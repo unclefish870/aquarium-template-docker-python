@@ -217,7 +217,7 @@ both directions: two modules that need each other's values are one module, or sh
 
 A change of the module cut is a plan change (ARC-03), agreed with the user like any other. Then:
 
-1. **Pin the behaviour first.** Tests at the public interfaces involved: the use cases, the catalog commands; where
+1. **Pin the behavior first.** Tests at the public interfaces involved: the use cases, the catalog commands; where
    tests are missing, characterization tests that record today's results, odd ones included. They stay.
 2. **Move one owner at a time:** one use case with its domain values, its port and its adapter; run the tests; then
    the next. The program builds and the gates pass after every move.
@@ -227,7 +227,7 @@ A change of the module cut is a plan change (ARC-03), agreed with the user like 
    `db_table`, and the migrations of both apps record the move (`aquarium-data`). Documents move to the new group with
    the Scribe.
 5. **Tests move with the code** (`tests/unit/modules/<new>/`, the fakes, the contract tests); old tests of the old
-   pieces go once the tests at the new interface cover the same behaviour. A test that has to change because code
-   moved, while the behaviour stayed, tested the inside.
+   pieces go once the tests at the new interface cover the same behavior. A test that has to change because code
+   moved, while the behavior stayed, tested the inside.
 6. **Update the rest:** the independence contract, `blocks.toml`, `docs/architecture.md`, the plan's module cut, and
    the ADR when the move follows a decision worth explaining (guide-review.md §6).

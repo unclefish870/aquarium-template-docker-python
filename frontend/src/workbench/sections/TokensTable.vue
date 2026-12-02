@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Every design token of ui.json with its light and dark value; a colour with its swatch in each (UI-11, UI-12).
+// Every design token of ui.json with its light and dark value; a color with its swatch in each (UI-11, UI-12).
 import { BAlert } from "bootstrap-vue-next";
 import { computed } from "vue";
 import { useTexts } from "../../app/session";

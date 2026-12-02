@@ -6,7 +6,7 @@ itself; the rules are QUA-01 to QUA-08 in [rules-code.md](rules-code.md). Where 
 `example` module; read the real files next to them.
 
 The order of authority when two pieces of advice pull apart: correct and checked first (tests, mypy, ruff green,
-behaviour unchanged where it should be), then the Aquarium rules and the template's patterns, then Python's idioms,
+behavior unchanged where it should be), then the Aquarium rules and the template's patterns, then Python's idioms,
 then the advice below. A file that does something one way consistently is easier to read than a cleaner island in it.
 
 ## 1. Names
@@ -110,7 +110,7 @@ def describe(job: JobSummary | None) -> str:
 
 - **More than three** usually means values that travel together: a frozen dataclass, or the settings object the use
   case already receives.
-- **A flag that switches behaviour** becomes two functions, or a `StrEnum` when the choice is data the user picks
+- **A flag that switches behavior** becomes two functions, or a `StrEnum` when the choice is data the user picks
   (`--format csv`). `render(report, as_pdf=True)` is two functions: `render_pdf`, `render_html`.
 - **Options after `*`**: `def create(self, name: str, password: str, *, role: str, first: bool = False)`. The call
   reads `create(name, password, role="admin")`; a swapped positional argument is impossible.
@@ -253,7 +253,7 @@ value from the code that gives it meaning.
 - **Plain data stays plain**: a frozen, slotted dataclass with public fields. No getters and setters that only forward
   to a field; a derived value is a property or a function.
 - **No class without state**: a class of only static methods is a module of functions.
-- **Behaviour lives with its data**: a function that mostly reads an `Exclusion`'s fields belongs in `exclusion.py`.
+- **Behavior lives with its data**: a function that mostly reads an `Exclusion`'s fields belongs in `exclusion.py`.
 - **No state at module level** that changes (a dict as a cache, a counter, a singleton holding data): it is shared by
   every thread of a worker and lost on restart (ARC-01, a structural test checks it). State goes to the database or
   the cache of its kind.

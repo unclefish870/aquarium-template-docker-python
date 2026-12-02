@@ -100,7 +100,7 @@ describe("the service worker", () => {
 });
 
 describe("the app's page", () => {
-  it("links the manifest and the home screen icon, with the frame's colour in light and dark", () => {
+  it("links the manifest and the home screen icon, with the frame's color in light and dark", () => {
     const transform = pageTags(UI_JSON).transformIndexHtml as IndexHtmlTransformHook;
     const tags = transform.call(undefined as never, "", undefined as never);
     expect(tags).toEqual([

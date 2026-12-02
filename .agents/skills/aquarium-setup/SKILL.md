@@ -173,7 +173,7 @@ FIN-10 (in `aquarium-closing`).
 | `git add -A` with the toolchain | only the archived files `.gitignore` lets through, by name; never the `.tar` images |
 | uploading the toolchain or mirroring the images "while at it" | only with the user's go within `permissions` (GIT-10) |
 | copying a deployment file from the internet | written for the program and tested on the target's terms (SET-06, `aquarium-container`) |
-| deleting the setup skill afterwards | it stays: part of the standards and their checksums |
+| deleting the setup skill afterward | it stays: part of the standards and their checksums |
 | "done" while an architecture or Docker was not available | "done except", named, the user decides |
 
 ## 9. Never

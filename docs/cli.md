@@ -1,5 +1,9 @@
 # Command reference
 
+## Overview
+
+For everyone who works on the command line, and for agents and scripts: every command of the catalog with its arguments, options, examples, exit codes and permission level. Except the sessions, the same commands are the endpoints of the HTTP API.
+
 Generated from the command catalog (`scripts/generate_docs.py`); do not edit.
 
 ## Command form
@@ -562,7 +566,7 @@ Starts a session; not available as an MCP tool.
 
 Back up the program's data.
 
-Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later, and of the waiting backups only the newest backup.keep stay. Afterwards, older backups are removed according to backup.keep.
+Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later, and of the waiting backups only the newest backup.keep stay. Afterward, older backups are removed according to backup.keep.
 
 ```text
 aquarium backup
@@ -664,7 +668,7 @@ Output with `--json`: schema version 1; `aquarium verify --help --json` shows th
 
 Restore a backup.
 
-Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.
+Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterward. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.
 
 ```text
 aquarium restore [<name>] [--from <path>] [--signed-by <text>] [--internal-only]
@@ -2395,3 +2399,11 @@ A failed command also writes its error to stdout; `error_id` is `null` for a rej
 ```json
 {"schema_version": 1, "error": {"message": "...", "exit_code": 4, "error_id": "E-3F9A", "argument": null}}
 ```
+
+## See also
+
+- [api.md](api.md): the same commands as HTTP endpoints.
+- [mcp.md](mcp.md): the same commands as MCP tools for AI agents.
+- [operations.md](operations.md): the log events and error IDs behind an exit code.
+- [configuration.md](configuration.md): the settings that `set` changes.
+- [README.md](README.md): every document with one sentence.

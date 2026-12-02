@@ -78,7 +78,7 @@ function titleOf(key: string): string {
   return props.tiles.find((tile) => tile.id === key)?.title ?? key;
 }
 
-type Step = "picked" | "moved" | "resized" | "dropped" | "cancelled";
+type Step = "picked" | "moved" | "resized" | "dropped" | "canceled";
 
 function say(step: Step, key: string): void {
   const at = placeOf(key);
@@ -228,7 +228,7 @@ function onKey(event: KeyboardEvent, key: string): void {
     event.preventDefault();
     grid.update(element, { x: from.from.x, y: from.from.y, w: from.from.w, h: from.from.h });
     picked.value = null;
-    say("cancelled", key);
+    say("canceled", key);
     return;
   }
   const step = MOVES[event.key];

@@ -1,6 +1,9 @@
 # Data
 
-Where the program keeps its data, how its databases are built and changed, and how to get the data out.
+## Overview
+
+For developers and operators: where the program keeps its data, how its databases are built and changed, and how
+to get the data out. How the data is backed up and restored is in [backup.md](backup.md).
 
 ## Inside and outside
 
@@ -10,9 +13,9 @@ never goes there: it lives on the volume `/data` (a local volume or a NAS share)
 list in `external_paths`, or in an external database. The program writes working data only below `/data` and the
 external folders that are not read-only.
 
-The two never mix (docs/architecture.md, The Glass Wall): the program's own data stay inside, and the working data pass
-only through the Aquarium Gateways, the file gateway for `/data` and the external folders and the relational database
-gateway for an external database.
+The two never mix ([architecture.md](architecture.md#the-glass-wall)): the program's own data stay inside, and the
+working data pass only through the Aquarium Gateways, the file gateway for `/data` and the external folders and the
+relational database gateway for an external database.
 
 Every place the program keeps something is an entry of the data map, `config/build/data_map.toml`: its kind, its
 module, what it holds, how long it is kept and whether a backup holds it. The tables below come from it, and the
@@ -23,9 +26,9 @@ its own folder `program/<module>/`, with its own entry.
 <!-- aquarium:begin block external-db -->
 ## The external database
 
-The program supports one kind of external database: **PostgreSQL** (SQLAlchemy's dialect `postgresql+psycopg`,
-tested against PostgreSQL 18). It holds working data in tables of the program's own, and it belongs to the program
-alone: a restore replaces everything in its schema. How to set it up: docs/operations.md, External database.
+The program supports one kind of external database: **PostgreSQL** (SQLAlchemy's dialect `postgresql+psycopg`, tested
+against PostgreSQL 18). It holds working data in tables of the program's own, and it belongs to the program alone: a
+restore replaces everything in its schema. How to set it up: [installation.md](installation.md#external-database).
 
 - **Tables and revisions.** The modules' tables are SQLAlchemy models; each change of them is an Alembic revision in
   `src/app/platform/gateways/relational_gateway/migrations/versions/` (`scripts/external_migration.py` writes one from
@@ -50,10 +53,10 @@ alone: a restore replaces everything in its schema. How to set it up: docs/opera
 ### What /config holds
 
 Nothing the program keeps for itself grows without bound (DAT-17): the clean-up of the worker process, every ten
-minutes, removes what is only kept for a while. It never touches your working data on `/data`, in the external
-folders or in an external database; the one thing it removes there are its own part files of interrupted writes (see
-What /data holds). `status` and `/metrics` show how much each entry takes. The column Backup says whether a backup holds the
-entry, with the default `backup.exclude` and `web.backup_key` (docs/backup.md).
+minutes, removes what is only kept for a while. It never touches your working data on `/data`, in the external folders
+or in an external database; the one thing it removes there are its own part files of interrupted writes (see What /data
+holds). `status` and `/metrics` show how much each entry takes. The column Backup says whether a backup holds the entry,
+with the default `backup.exclude` and `web.backup_key` ([backup.md](backup.md)).
 
 <!-- generated: data config -->
 Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not edit.
@@ -87,14 +90,14 @@ they are an hour old.
 
 ### What /data holds
 
-`/data` must be mounted. Its folders are those of `data.folders` (docs/configuration.md), and always `backups/` for
-the backups (docs/backup.md); each folder of `external_paths` and each table of the program's own external database
-have their entry here as well. How long working data stay is decided when the program is planned, per folder and per
-table: without end, or removed after a time or beyond a number by a scheduled command of the program; the clean-up
-never does it.
-The first start sets up an empty data volume: a marker file `.aquarium` in it and in each folder. From then on the
-program refuses to start when the data volume is missing, unwritable, or another one than the data belongs to
-(docs/operations.md). A backup of the program holds none of it (docs/backup.md).
+`/data` must be mounted. Its folders are those of `data.folders` ([configuration.md](configuration.md)), and always
+`backups/` for the backups ([backup.md](backup.md)); each folder of `external_paths` and each table of the program's own
+external database have their entry here as well. How long working data stay is decided when the program is planned, per
+folder and per table: without end, or removed after a time or beyond a number by a scheduled command of the program; the
+clean-up never does it. The first start sets up an empty data volume: a marker file `.aquarium` in it and in each
+folder. From then on the program refuses to start when the data volume is missing, unwritable, or another one than the
+data belongs to ([installation.md](installation.md#volumes)). A backup of the program holds none of it
+([backup.md](backup.md)).
 
 <!-- generated: data volumes -->
 Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not edit.
@@ -125,9 +128,9 @@ eight digits, such as the unfinished download of a browser.
 
 Every process of the container writes the core and the program database at the same time, through the SQLite extension
 sqlite-multiwriter: each transaction works on a snapshot of its own, and none waits for a lock held by another. Its
-files lie next to the database (`-mw*`) and, shared by the processes, in memory in `/dev/shm/aquarium`, which is why
-the container needs `shm_size` (docs/operations.md, Capacity and memory) and why only one container may work with a
-`/config` at a time. The image builds the extension for the SQLite of its Python, and every start checks both; without
+files lie next to the database (`-mw*`) and, shared by the processes, in memory in `/dev/shm/aquarium`, which is why the
+container needs `shm_size` ([operations.md](operations.md#capacity-and-memory)) and why only one container may work with
+a `/config` at a time. The image builds the extension for the SQLite of its Python, and every start checks both; without
 it the program does not start. The reference database, which is only read, is plain SQLite.
 
 Django reads the core database as `default`, the program database as `program` and the reference database as
@@ -179,12 +182,12 @@ for pending migrations.
 ## Django and the tables
 
 Every table belongs to a Django app: one per module with tables (`jobs`, `schedules`, `system`, `accounts`,
-`protection`), one per building block with tables (`two_factor`) and `platform` for what every module shares. The program reads
-and writes them through Django's ORM; the few queries the ORM cannot express, such as the fair order of the queue or
-the counts that add up, are SQL on Django's connection. The web interface's tables keep their names (`web_account`,
-`web_signinthrottle`, `web_twofactor`). Each thread keeps its connection open, so that SQLite's cache stays warm; a
-thread of a web worker has a second one to each database for the requests that may change data, so that the requests
-that only read never wait behind them.
+`protection`), one per building block with tables (`two_factor`) and `platform` for what every module shares. The
+program reads and writes them through Django's ORM; the few queries the ORM cannot express, such as the fair order of
+the queue or the counts that add up, are SQL on Django's connection. The web interface's tables keep their names
+(`web_account`, `web_signinthrottle`, `web_twofactor`). Each thread keeps its connection open, so that SQLite's cache
+stays warm; a thread of a web worker has a second one to each database for the requests that may change data, so that
+the requests that only read never wait behind them.
 
 **Writing.** A commit that lost against another one on the same page fails, and the whole transaction runs again: every
 write transaction runs in `retrying()` (`src/app/platform/orm.py`), which waits a short, growing random time and runs
@@ -257,7 +260,7 @@ Each kind of data has exactly one of them, fixed in the code. A copy is kept und
 held when it was read; every change raises that version in the same transaction, so that the next look in any process
 misses and reads anew. Halo 2 takes plain JSON and raw numbers only and refuses any other entry; nothing is pickled.
 `serve` empties Halo 2 at its start, and neither Halo 2 nor the file cache is ever backed up. The memory regulator
-gives each cache its share of the memory (docs/operations.md, Capacity and memory).
+gives each cache its share of the memory ([operations.md](operations.md#capacity-and-memory)).
 
 ## Exports
 
@@ -290,7 +293,7 @@ document it was made for, and is written only while the document still has it; o
 `changed_meanwhile` (`412` in the API) and the other changes of the bundle are written. A restore holds the lock
 `locks/documents.lock` while it switches `documents/`, so that no change lands in between. Documents shipped with the
 program are read from `reference/seed/reference.tinydb` and never changed: the build's license inventory
-(`scripts/licenses.py generate`) writes the **component and license directory** (every shipped third-party Python,
+(`scripts/licenses generate`) writes the **component and license directory** (every shipped third-party Python,
 frontend, Debian, tool and vendored component plus the Aquarium template itself, with version, SPDX license, source
 and NOTICE text) into table `components` (and weak-copyleft, font and template license texts into `license_texts`,
 and the license texts of the Rust crates and libraries compiled into the binaries, each once, into `notice_texts`,
@@ -306,3 +309,10 @@ program is queued and started only while its entry says `ok`; otherwise the comm
 the program. Asking a program for its version and hashing its file are kept in the file cache under the file's path,
 size, modification time and inode, so that a start measures only programs that changed. A restore records the
 directory anew, because the restored one describes the machine the backup came from.
+
+## See also
+
+- [backup.md](backup.md): backing up and restoring the data described here.
+- [architecture.md](architecture.md): the Glass Wall and the gateways to the user's data.
+- [configuration.md](configuration.md): the files that configure the program.
+- [README.md](README.md): every document with one sentence.

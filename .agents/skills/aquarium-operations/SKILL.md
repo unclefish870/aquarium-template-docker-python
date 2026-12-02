@@ -71,7 +71,7 @@ user reads it, in `docs/operations.md`.
 | **8 MiB per request body** | uploads, imports | the program's chunked upload (UI-19); a larger body gets 413 |
 | **an answer may flow for days** | downloads, feeds | it must be resumable: `Range` + `If-Match` on a strong `ETag`, or `Last-Event-ID` (`tests/structure/test_streams.py`) |
 | **memory the Regulator budgets** | caches, lists, files read whole | every collection has a bound; data that grows with the input is streamed (DAT-08); caches only through Halo (DAT-18) |
-| **`/tmp` is 128 MiB in memory** | tools' temporary files | small, short-lived files only; it counts towards the container's memory |
+| **`/tmp` is 128 MiB in memory** | tools' temporary files | small, short-lived files only; it counts toward the container's memory |
 | **a worker renewed after a day or 768 MiB** | anything kept in a worker's memory | never rely on a worker living long; nothing kept there is lost when it goes |
 | **every wait outside the program** | other services, an external database, tools | through the platform's gateways (`outgoing`, the external database), which report the wait on the waiting board, and `outgoing`'s timeouts; a tool through the tool runner and its timeout |
 
@@ -185,7 +185,7 @@ only with the user's consent (`aquarium-main`).
 `warning` or `failed` per check (system, Git and Docker, kernel 5.3 for the Watcher, architecture, at least 1 GiB of
 memory, the clock, free space) with the fix for that system; it exits `1` only on a failure. The agent runs it when the
 user sets up a computer or a start fails for no visible reason, reads every warning to the user, and changes the host
-only with the user's yes (`aquarium-container` §6). The table of checks is in `docs/operations.md` "Checking a
+only with the user's yes (`aquarium-container` §6). The table of checks is in `docs/installation.md` "Checking a
 computer".
 
 ## 10. Commands
@@ -249,7 +249,7 @@ DAT-10, UI-02, UI-16, UI-19, UI-20 (in `aquarium-backend`); QUA-08 (in `aquarium
 | `StreamingHttpResponse` that cannot continue | `Range` and a strong `ETag`, or `Last-Event-ID`; otherwise a job that writes a file |
 | a `mem_limit` and `cpus` added "to be safe" | the user's choice, asked with both sides (CTR-12); without a limit the program yields to the host |
 | a worker count or a threshold made a setting | constants backed by the load test; only the two caps exist |
-| "optimise" without numbers | measure, fix, measure again with the same input |
+| "optimize" without numbers | measure, fix, measure again with the same input |
 | `docker restart` when it hangs | read `status` and `dir event` first; the Watcher restarts what hangs by itself |
 
 ## 13. Never

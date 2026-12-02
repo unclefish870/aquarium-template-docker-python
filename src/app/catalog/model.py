@@ -134,7 +134,7 @@ class Command:
         repeatable: Running the command again after an interruption does no harm, so that an
             interrupted job is queued again at the next start (DAT-10).
         replaces_data: The command replaces the program's data, the queue included (`restore`);
-            its job is entered again afterwards.
+            its job is entered again afterward.
         retries: Attempts after the first when a queued job fails with exit code 4, an outside
             tool or target that failed, usually for a while; 0 for none.
         exclusive: A queued job of the command runs alone: it starts when nothing else runs, and

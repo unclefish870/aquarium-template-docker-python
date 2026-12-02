@@ -33,7 +33,7 @@ same in every mode: only who decides and how often the agent stops differ.
 **Why.** Users differ in how much they want to be involved and how much time they can give. Most want their program
 and to be asked about what only they can judge, not about every package; some want to follow every technical choice.
 Fixing the mode in the plan, and explaining its cost in time and attention before the choice, makes the agent's
-behaviour predictable for the whole build.
+behavior predictable for the whole build.
 
 **Rejected alternatives.** "One mode for everyone": it either floods busy users with questions or takes control away
 from users who want it. "Let the agent decide per situation how much to ask": unpredictable. "Ask every new open
@@ -63,7 +63,7 @@ Technical choices (a package, a fix, a change inside a package, own code, the st
 decision by themselves; the agent decides them by the rules and records them, and asks them only in expert mode
 (AUT-01). A license question stays W3 in every mode.
 
-**Why.** A short, fixed list lets every agent recognise the same decisions as important, so that "guided" means the
+**Why.** A short, fixed list lets every agent recognize the same decisions as important, so that "guided" means the
 same thing in every project.
 
 **Rejected alternatives.** "Let the agent judge importance": every model judges differently. "Ask about everything
@@ -190,7 +190,7 @@ There is no shortcut to level 3. Plan changes at every level are logged in `reco
 **Why.** Most failures are ordinary bugs (level 1) or a poor cut (level 2). Forcing the agent through them first means
 deviations happen only where the rules really cannot work.
 
-**Rejected alternatives.** "Deviate as soon as it is faster": that turns autonomous mode into a licence to ignore the
+**Rejected alternatives.** "Deviate as soon as it is faster": that turns autonomous mode into a license to ignore the
 rules. "Unlimited attempts": the agent would loop instead of finishing the rest of the plan.
 
 **Applies when.** Autonomous mode. In guided and expert modes the correction loop of GIT-06 applies.
@@ -215,7 +215,7 @@ rules. "Unlimited attempts": the agent would loop instead of finishing the rest 
 staying on target, on forbidden ground, or without a record.
 
 **Rejected alternatives.** "A general instruction to deviate responsibly": responsibility needs criteria that can be
-checked afterwards.
+checked afterward.
 
 **Applies when.** Every deviation under the deviation authority.
 

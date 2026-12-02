@@ -4,7 +4,7 @@
 // red dot once one of them failed, until the list of jobs has been seen, and the screen stays awake while one of
 // them restores a backup or an upload sends. Of several tabs, one signals (a Web Lock), never all: it alone hands
 // each job that ended to `onJobEnded`, for whoever reacts to it. The jobs come from `dir job`, polled while the tab is
-// shown (UI-02), and while it is hidden by the signalling tab alone, as long as a job of the account waits or runs.
+// shown (UI-02), and while it is hidden by the signaling tab alone, as long as a job of the account waits or runs.
 // Native browser APIs only (STK-04); a browser without one of them simply does without.
 import { useQuery } from "@pinia/colada";
 import {
@@ -27,18 +27,18 @@ import { sessionQuery } from "./session";
 
 /** The jobs looked at: the newest, enough to find every one of the account's that just ended. */
 const LIST: DirJobInput = { limit: 50 };
-/** Milliseconds between two looks of the signalling tab while it is hidden and a job waits or runs. */
+/** Milliseconds between two looks of the signaling tab while it is hidden and a job waits or runs. */
 const HIDDEN_POLL = 15_000;
 /** The icons of the tab: the program's, and the same with a red dot (`/icon-alert.svg`). */
 export const ICON = PAGES.icon;
 export const ALERT_ICON = PAGES.alertIcon;
 /** When the account last saw the list of jobs, in this browser. */
 export const SEEN = "aquarium.signals.seen";
-/** The name of the Web Lock the signalling tab holds. */
+/** The name of the Web Lock the signaling tab holds. */
 const LOCK = "aquarium.signals";
 
 const endedJobs = createEventHook<Job>();
-/** Hears each job of the account that ended while the app was open, in the signalling tab alone. */
+/** Hears each job of the account that ended while the app was open, in the signaling tab alone. */
 export const onJobEnded: EventHookOn<Job> = endedJobs.on;
 
 const WAITING: readonly JobState[] = ["queued", "running"];
@@ -94,7 +94,7 @@ export function ended(
 }
 
 /** Holds the Web Lock while the scope lives; `true` in the tab that has it, in every tab without Web Locks. */
-function useSignallingTab(): Ref<boolean> {
+function useSignalingTab(): Ref<boolean> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
   const holding = ref(locks === undefined);
   if (locks !== undefined) {
@@ -129,7 +129,7 @@ export function useSignals(): void {
     (list.data.value?.jobs ?? []).filter((job) => job.actor === name.value),
   );
   const waiting = computed(() => own.value.filter((job) => WAITING.includes(job.state)).length);
-  const signalling = useSignallingTab();
+  const signaling = useSignalingTab();
   const visibility = useDocumentVisibility();
 
   // The number in the title: the frame sets the title, this puts the number in front whenever it changes.
@@ -201,22 +201,22 @@ export function useSignals(): void {
     { immediate: true },
   );
 
-  // Each job that ended, from the signalling tab alone.
+  // Each job that ended, from the signaling tab alone.
   const since = Date.now();
   let states: Map<number, JobState> | null = null;
   watch(own, (jobs) => {
     const done = ended(states, jobs, since);
     states = new Map(jobs.map((job) => [job.id, job.state]));
-    if (signalling.value) {
+    if (signaling.value) {
       for (const job of done) {
         void endedJobs.trigger(job);
       }
     }
   });
 
-  // Hidden, only the signalling tab looks, and only while a job waits or runs.
+  // Hidden, only the signaling tab looks, and only while a job waits or runs.
   useIntervalFn(() => {
-    if (signalling.value && visibility.value === "hidden" && waiting.value > 0) {
+    if (signaling.value && visibility.value === "hidden" && waiting.value > 0) {
       void list.refetch();
     }
   }, HIDDEN_POLL);

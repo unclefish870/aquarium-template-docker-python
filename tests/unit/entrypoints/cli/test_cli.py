@@ -368,7 +368,7 @@ def test_the_help_roles_become_colors_only_at_a_terminal(
     "argv",
     [
         ["dir", "note"],
-        ["dir", "note", "/data", "--sort", "colour"],
+        ["dir", "note", "/data", "--sort", "color"],
         ["dir", "note", "/data", "--limit", "-1"],
         ["dir", "note", "/data", "--limit", str(2**63)],  # too large for the database
         ["status", "--version"],
@@ -467,7 +467,7 @@ def test_session_commands_start_their_session(calls: Calls) -> None:
 
 
 @pytest.mark.parametrize("option", ["--dry-run", "-n", "--json", "--yes"])
-def test_a_session_refuses_options_it_cannot_honour(calls: Calls, option: str) -> None:
+def test_a_session_refuses_options_it_cannot_honor(calls: Calls, option: str) -> None:
     outcome = _run(_app(calls), option, "shell")
     assert outcome.code == ExitCode.USAGE
     flag = {"-n": "--dry-run"}.get(option, option)

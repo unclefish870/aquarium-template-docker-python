@@ -7,7 +7,7 @@ downloads from there, the reference for uploads and downloads of a program. Its 
 protection (module `protection`). Its exclusions (`new`, `dir`, `del exclusion`) are the
 reference for a program's own data: a table in `/config/program.sqlite` (DAT-03). Its
 kept runs (`dir checksum-run`) are the reference for a table in the external database, its foreign
-catalogue for reading a database another system owns (DAT-13, block example-db). Its settings
+catalog for reading a database another system owns (DAT-13, block example-db). Its settings
 `ExampleSettings` (`example.<name>`) are the reference for a module's settings. Its recorded
 checksums and `check file` are the reference for state that fits together with `/data` (BAK-08),
 and `PendingApproval` is the reference for a request that waits for a decision (DAT-10). The

@@ -69,7 +69,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   `outgoing_stream_in_request`.
 - In the memory emergency mode new jobs start one at a time (from stage 1) or not at all (stage 3, CTR-16).
 - **Work that waits for approval:** a job ends; it has no state "waiting for a person". Work that needs a decision
-  before it runs (such as a payment waiting for a TAN, or a release someone approves) is modelled as data of the
+  before it runs (such as a payment waiting for a TAN, or a release someone approves) is modeled as data of the
   program in two commands, using the verbs of CLI-04 (for example `submit <object>` and `approve <object> <id>` /
   `reject <object> <id>`):
   - `submit` writes a row in the module's own database (`program.sqlite` or the program's external database, DAT-03,
@@ -137,7 +137,7 @@ commands with secret arguments or commands that act for the one who asks).
   ended failed, interrupted or stopped by its time limit is reported once (`schedule_failed`), which notifies when
   the event is among `notifications.events` (UI-16).
 - A schedule of a command that deletes data asks first: `new schedule` and `edit schedule` with a new command line show
-  that command's dry run once (the CLI asks or takes `--yes`, the API needs `confirm`); afterwards it runs without
+  that command's dry run once (the CLI asks or takes `--yes`, the API needs `confirm`); afterward it runs without
   asking. Changing a schedule through the API needs its version as `If-Match` (UI-18).
 - A held schedule (`hold schedule`) keeps its time and command line, and the clock does not run it; `dir schedule`
   shows it as `held`, and `run schedule` still runs it once. `unhold schedule` lets it run from its next time after

@@ -37,7 +37,7 @@ one need it too.
 
 1. **Copy first.** The old data and the old deployment's volumes are copied, and the copy is verified (sizes, counts,
    checksums) before anything else; the original is not touched again.
-2. **Samples for the tests:** small synthetic or anonymised extracts in `tests/`, covering every case the mapping
+2. **Samples for the tests:** small synthetic or anonymized extracts in `tests/`, covering every case the mapping
    handles, also the broken ones the old data really contains (empty fields, wrong dates, duplicates).
 3. **A rehearsal on a full copy,** in the development environment, never on the only copy (DAT-12); the import
    report and the checks of §4 are read with the user.
@@ -51,7 +51,7 @@ switch, with the user's yes.
 - **Counts** per kind of data: old against new, with every difference explained by the import report.
 - **Sums and checksums:** amounts summed per account or period, files compared by SHA-256.
 - **Samples:** a handful of records the user knows, looked at in the new interface together.
-- **The characterisation tests** still pass, and the cases recorded from the old program give the same results when
+- **The characterization tests** still pass, and the cases recorded from the old program give the same results when
   run against the imported data.
 
 The result goes into `records/conversion/` as a short migration record: the date, the counts, the differences and

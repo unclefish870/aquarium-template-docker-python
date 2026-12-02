@@ -59,7 +59,12 @@ ERROR_EXAMPLE = (
 # Headings and phrases of the document itself, which is English (DOC-06); the command texts come
 # from i18n.
 WORDS = {
+    "overview": "Overview",
+    "overview_text": "For everyone who works on the command line, and for agents and scripts: "
+    "every command of the catalog with its arguments, options, examples, exit codes and "
+    "permission level. Except the sessions, the same commands are the endpoints of the HTTP API.",
     "intro": "Generated from the command catalog (`scripts/generate_docs.py`); do not edit.",
+    "see_also": "See also",
     "form": "Command form",
     "once": "Exactly once",
     "once_intro": (
@@ -99,8 +104,16 @@ WORDS = {
     "dry_run": "Changes data; `--dry-run` only shows the effect.",
     "session": "Starts a session.",
 }
+# The documents that continue the command reference (DOC-03).
+SEE_ALSO = [
+    "- [api.md](api.md): the same commands as HTTP endpoints.",
+    "- [operations.md](operations.md): the log events and error IDs behind an exit code.",
+    "- [configuration.md](configuration.md): the settings that `set` changes.",
+    "- [README.md](README.md): every document with one sentence.",
+]
 # aquarium:begin block external-access
 WORDS["session"] = "Starts a session; not available as an MCP tool."
+SEE_ALSO.insert(1, "- [mcp.md](mcp.md): the same commands as MCP tools for AI agents.")
 # aquarium:end block external-access
 
 
@@ -239,7 +252,8 @@ def _document() -> dict[str, object]:
 
 def _part(program: str, t: Translator) -> str:
     words = WORDS
-    lines = [words["intro"], "", f"## {words['form']}", ""]
+    lines = [f"## {words['overview']}", "", words["overview_text"], "", words["intro"], ""]
+    lines += [f"## {words['form']}", ""]
     lines += [
         "```text",
         f"{program} [options] <verb> [<object>] [<arguments>] [--options]",
@@ -276,7 +290,8 @@ def _part(program: str, t: Translator) -> str:
         for code in ExitCode
     ]
     lines += ["", f"## {words['errors']}", "", words["errors_intro"], ""]
-    lines += ["```json", ERROR_EXAMPLE, "```"]
+    lines += ["```json", ERROR_EXAMPLE, "```", "", f"## {words['see_also']}", ""]
+    lines += SEE_ALSO
     return "\n".join(lines)
 
 

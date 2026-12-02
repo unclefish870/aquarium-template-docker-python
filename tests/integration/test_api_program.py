@@ -169,7 +169,7 @@ def test_lists_come_in_pages_until_next_is_null(web: WebFactory) -> None:
 @pytest.mark.parametrize(
     ("query", "argument"),
     [
-        ({"colour": "red"}, "colour"),
+        ({"color": "red"}, "color"),
         ({"limit": "many"}, "limit"),
         ({"limit": "1001"}, "limit"),
         ({"status": "sleeping"}, "status"),

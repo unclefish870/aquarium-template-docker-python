@@ -1,8 +1,11 @@
 # Security
 
-The threat model of the program, row by row: for every kind of input, the danger, the countermeasure, where the code
-does it and which test proves it. Everything from outside is hostile until it is checked. Paths are relative to the
-repository root; a test is named by its file and function.
+## Overview
+
+For operators, reviewers and developers: the threat model of the program, row by row. For every kind of input it
+names the danger, the countermeasure, where the code does it and which test proves it. Everything from outside is
+hostile until it is checked. Paths are relative to the repository root; a test is named by its file and function.
+How to report a vulnerability is in `SECURITY.md` in the repository root.
 
 ## How this document is kept
 
@@ -36,7 +39,7 @@ rises above that, one past its review date and one npm no longer reports stop th
 | Advisory | Package | Why it is accepted | Review |
 | --- | --- | --- | --- |
 | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) (moderate) | `minimatch` 10.2.6, 5.1.9 | Denial of service through amplifying glob patterns, fixed only in 11.0.1, which none of the depending packages accepts. Only in development and build: ESLint, typescript-eslint, `@vue/test-utils` → `js-beautify` and `workbox-build` match patterns of the project's own configuration; nothing of it is in the image or the browser | 2027-02-04 |
-| [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) (moderate) | `glob` 13.0.6, 11.1.0 | A search cancelled through `AbortSignal` goes on walking the file system, fixed only in 14.0.2, which none of the depending packages accepts. Only in development and build: `@vue/test-utils` → `js-beautify` and `workbox-build` search with the project's own patterns and pass no `AbortSignal`; nothing of it is in the image or the browser | 2027-02-04 |
+| [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) (moderate) | `glob` 13.0.6, 11.1.0 | A search canceled through `AbortSignal` goes on walking the file system, fixed only in 14.0.2, which none of the depending packages accepts. Only in development and build: `@vue/test-utils` → `js-beautify` and `workbox-build` search with the project's own patterns and pass no `AbortSignal`; nothing of it is in the image or the browser | 2027-02-04 |
 | [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) (moderate) | `minimatch` 10.2.6 | `minimatch.escape()` returns a pattern that matches more or less than the literal input, fixed only in 11.0.8, which none of the depending packages accepts. Only in development and build: `@stryker-mutator/core`, type-coverage, `@vue/test-utils` → `js-beautify` and `workbox-build` → `glob` match patterns of the project's own configuration; nothing of it is in the image or the browser | 2027-03-01 |
 | [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) (moderate) | `glob` 13.0.6 | `ignore` patterns lack the `braceExpandMax` limit that applies to the search pattern, fixed only in 14.0.6, which `js-beautify` does not accept. Only in development: `@vue/test-utils` → `js-beautify` searches with the project's own patterns; nothing of it is in the image or the browser | 2027-03-01 |
 | [GHSA-4mjr-xmp4-gh2g](https://github.com/advisories/GHSA-4mjr-xmp4-gh2g) (moderate) | `qs` 6.15.1 | Denial of service through an attacker-controlled `isBuffer`, fixed only above 6.16.0, while `typed-rest-client` pins `qs` to 6.15.1. Only in development: `@stryker-mutator/core` → `typed-rest-client`, the HTTP client of Stryker's dashboard reporter, which the project does not use; nothing of it is in the image or the browser | 2027-02-12 |
@@ -100,7 +103,7 @@ Unexpected format, encoding garbage.
 | Countermeasure | Where | Proven by |
 | --- | --- | --- |
 | Output is decoded as UTF-8 with invalid bytes replaced | `src/app/platform/tools.py` (`ToolRunner.run`) | `tests/unit/platform/test_tools.py`: `test_invalid_bytes_in_the_output_are_replaced` |
-| An adapter translates the output into a domain value and treats anything it does not recognise as the error `tool_output_invalid` | `src/app/modules/example/adapters/sha256sum.py` (`parse_digest`) | `tests/unit/modules/example/test_checksum.py`: `test_unexpected_output_is_an_adapter_error` | <!-- aquarium:block example -->
+| An adapter translates the output into a domain value and treats anything it does not recognize as the error `tool_output_invalid` | `src/app/modules/example/adapters/sha256sum.py` (`parse_digest`) | `tests/unit/modules/example/test_checksum.py`: `test_unexpected_output_is_an_adapter_error` | <!-- aquarium:block example -->
 | Tools are called by their absolute path, never through `PATH`, without a shell, and see no secrets: they run with an environment of their own (SEC-02) | `src/app/platform/tools.py` | `tests/unit/platform/test_tools.py`: `test_a_tool_must_be_an_executable_file_at_an_absolute_path`, `test_a_tool_sees_no_secret_from_the_environment` |
 
 ## Web requests
@@ -132,7 +135,7 @@ XSS, CSRF, host header attacks (DNS rebinding), brute force. The protections are
 | Below a reverse proxy's path (`web.base_path`) the cookies of the sign-in hold for that path only, so another program on the same host name never gets them; directly at the container they stay at `/`. The path comes from the setting and the request's address, never from a header | `src/app/entrypoints/web/base_path.py`, `src/app/entrypoints/web/middleware.py` (`_cookies_below`) | `tests/integration/test_base_path_program.py`: `test_the_cookies_below_the_base_path_are_limited_to_it`, `test_directly_at_the_container_everything_stays_without_the_base_path`; `tests/browser/test_below_a_path.py`: `test_below_a_base_path_the_whole_interface_works_through_the_proxy` |
 | After the sign-in the browser goes back only to an address of the program itself (`next`), never to another host | `src/app/entrypoints/web/sign_in.py` (`next_page`) | `tests/integration/test_django_program.py`: `test_the_login_leads_back_to_the_page_that_asked_for_it` |
 | One-time codes are compared in constant time as bytes; other characters are refused, never an error | `src/app/entrypoints/web/protection.py` (`code_matches`) | `tests/unit/entrypoints/web/test_web_protection.py`: `test_code_and_token_comparisons_refuse_other_characters_without_an_error` |
-| Brute force: every failed login, setup or password form doubles the wait for that client address, up to 60 seconds; an attempt being checked makes parallel ones wait; nobody is locked out | `src/app/entrypoints/web/protection.py` (`LoginThrottle`) | `tests/unit/entrypoints/web/test_web_protection.py`: `test_every_failure_doubles_the_wait_up_to_the_longest`, `test_a_parallel_attempt_waits_while_one_is_checked` |
+| Brute force: every failed sign-in, setup or password form doubles the wait for that client address, up to 60 seconds; an attempt being checked makes parallel ones wait; nobody is locked out | `src/app/entrypoints/web/protection.py` (`LoginThrottle`) | `tests/unit/entrypoints/web/test_web_protection.py`: `test_every_failure_doubles_the_wait_up_to_the_longest`, `test_a_parallel_attempt_waits_while_one_is_checked` |
 | The throttle guards the sign-in, the setup and the confirmation with the own password; the waits are kept in the core database, the same for every worker and across restarts | `src/app/entrypoints/web/sign_in.py`, `src/app/entrypoints/web/accounts.py` (`confirm_password`), `src/app/entrypoints/web/throttle_store.py` (`DatabaseThrottleStore`) | `tests/integration/test_django_program.py`: `test_a_wrong_password_is_refused_and_the_next_attempt_waits`, `test_an_account_command_needs_a_fresh_confirmation`; `tests/integration/test_web_workers.py`: `test_a_failed_sign_in_slows_down_the_next_on_every_worker` |
 | The first user needs the one-time code from the container log (`web.password_setup: code`), under the same throttle | `src/app/entrypoints/web/sign_in.py` (`setup`) | `tests/integration/test_django_program.py`: `test_the_first_account_needs_the_code_from_the_log` |
 | Django's debug mode is off, so no error page shows code or settings; Django's own log lines about refused requests stay out of the log | `src/app/entrypoints/web/settings.py` (`DEBUG`), `config/backend/logging.yaml` | `tests/integration/test_django_program.py`: `test_the_session_cookie_is_http_only_and_same_site_and_the_debug_mode_off` |
@@ -140,7 +143,7 @@ XSS, CSRF, host header attacks (DNS rebinding), brute force. The protections are
 | The secret key comes from the Docker secret `web_secret_key`, otherwise it is generated once on `/config` (mode 0640); backups hold it only with `web.backup_key`, otherwise a restore keeps the current one | `src/app/entrypoints/web/protection.py` (`secret_key`), `src/app/modules/backup/adapters/local_data.py` (`kept_out`) | `tests/unit/entrypoints/web/test_web_protection.py`: `test_the_secret_key_is_generated_once_and_kept`; `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_file_kept_out_is_not_backed_up_and_a_restore_keeps_the_current_one` |
 | The session cookie is HTTP only and same-site; sessions live in the core database and end 24 hours after they last changed | `src/app/entrypoints/web/settings.py` | `tests/integration/test_django_program.py`: `test_the_session_cookie_is_http_only_and_same_site_and_the_debug_mode_off` |
 | Django's hashers, scrypt first, with its password rules; every changed password is logged | `src/app/platform/django_setup.py` (`PASSWORD_HASHERS`), `src/app/modules/accounts/application/use_cases/manage_accounts.py` | `tests/integration/test_django_program.py`: `test_an_administrator_without_superuser_manages_the_accounts` |
-| Refused requests and failed logins anyone can cause never push an error out of the status page: the event table counts errors apart | `src/app/platform/event_table.py` (`latest`) | `tests/unit/platform/test_event_table.py`: `test_a_flood_of_warnings_never_pushes_an_error_out` |
+| Refused requests and failed sign-ins anyone can cause never push an error out of the status page: the event table counts errors apart | `src/app/platform/event_table.py` (`latest`) | `tests/unit/platform/test_event_table.py`: `test_a_flood_of_warnings_never_pushes_an_error_out` |
 | A traceback in the event table carries no secret: the log's secret filter masks it before it is stored, also one a library's own handler formatted first; `dir event` and `type error` are for `operate` and `admin` only | `src/app/platform/log.py` (`SecretFilter`), `src/app/platform/event_table.py` (`EventTableHandler`) | `tests/unit/platform/test_event_table.py`: `test_an_error_keeps_its_masked_traceback_apart_from_its_fields`, `test_a_masked_text_a_library_formatted_first_is_masked_again`; `tests/integration/test_events_program.py`: `test_an_error_of_the_program_is_read_back_with_its_masked_traceback`, `test_read_never_sees_the_events_operate_and_admin_do` |
 
 <!-- aquarium:begin block external-access -->
@@ -184,7 +187,7 @@ expensive calls, secrets in logs and backups, a second factor that can be replay
 
 | Countermeasure | Where | Proven by |
 | --- | --- | --- |
-| Every address below `/api/` needs the login and answers JSON, also its errors; an error of the program names only its error ID | `src/app/entrypoints/web/api_answers.py` (`error_json`), `src/app/entrypoints/web/middleware.py` | `tests/integration/test_api_program.py`: `test_every_address_below_api_answers_json_and_needs_the_login`, `test_an_unknown_object_is_404_and_an_error_of_the_program_names_its_id` |
+| Every address below `/api/` needs the sign-in and answers JSON, also its errors; an error of the program names only its error ID | `src/app/entrypoints/web/api_answers.py` (`error_json`), `src/app/entrypoints/web/middleware.py` | `tests/integration/test_api_program.py`: `test_every_address_below_api_answers_json_and_needs_the_login`, `test_an_unknown_object_is_404_and_an_error_of_the_program_names_its_id` |
 | Commands of the level `admin` are for administrators only (403); the use cases check whose jobs, schedules and passwords a user may change | `src/app/entrypoints/web/api.py` (`command`), `src/app/modules/accounts/application/use_cases/manage_accounts.py`, `src/app/modules/schedules/application/use_cases/manage_schedules.py` | `tests/integration/test_api_program.py`: `test_administrator_commands_are_refused_to_other_accounts`; `tests/unit/modules/jobs/test_job_use_cases.py`: `test_an_account_stops_only_its_own_jobs_an_administrator_every_job`; `tests/unit/modules/schedules/test_schedules.py`: `test_an_account_changes_its_own_schedules_an_administrator_every_one` |
 | Changing calls need Django's CSRF token; long commands are always `POST`, so that no `GET` makes a job | `src/app/entrypoints/web/api_calls.py` (`methods`) | `tests/integration/test_api_program.py`: `test_a_changing_call_without_the_csrf_token_is_refused`; `tests/unit/entrypoints/web/test_api_calls.py`: `test_reading_is_get_del_is_delete_and_every_other_change_post` |
 | User commands (users, passwords, second factor) need the user's own password again, valid for five minutes; deleting needs `dry_run` or `confirm` | `src/app/entrypoints/web/site.py` (`call`), `src/app/entrypoints/web/accounts.py` (`confirm_password`) | `tests/integration/test_api_program.py`: `test_deleting_needs_a_dry_run_or_confirm_and_a_fresh_password`; `tests/integration/test_django_program.py`: `test_an_account_command_needs_a_fresh_confirmation` |
@@ -224,7 +227,7 @@ of an attacker could switch it in between; the host comes from the administrator
 ## Exhaustion and failure
 
 Floods of reports, memory that runs short, an update that fails: the program keeps running with less and says so
-(docs/operations.md, Emergency modes).
+([operations.md](operations.md#emergency-modes)).
 
 | Countermeasure | Where | Proven by |
 | --- | --- | --- |
@@ -282,7 +285,7 @@ Half-written files, migrations that go wrong, a process killed in between.
 - A restore does not check the free space on `/config` beforehand. An archive larger than the free space stops with
   `restore_failed`; the half-restored folder is removed and the data stays as it was.
 - Behind a reverse proxy that is not in `web.trusted_proxies`, or behind Docker's port forwarding, every browser has
-  the same client address, and the login throttle slows them down together (it never locks anyone out). Someone who
+  the same client address, and the sign-in throttle slows them down together (it never locks anyone out). Someone who
   changes addresses, for example with IPv6, is slowed down per address only.
 - Below a path of a shared host name, signing out tells the browser to forget its cache of the whole host name
   (`Clear-Site-Data` knows no path): another program there loads its files again once, nothing else is lost.
@@ -292,3 +295,12 @@ Half-written files, migrations that go wrong, a process killed in between.
   needs one encapsulates it in a single adapter behind a port with an ADR (STK-06) and lists any boundary the library
   cannot enforce here.
 <!-- aquarium:end block external-connections -->
+
+## See also
+
+- [architecture.md](architecture.md): the Glass Wall and the gateways every input passes.
+- [api.md](api.md): signing in, sessions and access from outside.
+- [build.md](build.md): where every file of the image comes from.
+- [operations.md](operations.md): the audit log and the emergency modes.
+- [SECURITY.md](../SECURITY.md): how to report a vulnerability.
+- [README.md](README.md): every document with one sentence.

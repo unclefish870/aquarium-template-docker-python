@@ -50,7 +50,7 @@ export interface UploadHandle {
   result: Ref<Record<string, string> | null>;
   /** The upload's ID on the server, once it is complete; the setup restores by it. */
   id: Ref<string | null>;
-  /** Uploads a file; resolves with the result, or `null` when it failed or was cancelled. */
+  /** Uploads a file; resolves with the result, or `null` when it failed or was canceled. */
   start: (file: File) => Promise<Record<string, string> | null>;
   pause: () => Promise<void>;
   resume: () => void;
@@ -163,7 +163,7 @@ export function useUpload(options: UploadOptions): UploadHandle {
       upload.resumeFromPreviousUpload(previous);
     }
     if (current !== upload) {
-      return done; // cancelled or left meanwhile
+      return done; // canceled or left meanwhile
     }
     upload.start();
     return done;

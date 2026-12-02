@@ -57,7 +57,7 @@ tools:
 # aquarium:begin block external-db
 external_db:
   pool_size: 5             # connections each process keeps open to the external database (DAT-13)
-  max_overflow: 5          # connections a process may open on top for a moment; see docs/operations.md
+  max_overflow: 5          # connections a process may open on top for a moment; see docs/installation.md
 # aquarium:end block external-db
 
 notifications:

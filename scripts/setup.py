@@ -343,7 +343,7 @@ def _required_items(root: Path, answers: dict[str, str], blocks: set[str]) -> li
 
     Conditions the script can see are checked here: the external database, external access,
     reachability beyond this machine and a conversion. Whether data is changed, a further target
-    is named, notifications are wanted or data grows is the agent's judgement (PLN-05).
+    is named, notifications are wanted or data grows is the agent's judgment (PLN-05).
     """
     always, _ = mandatory_items(root)
     required = list(always)
@@ -709,15 +709,9 @@ def _write_project_readme(root: Path, config: SetupConfig) -> None:
     (root / README_PATH).write_text(content, encoding="utf-8")
 
 
-# The documents of DOC-03 the template does not bring, with a first line per language; the
+# The documents of DOC-03 the template does not bring, with a first sentence per language; the
 # skeleton gives each its place, the agent writes it (SET-11).
 _DOC_SKELETONS: dict[str, tuple[str, str, str, str]] = {
-    "docs/index.md": (
-        "Documentation",
-        "Dokumentation",
-        "Every document of {name} with one sentence.",
-        "Die Übersicht über die Dokumentation von {name}, jede Datei mit einem Satz.",
-    ),
     "docs/functional-spec.md": (
         "Functional specification",
         "Fachliche Spezifikation",
@@ -730,23 +724,11 @@ _DOC_SKELETONS: dict[str, tuple[str, str, str, str]] = {
         "Every function of {name} from the user's view, step by step, in the web and the CLI.",
         "Alles, was {name} kann, aus Sicht der Nutzer, Schritt für Schritt, im Web und im CLI.",
     ),
-    "docs/installation.md": (
-        "Installation",
-        "Installation",
-        "Installation, update, rollback and removal of {name} per deployment target.",
-        "Installation, Update, Rückweg und Entfernen von {name} je Zielsystem.",
-    ),
     "docs/ui.md": (
         "Interface",
         "Oberfläche",
         "The tools, building blocks, design tokens and components the interface of {name} uses.",
         "Werkzeuge, Bausteine, Design-Tokens und Komponenten der Oberfläche von {name}.",
-    ),
-    "docs/development.md": (
-        "Development",
-        "Entwicklung",
-        "Dev container, gate commands, test strategy and how to add a module to {name}.",
-        "Dev-Container, Gate-Befehle, Teststrategie und wie {name} um Module wächst.",
     ),
     "docs/licensing.md": (
         "Licensing",
@@ -780,22 +762,93 @@ _GLOSSARY = (
     "Die Begriffe von {name} auf Englisch und Deutsch, die Grundlage jeder Übersetzung.",
 )
 
+# Where the documentation skill says what goes into each framed document (DOC-03).
+_GUIDE = "aquarium-documentation, references/guide-documents.md"
+_FRAME_HINTS = {
+    "docs/functional-spec.md": f"{_GUIDE} §3",
+    "docs/user-guide.md": f"{_GUIDE} §4",
+    "docs/ui.md": f"{_GUIDE} §6",
+    "docs/licensing.md": f"{_GUIDE} §6",
+    "docs/glossary.md": "aquarium-documentation, references/rules-documentation.md DOC-07",
+}
 
-def _doc_text(config: SetupConfig, parts: tuple[str, str, str, str]) -> str:
-    """One document skeleton in the form of the documentation languages (DOC-06)."""
+# The map of the documentation (DOC-03): the row of each document the setup creates, and the
+# reading order of every row (guide-documents.md §1).
+MAP_PATH = Path("docs/README.md")
+_MAP_ROWS = {
+    "functional-spec.md": (
+        "what the program does, function by function, with the acceptance criteria"
+    ),
+    "user-guide.md": "how to do each task in the web interface and on the command line",
+    "ui.md": "the tools, building blocks, design tokens and components of the interface",
+    "licensing.md": "the license of the program and of every component it ships",
+    "glossary.md": "the terms in English and German, the basis of every translation",
+    "adr/": "one record per architecture decision",
+}
+_MAP_ORDER = (
+    "user-guide.md",
+    "faq.md",
+    "installation.md",
+    "configuration.md",
+    "backup.md",
+    "operations.md",
+    "troubleshooting.md",
+    "security.md",
+    "functional-spec.md",
+    "architecture.md",
+    "data.md",
+    "ui.md",
+    "development.md",
+    "build.md",
+    "patterns.md",
+    "licensing.md",
+    "glossary.md",
+    "adr/",
+    "cli.md",
+    "api.md",
+    "openapi.json",
+    "mcp.md",
+    "reference/",
+)
+_MAP_ROW = re.compile(r"^\| \[[^\]]+\]\(([^)]+)\) \|", re.MULTILINE)
+_FRAME = {
+    "en": ("Overview", "See also", "every document with one sentence"),
+    "de": ("Überblick", "Siehe auch", "jedes Dokument mit einem Satz"),
+}
+
+
+def _doc_text(config: SetupConfig, parts: tuple[str, str, str, str], rel: str = "") -> str:
+    """One document skeleton in the form of the documentation languages (DOC-06).
+
+    A document directly in `docs/` gets the frame of DOC-03: `Overview` first, `See also` last.
+    """
     en_title, de_title, en_body, de_body = parts
-    en_body = en_body.format(name=config.name, license=config.license)
-    de_body = de_body.format(name=config.name, license=config.license)
+    bodies = {
+        "en": en_body.format(name=config.name, license=config.license),
+        "de": de_body.format(name=config.name, license=config.license),
+    }
+    hint = _FRAME_HINTS.get(rel)
+
+    def part(language: str, level: str) -> str:
+        if hint is None:
+            return bodies[language]
+        overview, see_also, map_sentence = _FRAME[language]
+        return (
+            f"{level} {overview}\n\n{bodies[language]}\n\n"
+            f"<!-- What goes here: {hint}. -->\n\n"
+            f"{level} {see_also}\n\n- [README.md](README.md): {map_sentence}."
+        )
+
     if config.doc_languages == ("en", "de"):
         return (
             f"# {en_title} · {de_title}\n\n"
             "> [English](#english) · [Deutsch](#deutsch)\n\n"
-            f"## English\n\n{en_body}\n\n---\n\n"
-            f"## Deutsch\n\n{de_body}\n"
+            f"## English\n\n{part('en', '###')}\n\n---\n\n"
+            f"## Deutsch\n\n{part('de', '###')}\n"
         )
     if config.doc_languages == ("de",):
-        return f"# {de_title}\n\n{de_body}\n"
-    return f"# {en_title}\n\n{en_body}\n"
+        return f"# {de_title}\n\n{part('de', '##')}\n"
+    return f"# {en_title}\n\n{part('en', '##')}\n"
 
 
 def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
@@ -809,9 +862,36 @@ def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
         if path.is_file():
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(_doc_text(config, parts), encoding="utf-8")
+        path.write_text(_doc_text(config, parts, rel), encoding="utf-8")
         created.append(rel)
     return created
+
+
+def _add_to_map(root: Path, created: list[str]) -> bool:
+    """Adds the row of each created document of `docs/` to the map, in reading order (DOC-03)."""
+    path = root / MAP_PATH
+    if not path.is_file():
+        return False
+    lines = path.read_text(encoding="utf-8").split("\n")
+    rank = {name: index for index, name in enumerate(_MAP_ORDER)}
+    added = False
+    for rel in created:
+        if not rel.startswith("docs/"):
+            continue
+        name = rel.removeprefix("docs/")
+        name = "adr/" if name == "adr/README.md" else name
+        if name not in _MAP_ROWS:
+            continue
+        rows = [(n, m.group(1)) for n, line in enumerate(lines) if (m := _MAP_ROW.match(line))]
+        if not rows or any(target == name for _, target in rows):
+            continue
+        later = [n for n, target in rows if rank.get(target, len(rank)) > rank[name]]
+        at = later[0] if later else rows[-1][0] + 1
+        lines.insert(at, f"| [{name}]({name}) | {_MAP_ROWS[name]} |")
+        added = True
+    if added:
+        path.write_text("\n".join(lines), encoding="utf-8")
+    return added
 
 
 def _documents_to_translate(root: Path, config: SetupConfig, created: list[str]) -> list[str]:
@@ -953,6 +1033,10 @@ def apply_setup(
             if not (root / rel).is_file()
             and (rel != "docs/glossary.md" or "de" in config.doc_languages)
         )
+        if (root / MAP_PATH).is_file() and any(
+            rel.startswith("docs/") for rel in report.created_files
+        ):
+            report.updated_files.append(str(MAP_PATH))
         if regenerate:
             report.updated_files.extend([str(license_tool.NOTICES_PATH), "reference.tinydb"])
         return report
@@ -974,6 +1058,8 @@ def apply_setup(
         report.updated_files.append(".gitignore")
     created = _ensure_doc_skeleton(root, config)
     report.created_files.extend(created)
+    if _add_to_map(root, created):
+        report.updated_files.append(str(MAP_PATH))
     report.created_files.extend(
         _complete_records(root, include_conversion=config.start_kind in {"convert", "extend"})
     )

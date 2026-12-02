@@ -1,6 +1,6 @@
 // What the server gives the workbench besides its examples (UI-12, web/workbench.py), only in development mode and
 // behind the login, at /api/v1/workbench with its schema in the OpenAPI document (UI-18): every design token of
-// ui.json in the light and the dark scheme, and every pair of colours the interface puts on top of each other, with
+// ui.json in the light and the dark scheme, and every pair of colors the interface puts on top of each other, with
 // its WCAG contrast as the program's start check computes it. The workbench loads it on use, through Vite's dev
 // server too, which passes /api/ on to Django. It adds the APCA contrast of each pair (UI-14), as a second look
 // beside WCAG, which stays the measure the checks use.
@@ -38,7 +38,7 @@ export function level(lc: number): Level {
   return LEVELS.find(([least]) => lc >= least)?.[1] ?? "low";
 }
 
-/** A colour token: only these have a dark value and a swatch. */
+/** A color token: only these have a dark value and a swatch. */
 export function isColor(name: string): boolean {
   return name.startsWith("color-");
 }

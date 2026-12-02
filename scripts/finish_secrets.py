@@ -27,10 +27,10 @@ SECRETS = Path(".secrets")
 SKIPPED_FOLDERS = frozenset({".git", "playground", "toolchain", "node_modules", ".venv"})
 MIN_SECRET = 8
 MAX_SECRET_FILE = 64 * 1024
-# A line of a multi-line secret file that every such file has: the armour of a PEM key, a JSON
+# A line of a multi-line secret file that every such file has: the armor of a PEM key, a JSON
 # key name, a word without a digit (`"type": "service_account",`). Its value after `=` or `:`
 # still counts.
-_ARMOUR = re.compile(r"^-----(?:BEGIN|END) [A-Z0-9 ]+-----$")
+_ARMOR = re.compile(r"^-----(?:BEGIN|END) [A-Z0-9 ]+-----$")
 _KEY_VALUE = re.compile(r"""^["']?[\w.-]+["']?\s*[:=]\s*["']?(.*?)["']?,?$""")
 _PLAIN_WORD = re.compile(r"^[A-Za-z_ .-]+$")
 
@@ -83,7 +83,7 @@ def secret_files(root: Path) -> list[Path]:
 def secret_values(path: Path) -> set[str]:
     """What of a secret file must never appear elsewhere: the whole text, and per line its value.
 
-    A file of one line is its value. In a file of several lines the armour of a key and lines
+    A file of one line is its value. In a file of several lines the armor of a key and lines
     that are a plain word are no secret; of a `key = value` line only the value counts.
     """
     if path.stat().st_size > MAX_SECRET_FILE:
@@ -96,7 +96,7 @@ def secret_values(path: Path) -> set[str]:
     lines = [line.strip() for line in content.splitlines() if line.strip()]
     if len(lines) > 1:
         for line in lines:
-            if _ARMOUR.match(line):
+            if _ARMOR.match(line):
                 continue
             match = _KEY_VALUE.match(line)
             value = match.group(1) if match else line

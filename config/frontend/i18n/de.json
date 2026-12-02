@@ -811,7 +811,6 @@
     "language": "Sprache: {language}",
     "log_files_on": "Log-Dateien: an (/config/logs)",
     "log_files_off": "Log-Dateien: aus (Log in docker logs)",
-    "not_writable": "NICHT beschreibbar",
     "same_device": "Warnung: /data liegt auf derselben Platte wie /config; eine ausfallende Platte nimmt die Sicherungen mit.",
     "backups_waiting": "{count, plural, one {# Sicherung wartet} other {# Sicherungen warten}} auf /config auf /data, das nicht erreichbar ist; {count, plural, one {sie wird} other {sie werden}} ausgeliefert, sobald es wieder da ist.",
     "cleanup_due": "Aufräumen offen für den gelöschten Benutzer {user}: {cleanups}; der Worker wiederholt es, bis es gelaufen ist.",
@@ -1412,8 +1411,6 @@
   "web": {
     "skip": "Zum Inhalt springen",
     "logout": "Abmelden",
-    "yes": "ja",
-    "no": "nein",
     "login": {
       "title": "Anmelden",
       "password": "Passwort",
@@ -1497,9 +1494,6 @@
       "password": {
         "rules": "Mindestens {minimum} Zeichen, nicht nur Ziffern, kein gängiges Passwort und nicht ähnlich dem Benutzernamen.",
         "saved": "Passwort gespeichert. Andere Browser, in denen Sie angemeldet sind, werden abgemeldet."
-      },
-      "backup": {
-        "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich als ein Benutzer an, den die Sicherung enthält."
       }
     },
     "two_factor": {
@@ -2041,7 +2035,7 @@
       "picked": "{name} aufgenommen, Position {position} von {count}.",
       "moved": "{name} auf Position {position} von {count}.",
       "dropped": "{name} abgelegt auf Position {position} von {count}.",
-      "cancelled": "Verschieben abgebrochen, {name} wieder auf Position {position} von {count}."
+      "canceled": "Verschieben abgebrochen, {name} wieder auf Position {position} von {count}."
     },
     "editor": {
       "find": "Suchen",
@@ -2595,7 +2589,7 @@
         "fixed_check": "Kontrollkästchen, das sich nicht ändern lässt",
         "date": "Datum",
         "time": "Uhrzeit",
-        "colour": "Farbe",
+        "color": "Farbe",
         "share": "Anteil: {share} %",
         "message": "Eine neutrale Meldung.",
         "message_ok": "Eine Meldung, dass etwas geklappt hat.",
@@ -2727,7 +2721,7 @@
       "moved": "{name} auf Spalte {column}, Zeile {row}.",
       "resized": "{name} ist {width} mal {height} {cells, plural, one {Feld} other {Felder}} groß.",
       "dropped": "{name} abgelegt auf Spalte {column}, Zeile {row}.",
-      "cancelled": "Verschieben abgebrochen, {name} wieder auf Spalte {column}, Zeile {row}.",
+      "canceled": "Verschieben abgebrochen, {name} wieder auf Spalte {column}, Zeile {row}.",
       "reset": "Zurück zur Standardanordnung",
       "changed_elsewhere": "Dieses Dashboard wurde in einem anderen Fenster geändert: Es zeigt jetzt diese Anordnung, Ihre letzte Änderung wurde nicht übernommen."
     },

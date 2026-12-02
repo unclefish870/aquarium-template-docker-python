@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The islands (UI-03): sign-in, setup and signed out, each on Tabler's centred page of its own; here inside the app,
+// The islands (UI-03): sign-in, setup and signed out, each on Tabler's centered page of its own; here inside the app,
 // with the app's texts, to compare them and to measure the contrast of their messages. The wait after too many
 // tries counts down in an alert.
 import { address, PAGES } from "../../api/base";

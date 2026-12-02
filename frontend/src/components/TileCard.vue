@@ -1,13 +1,13 @@
 <script setup lang="ts">
-// A card in one of Tabler's variants (STK-02): a coloured edge at the top or the start for a state that needs
+// A card in one of Tabler's variants (STK-02): a colored edge at the top or the start for a state that needs
 // attention, a ribbon for something new, or the whole card as a link to a view, a tile that lifts on hover. The edge
-// only repeats in colour what the card says in words (UI-14).
+// only repeats in color what the card says in words (UI-14).
 import { type RouteLocationRaw, RouterLink } from "vue-router";
 import type { Tone } from "./tone";
 
 defineProps<{
   title?: string;
-  /** The colour of the edge. */
+  /** The color of the edge. */
   status?: Tone;
   /** Where the edge runs: along the top (the default) or down the start. */
   statusSide?: "top" | "start";

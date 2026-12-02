@@ -1,4 +1,4 @@
-// The log and output view: lines in a virtual list, their colours as classes, the output polled
+// The log and output view: lines in a virtual list, their colors as classes, the output polled
 // with `after` and kept to the newest lines.
 import { afterEach, describe, expect, it } from "vitest";
 import type { JobOutput } from "../../src/api/generated";
@@ -44,7 +44,7 @@ describe("the output", () => {
 });
 
 describe("the view", () => {
-  it("is a labelled, focusable log with the lines' colours as classes and stderr marked", async () => {
+  it("is a labeled, focusable log with the lines' colors as classes and stderr marked", async () => {
     const wrapper = await mountPart(LogView, {
       label: "Output",
       lines: [

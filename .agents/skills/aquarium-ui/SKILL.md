@@ -1,6 +1,6 @@
 ---
 name: aquarium-ui
-description: "How an Aquarium program looks and is used: Tabler's parts through Sass, the template's components and BootstrapVueNext, which part shows what, the frame and the page header, own styles in Sass partials on tokens, the theme in ui.json with both colour schemes, the modern layer, motion, icons, texts on screen, the workbench, the status page, accessibility with measured contrast and focus, and the design phase with its directions. Use when: a screen, a card, a list's look, a dialog's look, a form's layout, an icon, a colour, a font, an effect or a text on screen is designed, built or changed, a component is added, the workbench or a screenshot test fails, or the design phase runs. Not for: state, data, routing, form logic and the code of views (aquarium-frontend), the commands behind a button (aquarium-backend)."
+description: "How an Aquarium program looks and is used: Tabler's parts through Sass, the template's components and BootstrapVueNext, which part shows what, the frame and the page header, own styles in Sass partials on tokens, the theme in ui.json with both color schemes, the modern layer, motion, icons, texts on screen, the workbench, the status page, accessibility with measured contrast and focus, and the design phase with its directions. Use when: a screen, a card, a list's look, a dialog's look, a form's layout, an icon, a color, a font, an effect or a text on screen is designed, built or changed, a component is added, the workbench or a screenshot test fails, or the design phase runs. Not for: state, data, routing, form logic and the code of views (aquarium-frontend), the commands behind a button (aquarium-backend)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -10,7 +10,7 @@ metadata:
 # aquarium-ui
 
 How the interface looks and how people use it. The look has one source, `config/frontend/ui.json`; Tabler's parts give
-the shapes, BootstrapVueNext the behaviour, the template's components wrap both, and every visible tool is proven in the
+the shapes, BootstrapVueNext the behavior, the template's components wrap both, and every visible tool is proven in the
 workbench (UI-06, UI-07, UI-11, UI-12). A view is put together from these parts; it does not style itself.
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
@@ -22,11 +22,11 @@ rules of use in `aquarium-stack` (STK-02, STK-04); the design phase as a step of
 
 | Layer | Place | Change it |
 | --- | --- | --- |
-| tokens: colours in both schemes, fonts, sizes, radius, shadows, motion, effects | `config/frontend/ui.json` | only here, for every change of the look |
+| tokens: colors in both schemes, fonts, sizes, radius, shadows, motion, effects | `config/frontend/ui.json` | only here, for every change of the look |
 | Tabler's Sass settings and custom properties from the tokens | `src/styles/_config.scss`, `_properties.scss`, `build/tokens.ts` | never for a design; they map tokens |
 | Tabler's approved parts | `src/styles/_tabler.scss` | one line per new part, by STK-06 (§5) |
 | the kept utilities: spacing, alignment, grid | `src/styles/_utilities.scss` | never |
-| behaviour of interactive parts | BootstrapVueNext | – |
+| behavior of interactive parts | BootstrapVueNext | – |
 | the template's components | `src/components/`, `src/app/frame/` | a variant by a prop, never a copy (§5) |
 | the modern layer: glass, lifting, pressing, shimmer, dot grid, stacked toasts | `src/styles/_modern.scss` | only through its tokens |
 | own styles | one Sass partial per component (§4) | tokens only |
@@ -45,7 +45,7 @@ Paths are below `frontend/` unless they start with `config/`.
 3. **Parts.** Take each piece from the table in §3; read its page in `docs/reference/tabler/` before using a part's
    classes. Several buttons in a `btn-list`, badges in a `badge-list`, tags in a `tag-list`.
 4. **States.** Loading `SkeletonLines`, empty `EmptyState` with the action that fills it, failed `BAlert`, done
-   `notify()` (UI-07); a state is said in words, colour only repeats it (UI-14).
+   `notify()` (UI-07); a state is said in words, color only repeats it (UI-14).
 5. **Narrow screens.** The grid's breakpoints (`col-12 col-md-6 col-xl-4`); a wide table scrolls in
    `table-responsive` with `v-scrollable`; container queries in a partial where a card itself must adapt. Check at
    390 px wide.
@@ -64,13 +64,13 @@ Patterns for the common kinds of view (list, detail, form, overview, settings, a
 | --- | --- | --- |
 | the head of a view | `PageHeader` | an own `<h1>` or `page-header` markup |
 | a figure (count, size, rate) | `StatCard`, a sparkline in its slot `chart` | a card with a big `<span>` |
-| a state (job, connection, role, tag) | `StatusBadge`; a changing state beside text `StatusDot` | `badge bg-*`, a coloured word |
+| a state (job, connection, role, tag) | `StatusBadge`; a changing state beside text `StatusDot` | `badge bg-*`, a colored word |
 | nothing there yet | `EmptyState` with icon, title, a line and the action | a blank card, "No data" |
 | content still loading | `SkeletonLines` | a spinner |
 | facts as name and value | `KeyValueGrid` | a two-column table, a `<dl>` styled by hand |
 | what happened, newest first | `TimelineList` | a list with dates |
 | a process in order | `StepsBar` | numbered headings |
-| a card that needs attention, is new or leads somewhere | `TileCard` | an own border colour, a ribbon by hand |
+| a card that needs attention, is new or leads somewhere | `TileCard` | an own border color, a ribbon by hand |
 | accounts | `InitialsAvatar`, `AvatarStack` | pictures |
 | a choice from many, or several as chips | `ComboBox` | a long `<select>`, own chips |
 | a value that is code or long text; a diff | `CodeEditor`; `DiffView`, `WordDiff` | `<textarea>`, an own diff |
@@ -79,9 +79,9 @@ Patterns for the common kinds of view (list, detail, form, overview, settings, a
 | a modal, dropdown, tooltip, popover, tabs, offcanvas, accordion, progress, pagination | BootstrapVueNext's component | Bootstrap's or Tabler's JavaScript, `data-bs-*` |
 | a list or table | `aquarium-frontend` guide-tables | – |
 | a chart | `ChartFrame` with ECharts (`src/charts/`) | another chart library |
-| a log or a tool's output | `LogView` | `<pre>` with colours |
+| a log or a tool's output | `LogView` | `<pre>` with colors |
 | uploads and downloads, a list as CSV | `UploadZone`, `DownloadButton`, `ExportButton` | `<input type="file">` alone |
-| a date, a time, a colour, a range | the native `<input>` | a picker library |
+| a date, a time, a color, a range | the native `<input>` | a picker library |
 | an order the user decides; tiles the user arranges; two resizable panes | the blocks `sortable`, `dashboard`, `panes` | another drag library |
 
 Every component's rule of use: STK-02. A pattern none of them covers: §5.
@@ -96,10 +96,10 @@ Every component's rule of use: STK-02. A pattern none of them covers: §5.
 - **Only inside their component:** Tabler's component classes (`page-*`, `status*`, `empty*`, `steps`, `timeline*`,
   `datagrid*`, `card-status-*`, `card-link`, `ribbon*`, `avatar*`, `bg-*-lt`, `tag*`); `tests/build/classes.test.ts`
   fails otherwise.
-- **Not in the stylesheet, so they do nothing:** colour, size, weight, border, width and float utilities
-  (`text-muted`, `text-secondary`, `fw-bold`, `w-100`, `border-top`, `float-end`, `shadow`), Tabler's named colours
+- **Not in the stylesheet, so they do nothing:** color, size, weight, border, width and float utilities
+  (`text-muted`, `text-secondary`, `fw-bold`, `w-100`, `border-top`, `float-end`, `shadow`), Tabler's named colors
   (`bg-blue`), `ti ti-*`. The class test fails on every class the stylesheet lacks.
-- **Own styles** go into one Sass partial per component, with tokens only (`var(--…)`, never a colour, size or
+- **Own styles** go into one Sass partial per component, with tokens only (`var(--…)`, never a color, size or
   duration written out), class names that say what the thing is (`invoice-total`, not `big-green`), and plain CSS
   grid and container queries where Tabler has no layout. Never a `<style>` block, a `style` attribute, `:style` for
   the look, or `!important` unless Tabler's own rule has it.
@@ -123,21 +123,21 @@ Every component's rule of use: STK-02. A pattern none of them covers: §5.
    schemes, registered in `src/workbench/sections.ts` (a block's in its own folder, between its markers), its texts
    `vue.workbench.section.<id>.title` and `.rule`. And its Vitest test.
 
-Props follow the template's words: `tone: Tone` for a theme colour (`src/components/tone.ts`), `label`, `title`,
+Props follow the template's words: `tone: Tone` for a theme color (`src/components/tone.ts`), `label`, `title`,
 `subtitle`, `icon: Component` (a Lucide icon), `size`, booleans for variants. Guide §4.
 
 ## 6. Theme, tokens and effects
 
-- `ui.json` has `tokens` (every value, light) and `dark` (the colours of the dark scheme). Colours are `#rrggbb`;
+- `ui.json` has `tokens` (every value, light) and `dark` (the colors of the dark scheme). Colors are `#rrggbb`;
   no value may hold `;`, `{`, `}`, `<`, `>` or a backslash. The build (`build/tokens.ts`) and the program's start
   (`entrypoints/web/theme.py`) check names, values and the contrast pairs of UI-11 and refuse an invalid file.
-- The frame's tokens are optional; the seven sidebar colours come all or none. `color-icon` colours the icons that
-  take their text's colour.
+- The frame's tokens are optional; the seven sidebar colors come all or none. `color-icon` colors the icons that
+  take their text's color.
 - The modern layer changes only through its tokens (`lift`, `press`, `glass-blur`, `glass-opacity`, `dot-gap`,
   `stack-step`, `ease-spring`, `duration-spring`, `duration-shimmer`). Motion follows STK-02: CSS for one element,
   AutoAnimate for lists, motion-v only on the spring, Number-Flow for figures, the View Transitions API between views;
   with reduced motion nothing moves (UI-14).
-- Charts take their colours from the tokens (`src/charts/tokens.ts`), never their own palette.
+- Charts take their colors from the tokens (`src/charts/tokens.ts`), never their own palette.
 - The dark scheme follows the account's theme and, without one, the device; no part has a scheme of its own.
 
 Token by token, contrast and the checks: [guide-design.md](references/guide-design.md) §4–§5.
@@ -148,7 +148,7 @@ Every text comes from the i18n files (UI-15, `aquarium-frontend` §9). A button 
 not "OK"); the message after it uses the same word ("Schedule deleted"); an error says what went wrong and what to
 do, without apology; an empty state says what is missing and offers the action; sentence case, no capitals for
 labels. The interface calls the people who sign in *users*, never *accounts* (a structural test checks it). The names
-of Aquarium's parts are never translated. Guide-screens §5.
+of Aquarium's parts are never translated. English texts in American English (DOC-15). Guide-screens §5.
 
 ## 8. The design phase
 
@@ -166,7 +166,7 @@ How PLN-16 is carried out:
    direction is chosen.
 4. **Rules win** where a model cannot be matched exactly (contrast, CSP, accessibility, Lucide): the nearest allowed
    solution, told and recorded in `records/design/`.
-5. **Agree** every colour and font with the user, write them into `config/frontend/ui.json` and only there, check the
+5. **Agree** every color and font with the user, write them into `config/frontend/ui.json` and only there, check the
    workbench and its contrast, confirm the building blocks of the interface, delete the playground topic.
 
 How to derive directions, rebuild a finished design and write tokens: [guide-design.md](references/guide-design.md).
@@ -178,7 +178,7 @@ How to derive directions, rebuild a finished design and write tokens: [guide-des
 | every class exists; Tabler's component classes only in their component | `frontend/tests/build/classes.test.ts` | `scripts/dev scripts/vue.py related <file>` |
 | Sass on tokens, ordered, no warnings | stylelint, the build | `scripts/dev scripts/vue.py check` |
 | tokens valid, contrast of the pairs | `build/tokens.ts`, `theme.py` | the build, the program's start |
-| CSP, console, labels, names, colours from `ui.json`, the frame's tokens | `tests/browser/test_interface.py` | browser tests |
+| CSP, console, labels, names, colors from `ui.json`, the frame's tokens | `tests/browser/test_interface.py` | browser tests |
 | axe on every page, light, dark, phone; focus ring in pixels | `tests/browser/test_accessibility.py` | browser tests |
 | contrast of every text as drawn; disabled controls readable; reduced motion | `tests/browser/test_interface.py` | browser tests |
 | screenshots of the frame, the islands and every workbench section per architecture | `tests/browser/test_screens.py` | browser tests; `--update-screenshots` after a meant change, looked at before the commit |
@@ -215,21 +215,21 @@ STK-04, STK-06 (in `aquarium-stack`), SEC-08 (the CSP, in `aquarium-security`), 
 | `badge bg-success` | `StatusBadge` with a `tone` |
 | `me-2` between buttons | `btn-list` |
 | `.container-xl` and a `page-header` in a view | the frame and `PageHeader` |
-| `<style scoped>`, a colour written in a partial | a partial with `var(--…)` from the tokens |
+| `<style scoped>`, a color written in a partial | a partial with `var(--…)` from the tokens |
 | a spinner, "Loading…" | `SkeletonLines` |
 | an alert after saving | `notify()` |
-| a font from Google Fonts | a self-hosted font with a free licence, named in the tokens (STK-02) |
-| a new colour for one screen | a token used everywhere it means the same |
+| a font from Google Fonts | a self-hosted font with a free license, named in the tokens (STK-02) |
+| a new color for one screen | a token used everywhere it means the same |
 | dimmed disabled controls (`opacity`) | the neutral disabled look of the tokens, at least 3:1 (UI-14) |
 | animation on every card, entrance effects on load | motion only to answer an action or show a change |
 | the design phase as one finished design picked by the agent | directions as equals; the user chooses (PRI-09) |
 
 ## 12. Never
 
-- A colour, size, font or duration outside `ui.json`.
+- A color, size, font or duration outside `ui.json`.
 - A class the stylesheet lacks, a Tabler component class outside its component, a second icon set.
 - A library for a purpose the package covers, or one that changes DOM Vue renders (STK-04, STK-05).
-- Information by colour alone; an icon-only button without a name; a control without a visible focus.
+- Information by color alone; an icon-only button without a name; a control without a visible focus.
 - A visible tool or component without its workbench section.
 - A design rule bent silently to match a model.
 

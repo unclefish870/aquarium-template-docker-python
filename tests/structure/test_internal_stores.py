@@ -258,7 +258,7 @@ FIXED = {
 }
 
 
-def _modelled() -> set[str]:
+def _modeled() -> set[str]:
     texts = [path.read_text(encoding="utf-8") for path in SRC.rglob("models.py")]
     return {m.group(1) for text in texts for m in re.finditer(r'db_table = "(\w+)"', text)}
 
@@ -296,11 +296,11 @@ def test_every_table_is_bounded_or_of_a_fixed_size() -> None:
     """A new table must say how it stays small before its tests pass."""
     covered = {table for store in STORES for table in store.tables}
     assert not covered & FIXED.keys(), "a table is both bounded and fixed"
-    assert _modelled() - OUTSIDE_MODELS <= covered | FIXED.keys(), (
+    assert _modeled() - OUTSIDE_MODELS <= covered | FIXED.keys(), (
         "tables without a bound or a fixed size: "
-        f"{sorted(_modelled() - OUTSIDE_MODELS - covered - FIXED.keys())}"
+        f"{sorted(_modeled() - OUTSIDE_MODELS - covered - FIXED.keys())}"
     )
-    gone = (covered | FIXED.keys()) - _modelled() - OUTSIDE_MODELS
+    gone = (covered | FIXED.keys()) - _modeled() - OUTSIDE_MODELS
     assert not gone, f"entries of tables that do not exist: {sorted(gone)}"
 
 

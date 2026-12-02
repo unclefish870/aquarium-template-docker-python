@@ -138,7 +138,7 @@ def test_invalid_values_are_rejected(repository: SettingsRepository, key: str, v
 
 @pytest.mark.parametrize(
     ("key", "message"),
-    [("log.file_count", "setting_not_changeable"), ("log.colour", "setting_unknown")],
+    [("log.file_count", "setting_not_changeable"), ("log.color", "setting_unknown")],
 )
 def test_keys_that_cannot_be_changed_are_rejected(
     repository: SettingsRepository, key: str, message: str
@@ -291,7 +291,7 @@ def test_the_start_check_renames_removes_and_reports(
             "INSERT INTO setting (scope, subject, key, value) VALUES (?, ?, ?, ?)",
             [
                 ("system", "", "ui.look", "dark"),
-                ("system", "", "log.colour", "red"),
+                ("system", "", "log.color", "red"),
                 ("system", "", "log.files", "maybe"),
                 ("role", "guest", "ui.theme", "dark"),
             ],
@@ -304,7 +304,7 @@ def test_the_start_check_renames_removes_and_reports(
         definition.scopes,
         definition.roles,
         {"ui.look": "ui.theme"},
-        frozenset({"log.colour"}),
+        frozenset({"log.color"}),
     )
     repository = DjangoSettingsRepository(
         type(config)(config.defaults, renamed), {}, {}, role_of=_role

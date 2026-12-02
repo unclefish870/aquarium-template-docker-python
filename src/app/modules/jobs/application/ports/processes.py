@@ -28,7 +28,7 @@ class JobProcess(Protocol):
         """Sends SIGTERM to the job process alone: it ends its own work.
 
         An item job finishes its current items first; its parallel workers and the tools they run
-        are not signalled, so that they finish them too. What is left once the job process ended
+        are not signaled, so that they finish them too. What is left once the job process ended
         is killed with its group.
         """
         ...
@@ -45,9 +45,9 @@ class JobProcess(Protocol):
         ...
 
     def load(self) -> tuple[float, int] | None:
-        """What the process and its children use now: percent of one core and bytes in memory.
+        """What the process and its children use now: percentage of one core and bytes in memory.
 
-        The percent counts from the call before; the first call only starts counting and, like
+        The percentage counts from the call before; the first call only starts counting and, like
         a call on an ended process, returns `None`.
         """
         ...

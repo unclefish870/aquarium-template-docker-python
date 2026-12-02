@@ -206,7 +206,7 @@ def test_a_restore_beside_the_core_brings_back_the_backups_documents_while_other
     With `serve` stopped a restore runs at once, without the deputy; another command holds the
     deputy meanwhile, and nothing ends its scribe for the switch. A write it read before the switch
     and wrote after it would put the documents of before into the restored folder; one between the
-    two moves would find no folder. Writers send to the deputy's scribe the whole time; afterwards
+    two moves would find no folder. Writers send to the deputy's scribe the whole time; afterward
     the group holds the backup's document, not the later one, and no writer heard an error.
     """
     files = DocumentFiles(paths.documents, ConfigFiles(paths.config), paths.locks)

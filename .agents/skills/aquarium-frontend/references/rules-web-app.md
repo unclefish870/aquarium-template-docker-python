@@ -99,7 +99,7 @@ browser": a second source next to the catalog.
 - Vue 3 with Vite and TypeScript, single-file components, Composition API with `<script setup lang="ts">` only.
 - Precompiled templates: no `unsafe-eval`, the CSP stays `'self'`.
 - Vue Router with typed routes; route names are checked by `vue-tsc`.
-- VueUse `core` for browser behaviour (keyboard, clipboard, visibility, media queries, title); `integrations` only for
+- VueUse `core` for browser behavior (keyboard, clipboard, visibility, media queries, title); `integrations` only for
   `useSortable` and what BootstrapVueNext needs. `useFetch`, `useAxios` and `useEventSource` are never used.
 - The rules of STK-04 apply: native first, the DOM belongs to Vue, fixed places for state, reduced motion.
 - Checks: ESLint with `eslint-plugin-vue`, `typescript-eslint`, `eslint-plugin-vuejs-accessibility` and

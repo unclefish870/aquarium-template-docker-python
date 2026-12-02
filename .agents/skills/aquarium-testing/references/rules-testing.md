@@ -8,7 +8,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 ## QUA-09 Test levels
 
-**Rule.** Tests are organised in levels:
+**Rule.** Tests are organized in levels:
 
 | Level | What | With |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ it as a check of its own, with its time, and the user decides (QUA-14).
 image works as shipped. A random order finds the test that only passes after another one; a time limit turns a test
 that hangs into a failure instead of a gate that never ends; without the network no test depends on another computer.
 
-**Rejected alternatives.** "Mocks instead of fakes": mocks test calls, not behaviour, and drift silently. "Only
+**Rejected alternatives.** "Mocks instead of fakes": mocks test calls, not behavior, and drift silently. "Only
 end-to-end tests": slow, and failures do not point to the cause.
 
 **Applies when.** Always.
@@ -91,7 +91,7 @@ diff is just as fast.
 
 **Rule.** Every parser and adapter is tested with Hypothesis: tool outputs, file names, configuration and settings
 loaders, the backup manifest, import formats. In the interface, `fast-check` does the same for every function that
-reads or formats text it did not write itself: the texts with their placeholders, the colours of a tool's output, a
+reads or formats text it did not write itself: the texts with their placeholders, the colors of a tool's output, a
 stored layout.
 
 **Why.** Parsers fail on inputs nobody thought of. Hypothesis generates them systematically.

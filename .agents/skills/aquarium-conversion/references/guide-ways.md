@@ -13,7 +13,7 @@ existing code (CNV-08). The rules are in [rules-conversion.md](rules-conversion.
 | a repository in another language, also with history | B, always | its history is not the history of the Python program; the code is only the reference |
 | loose files, a download, a ZIP, an export of an AI builder without its history | B | nothing to keep |
 | an incomplete or partial program, parts of several | B | the template is the cleaner start |
-| a program known only from its behaviour (reverse engineering) | B, always | there is no source to keep |
+| a program known only from its behavior (reverse engineering) | B, always | there is no source to keep |
 
 The question to the user names the recommendation with its reason in one sentence and the other way as the
 alternative. Their answer goes into `conversion_path` (PLN-05).
@@ -99,7 +99,7 @@ report.
 | `Dockerfile`, Compose files | Aquarium's; ports, volumes and settings of the old ones become settings, `/config` and `/data` (CTR-13); the old files go |
 | CI workflows | Aquarium's workflows; a job without counterpart only by STK-06 (CNV-09) |
 | `AGENTS.md`, `CLAUDE.md`, other agent files | Aquarium's files; the project's own instructions into the project-owned sections of `AGENTS.md` |
-| `tests/` | the old tests stay runnable until the characterisation and new tests cover them (CNV-09) |
+| `tests/` | the old tests stay runnable until the characterization and new tests cover them (CNV-09) |
 | a package folder `app` | the program's package is renamed or moved into the modules of `src/app/` in its milestone; never mixed with Aquarium's `app` |
 
 ## 6. Branches and history (CNV-07)

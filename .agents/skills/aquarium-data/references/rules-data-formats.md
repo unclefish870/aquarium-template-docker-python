@@ -95,7 +95,7 @@ ruff, mypy, pytest, import-linter and uv), `uv.lock` (written only by uv) and `c
 
 ## FMT-05 YAML
 
-**Rule.** YAML holds how the program works: runtime behaviour, pipelines, thresholds, tool timeouts, and
+**Rule.** YAML holds how the program works: runtime behavior, pipelines, thresholds, tool timeouts, and
 `logging.yaml` (which maps 1:1 to `dictConfig`). Every YAML file has a `schema_version` and comments directly at the
 values. A setting users change is not in YAML but in the settings definition (FMT-07); each key is in exactly one of
 the two. YAML is read only with `yaml.safe_load`.
@@ -177,7 +177,7 @@ invalid one stops the start (FMT-09).
 `export setting` writes the values in effect, per scope and subject, as a JSON document to `/data/exports` (DAT-01):
 `format` `aquarium-settings`, `version`, then `system` (key → value), `roles` and `users` (subject → key → value), each
 value a JSON value of its setting's type. `import setting` checks every value against the definition and every
-module's `check` against the values in effect afterwards, and stores the rest in one transaction (`--dry-run` names
+module's `check` against the values in effect afterward, and stores the rest in one transaction (`--dry-run` names
 every value that would change, before and after, and every value left out). Both take a file name in that folder,
 never a path; an upload through `transfer` goes there first. Every account exports and imports its own preferences
 (`change="owner"`) with `export preference` and `import preference`: the same form with one account in `users`, and in
@@ -241,7 +241,7 @@ ignored with a warning at the start and the default applies; it stays stored, so
 A renamed key is moved to its new name, a removed key deleted. A stored value must never make the program unusable.
 All files are read and written explicitly as UTF-8.
 
-**Why.** Errors in configuration must surface at start, not as strange behaviour hours later.
+**Why.** Errors in configuration must surface at start, not as strange behavior hours later.
 
 **Rejected alternatives.** "Dictionaries with defaults": typos disappear, and defaults end up in code (PRI-13).
 

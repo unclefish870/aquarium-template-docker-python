@@ -9,6 +9,7 @@ from typing import cast
 
 import pytest
 
+import blocks
 from app.catalog.commands import COMMANDS
 from app.catalog.model import Kind
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS
@@ -226,3 +227,50 @@ def test_every_text_of_an_island_comes_with_its_page(place: str, key: str) -> No
 def test_every_reason_of_a_sign_out_has_its_text(reason: str) -> None:
     """The page signed out builds the key from the reason (SignedOutIsland.vue)."""
     assert f"web.signed_out.reason_{reason.replace('-', '_')}" in TEXTS["en"]
+
+
+# The code that may name a text key: the program, the interface, the scripts and the definitions of
+# settings and blocks. The tests do not count, nor the built interface.
+_KEY_USERS = ("src/", "frontend/src/", "frontend/build/", "scripts/", "config/")
+_KEY_SKIPS = (
+    "config/frontend/i18n/",
+    "src/app/entrypoints/web/static/build/",
+    "frontend/src/api/generated.ts",
+)
+
+
+def _code_naming_keys() -> str:
+    return "\n".join(
+        content
+        for name in blocks.files()
+        if name.startswith(_KEY_USERS)
+        and not name.startswith(_KEY_SKIPS)
+        and name.endswith((".py", ".ts", ".vue", ".html", ".js", ".toml", ".yaml", ".xml"))
+        and (content := blocks.text(name)) is not None
+    )
+
+
+def _unused(keys: list[str], code: str) -> list[str]:
+    """The keys no code names, whole or as the start of a key it builds (`f"cli.job_{state}"`)."""
+    unused = []
+    for key in keys:
+        if re.search(rf"(?<![\w.]){re.escape(key)}(?!\w|\.\w)", code):
+            continue
+        starts = [key[: cut.end()] for cut in re.finditer(r"[._]", key)]
+        if not any(
+            re.search(rf"""["'`]{re.escape(start)}(?:\$\{{|\{{|["'`]\s*\+|["'`])""", code)
+            for start in starts
+        ):
+            unused.append(key)
+    return unused
+
+
+def test_every_text_is_used() -> None:
+    """UI-15: a text no code names any more is removed with that code, in every language."""
+    assert _unused(sorted(TEXTS["en"]), _code_naming_keys()) == []
+
+
+def test_the_check_for_unused_texts_finds_each_kind() -> None:
+    code = 't("vue.app.title")\nkey = f"cli.job_{state}"\nprefix = "web.django.login."\n'
+    keys = ["vue.app.title", "cli.job_stopped", "web.django.login.title", "web.yes", "vue.app"]
+    assert _unused(keys, code) == ["web.yes", "vue.app"]

@@ -121,4 +121,4 @@ committed. At the end `playwright trace close` (inside `.git/debug/` as well), t
 When only the user's browser shows it (their data, their device, an extension, a proxy in front of the program):
 ask for numbered steps they took, the address, the time, the error ID the frame showed, a screenshot, and the
 messages of the browser's console. The error ID leads to `browser_error` in the log (§1). Then build the loop with
-their data, anonymised, in a Vitest or browser test.
+their data, anonymized, in a Vitest or browser test.

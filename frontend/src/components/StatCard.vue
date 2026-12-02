@@ -15,7 +15,7 @@ defineProps<{
   /** How the figure is written, as Intl.NumberFormat takes it: a unit, a percentage, decimal places. */
   format?: Format;
   hint?: string;
-  /** The colour of the edge, for a figure that needs attention. */
+  /** The color of the edge, for a figure that needs attention. */
   status?: Tone;
   to?: RouteLocationRaw;
 }>();

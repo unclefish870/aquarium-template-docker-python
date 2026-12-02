@@ -438,7 +438,7 @@ class EventTableHandler(logging.Handler):
         left_out: Events never stored, whatever their level, for example one that carries a
             one-time code meant for the container log only.
         paused: Tells whether a restore runs; meanwhile the records wait in the queue, and are
-            stored in the restored database afterwards (BAK-04). The queue holds `most` of them;
+            stored in the restored database afterward (BAK-04). The queue holds `most` of them;
             newer ones are dropped, and the entry `event_spool_dropped` (`spool` is `queue`)
             tells how many.
         most: How many records wait at most.

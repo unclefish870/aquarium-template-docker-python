@@ -65,7 +65,7 @@ describe("styles", () => {
     }
   });
 
-  it("sets Tabler's colours from ui.json, the dark ones in the dark colour mode", () => {
+  it("sets Tabler's colors from ui.json, the dark ones in the dark color mode", () => {
     expect(css).toContain(`--color-accent: ${tokens.light["color-accent"]};`);
     expect(css).toContain("--bs-primary: var(--color-accent);");
     expect(css).toContain("--bs-primary-fg: var(--color-accent-text);");
@@ -167,7 +167,7 @@ describe("the step on the CSS", () => {
     );
   });
 
-  it("works out a derived property of the page again in each part with a colour mode of its own", () => {
+  it("works out a derived property of the page again in each part with a color mode of its own", () => {
     expect(
       step(
         ":root, :host { --fg: var(--body-color); --gap: 1px; color: var(--fg); } " +
@@ -201,7 +201,7 @@ describe("the frame's own tokens", () => {
     return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
   };
 
-  // ui.json without the optional tokens, and with the icons' colour, as a project may write it.
+  // ui.json without the optional tokens, and with the icons' color, as a project may write it.
   const folder = mkdtempSync(join(tmpdir(), "ui-json-"));
   const shipped = JSON.parse(readFileSync(UI_JSON, "utf-8")) as {
     tokens: Record<string, string>;
@@ -224,7 +224,7 @@ describe("the frame's own tokens", () => {
   ).css;
   afterAll(() => rmSync(folder, { recursive: true }));
 
-  it("gives the sidebar its colours from the tokens, in no colour mode of its own", () => {
+  it("gives the sidebar its colors from the tokens, in no color mode of its own", () => {
     const sidebar = rule(".navbar-vertical");
     expect(sidebar).toContain("--bs-navbar-bg: var(--color-sidebar-background, #262626);");
     expect(sidebar).toContain("--bs-navbar-active-bg: var(--color-sidebar-active-background,");
@@ -237,7 +237,7 @@ describe("the frame's own tokens", () => {
     );
   });
 
-  it("draws the sidebar's colour and border behind it down to the end of the page, on a wide screen", () => {
+  it("draws the sidebar's color and border behind it down to the end of the page, on a wide screen", () => {
     const strip =
       /@media \(width >= 992px\) \{\s*\.page:has\(> \.navbar-vertical\.navbar-expand-lg\)::before \{([^}]*)\}/.exec(
         css,
@@ -250,7 +250,7 @@ describe("the frame's own tokens", () => {
     );
   });
 
-  it("fixes no part of the interface to one colour mode, but the workbench's panes", () => {
+  it("fixes no part of the interface to one color mode, but the workbench's panes", () => {
     const fixed = readdirSync(resolve(FRONTEND, "src"), { recursive: true, encoding: "utf-8" })
       .filter((path) => path.endsWith(".vue") && !path.startsWith("workbench/"))
       .filter((path) =>
@@ -259,7 +259,7 @@ describe("the frame's own tokens", () => {
     expect(fixed).toEqual([]);
   });
 
-  it("takes the bar's surface and the headings' colour and font from the tokens", () => {
+  it("takes the bar's surface and the headings' color and font from the tokens", () => {
     expect(rule(".app-header")).toContain(
       "--bs-glass-surface: var(--color-header-background, var(--color-surface));",
     );
@@ -283,7 +283,7 @@ describe("the frame's own tokens", () => {
     expect(bare).toMatch(/\.navbar-vertical \{[^}]*color-scheme: dark;/);
   });
 
-  it("colours the icons only with `color-icon`, never in buttons, badges, alerts, statuses or the sidebar", () => {
+  it("colors the icons only with `color-icon`, never in buttons, badges, alerts, statuses or the sidebar", () => {
     expect(css).not.toContain("color: var(--color-icon)");
     expect(withIcons).toContain(
       ":where(.icon:not(.btn *, .badge *, .alert *, .status *, .navbar-vertical *)) {\n  color: var(--color-icon);",

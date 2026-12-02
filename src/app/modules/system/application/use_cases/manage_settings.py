@@ -55,7 +55,7 @@ class ManageSettings:
                 terminal, which changes them as they are.
 
         Returns:
-            The affected settings as they are afterwards.
+            The affected settings as they are afterward.
 
         Raises:
             SettingsError: The key is unknown or not changeable in the scope, the value does not

@@ -13,7 +13,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.platform.config import setting_keys, yaml_only_keys
 from conftest import shipped_definition
-from documents import GENERATED, LANGUAGES, parts, section
+from documents import FRAME, GENERATED, LANGUAGES, parts, section, top_sections
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = sorted((ROOT / "docs").glob("*.md"))
@@ -134,6 +134,77 @@ def test_a_document_in_english_and_german_is_read_per_part(
     ] == ["| `0` | ok |", "| `0` | gut |"]
 
 
+FRAMED = [path for path in DOCS if path.name != "README.md"]
+
+
+@pytest.mark.parametrize("path", FRAMED, ids=lambda path: path.name)
+def test_every_document_has_the_frame(path: Path) -> None:
+    """DOC-03: `Overview` first, `See also` last, the five frame sections after the own topics."""
+    for language, part in parts(path).items():
+        frame = FRAME[language]
+        names = top_sections(part)
+        assert names[:1] == [frame[0]], f"{language}: the first section is not {frame[0]!r}"
+        assert names[-1:] == [frame[-1]], f"{language}: the last section is not {frame[-1]!r}"
+        inner = names[1:-1]
+        middle = [name for name in inner if name in frame[1:-1]]
+        assert middle == sorted(middle, key=frame.index), f"{language}: frame order {middle}"
+        assert inner[len(inner) - len(middle) :] == middle, (
+            f"{language}: a topic stands after {middle[0] if middle else ''!r}"
+        )
+
+
+def test_the_map_names_every_file_and_folder_of_docs_and_nothing_else() -> None:
+    """DOC-03: `docs/README.md` has a row for everything in `docs/`, and no row without a file."""
+    text = (ROOT / "docs" / "README.md").read_text(encoding="utf-8")
+    named = set(re.findall(r"^\| \[[^\]]+\]\(([^)]+)\) \|", text, re.MULTILINE))
+    present = {
+        path.name + ("/" if path.is_dir() else "")
+        for path in (ROOT / "docs").iterdir()
+        if path.name != "README.md"
+    }
+    assert named == present
+
+
+_FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
+_LINK = re.compile(r"\]\(([^)\s]+)\)")
+_HEADING = re.compile(r"^#{1,6} +(.+?) *$", re.MULTILINE)
+
+
+def _anchors(text: str) -> set[str]:
+    """The anchors GitHub gives the headings of a Markdown document."""
+    anchors = set()
+    for heading in _HEADING.findall(_FENCE.sub("", text)):
+        plain = re.sub(r"[`*]", "", heading).lower()
+        anchors.add(re.sub(r"[^\w\- ]", "", plain).replace(" ", "-"))
+    return anchors
+
+
+@pytest.mark.parametrize("path", DOCS, ids=lambda path: path.name)
+def test_every_link_of_a_document_leads_to_a_file_and_heading(path: Path) -> None:
+    """A link between the documents opens the file, and the heading it names is there."""
+    broken = []
+    for link in _LINK.findall(_FENCE.sub("", path.read_text(encoding="utf-8"))):
+        if link.startswith(("https://", "http://", "mailto:")):
+            continue
+        file, _, anchor = link.partition("#")
+        target = (path.parent / file).resolve() if file else path
+        if not target.exists():
+            broken.append(f"{link}: no such file")
+        elif (
+            anchor
+            and target.suffix == ".md"
+            and anchor not in _anchors(target.read_text(encoding="utf-8"))
+        ):
+            broken.append(f"{link}: no such heading")
+    assert broken == []
+
+
+def test_the_frame_is_found_in_both_parts_and_out_of_code_blocks() -> None:
+    """Guards the helper: a heading inside a code block is no section, each part has its frame."""
+    part = "### Overview\n\nx\n\n```bash\n# not a heading\n```\n\n#### Detail\n\n### See also\n"
+    assert top_sections(part) == ["Overview", "See also"]
+
+
 def test_the_template_documents_are_english() -> None:
     """The template ships English documents; a project may choose German as well (DOC-06)."""
     assert LANGUAGES in (["en"], ["en", "de"], ["de"])
@@ -176,9 +247,9 @@ def test_every_database_table_is_documented() -> None:
     Django's own tables (auth, sessions, migrations) are Django's documentation's.
     """
     models = [path.read_text(encoding="utf-8") for path in (ROOT / "src").rglob("models.py")]
-    modelled = {m.group(1) for text in models for m in re.finditer(r'db_table = "(\w+)"', text)}
-    assert {"job", "event", "web_account"} <= modelled
-    created = modelled
+    modeled = {m.group(1) for text in models for m in re.finditer(r'db_table = "(\w+)"', text)}
+    assert {"job", "event", "web_account"} <= modeled
+    created = modeled
     for language, part in parts(ROOT / "docs" / "data.md").items():
         tables = section(part, "Tables", language)
         assert created <= set(re.findall(r"^\| `([^`]+)` \|", tables, re.MULTILINE))

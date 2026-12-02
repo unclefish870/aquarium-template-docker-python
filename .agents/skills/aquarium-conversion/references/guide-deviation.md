@@ -14,8 +14,8 @@ Work from the inventory, section by section of the template `conversion-deviatio
    unchanged; a part that needs any change "deviates". The Aquarium means are named concretely (`outgoing`, a
    `schedulable` command, `settings.xml`), the effort as small (within one step), medium (one milestone) or large
    (several milestones), the rule IDs those of the area.
-3. **Functions:** one row per function of the inventory, also behaviour found only in the code. Target: the module,
-   the command (`verb object`), the view. Decision: keep or drop, the user's. A behaviour that looks like a bug (a
+3. **Functions:** one row per function of the inventory, also behavior found only in the code. Target: the module,
+   the command (`verb object`), the view. Decision: keep or drop, the user's. A behavior that looks like a bug (a
    wrong rounding, a silent data loss) gets its own row with the question "keep as it is, or fix?"; the answer becomes
    a plan item, never an assumption.
 4. **Pitfalls:** each hit of the inventory with its fix and how it is proven fixed (a gate, a test).
@@ -89,7 +89,7 @@ The planning of a new program with these additions:
 - `conversion_path` and `migration` are among the mandatory items; `migration` is answered by the approved report
   and the migration path.
 - The milestones, in this order: the setup step (CNV-06); then the modules, in the order their data depends on each
-  other, each one rebuilding its functions with their characterisation tests green; the data migration once the
+  other, each one rebuilding its functions with their characterization tests green; the data migration once the
   modules that own the data exist (CNV-10); the closing milestone (FIN-01).
 - **Scope "single modules"** (PLN-19): each converted module takes over its functions and their data completely; the
   old program stops offering them when the user switches; a piece of data is written by only one of the two programs
@@ -100,5 +100,5 @@ The planning of a new program with these additions:
 
 The old tests stay runnable in the dev container (or in their throwaway container for another language) while they
 still prove something the new tests do not. A module's milestone converts or removes the old tests of that module once
-its characterisation and unit tests cover their cases; the commit names which old tests it retires and why. No old
-test is deleted while it is the only proof of a behaviour.
+its characterization and unit tests cover their cases; the commit names which old tests it retires and why. No old
+test is deleted while it is the only proof of a behavior.

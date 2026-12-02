@@ -38,7 +38,7 @@ def test_the_deepest_mount_decides_the_file_system(tmp_path: Path) -> None:
      ("cifs", True), ("smb3", True), ("9p", True), ("drvfs", True), ("fuse.sshfs", True),
      ("fuse", True), (None, False)],
 )  # fmt: skip
-def test_network_and_fuse_file_systems_are_recognised(kind: str | None, network: bool) -> None:
+def test_network_and_fuse_file_systems_are_recognized(kind: str | None, network: bool) -> None:
     assert is_network(kind) is network
 
 

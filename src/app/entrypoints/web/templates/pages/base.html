@@ -19,7 +19,7 @@
   {% endblock %}
 </head>
 <body{% block body_attributes %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% endblock %}>
-  {# Tabler's page; the centred pages add page-center (panel.html). #}
+  {# Tabler's page; the centered pages add page-center (panel.html). #}
   <div id="page" class="page{% block page %}{% endblock %}">
     <a class="skip-link visually-hidden-focusable" href="#main">{% t "web.skip" %}</a>
     {% block body %}{% endblock %}

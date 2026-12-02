@@ -125,7 +125,7 @@ function load(tokens: ChartTokens) {
 const starts = computed(() => props.jobs.map((hour) => Date.parse(hour.hour)));
 
 function ended(tokens: ChartTokens) {
-  const colours: Record<Outcome, string> = { finished: tokens.ok, failed: tokens.error, stopped: tokens.control };
+  const colors: Record<Outcome, string> = { finished: tokens.ok, failed: tokens.error, stopped: tokens.control };
   return {
     legend: { top: 0, type: "scroll" },
     grid: { top: 40, left: 56, right: 24, bottom: 32 },
@@ -143,7 +143,7 @@ function ended(tokens: ChartTokens) {
       name: t(`vue.charts.${outcome}`),
       type: "bar" as const,
       stack: "jobs",
-      itemStyle: { color: colours[outcome] },
+      itemStyle: { color: colors[outcome] },
       cursor: "pointer",
       data: props.jobs.map((hour) => hour[outcome]),
     })),

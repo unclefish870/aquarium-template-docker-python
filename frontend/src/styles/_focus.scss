@@ -1,11 +1,11 @@
-// Visible focus for keyboard use (UI-14): an outline in the focus colour on every element, besides the ring Tabler
+// Visible focus for keyboard use (UI-14): an outline in the focus color on every element, besides the ring Tabler
 // draws around its controls, so that links and the skip link show it too.
 :focus-visible {
   outline: var(--outline) solid var(--color-focus);
   outline-offset: calc(var(--line) * 2);
 }
 
-// An entry of a list that acts: its neighbours and a scrolling list would cover an outline outside, so it is drawn
+// An entry of a list that acts: its neighbors and a scrolling list would cover an outline outside, so it is drawn
 // inside the entry.
 .list-group-item-action:focus-visible {
   outline-offset: calc(var(--outline) * -1);

@@ -226,12 +226,12 @@ def test_every_field_has_a_label(page: Page, visitor: Page, path: str) -> None:
         expect(page.locator("select").first).to_be_visible()  # once the app has its data
     if path == "/login":
         expect(page.locator("input").first).to_be_visible()  # once the island is there
-    unlabelled = page.evaluate(
+    unlabeled = page.evaluate(
         """[...document.querySelectorAll('input:not([type=hidden]), select, textarea')]
             .filter(field => field.labels.length === 0 && !field.getAttribute('aria-label'))
             .map(field => field.outerHTML)"""
     )
-    assert unlabelled == []
+    assert unlabeled == []
 
 
 def test_every_button_and_link_has_a_name(
@@ -267,7 +267,7 @@ def test_the_colors_come_from_ui_json_in_both_schemes(
 
 
 _STYLE = "(element, name) => getComputedStyle(element)[name]"
-# The colour a custom property holds, as the browser computes it on an element of its own.
+# The color a custom property holds, as the browser computes it on an element of its own.
 _PROPERTY = """(element, name) => {
   const probe = document.createElement("i");
   probe.style.color = getComputedStyle(element).getPropertyValue(name);
@@ -284,7 +284,7 @@ def test_the_frame_takes_its_own_tokens_in_both_schemes(
     browser: Browser, server: Running, signed_in: Any, scheme: Literal["light", "dark"]
 ) -> None:
     """UI-11: the sidebar, the bar and the headings take `color-sidebar-*`,
-    `color-header-background`, `color-heading` and `font-heading`; the sidebar has no colour mode
+    `color-header-background`, `color-heading` and `font-heading`; the sidebar has no color mode
     of its own, and the keyboard's focus in it shows `color-sidebar-focus`."""
     theme = server.theme
     values = {**theme.tokens, **theme.dark} if scheme == "dark" else dict(theme.tokens)
@@ -315,7 +315,7 @@ def test_the_frame_takes_its_own_tokens_in_both_schemes(
     header = page.locator(".app-header")
     surface = header.evaluate(_PROPERTY, "--bs-glass-surface")
     assert surface == rgb(values["color-header-background"])
-    # The title of a view keeps the text colour, as Tabler draws it; the other headings take
+    # The title of a view keeps the text color, as Tabler draws it; the other headings take
     # `color-heading`, here the one in the workbench's frame of this scheme.
     first = theme.tokens["font-heading"].split(",")[0].strip("'\" ")
     title = page.locator("main h1.page-title")
@@ -464,7 +464,7 @@ def test_the_workbench_moves_nothing_with_reduced_motion(page: Page) -> None:
     page.mouse.up()
 
 
-# Every text of the page with the colour it is drawn in, the opacity of its ancestors taken in, and
+# Every text of the page with the color it is drawn in, the opacity of its ancestors taken in, and
 # its box in the page. Hidden texts are left out; disabled ones, which WCAG exempts, are measured
 # apart: only they, or all but them.
 _TEXTS = """(disabled) => {
@@ -531,10 +531,10 @@ _TEXTS = """(disabled) => {
   }
   return texts;
 }"""
-# The texts below their minimum: each against the colour most of its box has in a screenshot of the
+# The texts below their minimum: each against the color most of its box has in a screenshot of the
 # page, as the eye sees it, with tints, glass and every layer below (WCAG 2, UI-14). The glyphs'
-# own colour does not count as the background: on a gradient every shade is rare, and the text's
-# one colour would win; only when the box holds nothing else is it measured against itself.
+# own color does not count as the background: on a gradient every shade is rare, and the text's
+# one color would win; only when the box holds nothing else is it measured against itself.
 _TOO_FAINT = """async ([png, texts]) => {
   const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
   const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
@@ -624,7 +624,7 @@ def test_every_text_of_the_workbench_keeps_its_contrast_as_drawn(
 
 
 # What a disabled text keeps at least against what is drawn behind it (UI-14): Bootstrap's dimmed
-# colours left the white text of a primary button 1.3:1 on its paler blue; the template's own
+# colors left the white text of a primary button 1.3:1 on its paler blue; the template's own
 # neutral look holds 3:1.
 _DISABLED_FLOOR = 3
 
@@ -666,10 +666,10 @@ _FOCUS = """async () => {
   };
   const field = element.closest(".code-editor");
   const shown = ring(element) || (field !== null && ring(field));
-  const labelledBy = (element.getAttribute("aria-labelledby") ?? "").split(/\\s+/)
+  const labeledBy = (element.getAttribute("aria-labelledby") ?? "").split(/\\s+/)
     .map(id => document.getElementById(id)?.textContent ?? "").join(" ");
   const labels = [...(element.labels ?? [])].map(label => label.textContent).join(" ");
-  const name = [labelledBy, element.getAttribute("aria-label"), labels, element.textContent,
+  const name = [labeledBy, element.getAttribute("aria-label"), labels, element.textContent,
     element.getAttribute("title"), element.getAttribute("alt")].find(text => text?.trim());
   return {
     section: element.closest("main section.card[id]")?.id ?? null,

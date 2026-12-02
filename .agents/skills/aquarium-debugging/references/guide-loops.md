@@ -17,7 +17,7 @@ and log is `aquarium-operations` guide-diagnosis.
 The traceback names the line where it failed, not the line that is wrong: read up the frames to the first one in the
 program's own code, then ask which value there was not what the code assumed and where it came from.
 
-Data from the user's installation (a file, a record, an export) comes into a test only anonymised: names, addresses,
+Data from the user's installation (a file, a record, an export) comes into a test only anonymized: names, addresses,
 amounts and texts replaced unless the bug depends on them, and never a secret. Small data is written into the test as
 literals; a larger file goes next to the module's tests as a fixture, with a comment that says what it shows.
 
@@ -109,7 +109,7 @@ A flaky test is never retried, marked, skipped or given a longer wait to get gre
   is the minimal case.
 - The local example database (`.hypothesis/`, not committed) replays it first on the next run, so the loop stays red
   until it is fixed; `--hypothesis-seed=<n>` repeats a whole run.
-- Keep it for good: an `@example(...)` on the property test, or a plain test with the value, named for the behaviour.
+- Keep it for good: an `@example(...)` on the property test, or a plain test with the value, named for the behavior.
   Fix, then let the property run again with the `full` profile once (`HYPOTHESIS_PROFILE=full`).
 
 ## 7. A probe that answers

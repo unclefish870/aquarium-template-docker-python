@@ -30,7 +30,7 @@ SECURITY_HEADERS: dict[str, object] = {
     },
 }
 _PACKAGE = __package__ or "app.entrypoints.web"
-# How long a session lasts; the clean-up removes it afterwards (DAT-17).
+# How long a session lasts; the clean-up removes it afterward (DAT-17).
 SESSION_AGE_SECONDS = 24 * 60 * 60
 
 

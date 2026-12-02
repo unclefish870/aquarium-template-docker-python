@@ -1,12 +1,12 @@
-// The template's own components on Tabler's (STK-02): an avatar takes one colour of the palette of ui.json, with the
-// initials in the accent's text colour, and the ribbon, which Tabler writes in white, takes it too on the accent. The
+// The template's own components on Tabler's (STK-02): an avatar takes one color of the palette of ui.json, with the
+// initials in the accent's text color, and the ribbon, which Tabler writes in white, takes it too on the accent. The
 // start check holds both pairs to 4.5:1 (UI-14). Where Tabler sets a value with !important, the rule here needs it too.
 @use "sass:map";
 @use "sass:string";
 @use "aquarium:tokens" as t;
 
-// Icons in their own colour when ui.json has `color-icon` (UI-11): only those that take the colour of their text, so
-// without weight. An icon in a button, a badge, an alert or a status, or in the sidebar, keeps its part's colour.
+// Icons in their own color when ui.json has `color-icon` (UI-11): only those that take the color of their text, so
+// without weight. An icon in a button, a badge, an alert or a status, or in the sidebar, keeps its part's color.
 @if map.has-key(t.$light, "color-icon") {
   :where(.icon:not(.btn *, .badge *, .alert *, .status *, .navbar-vertical *)) {
     color: var(--color-icon);
@@ -39,13 +39,13 @@ pre.command {
   overflow-wrap: anywhere;
 }
 
-// A link inside running text is underlined: its colour alone would not set it apart from the words around it (WCAG 2.2,
+// A link inside running text is underlined: its color alone would not set it apart from the words around it (WCAG 2.2,
 // 1.4.1). A link that stands by itself, in a menu, a list, a table or as a button, keeps Tabler's look.
 :is(p, dd, .card-footer, .form-text, .alert) > a:not(.btn) {
   text-decoration: underline;
 }
 
-// A step still to come is not disabled, only not reached yet: muted, not in Tabler's disabled colour, which keeps
+// A step still to come is not disabled, only not reached yet: muted, not in Tabler's disabled color, which keeps
 // only 2:1 (UI-14).
 .step-item.active ~ .step-item {
   color: var(--color-muted);

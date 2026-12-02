@@ -10,7 +10,7 @@ The binding rules are SEC-01 and SEC-13; the milestone review around it is in `a
 - **A milestone, a release, the closing milestone:** every pass below over the whole program, then the walk through
   `docs/security.md` (SEC-13).
 - **Read only while reviewing.** No fix, no reformatting, no package installed, no data changed until the report is
-  done; fixes come afterwards as steps of their own, each with its test first. Mixing both hides what was found.
+  done; fixes come afterward as steps of their own, each with its test first. Mixing both hides what was found.
 
 ## 2. Context first
 
@@ -23,7 +23,7 @@ Run them in this order; each looks for one kind of failure and reports what it i
 
 | Pass | Question | Where to look here |
 | --- | --- | --- |
-| 1. Input to sink | Does a value from outside reach a sink without the defence that sink needs? | new adapters, wrappers, `UploadPurpose`s, parsers; the search below |
+| 1. Input to sink | Does a value from outside reach a sink without the defense that sink needs? | new adapters, wrappers, `UploadPurpose`s, parsers; the search below |
 | 2. Sign-in and sessions | Is something reachable without a sign-in, or does a session outlive what ended it? | changes to `PUBLIC`, `middleware.py`, `sign_in.py`, session settings; new views outside the catalog |
 | 3. Who may do what | Is ownership or role checked on the server, on every way, before the effect? | new catalog entries and their flags; use cases with records of accounts; lists, exports, batches, jobs, schedules (guide-access.md) |
 | 4. Secrets and sensitive data | Can a secret or personal data reach a log, an answer, an error, an export, the repository, the image? | `os.environ`, new Docker secrets, `Sealer` purposes, `Kind.SECRET`, log calls with values, error values, results, test data, `.env`, Compose files |
@@ -107,7 +107,7 @@ Go through every candidate once more, as its adversary:
 
 1. **Find the code again.** A citation that does not match the code is rejected.
 2. **Try to disprove it:** a check upstream, a filter in the store, a database constraint, a transaction, the
-   middleware, a test that proves the opposite. If the defence closes the path, reject it and cite where.
+   middleware, a test that proves the opposite. If the defense closes the path, reject it and cite where.
 3. **Unseen pieces:** if the answer depends on code, configuration or a deployment fact that is not visible (the
    proxy in front, the user's NAS), mark it `unverified` and name exactly what would decide it.
 4. **Merge duplicates** across passes; keep the clearest form.
@@ -121,7 +121,7 @@ Go through every candidate once more, as its adversary:
 | high | a real failure of security or correctness, reachable under realistic conditions, with substantial harm |
 | medium | needs conditions, or harms a limited part |
 | low | a local weakness with little harm |
-| info | defence in depth, no harmful failure shown |
+| info | defense in depth, no harmful failure shown |
 
 Critical needs the concrete path from the visible code; a chain of assumptions is at most medium and `unverified`.
 

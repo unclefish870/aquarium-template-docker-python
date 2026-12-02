@@ -25,7 +25,7 @@ agent then moves the work into the existing repository: in a repository on GitHu
 default branch (GIT-02), it runs `scripts/convert prepare --template-owned-only --from <template> --target <repo>` from
 the fresh copy to add the template-owned files of the template version in use (the skills, `AGENTS.md`, the pointer
 files) and the planning records of the fresh copy (`records/`, without overwriting a file the repository has), record
-`[standards]` in `config/build/targets.toml` and initialise `records/conversion/`, so that every later session there
+`[standards]` in `config/build/targets.toml` and initialize `records/conversion/`, so that every later session there
 follows the rules and knows the planning so far. The repository may lie outside the fresh copy; the folders are taken
 as written from where the command runs. The planning so far is committed there once (`chore: add Aquarium planning
 files`), the one commit before the setup step (GIT-12). The fresh copy stays until the setup step, because the
@@ -35,7 +35,7 @@ decision (W1).
 
 In both ways the program follows every Aquarium rule in full at the end (CNV-11). The way changes only where the
 history lives. A program written in another language than Python — or rebuilt by reverse engineering — is always
-converted by way B; its code and artefacts serve only as the reference.
+converted by way B; its code and artifacts serve only as the reference.
 
 **Why.** A repository with history is worth keeping: it explains why the code is as it is, and its remote, issues
 and contributors stay connected. Material without such a history, or written in another language, gains nothing from
@@ -89,7 +89,7 @@ The agent reads and runs the existing program only in a container or in the play
 with the user's consent in each case). Whatever it needs to install for that follows PRI-15: the ladder, then the
 user's consent. For way B the existing program is placed in `inbox/` (PLN-15) as the read-only reference.
 
-**Why.** The inventory is the basis of the deviation report, the characterisation tests and the data migration.
+**Why.** The inventory is the basis of the deviation report, the characterization tests and the data migration.
 AI-generated prototypes routinely hide leaked frontend keys, mixed lockfiles, hardcoded addresses and missing server
 authentication; catching them in the inventory ensures none of them survive into the Aquarium build.
 
@@ -119,13 +119,13 @@ MCP, Vue and Tabler) is used and adapted until it fits — never replaced or dup
 CNV-11). Only genuinely new domain functions that Aquarium does not cover are built as new Aquarium modules
 (ARC-02–ARC-05, ARC-13) and extensions (STK-06).
 
-The report lists every existing function, including undocumented behaviour found in the inventory, and maps each one to
+The report lists every existing function, including undocumented behavior found in the inventory, and maps each one to
 its target Aquarium module, use case and command. Each function is kept or dropped; dropping one is the user's decision
 and becomes a non-goal. The user approves the report (`migration`, PLN-05). A deviation that the user explicitly wants
 to keep is a rule deviation under PRI-05 and PRI-06, never a silent exception; a tool outside the package is never kept
 (STK-05) but replaced by the package tool for its purpose.
 
-The look of an existing interface is kept as closely as possible within the rules: colours, fonts and spacing go into
+The look of an existing interface is kept as closely as possible within the rules: colors, fonts and spacing go into
 `config/frontend/ui.json`, and the screens are rebuilt with the package (Vue 3, BootstrapVueNext, Tabler Sass, Lucide;
 UI-05, UI-06, UI-11), like a finished design in the design phase (PLN-16); where a rule stands in the way, the nearest
 allowed solution is taken. Every visible change is listed in the report and is the user's decision. A program without a
@@ -157,7 +157,7 @@ targeted questions, completion gate, requirements summary, plan approval. In add
   compliance on every converted module, and the old program keeps serving the functions not converted yet; with a trial
   scope the data migration (CNV-10) is planned but runs only with the first real version,
 - the plan cuts the conversion into milestones: setup step first (CNV-06), then the modules, each step preserving
-  behaviour (CNV-05), the closing milestone last (FIN-01).
+  behavior (CNV-05), the closing milestone last (FIN-01).
 
 **Why.** A conversion is a new Aquarium project with a known starting point. The same flow gives the same guarantees:
 nothing starts with an open question, every module meets the rules, and "done" is proven.
@@ -169,35 +169,35 @@ works, not what the user wants from it now. "Extend first, convert later": build
 
 ---
 
-## CNV-05 Characterisation tests before any change
+## CNV-05 Characterization tests before any change
 
-**Rule.** Before the first change to the program's behaviour, characterisation tests record what it does today:
+**Rule.** Before the first change to the program's behavior, characterization tests record what it does today:
 representative and edge-case inputs with their outputs, the files and database contents it writes, its messages and
 exit codes. They run against the old program (way A in place, way B against the reference in `inbox/`, including for
 foreign-language or reverse-engineered programs) and keep the results as fixtures in `tests/`, with test data only:
-synthetic or anonymised copies, never real user data in Git.
+synthetic or anonymized copies, never real user data in Git.
 
 For the look of an existing interface:
 
 1. Capture reference screenshots of every existing screen in `records/conversion/screens/` during the inventory
    (CNV-02).
-2. Transfer colours, fonts and spacing into `config/frontend/ui.json` (UI-11, PLN-16) and rebuild the views with the
+2. Transfer colors, fonts and spacing into `config/frontend/ui.json` (UI-11, PLN-16) and rebuild the views with the
    package's components.
 3. Capture Playwright screenshots of the rebuilt screens and run
    `scripts/convert screens --old records/conversion/screens --new <rebuilt_dir> --out records/conversion/comparison`
    to place old and new side by side; agent and user compare them together, not pixel by pixel. Every difference forced
    by a rule is recorded in `records/conversion/deviation-report.md` (CNV-03).
 
-During the conversion every step keeps the characterisation tests green. A change of behaviour is a plan item with the
+During the conversion every step keeps the characterization tests green. A change of behavior is a plan item with the
 user's approval; the test is then changed in the same step and names the acceptance criterion ID.
 
-**Why.** A working program does many things nobody remembers to mention. Recording its behaviour and look first turns
-"preserve behaviour and look" from a promise into a concrete, reviewable gate.
+**Why.** A working program does many things nobody remembers to mention. Recording its behavior and look first turns
+"preserve behavior and look" from a promise into a concrete, reviewable gate.
 
 **Rejected alternatives.** "Use only the existing tests": they cover what their authors thought of, not everything the
 program does. "Compare the UI from memory at the end": visual drift discovered late is expensive to fix.
 
-**Applies when.** Every conversion, before the first behaviour-relevant change.
+**Applies when.** Every conversion, before the first behavior-relevant change.
 
 ---
 
@@ -234,7 +234,7 @@ program does. "Compare the UI from memory at the end": visual drift discovered l
 The program's own code moves into the Aquarium structure only in the following milestones, step by step (CNV-04).
 
 **Why.** The setup step turns the template into the project. In way A the project already exists, so the step adds
-Aquarium cleanly without overwriting existing work and must never touch the program's code before its behaviour is
+Aquarium cleanly without overwriting existing work and must never touch the program's code before its behavior is
 recorded.
 
 **Rejected alternatives.** "Move the whole program into the new structure in the setup step": one huge commit that no
@@ -308,7 +308,7 @@ Dockerfiles, CI workflows, deployment files) the agent applies PRI-07 and STK-01
 - **no overlap** and needed by a requirement: kept or added cleanly under STK-06, recorded in the plan with purpose,
   license and ADR.
 
-Existing tests are kept and run in the dev container until the characterisation tests and the new tests cover their
+Existing tests are kept and run in the dev container until the characterization tests and the new tests cover their
 cases; then they are converted or removed in the step that replaces them. Existing configuration values move into the
 Aquarium formats (FMT) with a migration for the user's settings (CNV-10).
 
@@ -316,7 +316,7 @@ Aquarium formats (FMT) with a migration for the user's settings (CNV-10).
 not are welcome under STK-06, as in any project.
 
 **Rejected alternatives.** "Keep all existing tools alongside Aquarium's": conflicting results and double maintenance.
-"Remove all existing tools at once": tests that still cover behaviour would be lost.
+"Remove all existing tools at once": tests that still cover behavior would be lost.
 
 **Applies when.** Every conversion.
 
@@ -330,7 +330,7 @@ not are welcome under STK-06, as in any project.
 2. Develop and test the migration on a copy, never on the only copy (DAT-12).
 3. Migrate into the Aquarium formats and onto the `/config` volume, or keep it in place as working data outside the
    program (`/data` or an external database, DAT-01).
-4. Verify the result against the characterisation tests and counts or checksums of the old data.
+4. Verify the result against the characterization tests and counts or checksums of the old data.
 5. The old deployment keeps running until the user accepts the new one; until then the way back is simply the old
    deployment with the copied data.
 
@@ -375,8 +375,8 @@ is suitable as a Python Docker application under Aquarium's constraints:
        - **Backend:** modular Python → adapt directly into Aquarium business modules (`domain`, `application`,
          `adapters`); unstructured or differently architected Python → extract the domain logic and rebuild it cleanly
          inside Aquarium modules; another programming language or foreign system → rebuild completely in Python to
-         Aquarium standards, including reverse engineering of observable behaviour where the agent can do so safely,
-         pinned down by characterisation tests (CNV-05).
+         Aquarium standards, including reverse engineering of observable behavior where the agent can do so safely,
+         pinned down by characterization tests (CNV-05).
        - **Frontend:** already built with Tabler → faster transfer onto the template's Vue components and `ui.json`
          tokens; any other web or non-web UI → rebuild completely with Vue 3, BootstrapVueNext, Tabler Sass, `ui.json`
          tokens and Lucide (UI-05–UI-14), getting as close to the reference as possible without breaking any rule.
@@ -390,7 +390,7 @@ second architectures.
 STK-01 and STK-05 and leaves two conflicting stacks; large rewrites are sliced cleanly via scope options such as
 `single-modules` (PLN-19), never by lowering rules. "Attempt to convert unsuitable workloads anyway": wastes time on
 hardware- or GPU-bound programs that Aquarium explicitly excludes (CTR-09). "Forbid converting non-Python programs":
-a working specification or legacy app in another language can be rebuilt cleanly in Python when its behaviour is
-captured by characterisation tests.
+a working specification or legacy app in another language can be rebuilt cleanly in Python when its behavior is
+captured by characterization tests.
 
 **Applies when.** First step of every conversion or extension of an existing non-Aquarium program (PLN-17).

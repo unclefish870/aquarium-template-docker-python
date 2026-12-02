@@ -40,8 +40,8 @@ files = [
     "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/en.json", "config/settings/**", "reference/README.md",
     "reference/seed/reference.tinydb",
-    "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
-    "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
+    "docs/README.md", "docs/installation.md", "docs/development.md", "docs/faq.md", "docs/troubleshooting.md", "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md",
+    "docs/data.md", "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
     "pyproject.toml", "uv.lock", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/hooks/**",
     "scripts/licenses", "scripts/licenses.py", "scripts/prune", "scripts/prune.py", "scripts/setup", "scripts/setup.py",
     "scripts/finish", "scripts/finish.py", "scripts/finish_secrets.py", "scripts/update_standards",
@@ -310,6 +310,7 @@ texts = [
     "error.exclusion_name_invalid", "error.exclusion_pattern_invalid", "error.approval_not_waiting",
     "error.approval_expired", "settings.group.example",
     "settings.label.example", "settings.help.example",
+    "footer.files", "footer.folders", "footer.exclusions", "warning.run_checksum",
 ]
 # Names that core-owned files may use only on marked lines (QUA-13: no orphans after pruning).
 identifiers = [
@@ -587,7 +588,10 @@ files = [
     "tests/integration/test_example_db_program.py",
 ]
 requires = ["example", "external-db"]
-texts = ["command.dir_checksum-run", "command.export_checksum-run", "checksum_run", "error.foreign_table_invalid"]
+texts = [
+    "command.dir_checksum-run", "command.export_checksum-run", "checksum_run", "error.foreign_table_invalid",
+    "footer.runs",
+]
 identifiers = [
     "SqlRunHistory", "sql_run_history", "sql_models", "RecordChecksumRun", "ListChecksumRuns", "ChecksumRunList",
     "ForgetAccountRuns",
@@ -618,9 +622,9 @@ files = [".github/copilot-instructions.md"]
 files = [".aider.conf.yml"]
 
 [template_only]
-# removed in the setup step (SET-04): the checks and release automation of the template itself (QUA-14, REL-12), and
+# removed in the setup step (SET-04): the checks and release automation of the template itself (QUA-14, REL-12),
 # the template's own README with its pictures and its page on Aquarium Core, which the project README replaces
-# (DOC-04)
+# (DOC-04), and the template's security policy, which the project's skeleton replaces (REL-11)
 files = [
     "tests/template/**",
     ".github/workflows/standards-release.yml",
@@ -629,5 +633,6 @@ files = [
     "README.de.md",
     "AQUARIUM_CORE.md",
     ".github/readme/**",
+    "SECURITY.md",
 ]
 requirements_dev = ["click", "python-dateutil", "skills-ref", "strictyaml", "tzdata"]

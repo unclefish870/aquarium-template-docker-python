@@ -278,7 +278,7 @@
       "post": {
         "operationId": "backup",
         "summary": "back up the program's data",
-        "description": "Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later, and of the waiting backups only the newest backup.keep stay. Afterwards, older backups are removed according to backup.keep.",
+        "description": "Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later, and of the waiting backups only the newest backup.keep stay. Afterward, older backups are removed according to backup.keep.",
         "tags": [
           "backup"
         ],
@@ -14180,7 +14180,7 @@
       "post": {
         "operationId": "restore",
         "summary": "restore a backup",
-        "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.",
+        "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterward. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.",
         "tags": [
           "restore"
         ],
@@ -16338,7 +16338,7 @@
       "post": {
         "operationId": "setup_restore",
         "summary": "restore a backup instead",
-        "description": "Queues the restore of a backup instead of a new account (BAK-04): one in /data/backups by its name in `backup`, or one uploaded on this page by its upload in `upload` (`/api/v1/setup/uploads`); afterwards the accounts of the backup sign in. A backup signed by another key than this installation's needs that key's fingerprint, which the page showed and the user confirmed, in `signed_by` (BAK-03). A backup with an external database, when none is set up here, restores only /config with `internal_only`, after the page said so.",
+        "description": "Queues the restore of a backup instead of a new account (BAK-04): one in /data/backups by its name in `backup`, or one uploaded on this page by its upload in `upload` (`/api/v1/setup/uploads`); afterward the accounts of the backup sign in. A backup signed by another key than this installation's needs that key's fingerprint, which the page showed and the user confirmed, in `signed_by` (BAK-03). A backup with an external database, when none is set up here, restores only /config with `internal_only`, after the page said so.",
         "tags": [
           "sign-in"
         ],
@@ -17008,7 +17008,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Cancelled."
+            "description": "Canceled."
           },
           "400": {
             "description": "A header is missing or cannot be read.",
@@ -17181,7 +17181,7 @@
       "post": {
         "operationId": "sign_in",
         "summary": "sign in with name and password",
-        "description": "The first step of the sign-in; the session starts with `done` or `recovery`, else the second factor follows. `next` is a page of this program to open afterwards, else the app.",
+        "description": "The first step of the sign-in; the session starts with `done` or `recovery`, else the second factor follows. `next` is a page of this program to open afterward, else the app.",
         "tags": [
           "sign-in"
         ],
@@ -20144,7 +20144,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Cancelled."
+            "description": "Canceled."
           },
           "400": {
             "description": "A header is missing or cannot be read.",

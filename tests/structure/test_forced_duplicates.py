@@ -84,14 +84,14 @@ def test_the_dev_server_serves_the_app_at_the_address_django_does() -> None:
     ).read_text(encoding="utf-8")
 
 
-def test_the_program_icon_has_only_colours_of_ui_json() -> None:
+def test_the_program_icon_has_only_colors_of_ui_json() -> None:
     """UI-11: an icon cannot read the tokens, so it repeats them."""
     theme = load_theme(ROOT / "config" / "frontend" / "ui.json")
-    colours = {value.lower() for value in theme.tokens.values() if value.startswith("#")}
+    colors = {value.lower() for value in theme.tokens.values() if value.startswith("#")}
     icon = (ROOT / "config" / "frontend" / "icon.svg").read_text(encoding="utf-8")
     used = {found.lower() for found in re.findall(r"#[0-9a-fA-F]{3,8}\b", icon)}
     assert used
-    assert used <= colours, used - colours
+    assert used <= colors, used - colors
 
 
 def test_the_accent_color_of_the_cli_is_the_dark_accent_of_ui_json() -> None:

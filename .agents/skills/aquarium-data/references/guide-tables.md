@@ -190,7 +190,7 @@ is a setting of the module (`invoices.history_keep_days`, FMT-07).
 
 | Test | Shows |
 | --- | --- |
-| `tests/fakes/<thing>.py` | an in-memory store with the same behaviour, for the use cases' unit tests |
+| `tests/fakes/<thing>.py` | an in-memory store with the same behavior, for the use cases' unit tests |
 | `tests/contract/test_<thing>_store_contract.py` | the fake and the Django store pass the same tests (`params=["fake", "real"]`; `core_database(...)` from `tests/support/databases.py` sets up both files) |
 | `tests/integration/test_django_program.py -k migrations` | models and migrations agree |
 | `tests/structure/test_databases.py` | the app lies in `program.sqlite`, no relation crosses, no plain `atomic()`, account names have their cleanup |

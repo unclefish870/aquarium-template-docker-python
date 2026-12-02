@@ -40,7 +40,7 @@ let moving = false;
 
 const count = computed(() => items.value.length);
 
-function say(key: "picked" | "moved" | "dropped" | "cancelled", item: T, index: number): void {
+function say(key: "picked" | "moved" | "dropped" | "canceled", item: T, index: number): void {
   said.value = t(`vue.sortable.${key}`, {
     name: props.name(item),
     position: index + 1,
@@ -150,7 +150,7 @@ async function onKey(event: KeyboardEvent, item: T, index: number): Promise<void
   await move(index, bounded);
   if (event.key === "Escape") {
     picked.value = null;
-    say("cancelled", item, bounded);
+    say("canceled", item, bounded);
   } else {
     say("moved", item, bounded);
   }

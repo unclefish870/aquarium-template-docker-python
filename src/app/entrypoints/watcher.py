@@ -944,7 +944,7 @@ class Watcher:
 
         A process that froze, stopped by a signal or so still that it writes no stacks when asked,
         ran no code of the request meanwhile: its end is no fault of the request (`HALTED`), and the
-        steward does not count it towards a poison request. Otherwise it is `STUCK`, which counts.
+        steward does not count it toward a poison request. Otherwise it is `STUCK`, which counts.
         """
         pid = overdue.pid
         stopped = self._system.stopped(pid)

@@ -11,7 +11,7 @@ tools of the dev container.
    meaningful scale is a note, not a finding.
 2. **A baseline** with a fixed input: the same files, the same command, the same machine, the same number of runs.
 3. **The cause**, found in the measurement first and then in the code (§3–§8). One cause at a time.
-4. **The smallest fix that removes it** (§9). Behaviour the user notices changes only with the user's yes.
+4. **The smallest fix that removes it** (§9). Behavior the user notices changes only with the user's yes.
 5. **The same measurement again.** A fix that measures no better is reverted, however clean it looks. The tests of the
    changed code run once (`scripts/gates check`).
 6. **The numbers in the step's report**; a lasting choice (an executor, an index, a different structure) in an ADR

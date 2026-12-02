@@ -40,7 +40,7 @@ skills are there. The catalog entry and the API in general are in `aquarium-back
 | the user wants an AI agent to use the program | local first (stdio, profile `read`); over the network only when the agent runs elsewhere | §5, [guide-mcp.md](references/guide-mcp.md) |
 | a client must sign in by OAuth, the consent page, `mcp.client_ids`, `mcp.open_registration` | explain; an administrator decides and sets it | §4, [guide-accesses.md](references/guide-accesses.md) |
 | `401`, `403`, `429`, a missing tool, `access_refused`, `access_without_https` | the troubleshooting table | [guide-mcp.md](references/guide-mcp.md) §6 |
-| the reverse proxy, `web.base_path`, port 8081 | the proxy rules of `docs/operations.md` | [guide-mcp.md](references/guide-mcp.md) §4 |
+| the reverse proxy, `web.base_path`, port 8081 | the proxy rules of `docs/installation.md` | [guide-mcp.md](references/guide-mcp.md) §4 |
 | a release, a new client, a changed client configuration | `docs/mcp.md` per client (MCP-06) | [guide-mcp.md](references/guide-mcp.md) §5 |
 | the page "API" (Swagger UI) | its three exceptions stay there; everything else applies | §7 |
 
@@ -56,7 +56,7 @@ skills are there. The catalog entry and the API in general are in `aquarium-back
 | the pages "Accesses" (profile and administration) | `frontend/src/outside/` | extends them like any page (`aquarium-ui`) |
 | the page "API" with Swagger UI, read-only in operation | `frontend/src/api-docs/` | keeps its exceptions there (§7) |
 | the API promise from `1.0.0` on | `scripts/api_stability.py` with `oasdiff`, in the fast gate | keeps the API compatible |
-| the documents | `docs/mcp.md`, the marked parts of `docs/api.md` and `docs/operations.md` | keeps them current |
+| the documents | `docs/mcp.md`, the marked parts of `docs/api.md`, `docs/installation.md` and `docs/operations.md` | keeps them current |
 
 The block is asked in every planning (`external_access`, PLN-05) and needs `external-connections` (BLK-02). Removing
 it removes everything above, this skill too; bringing it back later is `scripts/prune --restore external-access`
@@ -144,7 +144,7 @@ The client configurations, the proxy, testing with a real client and troubleshoo
 - **Names are the contract.** The command's name is the address `/api/v1/<verb>/<object>` and the tool
   `<verb>_<object>`; its arguments, `--json` fields and exit codes are what scripts and agents parse. A rename has no
   alias (CLI-08); it is breaking for both doors.
-- **Compatible:** a new command, a new optional argument with a default that keeps the behaviour, a new field in a
+- **Compatible:** a new command, a new optional argument with a default that keeps the behavior, a new field in a
   result, a new choice that changes nothing old. **Breaking:** a removed or renamed command, argument or field, an
   argument made required, a narrower set of values, a changed meaning, a level raised (a role loses the command).
 - **From `1.0.0` on** the fast gate runs `scripts/api_stability.py` whenever `docs/openapi.json` changed: oasdiff

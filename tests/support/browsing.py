@@ -264,7 +264,7 @@ def visitor(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]
 
 
 def rgb(color: str) -> str:
-    """A colour of ui.json (`#rrggbb`) as the browser computes it."""
+    """A color of ui.json (`#rrggbb`) as the browser computes it."""
     red, green, blue = (int(color[index : index + 2], 16) for index in (1, 3, 5))
     return f"rgb({red}, {green}, {blue})"
 
@@ -297,19 +297,19 @@ def with_axe(page: Page) -> Page:
 
 
 # axe on the whole document; each violation as "<rule> (<impact>): <targets> - <help>", a contrast
-# with the colours axe found.
+# with the colors axe found.
 _AXE_RUN = """async ([tags, rules]) => {
   const found = await axe.run(document, {
     runOnly: { type: "tag", values: tags },
     rules: Object.fromEntries(rules.map(rule => [rule, { enabled: false }])),
     resultTypes: ["violations"],
   });
-  const colours = node => {
+  const colors = node => {
     const data = node.any.find(check => check.data?.contrastRatio !== undefined)?.data;
     return data ? ` (${data.fgColor} on ${data.bgColor}, ${data.contrastRatio}:1)` : "";
   };
   return found.violations.map(v => `${v.id} (${v.impact}): `
-    + v.nodes.slice(0, 5).map(n => n.target.join(" ") + colours(n)).join(", ") + ` - ${v.help}`);
+    + v.nodes.slice(0, 5).map(n => n.target.join(" ") + colors(n)).join(", ") + ` - ${v.help}`);
 }"""
 
 

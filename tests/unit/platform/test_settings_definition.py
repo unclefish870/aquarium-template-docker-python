@@ -111,7 +111,7 @@ def test_invalid_text_values_are_rejected(key: str, text: str) -> None:
 
 def test_an_unknown_key_is_named() -> None:
     with pytest.raises(SettingsError) as raised:
-        DEFINITION.get("log.colour")
+        DEFINITION.get("log.color")
     assert raised.value.message_key == "setting_unknown"
 
 
@@ -426,10 +426,10 @@ def test_a_missing_definition_is_named(tmp_path: Path) -> None:
 
 
 def test_renamed_and_removed_keys_are_read(tmp_path: Path) -> None:
-    after = '<renamed from="log.verbosity" to="log.level"/><removed key="log.colour"/>'
+    after = '<renamed from="log.verbosity" to="log.level"/><removed key="log.color"/>'
     definition = _load(tmp_path, _document(SETTING, after=after))
     assert definition.renamed == {"log.verbosity": "log.level"}
-    assert definition.removed == {"log.colour"}
+    assert definition.removed == {"log.color"}
 
 
 def test_the_schema_holds_only_the_definition_exports_are_json() -> None:

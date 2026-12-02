@@ -32,11 +32,11 @@ commits, reviews and deviation records. This file is generated from the rule fil
 | `aquarium-operations` | [rules-processes.md](../../aquarium-operations/references/rules-processes.md) | CTR | CTR-15, CTR-16 | whenever the processes, their limits or their supervision are planned or changed, and when the program runs slowly or out of memory |
 | `aquarium-stack` | [rules-licensing.md](../../aquarium-stack/references/rules-licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | `aquarium-stack` | [rules-stack.md](../../aquarium-stack/references/rules-stack.md) | STK | STK-01–STK-08 | in every phase, and always before choosing, adding or replacing a tool, library, framework or package |
-| `aquarium-documentation` | [rules-documentation.md](../../aquarium-documentation/references/rules-documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
+| `aquarium-documentation` | [rules-documentation.md](../../aquarium-documentation/references/rules-documentation.md) | DOC | DOC-01–DOC-15 | in every phase; documentation is part of every step |
 | `aquarium-release` | [rules-release.md](../../aquarium-release/references/rules-release.md) | REL | REL-01–REL-13 | for the setup step, package and toolchain updates, the end of every milestone, publishing and standards updates |
 | `aquarium-external-access` | [rules-mcp.md](../../aquarium-external-access/references/rules-mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change and the block is kept |
 
-Total: 298 rules in 30 files of 23 skills.
+Total: 299 rules in 30 files of 23 skills.
 
 ## Principles (PRI) – `aquarium-main`, [rules-principles.md](rules-principles.md)
 
@@ -97,7 +97,7 @@ Total: 298 rules in 30 files of 23 skills.
 | CNV-02 | Inventory before anything changes |
 | CNV-03 | Deviation report: what complies stays, what differs is rebuilt |
 | CNV-04 | Planning a conversion |
-| CNV-05 | Characterisation tests before any change |
+| CNV-05 | Characterization tests before any change |
 | CNV-06 | The setup step of a conversion |
 | CNV-07 | Git history and the existing repository |
 | CNV-08 | Licenses and copyright of existing code |
@@ -349,7 +349,7 @@ Total: 298 rules in 30 files of 23 skills.
 | QUA-06 | Guard clauses |
 | QUA-07 | Rule of three |
 | QUA-08 | Measure before optimizing |
-| QUA-15 | Refactoring: behaviour-preserving, in small steps, separate commits |
+| QUA-15 | Refactoring: behavior-preserving, in small steps, separate commits |
 | QUA-16 | Unused code, dependencies, spelling and import rules |
 
 ## Security (SEC) – `aquarium-security`, [rules-security.md](../../aquarium-security/references/rules-security.md)
@@ -359,7 +359,7 @@ Total: 298 rules in 30 files of 23 skills.
 | SEC-01 | Threat model: everything from outside is hostile until checked |
 | SEC-02 | subprocess rules |
 | SEC-03 | Paths: `pathlib`, resolved, checked against allowed roots |
-| SEC-04 | No `eval`, `exec` or `pickle` on foreign data; parameterised SQL; `tempfile` |
+| SEC-04 | No `eval`, `exec` or `pickle` on foreign data; parameterized SQL; `tempfile` |
 | SEC-05 | Secrets in the program: Docker secrets, never built in |
 | SEC-06 | The agent's secrets folder `.secrets/` |
 | SEC-07 | Network access, reverse proxy, HTTPS: recommended, user decides |
@@ -456,6 +456,7 @@ Total: 298 rules in 30 files of 23 skills.
 | DOC-12 | Pointer files contain only the pointer |
 | DOC-13 | Chat package |
 | DOC-14 | Learning loop: project rules and standards feedback |
+| DOC-15 | American English in every English text |
 
 ## Release (REL) – `aquarium-release`, [rules-release.md](../../aquarium-release/references/rules-release.md)
 

@@ -121,7 +121,7 @@ def test_without_trusted_proxies_nothing_changes(caplog: pytest.LogCaptureFixtur
 
 
 def test_https_counts_only_with_the_client_s_address() -> None:
-    # Granian takes X-Forwarded-Proto only together with X-Forwarded-For (docs/operations.md).
+    # Granian takes X-Forwarded-Proto only together with X-Forwarded-For (docs/installation.md).
     proxies = Proxies(trusted_proxies(("172.18.0.0/16",)))
     seen = _seen(proxies, REMOTE_ADDR=PROXY, HTTP_X_FORWARDED_PROTO="https")
     assert seen["wsgi.url_scheme"] == "http"

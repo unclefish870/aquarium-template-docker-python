@@ -99,11 +99,11 @@ everything or for nothing.
 user and the access, arguments without secrets, result (exit code) and duration; a changing call is in the audit
 with the same user and access (LOG-14).
 
-**Why.** When an agent changes data, the user must be able to see afterwards what was done, when and with which
+**Why.** When an agent changes data, the user must be able to see afterward what was done, when and with which
 arguments.
 
 **Rejected alternatives.** "Log only changing calls": read calls show what an agent looked at, which matters when
-investigating its behaviour.
+investigating its behavior.
 
 **Applies when.** With the block `external-access`.
 

@@ -1,6 +1,6 @@
 // The tokens of ui.json for the charts (UI-11): ECharts draws into a canvas, which no stylesheet
-// reaches, so the colours and fonts come from the custom properties of the page (src/styles/_properties.scss) and are
-// read again when the theme changes, on <html> or on the device. Series take the palette's colours in order. The
+// reaches, so the colors and fonts come from the custom properties of the page (src/styles/_properties.scss) and are
+// read again when the theme changes, on <html> or on the device. Series take the palette's colors in order. The
 // base of every chart: aria with its description and decal patterns on (UI-14), tooltips drawn into the canvas
 // instead of HTML with inline styles (SEC-08), and no animation with reduced motion.
 import { useMutationObserver, usePreferredDark, usePreferredReducedMotion } from "@vueuse/core";
@@ -20,7 +20,7 @@ export interface ChartTokens {
   error: string;
   focus: string;
   font: string;
-  /** The palette of ui.json: the colours of series that name none of their own, in order. */
+  /** The palette of ui.json: the colors of series that name none of their own, in order. */
   palette: readonly string[];
 }
 

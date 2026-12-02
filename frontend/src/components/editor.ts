@@ -1,6 +1,6 @@
 // What the code editor and the diff view share (STK-02): CodeMirror 6 with the languages the template knows, loaded
 // only when a view needs one, the program's texts for CodeMirror's own words (UI-15), and highlighting through
-// classes, so that the colours come from the tokens in the editor's partial and no styles are written into the page.
+// classes, so that the colors come from the tokens in the editor's partial and no styles are written into the page.
 import { closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import {

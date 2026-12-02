@@ -30,7 +30,7 @@ export function useLastTheme() {
 }
 
 /**
- * Shows the theme on the page, and in the colour of the browser's frame (`theme-color`, block installable-app): the
+ * Shows the theme on the page, and in the color of the browser's frame (`theme-color`, block installable-app): the
  * page's head names one per device setting; with the account's choice both take the background of the chosen one.
  */
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {

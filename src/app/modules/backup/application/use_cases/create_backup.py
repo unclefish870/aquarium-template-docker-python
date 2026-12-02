@@ -276,7 +276,7 @@ class DeliverBackups:
 
     Run by the worker in its clean-up round and at the start: a backup made while /data was away
     reaches it without anyone's doing, and only then are the old ones beyond `backup.keep` removed.
-    What still waits afterwards is bounded by `backup.keep` too (`drop_waiting`).
+    What still waits afterward is bounded by `backup.keep` too (`drop_waiting`).
 
     Args:
         archives: The archives.

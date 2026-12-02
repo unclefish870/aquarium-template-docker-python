@@ -120,7 +120,7 @@ scripts/dev uv remove <name>                     # npm: npm uninstall <name>
 - **The image:** a runtime package reaches it from `uv.lock`; an npm package only through the built files. The
   dev container gets a new package with the next `scripts/dev`, which rebuilds it.
 
-Step by step, removing, the self-provided exception and what to run afterwards:
+Step by step, removing, the self-provided exception and what to run afterward:
 [guide-packages.md](references/guide-packages.md).
 
 ## 5. Licenses

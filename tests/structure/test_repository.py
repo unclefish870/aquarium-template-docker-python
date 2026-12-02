@@ -1074,6 +1074,173 @@ def test_the_check_for_where_a_word_comes_from_finds_each_kind() -> None:
     assert _origins(lines) == [1, 2, 3, 4, 5, 6, 7]
 
 
+# DOC-15: every English text is American English, the code with its names as much as the documents.
+# The list holds British forms with their inflections; the words are put together, so that this file
+# is checked too. Kept: the text of others word for word, the interfaces of other software, German.
+def _words(listed: str) -> list[str]:
+    return listed.split()
+
+
+def _endings(words: list[str], endings: list[str]) -> set[str]:
+    return {word + ending for word in words for ending in endings}
+
+
+# Each British form is built from the American word, so that no British word stands in this file.
+_BRITISH = (
+    _endings(
+        [
+            word[:-2] + "our"
+            for word in _words(
+                "color behavior favor honor humor labor neighbor rumor flavor harbor vapor "
+                "armor endeavor odor vigor savor parlor"
+            )
+        ],
+        ["", "s", "ed", "ing", "less", "al", "ally", "able", "ite", "ites"],
+    )
+    | _endings(
+        [word[:-2] + "r" for word in _words("center fiber theater liter caliber somber luster")],
+        ["e", "es", "ed", "ing"],
+    )
+    | {
+        word + "u" + ending
+        for word in _words("catalog analog epilog monolog")
+        for ending in ["e", "es", "ed", "ing"]
+    }
+    | {
+        word.replace("nse", "n" + "ce")
+        for word in _words("license licenses defense defenses offense offenses pretense")
+    }
+    | {
+        word.replace("yz", "ys")
+        for word in _words("analyze analyzed analyzes analyzing analyzer analyzers paralyze")
+    }
+    | _endings(
+        [
+            word + "l"
+            for word in _words(
+                "cancel label unlabel model travel signal level total fuel channel tunnel dial "
+                "equal marvel panel rival counsel quarrel spiral initial marshal funnel jewel"
+            )
+        ],
+        ["ed", "ing", "er", "ers"],
+    )
+    | _endings(
+        [
+            word[:-3] + "is"
+            for word in _words(
+                "organize recognize realize normalize optimize synchronize authorize initialize "
+                "serialize prioritize customize minimize maximize summarize categorize emphasize "
+                "utilize finalize specialize standardize localize visualize sanitize tokenize "
+                "parametrize parameterize randomize memorize characterize materialize generalize "
+                "centralize criticize apologize modernize stabilize neutralize capitalize legalize "
+                "popularize harmonize mobilize symbolize theorize sympathize digitize rationalize "
+                "familiarize energize externalize internalize modularize trivialize anonymize "
+                "parallelize hypothesize synthesize virtualize canonicalize"
+            )
+        ],
+        ["e", "ed", "es", "ing", "ation", "ations", "er", "ers", "able"],
+    )
+    | {
+        word.replace("ll", "l", 1)
+        for word in _words(
+            "fulfill fulfills fulfillment enroll enrolls enrollment installment skillful willful"
+        )
+    }
+    | {word.replace("ay", "ey") for word in _words("gray grays grayed")}
+    | {word.replace("dgm", "dgem") for word in _words("judgment judgments acknowledgment")}
+    | {word.replace("ifact", "efact") for word in _words("artifact artifacts")}
+    | {word + "s" for word in _words("toward afterward math")}
+    | {word.replace("ed", "t") for word in _words("learned")}
+    | {
+        "aging".replace("ag", "age"),
+        "colorful".replace("lor", "lour"),
+        "skeptical".replace("sk", "sc"),
+        "cozy".replace("z", "s"),
+        "maneuver".replace("euver", "oeuvre"),
+        "while"[:-1] + "st",
+        "among" + "st",
+        "spelled".replace("led", "t"),
+        "plow".replace("ow", "ough"),
+        "mold".replace("o", "ou"),
+        "program" + "me",
+        "aluminum".replace("num", "nium"),
+        "focused".replace("s", "ss"),
+        "oriented".replace("ed", "ated"),
+        "per" + " cent",
+    }
+)
+_LONGEST_FIRST = sorted(_BRITISH, key=len, reverse=True)
+_BRITISH_WORD = re.compile(
+    rf"(?<![A-Za-z])(?i:({'|'.join(_LONGEST_FIRST)}))(?![a-z])"  # a word, or a name in capitals
+    rf"|(?<=[a-z])({'|'.join(word.title() for word in _LONGEST_FIRST)})(?![a-z])"  # in camelCase
+)
+# The interfaces of other software and the file names others ship keep their spelling.
+_OTHERS_SPELLING = re.compile(r"Cancel" r"ledError|\.cancel" r"led\(\)|LICEN" r"CE\*")
+_OTHERS_TEXTS = (
+    "LICENSE",
+    "README.de.md",
+    "config/frontend/i18n/de.json",
+    "config/build/debian_runtime.toml",
+    "src/app/entrypoints/web/static/vendor/",
+    "src/app/entrypoints/web/static/build/",
+)
+
+
+def _british(lines: list[str]) -> list[str]:
+    found = []
+    for number, line in enumerate(lines, 1):
+        own = _OTHERS_SPELLING.sub(lambda other: "_" * len(other[0]), line)
+        found += [
+            f"{number}: {match[0]}"
+            for match in _BRITISH_WORD.finditer(own)
+            # a name in capitals that goes on in capitals is a longer word
+            if not (match[0].isupper() and own[match.end() : match.end() + 1].isupper())
+        ]
+    return found
+
+
+def test_every_english_text_is_american() -> None:
+    """DOC-15: American English in the code, its names and every English text."""
+    found = []
+    for name in files():
+        if name.startswith(
+            (
+                "toolchain/",
+                "frontend/package-lock.json",
+                "uv.lock",
+                "docs/reference/",
+                LICENSE_TEXTS,
+                *SHIPPED_LICENSE_TEXTS,
+                *_OTHERS_TEXTS,
+            )
+        ):
+            continue
+        content = text(name)
+        if content is not None:
+            found += [f"{name}:{place}" for place in _british(content.splitlines())]
+    assert found == []
+
+
+def test_the_check_for_british_spelling_finds_each_kind() -> None:
+    lines = [
+        "the col" + "our of a page",
+        "def org" + "anise(self) -> None:",
+        "a lic" + "ence per user",
+        "useSign" + "allingTab()",
+        "UPLOAD_CANC" + "ELLED = 1",
+        "the color, organize, license, catalog, analyze, canceled",
+        "asyncio.Cancel" + "ledError, future.cancel" + "led(), LICEN" + "CE*",
+        "col" + "ourlessish, SIGN_IN_ENROLL",  # other words, allowed
+    ]
+    assert _british(lines) == [
+        "1: col" + "our",
+        "2: org" + "anise",
+        "3: lic" + "ence",
+        "4: Sign" + "alling",
+        "5: CANC" + "ELLED",
+    ]
+
+
 def test_no_two_paths_differ_only_in_case() -> None:
     paths = {
         str(parent)

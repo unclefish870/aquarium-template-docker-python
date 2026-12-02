@@ -33,7 +33,7 @@
   }
 }
 
-// A colour's box in the tables of tokens and contrast; the colour comes from its value.
+// A color's box in the tables of tokens and contrast; the color comes from its value.
 .workbench-swatch {
   display: inline-block;
   width: calc(var(--space) * 2);
@@ -43,7 +43,7 @@
   border-radius: var(--radius);
 }
 
-// A pair's sample: "Aa" in the front colour on the back colour.
+// A pair's sample: "Aa" in the front color on the back color.
 .workbench-sample {
   display: inline-block;
   min-width: calc(var(--space) * 3);
@@ -53,7 +53,7 @@
   border-radius: var(--radius);
 }
 
-// The sample of a pair that is no text: the front colour as a frame as thick as the focus outline.
+// The sample of a pair that is no text: the front color as a frame as thick as the focus outline.
 .workbench-sample-frame {
   height: 1.5em;
   vertical-align: middle;

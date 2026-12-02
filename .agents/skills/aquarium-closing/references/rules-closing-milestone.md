@@ -184,7 +184,7 @@ Nothing that is needed is simply deleted.
 
 Finally gitleaks scans the whole Git history. `scripts/finish secrets` lists the entries with their mode and ignore
 entries and reports any secret value that leaked into a file, never the value itself (the frame of a key file, such as
-the armour of a PEM key, is no secret); it runs on the host with its `python3` (3.9 or newer, only the standard
+the armor of a PEM key, is no secret); it runs on the host with its `python3` (3.9 or newer, only the standard
 library), because the dev container does not see `.secrets/` (SEC-06).
 
 **Why.** Secrets left in a working folder outlive the project's attention; secrets deleted too early break the
@@ -285,6 +285,6 @@ After the done message the agent asks the feedback question (REV-05).
 **Why.** The final report is what the user reads to accept the program; `AGENTS.md` is what the next agent reads to
 continue it. Both must describe the finished state.
 
-**Rejected alternatives.** "Report done and write the report afterwards": the report is part of the result.
+**Rejected alternatives.** "Report done and write the report afterward": the report is part of the result.
 
 **Applies when.** Closing milestone.

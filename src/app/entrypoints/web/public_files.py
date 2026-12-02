@@ -41,9 +41,9 @@ def icon(request: HttpRequest) -> HttpResponseBase:
 
 
 # The tab's icon once a job of the account failed (frontend/src/app/signals.ts): the program's
-# icon with a dot in the colour of errors in its upper right corner, ringed in white, so that it
+# icon with a dot in the color of errors in its upper right corner, ringed in white, so that it
 # shows on any picture. Drawn from icon.svg on every call, so that a new icon gets its dot at once.
-ALERT_DOT = '<circle cx="400" cy="112" r="96" fill="{colour}" stroke="#ffffff" stroke-width="24"/>'
+ALERT_DOT = '<circle cx="400" cy="112" r="96" fill="{color}" stroke="#ffffff" stroke-width="24"/>'
 
 
 @require_safe
@@ -52,13 +52,13 @@ def icon_alert(request: HttpRequest) -> HttpResponseBase:
     web = site(request)
     picture = (web.app.paths.shipped_config / ICON).read_text(encoding="utf-8")
     head, end, tail = picture.rpartition("</svg>")
-    dot = ALERT_DOT.format(colour=web.theme.tokens["color-error"])
+    dot = ALERT_DOT.format(color=web.theme.tokens["color-error"])
     return cached_file(request, f"{head}{dot}{end}{tail}".encode(), "image/svg+xml")
 
 
 # aquarium:begin block installable-app
 # A browser installs the Vue app as an app of its own from the manifest: the program's name and
-# description in the interface's language, start and scope /app/, a window of its own, the colours
+# description in the interface's language, start and scope /app/, a window of its own, the colors
 # of ui.json, the icons and shortcuts to the views every account may open. scripts/app_icons.py
 # draws the PNG icons from icon.svg.
 APP = "/app/"

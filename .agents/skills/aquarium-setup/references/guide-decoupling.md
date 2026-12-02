@@ -39,7 +39,7 @@ scripts/mirror_images --load     # loads them into Docker and unpacks the layout
 
 `scripts/setup apply` on the host runs `--save` itself. Run it by hand when `apply` ran inside the dev container (it
 has no Docker), on every further machine of the project, and after a new base image or uv. It pulls the images by
-digest from their original sources, so it needs the network once; the build afterwards takes them from the files. The
+digest from their original sources, so it needs the network once; the build afterward takes them from the files. The
 `.tar` files never go into Git: they are large, and the digest in `targets.toml` already pins them.
 
 A missing or different file stops the build with `run scripts/mirror_images --save`: that is the fix, not a change of

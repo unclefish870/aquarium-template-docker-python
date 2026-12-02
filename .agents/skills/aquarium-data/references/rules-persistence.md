@@ -116,7 +116,7 @@ The user data in SQLite lies in two files with a border between them:
   commits, and a row goes once its cleanup ran. A cleanup that fails, or one a process that ended never ran, stays due:
   the worker's upkeep runs it again until it ran (`FinishAccountCleanups`); the remaining cleanups still run, and a
   failure is logged once per process (`account_cleanup_failed`), which notifies by default. The answer of `del user` is
-  kept before the cleanups run, so its report names those that run afterwards (`cleanups_due`); one still due shows
+  kept before the cleanups run, so its report names those that run afterward (`cleanups_due`); one still due shows
   in `status` and on the status page until it ran, by user name for administrators only.
 - No transaction spans both files. A module writes inside `retrying(PROGRAM)` or `retried(…, PROGRAM)`
   (`platform/orm.py`), never inside `transaction.atomic()` without `using`, which would open its transaction on the
@@ -389,7 +389,7 @@ fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
 - **A process that ends in the middle** leaves nothing half done: multiwriter finishes or drops the commits of a dead
   process itself, the Watcher ends a process that hangs, and the Steward sends its request again with the same request
   ID, whose change is recorded with its result in the same transaction, so that it is made exactly once (CTR-15). An
-  end by the kernel's OOM killer is no fault of the request: it never counts towards a poison request, and after three
+  end by the kernel's OOM killer is no fault of the request: it never counts toward a poison request, and after three
   such ends the Steward answers 503 with `Retry-After` and the command line does not start the call again, so that a
   request that needs more memory than there is does not end one worker after another. The Watcher keeps the marks of a
   process that ended for 30 seconds, long enough for the Steward to read which requests it ran.
@@ -428,7 +428,7 @@ measurement shows the gain.
 process. "Plain SQLite when the extension is missing": the program would run with other guarantees than it was built
 and tested for, unnoticed. "Run a single statement again": a transaction read a snapshot, and only running it whole
 keeps what it read and what it wrote together. "A second container on the same volume": each has its own `/dev/shm`,
-and neither sees the other's commits. "Parallelise by default": it often slows down I/O-bound tools and multiplies
+and neither sees the other's commits. "Parallelize by default": it often slows down I/O-bound tools and multiplies
 memory use. "asyncio everywhere": a second programming model for gains that threads already deliver. "Workers and
 batch size as settings": values that fit one host and one data set; the tuner measures the actual ones.
 
@@ -484,7 +484,7 @@ gateway (ARC-14, `further_targets` in PLN-05).
   (SEC-05). Without `DB_HOST` the gateway is silent: nothing
   connects, SQLAlchemy is not imported, the status says no external database is set up. The program's account is
   never a superuser. Each process keeps a small pool (`external_db.pool_size`, `max_overflow`), checks a connection
-  before use and replaces it after 30 minutes; `docs/operations.md` sets processes × (`pool_size` + `max_overflow`)
+  before use and replaces it after 30 minutes; `docs/installation.md` sets processes × (`pool_size` + `max_overflow`)
   against the server's `max_connections`.
 - **Away is not broken:** connecting is retried with `stamina`; a database that stays away fails only the commands that
   need it (exit code 4) with an error that names host and database, never user or password. `health` stays healthy,

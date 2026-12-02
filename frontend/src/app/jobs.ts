@@ -19,7 +19,7 @@ export const STATES: readonly JobState[] = [
   "finished",
 ];
 
-/** The colour of a state's badge; the badge says the state in words too (UI-14). */
+/** The color of a state's badge; the badge says the state in words too (UI-14). */
 export const BADGE = {
   queued: "secondary",
   running: "primary",
@@ -39,7 +39,7 @@ export function progress(
 }
 
 /**
- * What a job uses (UI-13): now while it runs, on average and at the peak once its process ended; a percent of one core
+ * What a job uses (UI-13): now while it runs, on average and at the peak once its process ended; a percentage of one core
  * and megabytes, as `type job` writes them. `null` before the first measurement.
  */
 export function load(

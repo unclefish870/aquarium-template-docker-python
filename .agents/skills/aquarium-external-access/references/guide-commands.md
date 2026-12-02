@@ -138,7 +138,7 @@ scripts/dev python3 scripts/api_stability.py             # oasdiff against the l
 | The change | Compatible way |
 | --- | --- |
 | a better name for a command or an argument | keep the name; improve the summary and description |
-| a new argument | optional, with a default that keeps the old behaviour |
+| a new argument | optional, with a default that keeps the old behavior |
 | a new value in a result | a new field; never a changed type or meaning of an old one |
 | a choice gets a new value | add it; never remove one |
 | a command does something else now | a new command beside it; the old one stays until a MAJOR version |

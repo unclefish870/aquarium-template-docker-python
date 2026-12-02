@@ -20,7 +20,7 @@ class Measurement:
     Attributes:
         memory_used: Bytes in use, `None` when they cannot be read.
         memory_limit: The container's limit, or the machine's memory.
-        memory_pressure: Percent of the last minute in which tasks waited for memory.
+        memory_pressure: Percentage of the last minute in which tasks waited for memory.
         stage: The stage of the memory emergency mode, 0 for normal, `None` without `serve`.
         jobs_running: Jobs whose process runs.
         jobs_waiting: Jobs in the queue.
@@ -44,7 +44,7 @@ class ActivitySample:
         at: The start of the minute, UTC.
         memory_used: Bytes in use, `None` when they could not be read.
         memory_limit: The container's limit, or the machine's memory.
-        memory_pressure: Percent of the minute in which tasks waited for memory.
+        memory_pressure: Percentage of the minute in which tasks waited for memory.
         stage: The stage of the memory emergency mode, `None` without `serve`.
         jobs_running: Jobs whose process ran.
         jobs_waiting: Jobs in the queue.

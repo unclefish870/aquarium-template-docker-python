@@ -297,7 +297,7 @@ def test_a_request_without_an_id_runs_in_one_transaction_and_stores_nothing() ->
 
 
 def test_a_change_runs_on_the_threads_connections_for_changes_and_a_read_does_not() -> None:
-    """A commit that lost makes multiwriter serialise its connection's next transactions; the
+    """A commit that lost makes multiwriter serialize its connection's next transactions; the
     requests that only read never use that connection (platform/change_connections.py)."""
     django = connections[CORE]
     used: list[object] = []

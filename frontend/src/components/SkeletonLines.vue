@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The loading state of page content (STK-02): grey lines in the shape of what comes, Bootstrap's placeholders, never
+// The loading state of page content (STK-02): gray lines in the shape of what comes, Bootstrap's placeholders, never
 // a spinner. Screen readers hear "loading" once; the lines themselves are hidden from them.
 import { BPlaceholder } from "bootstrap-vue-next";
 import { useTexts } from "../texts";

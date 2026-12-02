@@ -92,7 +92,7 @@ class AccountCleanup(Protocol):
 
     Accounts live in the core database; tables in `program.sqlite` or an external database name
     an account by text, without a foreign key. Each module with such tables registers a use case
-    here so that `del user` clears or anonymises those references.
+    here so that `del user` clears or anonymizes those references.
     """
 
     @property

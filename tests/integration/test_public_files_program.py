@@ -26,7 +26,7 @@ def test_the_icon_is_public_and_asked_for_again_each_time(web: WebFactory) -> No
     assert '<link rel="icon" href="/icon.svg" type="image/svg+xml">' in browser.text("/login")
 
 
-def test_the_alert_icon_is_the_icon_with_a_dot_of_the_error_colour(web: WebFactory) -> None:
+def test_the_alert_icon_is_the_icon_with_a_dot_of_the_error_color(web: WebFactory) -> None:
     """The tab's icon after a failed job (signals, STK-02): public, drawn from icon.svg."""
     browser = web()
     icon = browser.client.get("/icon.svg").content.decode()

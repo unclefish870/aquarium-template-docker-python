@@ -169,7 +169,7 @@ class PreferenceFiles(Protocol):
         ...
 
     def take(self, owner: str | None, name: str) -> AbstractContextManager[BinaryIO]:
-        """Opens a file of the owner to read it whole, and removes it afterwards.
+        """Opens a file of the owner to read it whole, and removes it afterward.
 
         The file is removed when the block ends without an error, and kept for another try
         otherwise.

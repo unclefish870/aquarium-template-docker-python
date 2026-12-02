@@ -140,7 +140,7 @@ BROWSER_PATHS = {
 BROWSER_CDN = "https://cdn.playwright.dev/builds/cft/{v}/"
 BROWSER_GOOGLE = "https://storage.googleapis.com/chrome-for-testing-public/{v}/"
 PYTHON_REPOSITORY = "astral-sh/python-build-standalone"
-PYTHON_ASSET = "cpython-{version}+{build}-{arch}-unknown-linux-gnu-{flavour}.tar.gz"
+PYTHON_ASSET = "cpython-{version}+{build}-{arch}-unknown-linux-gnu-{flavor}.tar.gz"
 # The tools `update` manages; files of other tools in targets.toml belong to the project.
 MANAGED_TOOLS = frozenset({*GITHUB_TOOLS, "node", BROWSER, "python"})
 FOLDERS = {
@@ -467,7 +467,7 @@ def python_files(python: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     for build, assets in releases:
         names = [
             PYTHON_ASSET.format(
-                version=python["version"], flavour=python["flavour"], build=build, arch=arch
+                version=python["version"], flavor=python["flavor"], build=build, arch=arch
             )
             for arch in ARCHITECTURES
         ]
@@ -486,7 +486,7 @@ def report_newer_python(python: dict[str, Any]) -> None:
     """Report a newer stable Python in the latest python-build-standalone release (QUA-01)."""
     assets = fetch_json(f"{GITHUB_API}/{PYTHON_REPOSITORY}/releases/latest")["assets"]
     pattern = re.compile(
-        rf"cpython-(\d+)\.(\d+)\.(\d+)\+\d+-x86_64-unknown-linux-gnu-{python['flavour']}\.tar\.gz"
+        rf"cpython-(\d+)\.(\d+)\.(\d+)\+\d+-x86_64-unknown-linux-gnu-{python['flavor']}\.tar\.gz"
     )
     versions = [tuple(map(int, m.groups())) for a in assets if (m := pattern.fullmatch(a["name"]))]
     current = tuple(map(int, python["version"].split(".")))

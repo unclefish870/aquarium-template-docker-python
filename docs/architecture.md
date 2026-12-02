@@ -1,9 +1,14 @@
 # Architecture
 
-How the program is built: its layers and modules, the ports and their adapters, the wall between its own data and the
-user's, the processes of the container, how a call travels through them, and which tool serves which purpose. The rules
-behind it are in the Aquarium skills `aquarium-architecture` (ARC), `aquarium-container` and `aquarium-operations`
-(CTR) and `aquarium-stack` (STK) in `.agents/skills/`; this document describes what this program does with them.
+## Overview
+
+For developers and agents who change the program: how it is built, with its layers and modules, the ports and
+their adapters, the wall between its own data and the user's, the processes of the container, how a call travels
+through them, and which tool serves which purpose. The rules behind it are in the Aquarium skills
+`aquarium-architecture` (ARC), `aquarium-container` and `aquarium-operations` (CTR) and `aquarium-stack` (STK) in
+`.agents/skills/`; this document describes what this program does with them. How the program is installed is in
+[installation.md](installation.md), how it is run in [operations.md](operations.md), where its data lives in
+[data.md](data.md).
 
 ## The Aquarium Principles
 
@@ -20,7 +25,7 @@ The own parts of Aquarium Core carry names, used the same way in the code, the l
 ## Layers
 
 The program is a modular monolith with hexagonal layers (ARC-01, ARC-02). Business logic sits in the modules and knows
-nothing of Django, SQLite, the file system or HTTP; those come in through ports, which adapters fulfil. One place,
+nothing of Django, SQLite, the file system or HTTP; those come in through ports, which adapters fulfill. One place,
 `src/app/bootstrap.py`, knows every part and wires them together.
 
 ```mermaid
@@ -43,7 +48,7 @@ flowchart TB
     entry --> catalog
     entry --> application
     application --> domain
-    adapters -. fulfil the ports of .-> application
+    adapters -. fulfill the ports of .-> application
     adapters --> platform
     catalog --> kernel
     platform --> kernel
@@ -58,7 +63,7 @@ flowchart TB
 | `app.platform` | services every module shares: loading files, settings, logging, i18n, secrets, the writers of `/config` (`ConfigFiles`, the Scribe), the database with multiwriter, Aquarium Halo, the gateways to the outside, the tool runner, notifications, the Regulator | `app.kernel`, third-party libraries |
 | `app.modules.<m>.domain` | the module's values and rules, as frozen dataclasses (ARC-07) | `app.kernel` |
 | `app.modules.<m>.application` | use cases and the ports they need (`Protocol`, ARC-06) | its own domain, `app.kernel` |
-| `app.modules.<m>.adapters` | what fulfils the ports: Django models, files, external programs | its ports and domain, `app.kernel`, `app.platform`, libraries |
+| `app.modules.<m>.adapters` | what fulfills the ports: Django models, files, external programs | its ports and domain, `app.kernel`, `app.platform`, libraries |
 | `app.catalog` | every command, defined once (CLI-02) | `app.kernel`, the modules' public interfaces |
 | `app.entrypoints.*` | CLI, shell, web and API, the job runner, the schedules' clock | `app.catalog`, `app.kernel`, `app.platform`, what a use case returns |
 | `app.bootstrap` | the composition root | everything |
@@ -100,7 +105,7 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 | `backup` with `external-db` | external data | the external database's export | <!-- aquarium:block external-db -->
 | `transfer` | upload store, exports, the purposes modules register | files on `/config` (unfinished uploads, `outbox/downloads/`) |
 | `protection` | undo log, originals | Django models, copies below `/data/originals` |
-| `example` | file store, checksummer, exclusion store, fingerprint store, run history, foreign catalogue, change guard | the file gateway, `sha256sum` through the tool runner, Django models, SQLAlchemy models | <!-- aquarium:block example -->
+| `example` | file store, checksummer, exclusion store, fingerprint store, run history, foreign catalog, change guard | the file gateway, `sha256sum` through the tool runner, Django models, SQLAlchemy models | <!-- aquarium:block example -->
 | `dashboard` | layout store | TinyDB, one document per account (`documents/dashboard.tinydb`) | <!-- aquarium:block dashboard -->
 
 ## The Glass Wall
@@ -196,9 +201,9 @@ request ID when the child is killed in the middle. While `serve` does not run, a
 <command>`, the parent starts a **deputy** for the length of the command: the command line's Steward, the Watcher and
 the Scribe. A second container on the same `/config` is refused while the first works with the databases.
 
-The processes share the run folder on the tmpfs `/run/aquarium`: the sockets, the marks of running requests, the
-state files of `serve` and the Watcher, the spools of events and Halo 2, the rack cache. `status`, `health` and `/metrics` read the
-state files; `docs/operations.md` explains what they show.
+The processes share the run folder on the tmpfs `/run/aquarium`: the sockets, the marks of running requests, the state
+files of `serve` and the Watcher, the spools of events and Halo 2, the rack cache. `status`, `health` and `/metrics`
+read the state files; [operations.md](operations.md) explains what they show.
 
 ## Caches: Aquarium Halo
 
@@ -287,9 +292,9 @@ Without another line of code the command then is:
 
 What stays to build: its place in the web interface where people use it, a view or a button in `frontend/src/` that
 calls the generated client, and the tests on the levels the rules ask for (unit tests of the use case; the catalog's own
-tests run for every command anyway). `type job` shows each step: `ShowJob` in `src/app/modules/jobs/application/use_cases/show_jobs.py`,
-`TYPE_JOB` in the catalog, its line in `bootstrap.py`, `render_job` in `render_jobs.py`, and the texts
-`command.type_job`.
+tests run for every command anyway). `type job` shows each step: `ShowJob` in
+`src/app/modules/jobs/application/use_cases/show_jobs.py`, `TYPE_JOB` in the catalog, its line in `bootstrap.py`,
+`render_job` in `render_jobs.py`, and the texts `command.type_job`.
 
 ## The interface
 
@@ -343,8 +348,8 @@ caller from `bootstrap.py`, asked at each use so that a changed address or secre
 - **`Outgoing.call`** for ordinary API calls up to 10 MiB (`BUFFER_BYTES`), buffered with a whole-answer deadline.
 - **`Outgoing.stream`** for large downloads and uploads (above 10 MiB in jobs and CLI; refused in web and MCP workers
   with `outgoing_stream_in_request`). A job streams a large download straight into the file gateway without buffering it
-  in memory: `with caller.stream("GET", "archive") as answer: area.write("archive.bin", answer.chunks())` (`FileArea.write`
-  writes atomically via a `.part` file, checks the disk reserve and renames on completion).
+  in memory: `with caller.stream("GET", "archive") as answer: area.write("archive.bin", answer.chunks())`
+  (`FileArea.write` writes atomically via a `.part` file, checks the disk reserve and renames on completion).
 - **`Outgoing.relay` and the three library bridges (STK-06)** for protocol or SDK libraries with their own HTTP client:
   - `httpx2_transport(caller)` / `httpx2_async_transport(caller)` (`src/app/platform/outgoing.py`) for `httpx2` clients;
   - `RequestsAdapter(caller)` (`src/app/platform/outgoing_requests.py`) mounted on `"https://"` and `"http://"` of a
@@ -358,8 +363,8 @@ caller from `bootstrap.py`, asked at each use so that a changed address or secre
 ## Purpose table
 
 The package gives one tool per purpose, each with its rule of use (STK-01). The full table, with the tool, the rule of
-use, what it is not for and its kind, is STK-02 in `.agents/skills/aquarium-stack/references/rules-stack.md`; this program uses it
-as it is.
+use, what it is not for and its kind, is STK-02 in `.agents/skills/aquarium-stack/references/rules-stack.md`; this
+program uses it as it is.
 
 A tool this program adds for a purpose the package does not cover (STK-06) gets an ADR (DOC-03) and a row here,
 so that the next agent uses it the same way:
@@ -367,3 +372,11 @@ so that the next agent uses it the same way:
 | Purpose | Tool | Rule of use / not for | ADR |
 | --- | --- | --- | --- |
 | – | – | no additions yet | – |
+
+## See also
+
+- [data.md](data.md): the databases, their tables and migrations.
+- [security.md](security.md): the threat model, input by input, with code and tests.
+- [build.md](build.md): how the image is built and checked.
+- [api.md](api.md): the HTTP API on top of the use cases.
+- [README.md](README.md): every document with one sentence.

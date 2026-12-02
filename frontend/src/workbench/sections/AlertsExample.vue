@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Messages on the page (UI-06, UI-14): the colour repeats what the words say; an error says what failed and what to
+// Messages on the page (UI-06, UI-14): the color repeats what the words say; an error says what failed and what to
 // do. Short-lived news goes to a toast instead (the app's feedback).
 import { BAlert } from "bootstrap-vue-next";
 import { useTexts } from "../../app/session";

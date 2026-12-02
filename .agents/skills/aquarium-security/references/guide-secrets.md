@@ -40,7 +40,7 @@ it returns for the log's mask.
 3. **Without the secret** (`None`), the feature it opens is off and says so: a status line or an error with a message
    key that names the secret, never a built-in default, never a crash at start.
 4. **Document it** as a row of the table in `docs/configuration.md`, "Secrets": the name and what it is used for, with
-   what happens when it is lost. `docs/operations.md`, "Secrets with Docker Compose", already shows how a user mounts
+   what happens when it is lost. `docs/installation.md`, "Secrets with Docker Compose", already shows how a user mounts
    any secret.
 5. **Test it** with a reader of its own over a temporary folder, never with the real one:
 
@@ -99,7 +99,7 @@ sealed value copied to another row or purpose does not open.
 ## 5. Logs, errors and results
 
 - **The log masks registered values** (`SecretFilter` over the `SecretRegistry`), also in a traceback a library
-  formatted. That is the last line of defence: the code still never puts a secret into a log line, an event field, an
+  formatted. That is the last line of defense: the code still never puts a secret into a log line, an event field, an
   error's values or a result.
 - **A URL with credentials** is logged with its scheme, host and port only (LOG-11); an error of a service names its
   kind, never the request with its headers.

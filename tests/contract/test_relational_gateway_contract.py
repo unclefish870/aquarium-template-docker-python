@@ -6,7 +6,7 @@ rows created, read, changed and removed, constraints, joins, pages, Alembic's up
 real transactions and foreign keys switched on, and on PostgreSQL, the database the program
 supports, when `AQUARIUM_TEST_POSTGRES` names a user who may create databases (the end-to-end
 script tests/e2e/database sets it). Every PostgreSQL test works in a database of its own, made
-through the gateway's own settings and dropped afterwards.
+through the gateway's own settings and dropped afterward.
 """
 
 import ast

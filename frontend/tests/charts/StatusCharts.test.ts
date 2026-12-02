@@ -40,7 +40,7 @@ describe("the charts of the status page", () => {
     expect(jobs).toEqual([3, 1, 0]);
   });
 
-  it("keep the colour of the tokens on axis labels with a formatter of their own", async () => {
+  it("keep the color of the tokens on axis labels with a formatter of their own", async () => {
     const { options } = await charts();
     const [time, percent] = [options[0]?.xAxis, options[0]?.yAxis] as { axisLabel: object }[][];
     for (const axis of [time?.[0], percent?.[0]]) {

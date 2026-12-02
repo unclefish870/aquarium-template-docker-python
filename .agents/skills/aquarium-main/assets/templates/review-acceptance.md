@@ -12,10 +12,10 @@ says, and nothing else. Do not take a test's name or a comment as proof: read wh
    `records/decisions.md`, and pass 1 and pass 16 in `.agents/skills/aquarium-review/references/guide-passes.md`.
 2. For every acceptance criterion ID in the range:
    - find the test(s) that name the ID;
-   - check that the test decides the criterion: it fails when the behaviour is missing or wrong, it asserts what the
+   - check that the test decides the criterion: it fails when the behavior is missing or wrong, it asserts what the
      user or the caller sees, not only that nothing was raised; where you can, break the code in a throwaway edit, run
      the test, and revert the edit;
-   - check that the entry in `docs/functional-spec.md` matches the behaviour as built;
+   - check that the entry in `docs/functional-spec.md` matches the behavior as built;
    - where the criterion is visible (a screen, a command's output), look at it running, or say that you could not.
 3. Check that nothing was built that is not in the plan (PLN-13), and that the error cases and empty states the plan
    names are built and tested.

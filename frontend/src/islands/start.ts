@@ -11,7 +11,7 @@ export interface Start {
   program: string;
 }
 
-/** The sign-in: where it leads afterwards. */
+/** The sign-in: where it leads afterward. */
 export interface SignInStart extends Start {
   next: string;
 }

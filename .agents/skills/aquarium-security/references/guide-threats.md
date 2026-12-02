@@ -20,17 +20,17 @@ never an assumption.
 
 ## 2. Inputs and their sinks
 
-Every input from the threat model (SEC-01) with the sinks it usually reaches here, and the defence the template has at
+Every input from the threat model (SEC-01) with the sinks it usually reaches here, and the defense the template has at
 each. "The module does" is the agent's part.
 
-| Input | Sinks | Defence in the template | The module does |
+| Input | Sinks | Defense in the template | The module does |
 | --- | --- | --- | --- |
 | a file name from a user's folder | a path, a tool's argument, the log, a result | the file gateway (inside the area, no links), `--` or absolute paths, `log.escaped` | passes the `FileArea` path on; puts the name into a field, never into a message key |
 | a file's content, metadata | a parser, a tool, memory | the tool timeout, the size of the file from the gateway | checks the size before reading; parses with a strict parser; treats the unknown as an error |
 | an upload | `/data`, memory, another user | `transfer`: purpose, rights, size, endings, free space, pieces | registers an `UploadPurpose` whose `take` checks the content too (a CSV is parsed, not trusted) |
 | a command's arguments | the use case, SQL, paths | the catalog's kinds (`INTEGER` up to 2⁶³−1, `CHOICE`, `PATH`), the parser | validates the business rules in the domain; `PATH` still goes through the gateway |
 | an API body | the use case | JSON from the catalog's schema, the body limit, CSRF | nothing beyond the use case's checks |
-| a setting | the program's behaviour | `settings.xml` with its types, limits and choices, defusedxml, the schema | defines limits and choices for the setting (FMT); never a free text where a choice fits |
+| a setting | the program's behavior | `settings.xml` with its types, limits and choices, defusedxml, the schema | defines limits and choices for the setting (FMT); never a free text where a choice fits |
 | a tool's output | a domain value, the log | UTF-8 with invalid bytes replaced, stderr shortened | parses it strictly into a domain value; `AdapterError("tool_output_invalid", …)` for anything else |
 | a service's answer | a domain value, memory | `Outgoing`: time limits, answer limit, no foreign redirects | parses it as foreign input (a size, a schema); never `eval`, never its HTML into a page |
 | a webhook or callback into the program | — | none: a webhook opens no door into the program (UI-20) | a callback is a new entry and needs its own design and review |
@@ -118,7 +118,7 @@ Every section of `docs/security.md` is a kind of input with its dangers, and a t
 ## 6. Checklist for a new input
 
 - [ ] I traced the value to every sink, not only to the first.
-- [ ] Each sink has the template's defence, not one of my own.
+- [ ] Each sink has the template's defense, not one of my own.
 - [ ] Size, time and count have a limit, from a setting with a range where the user may change it.
 - [ ] Anything unexpected is an error with a message key, never a default or a silent skip.
 - [ ] The value reaches the log only as a field, and never when it is a secret.

@@ -67,7 +67,7 @@ class RestoreBackup:
         maintenance: The web interface's maintenance mode.
         key: This installation's signing key.
         strict: `backup.signature` is `strict`: another key's fingerprint is confirmed first.
-        migrate: Applies the migrations of an older backup afterwards (DAT-04).
+        migrate: Applies the migrations of an older backup afterward (DAT-04).
         check: Checks the extracted files before anything changes, for databases whose version
             the manifest cannot tell, such as Django's; raises like `check_restorable`.
         external: The program's own external database; `None` without the relational database
@@ -252,7 +252,7 @@ class RestoreBackup:
         caller, or the restore itself outside a job (`Switching`). The external database's part
         is loaded first and committed once /config is in place, before its old state is deleted:
         a failing switch rolls the database back, a failing commit /config. The staging folders
-        and the handover are gone afterwards, also after an error.
+        and the handover are gone afterward, also after an error.
 
         Raises:
             AdapterError: The switch failed; the data is as before, or the next start puts it

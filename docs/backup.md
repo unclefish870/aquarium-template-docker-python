@@ -1,6 +1,11 @@
 # Backup
 
-How the program backs up its data, how to check and restore a backup, and how to keep backups safe.
+## Overview
+
+For users and operators: how the program backs up its data, how to check and restore a backup, also into a new
+installation, and how to keep backups safe. The settings of the backup (how many to keep, what is left out, how a
+signature is checked) are in [configuration.md](configuration.md); what the program keeps where is in
+[data.md](data.md).
 
 ## What a backup contains
 
@@ -12,7 +17,7 @@ update (`/config/update/`, `update.partial/`, `update.failed`), the working data
 and data in external folders or in a database another system owns.
 <!-- aquarium:begin block external-db -->
 
-With an external database of its own (docs/data.md), every backup has a second part: all its tables with their
+With an external database of its own ([data.md](data.md)), every backup has a second part: all its tables with their
 sequences and the revisions it is at, read in one transaction, so that every table shows the same moment. The
 database must be reachable: while it is away, a backup fails and says so, the backup before an update too, so that an
 update never migrates without a backup of both parts. The export is made on `/config` first, like the rest, and needs
@@ -51,13 +56,13 @@ itself.
 
 ## Before an update
 
-At every start the program compares its version with the one that last ran on the config volume. When a new version starts on
-older data, it first makes a backup with the reason `update`, named after the previous version (for example
+At every start the program compares its version with the one that last ran on the config volume. When a new version
+starts on older data, it first makes a backup with the reason `update`, named after the previous version (for example
 `myprog-1.3.2-backup-….tar.gz` before 1.4.0 migrates), then migrates. If a migration fails, the program puts its
-databases back as they were: the previous version finds its data unchanged. The web server then answers every page
-with a notice that names both versions and the backup, `health` reports the container as unhealthy, and every command
-stops with the same message (exit code `6`). Put the previous image back and report the problem; nothing needs to be
-restored. Database migrations without a new version also start with a backup (reason `migration`).
+databases back as they were: the previous version finds its data unchanged. The web server then answers every page with
+a notice that names both versions and the backup, `health` reports the container as unhealthy, and every command stops
+with the same message (exit code `6`). Put the previous image back and report the problem; nothing needs to be restored.
+Database migrations without a new version also start with a backup (reason `migration`).
 
 ## Signature
 
@@ -84,7 +89,7 @@ a new key, so its older backups count as signed by another key too. What a resto
   noted down from `status`: if they differ, someone else signed the backup.
 
 To keep the key across the loss of `/config`, give it as the Docker secret `backup_signing_key` (the content of
-`backup_signing.key`, a PEM private key). The program then uses no file, and a new installation recognises its own
+`backup_signing.key`, a PEM private key). The program then uses no file, and a new installation recognizes its own
 backups. With `strict` it refuses a backup signed by another key without asking; only `--signed-by` restores one, so
 that you are never locked out of your own backup.
 
@@ -93,7 +98,7 @@ that you are never locked out of your own backup.
 A new computer or a lost `/config` volume: mount the same `/data` and start the program. As long as there is no
 user, the page that creates the first one offers, after the one-time code from the container log, to restore one
 of the backups in `/data/backups` instead (with `backup.signature: strict` after confirming the fingerprint of its key,
-see Signature); afterwards you sign in with the restored users. From a terminal, `restore <name>` does the same.
+see Signature); afterward you sign in with the restored users. From a terminal, `restore <name>` does the same.
 
 A restore is refused while a job runs (exit code `7`), and no job starts while a restore runs.
 
@@ -149,20 +154,20 @@ status page count it, and the worker delivers it as soon as `/data` is back; the
 that too. While `/data` stays away, only the newest `backup.keep` waiting backups stay on `/config`: each further
 backup removes the oldest waiting one and logs the warning `backup_dropped`, so that `/config` does not fill up. The
 backups already on `/data` are not counted and not touched. `/config` needs room for about three times the data, and
-while `/data` is away for up to `backup.keep` archives more (docs/operations.md).
+while `/data` is away for up to `backup.keep` archives more ([installation.md](installation.md#volumes)).
 
 ## Schedule and clean-up
 
 The backup schedule is the preset schedule `backup` (`0 3 * * *`, every day at 03:00 local time, `TZ`), held at first:
 `unhold schedule backup` lets it run, `edit schedule backup --when` changes the time. It is a schedule like every other
-(docs/cli.md, `dir schedule`); `dir job --schedule backup` shows its runs.
+([cli.md](cli.md#dir-schedule)); `dir job --schedule backup` shows its runs.
 
 After each backup the clean-up keeps the newest `backup.keep` archives (by default 5, at least 2) and removes the
 older ones; it never removes the archive a restore brings back. Times in file names are UTC; `dir backup` shows them
 in local time (`TZ`).
 
 Besides the archives, `/data/backups` holds a hidden part file while an archive is delivered; the archive is made
-whole on `/config` first (docs/data.md).
+whole on `/config` first ([data.md](data.md)).
 
 The copies of files a job changed (`protection.originals`, for `undo job`) are in `/data/originals`; they go with
 their job after `jobs.keep_days`.
@@ -194,10 +199,10 @@ a file with its recorded checksum (`intact`, `changed` or `unknown`; exit code `
 <!-- aquarium:end block example -->
 <!-- aquarium:begin block external-db -->
 
-A restore brings both parts back together, because the database's revisions must fit the program's. When the
-database cannot be reached and the program has to run again at once, `restore <name> --internal-only` (on the
-backups page the check box "Only the data on /config") restores `/config` alone; the database keeps what it holds and is migrated
-at the next start.
+A restore brings both parts back together, because the database's revisions must fit the program's. When the database
+cannot be reached and the program has to run again at once, `restore <name> --internal-only` (on the backups page the
+check box "Only the data on /config") restores `/config` alone; the database keeps what it holds and is migrated at the
+next start.
 
 One moment remains in which a stopped program cannot bring both parts back together, because a database and files
 never change in one step: when it is stopped after the database took the restored data and before the switch of
@@ -210,3 +215,10 @@ computer), the preview says so, and a yes restores `/config` alone: in the termi
 setup page. To get the database back as well, set it up first and restore again. With `--yes` nobody is asked, so the
 restore stops and names `--internal-only`.
 <!-- aquarium:end block external-db -->
+
+## See also
+
+- [data.md](data.md): what lives on `/config` and `/data`, and the external data.
+- [configuration.md](configuration.md): the settings `backup.*`, and moving settings without a backup.
+- [installation.md](installation.md): the backup an update makes first, and the way back.
+- [README.md](README.md): every document with one sentence.

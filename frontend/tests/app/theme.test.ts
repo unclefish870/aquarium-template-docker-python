@@ -1,10 +1,10 @@
-// The account's theme on the page and in the colour of the browser's frame (UI-11, block installable-app).
+// The account's theme on the page and in the color of the browser's frame (UI-11, block installable-app).
 import { afterEach, describe, expect, it } from "vitest";
 import { applyTheme } from "../../src/app/theme";
 
 const root = document.documentElement;
 
-function frameColours(): HTMLMetaElement[] {
+function frameColors(): HTMLMetaElement[] {
   document.head.innerHTML =
     '<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">' +
     '<meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)">';
@@ -26,7 +26,7 @@ describe("the theme", () => {
   });
 
   it("gives the browser's frame the chosen background, and the device's ones back without a choice", () => {
-    const metas = frameColours();
+    const metas = frameColors();
     root.style.setProperty("--color-background", "#123456");
     applyTheme("light");
     expect(metas.map((meta) => meta.content)).toEqual(["#123456", "#123456"]);

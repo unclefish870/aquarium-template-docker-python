@@ -1,4 +1,4 @@
-// The external programs of the tool directory (DAT-07), as the pages "Status" and "About" show them: the colour of a
+// The external programs of the tool directory (DAT-07), as the pages "Status" and "About" show them: the color of a
 // tool's state; the state itself is said in words, the text `vue.status.tool_<state>` (UI-14).
 import type { StatusReport } from "../api/generated";
 import type { Tone } from "../components/tone";

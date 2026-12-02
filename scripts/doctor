@@ -8,7 +8,7 @@
 # a Linux VM (Apple Silicon and Intel). The kernel, the architecture, the memory and the clock come from the Docker
 # engine, not from the host: on macOS and with Docker Desktop the containers run in a VM, and the VM is what counts.
 # The engine's /dev/shm does not need a check: Compose gives each container its own (shm_size), and it counts
-# towards the engine's memory. Every line says ok, note, warning or failed; a warning or a failed check names the fix
+# toward the engine's memory. Every line says ok, note, warning or failed; a warning or a failed check names the fix
 # below it. Exits with 1 when a check failed; warnings alone do not fail.
 #
 # Written for bash 3.2, the bash of macOS, and for the BSD tools there: no bash 4 features, no GNU-only options.
@@ -245,7 +245,7 @@ environment_fix() {
     *:kernel) echo "update the operating system of this computer" ;;
     macos:clock) echo "restart the Docker VM: colima restart, or restart Docker Desktop, OrbStack or Rancher Desktop" ;;
     wsl2:clock) echo "in PowerShell: wsl --shutdown, then open the distribution again" ;;
-    *:clock) echo "turn on time synchronisation: sudo timedatectl set-ntp true" ;;
+    *:clock) echo "turn on time synchronization: sudo timedatectl set-ntp true" ;;
   esac
 }
 

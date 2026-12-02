@@ -477,7 +477,7 @@ def test_the_audit_log_refers_only_to_known_commands() -> None:
 
 
 @pytest.mark.usefixtures("database")
-def test_during_a_restore_the_records_wait_and_are_stored_afterwards() -> None:
+def test_during_a_restore_the_records_wait_and_are_stored_afterward() -> None:
     """BAK-04: the records of the restore itself land in the restored database."""
     restoring = threading.Event()
     restoring.set()

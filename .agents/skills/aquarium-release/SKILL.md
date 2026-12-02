@@ -41,13 +41,13 @@ branches and permissions are in `aquarium-workflow`.
 | the session starts, an extension cycle starts | `scripts/update_standards check`; a newer version is proposed | §7, [guide-standards.md](references/guide-standards.md) |
 | the user says yes or no to a newer Aquarium version | `apply` (after `--dry-run`) or `decline`; then tell what is new | §7, [guide-standards.md](references/guide-standards.md) |
 | a new toolchain release was uploaded | the keep/delete question (REL-05) | §8 |
-| a deployment is updated, an update failed, the user wants the previous version | REL-09 and `docs/operations.md` | §9 |
+| a deployment is updated, an update failed, the user wants the previous version | REL-09 and `docs/installation.md` | §9 |
 
 ## 2. Versions
 
 | Part | Raised when | Users of the previous version |
 | --- | --- | --- |
-| MAJOR | a breaking change: commands, the API, settings, the data or the behaviour change so that users must adapt something | must act; the changelog says what to do |
+| MAJOR | a breaking change: commands, the API, settings, the data or the behavior change so that users must adapt something | must act; the changelog says what to do |
 | MINOR | a new function; everything that worked before works unchanged | update without changes |
 | PATCH | a fix, a security fix, a small internal correction | update without changes |
 
@@ -99,9 +99,9 @@ options, `--json` output and exit codes (`docs/cli.md`); the HTTP API below `/ap
 `config/build/environment.toml`); the data and its migrations; the layout of `/config` and `/data`; the deployment
 files (ports, volumes, secrets, user ID); the event names and error IDs of `docs/operations.md`.
 
-- **Compatible:** something added with a default that keeps the old behaviour; a fix of behaviour that was clearly
+- **Compatible:** something added with a default that keeps the old behavior; a fix of behavior that was clearly
   wrong; a new look.
-- **Breaking:** something removed or renamed, a meaning changed, a default of behaviour changed, an input refused
+- **Breaking:** something removed or renamed, a meaning changed, a default of behavior changed, an input refused
   that used to work, a manual step needed after the update. A rename is always breaking: there are no aliases
   (CLI-08).
 - **Data is never broken:** user data is migrated forward automatically at start (DAT-04), in every version; a
@@ -140,7 +140,7 @@ If it does:
 - **Publish,** after the user's yes: `gh workflow run release.yml -f tag=vX.Y.Z`. The workflow checks tag against
   version, runs the gates on native runners, builds and pushes the multi-arch image, creates the `.tar` archives,
   `SHA256SUMS`, the SBOM and the attestations, and writes the release from the changelog entry (REL-07).
-- **Afterwards:** check the release page, the image tags and the package's visibility; report version, link, content
+- **Afterward:** check the release page, the image tags and the package's visibility; report version, link, content
   and any gap (REL-10).
 - **Autonomous mode:** versions as always; nothing published; the questions about publishing wait for the closing
   milestone (AUT-10).
@@ -160,7 +160,7 @@ scripts/update_standards decline X.Y.Z              # after the user's no
 - **Check:** offline or `update_check = false` → one short note, nothing else; a private template answers only with
   `GH_TOKEN`. A newer version → the summary of its changes and "Load the update? yes/no"; the user decides.
 - **Apply:** replaces the skills, the pointer files of the AI tools in use, the template-owned blocks of `AGENTS.md`
-  and the chat package; pruned blocks and unused tools stay away; project code is never touched. Afterwards
+  and the chat package; pruned blocks and unused tools stay away; project code is never touched. Afterward
   `scripts/gates fast`, and a commit of its own.
 - **What is new:** the agent tells the user once, in plain words and in the working language, what the new version
   brings for this project, from the changelog the command prints; a MAJOR version's migration notes become a
@@ -189,7 +189,7 @@ the image is `localhost/<program>:X.Y.Z` from the version's `.tar` (CTR-14). The
 or `X`, never `latest` (CTR-12). An update is: the new image (pulled, or `docker load` of the `.tar`), restart; the program backs up
 and migrates by itself (DAT-04). If a migration fails, the databases are put back and the program serves a page that
 names both versions: put the previous image back, nothing to restore. Back after a successful update: the previous
-image with `restore` of the backup the update made, then start it (REL-09, `docs/operations.md`). Down-migrations do
+image with `restore` of the backup the update made, then start it (REL-09, `docs/installation.md`). Down-migrations do
 not exist.
 
 ## 10. Commands
@@ -258,7 +258,7 @@ CLI-08 (in `aquarium-backend`); FIN-10 (in `aquarium-closing`).
 - A push, a published version, a registry upload or a deletion of a release without the user's permission.
 - A published version without green gates at the level agreed for a release (QUA-14), or built outside the release
   workflow.
-- A tagged version, an image or a changelog block changed afterwards; a pushed tag moved or reused.
+- A tagged version, an image or a changelog block changed afterward; a pushed tag moved or reused.
 - A breaking change without its migration steps in the changelog; a version that asks users to convert data by hand;
   a down-migration.
 - A breaking change of the API inside `/api/v1/` with the block `external-access`.

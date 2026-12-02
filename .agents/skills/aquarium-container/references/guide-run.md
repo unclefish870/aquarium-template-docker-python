@@ -37,7 +37,7 @@ container does not start. The binding rules are CTR-07, CTR-10, CTR-12 and CTR-1
 2. `compose.yaml`: `NAME: ${NAME:-<default>}`, exactly with the listed default.
 3. `.env.example`: `NAME=<default>`, with a comment line when it needs one.
 4. Every file in `deploy/`, as the system names variables (an Unraid `Config` of `Type="Variable"`).
-5. `docs/operations.md` or `docs/configuration.md`, where the user looks for it.
+5. `docs/installation.md` or `docs/configuration.md`, where the user looks for it.
 6. `scripts/dev pytest tests/structure/test_environment.py`.
 
 A setting of `settings.xml` with an environment variable goes the same way, with the setting's own default: any value
@@ -119,7 +119,7 @@ and scripts, wait for the container through `docker exec`, never by starting ano
 ## 6. When the container does not start
 
 The program refuses a host that would damage its data, with an event that names the cause and the fix
-(`docs/operations.md`, Troubleshooting). The first look is `docker compose logs app`.
+(`docs/troubleshooting.md`). The first look is `docker compose logs app`.
 
 | Event | Cause | Fix in the container's settings |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ The program refuses a host that would damage its data, with an event that names 
 | `cache_not_tmpfs`, `cache_tmpfs_too_small` | the `tmpfs` at `/run/aquarium` is missing or below 64 MiB | `/run/aquarium:size=33%,mode=1777` |
 | `kernel_too_old` | the host's kernel is older than 5.3 | a newer host system; `scripts/doctor` checks it before |
 | `database_other_container` | a second container on the same `/config` | `docker exec` into the running one |
-| exit code `6`, every page 503 | an update failed and was rolled back, or an older image found newer data | the previous image (`docs/operations.md`, Updates) |
+| exit code `6`, every page 503 | an update failed and was rolled back, or an older image found newer data | the previous image (`docs/installation.md`, Updates) |
 | port already allocated | another service uses the host port | `HOST_PORT` in `.env` |
 
 Never fix a refusal by removing the check, by running as root, by mounting `/config` elsewhere "for now", or by

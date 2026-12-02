@@ -119,7 +119,7 @@ archives it is meant to protect.
 3. refuses while jobs are running (exit code 7) and puts the web interface into maintenance mode,
 4. makes a safety copy of the current state with the backup function,
 5. restores atomically through a temporary directory, then switches over while no process has the databases open,
-6. migrates backups from older versions afterwards (DAT-04) and refuses backups from newer versions (exit code 6),
+6. migrates backups from older versions afterward (DAT-04) and refuses backups from newer versions (exit code 6),
 7. raises every counter of the table `version` by a random amount, so that no process keeps a cached value of the data
    before (DAT-18).
 
@@ -133,7 +133,7 @@ halves (`platform/restore_handover.py`):
   event table waits.
 - **The switch**, with `serve` running, is `serve`'s: it holds the Steward's requests, ends every process with a
   database (the web workers, the worker process, `mcp`), empties the rack cache, and runs the switch in a child of its
-  own, which then prepares as at every start; afterwards it starts the processes again, and the held requests go on.
+  own, which then prepares as at every start; afterward it starts the processes again, and the held requests go on.
   The Watcher ends every other registered process after five seconds (reason `restoring`, no fault of a request); a
   command line's parent starts its child again once the switch is over, with the same request ID. Without `serve`, the
   process that started the job and waits for it switches, the command line's. When the processes with a database have

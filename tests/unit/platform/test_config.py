@@ -132,7 +132,7 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
     ("change", "detail"),
     [
         (lambda c: c["log"].pop("file_count"), "log.file_count is missing"),
-        (lambda c: c["log"].update(colour=True), "log.colour is unknown"),
+        (lambda c: c["log"].update(color=True), "log.color is unknown"),
         (lambda c: c["log"].update(file_count=True), "log.file_count must be of type int"),
         (lambda c: c["log"].update(file_max_bytes=0), "log.file_max_bytes must be at least 1"),
         (lambda c: c["log"].update(file_count=-1), "log.file_count must be at least 0"),
@@ -174,7 +174,7 @@ def test_another_schema_version_stops_the_start(tmp_path: Path) -> None:
     [
         (
             "log.level",
-            {"key": "log.colour"},
+            {"key": "log.color"},
             "has no field in Settings or the settings of its module",
         ),
         ("ui.theme", {"choices": ("system", "blue")}, "must be an enum of system, light, dark"),
@@ -374,7 +374,7 @@ def test_a_module_brings_its_settings_in_its_own_section(tmp_path: Path) -> None
     ("section", "detail"),
     [
         (None, "demo.tags is missing"),
-        ({"tags": ["a"], "colour": 1}, "demo.colour is unknown"),
+        ({"tags": ["a"], "color": 1}, "demo.color is unknown"),
         ({"tags": "a"}, "demo.tags must be a list"),
         ({"tags": [], "low": 2}, "demo.low is in the settings definition"),
     ],

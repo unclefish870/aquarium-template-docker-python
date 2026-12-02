@@ -82,7 +82,7 @@ describe("an error no view caught", () => {
     });
   });
 
-  it("is no error of the interface when the server refused a call or a call was cancelled", () => {
+  it("is no error of the interface when the server refused a call or a call was canceled", () => {
     expect(reportedError("rejection", new ApiError(409, null))).toBeNull();
     expect(reportedError("rejection", new DOMException("gone", "AbortError"))).toBeNull();
   });

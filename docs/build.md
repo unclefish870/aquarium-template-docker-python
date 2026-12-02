@@ -1,7 +1,11 @@
 # Build and toolchain
 
-How the image is built, why it brings everything with it, where the build takes its files from, what is archived,
-and how it is all kept current.
+## Overview
+
+For developers and maintainers: how the image is built, why it brings everything with it, where the build takes its
+files from, what is archived, how the interface is built, how it is all kept current, the scripts for setup, building
+blocks, licenses and closing, and releases and standards updates. How the program itself is structured is in
+[architecture.md](architecture.md); the dev container, the gates and the tests are in [development.md](development.md).
 
 ## Why the image brings everything
 
@@ -149,9 +153,9 @@ it is first loaded. A file whose source address did not change must keep its che
   files that changed; every entry in `targets.toml` names the release of its file. Releases are never changed; a new
   version goes into a new release.
 - **The local cache `toolchain/`.** Git ignores it except its `README.md` and `.dockerignore`.
-  `scripts/update_toolchain fetch` fills it from the releases, with `gh` (private repositories too) or `curl`, and
-  loads a damaged file again. For the template that is the browser of this computer's architecture, about 120 MB, and the source archive of
-  sqlite-multiwriter, about 3 MB.
+  `scripts/update_toolchain fetch` fills it from the releases, with `gh` (private repositories too) or `curl`, and loads
+  a damaged file again. For the template that is the browser of this computer's architecture, about 120 MB, and the
+  source archive of sqlite-multiwriter, about 3 MB.
 
 ### How the build uses it
 
@@ -186,7 +190,7 @@ Written by `scripts/update_toolchain`, read by the Dockerfile, the scripts and t
 | Section | Content |
 | --- | --- |
 | `[standards]` | the Aquarium version the project is built with (REL-12) |
-| `[python]` | Python version, python-build-standalone build and flavour; the modules and paths the runtime image leaves out (`_dbm` with Berkeley DB under the Sleepycat license, the Tk stack; CTR-03) |
+| `[python]` | Python version, python-build-standalone build and flavor; the modules and paths the runtime image leaves out (`_dbm` with Berkeley DB under the Sleepycat license, the Tk stack; CTR-03) |
 | `[base_image]` | Debian release, codename, glibc, the digests, the mirror |
 | `[uv]` | the uv image, its version and digest, the mirror |
 | `[toolchain]` | the repository that holds the toolchain releases; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves; `images`, where the images of the build live: `"registry"` (the mirrors) or `"local"` (files in `toolchain/images/`, SET-08) |
@@ -260,15 +264,6 @@ scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0
 | `scripts/mirror_images [--confirm]` | copies the base image and uv by digest into the project's registry (SET-08); with `[toolchain] images = "local"` (the upload of local first, FIN-10) it first points the mirrors at the project's registry and then sets `"registry"` |
 | `scripts/mirror_images --save` | local only and local first: keeps each image as one `.tar` per architecture in `toolchain/images/`, with its own index digest (SET-08); `scripts/setup apply` runs it, and it runs again after a new base image or uv and on every other machine of the project, because the `.tar` files stay outside Git |
 | `scripts/mirror_images --load` | loads the kept images that Docker lacks and unpacks them as OCI layouts the build takes by the same digest (`toolchain/images/compose.<service>.yaml`); `scripts/update_toolchain fetch` runs it |
-| `scripts/prune <block>… [--without-language <code>] [--pointer <tool>] [--template-only] [--dry-run] [--no-lock]`, `scripts/prune --restore <block>… [--from <path>]` | removes building blocks, an interface language, the pointer of an AI tool or the template-only files with everything that belongs to them, and relocks; `--restore` brings them back from the template version in `[standards]` (its tag, or the copy after `--from`, which must carry the same skill checksums); exit 1 while leftovers remain (SET-03, BLK-05) |
-| `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05); reads only the repository and the dev container, and stops when a source is missing or out of date (the Debian inventory, the inventory of what the binaries compile in, the npm packages, the extension's license) |
-| `scripts/setup check [--plan records/plan.md]`, `scripts/setup apply [--from-plan records/plan.md] [flags] [--dry-run]` | `check` verifies the start (SET-02) and that every mandatory item of PLN-05 that applies is answered; `apply` carries out steps 2 to 7 of M1-S1 (SET-01): pruning with relocking, program name and the version `0.0.0` (REL-08), the program's command in the examples, decoupling with the archived files in Git or the project's release (SET-07), `LICENSE` with its full text (any other license than the five shipped ones from `--license-file inbox/<file>`), project README, the documents of DOC-03, `AGENTS.md`, `records/`, the notices; the plan is read by its keys, flags win, and `--owner`, `--description` and `--backup-working-data` are always given; `--dry-run` lists every file it would write |
-| `scripts/convert prepare --from <template> --target <repo>\|check\|screens` | assists conversions (CNV-01, CNV-05, CNV-06, CNV-11): `prepare` copies template files (with `--template-owned-only` the skills, `AGENTS.md`, the pointers and `records/`) into an existing repository (Way A) without overwriting a file or writing through a link and sets `[standards]`, `check` verifies conversion preconditions and `records/conversion/`, and `screens` builds side-by-side PNG comparisons of old vs. rebuilt UI screens; the folders after `--from` and `--target` count from where the command runs, also outside the project (`scripts/dev --paths`) |
-| `scripts/finish check` | the read-only checks of the clean-up in the closing milestone (FIN-01, FIN-06 to FIN-09): building blocks against `records/plan.md` (unused, gone, unverified, used but not planned), the purpose table of the building blocks (STK-02), the structural tests for blocked tools and documentation drift, template leftovers, what stays, TODO and FIXME comments, suggestions left in the plan, the banner, the playground, the inbox, the records; exit 1 while anything is open |
-| `scripts/finish blocks [--remove [<block>…]]`, `scripts/finish clean --apply` | remove the blocks the plan does not keep (or the named ones), the reference blocks and the template-only files through `scripts/prune`; `--dry-run` shows what would go |
-| `scripts/finish inbox [--delete]` | lists `inbox/` and `inbox/processed/` against `records/inbox-index.md`; `--delete` removes both after the one question to the user (FIN-07) |
-| `scripts/finish secrets` | on the host with its `python3` (3.9 or newer; `scripts/finish_secrets.py` uses only the standard library), because the dev container does not see `.secrets/` (SEC-06): mode, Git and Docker ignore, and any secret value that leaked into a file, never printed (FIN-08) |
-| `scripts/finish records [--apply] [--variant …]` | checks the records for completeness and credentials; `--apply` takes them out of Git for the GitHub variants of `permissions` (FIN-09) |
 
 After a new version in `targets.toml`:
 
@@ -283,160 +278,54 @@ scripts/update_toolchain upload --confirm  # only with the owner's permission (G
 back to the security archive and then to Debian's main archives under the same path. On another computer, before new
 archived files are uploaded, `scripts/dev` cannot fetch them; `update` then still runs and loads them itself.
 
-## The gates
+## Scripts for setup, building blocks, licenses and closing
 
-`scripts/gates` runs the same checks locally and in the CI (QUA-14), in four levels. The code gates run in the dev
-container; the image gates need Docker and run on the host.
-
-| Level | When | Budget |
-| --- | --- | --- |
-| `scripts/gates fast` | before every commit (the pre-commit hook) | ≤ 3 min |
-| `scripts/gates check` | after every step | 1–5 min |
-| `scripts/gates full` | at the end of a milestone and before a release | ≤ 15 min |
-| `scripts/gates mutation` | at the end of a milestone; `--all` before a release and in the closing milestone | – |
-
-**`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
-not yet committed:
-
-| Check | What it finds |
-| --- | --- |
-| ruff check, ruff format | errors, unsafe calls (`S` rules), style; the format of the Python code |
-| Biome | errors and the format of CSS, JavaScript, TypeScript and JSON |
-| `scripts/vue.py check` | ESLint with the rules of accessibility and regular expressions, stylelint (tokens only), `vue-tsc`, type coverage, knip and dependency-cruiser (below) |
-| mypy strict | types of the Python code |
-| import-linter | the dependency rules of the layers (ARC-05, docs/architecture.md) |
-| deptry, vulture, typos | declared and imported packages agree, no unused code, no misspellings (below) |
-| pytest | the unit, contract and structural tests, in parallel |
-| `scripts/current_state.py` | `AGENTS.md` "Current state" keeps its required fields; in the commit hook of a configured project also that the commit updates it (an amend against the commit before; not the first commit, merge, rebase, cherry-pick, revert, or a commit of only `playground/` or `records/`); the gates check only the form (GIT-12, DOC-11) |
-| gitleaks | secrets in the files |
-| `scripts/api_stability.py` | with oasdiff, a breaking change of the API against the last stable version (docs/api.md, UI-18) | <!-- aquarium:block external-access -->
-
-**`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
-break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
-`.git/aquarium/green` (never in the index or a commit); without one it runs everything:
-
-| A change to | adds |
-| --- | --- |
-| Python code, tests, `config/`, `reference/`, `scripts/`, the Python packages | the integration tests, in parallel, among them Schemathesis against every operation of the API (below); then those marked `heavy`, a few at a time |
-| `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration or to `config/frontend/` (tokens, texts) |
-| the interface, the web entry point, the kernel, the interface's texts and tokens, the browser tests | the browser tests (`tests/browser/`) |
-| the npm packages, `vite.config.ts`, `config/build/`, `config/frontend/`, or a file of the interface that marks a block | the bundle and prune checks of the interface |
-| `config/build/`, the packages, `tests/support/blocks.py`, `tests/template/`, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> |
-| `config/build/`, `pyproject.toml`, `uv.lock`, `tests/support/blocks.py`, `tests/template/`, or a file that marks a part of `external-connections` | in the template only: the program without `external-connections` (and so without `external-access`), which calls nothing outside, and the unit and structural tests of that copy | <!-- aquarium:block external-connections --> |
-| the web entry point, the platform or the processes of `serve` | the web workers under load |
-| the Dockerfile, Compose, the packages, the entry points, the processes of `serve`, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
-
-**`scripts/gates full`**, at the end of a milestone and before a release, runs the fast gates and then, in this
-order:
-
-| Stage | What it checks |
-| --- | --- |
-| every test with coverage, Hypothesis at full strength | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface) four at a time; then the tests marked `serial` one at a time |
-| coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10) |
-| Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` |
-| pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, docs/security.md) |
-| `scripts/licenses.py audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, `[[native_wheel]]` entries for the locked versions, and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
-| gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
-| image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
-| `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
-| `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test (docs/operations.md) |
-| `tests/e2e/database` | the relational database gateway against a PostgreSQL server | <!-- aquarium:block external-db -->
-
-**`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
-domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80 %
-of the mutants killed. It takes the files changed since its own last green run (`.git/aquarium/mutation-green`);
-`--all` takes every file, which lasts about an hour. Stryker leaves out values computed once at load (`ignoreStatic`);
-a module without logic is excluded with a `// Stryker disable` comment that says why.
-
-A gate that fails names the stage. Fix the cause and repeat that stage, not the whole run.
-
-## The tests
-
-pytest runs the tests in the dev container, in a random order, each with a limit of five minutes and without any
-connection except to the computer itself (QUA-09).
+These scripts also start on the host and run their Python parts in the dev container, except where a row says
+otherwise.
 
 | Command | What it does |
 | --- | --- |
-| `scripts/dev pytest tests/unit` | runs a folder, a file or one test |
-| `scripts/dev pytest -n auto -m "not serial and not heavy"` | runs the tests in parallel, as the check and full gates do |
-| `scripts/dev pytest -n 4 -m heavy` | runs the tests with their own `serve` and browser or a build of the interface, four at a time; the interface is built once for all of them |
-| `scripts/dev pytest -m serial` | runs the tests that need the machine or a shared file for themselves, one at a time: web workers under load, the build into the interface's folder, the changed `sw.js` |
-| `scripts/dev pytest --randomly-seed=<seed> …` | repeats the order of an earlier run, which names its seed in its first lines |
-| `scripts/dev pytest -p no:randomly …` | runs the tests in the order of their files |
-| `scripts/dev pytest tests/browser/test_screens.py --update-screenshots` | writes the reference images of the visual comparison anew for this machine's architecture (`tests/browser/screenshots/<architecture>/`), after a change of the look that is meant; look at each before it is committed. A missing reference is written and fails once; an image that differs goes to `frontend/reports/screenshots/` with its changes in red |
+| `scripts/prune <block>… [--without-language <code>] [--pointer <tool>] [--template-only] [--dry-run] [--no-lock]`, `scripts/prune --restore <block>… [--from <path>]` | removes building blocks, an interface language, the pointer of an AI tool or the template-only files with everything that belongs to them, and relocks; `--restore` brings them back from the template version in `[standards]` (its tag, or the copy after `--from`, which must carry the same skill checksums); exit 1 while leftovers remain (SET-03, BLK-05) |
+| `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05); reads only the repository and the dev container, and stops when a source is missing or out of date (the Debian inventory, the inventory of what the binaries compile in, the npm packages, the extension's license) |
+| `scripts/setup check [--plan records/plan.md]`, `scripts/setup apply [--from-plan records/plan.md] [flags] [--dry-run]` | `check` verifies the start (SET-02) and that every mandatory item of PLN-05 that applies is answered; `apply` carries out steps 2 to 7 of M1-S1 (SET-01): pruning with relocking, program name and the version `0.0.0` (REL-08), the program's command in the examples, decoupling with the archived files in Git or the project's release (SET-07), `LICENSE` with its full text (any other license than the five shipped ones from `--license-file inbox/<file>`), project README, the documents of DOC-03, `AGENTS.md`, `records/`, the notices; the plan is read by its keys, flags win, and `--owner`, `--description` and `--backup-working-data` are always given; `--dry-run` lists every file it would write |
+| `scripts/convert prepare --from <template> --target <repo>\|check\|screens` | assists conversions (CNV-01, CNV-05, CNV-06, CNV-11): `prepare` copies template files (with `--template-owned-only` the skills, `AGENTS.md`, the pointers and `records/`) into an existing repository (Way A) without overwriting a file or writing through a link and sets `[standards]`, `check` verifies conversion preconditions and `records/conversion/`, and `screens` builds side-by-side PNG comparisons of old vs. rebuilt UI screens; the folders after `--from` and `--target` count from where the command runs, also outside the project (`scripts/dev --paths`) |
+| `scripts/finish check` | the read-only checks of the clean-up in the closing milestone (FIN-01, FIN-06 to FIN-09): building blocks against `records/plan.md` (unused, gone, unverified, used but not planned), the purpose table of the building blocks (STK-02), the structural tests for blocked tools and documentation drift, template leftovers, what stays, TODO and FIXME comments, suggestions left in the plan, the banner, the playground, the inbox, the records; exit 1 while anything is open |
+| `scripts/finish blocks [--remove [<block>…]]`, `scripts/finish clean --apply` | remove the blocks the plan does not keep (or the named ones), the reference blocks and the template-only files through `scripts/prune`; `--dry-run` shows what would go |
+| `scripts/finish inbox [--delete]` | lists `inbox/` and `inbox/processed/` against `records/inbox-index.md`; `--delete` removes both after the one question to the user (FIN-07) |
+| `scripts/finish secrets` | on the host with its `python3` (3.9 or newer; `scripts/finish_secrets.py` uses only the standard library), because the dev container does not see `.secrets/` (SEC-06): mode, Git and Docker ignore, and any secret value that leaked into a file, never printed (FIN-08) |
+| `scripts/finish records [--apply] [--variant …]` | checks the records for completeness and credentials; `--apply` takes them out of Git for the GitHub variants of `permissions` (FIN-09) |
 
-A test that only fails in some orders depends on what another test left behind. Run it again with the seed of the
-failed run, and fix the test that leaves something behind, not the order.
+## How the interface is built
 
-**Schemathesis** tests the API against its document (UI-18): `tests/integration/test_api_schema.py` generates calls of
-every operation of `docs/openapi.json`, valid and invalid, and sends them to the program in-process, signed in as an
-administrator. No answer may be a server error, each must match its status code, headers and schema, and invalid
-input and a call without the sign-in or with a wrong one must be refused. Each operation is a test of its own
-(`-k "dir/job"`); a finding names the call as `curl`. Its settings are in `tests/support/schema_calls.py`: 50 calls per
-operation, 200 at full strength; the operations that need the external database at once are left out (the relational
-database gateway part of the full gate has one). "Every call the schema allows succeeds" is off: the catalog checks
-more than a schema can say (a dry run before `confirm`, `If-Match`, the rules of names and paths).
-<!-- aquarium:begin block external-access -->
-
-`tests/integration/test_outside_api_schema.py` calls every operation open from outside the same way, with the token
-of an access of the role `operate` instead of the session.
-<!-- aquarium:end block external-access -->
-
-Three checks of the fast gates look at the Python code as a whole (QUA-16); each is configured in `pyproject.toml`:
-
-| Command | What it does |
-| --- | --- |
-| `scripts/dev vulture` | names functions, classes, constants and fields of `src/` and `scripts/` that nothing uses; a use in a test alone does not count. Delete what it finds; what a framework calls by its name goes into `ignore_names`, in the group with its reason |
-| `scripts/dev deptry src scripts` | compares the imports with the dependencies of `pyproject.toml`: an import without a dependency, a dependency without an import, a development package in the program |
-| `scripts/dev typos` | finds common misspellings in every text file; a word that is right goes into the word list `[tool.typos.default.extend-words]` |
-
-## The app with Vue
-
-`frontend/` holds the Vue sources: `package.json` with exact versions, `package-lock.json` with the integrity checksum
-of every package, and the configuration of Vite, TypeScript, ESLint and Vitest. `scripts/vue.py` installs the npm
-packages from the npm registry whenever `node_modules` does not match the lock file (`npm ci`, without install
-scripts), then runs the command:
-
-| Command | What it does |
-| --- | --- |
-| `scripts/dev scripts/vue.py build` | builds the app with its page `index.html`, the stylesheet and `icons.svg` into `src/app/entrypoints/web/static/build/vue/`, as the image has them, and writes a Brotli and a gzip copy beside each file they make smaller |
-| `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
-| `scripts/dev scripts/vue.py check` | ESLint, stylelint, `vue-tsc`, type coverage, knip and dependency-cruiser; part of the fast gates, and of a commit that changes `frontend/`. knip leaves out `axe-core` (`knip.json`): the browser tests load it from `node_modules`, no frontend code imports it |
-| `scripts/dev scripts/vue.py test` | Vitest with coverage; fails below the limits in `vite.config.ts` (QUA-10); part of the full gates |
-| `scripts/dev scripts/vue.py related [<file>…]` | Vitest without coverage, only the tests that import one of the files (paths below `frontend/`), all without files; part of the check gates |
-| `scripts/dev scripts/vue.py mutation [<file>…]` | Stryker changes the TypeScript modules line by line and runs the tests that cover the line, only the given modules if named; fails below the limit in `frontend/stryker.config.json` (QUA-11); part of the mutation gates |
-| `scripts/dev scripts/vue.py treemap` | builds once more and draws `frontend/reports/treemap.html`: which package takes how much of which built file |
-| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit_exceptions.toml` accepts (`docs/security.md`); part of the full gates (SEC-13) |
-
-The build writes every file with a content hash in its name and lists them in `.vite/manifest.json`; Django links
-the stylesheet, `icons.svg` and the pages' script from there, serves the app's page `index.html` (built from
-`frontend/index.html`, which links the app's files itself) for every address below `/app/`, and serves the hashed
-files with
-`Cache-Control: max-age=315360000, public, immutable`, so browsers keep them until a new build changes the name.
-The stylesheet is built from Sass (`frontend/src/styles/site.scss`): Tabler's Sass from the package `@tabler/core`,
-with the Bootstrap 5.3 it ships, then BootstrapVueNext's few rules and the template's own partials.
-`frontend/build/tokens.ts` turns the tokens of `config/frontend/ui.json` into a Sass module (`aquarium:tokens`) and
-checks them as the program's start check does; `frontend/src/styles/_config.scss` sets Tabler's and Bootstrap's
-variables from it before they are compiled. `frontend/src/styles/_tabler.scss` lists the parts of Tabler that are
-used, `_utilities.scss` the utilities that stay (spacing, alignment, grid). `frontend/build/styles.ts` gives every
-custom property that is not a token Bootstrap's prefix `--bs-`, repeats the dark mode for a device set to dark, and
-removes Tabler's theme switches. The stylesheet is built for browsers with `light-dark()` (`cssTarget` in
+`scripts/vue.py build` ([development.md](development.md#the-interface)) and the image's `frontend` stage build the Vue
+sources of `frontend/` the same way. The build writes every file with a content hash in its name and lists them in
+`.vite/manifest.json`; Django links the stylesheet, `icons.svg` and the pages' script from there, serves the app's page
+`index.html` (built from `frontend/index.html`, which links the app's files itself) for every address below `/app/`, and
+serves the hashed files with `Cache-Control: max-age=315360000, public, immutable`, so browsers keep them until a new
+build changes the name. The stylesheet is built from Sass (`frontend/src/styles/site.scss`): Tabler's Sass from the
+package `@tabler/core`, with the Bootstrap 5.3 it ships, then BootstrapVueNext's few rules and the template's own
+partials. `frontend/build/tokens.ts` turns the tokens of `config/frontend/ui.json` into a Sass module
+(`aquarium:tokens`) and checks them as the program's start check does; `frontend/src/styles/_config.scss` sets Tabler's
+and Bootstrap's variables from it before they are compiled. `frontend/src/styles/_tabler.scss` lists the parts of Tabler
+that are used, `_utilities.scss` the utilities that stay (spacing, alignment, grid). `frontend/build/styles.ts` gives
+every custom property that is not a token Bootstrap's prefix `--bs-`, repeats the dark mode for a device set to dark,
+and removes Tabler's theme switches. The stylesheet is built for browsers with `light-dark()` (`cssTarget` in
 `vite.config.ts`: Chrome and Edge 123, Firefox 120, Safari 17.5, all since 2024), so that a part of the page with a
-colour mode of its own, such as a dark pane in a light page, gets its own colours for fields and surfaces.
-`frontend/tests/build/classes.test.ts` checks that every class of the Vue components
-and the Django pages exists in the stylesheet. Tabler's documentation of the loaded parts, for the version in the
-lock file, is in `docs/reference/tabler/`. Geist and Geist Mono come from `@fontsource-variable`, Latin only. Images
-in the stylesheet become files of their own (`frontend/build/data-urls.ts`), because the content security policy
-refuses `data:` addresses. `icons.svg` holds the Lucide icons that the page templates name with
-`{% icon "name" %}` (`frontend/build/icons.ts`). The app takes the texts under `offline` of every i18n file into its
-build (`frontend/src/app/connection.ts`): it needs them to say that the program cannot be reached, when the API
-cannot deliver texts. The program's icon is `config/frontend/icon.svg`, served as `/icon.svg` on every page, and as `/icon-alert.svg`
-with a red dot in the colour of errors, the tab's icon after one of the user's jobs failed.
+color mode of its own, such as a dark pane in a light page, gets its own colors for fields and surfaces.
+`frontend/tests/build/classes.test.ts` checks that every class of the Vue components and the Django pages exists in the
+stylesheet. Tabler's documentation of the loaded parts, for the version in the lock file, is in
+`docs/reference/tabler/`. Geist and Geist Mono come from `@fontsource-variable`, Latin only. Images in the stylesheet
+become files of their own (`frontend/build/data-urls.ts`), because the content security policy refuses `data:`
+addresses. `icons.svg` holds the Lucide icons that the page templates name with `{% icon "name" %}`
+(`frontend/build/icons.ts`). The app takes the texts under `offline` of every i18n file into its build
+(`frontend/src/app/connection.ts`): it needs them to say that the program cannot be reached, when the API cannot deliver
+texts. The program's icon is `config/frontend/icon.svg`, served as `/icon.svg` on every page, and as `/icon-alert.svg`
+with a red dot in the color of errors, the tab's icon after one of the user's jobs failed.
 
 After Vite, `build` compresses every file of the build with Brotli and gzip (`.br` and `.gz` beside it, kept only when
 at least 5% smaller; pictures other than SVG, fonts and archives are left as they are). WhiteNoise sends Brotli, else
-gzip, as the browser accepts, with `Content-Encoding` and `Vary: Accept-Encoding`, and the file itself to any other browser, so a request
-costs no compression. The image's `build` stage compresses `static/vendor/` (htmx) the same way.
+gzip, as the browser accepts, with `Content-Encoding` and `Vary: Accept-Encoding`, and the file itself to any other
+browser, so a request costs no compression. The image's `build` stage compresses `static/vendor/` (htmx) the same way.
 
 Only a build in the dev container holds the workbench `/app/styleguide` and its development packages (Faker, Color.js):
 `vite.config.ts` sets `__WORKBENCH__` from `AQUARIUM_DEV_CONTAINER`, and the image's `frontend` stage builds without
@@ -446,32 +335,22 @@ it. Faker and Color.js get chunks of their own, which only the workbench loads.
 With the installable app, `frontend/build/installable-app.ts` adds the service worker, which vite-plugin-pwa writes with
 Workbox as `sw.js` into the build: it lists the hashed files of the app and its page, which it keeps, and nothing
 else; Django serves it as `/app/sw.js`, so that its scope is the app. The same plugin puts the links to the manifest
-and the home screen icon and the frame's colour in light and dark into the app's page. Django writes the manifest
+and the home screen icon and the frame's color in light and dark into the app's page. Django writes the manifest
 itself (`/manifest.webmanifest`) from the program's name, its texts and `ui.json`. The PNG icons in
 `config/frontend/app-icons/` are drawn from `icon.svg` by `scripts/dev python scripts/app_icons.py`, with the dev
-container's Chromium; run it after every change of the icon and commit the PNGs. `dev` runs without a service worker,
-because its files change with every save; to try the service worker, run `build` and open the program over
-`localhost`.
+container's Chromium; run it after every change of the icon and commit the PNGs. `scripts/vue.py dev` runs without a
+service worker, because its files change with every save; to try the service worker, run `scripts/vue.py build` and
+open the program over `localhost`.
 <!-- aquarium:end block installable-app -->
 
-`dev` is the one way to work on the interface: Vite answers its own files under `/static/build/vue/` and the app's
-page under `/app/`, and passes every other address to `serve`, so pages, API, cookie and CSRF work as in production,
-on one origin. `scripts/dev`
-publishes the port on the host's `127.0.0.1` only; an editor's dev container forwards it. Only in development mode,
-and only for pages that come through the dev server, Django links its sources and allows inline styles and `data:`
-images, which the dev server needs. The data of this `serve` lives in the dev container and is gone with it; set up
-the first user with the code from its log. To see the result exactly as in the image, run `build` and open the
-program without the dev server.
-
-The Dockerfile installs the same lock file in its `fetch` stage and runs the same build in a stage of its own,
-`frontend`, without network; only the built files go on to `build`, so Node.js, `node_modules` and the sources never
-reach the image, and a change of the Python sources does not build the frontend again. The build is never committed;
-without it the pages show what the server renders.
-The app lives under `/app/`: the server answers every address below it with the same page, and Vue Router shows the
-view. The page holds no data; the app reads the session and the texts from the API (`docs/api.md`).
-A new npm package is added with `npm install --save-exact` as shown above and goes into the `npm` list of its block in
-`config/build/blocks.toml` (PRI-07, with license check). A package under a weak copyleft license whose files the build
-uses gets its source archive in `[npm_sources]` of `targets.toml` (REL-04).
+The Dockerfile installs the npm packages from the same lock file in its `fetch` stage and runs the same build in a stage
+of its own, `frontend`, without network; only the built files go on to `build`, so Node.js, `node_modules` and the
+sources never reach the image, and a change of the Python sources does not build the frontend again. The build is never
+committed; without it the pages show what the server renders. The app lives under `/app/`: the server answers every
+address below it with the same page, and Vue Router shows the view. The page holds no data; the app reads the session
+and the texts from the API ([api.md](api.md)). A new npm package is added with `npm install --save-exact` as shown above
+and goes into the `npm` list of its block in `config/build/blocks.toml` (PRI-07, with license check). A package under a
+weak copyleft license whose files the build uses gets its source archive in `[npm_sources]` of `targets.toml` (REL-04).
 
 ## The base image, uv, the sources and SBOM
 
@@ -511,3 +390,11 @@ building blocks, languages and unused AI tool pointers stay removed, and project
 Standards releases follow SemVer: **major** = code migration needed in existing projects (planned as a milestone of its
 own following the migration notes in the release), **minor** = new rules, options or building blocks, **patch** =
 clarifications and fixes. The agent recommends an update when one is available; the owner decides.
+
+## See also
+
+- [architecture.md](architecture.md): the layers, modules and processes the build packs.
+- [security.md](security.md): the supply chain in the threat model.
+- [installation.md](installation.md): updating a running installation, and the way back.
+- [development.md](development.md): the dev container, the gates and the tests.
+- [README.md](README.md): every document with one sentence.

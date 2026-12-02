@@ -48,7 +48,7 @@ git log --no-merges --format='%h %s%n%b' "$LAST"..HEAD | grep -B3 '^BREAKING CHA
 - A `revert` of a function that a version already had is a breaking change; a revert of something no version had
   counts as nothing.
 - **Check the commits against the diff.** A commit typed `fix` that removes an option is breaking all the same; a
-  `chore` that changes behaviour is not a `chore`. The agent reads the changes against the public surface
+  `chore` that changes behavior is not a `chore`. The agent reads the changes against the public surface
   ([guide-compatibility.md](guide-compatibility.md)); the number follows the change, not the label, and the
   changelog names a break whose commit missed it in the migration section.
 - The agent names the deciding commits in the milestone report: "0.5.0 because of `a1b2c3d feat(invoices): add export

@@ -1,4 +1,4 @@
-"""A reverse proxy with HTTPS in front of `serve`, as docs/operations.md sets one up (SEC-07).
+"""A reverse proxy with HTTPS in front of `serve`, as docs/installation.md sets one up (SEC-07).
 
     python3 https_proxy.py <cert> <key> <listen-port> <web host:port> [<mcp host:port>]
         [--base-path /aquarium]
@@ -9,7 +9,7 @@ and everything else to the web, keeps the `Host` header, appends the client's ad
 `X-Forwarded-For` and sets `X-Forwarded-Proto: https`, as Caddy, nginx and Traefik do. It reads
 each answer whole: enough for the tests, no proxy for large files.
 
-With a base path it serves the program on a host name it shares, as docs/operations.md sets it
+With a base path it serves the program on a host name it shares, as docs/installation.md sets it
 up: only `/aquarium` and below, with the path as it came (`/aquarium/mcp` to MCP), and the
 metadata of OAuth at the root with the path behind (RFC 8414, RFC 9728) to the web; any other
 address is another program's, and answers 404.

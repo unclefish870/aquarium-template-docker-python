@@ -16,7 +16,7 @@ never the whole gate to see whether it was chance.
    without a name, an error swallowed.
 3. **Fix it in the code.** An exception (§3) is for a place where the rule is broken on purpose, and it names the
    purpose.
-4. **`ruff check --fix`** only for the safe, mechanical fixes (imports, `UP` syntax, `SIM`); read the diff afterwards.
+4. **`ruff check --fix`** only for the safe, mechanical fixes (imports, `UP` syntax, `SIM`); read the diff afterward.
    `ruff format` formats; never by hand against it.
 
 ## 2. Common findings and the answer

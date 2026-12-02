@@ -136,8 +136,8 @@ class JobRunner:
         started = time.monotonic()
         attempt = Attempt(task, ItemContext(job, arguments, dry_run=False))
         failures: list[ItemFailure] = []
-        with self._interruption.watch() as signalled:
-            stop = _StopCheck(self._store, job, signalled)
+        with self._interruption.watch() as signaled:
+            stop = _StopCheck(self._store, job, signaled)
             if not self._store.listed(job):
                 self._store.add_items(job, task.items(arguments) if items is None else items, PAGE)
                 self._store.mark_listed(job)
@@ -150,7 +150,7 @@ class JobRunner:
             failures += batches.failures
             done = not self._store.pending(job, 1)
             self._store.set_status(job, "finished" if done else "stopped")
-            report = self._report(job, task.name, failures, signal=signalled() and not done)
+            report = self._report(job, task.name, failures, signal=signaled() and not done)
         logger.info(
             Event.JOB_FINISHED,
             extra={
@@ -298,10 +298,10 @@ class _StopCheck:
     Called from the thread that starts the items; the database is asked at most once a second.
     """
 
-    def __init__(self, store: JobStore, job: int, signalled: Callable[[], bool]) -> None:
+    def __init__(self, store: JobStore, job: int, signaled: Callable[[], bool]) -> None:
         self._store = store
         self._job = job
-        self._signalled = signalled
+        self._signaled = signaled
         self._checked = time.monotonic()
         self._stopped = False
 
@@ -309,7 +309,7 @@ class _StopCheck:
         if self._stopped:
             return True
         now = time.monotonic()
-        if self._signalled():
+        if self._signaled():
             self._stopped = True
         elif now - self._checked >= _STOP_POLL_SECONDS:
             self._checked = now

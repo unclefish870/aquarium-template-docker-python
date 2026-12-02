@@ -4,20 +4,56 @@ How to fill each document of the set (DOC-03). The binding rules are in
 [rules-documentation.md](rules-documentation.md); how to write in general is in [guide-writing.md](guide-writing.md).
 This file says what goes where, so that every project's documents answer the same questions in the same places.
 
-## 1. The map: `docs/index.md`
+## 1. The map: `docs/README.md`
 
-One table: every document of the project with one sentence on what it answers, in the order a newcomer reads them
-(README, user guide, installation, configuration, backup, operations, then the developer documents, then the
-references). A new document gets its row in the same commit; a pruned block's document loses its row. The index names
-only files that exist (the pointer test checks paths in backticks).
+One table: every file and folder of `docs/` with one sentence on what it answers, in the order a newcomer reads them:
+the user's documents (user guide, FAQ, installation, configuration, backup, operations, troubleshooting, security),
+then the developer's (functional specification, architecture, data, interface, development, build, patterns,
+licensing, glossary, `adr/`), then the references (`cli.md`, `api.md`, `openapi.json`, `mcp.md`, `reference/`). GitHub
+shows this file when someone opens the folder, so it is the way in for everyone who does not start at the README.
+
+```markdown
+| Document | What it answers |
+| --- | --- |
+| [user-guide.md](user-guide.md) | how to do each task in the web interface and on the command line |
+| [mcp.md](mcp.md) | how an AI agent connects, locally and over the network | <!-- aquarium:block <name> -->
+```
+
+- A new document gets its row in the same commit; the row of a building block's document carries the block's marker
+  at its end (`mcp.md` carries `external-access`), so that the prune takes it along (SET-03). The setup step adds the rows of the documents it creates.
+- The map names what exists and nothing else; `tests/structure/test_documentation.py` compares it with the folder.
+- The map has no frame (§1a); it is the overview.
+
+## 1a. The frame of every document
+
+Every document directly in `docs/` except the map has the same frame (DOC-03), so that a reader knows where the
+summary is and where the way on is:
+
+| Section | Holds | German part |
+| --- | --- | --- |
+| `Overview` (always first) | what the document answers, for whom, and what it leaves to other documents; one paragraph | `Überblick` |
+| the document's own topics | in the order a reader needs them | – |
+| `Configuration` | the settings, files and variables this topic reads | `Konfiguration` |
+| `Usage` | the everyday tasks, with the real commands | `Benutzung` |
+| `Checking` | how a reader sees that it works: a command, a page, a log event | `Prüfen` |
+| `Good practice` | what experience recommends, and what to avoid | `Gute Praxis` |
+| `Development and operation` | what differs between the dev container and a running installation | `Entwicklung und Betrieb` |
+| `See also` (always last) | the documents that continue the topic, each with half a sentence | `Siehe auch` |
+
+- `Overview` and `See also` are always there. The five sections in between appear only where the document has
+  something to say under them, and then in this order, after the document's own topics. An empty section is never
+  written to fill the frame.
+- With English and German in one file (DOC-06), the frame stands in each part, one level down (`### Overview` under
+  `## English`).
+- The generated `docs/cli.md` gets its frame from the generator; nobody edits it by hand.
 
 ## 2. Who reads what
 
 | Reader | Comes for | Documents |
 | --- | --- | --- |
 | someone deciding whether to use it | what it does, whether it fits, how to start | `README.md` |
-| the user | how to do a task | `docs/user-guide.md`, `docs/configuration.md`, `docs/backup.md` |
-| the operator | install, update, roll back, watch, repair | `docs/installation.md`, `docs/operations.md`, `docs/security.md` |
+| the user | how to do a task | `docs/user-guide.md`, `docs/faq.md`, `docs/configuration.md`, `docs/backup.md` |
+| the operator | install, update, roll back, watch, repair | `docs/installation.md`, `docs/operations.md`, `docs/troubleshooting.md`, `docs/security.md` |
 | a developer or an agent | how it is built and how to change it | `docs/functional-spec.md`, `docs/architecture.md`, `docs/data.md`, `docs/ui.md`, `docs/development.md`, `docs/build.md`, `docs/patterns.md`, `docs/adr/` |
 | a script or another program | exact names and shapes | `docs/cli.md`, `docs/api.md`, `docs/openapi.json`, `docs/mcp.md`, `/llms.txt` |
 
@@ -85,7 +121,7 @@ The result lists every file with `imported`, `skipped` or `failed`. Exit code 0 
 - Name buttons and pages exactly as the interface does, in bold, in the document's language.
 - Say what the user sees after each step, so that they know they are on the right path.
 - One CLI example per task, real arguments, the output or its shape; the full syntax is in `docs/cli.md`.
-- Errors the user can fix themselves go beside the step; everything else to `docs/operations.md` "Troubleshooting".
+- Errors the user can fix themselves go beside the step; everything else to `docs/troubleshooting.md`.
 
 ## 5. The README
 
@@ -113,13 +149,15 @@ the README only if its summary is no longer true.
 
 | Document | Holds | Check |
 | --- | --- | --- |
-| `docs/installation.md` | per chosen target (`deploy/<target>/`): requirements, volumes and their owner, ports, environment variables, secrets, the user ID, `TZ`, first start, update, rollback, removal; the Linux environment per host (CTR-01) | every step run once on that target, or marked "not tried on this target" |
+| `docs/faq.md` | the questions readers really ask (from the plan, the reviews, the sessions), grouped by topic; each answer two to four sentences and a link to the detail, never the detail itself | every link opens; no answer contradicts the document it links to |
+| `docs/installation.md` | first the shortest path from nothing to a running program, for a reader who never used Docker; then per chosen target (`deploy/<target>/`): requirements, volumes and their owner, ports, environment variables, secrets, the user ID, `TZ`, first start, update, rollback, removal; the Linux environment per host (CTR-01) | every step run once on that target, or marked "not tried on this target" |
 | `docs/configuration.md` | the prose around the generated table: where settings live, how to change them (`set`, the settings page), precedence, format exceptions | the generated region (§4 of the skill) |
 | `docs/architecture.md` | the modules and layers (Mermaid), ports and adapters, the data flow of each use case, the purpose table with the project's additions | the import contracts of `pyproject.toml`; the module list of `bootstrap.py` |
 | `docs/data.md` | ER diagram, what lives in `/config` and `/data`, migrations, exports, external data; every table with its retention | the drift test of tables; the generated regions |
 | `docs/backup.md` | what a backup holds, where it goes, the schedule, encryption, restore into the same and a new installation, external data | a restore done once in the dev container |
 | `docs/ui.md` | the package tools the interface uses, building blocks, tokens, the program's components, the workbench, accessibility | the components in `frontend/src/components/` |
-| `docs/operations.md` | logs, error IDs, exit codes, log events, status page, health check, troubleshooting | the drift tests of exit codes and events |
+| `docs/operations.md` | logs, error IDs, exit codes, log events, jobs and schedules, status page, health check, measurements, audit log, diagnosis, capacity, emergency modes | the drift tests of exit codes and events |
+| `docs/troubleshooting.md` | one row per known problem: what the reader sees, why, what helps; ordered by where it shows (build, start, browser, commands, backup, connections); the limits the program does not overcome, said plainly | each remedy tried once, or marked "not tried" |
 | `docs/security.md` | the threat model, each row with the code and the test that prove it (SEC-13), known limits | the pointer test: every named file and test exists |
 | `docs/development.md` | the dev container per host and editor, gate commands, the test strategy, the playground, adding a module, use case or adapter | each command run once |
 | `docs/build.md` | why the image brings everything (PRI-15), where every file comes from, the waiting time, the archive and its size zones, `targets.toml`, the release flow | `config/build/targets.toml` |
@@ -167,7 +205,8 @@ default look, a fixed size, in light and dark.
 
 ## 9. Before a document is done
 
-- [ ] It answers the question its row in `docs/index.md` promises, for its reader.
+- [ ] It answers the question its row in `docs/README.md` promises, for its reader.
+- [ ] It has the frame of §1a: `Overview` first, `See also` last.
 - [ ] Every command was run, every path and link opened, every name compared with the code.
 - [ ] The generated regions are untouched and current (`scripts/generate_docs.py --check`).
 - [ ] It agrees with the other documents: the same term, the same default, the same limit everywhere.

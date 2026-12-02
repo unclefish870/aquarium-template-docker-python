@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Avatars (STK-02): initials on a colour of the palette, the same name always on the same colour; a stack shows a
+// Avatars (STK-02): initials on a color of the palette, the same name always on the same color; a stack shows a
 // few and counts the rest. No pictures.
 import { computed } from "vue";
 import AvatarStack from "../../components/AvatarStack.vue";

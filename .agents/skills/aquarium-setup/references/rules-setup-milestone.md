@@ -76,7 +76,7 @@ template's own history mixes with the project's.
 answered with no, and the blocks by need that the list `building_blocks` of the plan does not name (BLK-02, BLK-04). The script reads `config/build/blocks.toml` (BLK-03) and removes everything that belongs to the
 block: files, its Python packages (out of `pyproject.toml`, then `uv lock`, so that `uv.lock` follows), tests,
 documentation sections, import-linter contracts and entries in `targets.toml`, the npm packages with their lock
-entries, and the block's workbench section (STK-03). Afterwards it checks that no orphans remain. Blocks are never removed by hand. The base is
+entries, and the block's workbench section (STK-03). Afterward it checks that no orphans remain. Blocks are never removed by hand. The base is
 never removed (BLK-01); blocks that turn out unused later go in the closing milestone (BLK-04).
 
 **Why.** A building block is spread across code, tests, configuration and documentation. Removing it by hand always
@@ -94,8 +94,9 @@ behind. "Keep all blocks and ignore unused ones": see PRI-11.
 
 **Rule.** Files marked as template-only in `blocks.toml` are removed in the setup step. They include the feedback
 issue form, the workflows for standards, toolchain and base-image-mirror releases, the scenario matrix of the template
-CI, and the template's own README. The template README is replaced by the project README built from the template
-`.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04).
+CI, the template's own README and its security policy. The template README is replaced by the project README built
+from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
+`SECURITY.md` by the project's skeleton (SET-11, REL-11).
 
 `scripts/prune` removes them together with the unused blocks.
 
@@ -172,7 +173,7 @@ decouples it:
 | Local first, then GitHub | in the local Git repository; at the upload, files outside the small zone move to the project's own toolchain release or, in the large zones, to their source (REL-03); a file above 100 MiB in the history rules out uploading the full history (FIN-10) |
 | Full GitHub | small zone (every file below 50 MiB, the whole set below 100 MiB): directly in Git; otherwise the project's own toolchain release `toolchain-<date>` in its own repository, created with `scripts/update_toolchain upload` (W4, only with permission), or for the large zones the source (REL-03) |
 
-Files with a dependable source need nothing more. No Git LFS (GitHub templates do not support it). Afterwards the
+Files with a dependable source need nothing more. No Git LFS (GitHub templates do not support it). Afterward the
 project no longer depends on the Aquarium toolchain release. `scripts/setup apply` does this: no entry keeps the
 template's `release`; the archived files that go into Git are let in by `.gitignore` (the rest of `toolchain/` stays
 ignored), with the project's own repository as `[toolchain] repository` (`local/<name>` for local only); the other
@@ -272,7 +273,8 @@ documentation languages the user chose (DOC-06): English only, English and Germa
 `[tool.app.docs] languages` in `pyproject.toml` records the choice. Without German as an interface language
 (`ui_languages`, UI-15), the step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German.
 Documents of pruned blocks are already gone (SET-03). `scripts/setup apply` creates the documents of DOC-03 the
-template does not bring, in the chosen form, and lists the template's documents that still need the form. The agent
+template does not bring, in the chosen form and in the frame of DOC-03, adds their rows to the map `docs/README.md`,
+and lists the template's documents that still need the form. The agent
 also fills the project-owned sections of `AGENTS.md` that the approved plan already answers (DOC-11).
 
 **Why.** Documentation is part of every step (DOC-09). With the skeleton in place from the start, every step only

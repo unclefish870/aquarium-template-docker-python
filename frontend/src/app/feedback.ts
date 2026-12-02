@@ -86,7 +86,7 @@ export const useFeedback = defineStore("feedback", () => {
     });
   }
 
-  /** Asks; `true` once the user confirmed (and the password was right), `false` when they cancelled. */
+  /** Asks; `true` once the user confirmed (and the password was right), `false` when they canceled. */
   async function confirm(request: ConfirmRequest): Promise<boolean> {
     return (await ask(request)).yes;
   }
@@ -105,7 +105,7 @@ export interface Confirmation {
  * Runs a command as the catalog asks (UI-07): a command with `confirm` first as a dry run, whose result
  * `describe` turns into the dialog's lines, then, once confirmed, with `confirm`; a command marked
  * `reauthenticate` after the own password. An option of the request comes back as `chosen` in the flags of the
- * confirmed call. Returns the result, or `null` when the user cancelled.
+ * confirmed call. Returns the result, or `null` when the user canceled.
  */
 export async function runConfirmed<T>(
   info: CommandInfo,

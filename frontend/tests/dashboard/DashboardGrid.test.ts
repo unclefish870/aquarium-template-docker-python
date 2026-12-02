@@ -96,7 +96,7 @@ describe("the dashboard", () => {
     await handle(wrapper, "Memory").trigger("click");
     await press(wrapper, "Memory", "ArrowLeft");
     await press(wrapper, "Memory", "Escape");
-    expect(said(wrapper)).toBe("Move cancelled, Memory back at column 7, row 1.");
+    expect(said(wrapper)).toBe("Move canceled, Memory back at column 7, row 1.");
     expect(handle(wrapper, "Memory").attributes("aria-pressed")).toBe("false");
     await handle(wrapper, "Memory").trigger("click");
     await handle(wrapper, "Memory").trigger("blur");

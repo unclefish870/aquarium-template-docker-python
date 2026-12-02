@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// A state in words on a light shade of its colour (StatusBadge), and a dot for a state that goes on (StatusDot); the
-// colour only repeats the words (UI-14).
+// A state in words on a light shade of its color (StatusBadge), and a dot for a state that goes on (StatusDot); the
+// color only repeats the words (UI-14).
 import StatusBadge from "../../components/StatusBadge.vue";
 import StatusDot from "../../components/StatusDot.vue";
 import type { Tone } from "../../components/tone";

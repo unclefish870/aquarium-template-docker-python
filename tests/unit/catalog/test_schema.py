@@ -17,7 +17,7 @@ from app.catalog.commands import COMMANDS
 from app.catalog.schema import json_schema, to_json
 
 
-class Colour(StrEnum):
+class Color(StrEnum):
     RED = "red"
 
 
@@ -33,7 +33,7 @@ class Outer:
     count: int
     ratio: float
     flag: bool
-    colour: Colour
+    color: Color
     mode: Literal["a", "b"]
     note: str | None
     items: tuple[Inner, ...]
@@ -45,7 +45,7 @@ VALUE = Outer(
     2,
     0.5,
     True,
-    Colour.RED,
+    Color.RED,
     "a",
     None,
     (Inner(datetime(2026, 10, 22, tzinfo=UTC), Path("/data")),),
@@ -60,7 +60,7 @@ def test_values_become_json() -> None:
         "count": 2,
         "ratio": 0.5,
         "flag": True,
-        "colour": "red",
+        "color": "red",
         "mode": "a",
         "note": None,
         "items": [{"when": "2026-10-22T00:00:00+00:00", "path": "/data"}],
@@ -74,7 +74,7 @@ def test_the_schema_describes_every_field() -> None:
     assert schema["additionalProperties"] is False
     properties = schema["properties"]
     assert properties["schema_version"] == {"type": "integer"}
-    assert properties["colour"] == {"type": "string", "enum": ["red"]}
+    assert properties["color"] == {"type": "string", "enum": ["red"]}
     assert properties["mode"] == {"enum": ["a", "b"]}
     assert properties["note"] == {"anyOf": [{"type": "string"}, {"type": "null"}]}
     assert properties["items"]["items"]["properties"]["when"] == {

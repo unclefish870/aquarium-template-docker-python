@@ -21,7 +21,7 @@ const TOUCH_ICON = "/app-icons/apple-touch-icon.png";
 
 /**
  * build: where the service worker finds the build, relative to itself; app: the app's address, the service worker's
- * scope; uiJson: the tokens, for the colour of the browser's frame in light and dark.
+ * scope; uiJson: the tokens, for the color of the browser's frame in light and dark.
  */
 export function installableApp(build: string, app: string, uiJson: string): Plugin[] {
   return [...VitePWA(serviceWorker(build, app)), pageTags(uiJson)];
@@ -40,7 +40,7 @@ export function serviceWorker(build: string, app: string): Parameters<typeof Vit
     registerType: "prompt",
     // Registered by the app itself (src/installable-app/service-worker.ts), only in a secure context.
     injectRegister: false,
-    // Django writes the manifest: the program's name, its texts in the program's language, its colours.
+    // Django writes the manifest: the program's name, its texts in the program's language, its colors.
     manifest: false,
     includeManifestIcons: false,
     filename: "sw.js",
@@ -71,7 +71,7 @@ export function serviceWorker(build: string, app: string): Parameters<typeof Vit
       navigateFallback: null,
       runtimeCaching: [
         {
-          // Serialised into the worker, where `self` is the worker and its scope the app's address.
+          // Serialized into the worker, where `self` is the worker and its scope the app's address.
           urlPattern: belowScope,
           handler: "NetworkFirst",
           options: {
@@ -92,7 +92,7 @@ export function serviceWorker(build: string, app: string): Parameters<typeof Vit
   };
 }
 
-/** The manifest, the icon for Apple's home screen and the frame's colour in light and dark, in the app's page. */
+/** The manifest, the icon for Apple's home screen and the frame's color in light and dark, in the app's page. */
 export function pageTags(uiJson: string): Plugin {
   return {
     name: "aquarium-installable-app",

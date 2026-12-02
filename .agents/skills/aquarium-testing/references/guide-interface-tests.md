@@ -67,7 +67,7 @@ it("asks again after a second while the invoice is being sent", async () => {
 
 The template's own example is `frontend/tests/app/polling.test.ts`.
 
-A function that reads or formats text it did not write itself (placeholders, a tool's colours, a stored layout) gets
+A function that reads or formats text it did not write itself (placeholders, a tool's colors, a stored layout) gets
 a `fast-check` property (QUA-12): `fc.assert(fc.property(fc.string(), (text) => ...))`, as in
 `frontend/tests/texts.test.ts`.
 
@@ -129,7 +129,7 @@ out:
 | `page` | a signed-in page; any console error, a CSP violation included, fails the test |
 | `visitor` | a page that is not signed in |
 | `server` | the running program: `server.base`, `server.config` |
-| `watched(browser, server, expected, **options)` | a page in a context of its own (another viewport, colour scheme, a second account): `pages = watched(...)`, `page = next(pages)`, and `next(pages, None)` at the end checks its console; `expected` lets through the console errors the test provokes |
+| `watched(browser, server, expected, **options)` | a page in a context of its own (another viewport, color scheme, a second account): `pages = watched(...)`, `page = next(pages)`, and `next(pages, None)` at the end checks its console; `expected` lets through the console errors the test provokes |
 | `run(server, "dir", "invoice")` | a command line in the running program, to prepare or check data |
 | `accessibility_violations(page)` | axe on the page as it is now |
 | `screenshots` | the visual comparison against `tests/browser/screenshots/<architecture>/` |
@@ -171,7 +171,7 @@ a meant change of the look, write them anew with
 `scripts/dev pytest tests/browser/test_screens.py --update-screenshots`, then open every changed image before it is
 committed: a reference updated without looking makes the comparison prove nothing. An image that differs lands in
 `frontend/reports/screenshots/<architecture>/` with its changes in red. A screen of a new view joins the comparison
-when the change is meant to be watched. axe checks every view of `APP_PATHS` anyway (its colour rule is left to the
+when the change is meant to be watched. axe checks every view of `APP_PATHS` anyway (its color rule is left to the
 pixel measurement); the browser tests measure the contrast of every text of the workbench as drawn, and its focus
 rings, in pixels; the token pairs of the theme are checked by the build and the start (UI-11, UI-14, `aquarium-ui`).
 

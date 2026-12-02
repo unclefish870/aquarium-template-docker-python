@@ -1,10 +1,10 @@
 // The code editor, the diff view and the word diff (STK-02, UI-11): CodeMirror's parts in the tokens of ui.json, in
 // light and dark alike. CodeMirror writes its own small base theme; the rules here start with .code-editor, so that
-// they win over it. Highlighting comes by class (`tok-*`), each kind of token in a colour of the tokens; the start
-// check holds the status colours to 4.5:1 on the surface (UI-14).
+// they win over it. Highlighting comes by class (`tok-*`), each kind of token in a color of the tokens; the start
+// check holds the status colors to 4.5:1 on the surface (UI-14).
 
-// Changed lines take a light tint of the status colours: the tokens' colours stand little above 4.5:1 on the surface,
-// and keep it only on a tint this light (UI-14). The changed words in them take a stronger one, with the text's colour.
+// Changed lines take a light tint of the status colors: the tokens' colors stand little above 4.5:1 on the surface,
+// and keep it only on a tint this light (UI-14). The changed words in them take a stronger one, with the text's color.
 $added-bg: color-mix(in srgb, var(--color-ok) 8%, transparent);
 $removed-bg: color-mix(in srgb, var(--color-error) 8%, transparent);
 $added-words-bg: color-mix(in srgb, var(--color-ok) 20%, transparent);
@@ -239,7 +239,7 @@ $removed-words-bg: color-mix(in srgb, var(--color-error) 20%, transparent);
     color: var(--color-info);
   }
 
-  // Not a colour of the palette: none keeps 4.5:1 on the tint of a changed line.
+  // Not a color of the palette: none keeps 4.5:1 on the tint of a changed line.
   .tok-typeName,
   .tok-className,
   .tok-namespace,
@@ -277,7 +277,7 @@ $removed-words-bg: color-mix(in srgb, var(--color-error) 20%, transparent);
     text-decoration: underline;
   }
 
-  // The changed words in the text's colour, whatever kind of token they are: on their tint no token's colour keeps
+  // The changed words in the text's color, whatever kind of token they are: on their tint no token's color keeps
   // 4.5:1. After the highlighting, so that it wins over it.
   .cm-changedText,
   .cm-insertedLine,

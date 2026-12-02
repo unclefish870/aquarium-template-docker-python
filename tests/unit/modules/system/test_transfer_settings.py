@@ -273,7 +273,7 @@ def test_values_that_do_not_fit_are_left_out_and_the_others_apply(
     assert target.settings.describe("ui.theme", "user", "anna").value == "dark"
     accepted, skipped = target.settings.check(
         [
-            StoredValue("system", "", "log.colour", "red"),
+            StoredValue("system", "", "log.color", "red"),
             StoredValue("system", "", "log.level", "loud"),
             StoredValue("role", "guest", "ui.theme", "dark"),
             StoredValue("user", "anna", "log.level", "debug"),

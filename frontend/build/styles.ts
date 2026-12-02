@@ -18,7 +18,7 @@ const TOKENS = "aquarium:tokens";
 export const PREFIX = "--bs-";
 
 // Selectors of Tabler's theme switches, which the template does not use (UI-06): its old class and attribute for the
-// colour mode and its runtime settings of navbar, base colour, primary colour, radius and font. The account's theme
+// color mode and its runtime settings of navbar, base color, primary color, radius and font. The account's theme
 // is `data-bs-theme` on <html> alone.
 export const THEME_SWITCHES =
   /\.theme-(dark|light)\b|\[data-theme[=\]]|\[data-bs-(navbar-theme|theme-[a-z]+)[=\]]/;
@@ -65,11 +65,11 @@ function tokenImporter(uiJson: string): Importer<"sync"> {
 //   written only for a dark device (BootstrapVueNext's sort icons) applies to the account's dark mode as well, and on
 //   a dark device only without the account's "light".
 // - Tabler's theme switches leave the selectors; a rule with nothing else leaves the stylesheet.
-// - A part with a colour mode of its own (`data-bs-theme` on an element, such as the dark sidebar or a pane of the
+// - A part with a color mode of its own (`data-bs-theme` on an element, such as the dark sidebar or a pane of the
 //   workbench) works out Tabler's derived properties again: a custom property of :root that reads another one, such as
-//   the text colour of fields from the body's or the light shade of a colour, gets its value there once, with the
-//   page's colours, and the part would inherit them. Each such declaration is repeated for `[data-bs-theme]` right
-//   after its rule, unless a rule of one colour mode sets the property itself.
+//   the text color of fields from the body's or the light shade of a color, gets its value there once, with the
+//   page's colors, and the part would inherit them. Each such declaration is repeated for `[data-bs-theme]` right
+//   after its rule, unless a rule of one color mode sets the property itself.
 export function cssProperties(uiJson: string): Plugin {
   return {
     postcssPlugin: "aquarium-css-properties",
@@ -98,7 +98,7 @@ export function cssProperties(uiJson: string): Plugin {
       root.walkAtRules("property", (atRule: AtRule) => {
         atRule.params = rename(atRule.params.trim());
       });
-      workOutAgainInEachColourMode(root);
+      workOutAgainInEachColorMode(root);
     },
   };
 }
@@ -108,7 +108,7 @@ export function cssProperties(uiJson: string): Plugin {
 const PAGE = new Set([":root", ":host"]);
 const THEMED = /data-bs-theme/;
 
-function workOutAgainInEachColourMode(root: Root): void {
+function workOutAgainInEachColorMode(root: Root): void {
   const page = (rule: Rule) => rule.selectors.some((selector) => PAGE.has(selector));
   const ownMode = new Set<string>();
   root.walkRules((rule) => {

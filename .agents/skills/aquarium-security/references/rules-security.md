@@ -1,7 +1,7 @@
 # Security (SEC)
 
 Everything that comes from outside is hostile until it is checked. The rules derive from this threat model, so that
-agents can recognise new cases too. Load this file throughout the build and for every security gate.
+agents can recognize new cases too. Load this file throughout the build and for every security gate.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
 
@@ -27,7 +27,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 **Why.** A threat model lets agents reason about cases no rule lists. Every countermeasure in this file traces back to
 a row here.
 
-**Rejected alternatives.** "A checklist without a model": new inputs would not be recognised as dangerous.
+**Rejected alternatives.** "A checklist without a model": new inputs would not be recognized as dangerous.
 
 **Applies when.** Always.
 
@@ -86,7 +86,7 @@ Linux file names are case-sensitive; the program never assumes otherwise.
 
 ---
 
-## SEC-04 No `eval`, `exec` or `pickle` on foreign data; parameterised SQL; `tempfile`
+## SEC-04 No `eval`, `exec` or `pickle` on foreign data; parameterized SQL; `tempfile`
 
 **Rule.** No `eval`, `exec` or `pickle` for foreign data. SQL only with parameters. Temporary files only through
 `tempfile`.
@@ -196,7 +196,7 @@ environment of the shell": invisible to the user and lost with the session.
 **Rule.** The assistant asks `network_access` (this machine only, home network,
 internet; a preference without recommendation, PRI-09), `reverse_proxy` and `https` (PLN-05; expert questions). It
 explicitly recommends a reverse proxy and HTTPS for anything beyond "this machine only"; the user decides. If the user
-declines, the assistant names the consequences openly (for example passwords travelling in clear text across the
+declines, the assistant names the consequences openly (for example passwords traveling in clear text across the
 network) and records an ADR. The program supports:
 
 - proxy headers only from trusted proxies: `web.trusted_proxies` lists their addresses and networks (no host name,
@@ -254,7 +254,7 @@ without certificates would lose the access the user chose; the warning keeps the
 | Debug mode | hard off outside development mode, checked by a test |
 | Reachable on the network | authentication always on in the container (UI-02) |
 | DNS rebinding | host header whitelist |
-| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only (`worker-src` and `manifest-src` named too, for the service worker and the manifest of `installable-app`), no inline scripts, no inline styles but two fixed ones allowed by their SHA-256 (Number-Flow's stylesheet in a figure's shadow DOM, the style element of BootstrapVueNext's autocomplete; a test computes both from the packages) and, on the app's page, style elements with the nonce of that answer (CodeMirror's base theme; the page names it in a `<meta>`, the service worker asks the server first), never style attributes, no `unsafe-eval`, no `data:` addresses; every tool of the package works under it (STK-04): Vite inlines no asset, Zod runs `jitless`, a library's `data:` icons are replaced by files, ECharts draws with its canvas renderer and tooltips into the canvas, `logview` shows a tool's colours as classes |
+| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only (`worker-src` and `manifest-src` named too, for the service worker and the manifest of `installable-app`), no inline scripts, no inline styles but two fixed ones allowed by their SHA-256 (Number-Flow's stylesheet in a figure's shadow DOM, the style element of BootstrapVueNext's autocomplete; a test computes both from the packages) and, on the app's page, style elements with the nonce of that answer (CodeMirror's base theme; the page names it in a `<meta>`, the service worker asks the server first), never style attributes, no `unsafe-eval`, no `data:` addresses; every tool of the package works under it (STK-04): Vite inlines no asset, Zod runs `jitless`, a library's `data:` icons are replaced by files, ECharts draws with its canvas renderer and tooltips into the canvas, `logview` shows a tool's colors as classes |
 | CSRF | a token for every state-changing request, else 403; the Vue app sends it as a header; a call with a bearer token (block `external-access`) carries no cookie that a foreign page could use, so it is judged by the token and needs none (UI-18) |
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
@@ -268,7 +268,7 @@ without certificates would lose the access the user chose; the warning keeps the
 The shared protections live in one tested module (host check, content security policy, secret key, sign-in
 throttle, body limit); the rest is Django's middleware and Django's content security policy, configured and tested.
 
-**Why.** These are the attacks every web application faces; each has a known, testable defence.
+**Why.** These are the attacks every web application faces; each has a known, testable defense.
 
 **Rejected alternatives.** "Rely on the framework defaults": they cover only part of the list. "django-csp or
 django-cors-headers": Django's own policy covers the first, and the second opens what one origin keeps closed

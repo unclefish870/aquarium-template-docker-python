@@ -1,17 +1,17 @@
-// The colours of a tool's output (STK-02): ansi_up reads the escape codes, and its HTML is turned into
+// The colors of a tool's output (STK-02): ansi_up reads the escape codes, and its HTML is turned into
 // pieces of text with classes. Nothing goes into the page as markup, and nothing as an inline style, which
-// the CSP refuses (SEC-08): every colour is rounded to one of the eight terminal colours, whose classes logview.scss
+// the CSP refuses (SEC-08): every color is rounded to one of the eight terminal colors, whose classes logview.scss
 // maps to the tokens of ui.json, so that the contrast holds in light and dark (UI-14).
 import { AnsiUp } from "ansi_up";
 
-/** A piece of one line with the classes of its colour and emphasis. */
+/** A piece of one line with the classes of its color and emphasis. */
 export interface Segment {
   text: string;
   classes: readonly string[];
 }
 
-// The eight colours as ansi_up draws them, normal and bright; the bright ones show as the normal ones.
-const COLOURS: readonly (readonly [string, readonly number[]])[] = [
+// The eight colors as ansi_up draws them, normal and bright; the bright ones show as the normal ones.
+const COLORS: readonly (readonly [string, readonly number[]])[] = [
   ["black", [0, 0, 0]],
   ["red", [187, 0, 0]],
   ["green", [0, 187, 0]],
@@ -60,12 +60,12 @@ function unescaped(text: string): string {
   return text.replace(/&(amp|lt|gt|quot|#x27);/g, (entity) => ESCAPED[entity] ?? entity);
 }
 
-/** The terminal colour nearest to an RGB colour. */
+/** The terminal color nearest to an RGB color. */
 export function nearest(rgb: readonly number[]): string {
   let best = "white";
   let distance = Number.POSITIVE_INFINITY;
-  for (const [name, colour] of COLOURS) {
-    const d = colour.reduce((sum, value, index) => sum + (value - (rgb[index] ?? 0)) ** 2, 0);
+  for (const [name, color] of COLORS) {
+    const d = color.reduce((sum, value, index) => sum + (value - (rgb[index] ?? 0)) ** 2, 0);
     if (d < distance) {
       best = name;
       distance = d;
@@ -83,8 +83,8 @@ function classesOf(names: string, styles: string): string[] {
   for (const style of styles.split(";")) {
     const found = RGB.exec(style);
     if (found !== null) {
-      const colour = nearest([Number(found[2]), Number(found[3]), Number(found[4])]);
-      classes.push(`ansi-${colour}-${found[1] === "color" ? "fg" : "bg"}`);
+      const color = nearest([Number(found[2]), Number(found[3]), Number(found[4])]);
+      classes.push(`ansi-${color}-${found[1] === "color" ? "fg" : "bg"}`);
     } else if (EMPHASIS[style] !== undefined) {
       classes.push(EMPHASIS[style]);
     }
@@ -93,7 +93,7 @@ function classesOf(names: string, styles: string): string[] {
 }
 
 /**
- * Reads the lines of one output in order: a colour set on one line goes on in the next ones until it is reset, as in
+ * Reads the lines of one output in order: a color set on one line goes on in the next ones until it is reset, as in
  * a terminal. Each call gives the pieces of the next line.
  */
 export function createReader(): (line: string) => Segment[] {

@@ -20,7 +20,7 @@ QUA-14 and QUA-15 in `aquarium-testing` and `aquarium-code-quality`, DOC-09 in `
    case's result, the command's output, the API's answer, what the page shows. Write them down for yourself in one
    line each ("M2-S3-AC1 at the `export month` command: a CSV with one row per invoice"). A criterion with no seam to
    observe it is a gap in the plan: ask, do not guess (AUT-01 decides how).
-5. **An unclear cause comes first.** When the step meets behaviour nobody understands yet (a test that is already red,
+5. **An unclear cause comes first.** When the step meets behavior nobody understands yet (a test that is already red,
    an error in a module the step only reads), the step stops for the investigation of `aquarium-debugging`: evidence,
    one cause that explains it, then the fix as its own commit (`fix: …`), then the step goes on.
 
@@ -55,8 +55,8 @@ The step's commit holds the step: its code, its tests, its documentation, "Curre
 | a test of another step breaks | the step broke it: fixed in this step; a test is never weakened to pass (AUT-08) |
 | code that looks unused or wrong but is outside the step | left as it is; named in the report |
 
-The narrowest place wins: a fix goes into the layer that owns the wrong behaviour, not into the caller that suffers
-from it, and it keeps the surrounding behaviour and the user's own changes as they are.
+The narrowest place wins: a fix goes into the layer that owns the wrong behavior, not into the caller that suffers
+from it, and it keeps the surrounding behavior and the user's own changes as they are.
 
 ## 4. Documentation in the same commit
 

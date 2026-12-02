@@ -64,7 +64,7 @@ Android until 2026), a second data path next to Pinia Colada and exceptions in t
 | Errors 400, 403, 404, 405, 500 | Django template with htmx |
 | Maintenance 503 | Django template with htmx |
 
-**Islands.** Django renders a frame: Tabler's centred page with the program's name, a mount point that names the
+**Islands.** Django renders a frame: Tabler's centered page with the program's name, a mount point that names the
 island, and the island's start values as JSON in the page (its texts, the name of the CSRF cookie, where the sign-in
 leads), never an inline script. The islands' own bundle (`frontend/src/islands/`) mounts them with the app's
 components (password rules and strength as on the account page, the steps, the QR code) and no other code of the app:

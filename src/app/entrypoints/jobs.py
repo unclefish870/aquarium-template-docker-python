@@ -190,7 +190,7 @@ def finish_restore(app: Application, by: str, finish: Callable[[str], object | N
     """Switches a restore its job handed over to this process, and enters the job again (BAK-04).
 
     `serve`'s switch calls it before anything else, the caller of a job once the job's process
-    ended (platform/restore_handover.py). The job table is the backup's afterwards: the job is
+    ended (platform/restore_handover.py). The job table is the backup's afterward: the job is
     entered into it again with its result. A failed switch leaves the data as it was and ends the
     job with its error there. The job's call was audited when it ran (LOG-14); the switch is no
     call of its own.

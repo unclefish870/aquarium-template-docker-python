@@ -6,7 +6,7 @@ showLastTheme();
 
 /**
  * Copies the text of the element a `[data-copy]` button names. Browsers allow the clipboard only on HTTPS and
- * localhost; elsewhere it selects the text for the keyboard. Its `[data-copy-status]` neighbour says which.
+ * localhost; elsewhere it selects the text for the keyboard. Its `[data-copy-status]` neighbor says which.
  */
 export async function copy(button: HTMLElement): Promise<void> {
   const source = document.querySelector(button.dataset.copy ?? "");

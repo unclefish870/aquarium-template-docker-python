@@ -282,7 +282,7 @@
     },
     "backup": {
       "summary": "back up the program's data",
-      "description": "Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later, and of the waiting backups only the newest backup.keep stay. Afterwards, older backups are removed according to backup.keep."
+      "description": "Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later, and of the waiting backups only the newest backup.keep stay. Afterward, older backups are removed according to backup.keep."
     },
     "dir_backup": {
       "summary": "list the backups",
@@ -306,7 +306,7 @@
     },
     "restore": {
       "summary": "restore a backup",
-      "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.",
+      "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterward. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.",
       "arguments": {
         "name": "the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i <container> <program> restore - --yes < backup.tar.gz",
         "from": "a backup file in /data or an external folder to restore instead of one in /data/backups, such as one copied to the share by hand",
@@ -811,7 +811,6 @@
     "language": "Language: {language}",
     "log_files_on": "Log files: on (/config/logs)",
     "log_files_off": "Log files: off (log in docker logs)",
-    "not_writable": "NOT writable",
     "same_device": "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",
     "backups_waiting": "{count, plural, one {# backup waits} other {# backups wait}} on /config for /data, which cannot be reached; {count, plural, one {it is} other {they are}} delivered as soon as /data is back.",
     "cleanup_due": "Cleanup still due for the deleted user {user}: {cleanups}; the worker runs it again until it ran.",
@@ -1412,8 +1411,6 @@
   "web": {
     "skip": "Skip to the content",
     "logout": "Sign out",
-    "yes": "yes",
-    "no": "no",
     "login": {
       "title": "Sign in",
       "password": "Password",
@@ -1479,7 +1476,7 @@
         "terminal": "No user exists yet. Create the first administrator in a terminal of the container:",
         "submit": "Create the user",
         "restore_title": "Restore a backup",
-        "restore_intro": "Backups were found in /data/backups. Restore one to get the users, settings and data back; afterwards sign in as a user from the backup.",
+        "restore_intro": "Backups were found in /data/backups. Restore one to get the users, settings and data back; afterward sign in as a user from the backup.",
         "restore_backup": "Backup",
         "restore_submit": "Restore the backup",
         "restore_other_key": "This installation is new and has a new signing key. The backup was signed by the key with this fingerprint; compare it with the fingerprint you noted down from the status page:",
@@ -1491,15 +1488,12 @@
         "steps": "Steps of the setup",
         "step_account": "Administrator",
         "upload_title": "Upload a backup",
-        "upload_intro": "A backup from another computer, or one you kept elsewhere, restores from here; the users of the backup sign in afterwards.",
+        "upload_intro": "A backup from another computer, or one you kept elsewhere, restores from here; the users of the backup sign in afterward.",
         "upload_label": "Drop the backup here"
       },
       "password": {
         "rules": "At least {minimum, plural, one {# character} other {# characters}}, not only digits, not a common password and not similar to the user name.",
         "saved": "Password saved. Other browsers you are signed in with are signed out."
-      },
-      "backup": {
-        "restart": "Restart the container, so that restored settings take effect. Sign in as a user the backup holds."
       }
     },
     "two_factor": {
@@ -2041,7 +2035,7 @@
       "picked": "{name} picked up, position {position} of {count}.",
       "moved": "{name} at position {position} of {count}.",
       "dropped": "{name} put down at position {position} of {count}.",
-      "cancelled": "Move cancelled, {name} back at position {position} of {count}."
+      "canceled": "Move canceled, {name} back at position {position} of {count}."
     },
     "editor": {
       "find": "Find",
@@ -2456,8 +2450,8 @@
           "rule": "useForm with the Zod schema the generator writes: the browser checks what the server checks, each error goes to its field, and what belongs to no field shows above the button. The server stays authoritative."
         },
         "inputs": {
-          "title": "Date, time, colour and range",
-          "rule": "The browser's own inputs for a date, a time, a colour and a value on a scale, each with its label; no picker library. A range says its value in words beside it."
+          "title": "Date, time, color and range",
+          "rule": "The browser's own inputs for a date, a time, a color and a value on a scale, each with its label; no picker library. A range says its value in words beside it."
         },
         "combobox": {
           "title": "Searchable choice",
@@ -2493,7 +2487,7 @@
         },
         "spring": {
           "title": "Springs and gestures",
-          "rule": "motion-v only for motion on the spring: an element that comes and goes moving, or is pulled and springs back, on the one spring of components/motion.ts. A plain fade in and out is a Vue Transition, lifting and pressing the modern layer's CSS, lists AutoAnimate, a change of colour or opacity a CSS transition. With reduced motion nothing moves, it only fades. Never AnimatePresence mode popLayout or AnimateView."
+          "rule": "motion-v only for motion on the spring: an element that comes and goes moving, or is pulled and springs back, on the one spring of components/motion.ts. A plain fade in and out is a Vue Transition, lifting and pressing the modern layer's CSS, lists AutoAnimate, a change of color or opacity a CSS transition. With reduced motion nothing moves, it only fades. Never AnimatePresence mode popLayout or AnimateView."
         },
         "view-transitions": {
           "title": "Change of page",
@@ -2501,7 +2495,7 @@
         },
         "modern": {
           "title": "Modern layer",
-          "rule": "The modern layer of styles/_modern.scss on Tabler, with tokens only: glass for the bar and the side panel, buttons that give way, tiles that lift with a gradient border, shimmering skeletons, a dot grid behind empty states and centred pages, toasts stacked into a deck. Nothing moves with reduced motion; text keeps its contrast."
+          "rule": "The modern layer of styles/_modern.scss on Tabler, with tokens only: glass for the bar and the side panel, buttons that give way, tiles that lift with a gradient border, shimmering skeletons, a dot grid behind empty states and centered pages, toasts stacked into a deck. Nothing moves with reduced motion; text keeps its contrast."
         },
         "rolling": {
           "title": "Rolling figures",
@@ -2509,7 +2503,7 @@
         },
         "islands": {
           "title": "Islands",
-          "rule": "Sign-in, setup and signed out are islands on a centred page of their own; they use the app's components and texts, never htmx."
+          "rule": "Sign-in, setup and signed out are islands on a centered page of their own; they use the app's components and texts, never htmx."
         },
         "connection": {
           "title": "Connection and new versions",
@@ -2595,7 +2589,7 @@
         "fixed_check": "Check box that cannot be changed",
         "date": "Date",
         "time": "Time",
-        "colour": "Colour",
+        "color": "Color",
         "share": "Share: {share} %",
         "message": "A neutral message.",
         "message_ok": "A message that something worked.",
@@ -2727,7 +2721,7 @@
       "moved": "{name} at column {column}, row {row}.",
       "resized": "{name} is {width} by {height} {cells, plural, one {cell} other {cells}}.",
       "dropped": "{name} put down at column {column}, row {row}.",
-      "cancelled": "Move cancelled, {name} back at column {column}, row {row}.",
+      "canceled": "Move canceled, {name} back at column {column}, row {row}.",
       "reset": "Back to the standard layout",
       "changed_elsewhere": "This dashboard was changed in another window: it shows that layout now, and your last change was not kept."
     },
@@ -2780,7 +2774,7 @@
     "deleted": "The user {user} was deleted.",
     "would_deleted": "The user {user} would be deleted.",
     "signed_out": "{count, plural, one {# other session} other {# other sessions}} signed out.",
-    "cleanups_due": "Cleanup runs afterwards: {cleanups}. One that fails stays due and shows in status until it ran.",
+    "cleanups_due": "Cleanup runs afterward: {cleanups}. One that fails stays due and shows in status until it ran.",
     "two_factor_setup": "Add this secret to the authenticator app for {user}:",
     "two_factor_next": "Then switch it on with: edit two-factor --code <the six digits>",
     "two_factor_on": "Two-factor sign-in is on for {user}.",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The workbench (UI-12), only in a build of the dev container: every design token, the contrast of the colours on
+// The workbench (UI-12), only in a build of the dev container: every design token, the contrast of the colors on
 // top of each other, and one section for every tool of the package with a live example and its rule of use. The
 // contents beside the sections lead to each; a search narrows them to the sections whose name, tool or rule has the
 // words. Agents and users check new components against it, and the interface tests check every section.

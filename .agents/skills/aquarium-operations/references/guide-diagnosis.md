@@ -1,9 +1,9 @@
 # Reading a running program
 
 How the agent finds out what a running program did and why, from the signals it already keeps, before anything is
-changed. The user's own view of the same is `docs/operations.md` (Diagnosis, Troubleshooting); this file adds what the
-agent reads behind each signal and what it does about it. Finding the cause of a reproducible bug step by step is
-`aquarium-debugging`.
+changed. The user's own view of the same is `docs/operations.md` (Diagnosis) and `docs/troubleshooting.md`; this file
+adds what the agent reads behind each signal and what it does about it. Finding the cause of a reproducible bug step by
+step is `aquarium-debugging`.
 
 ## 1. Before reading
 
@@ -91,5 +91,5 @@ below; it exits `1` only on a failure.
 | `warning` (emulated images, a clock more than 5 seconds off, little free space) | tells the user what it costs (speed, wrong times in logs and schedules, a build that fails late) and the fix |
 | `note` (Docker Desktop's or OrbStack's license, rootless Docker, SELinux, a project on a Windows drive under WSL) | says it once; the user decides |
 
-The checks and their thresholds are in `docs/operations.md` "Checking a computer"; setting up Docker on each host is
+The checks and their thresholds are in `docs/installation.md` "Checking a computer"; setting up Docker on each host is
 `aquarium-container` (guide-dev).

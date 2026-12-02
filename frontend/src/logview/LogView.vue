@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The log and output view (STK-02): the lines of a job's process in a virtual list, so that ten
-// thousand lines scroll as smoothly as ten, with the colours of its tools. Display only, never a shell. It follows
+// thousand lines scroll as smoothly as ten, with the colors of its tools. Display only, never a shell. It follows
 // the end while the user is there; scrolled up, it stays and offers to go back to the end.
 import { useVirtualizer } from "@tanstack/vue-virtual";
 import { BButton } from "bootstrap-vue-next";
@@ -20,7 +20,7 @@ const id = useId();
 const scroller = ref<HTMLElement | null>(null);
 const following = ref(true);
 
-// The pieces of each line by its number; a colour carries over from line to line, so they are read in order once.
+// The pieces of each line by its number; a color carries over from line to line, so they are read in order once.
 const pieces = shallowRef(new Map<number, readonly Segment[]>());
 let read = createReader();
 watch(

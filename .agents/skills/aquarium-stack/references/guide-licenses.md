@@ -3,7 +3,7 @@
 How the agent helps choose the program's license, finds and judges the license of every component, records it, and
 reads the license audit. The binding rules are LIC-01 to LIC-05 in [rules-licensing.md](rules-licensing.md) and
 PRI-08 in `aquarium-main`. This is the usual reading of the licenses and of common practice, not legal advice; say so
-when the user asks for a legal judgement.
+when the user asks for a legal judgment.
 
 ## 1. The program's own license
 

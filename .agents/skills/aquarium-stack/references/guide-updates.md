@@ -122,7 +122,7 @@ brings a new, different one). Several tools of the package load that API: `vue-t
 - **Node.js:** the 7.0 launcher needs a recent Node.js; the image's version is `node` in `[tools]` of
   `config/build/targets.toml`.
 - **The DOM types** change with every TypeScript version; a new error there is fixed in the code without changing
-  run-time behaviour.
+  run-time behavior.
 
 Errors that newer TypeScript versions report and what they usually mean: a conditional type that no longer resolves
 to one branch, an intersection of a type variable with a primitive that became `never`, a type predicate inferred from

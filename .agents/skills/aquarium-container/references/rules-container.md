@@ -415,7 +415,7 @@ sets (`user:` in Compose, `--user 99:100` on Unraid, the NAS's user settings), w
 ownership; nothing in the image needs write access for a particular user. The image's default user is `10001:0`; the
 volumes keep new files in their group (setgid bit), and the program creates files and folders writable for their group
 (umask `007`). If `/config` is not writable, the program stops with a message that names `--user` and the owner of the
-folder. The deployment files (CTR-12) set the user ID that owns the volumes' folders, and `docs/operations.md` shows the
+folder. The deployment files (CTR-12) set the user ID that owns the volumes' folders, and `docs/installation.md` shows the
 standard split: `/config` local (on Unraid in the cache pool under `appdata`), `/data` on the NAS.
 
 **Why.** SQLite with WAL needs working `fcntl` locks and shared memory, which network file systems do not provide
@@ -424,7 +424,7 @@ the same way on every deployment target. A NAS share that failed to mount leaves
 without the markers the program would quietly write its backups there and lose them with the container.
 
 **Rejected alternatives.** "Only warn about a network share": an overlooked warning can cost the data. "A local working
-copy written back to the NAS": data is lost between two synchronisations. "Configurable program paths": every template
+copy written back to the NAS": data is lost between two synchronizations. "Configurable program paths": every template
 and document would need to explain them. "An entry point that changes ownership as root": the container would have to
 start as root, against `cap_drop: ALL` and `no-new-privileges`.
 

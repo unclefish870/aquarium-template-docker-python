@@ -331,9 +331,12 @@ mathematisch = "mathematisch"  # Stichting Mathematisch Centrum, in the license 
 stichting = "stichting"
 writeable = "writeable"  # a Rust crate compiled into a shipped wheel (LIC-05)
 spawnve = "spawnve"
-# German words in the tests of German texts, and in the answers of a German plan (scripts/setup.py)
+# German words in the tests of German texts, in the answers of a German plan (scripts/setup.py), and in the
+# German names of the document frame (DOC-03)
+dokument = "dokument"
 ende = "ende"
 ist = "ist"
+konfiguration = "konfiguration"
 lokal = "lokal"
 offen = "offen"
 programm = "programm"

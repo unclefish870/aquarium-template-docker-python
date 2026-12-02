@@ -19,7 +19,7 @@ review = 2027-02-04
 [[exception]]
 id = "GHSA-3g3m-2fjr-6pw4"
 package = "glob"
-reason = """A cancelled search through AbortSignal goes on walking the file system, fixed only in 14.0.2, a major
+reason = """A canceled search through AbortSignal goes on walking the file system, fixed only in 14.0.2, a major
 version that none of the depending packages accepts. Only in development and build: @vue/test-utils → js-beautify
 and workbox-build search with patterns of the project's own configuration and no AbortSignal; nothing of it is in the
 image or the browser."""

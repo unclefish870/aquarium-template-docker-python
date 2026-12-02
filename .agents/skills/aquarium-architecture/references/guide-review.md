@@ -79,7 +79,7 @@ Then a recommendation: which one first, and why. Propose no interfaces yet; ask 
 When the user picks one, walk its decisions one at a time: the shape of the new interface (design it twice,
 guide-design.md §3), what moves, what the tests will check, what stays as it is. A change of the module cut or of a
 public interface is a plan change (ARC-03); it becomes a step with its acceptance criteria, built as
-guide-modules.md §6 describes, with the tests that pin today's behaviour first.
+guide-modules.md §6 describes, with the tests that pin today's behavior first.
 
 ## 6. Decisions worth an ADR
 

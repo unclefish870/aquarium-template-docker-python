@@ -223,7 +223,7 @@ no pre-releases and no published image.
 Pushing a tag publishes nothing. Publishing starts the release workflow for an existing tag `vX.Y.Z` (`gh workflow run
 release.yml -f tag=vX.Y.Z`); the workflow:
 
-1. checks that the tag equals the version in `pyproject.toml` at its commit (compared normalised for pre-releases,
+1. checks that the tag equals the version in `pyproject.toml` at its commit (compared normalized for pre-releases,
    REL-08);
 2. runs the gates of a release (QUA-14) on native runners for every chosen architecture;
 3. builds the multi-arch image, pushes it to `ghcr.io`, creates the `.tar` archives (CTR-14);
@@ -251,7 +251,7 @@ versions make the work traceable. What a number means is fixed:
 
 | Part | Raised when | Users of the previous version |
 | --- | --- | --- |
-| MAJOR | a breaking change: commands, the API, settings, the data or the behaviour change so that users must adapt something, or old data, settings or calls may no longer work | must act; the changelog says what to do |
+| MAJOR | a breaking change: commands, the API, settings, the data or the behavior change so that users must adapt something, or old data, settings or calls may no longer work | must act; the changelog says what to do |
 | MINOR | a new function; everything that worked before works unchanged | update without changes |
 | PATCH | a fix, a security fix, a small internal correction, without a new function | update without changes |
 
@@ -273,7 +273,7 @@ versions make the work traceable. What a number means is fixed:
   functions may still change), `1.0.0-beta.1` (all functions there, being tried), `1.0.0-rc.1` (release candidate:
   only fixes until the release). They are always older than the release itself: `1.0.0-alpha.1` < `1.0.0-alpha.2` <
   `1.0.0-beta.1` < `1.0.0-rc.1` < `1.0.0`. In `pyproject.toml` the same version is written by PEP 440 (`1.0.0a1`,
-  `1.0.0b1`, `1.0.0rc1`); the tag check compares the normalised versions (REL-07). A pre-release is published as a
+  `1.0.0b1`, `1.0.0rc1`); the tag check compares the normalized versions (REL-07). A pre-release is published as a
   GitHub pre-release, its image gets only its own tag, never `X.Y`, `X` or `latest`. Commands and settings may still
   change between pre-releases; user data is migrated all the same.
 
@@ -387,7 +387,7 @@ license and copyright line, which `--version` and the page "About" name (LIC-01)
 read-only from the template repository, checks the
 skill's `SHA256SUMS` and replaces only template-owned files: the skill, the pointer files of the AI tools in use, the
 template-owned blocks of `AGENTS.md` and the chat package. It respects pruned blocks and unused AI tools and does not
-restore them; a template-owned file that is a link in the project is left alone and named. The agent recognises new versions (REL-13), recommends the update and asks; the user decides. Code changes
+restore them; a template-owned file that is a link in the project is left alone and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. Code changes
 that a new version requires run as a milestone of their own, following the migration notes in the standards changelog.
 Standards versions follow SemVer: major = code migration needed, minor = new rules, options or blocks, patch =
 clarifications.

@@ -92,7 +92,7 @@ class Child:
             A drained child is never started again and leaves the supervisor once it ended.
         ending: Since when it was asked to end with SIGTERM after its drain; `None` before.
         database: It opens a database, or writes the documents: it ends for the switch of a
-            restore and starts again afterwards (the web workers, the worker process, MCP's
+            restore and starts again afterward (the web workers, the worker process, MCP's
             Granian, the scribe).
     """
 
@@ -518,11 +518,11 @@ class Supervisor:
         if threading.current_thread() is not threading.main_thread():
             return {}
         return {
-            number: signal.signal(number, self._signalled)
+            number: signal.signal(number, self._signaled)
             for number in (signal.SIGTERM, signal.SIGINT)
         }
 
-    def _signalled(self, _number: int, _frame: FrameType | None) -> None:
+    def _signaled(self, _number: int, _frame: FrameType | None) -> None:
         self._stopping = True
 
     @staticmethod

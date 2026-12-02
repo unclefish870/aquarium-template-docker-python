@@ -21,7 +21,7 @@ change (PLN-10, ARC-03): present it with what it gains and costs, the user decid
 
 1. **Run the tests of the code first** and note the result. A red test before the refactoring is not the
    refactoring's fault; say so and do not start on red.
-2. **No tests that pin the behaviour?** Write characterization tests: call the code with typical inputs and the odd
+2. **No tests that pin the behavior?** Write characterization tests: call the code with typical inputs and the odd
    ones (empty, one, many, the boundary values, the error paths) and assert what it returns and changes **today**,
    including what looks wrong. A test that pins a plain bug says so in its name
    (`test_counts_hidden_files_although_skip_hidden_is_set`) and in the report, so a later fix is not mistaken for a
@@ -29,9 +29,9 @@ change (PLN-10, ARC-03): present it with what it gains and costs, the user decid
 3. **Keep them.** Characterization tests are part of the refactoring's diff, not extra scope; a test of
    `src/app/<path>/x.py` lies in `tests/unit/<path>/` (QUA-13).
 
-The tests that passed before pass after, **unchanged**. A test that has to change shows a change of behaviour: either
-the step was not a refactoring, or the test tested the inside rather than the behaviour. In the second case the test is
-rewritten in a step of its own first, against the behaviour, while the old code is still in place.
+The tests that passed before pass after, **unchanged**. A test that has to change shows a change of behavior: either
+the step was not a refactoring, or the test tested the inside rather than the behavior. In the second case the test is
+rewritten in a step of its own first, against the behavior, while the old code is still in place.
 
 ## 3. Small steps
 
@@ -61,7 +61,7 @@ The table in QUA-15 names the smell and what helps. Points that are easy to get 
   the third shows the shape. A duplicated **fact** goes at once (PRI-13).
 - **Long function**: ruff's limits signal it. Split by meaning, never by line count; a deep module with a small
   interface and a long, clear inside is good design.
-- **Data class**: in Aquarium a frozen dataclass without behaviour is the right tool for a value. The smell is a
+- **Data class**: in Aquarium a frozen dataclass without behavior is the right tool for a value. The smell is a
   function elsewhere doing what belongs with the value.
 - **Feature envy across modules**: the fix is never to import the other module's inside. Move the function into the
   module that owns the data and call it through its public interface (ARC-04), or give the caller a port.

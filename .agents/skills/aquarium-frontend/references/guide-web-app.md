@@ -160,10 +160,10 @@ stays). The success text is the command's own message where the CLI has one (`t(
 say the same. A change that can be taken back passes `undo`: a function that makes the opposite call with the version
 the change left and returns its message, as `SchedulesView` does for hold and unhold.
 
-**Confirmation** comes from the catalog, never from the view's own judgement: `runConfirmed(commands.delInvoice, …)`
+**Confirmation** comes from the catalog, never from the view's own judgment: `runConfirmed(commands.delInvoice, …)`
 asks only when the command is marked `confirm` or `reauthenticate`, shows what the dry run found (`describe` turns the
 dry run's result into lines), asks for the password when the command needs it, and returns `null` when the user
-cancelled. A command whose danger depends on its input (a schedule whose command deletes data) runs its dry run first
+canceled. A command whose danger depends on its input (a schedule whose command deletes data) runs its dry run first
 and asks only when the preview is not empty (`ScheduleForm.vue`).
 
 **Versions.** A record that several people may change carries `version`. Send it as `ifMatch`; on `412` the record
@@ -226,7 +226,7 @@ async function submit(): Promise<void> {
   before `send()`, as `ScheduleForm` does with `when`.
 - Numbers: `v-model.number` gives `""` for an empty field, not `0`; the schema then reports the field, which is what
   the user should see. Never turn `""` into `0` silently.
-- A choice from many is `ComboBox`; dates, times, colours and ranges are native `<input>` types (STK-02).
+- A choice from many is `ComboBox`; dates, times, colors and ranges are native `<input>` types (STK-02).
 - Password fields take `PasswordStrength` for the hint; the server's rules decide.
 - After success: close the form, notify, read the affected queries again. After `412`: keep everything (`form.changed`).
 - A form that edits a record reads the record's current version from the list the user clicked; it never reads the
@@ -320,7 +320,7 @@ missing (`useTexts()` with `TEXTS`). Call `provide` and `inject` in `setup`, bef
   state.
 - A pure calculation is a plain exported function, tested without Vue (`progress()`, `timingText()`).
 
-**Directives** only for DOM behaviour that fits no component, as `v-scrollable` does; they clean up in `unmounted`.
+**Directives** only for DOM behavior that fits no component, as `v-scrollable` does; they clean up in `unmounted`.
 
 ## 7. Vue's pitfalls
 

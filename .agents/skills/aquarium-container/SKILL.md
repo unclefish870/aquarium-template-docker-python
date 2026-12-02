@@ -105,7 +105,7 @@ commit (SET-06):
 
 | Setting | Changes together |
 | --- | --- |
-| a variable the user may set | `compose.yaml` `${NAME:-default}`, `config/build/environment.toml`, `.env.example`, every file in `deploy/`, `docs/operations.md` |
+| a variable the user may set | `compose.yaml` `${NAME:-default}`, `config/build/environment.toml`, `.env.example`, every file in `deploy/`, `docs/installation.md` |
 | a setting's environment variable (`settings.xml`, `docs/configuration.md`) the deployment should offer | the same as any variable, with the setting's own default from `settings.xml`: a variable that is set, even empty, wins over every stored value for everyone; offer only what the user wants fixed |
 | a secret | `secrets:` at the service and at the end of `compose.yaml` (or `compose.database.yaml`), read through `SecretsReader`, every file in `deploy/` as `/run/secrets/<name>`, `docs/configuration.md` |
 | a folder outside the program | `external_paths` in the program's configuration, a mount in `compose.yaml` (`:ro` when read-only), every file in `deploy/`, `docs/data.md` |

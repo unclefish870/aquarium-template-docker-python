@@ -1,6 +1,6 @@
 ---
 name: aquarium-debugging
-description: "Finding and fixing an Aquarium defect: the symptom apart from guesses, a fast command red on exactly this bug (pytest at the right seam, CLI on a fixture, Vitest or browser test, replayed record, git bisect), smallest failing scenario, three to five disprovable hypotheses, one tagged probe per prediction, the regression test before the fix, the fix as its own commit naming the cause, cleanup; flaky and timing bugs; Vue symptoms, Playwright traces, performance regressions, bugs in the template's own parts. Use when: a test or gate is red for no obvious reason, a test is flaky, the program or the interface misbehaves, throws, shows an error ID or a 500, the user reports something broken, a step is blocked by an unrelated failure, the user asks why something happens. Not for: status, health, logs, a 413 or memory_stage of a running program (aquarium-operations; for a 500 or 503 load both), writing tests and gates (aquarium-testing), planned new behaviour (aquarium-workflow), a milestone review (aquarium-review)."
+description: "Finding and fixing an Aquarium defect: the symptom apart from guesses, a fast command red on exactly this bug (pytest at the right seam, CLI on a fixture, Vitest or browser test, replayed record, git bisect), smallest failing scenario, three to five disprovable hypotheses, one tagged probe per prediction, the regression test before the fix, the fix as its own commit naming the cause, cleanup; flaky and timing bugs; Vue symptoms, Playwright traces, performance regressions, bugs in the template's own parts. Use when: a test or gate is red for no obvious reason, a test is flaky, the program or the interface misbehaves, throws, shows an error ID or a 500, the user reports something broken, a step is blocked by an unrelated failure, the user asks why something happens. Not for: status, health, logs, a 413 or memory_stage of a running program (aquarium-operations; for a 500 or 503 load both), writing tests and gates (aquarium-testing), planned new behavior (aquarium-workflow), a milestone review (aquarium-review)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -52,7 +52,7 @@ the map of all skills are there. Reading a running program's signals is in `aqua
 3. **Reproduce and shrink.** Run it and confirm it fails the way the user described, not with a different error close
    by. Then remove one input, record, setting or step at a time and run again; keep only what makes it fail. Done when
    removing any remaining part turns it green.
-4. **Hypothesise.** Three to five causes, ranked, each with its prediction: "if X is the cause, then changing Y makes
+4. **Hypothesize.** Three to five causes, ranked, each with its prediction: "if X is the cause, then changing Y makes
    it go away and Z makes it worse". A cause without a prediction is a feeling: sharpen it or drop it. Show the ranked
    list to the user when they are there; they may know that #3 changed yesterday. Do not wait for an answer.
 5. **Probe.** One probe per prediction, one variable at a time, the cheapest disproof first. Read a value in a test
@@ -61,10 +61,10 @@ the map of all skills are there. Reading a running program's signals is in `aqua
    (§4). Stop when one mechanism explains every observation and the others are disproved; if two survive, the cause
    is not known yet.
 6. **The regression test, red.** The shrunk case becomes a test at the seam where the bug really happens (the lowest
-   level that shows the symptom, `aquarium-testing` guide-writing-tests §9), named for the behaviour that must hold,
+   level that shows the symptom, `aquarium-testing` guide-writing-tests §9), named for the behavior that must hold,
    red for the right reason. If no seam reaches it (the bug needs two processes, a real browser, a restart), that is a
    finding: write it into the report and test at the nearest level that does reach it.
-7. **The fix.** The smallest change at the cause, in the owner of the behaviour, following the canonical example
+7. **The fix.** The smallest change at the cause, in the owner of the behavior, following the canonical example
    (ARC-08). The test turns green; then the original, unshrunk loop of step 2 is run once more.
 8. **Clean up and commit** (§4): tags gone, throwaway files gone, the focused tests and `scripts/gates check` green
    (QUA-14). One `fix:` commit with its test; the body names the cause that proved true and how it was proven
@@ -80,7 +80,7 @@ the map of all skills are there. Reading a running program's signals is in `aqua
 | a request against the program | an API or page answer, a status code, a header | the web client of the tests, or `curl` against `scripts/dev scripts/vue.py dev` on port 5173 |
 | a Vitest test | a view, a composable, a store, a form | `scripts/dev scripts/vue.py related <file>`; [guide-interface.md](references/guide-interface.md) §3 |
 | a browser test | only the built app in a real browser shows it | one test of `tests/browser/`, alone; [guide-interface.md](references/guide-interface.md) §4 |
-| a replayed record | the bug needs data the user has | the record, anonymised, as a fixture; run through the path in isolation |
+| a replayed record | the bug needs data the user has | the record, anonymized, as a fixture; run through the path in isolation |
 | a property test | "sometimes the result is wrong" | Hypothesis over the input; the falsifying example becomes the fixture (QUA-12) |
 | bisect | it worked at an earlier commit | `git bisect run` with a script outside the tracked files; [guide-loops.md](references/guide-loops.md) §4 |
 | a comparison | two versions or two settings give different results | the same input through both, the outputs compared |

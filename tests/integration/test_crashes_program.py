@@ -5,7 +5,7 @@ and Granians. Callers read and write the whole time; each writer makes roles of 
 that a request run twice would answer 409 and one lost would be missing. Meanwhile processes are
 killed or frozen as a crash, the kernel or a fault would: a web worker while the capacity regulator
 starts it, while it is drained and while `serve` ends it; a web worker frozen while it holds the
-write lock of the database; the scribe. Afterwards every answer was 200, the roles are exactly those
+write lock of the database; the scribe. Afterward every answer was 200, the roles are exactly those
 that were answered, and both databases pass SQLite's `integrity_check`.
 """
 

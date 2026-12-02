@@ -1,6 +1,6 @@
 // The design tokens of config/frontend/ui.json as a Sass module (UI-11). The build checks the file as the program's
 // start check does (src/app/entrypoints/web/theme.py), so that no value can end a Sass declaration, and writes every
-// token as a variable: `$color-text`, `$space`, …, and `$dark-color-text` for each colour in the dark scheme (the
+// token as a variable: `$color-text`, `$space`, …, and `$dark-color-text` for each color in the dark scheme (the
 // light value where ui.json has no dark one). The maps `$light` and `$dark` hold the same values for loops.
 // `$sidebar-scheme` and `$dark-sidebar-scheme` say whether the sidebar is light or dark in each scheme, from its
 // background, for its scroll bar and whatever else the browser draws in it.
@@ -14,7 +14,7 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 
 // The tokens the stylesheet reads with the look of the template's sample design as fallback, so that ui.json may
 // leave them out: the sidebar, the bar, the headings and the icons (UI-11). `color-icon` is not shipped; without it
-// icons keep the colour of their text.
+// icons keep the color of their text.
 export const OPTIONAL: readonly string[] = [
   "color-sidebar-background",
   "color-sidebar-text",
@@ -105,7 +105,7 @@ export function tokensModule({ light, dark }: Tokens): string {
     `(\n${Object.entries(values)
       .map(([name, value]) => `  "${name}": (${value}),`)
       .join("\n")}\n)`;
-  // Without its own colour the sidebar is the sample design's: the dark scheme's surface in both.
+  // Without its own color the sidebar is the sample design's: the dark scheme's surface in both.
   const sidebar = (values: Record<string, string | undefined>) =>
     scheme(values["color-sidebar-background"] ?? darkValues["color-surface"]);
   return [
@@ -122,7 +122,7 @@ export function tokensModule({ light, dark }: Tokens): string {
 
 /**
  * Whether a background is light or dark: dark when white on it has more contrast than black (WCAG 2.2's relative
- * luminance, as theme.py works it out). Without a colour the sample design's dark sidebar.
+ * luminance, as theme.py works it out). Without a color the sample design's dark sidebar.
  */
 export function scheme(background: string | undefined): "light" | "dark" {
   if (background === undefined || !COLOR.test(background)) {

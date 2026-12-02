@@ -47,7 +47,7 @@ scripts/prune two-factor sortable
 language, their Python and npm packages (then `uv.lock` and `package-lock.json` follow, unless `--no-lock`), their
 toolchain entries and their contracts. It also removes every block that can no longer work without the removed ones
 (`requires` in `blocks.toml`). It never touches `playground/` and never follows a link. The setup step runs it with the
-plan's list (SET-03); the closing milestone runs it for blocks that turned out unused (FIN-06). Afterwards the gates
+plan's list (SET-03); the closing milestone runs it for blocks that turned out unused (FIN-06). Afterward the gates
 run as the step's level asks (`aquarium-testing`).
 
 ## 4. Bringing one back

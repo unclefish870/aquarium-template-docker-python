@@ -41,7 +41,7 @@ Installation on every supported system: [docs/installation.md](docs/installation
 
 ## Usage
 
-- **Web interface:** <URL, first login>
+- **Web interface:** <URL, first sign-in>
 - **Single commands:** `docker compose exec app <program_name> <verb> <object> …` while the program runs; while it is
   stopped, `docker compose run --rm app <program_name> <verb> <object> …`
 - **Interactive shell:** `docker compose exec app <program_name> shell`
@@ -78,7 +78,7 @@ migration fails, the data stays as it was and the previous image runs again. Rol
 
 ## Documentation
 
-All documents: [docs/index.md](docs/index.md).
+All documents: [docs/README.md](docs/README.md).
 
 ## Security
 

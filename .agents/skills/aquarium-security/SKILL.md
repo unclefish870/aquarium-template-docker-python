@@ -33,7 +33,7 @@ the map of all skills are there. The command and its use case are in `aquarium-b
 | needs a password, token, key or URL with credentials | where it comes from, where it is kept, where it must never appear | §4, [guide-secrets.md](references/guide-secrets.md) |
 | adds or changes a command, a page, an API address | level, grant, owner check, `reauthenticate`, CSRF, audit | §5, [guide-access.md](references/guide-access.md) |
 | touches hosts, proxies, cookies, headers, the CSP | the settings the user chose; never a looser default | §6 |
-| adds a package, a tool, a workflow, an image | pins, waiting time, audit, licences | §7 |
+| adds a package, a tool, a workflow, an image | pins, waiting time, audit, licenses | §7 |
 | milestone end, release, closing | the security gate and the walk through the threat model | §8 |
 | deletes, resets, force-pushes, prunes, publishes | ask first, with what is lost | §9 |
 | reviews a change for security | trace, try to disprove, report with evidence | §10, [guide-review.md](references/guide-review.md) |
@@ -60,10 +60,10 @@ Each danger has one place in the template. A module uses it; it never builds its
 ## 3. Foreign input, from entry to sink
 
 For every value from outside, follow it from where it enters to every place it is used (a sink), and name the
-defence at each sink. Validation at the entry is not enough: a value checked as a name can still break a path, a tool
+defense at each sink. Validation at the entry is not enough: a value checked as a name can still break a path, a tool
 call or a log line.
 
-| Sink | Defence here |
+| Sink | Defense here |
 | --- | --- |
 | a path | the file gateway resolves it inside its area and never follows a link; never `open()` or `Path` on working data |
 | a tool's arguments | a list through the runner, `--` before paths or an absolute path; never `shell=True`, never `os.system` |
@@ -76,7 +76,7 @@ call or a log line.
 | memory and time | the body limit, `transfer`'s size, the tool timeout, `Outgoing`'s answer limit, paging for lists |
 
 An adapter translates a tool's output or a service's answer into a domain value and treats anything it does not
-recognise as an error (`AdapterError("tool_output_invalid", …)`), never as a default. Walk-through for a new module:
+recognize as an error (`AdapterError("tool_output_invalid", …)`), never as a default. Walk-through for a new module:
 [guide-threats.md](references/guide-threats.md).
 
 ## 4. Secrets
@@ -187,7 +187,7 @@ A security review is part of every milestone review (`aquarium-review`) and of a
 2. **Passes:** foreign input to sinks; authentication and sessions; who may do what on which record; secrets and
    sensitive data leaving their boundary; configuration that weakens production; dependencies; whether an incident can
    be reconstructed from the log and the audit.
-3. **A finding is a trace**, not a pattern: entry, the path through the code, the missing defence, a concrete bad
+3. **A finding is a trace**, not a pattern: entry, the path through the code, the missing defense, a concrete bad
    result. Then try to disprove it (a check upstream, a constraint, a test); what depends on unseen configuration stays
    "unverified" with the missing piece named.
 4. **Report** by severity with file and line; never "secure" or "safe" as a verdict, only what was checked and found.
@@ -214,7 +214,7 @@ Passes, the finding form and severities: [guide-review.md](references/guide-revi
 | SEC-01 | Everything from outside is hostile until checked; the threat model names input, danger, countermeasure |
 | SEC-02 | External programs only through one wrapper per tool and the tool runner: list, timeout, absolute path, no secrets |
 | SEC-03 | `pathlib`; user paths resolved and checked against the allowed roots; writing only where working data may go |
-| SEC-04 | No `eval`, `exec` or `pickle` on foreign data, not even in caches; parameterised SQL; `tempfile` |
+| SEC-04 | No `eval`, `exec` or `pickle` on foreign data, not even in caches; parameterized SQL; `tempfile` |
 | SEC-05 | Secrets from Docker secrets through the reader, never built in; `.env` harmless; secrets in the database through `Sealer` |
 | SEC-06 | The agent keeps its secrets only in `.secrets/`, ignored, 0600, and tells the user |
 | SEC-07 | Network access, reverse proxy and HTTPS recommended, the user decides; trusted proxies by address |
@@ -268,7 +268,7 @@ DAT-01, BAK-07 (in `aquarium-data`); AUT-02, AUT-08, GIT-10 (in `aquarium-workfl
 
 | File | Load when |
 | --- | --- |
-| [references/guide-threats.md](references/guide-threats.md) | a new input, module, tool or connection: tracing input to sinks, Django's defences and their limits, writing a row of `docs/security.md` |
+| [references/guide-threats.md](references/guide-threats.md) | a new input, module, tool or connection: tracing input to sinks, Django's defenses and their limits, writing a row of `docs/security.md` |
 | [references/guide-secrets.md](references/guide-secrets.md) | a password, token or key: adding a Docker secret, sealing a stored secret, masking, tests, a secret that leaked |
 | [references/guide-access.md](references/guide-access.md) | a new or changed command, page or API address: level, grant, owner checks, confirmation, audit |
 | [references/guide-review.md](references/guide-review.md) | a security review, a finding, a failing security gate, an advisory of pip-audit or npm audit |

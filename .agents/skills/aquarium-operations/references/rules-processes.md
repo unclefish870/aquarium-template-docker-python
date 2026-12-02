@@ -69,9 +69,9 @@ workers, MCP's on its port, sending to MCP's Granian. It never opens a database:
   that ended a worker twice, a poison request, gets 500 with the request ID and is not sent again. Its own errors are
   problem details (RFC 9457) of the types `urn:aquarium:recovering` (503), `urn:aquarium:poison-request` (500) and
   `urn:aquarium:too-large` (413), which the Vue app recognizes. A worker the Watcher ended because it froze, answered
-  no more or was frozen meanwhile (`halted`) does not count towards a poison request, nor does an end by the kernel's
+  no more or was frozen meanwhile (`halted`) does not count toward a poison request, nor does an end by the kernel's
   OOM killer; after three of those the Steward answers 503 with `Retry-After`. When the connection to a worker breaks
-  while it still seems to run, the Steward looks for up to a second whether it ends, so that the Watcher's judgement
+  while it still seems to run, the Steward looks for up to a second whether it ends, so that the Watcher's judgment
   counts,
 - streams an answer that has begun to the caller as it comes, without a limit of its length: a program may send for
   days. When the worker ends in the middle, the Steward continues a download with `Range` and `If-Match` on its strong

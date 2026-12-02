@@ -78,7 +78,7 @@ Was ein Container braucht, der über Jahre läuft, und wo Aquarium es hat:
 | Daten, die nicht endlos wachsen | jeder interne Speicher hat eine Grenze und eine Bereinigung, und ein Test lehnt eine Tabelle ohne Grenze ab | [docs/data.md](docs/data.md) |
 | eine Anpassung an die Maschine, auf der er läuft | Aquarium Core passt Web-Worker, Jobs und Caches an die Kerne und den Speicher an, jede Sekunde | [docs/operations.md](docs/operations.md#capacity-and-memory) |
 | mehr als einen Zugang | eine Web-App, eine CLI, eine HTTP-API und auf Wunsch MCP für KI-Agenten, alles aus einem Befehlskatalog | [Die Aquarium CLI](#die-aquarium-cli) |
-| Updates, die sich zurücknehmen lassen | eine Sicherung vor jedem Update; eine fehlgeschlagene Migration stellt die Daten wieder her | [docs/operations.md](docs/operations.md#updates) |
+| Updates, die sich zurücknehmen lassen | eine Sicherung vor jedem Update; eine fehlgeschlagene Migration stellt die Daten wieder her | [docs/installation.md](docs/installation.md#updates) |
 | einen Build, den du wiederholen kannst | jede Datei mit ihrer Prüfsumme festgelegt, neue Versionen warten 5 Tage, der Container lädt nie etwas herunter | [docs/build.md](docs/build.md) |
 | einen Weg zu wissen, dass es noch funktioniert | Gates bei jedem Commit, jedem Schritt und jedem Meilenstein, bis hin zu Mutationstests | [Gezeigt, nicht behauptet](#gezeigt-nicht-behauptet) |
 
@@ -140,7 +140,7 @@ hinter ihrem Gateway ergänzen, nach festen Regeln und mit denselben Contract-Te
   </tr>
   <tr>
     <td><img src=".github/readme/aquarium-palette.png" alt="Die Befehlspalette im dunklen Schema, die nach back sucht und Ansichten und Befehle anbietet"><br><sub>Die Befehlspalette auf Strg+K</sub></td>
-    <td align="center"><img src=".github/readme/aquarium-phone.png" alt="Die Statusseite auf einem Handy" width="42%"><br><sub>Dieselbe App auf einem Handy</sub></td>
+    <td><div align="center"><img src=".github/readme/aquarium-phone.png" alt="Die Statusseite auf einem Handy" width="42%"></div><sub>Dieselbe App auf einem Handy</sub></td>
   </tr>
 </table>
 
@@ -257,6 +257,9 @@ Die Docker-Engine braucht mindestens 1 GiB Speicher. Darunter läuft das Program
 auch, wenn der freie Platz knapp ist: Es erwartet etwa 10 GiB für das Projekt und 30 GiB für Docker. Das sind
 Sicherheitspuffer und Arbeitsraum für das Bauen, für die zwischengespeicherten Build-Dateien, das Entwicklungs-Image
 und Dockers Build-Cache. Sie bedeuten nicht, dass dein fertiges Programm so groß wird.
+
+Der Weg Schritt für Schritt, von einem Rechner ohne Docker bis zum laufenden Programm, mit den Möglichkeiten für macOS
+und ihren Lizenzen, steht in [docs/installation.md](docs/installation.md).
 
 Ich entwickle unter Linux, unter Windows mit WSL2 und unter macOS. Wenn auf deinem System etwas nicht funktioniert,
 sag mir bitte Bescheid.
@@ -376,7 +379,7 @@ Abnahmekriterien auf, lässt den Plan in einem frischen Kontext prüfen und wart
 Schritt für Schritt: zuerst ein Test, ein Commit je Schritt, grüne Gates, bevor es weitergeht. Du wählst, wie viel er
 unterwegs fragt: `autonomous`, `guided` oder `expert`.
 
-**Das Regelwerk.** 23 Skills enthalten 298 Regeln. Jede Regel hat eine ID, eine Begründung, die verworfenen
+**Das Regelwerk.** 23 Skills enthalten 299 Regeln. Jede Regel hat eine ID, eine Begründung, die verworfenen
 Alternativen mit ihrem Grund und die Angabe, wann sie gilt. Ein Agent, der es anders machen möchte, kann nachlesen,
 warum nicht. Er trägt nicht alle auf einmal mit sich: Er lädt die Skills, die zur Phase und zum Thema gehören. Der
 Einstieg ist [`AGENTS.md`](AGENTS.md), die Skills liegen in [`.agents/skills`](.agents/skills).
@@ -529,7 +532,7 @@ Ein README kann alles behaupten. Das hier steht hinter den Sätzen oben:
 | Verhalten | mehr als 3.000 Testfunktionen in Python und mehr als 500 Testfälle in TypeScript, von Unit-Tests bis zu End-to-End-Läufen gegen das Image, wie es ausgeliefert wird |
 
 Die Gates laufen auf x86-64 und auf ARM64. Was jede Stufe ausführt, beschreibt
-[docs/build.md](docs/build.md#the-gates).
+[docs/development.md](docs/development.md#the-gates).
 
 **Wo du eine Aussage nachprüfst.**
 
@@ -581,7 +584,8 @@ raten muss:
   belegte Ursache, dann ein Test, dann die Behebung.
 
 Dein Agent liest all das aus dem laufenden Programm, über die Kommandozeile oder, mit dem Baustein
-`external-access`, über MCP.
+`external-access`, über MCP. Die bekannten Probleme mit dem, was hilft, vom Bau bis zu den Verbindungen, und die
+Grenzen des Programms stehen in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 **Bitte sag mir Bescheid.** Wenn du einen Fehler findest oder dir einfach etwas auffällt, das falsch aussieht,
 [eröffne bitte ein Issue](https://github.com/unclefish870/aquarium-template-docker-python/issues). Auch eine
@@ -594,6 +598,9 @@ Beobachtung ist willkommen, es muss kein fertiger Fehlerbericht sein. Es hilft s
 
 Geheime Werte werden maskiert, bevor das Programm etwas speichert. Lies trotzdem, was du in ein öffentliches Issue
 einfügst.
+
+**Eine Sicherheitslücke** meldest du bitte privat, nie in einem öffentlichen Issue: [SECURITY.md](SECURITY.md)
+beschreibt den Weg.
 
 Dein Agent kann einen Bericht für dich zusammenstellen. Wenn ein Programm fertig ist, zeigt er dir außerdem, was er
 sich unterwegs zu den Regeln selbst notiert hat, und fragt, ob er das als Feedback senden darf. Ohne deine
@@ -668,7 +675,7 @@ starten.
   dann. Schlägt eine Migration fehl, stellt es die Daten wieder her und sagt es.
 
 Mehr in [docs/build.md](docs/build.md#keeping-packages-and-tools-current) und
-[docs/operations.md](docs/operations.md#updates).
+[docs/installation.md](docs/installation.md#updates).
 
 </details>
 
@@ -676,7 +683,7 @@ Mehr in [docs/build.md](docs/build.md#keeping-packages-and-tools-current) und
 <summary><b>Fehlersuche beim ersten Start</b></summary>
 
 Jede Ablehnung des Programms nennt, was nicht stimmt und was zu tun ist. Das sind die, denen du am Anfang am ehesten
-begegnest. Die volle Tabelle steht in [docs/operations.md](docs/operations.md#troubleshooting).
+begegnest. Die volle Tabelle steht in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 | Was du siehst | Warum | Was zu tun ist |
 | --- | --- | --- |
@@ -695,7 +702,7 @@ begegnest. Die volle Tabelle steht in [docs/operations.md](docs/operations.md#tr
 Wo dein Programm laufen wird, ist eine der ersten Fragen deines Agenten: Unraid, TrueNAS SCALE, Synology, Portainer,
 CasaOS oder einfaches Docker Compose. Das Template bringt keine fertigen Dateien für diese Systeme mit. Dein Agent
 schreibt sie im Einrichtungsschritt für dein Programm, nach festen Regeln, und
-[docs/operations.md](docs/operations.md#running-on-another-system) nennt die Werte, die jedes System braucht.
+[docs/installation.md](docs/installation.md#running-on-another-system) nennt die Werte, die jedes System braucht.
 
 ## Berechtigte Zweifel, ehrliche Antworten
 
@@ -730,109 +737,10 @@ eine lokale Platte. PostgreSQL ist die externe Datenbank, die heute getestet ist
 
 ## FAQ
 
-<details>
-<summary><b>Warum Django und Granian und nicht FastAPI?</b></summary>
-
-Djangos Konten, Sitzungen und Sicherheits-Middleware sind ausgereift, und viele Menschen und Modelle kennen sie gut.
-Aquarium nutzt Django genau dafür und hält die Geschäftslogik außerhalb davon, in Anwendungsfällen, die sich die
-CLI, die API und die Jobs teilen. Granian betreibt einen kleinen Server je Web-Worker, wodurch Aquarium Core einen
-einzelnen Worker ergänzen, leeren oder erneuern kann, während die anderen weiter bedienen.
-
-</details>
-
-<details>
-<summary><b>Warum Tabler und Bootstrap und nicht Tailwind?</b></summary>
-
-Tabler bringt ein klares, ruhiges Aussehen, das für Programmoberflächen gemacht wurde, und es bringt die Teile mit,
-die ein solches Programm zeigt: Karten mit Kennzahlen, Zustände, Leerzustände, Zeitleisten. Aquarium nutzt nur sein
-Sass. Das Verhalten bleibt bei Vue, und das ganze Aussehen liegt in einer Datei mit Design-Tokens, sodass ein
-Programm seine Farben und Schriften an einer Stelle ändert. Ein zweites Styling-System daneben hieße zwei Wege, jede
-Ansicht zu bauen.
-
-</details>
-
-<details>
-<summary><b>Warum SQLite innen und ein Datenbankserver nur außen?</b></summary>
-
-Interne Daten wie Konten, Einstellungen, Jobs und das Audit-Log sind das, was das Programm zum Laufen braucht. Sie
-sind begrenzt und gehören zum Container. Sie in SQLite zu halten heißt, dass kein zweiter Container laufen,
-gesichert und im Gleichschritt gehalten werden muss. Externe Daten, die Daten, an denen dein Programm arbeitet, sind
-eine andere Sache: Sie können in Dateien unter `/data` liegen oder in einer externen Datenbank wie PostgreSQL,
-erreicht über ein Gateway. Was heute unterstützt wird, steht in [docs/data.md](docs/data.md).
-
-</details>
-
-<details>
-<summary><b>Warum nicht einfaches SQLite mit einem Schreiber zur Zeit?</b></summary>
-
-Einfaches SQLite lässt eine Verbindung zur Zeit schreiben, und jeder andere Schreiber wartet auf sie. In einem
-Aquarium-Programm schreiben die Web-Worker, die Jobs und die Kommandozeile. Mit sqlite-multiwriter arbeitet jede
-Transaktion auf ihrem eigenen Schnappschuss, und nur zwei, die dieselbe Seite berühren, treffen aufeinander. Der
-Lasttest im vollen Gate läuft genau dagegen.
-
-</details>
-
-<details>
-<summary><b>Warum kein Redis und kein Celery?</b></summary>
-
-Beides sind gute Werkzeuge, und beide bedeuten mehr bewegliche Teile, die laufen und beobachtet werden müssen. Für
-einen Container auf einer Maschine erledigen Dateien auf einem tmpfs, was der Cache braucht, und eine Warteschlange
-in der Datenbank erledigt, was die Jobs brauchen. Jeder Job läuft als eigener Prozess, und unterbrochene Arbeit kann
-nach einem Neustart weitermachen, was auf Maschinen zählt, die für Updates neu starten.
-
-</details>
-
-<details>
-<summary><b>Warum Polling statt WebSockets?</b></summary>
-
-Mit mehreren Prozessen brauchen stehende Verbindungen einen gemeinsamen Kanal zwischen ihnen, und das wäre ein
-weiterer Dienst. Fortschritt alle paar Sekunden braucht das nicht. Eine Abfrage mit ETag kostet fast nichts, solange
-sich nichts ändert.
-
-</details>
-
-<details>
-<summary><b>Warum zwei ORMs?</b></summary>
-
-Wegen der Glass Wall. Djangos ORM bedient die internen Daten, SQLAlchemy bedient eine externe Datenbank, und jedes
-ist für seine Seite gemacht. Kein Code wechselt von einer zur anderen, und ein Strukturtest sorgt dafür, dass es so
-bleibt.
-
-</details>
-
-<details>
-<summary><b>Kann ich einen Teil des Stacks austauschen?</b></summary>
-
-Für einen Zweck, den der Stack abdeckt, nein. Der Agent lehnt ab und sagt dir offen, dass Aquarium dann vielleicht
-nicht das richtige Template ist. Für alles, was der Stack nicht abdeckt, bist du frei: Der Agent ergänzt ein
-Werkzeug nach festen Regeln, mit einer kurzen Notiz zum Warum.
-
-</details>
-
-<details>
-<summary><b>Braucht das Programm im Betrieb das Internet?</b></summary>
-
-Nein. Der Container lädt nie etwas herunter. Er greift nur dort nach außen, wo du es selbst eingerichtet hast, etwa
-für Benachrichtigungen oder für einen Dienst, den dein Programm aufruft.
-
-</details>
-
-<details>
-<summary><b>Läuft es unter Windows oder macOS?</b></summary>
-
-Aquarium baut Linux-Container. Unter Windows heißt das WSL2, unter macOS eine Linux-VM, in der Docker läuft. Siehe
-die Hinweise unter [Schnellstart](#schnellstart).
-
-</details>
-
-<details>
-<summary><b>Kann ich ein Programm umwandeln, das ich schon habe?</b></summary>
-
-Ja. Der Agent prüft zuerst, ob das Programm ein Python-Programm in einem Linux-Container sein kann, hält dann fest,
-was es heute tut, lässt dich entscheiden, was bleibt, und baut es Schritt für Schritt neu. Ein Programm in einer
-anderen Sprache wird aus seinem Verhalten heraus in Python neu gebaut.
-
-</details>
+Die Fragen, die Leser stellen, beantwortet [docs/faq.md](docs/faq.md), jede kurz und mit einem Link zu den
+Einzelheiten: warum Django und Granian und nicht FastAPI, warum Tabler, warum SQLite innen und warum
+sqlite-multiwriter, warum kein Redis, kein Celery und keine WebSockets, ob es unter Windows oder macOS läuft, wie du
+ein vorhandenes Programm umwandelst, und mehr. Die Seite ist auf Englisch.
 
 ## Über den Namen und über mich
 
@@ -866,19 +774,25 @@ Datenbanken und Arten von Speicher für die Gateways sind ebenfalls geplant.
 
 ## Dokumentation
 
-Die Dokumentation ist auf Englisch.
+Die Dokumentation ist auf Englisch. Jedes Dokument mit einem Satz, in der Reihenfolge zum Lesen, steht in
+[docs/README.md](docs/README.md).
 
 | Dokument | Was es abdeckt |
 | --- | --- |
 | [AQUARIUM_CORE.md](AQUARIUM_CORE.md) | was Aquarium Core ist: seine Teile, wie sie im Container sitzen und wie jedes geprüft wird |
+| [docs/faq.md](docs/faq.md) | die Fragen, die Leser stellen, jede mit einer kurzen Antwort |
 | [docs/architecture.md](docs/architecture.md) | Schichten, Module, Prozesse, die Glass Wall, Bausteine, wie eine Funktion dazukommt |
-| [docs/operations.md](docs/operations.md) | Volumes, Updates, andere Systeme, Logs, Status, Kapazität, Notbetrieb, Fehlersuche |
+| [docs/installation.md](docs/installation.md) | von null bis zum laufenden Programm, Volumes, Updates und der Weg zurück, andere Systeme, der Reverse Proxy |
+| [docs/operations.md](docs/operations.md) | Logs, Jobs, Status, Kapazität, Notbetrieb, die Weboberfläche |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | jedes bekannte Problem mit dem, was hilft, und die Grenzen |
 | [docs/data.md](docs/data.md) | wo jedes Stück Daten liegt und wie lange es aufbewahrt wird |
 | [docs/backup.md](docs/backup.md) | Sichern, Prüfen, Wiederherstellen, Signatur und Verschlüsselung |
 | [docs/configuration.md](docs/configuration.md) | Dateien, Einstellungen, Geheimnisse, Benachrichtigungen |
 | [docs/security.md](docs/security.md) | das Bedrohungsmodell mit dem Test für jeden Schutz |
-| [docs/build.md](docs/build.md) | das Image, die Toolchain, die Gates und die Tests |
+| [docs/development.md](docs/development.md) | der Dev-Container, die Gates und die Tests |
+| [docs/build.md](docs/build.md) | das Image und die Toolchain |
 | [docs/cli.md](docs/cli.md), [docs/api.md](docs/api.md), [docs/mcp.md](docs/mcp.md) | die drei Zugänge für Menschen, Skripte und Agenten |
+| [SECURITY.md](SECURITY.md) | wie man eine Sicherheitslücke privat meldet |
 
 ## Lizenz und Dank
 

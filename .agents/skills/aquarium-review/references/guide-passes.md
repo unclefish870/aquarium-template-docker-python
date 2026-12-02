@@ -43,7 +43,7 @@ Each pass reports what it inspected, also where it found nothing: "pass 5: `send
 
 Does the range do what the approved plan says, and nothing else? For every acceptance criterion of the range: the
 test that names its ID, whether the test really decides the criterion (not only that something runs), and whether the
-entry in `docs/functional-spec.md` matches the behaviour. What the plan does not carry is a finding too (PLN-13).
+entry in `docs/functional-spec.md` matches the behavior. What the plan does not carry is a finding too (PLN-13).
 Where a criterion is visible to the user (a screen, a command's output), look at it running: the browser test's
 screenshot, or the command in the dev container; if that was not possible, say so. The acceptance review
 (`review-acceptance.md`) is this pass.

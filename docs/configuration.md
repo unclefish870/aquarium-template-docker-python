@@ -1,6 +1,10 @@
 # Configuration
 
-Which files configure the program, which settings you can change and where a value comes from.
+## Overview
+
+For users, operators and developers: which files configure the program, which settings you can change, where a
+value comes from, and how settings move to another installation. The volumes and secrets of a running installation
+are in [installation.md](installation.md).
 
 ## Files
 
@@ -18,14 +22,14 @@ The format of a file tells who owns it and whether an update replaces it.
 | `src/app/platform/reference/migrations/*.py`, `reference/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | |
 | `/config/core.sqlite` | the program's own data: users, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.sqlite` | the data of the program's own modules, such as parameters, lists, rules and states | the program, through its modules' commands, and `manage migrate --database program` | migrated at the next start, after a backup; never replaced; part of every backup | |
-| `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile (docs/data.md, Documents), and the program's own | the program, through its Scribe | the start replaces the tool directory when the tools or the system changed | |
+| `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile ([data.md](data.md#documents)), and the program's own | the program, through its Scribe | the start replaces the tool directory when the tools or the system changed | |
 | `/data` | the backups in `backups/`, your working data and what the program produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
-| `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to (docs/operations.md) | the program | written by the program | |
+| `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to ([operations.md](operations.md)) | the program | written by the program | |
 | `/config/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
-| `/config/inbox/uploads` | uploads in pieces (module `transfer`), until their purpose takes the file | the program | removed when the upload is complete or cancelled, or after `transfer.unfinished_hours` without a piece; never in a backup | |
+| `/config/inbox/uploads` | uploads in pieces (module `transfer`), until their purpose takes the file | the program | removed when the upload is complete or canceled, or after `transfer.unfinished_hours` without a piece; never in a backup | |
 | `/config/cache` | the file cache: results that are expensive to compute, such as the last check of each backup | the program | removed oldest first beyond `cache.files_max_mb`; never in a backup | |
 
-Every other file the program keeps on `/config` is listed in docs/data.md, with how long it is kept.
+Every other file the program keeps on `/config` is listed in [data.md](data.md), with how long it is kept.
 
 Your settings are stored in the core database; change them with `set`, on the settings page of the app
 (administrators) or on the page "My profile" (theme and language). Every user changes their own theme and language
@@ -161,7 +165,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `data.folders` | folders by name with their purpose | `files`, `exports`, `originals` | the folders of `/data` besides `backups/`, created at the first start with a marker file `.aquarium` | |
 | `backup.keep` | whole number, at least 2 | `5` | the newest backups the clean-up keeps after each backup | |
 | `backup.exclude` | list of names | `logs`, `cache`, `tmp` | top-level folders of `/config` that are not backed up | |
-| `backup.signature` | `soft`, `strict` | `soft` | how a restore treats a backup signed by another key than this installation's: `soft` restores it with a warning, `strict` needs its fingerprint confirmed (docs/backup.md) | |
+| `backup.signature` | `soft`, `strict` | `soft` | how a restore treats a backup signed by another key than this installation's: `soft` restores it with a warning, `strict` needs its fingerprint confirmed ([backup.md](backup.md)) | |
 | `backup.encrypt` | `true`, `false` | `false` | encrypt backups with the Docker secret `backup_password` | <!-- aquarium:block backup-encryption --> |
 | `jobs.shutdown_grace` | whole number, at least 1, below 50 | `45` | seconds a job may take to end after a stop or at the shutdown; then it is killed | |
 | `jobs.keep_days` | whole number, at least 1 | `90` | days an ended job stays in the job list, and an interrupted one after its last change, with its items, attempts, output and lock file; its copies of the originals for `undo job` go with it | |
@@ -180,8 +184,8 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `connections.webhook_events` | list of log events | `job_finished`, `backup_created`, `backup_failed`, `schedule_failed`, `process_failed`, `memory_stage` | the only events a webhook may get; nothing else ever leaves through one | <!-- aquarium:block external-connections --> |
 | `connections.deliveries_keep_days` | whole number, at least 1 | `7` | days ended deliveries of webhooks stay, for `type webhook` | <!-- aquarium:block external-connections --> |
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
-| `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow (docs/operations.md) | <!-- aquarium:block external-db --> |
-| `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
+| `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow ([installation.md](installation.md#external-database)) | <!-- aquarium:block external-db --> |
+| `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container ([operations.md](operations.md)), or by the first visitor | |
 | `web.max_request_bytes` | whole number, 1 to 8388608 | `1000000` | the largest request body the web server accepts, at most the 8 MiB the Steward takes | |
 
 ## Notifications
@@ -190,10 +194,10 @@ The program sends chosen log events to services such as ntfy, Gotify, e-mail, Te
 (UI-16). Each service is one Apprise URL, for example `ntfys://ntfy.sh/<topic>` or
 `mailtos://<user>:<password>@<server>`; the URLs hold tokens and passwords, so they are the Docker secret
 `notification_urls`, one per line (Secrets, below). `notifications.events` chooses the events (Settings, above): by
-default an unexpected error, a finished job, a failed backup, a backup signed with another key, a rolled-back update,
-a process that failed too often, a change of the memory emergency mode, and a schedule that failed or was refused. A service that does not take a
-notification is tried again by itself, without the others getting it twice. Without the secret no notification is sent,
-and nothing else changes.
+default an unexpected error, a finished job, a failed backup, a backup signed with another key, a rolled-back update, a
+process that failed too often, a change of the memory emergency mode, and a schedule that failed or was refused. A
+service that does not take a notification is tried again by itself, without the others getting it twice. Without the
+secret no notification is sent, and nothing else changes.
 
 <!-- aquarium:begin block external-connections -->
 ## Connections
@@ -245,7 +249,7 @@ access is created and kept only as a hash in the core database, so a backup hold
   publish (the line is there, commented out). Locally an agent needs neither port.
 - **Host name and proxy.** Behind a reverse proxy, its name goes into `web.allowed_hosts`, with its port when it
   answers on another than 443, and its address into `web.trusted_proxies`, so that the program sees the client and
-  HTTPS ([operations.md](operations.md), Reverse proxy and HTTPS). Below a path of a shared host name
+  HTTPS ([installation.md](installation.md#reverse-proxy-and-https)). Below a path of a shared host name
   (`web.base_path`) the proxy also sends the metadata of the sign-in at the root to the program (Under a path).
 - **MCP clients.** `mcp.client_ids` lists the metadata addresses of the MCP clients that may sign a user in;
   `mcp.open_registration` lets any client register itself. Both are off at first, so only tokens of accesses work.
@@ -276,13 +280,14 @@ Commands read paths only below `/config`, `/data` and these folders, and write o
 ## Values for Compose: .env
 
 A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone, the
-two optional caps on web workers and jobs (`WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL`, docs/operations.md, Capacity and
-memory) and, with an external database, where that database is (`.env.example` shows every variable with its default;
-`config/build/environment.toml` explains each). It holds only values that may be seen: never a password, a token or
-a key, which are secrets (below), with one exception: the external database's password `DB_PASSWORD`, when you chose
-it as a variable (docs/operations.md, External database; then `chmod 600 .env`). Without `.env` the defaults apply.
-The tests refuse a variable that is not listed, a value of the wrong kind, and anything that looks like a secret, also
-in your own `.env`.
+two optional caps on web workers and jobs (`WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL`,
+[operations.md](operations.md#capacity-and-memory)) and, with an external database, where that database is
+(`.env.example` shows every variable with its default; `config/build/environment.toml` explains each). It holds only
+values that may be seen: never a password, a token or a key, which are secrets (below), with one exception: the external
+database's password `DB_PASSWORD`, when you chose it as a variable
+([installation.md](installation.md#external-database); then `chmod 600 .env`). Without `.env` the defaults apply. The
+tests refuse a variable that is not listed, a value of the wrong kind, and anything that looks like a secret, also in
+your own `.env`.
 
 ## Secrets
 
@@ -293,7 +298,7 @@ only a fallback, because `docker inspect` shows it, and an empty one counts as n
 | Secret | Used for |
 | --- | --- |
 | `backup_password` | the password of encrypted backups (`backup.encrypt`); a lost password means a lost backup | <!-- aquarium:block backup-encryption --> |
-| `db_password` | the password of the program's own external database; the variable `DB_PASSWORD` is an equal way, without the warning (docs/operations.md, External database) | <!-- aquarium:block external-db --> |
+| `db_password` | the password of the program's own external database; the variable `DB_PASSWORD` is an equal way, without the warning ([installation.md](installation.md#external-database)) | <!-- aquarium:block external-db --> |
 | `backup_signing_key` | the Ed25519 private key (PEM) that signs the backups; without it the program generates one at the first start in `/config/keys/backup_signing.key`; with it a new installation restores its own backups without asking for the key's fingerprint | |
 | `notification_urls` | the Apprise URLs of the notification services, one per line | |
 | `connection_<name>` | the token, key or `user:password` of a connection to a service the program calls; wins over a secret set in the app | <!-- aquarium:block external-connections --> |
@@ -310,4 +315,13 @@ Logs are plain text in logfmt.
 
 TinyDB files keep TinyDB's own JSON format.
 
-A backup holds `manifest.json` and `SHA256SUMS`, so that it can be checked without the program (see `docs/backup.md`).
+A backup holds `manifest.json` and `SHA256SUMS`, so that it can be checked without the program (see
+[backup.md](backup.md)).
+
+## See also
+
+- [data.md](data.md): the files on `/config` and what each one holds.
+- [backup.md](backup.md): every backup holds the settings.
+- [installation.md](installation.md): volumes, secrets, `.env` and updates of an installation.
+- [cli.md](cli.md): `set`, `export setting` and `import setting`.
+- [README.md](README.md): every document with one sentence.

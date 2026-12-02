@@ -1,7 +1,7 @@
 // The arrangeable dashboard on the tokens of ui.json (block dashboard): GridStack's own stylesheet places the frames,
 // this one draws them. A tile is a card filling its frame; the handle shows that it can be grabbed, the corner that
 // it can be resized. The tile picked up, by keyboard or pointer, is marked by a dashed outline and lifted, not by
-// colour alone (UI-14); the place a dragged tile will land shows as a dashed frame. A narrow screen shows no handles.
+// color alone (UI-14); the place a dragged tile will land shows as a dashed frame. A narrow screen shows no handles.
 
 @use "pkg:gridstack/dist/gridstack";
 
@@ -51,7 +51,7 @@
     border-radius: var(--radius);
   }
 
-  // The corner that resizes: a mark drawn with the borders, in the colour of muted text.
+  // The corner that resizes: a mark drawn with the borders, in the color of muted text.
   .grid-stack-item > .ui-resizable-se {
     right: var(--space);
     bottom: var(--space);

@@ -19,7 +19,7 @@ declined = []
 # pyproject.toml (PRI-13). scripts/update_toolchain finds the build (release) for a new version.
 version = "3.15.2"
 build = "20261123"
-flavour = "install_only_stripped"
+flavor = "install_only_stripped"
 # The parts of Python the runtime image leaves out (LIC-05): a server program never uses them, and `_dbm` links Berkeley
 # DB under the Sleepycat license, which binds every program that uses it to publish its source. `dbm.sqlite3` and
 # `dbm.dumb` stay. Extension modules by name, other paths relative to the Python folder with `*` for versions. The

@@ -14,10 +14,7 @@ to take out what builds up. In a container the same jobs exist, and in Aquarium 
 the code and tests of its own. Together these parts are Aquarium Core.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/aquarium-tank-dark.png">
-    <img src=".github/readme/aquarium-tank-light.png" alt="A tank with its parts, each labelled with the part of Aquarium it stands for: the light is Aquarium Halo, the pump is serve and the Watcher, the filter is the bounds and the clean-up, the glass is the Glass Wall, the hatch is the Steward, the thermostat is the Regulator, the pipes are the Aquarium Gateways, and the fish are your program" width="100%">
-  </picture>
+  <img src=".github/readme/aquarium-tank.png" alt="A tank with its parts, each labeled with the part of Aquarium it stands for: the light is Aquarium Halo, the pump is serve and the Watcher, the filter is the bounds and the clean-up, the glass is the Glass Wall, the hatch is the Steward, the thermostat is the Regulator, the pipes are the Aquarium Gateways, and the fish are your program" width="100%">
 </p>
 
 ## How the parts sit in the container
@@ -122,6 +119,7 @@ program works on, are never touched by it. The idea is simple: the program after
 first day.
 
 More on all of this: [docs/architecture.md](docs/architecture.md), [docs/data.md](docs/data.md) and
-[docs/operations.md](docs/operations.md).
+[docs/operations.md](docs/operations.md). When a part refuses to start, the message names why, and
+[docs/troubleshooting.md](docs/troubleshooting.md) names what helps.
 
 Back to the [README](README.md).

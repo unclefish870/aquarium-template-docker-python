@@ -45,7 +45,7 @@ nothing; "with an empty `items` the total divides by zero at line 42" is a findi
   query plan. A finding with the command and its output beside it needs no trust.
 - **A test is proven to catch something by breaking the code:** a surviving mutant, or the line changed by hand in a
   throwaway edit, the test run, the edit reverted. A test that stays green proves nothing.
-- **Behaviour of something outside** (a library, the user's NAS, a service, Django's defaults): from its code, its
+- **Behavior of something outside** (a library, the user's NAS, a service, Django's defaults): from its code, its
   documentation in `docs/reference/`, or a run. Two agents agreeing is no evidence: they share their blind spots.
 - **Nothing invented:** no unseen middleware, constraint, setting or deployment fact. If it decides the finding and is
   not visible, the finding is `unverified` and names exactly what would decide it.
@@ -64,7 +64,7 @@ report.
 | --- | --- | --- | --- |
 | critical, high | a reachable path to real harm | a criterion not met; a rule broken so that data, security or later steps suffer (a second pattern the next step will copy, a gate weakened, a test deleted) | **blocking**: no version, no merge until it is fixed, or the user decides |
 | medium | needs conditions, or harms a limited part | a rule broken without that harm | **should fix**: fixed in the milestone, or justified in the milestone report |
-| low, info | little harm, defence in depth | a style or a wording a tool does not catch | **note**: into "Open suggestions" of the report |
+| low, info | little harm, defense in depth | a style or a wording a tool does not catch | **note**: into "Open suggestions" of the report |
 
 The rule review's table names the consequence (blocking, should fix, note); a failure finding names both.
 

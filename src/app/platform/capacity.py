@@ -37,7 +37,8 @@ SHORT_REQUESTS = 4
 # The memory emergency mode, backed by the load test (QUA-14).
 HIGH_SHARE = 0.85
 LOW_SHARE = 0.70
-PRESSURE_HIGH = 10.0  # percent of time in the last 60 s that tasks waited for memory (PSI "some")
+# The percentage of time in the last 60 s that tasks waited for memory (PSI "some").
+PRESSURE_HIGH = 10.0
 HOLD_SECONDS = 60.0
 RELIEF_SECONDS = 600.0
 CHANGE_SECONDS = 600.0
@@ -162,7 +163,7 @@ class Memory:
     Attributes:
         used: Bytes in use.
         limit: The limit of the container, or the machine's memory without one.
-        pressure: Percent of the last 60 seconds in which tasks waited for memory; 0 without PSI.
+        pressure: Percentage of the last 60 seconds in which tasks waited for memory; 0 without PSI.
     """
 
     used: int
@@ -237,7 +238,7 @@ def read_oom_kills(cgroup: Path = CGROUP) -> int | None:
 
 
 def read_pressure(resource: str, cgroup: Path = CGROUP, machine: Path = PRESSURE) -> float:
-    """Percent of the last 10 seconds in which tasks waited for `cpu`, `io` or `memory`.
+    """Percentage of the last 10 seconds in which tasks waited for `cpu`, `io` or `memory`.
 
     PSI "some" of the container's cgroup (v2), else of the whole machine; 0 without PSI.
     """
@@ -253,7 +254,7 @@ class Cpu:
     """One reading of the CPU.
 
     Attributes:
-        pressure: Percent of the last 10 seconds in which tasks waited for a core (PSI "some").
+        pressure: Percentage of the last 10 seconds in which tasks waited for a core (PSI "some").
         periods: The quota's periods since the container started (`nr_periods`), 0 without one.
         throttled: In how many of them the quota held the container back (`nr_throttled`); it
             grows while the quota is used up.

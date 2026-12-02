@@ -116,7 +116,7 @@ Linux background.
 
 **Verbs for functions a program adds.** The template builds none of these. A program that adds such a function takes
 its verb from here, with exactly this meaning, for every object type alike. A verb is never stretched to do a
-neighbour's work, and no two verbs share a meaning: "Not the same as" names the nearest verbs and what they do
+neighbor's work, and no two verbs share a meaning: "Not the same as" names the nearest verbs and what they do
 instead. A pair (`archive`, `retrieve`) is an action and its reversal.
 
 *Recycle bin, versions and archive*
@@ -231,7 +231,7 @@ instead. A pair (`archive`, `retrieve`) is an action and its reversal.
 
 | Verb | Meaning | Not the same as | Example |
 | --- | --- | --- | --- |
-| `post` | make a draft entry final in the ledger; afterwards only a counter entry changes it | `publish` (makes something visible), `edit` | `myprog post entry 2026-1204` |
+| `post` | make a draft entry final in the ledger; afterward only a counter entry changes it | `publish` (makes something visible), `edit` | `myprog post entry 2026-1204` |
 | `void` | cancel a posted document by a counter document; both stay in the books | `del`, `undo`, `refund` | `myprog void invoice 2026-114 --reason "issued twice"` |
 | `charge`, `refund` | take a payment from a customer's payment method; pay it back, fully or in part | `post`, `void` | `myprog refund payment 908 --amount 12.50` |
 

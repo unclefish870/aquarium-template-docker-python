@@ -65,7 +65,7 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 10. Git always. Without GitHub the work happens on `main`; with GitHub one branch per milestone, merged through a
     pull request with a merge commit. One atomic commit per step with green check gates, tests and documentation.
     Commit messages by GIT-08: Conventional Commits in English, imperative, subject at most 50 characters (72 hard),
-    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behaviour. (GIT-01–GIT-09,
+    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behavior. (GIT-01–GIT-09,
     QUA-15)
 11. Every milestone ends with its version by SemVer, derived from the commits, and a tag `vX.Y.Z`, also when nobody
     asks for it. A tag publishes nothing. Push, release, registry and repository settings only with permission;
@@ -97,7 +97,7 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     schedules go through the one queue; every upload and download goes through `transfer`; with calls out, every
     call to another service goes the one way of `outgoing`. (UI-01–UI-07, UI-19, UI-20,
     CTR-15, ARC-01, DAT-10, DAT-16)
-19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV exports.
+19. The format states ownership: TOML project, YAML behavior, JSON look and texts, XML user settings, CSV exports.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/config` volume through its one writer, working data outside (`/data`, external paths
     or an external database), reached only through the file gateway and the relational database gateway; every place is
@@ -109,7 +109,8 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     (QUA-10, QUA-14, AUT-08)
 23. Report "done" only with green gates; name everything that was not run. (REV-03)
 24. Documentation is part of every step, in the documentation languages the user chose (English by default); the
-    project records only in the working language. (DOC-06, DOC-09)
+    project records only in the working language. Every English text in American English. (DOC-06, DOC-09,
+    DOC-15)
 25. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
     (LIC-02, PRI-08)
 26. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
@@ -147,11 +148,11 @@ or a handoff, and whenever a change seems to need more than one step.
 
 1. **Evidence first.** Read the code, the records and `AGENTS.md` "Current state" before you ask or change anything;
    a question the files answer is never put to the user. Keep what you saw apart from what you infer.
-2. **Smallest complete solution.** Take the first rung that fits without bending the architecture: the behaviour
+2. **Smallest complete solution.** Take the first rung that fits without bending the architecture: the behavior
    already exists (reuse it); the module, type or helper that owns it (extend it there); the package, the standard
    library, Django, Vue or the database (use it, STK-01); a finished package for a general task, made to fit with a
    wrapper and glue even at effort (STK-08); a small new piece where its invariant belongs; a refactoring
-   as a step of its own when the structure hides who owns the behaviour (QUA-15). Judge by the clarity of the whole
+   as a step of its own when the structure hides who owns the behavior (QUA-15). Judge by the clarity of the whole
    program, not by lines changed.
 3. **Simple keeps every safeguard.** Validation at trust boundaries, permissions, error handling, accessibility,
    migrations, concurrency, tests and documentation stay in every change, however small.
@@ -216,11 +217,11 @@ Every skill of the pack, with its purpose and when to load it. The skills live i
 | --- | --- | --- |
 | `aquarium-main` | precedence, binding rules summary, workflow, commands, rule index | always first |
 | `aquarium-questions` | how the agent asks the user: which kind a question is and how each kind is asked | before every question to the user, in every phase |
-| `aquarium-planning` | the way from the first message to an approved plan, and how the program keeps growing afterwards | start round, discovery, targeted questions, plan, every extension cycle |
+| `aquarium-planning` | the way from the first message to an approved plan, and how the program keeps growing afterward | start round, discovery, targeted questions, plan, every extension cycle |
 | `aquarium-conversion` | taking over an existing program: assess it, choose the way, keep what works, convert by the rules | the user brings an existing program; the setup step of a conversion |
 | `aquarium-setup` | turning the template into the user's project in the first step | M1-S1 |
 | `aquarium-workflow` | the working rhythm of every build step, from the step to its commit and the milestone's version | every build step, every commit, mode choice, session start and end |
-| `aquarium-debugging` | a disciplined way from a symptom to a proven cause and a tested fix | a failing test, an error, unexpected behaviour |
+| `aquarium-debugging` | a disciplined way from a symptom to a proven cause and a tested fix | a failing test, an error, unexpected behavior |
 | `aquarium-review` | how work is checked before it counts as done | milestone check, every review |
 | `aquarium-closing` | the large final check before every "done" | the closing milestone |
 | `aquarium-architecture` | what the program consists of and where every piece of code belongs | plan, every new module, every question of structure or building blocks |

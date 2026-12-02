@@ -36,7 +36,7 @@ MIN_CORES = 0.1
 # A new job starts only while memory stays below this share of the limit with it, the mark at
 # which the emergency mode relaxes (CTR-16).
 MEMORY_SHARE = 0.70
-# Percent of the last 10 seconds in which tasks of the container waited for a core or for I/O
+# Percentage of the last 10 seconds in which tasks of the container waited for a core or for I/O
 # (PSI "some"); above it no further job starts.
 CPU_PRESSURE = 25.0
 IO_PRESSURE = 25.0

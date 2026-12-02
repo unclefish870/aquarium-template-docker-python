@@ -30,7 +30,7 @@
     font-family: var(--font);
   }
 
-  // Swagger UI gives these a fixed grey and purple with a more specific rule, which keep 4.5:1 only in light, and
+  // Swagger UI gives these a fixed gray and purple with a more specific rule, which keep 4.5:1 only in light, and
   // the heading of the schemas its own font.
   section.models h4,
   .markdown code,
@@ -137,7 +137,7 @@
     background: var(--color-accent);
   }
 
-  // The dialog of "Authorize" with the bearer token and OAuth 2: a white card in Swagger UI's greys with a more
+  // The dialog of "Authorize" with the bearer token and OAuth 2: a white card in Swagger UI's grays with a more
   // specific rule, which keep their contrast only in light.
   .dialog-ux .modal-ux {
     border: var(--line) solid var(--color-border);

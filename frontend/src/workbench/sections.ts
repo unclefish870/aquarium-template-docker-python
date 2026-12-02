@@ -263,7 +263,7 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: "inputs",
-    purpose: "Date, time, colour, range input",
+    purpose: "Date, time, color, range input",
     group: "forms",
     tool: "<input> date, time, color, range",
     schemes: true,
@@ -522,7 +522,7 @@ export const WITHOUT_SECTION: readonly string[] = [
   "Build", // Vite
   "Layout", // the frame around every view, the workbench's own included
   "Server state", // Pinia Colada
-  "Behaviour", // VueUse
+  "Behavior", // VueUse
   "Texts", // the words of every section
   "Workbench", // this page
   "Demo data", // Faker, in the examples

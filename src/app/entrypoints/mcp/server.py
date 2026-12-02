@@ -37,7 +37,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.requester import READ
 from app.kernel.threads import ProgramThread
 from app.platform.call_limit import CallLimit
-from app.platform.event_loop import quiet_cancelled_wakeups
+from app.platform.event_loop import quiet_canceled_wakeups
 
 logger = logging.getLogger(__name__)
 
@@ -174,7 +174,7 @@ def instructions(app: Application, profile: str | None) -> str:
 
 
 async def _serve(server: Server[Any]) -> None:
-    quiet_cancelled_wakeups()  # anyio's race (platform/event_loop.py)
+    quiet_canceled_wakeups()  # anyio's race (platform/event_loop.py)
     async with stdio_server() as (read, write):
         await server.run(read, write, server.create_initialization_options())
 

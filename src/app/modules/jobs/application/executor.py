@@ -53,7 +53,7 @@ class _Running:
         started: When it started, in monotonic seconds.
         reason: Why the executor ends it: `stop`, `time_limit` or `shutdown`; `None` while it
             runs on its own.
-        signalled: When SIGTERM went out.
+        signaled: When SIGTERM went out.
         killed: Whether SIGKILL went out.
         asked: When the stop request was read last.
         measured: When what it uses was measured last.
@@ -63,7 +63,7 @@ class _Running:
     process: JobProcess
     started: float
     reason: str | None = None
-    signalled: float | None = None
+    signaled: float | None = None
     killed: bool = False
     asked: float = 0.0
     measured: float = 0.0
@@ -259,7 +259,7 @@ class JobExecutor:
     def shutdown(self) -> None:
         """Sends SIGTERM to every job, SIGKILL after the grace period; they count as interrupted."""
         for entry in self._running:
-            if entry.signalled is None:  # a job being stopped already stays stopped
+            if entry.signaled is None:  # a job being stopped already stays stopped
                 self._end(entry, "shutdown")
         deadline = self._clock() + self._grace
         while self._running:
@@ -306,8 +306,8 @@ class JobExecutor:
         self._collect()
         now = self._clock()
         for entry in self._running:
-            if entry.signalled is not None:
-                if now - entry.signalled >= self._grace:
+            if entry.signaled is not None:
+                if now - entry.signaled >= self._grace:
                     self._kill(entry)
                 continue
             limit = entry.job.time_limit
@@ -336,7 +336,7 @@ class JobExecutor:
 
     def _end(self, entry: _Running, reason: str) -> None:
         entry.reason = reason
-        entry.signalled = self._clock()
+        entry.signaled = self._clock()
         entry.process.terminate()
 
     def _kill(self, entry: _Running) -> None:

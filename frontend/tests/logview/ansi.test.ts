@@ -1,18 +1,18 @@
-// The colours of a tool's output become classes, never HTML or inline styles (SEC-08).
+// The colors of a tool's output become classes, never HTML or inline styles (SEC-08).
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { createReader, nearest } from "../../src/logview/ansi";
 
 const ESC = "\u001b";
 
-describe("the output's colours", () => {
+describe("the output's colors", () => {
   it("keeps plain text as it is, markup characters too", () => {
     const read = createReader();
     expect(read('a <b> & "c"')).toEqual([{ text: 'a <b> & "c"', classes: [] }]);
     expect(read("")).toEqual([]);
   });
 
-  it("turns the eight colours and their bright forms into classes", () => {
+  it("turns the eight colors and their bright forms into classes", () => {
     const read = createReader();
     expect(read(`${ESC}[31merror${ESC}[0m done ${ESC}[92mok${ESC}[0m`)).toEqual([
       { text: "error", classes: ["ansi-red-fg"] },
@@ -21,7 +21,7 @@ describe("the output's colours", () => {
     ]);
   });
 
-  it("rounds 256 and true colours to the nearest of the eight, and emphasis to classes", () => {
+  it("rounds 256 and true colors to the nearest of the eight, and emphasis to classes", () => {
     const read = createReader();
     const [first, second] = read(
       `${ESC}[1;38;2;250;10;10mbold red${ESC}[0m${ESC}[48;5;21mblue${ESC}[0m`,
@@ -31,7 +31,7 @@ describe("the output's colours", () => {
     expect(nearest([200, 200, 40])).toBe("yellow");
   });
 
-  it("carries a colour on to the next lines until it is reset, as a terminal does", () => {
+  it("carries a color on to the next lines until it is reset, as a terminal does", () => {
     const read = createReader();
     read(`${ESC}[33mwarning starts`);
     expect(read("and goes on")).toEqual([{ text: "and goes on", classes: ["ansi-yellow-fg"] }]);
@@ -45,7 +45,7 @@ describe("the output's colours", () => {
     expect(pieces).toEqual([{ text: "<img src=x onerror=alert(1)>", classes: ["ansi-red-fg"] }]);
   });
 
-  it("keeps the text of a hyperlink and the pieces around a colour, without a parsed document", () => {
+  it("keeps the text of a hyperlink and the pieces around a color, without a parsed document", () => {
     // Chrome reports the style attributes of a document DOMParser makes as violations of the CSP (SEC-08).
     const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
     const read = createReader();
@@ -62,11 +62,11 @@ describe("the output's colours", () => {
 });
 
 describe("any line of output", () => {
-  it("becomes text with classes of the stylesheet only, and without colours the line itself", () => {
-    const colour = fc.constantFrom("0", "1", "31", "92", "38;5;21", "48;2;250;10;10", "7", "4");
+  it("becomes text with classes of the stylesheet only, and without colors the line itself", () => {
+    const color = fc.constantFrom("0", "1", "31", "92", "38;5;21", "48;2;250;10;10", "7", "4");
     const piece = fc.oneof(
       fc.string(),
-      colour.map((code) => `${ESC}[${code}m`),
+      color.map((code) => `${ESC}[${code}m`),
     );
     fc.assert(
       fc.property(fc.array(piece), (parts) => {

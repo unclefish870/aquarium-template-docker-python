@@ -32,8 +32,8 @@ def test_list_files_applies_reverse_and_limit(store: InMemoryFileStore) -> None:
 
 
 def test_list_files_rejects_an_unknown_sort_order(store: InMemoryFileStore) -> None:
-    with pytest.raises(ValueError, match="colour"):
-        ListFiles(store)(Path("/data/inbox"), sort="colour", reverse=False, limit=None)
+    with pytest.raises(ValueError, match="color"):
+        ListFiles(store)(Path("/data/inbox"), sort="color", reverse=False, limit=None)
 
 
 def test_list_files_of_a_file_fails(store: InMemoryFileStore) -> None:

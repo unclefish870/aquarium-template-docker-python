@@ -31,7 +31,7 @@ class TakenFile:
         name: The file name the browser sent; checked by the purpose before it uses it.
         size: The size in bytes.
         path: Where it lies on /config; the purpose moves or reads it, and what is left is
-            removed afterwards.
+            removed afterward.
         owner: Who uploaded it (`Caller.owner`).
         sha256: Computes the SHA-256 of the whole file, hexadecimal, by reading it once more. Only
             for a purpose that takes the file without copying it (a rename on the same volume)
@@ -189,7 +189,7 @@ class ExportStore(Protocol):
         ...
 
     def take(self, owner: str | None, name: str) -> AbstractContextManager[BinaryIO]:
-        """Opens a file of the owner to read it whole, and removes it afterwards.
+        """Opens a file of the owner to read it whole, and removes it afterward.
 
         The file is removed when the block ends without an error, and kept for another try
         otherwise.

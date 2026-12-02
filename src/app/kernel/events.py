@@ -89,7 +89,7 @@ class Event(StrEnum):
     UPLOAD_STARTED = "upload_started"
     UPLOAD_FINISHED = "upload_finished"
     UPLOAD_FAILED = "upload_failed"
-    UPLOAD_CANCELLED = "upload_cancelled"
+    UPLOAD_CANCELED = "upload_canceled"
     DOWNLOAD_STARTED = "download_started"
     LIST_EXPORTED = "list_exported"
     NOTIFICATION_FAILED = "notification_failed"

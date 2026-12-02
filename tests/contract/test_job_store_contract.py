@@ -258,7 +258,7 @@ def test_a_job_that_waits_or_runs_is_not_queued_again(store: Store) -> None:
     assert store.requeue(job, retry=False) == 0
 
 
-def test_only_a_waiting_job_is_cancelled(store: Store) -> None:
+def test_only_a_waiting_job_is_canceled(store: Store) -> None:
     waiting, running = _new(store), _new(store)
     taken = _taken(store, running)
     assert store.cancel(waiting)

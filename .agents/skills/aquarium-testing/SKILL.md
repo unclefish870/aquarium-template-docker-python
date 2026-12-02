@@ -11,7 +11,7 @@ metadata:
 
 Two things decide almost everything an agent does with tests in an Aquarium program:
 
-1. **A test proves behaviour the plan asked for, at the lowest level that can prove it.** It is written before the
+1. **A test proves behavior the plan asked for, at the lowest level that can prove it.** It is written before the
    code, fails for the right reason, names the acceptance criterion it proves, and checks what a caller sees, never
    how the code does it (QUA-09, QUA-10).
 2. **The script decides what runs.** `scripts/gates check` after every step picks from the diff what the change can
@@ -58,7 +58,7 @@ the map of all skills are there. Which tests a new command, view or table needs 
 
 The Schemathesis calls of every API operation, the catalog checks (parser, parity, schema, docs drift) and the checks
 of every view in the browser (CSP, console, names, axe) run by themselves; a new command or view joins them by being
-in the catalog or in `APP_PATHS`. Write the tests of the behaviour; do not repeat what these check.
+in the catalog or in `APP_PATHS`. Write the tests of the behavior; do not repeat what these check.
 
 ## 3. Test first, step by step
 
@@ -78,12 +78,12 @@ finds it (FIN-03).
 
 ## 4. What makes a test worth keeping
 
-- **It checks behaviour through the public interface:** the use case's result, the command's output, what the page
+- **It checks behavior through the public interface:** the use case's result, the command's output, what the page
   shows. A test that breaks when the code is restructured but behaves the same was testing the structure.
 - **Its expected value comes from somewhere else than the code:** the criterion, a worked example, a literal
   (`assert total == 15`). An expectation computed the way the code computes it passes by construction.
 - **It can fail.** Every assertion would catch a real mistake; mutation testing finds the ones that cannot (QUA-11).
-- **One behaviour per test**, its name a sentence of what holds; `parametrize` only for the same check over many
+- **One behavior per test**, its name a sentence of what holds; `parametrize` only for the same check over many
   inputs.
 - **Fakes, not mocks.** The fake of a port behaves like the adapter, and the contract test keeps it honest. Replace
   only what lies at the edge: time (`now` is a parameter; pass a fixed one), the network (MSW, a local server), a

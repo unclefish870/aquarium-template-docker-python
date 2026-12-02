@@ -528,7 +528,7 @@ def test_a_stopped_process_beyond_the_limit_is_halted_and_no_fault_of_its_reques
     events: pytest.LogCaptureFixture,
     clock: Clock,
 ) -> None:
-    """A worker stopped by a signal ran nothing of its request: excused, not towards poison."""
+    """A worker stopped by a signal ran nothing of its request: excused, not toward poison."""
     clock.now = time.time()
     _register(places, kernel, 302)
     watcher.round(0)
@@ -1591,7 +1591,7 @@ def test_for_a_restore_every_registered_process_ends_after_the_grace(
     watcher.round(0)
     assert kernel.killed == [301]
     assert watcher.state.why_ended(301) == RESTORING
-    assert watcher.state.excused(301)  # no step towards a poison call
+    assert watcher.state.excused(301)  # no step toward a poison call
     assert watcher.state.counts.hard_ends == 0
 
 

@@ -14,7 +14,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   into one stylesheet for the Django pages and the Vue app. The package `bootstrap` is not used; Bootstrap's fixes come
   with Tabler's releases.
 - **The approved parts** are the lines of `frontend/src/styles/_tabler.scss`: Bootstrap's base, one layout (vertical
-  sidebar, header, page header and body, centred page, footer) and the components that the template's components wrap
+  sidebar, header, page header and body, centered page, footer) and the components that the template's components wrap
   (STK-02). Nothing else of Tabler is loaded.
 - **Tabler first:** for a new pattern of the interface the agent looks for it in Tabler's parts, the approved ones
   first, before it writes CSS of its own. Another part comes in by its line in `_tabler.scss`, wrapped in a component
@@ -26,7 +26,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   view: the grid with `row-cards`
   or `row-deck`, `card` and `card-body`, groups as `btn-list`, `badge-list`, `avatar-list` and `tag-list`, tables
   with `card-table` inside `table-responsive`. Utility classes only for spacing, alignment and the grid; the build
-  keeps no others but Tabler's colour classes, which belong to the components, so any other utility does nothing.
+  keeps no others but Tabler's color classes, which belong to the components, so any other utility does nothing.
 - **Only existing classes:** every class comes from Tabler, from Bootstrap as Tabler ships it, or from the project's
   own partials. Class names of own components describe the component, not its look; a component's root class may be
   its name alone (`theme-switch`). Before it uses a part, the agent reads its page in `docs/reference/tabler/`
@@ -34,7 +34,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   classes. A test checks that every class of the Vue components and the Django pages exists in the stylesheet, and
   that Tabler's component classes stand only in their components.
 - **Never Bootstrap's or Tabler's JavaScript** (no `data-bs-*` attributes, no classes that only their scripts use);
-  behaviour comes from Vue and BootstrapVueNext (UI-07). Never Tabler's icons (Lucide is the icon set), its extra
+  behavior comes from Vue and BootstrapVueNext (UI-07). Never Tabler's icons (Lucide is the icon set), its extra
   stylesheets or its theme attributes and settings (`data-bs-theme-primary` and the like): `ui.json` is the only
   source of the look (UI-11). The build removes Tabler's theme switches from the stylesheet.
 - **One prefix:** every custom property that is not a token is named `--bs-…`. Tabler's sources write theirs
@@ -47,16 +47,16 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 Typical mistakes from plain Bootstrap, never made: a view with a `.container` of its own instead of the app's frame
 and `PageHeader`;
 `me-2` between buttons instead of `btn-list`; `bg-*` instead of `bg-*-lt` on badges; own shadows or borders on cards;
-colour, size, text or border utilities (`text-muted`, `fw-bold`, `w-100`, `float-end`, `border-top`); a link to a
+color, size, text or border utilities (`text-muted`, `fw-bold`, `w-100`, `float-end`, `border-top`); a link to a
 CDN; Tabler's icon classes (`ti ti-*`).
 
-**Why.** Tabler gives a calm, modern look for program interfaces on top of Bootstrap, whose components and colour
+**Why.** Tabler gives a calm, modern look for program interfaces on top of Bootstrap, whose components and color
 modes are mature and widely known; its parts (cards with figures, states, empty states, timelines) cover what a
-program shows. Only its Sass, through the template's components: behaviour stays with Vue, the look with the tokens,
+program shows. Only its Sass, through the template's components: behavior stays with Vue, the look with the tokens,
 and every program uses the same parts the same way.
 
 **Rejected alternatives.** "Bootstrap alone": a plain look, and every program would build cards, states and empty
-states anew. "Tabler with its JavaScript, icons and theme settings": a second behaviour system next to Vue, a second
+states anew. "Tabler with its JavaScript, icons and theme settings": a second behavior system next to Vue, a second
 icon set and a second source of the look. "Bulma, Tailwind or Pico": second styling systems (STK-07). "Tabler's
 classes in every view": the look would spread over the markup instead of living in components and tokens.
 
@@ -89,28 +89,28 @@ well. "Bootstrap's own JavaScript next to Vue": two owners of the same DOM.
 
 ## UI-11 Theme from `ui.json`
 
-**Rule.** Colours, fonts, spacing, radius, shadow, durations, blur, easing and the values of motion and effects
+**Rule.** Colors, fonts, spacing, radius, shadow, durations, blur, easing and the values of motion and effects
 (lifting, pressing, glass, spacing of patterns) live only in `config/frontend/ui.json`. The build
-turns them into Tabler's Sass variables, for what is compiled in, and into custom properties for both colour modes,
+turns them into Tabler's Sass variables, for what is compiled in, and into custom properties for both color modes,
 which Tabler reads at runtime; Tabler derives its hover, light (`bg-*-lt`) and emphasis shades from them. The text on
-a state colour (buttons, `--bs-*-fg`) is always the token `color-accent-text`. The dark scheme is part of `ui.json`
-and becomes the dark colour mode, which follows the account's theme (`data-bs-theme` on `<html>`, set by the pages
+a state color (buttons, `--bs-*-fg`) is always the token `color-accent-text`. The dark scheme is part of `ui.json`
+and becomes the dark color mode, which follows the account's theme (`data-bs-theme` on `<html>`, set by the pages
 and the app) and, without a choice, the device's setting; the build makes the packages' own dark rules follow it too.
 The program's icon is `config/frontend/icon.svg`, from the
 same design. At start the program still checks `ui.json` (names, values, contrast) and refuses to start on an
-invalid file. The contrast pairs: text on the background and the surface; every state colour (`color-accent`,
+invalid file. The contrast pairs: text on the background and the surface; every state color (`color-accent`,
 `-muted`, `-ok`, `-info`, `-warning`, `-error`) as text on the background, the surface and its own light shade, and
 `color-accent-text` on it, each at least 4.5:1; borders of fields and the focus ring at least 3:1.
 
-**Every visible part takes its colours from tokens; none has a colour mode of its own.** The frame has its own
+**Every visible part takes its colors from tokens; none has a color mode of its own.** The frame has its own
 tokens, in both schemes: the sidebar `color-sidebar-background`, `-text`, `-muted` (its icons and group titles),
 `-active` (the view shown, the program's name), `-active-background`, `-border` and `-focus` (its focus ring); the
 bar `color-header-background`; headings `color-heading` and `font-heading` (the title of a view keeps the text
-colour, as Tabler draws it); `color-icon` colours the icons that take the colour of their text, never those in a
+color, as Tabler draws it); `color-icon` colors the icons that take the color of their text, never those in a
 button, a badge, an alert, a status or the sidebar. These tokens are optional: one that `ui.json` leaves out keeps
-the sample design (the dark sidebar, the page's surface for the bar, Tabler's heading colour, the text's font, icons
-in their text's colour); the sidebar's seven colours come all or none, since a light background of its own with the
-dark sidebar's text would be a pair no check sees. The sidebar's colour scheme (its scroll bar) follows its background. Their pairs: the
+the sample design (the dark sidebar, the page's surface for the bar, Tabler's heading color, the text's font, icons
+in their text's color); the sidebar's seven colors come all or none, since a light background of its own with the
+dark sidebar's text would be a pair no check sees. The sidebar's color scheme (its scroll bar) follows its background. Their pairs: the
 sidebar's text, muted text and active view on its background, and the active view on the active background, 4.5:1;
 its focus ring on both 3:1; headings on the background and the surface 4.5:1; text and muted text on the bar 4.5:1,
 controls and the focus ring on it 3:1; icons on the background and the surface 3:1.
@@ -122,7 +122,7 @@ replaces them with the program's own, the fonts included (STK-02).
 only (`ease-spring`, `duration-spring`, `lift`, `press`, `glass-blur`, `glass-opacity`, `dot-gap`, `stack-step`,
 `duration-shimmer`): frosted glass for the sticky header and the menu panel of narrow screens, with a solid surface
 where the browser has no `backdrop-filter`; a card that leads somewhere lifts with a gradient frame under the pointer;
-a pressed button gives way (`scale` of `press`); skeletons shimmer; a dot grid lies behind empty states and the centred
+a pressed button gives way (`scale` of `press`); skeletons shimmer; a dot grid lies behind empty states and the centered
 page; toasts stack, newest in front, and fan out under the pointer or the focus. Lifting, pressing and stacking are
 CSS on the spring's curve (`ease-spring`). Glass is never so clear that text over it falls below its contrast:
 `glass-opacity` is chosen for the worst background, black or white. With reduced motion the layer moves nothing
@@ -130,16 +130,16 @@ CSS on the spring's curve (`ease-spring`). Glass is never so clear that text ove
 tokens in a partial of the program's own beside it, else the smallest maintained tool; either way with a workbench
 section (UI-12).
 
-**Why.** One source for the look (PRI-13). Tabler uses a state colour as text too (light shades, alerts, outline
+**Why.** One source for the look (PRI-13). Tabler uses a state color as text too (light shades, alerts, outline
 buttons), so each one is checked as text; the start check catches a broken file before a user sees it. The modern
 layer gives every program the same current finish without a second styling system, and its tokens let a design
 direction change it without touching its rules.
 
 **Rejected alternatives.** "Hand-written theme CSS": the tokens would have a second source. "Tabler's theme settings
-or its themes stylesheet": a second source of the look beside `ui.json` (UI-06). "A text colour token beside each
-state colour": more tokens, and Tabler's parts would still write the state colour as text. "A light or dark switch
-for the sidebar": too coarse for a design that gives the sidebar a colour of its own, and a part in a colour mode of
-its own takes every other colour from that mode, not from the design. "Effects from a package
+or its themes stylesheet": a second source of the look beside `ui.json` (UI-06). "A text color token beside each
+state color": more tokens, and Tabler's parts would still write the state color as text. "A light or dark switch
+for the sidebar": too coarse for a design that gives the sidebar a color of its own, and a part in a color mode of
+its own takes every other color from that mode, not from the design. "Effects from a package
 (Animate.css, AOS, a glass kit) for what the layer covers": a second styling system beside Tabler (STK-01). "Grain from a noise image": a
 `data:` address the CSP refuses (SEC-08); the dot grid is drawn with CSS. "A spotlight that follows the pointer":
 JavaScript for a decoration.
@@ -225,14 +225,14 @@ matters, with error IDs that point into the logs.
 
 ## UI-14 Accessibility: baseline always, WCAG 2.2 AA on request
 
-**Rule.** The baseline always applies: semantic HTML, full keyboard operation, labelled input fields, visible focus,
-sufficient contrast, no information conveyed by colour alone, motion only without `prefers-reduced-motion`; decorative
+**Rule.** The baseline always applies: semantic HTML, full keyboard operation, labeled input fields, visible focus,
+sufficient contrast, no information conveyed by color alone, motion only without `prefers-reduced-motion`; decorative
 icons carry `aria-hidden`, a button with only an icon carries `aria-label`; charts have `aria` and `decal` on and show
 their data as a table as well. Contrast
 is measured, not assumed: Playwright takes every text of the workbench, in light and dark, against the pixels drawn
 behind it (tints, glass and every layer below) and checks the WCAG ratio with its own calculation. WCAG exempts
 disabled controls; here they take a neutral look of their own from the tokens instead of a dimmed one (full opacity, a
-surface in the border colour or none, the muted text) and keep at least 3:1, their texts and the values of disabled
+surface in the border color or none, the muted text) and keep at least 3:1, their texts and the values of disabled
 fields measured the same way. The focus is measured by its pixels too: each control of the
 workbench drawn with and without its focus, the pixels that change by at least 3:1 cover the area of a 2px line around
 it (WCAG 2.2, 2.4.13). `axe-core` checks every page of the app and of the islands, light, dark and on a phone, against
@@ -249,13 +249,13 @@ workbench, each stop with a visible focus and a name.
   the modern layer and of the components checks the media query, SortableJS gets no animation).
 - **What scrolls, the keyboard reaches:** a region that scrolls, such as a wide table on a phone, carries
   `v-scrollable` (`components/scrolling.ts`): while it scrolls it is a stop of the keyboard, a named group; a command
-  shown as a block (`pre.command`) wraps instead. A link inside running text is underlined, not set apart by colour
+  shown as a block (`pre.command`) wraps instead. A link inside running text is underlined, not set apart by color
   alone.
 - **Every pointer action has a keyboard way:** what is dragged can be moved with the keyboard too. A list put in order
   (block `sortable`) has a handle per entry, a toggle button: Space or Enter picks the entry up, the arrow keys, Home
   and End move it, Space or Enter puts it down, Escape puts it back; every step is announced in a live region.
 
-**Why.** The baseline costs little when built in from the start. Measuring the drawn colours checks what the user
+**Why.** The baseline costs little when built in from the start. Measuring the drawn colors checks what the user
 really sees, however Bootstrap derives its shades. APCA judges thin and small text more truthfully than WCAG 2, but it
 is a draft; as advice beside the WCAG gate it improves weak pairs without moving the bar.
 

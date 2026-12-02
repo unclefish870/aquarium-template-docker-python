@@ -181,7 +181,7 @@ describe("the users", () => {
     // The cleanups run once the deletion committed; the message names them.
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain(
-        "The user ben was deleted. Cleanup runs afterwards: example.exclusions.",
+        "The user ben was deleted. Cleanup runs afterward: example.exclusions.",
       ),
     );
   });

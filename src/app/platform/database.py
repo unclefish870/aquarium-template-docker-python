@@ -313,7 +313,7 @@ class Database:
         """Opens a connection in autocommit mode; use `transactions` to change data.
 
         Returns:
-            A context with the connection, closed afterwards.
+            A context with the connection, closed afterward.
 
         Raises:
             DatabaseError: SQLite fails while the block runs, or the extension does not load.

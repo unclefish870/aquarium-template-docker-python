@@ -1,6 +1,6 @@
 ---
 name: aquarium-code-quality
-description: "How every line of code is written and checked: keeping a change in scope, reusing what exists, names, functions, types with mypy strict, comments and docstrings, handling errors in code, constants and facts, the newest Python, measuring before optimizing, refactoring in small behaviour-preserving steps, unused code and dependencies, the findings of ruff, mypy, vulture, deptry and typos and how to answer them, an exception with its reason, the self-check of one's own diff. Use when: writing, changing, fixing or refactoring code, a lint, type or unused-code check fails, choosing a name, adding a `noqa`, `type: ignore` or `cast`, optimizing, cleaning up, checking a diff before calling a step done. Not for: where code goes and how modules work together (aquarium-architecture), writing a command, use case or job (aquarium-backend), TypeScript and Vue (aquarium-frontend), tests and gates (aquarium-testing), a bug's cause (aquarium-debugging), reviewing a milestone (aquarium-review), packages (aquarium-stack)."
+description: "How every line of code is written and checked: keeping a change in scope, reusing what exists, names, functions, types with mypy strict, comments and docstrings, handling errors in code, constants and facts, the newest Python, measuring before optimizing, refactoring in small behavior-preserving steps, unused code and dependencies, the findings of ruff, mypy, vulture, deptry and typos and how to answer them, an exception with its reason, the self-check of one's own diff. Use when: writing, changing, fixing or refactoring code, a lint, type or unused-code check fails, choosing a name, adding a `noqa`, `type: ignore` or `cast`, optimizing, cleaning up, checking a diff before calling a step done. Not for: where code goes and how modules work together (aquarium-architecture), writing a command, use case or job (aquarium-backend), TypeScript and Vue (aquarium-frontend), tests and gates (aquarium-testing), a bug's cause (aquarium-debugging), reviewing a milestone (aquarium-review), packages (aquarium-stack)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -37,7 +37,7 @@ and a job in `aquarium-backend`; TypeScript in `aquarium-frontend` §10.
 
 ## 2. Scope
 
-- **The task, and the lines it touches.** Tidying the lines in the diff and their direct neighbours is welcome; a
+- **The task, and the lines it touches.** Tidying the lines in the diff and their direct neighbors is welcome; a
   rename, reformat or "while I was here" change elsewhere is not. Other problems go into the report or the
   suggestions list (PLN-13): "Not changed, worth a look: …".
 - **A refactoring is a step of its own** (QUA-15). When the task is to clean up a unit, the whole unit is the task,
@@ -74,7 +74,7 @@ and a job in `aquarium-backend`; TypeScript in `aquarium-frontend` §10.
   When one fires, find the part that deserves a name; never split a clear function into pieces the reader must chase.
 - **Guard clauses first** (QUA-06): invalid cases leave at the top with `return` or `raise`; the main path stays
   unindented. Foreign input is checked once at the boundary; inside, the types are trusted.
-- **Arguments:** keyword-only after `*` for options; no flag that switches behaviour (two functions instead); several
+- **Arguments:** keyword-only after `*` for options; no flag that switches behavior (two functions instead); several
   values that travel together become a frozen dataclass; no output arguments, return a value.
 - **Ask or act, not both.** A function that returns an answer changes nothing; one that changes state says so in its
   name. An order that matters shows in the code: the first step's result is the second step's argument.
@@ -108,8 +108,8 @@ All code passes `mypy --strict` with `warn_unreachable` (QUA-02); the interface 
   module's docstring starts with one line on its role and may go on with what a reader needs before the code. A
   docstring that only repeats the signature is noise.
 - **Comments say why**: a business reason, an edge case, a workaround with what would remove it, the source of a
-  formula. One or two lines, English, written the way an experienced developer writes them by hand: plain, specific,
-  no filler. `except Exception as error:  # the next interval tries again` is a good one.
+  formula. One or two lines, American English (DOC-15), written the way an experienced developer writes them by
+  hand: plain, specific, no filler. `except Exception as error:  # the next interval tries again` is a good one.
 - **Never**: comments that say what the code says, banner and step comments, journal lines (`# changed to …`,
   `# fixed …`, `# added by agent`), commented-out code (ruff `ERA`), emojis, TODOs you could resolve now. History goes
   into the commit message.
@@ -156,9 +156,9 @@ The hierarchy and who translates what: `aquarium-architecture` guide-design §5.
 
 ## 10. Refactoring
 
-(QUA-15) Behaviour stays; the tests that passed before pass after, unchanged.
+(QUA-15) Behavior stays; the tests that passed before pass after, unchanged.
 
-1. **Safety net:** the tests that pin the behaviour exist and are green. Code without them gets characterization
+1. **Safety net:** the tests that pin the behavior exist and are green. Code without them gets characterization
    tests first, odd cases included (`aquarium-testing`).
 2. **One transformation at a time**: extract, rename, move, inline, split. Run the touched tests after each; the
    program stays working between steps.
@@ -172,7 +172,7 @@ Smells and what helps here: the table in QUA-15. Walk-through: [guide-refactorin
 Read the whole diff (`git diff`, and the new files) top to bottom, then answer each line honestly:
 
 - [ ] The fast checks and the touched tests ran **after my last edit** and passed; I ran them, I do not assume.
-- [ ] New behaviour and each fixed bug are covered by a test I added (`aquarium-testing`).
+- [ ] New behavior and each fixed bug are covered by a test I added (`aquarium-testing`).
 - [ ] The diff holds only the task and its tidying; other findings are in the report.
 - [ ] Nothing reimplements what the program has; no fact stands twice.
 - [ ] Names say what things are and use the program's words.
@@ -219,7 +219,7 @@ What to do with each finding: [guide-checks.md](references/guide-checks.md).
 | QUA-06 | Guard clauses; foreign input checked at the boundary only |
 | QUA-07 | Logic abstracted on the third repetition; facts never duplicated |
 | QUA-08 | Measure with the profiler before optimizing; data structures by access |
-| QUA-15 | Refactoring keeps behaviour, in small green steps, as its own commit |
+| QUA-15 | Refactoring keeps behavior, in small green steps, as its own commit |
 | QUA-16 | Unused code, dependencies, spelling and the interface's imports checked by their tools |
 
 All in [rules-code.md](references/rules-code.md). Close by: QUA-09 to QUA-14 (in `aquarium-testing`); ARC-07, ARC-08,

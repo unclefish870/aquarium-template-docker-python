@@ -123,7 +123,7 @@ def test_json_values_must_have_their_json_type() -> None:
 @pytest.mark.parametrize(
     ("values", "key", "argument"),
     [
-        ({"colour": "red"}, "api_argument_unknown", "colour"),
+        ({"color": "red"}, "api_argument_unknown", "color"),
         ({"limit": "-1"}, "api_argument_invalid", "limit"),
         ({"limit": "1001"}, "api_limit_too_large", "limit"),
         ({"reverse": "yes"}, "api_argument_invalid", "reverse"),

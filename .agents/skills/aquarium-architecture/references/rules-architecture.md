@@ -31,7 +31,7 @@ of data that can be read again, each with its reason recorded in the structural 
 **Why.** Business logic that does not know where its data comes from can be tested without I/O, reused by every
 interface and kept stable while tools, storage and frameworks change around it.
 
-**Rejected alternatives.** "Framework-centred layout (Django apps own the logic)": the logic would
+**Rejected alternatives.** "Framework-centered layout (Django apps own the logic)": the logic would
 be tied to one interface, and CLI–web parity (CLI-01) would need duplicate code. "A service locator or global registry
 instead of a composition root": it hides dependencies and couples tests. "State in memory with one process": the
 program would lose the protection of several processes and could never grow beyond one.
@@ -123,7 +123,7 @@ weakened to make a gate green (AUT-08).
 tools, packages that do a task for the program, storage, file system, clock, network, notification services. The use
 cases never know a concrete tool, database or library.
 
-**The program's standard language.** The business code speaks only its own language through its ports: standardised
+**The program's standard language.** The business code speaks only its own language through its ports: standardized
 commands and values ("set field X to value Y", "read the metadata of this file"), in the program's own terms.
 Everything that belongs to a tool or package stays in its adapter: its name, options, syntax, call order, output
 format, error texts and quirks. The adapter (wrapper, translator, connector) translates in both directions.
@@ -395,7 +395,7 @@ a new place is added there first.
 another target (`further_targets`, PLN-05) gets it as an adapter, in this order: the driver or fsspec backend chosen
 by its license (LIC-02) and the package rules (STK-06); the adapter behind the gateway, with nothing outside the
 gateway changed; its capabilities (`StorageCapabilities` in `app.kernel.files`, `DatabaseCapabilities` in
-`app.kernel.databases`) stated as the target has them, and every behaviour that differs follows the capabilities,
+`app.kernel.databases`) stated as the target has them, and every behavior that differs follows the capabilities,
 never the name of the target; the contract tests (`tests/contract/test_file_area_contract.py`,
 `tests/contract/test_relational_gateway_contract.py`) green with the new target as one more case of their fixture;
 the data map and `docs/data.md`. A target that cannot be mapped correctly behind its gateway is not built: the agent

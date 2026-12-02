@@ -87,7 +87,7 @@ describe("the sortable list", () => {
     expect(order(wrapper)[2]).toBe("Move Alpha");
     await press(wrapper, "Alpha", "Escape");
     expect(order(wrapper)).toEqual(["Move Alpha", "Move Beta", "Move Gamma"]);
-    expect(said(wrapper)).toBe("Move cancelled, Alpha back at position 1 of 3.");
+    expect(said(wrapper)).toBe("Move canceled, Alpha back at position 1 of 3.");
     expect(wrapper.emitted("moved")).toBeUndefined();
   });
 

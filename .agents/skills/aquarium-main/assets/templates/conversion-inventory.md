@@ -63,7 +63,7 @@ Check every item directly in the source material. Never copy secret values into 
 
 - **Test suite and framework:** <…>
 - **Run result (in container or playground, PRI-15):** <pass / fail / none>
-- **Gaps to cover with characterisation tests (CNV-05):** <…>
+- **Gaps to cover with characterization tests (CNV-05):** <…>
 
 ## 7. Data formats, configuration and persistence
 

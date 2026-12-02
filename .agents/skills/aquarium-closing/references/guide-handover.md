@@ -125,7 +125,7 @@ scripts/mirror_images --confirm            # base image and uv into the project'
 Then `scripts/gates check`, a commit of the changed `targets.toml` and `git push`. An interrupted upload continues on
 the next call.
 
-**3. Afterwards.** Branch protection (GIT-11, `aquarium-workflow` guide-git §3), the CI if the project has one, and
+**3. Afterward.** Branch protection (GIT-11, `aquarium-workflow` guide-git §3), the CI if the project has one, and
 from now on every further development works as in "full GitHub" (GIT-09): a branch per milestone, a pull request.
 Making the repository public, a release, a package in `ghcr.io`: each a separate yes.
 

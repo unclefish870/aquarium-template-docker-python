@@ -70,7 +70,7 @@ from app.entrypoints.web.steward_streams import Stream, stream_of
 from app.kernel.events import Event
 from app.kernel.settings import STEWARD_BODY_MB
 from app.platform import request_ids
-from app.platform.event_loop import quiet_cancelled_wakeups
+from app.platform.event_loop import quiet_canceled_wakeups
 from app.platform.i18n import Translator
 from app.platform.serve_state import read_state
 from app.platform.waiting_board import BoardView, board_path
@@ -536,7 +536,7 @@ class Steward:
 
     def start(self) -> None:
         """Starts writing the counts and the complaint; quiets anyio's race (event_loop.py)."""
-        quiet_cancelled_wakeups()
+        quiet_canceled_wakeups()
         self._background.append(asyncio.get_running_loop().create_task(self._write_loop()))
 
     async def stop(self) -> None:
@@ -748,7 +748,7 @@ class Steward:
         """Why a try ended without an answer: its worker ended, or it never got the request.
 
         A worker the watcher ended after a freeze, or because it answered no more, ended for no
-        fault of the request: it does not count towards a poison request (entrypoints/watcher.py).
+        fault of the request: it does not count toward a poison request (entrypoints/watcher.py).
         Nor does one the kernel's OOM killer ended: memory ran short in the whole container. The
         steward waits a moment for the watcher to tell which it was. A worker that ran the request
         and seems to run still may be ending just now: the steward looks again for up to

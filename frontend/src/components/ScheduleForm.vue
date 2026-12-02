@@ -59,7 +59,7 @@ function kind(every: Timing["every"]): void {
 }
 
 /**
- * Sends after a dry run; if the command would delete something, only once the user agreed. Cancelled, the form stays
+ * Sends after a dry run; if the command would delete something, only once the user agreed. Canceled, the form stays
  * open with its input.
  */
 async function store<T extends { dry_run?: boolean; confirm?: boolean }>(

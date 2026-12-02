@@ -93,7 +93,7 @@ describe("the app", () => {
     document.cookie = "aquarium_csrf=; max-age=0";
   });
 
-  it("says why the session ended, and the sign-in comes back afterwards", async () => {
+  it("says why the session ended, and the sign-in comes back afterward", async () => {
     const signedOut = vi.fn();
     onSignedOut(signedOut);
     const headers = { "X-Aquarium-Signed-Out": "password" };

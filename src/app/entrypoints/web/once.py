@@ -22,7 +22,7 @@ included:
 
 The transaction itself is platform/once_run.py, which the tool calls of MCP over the network use
 too. It runs on the thread's own connections for changes (platform/change_connections.py): a commit
-that lost makes sqlite-multiwriter serialise the next transactions of its connection, and those of
+that lost makes sqlite-multiwriter serialize the next transactions of its connection, and those of
 the requests that only read must never wait for that.
 
 A request without an ID, such as one of the tests or of `scripts/vue.py dev` straight to a worker,

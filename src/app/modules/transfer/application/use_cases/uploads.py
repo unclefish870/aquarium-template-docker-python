@@ -228,8 +228,8 @@ class CancelUpload:
             state = _own(self._store, caller, upload_id)
             self._store.remove(upload_id)
         logger.info(
-            Event.UPLOAD_CANCELLED,
-            extra={"upload": upload_id, "purpose": state.upload.purpose, "reason": "cancelled"},
+            Event.UPLOAD_CANCELED,
+            extra={"upload": upload_id, "purpose": state.upload.purpose, "reason": "canceled"},
         )
 
 
@@ -256,7 +256,7 @@ class TidyUploads:
             removed += 1
             if state is not None and state.result is None:
                 logger.info(
-                    Event.UPLOAD_CANCELLED,
+                    Event.UPLOAD_CANCELED,
                     extra={
                         "upload": upload_id,
                         "purpose": state.upload.purpose,

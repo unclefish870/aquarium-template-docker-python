@@ -2,7 +2,7 @@
 // Filters the events by text and level without a server round trip; the counts, the summary and the table
 // follow every keystroke, the rows move with AutoAnimate and the counts roll with Number-Flow (both still with reduced
 // motion). Each level is a badge in its
-// colour; an empty list or filter shows an empty state.
+// color; an empty list or filter shows an empty state.
 import { vAutoAnimate } from "@formkit/auto-animate/vue";
 import NumberFlow from "@number-flow/vue";
 import { ScrollText, SearchX } from "@lucide/vue";

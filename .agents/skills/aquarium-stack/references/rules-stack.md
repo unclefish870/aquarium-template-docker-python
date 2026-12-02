@@ -94,14 +94,14 @@ of the interface with a visible part a section in the workbench (UI-12).
 
 | Purpose | Tool | Rule of use / not for | Kind |
 | --- | --- | --- | --- |
-| Islands | Vue islands of their own bundle on Tabler's centred page, framed by Django (UI-03) | only setup, sign-in (with the two-factor step) and signed out; the app's components, no other code of the app, never htmx | base |
-| Server pages | Django templates on Tabler's centred page and **htmx, always** (UI-03) | only the error pages 400, 403, 404, 405, 500 and the maintenance page 503, from memory without database or session | base |
+| Islands | Vue islands of their own bundle on Tabler's centered page, framed by Django (UI-03) | only setup, sign-in (with the two-factor step) and signed out; the app's components, no other code of the app, never htmx | base |
+| Server pages | Django templates on Tabler's centered page and **htmx, always** (UI-03) | only the error pages 400, 403, 404, 405, 500 and the maintenance page 503, from memory without database or session | base |
 | Program interface | Vue 3, TypeScript, Vue Router with typed routes, Pinia (UI-05) | Pinia only for interface state | base |
 | Build | Vite (UI-10) | hashed names and manifest; `dev` with hot reload in development | base |
 | Styling | Tabler's Sass with the Bootstrap 5.3 it ships, tokens from `ui.json` at build (UI-06, UI-11) | only the parts in `frontend/src/styles/_tabler.scss`; never Tabler's or Bootstrap's JavaScript, Tabler's icons, extra stylesheets or theme settings; utilities only for spacing, alignment and grid | base |
 | Modern finish | the modern layer `frontend/src/styles/_modern.scss` on tokens (UI-11): glass, lifting and pressing, gradient frame, shimmer, dot grid, stacked toasts | an effect it lacks comes in by STK-06: built on tokens in a partial of the program's own, else the smallest maintained tool | base |
 | Layout | Tabler's vertical sidebar, header, page header and body and footer as the app's frame (`frontend/src/app/frame/`); every view starts with `PageHeader` | no other of Tabler's layouts | base |
-| Fonts | Geist and Geist Mono through `@fontsource-variable`, Latin only, built into the stylesheet | the template's default: the agent asks in the design phase (PLN-16), and another font replaces it self-hosted, with a free licence, only the needed character sets, named in the tokens and shown in the workbench; never a font service | base |
+| Fonts | Geist and Geist Mono through `@fontsource-variable`, Latin only, built into the stylesheet | the template's default: the agent asks in the design phase (PLN-16), and another font replaces it self-hosted, with a free license, only the needed character sets, named in the tokens and shown in the workbench; never a font service | base |
 | Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | own components only where neither has one | base |
 | Upload and download | the module `transfer` on the server: uploads in pieces after the tus protocol, downloads as streams with `Range`, each for a purpose a module registers (DAT-01); `tus-js-client` only in `frontend/src/transfer/upload.ts`, with `UploadZone`, `DownloadButton` and `ExportButton` (every list as CSV, DAT-06) | every file the browser sends or receives, also a small one; never `request.FILES`, `FileResponse` or `StreamingHttpResponse` outside `entrypoints/web/transfer.py` (structural tests) | base |
 | Server state | Pinia Colada over the generated client (UI-08) | no hand-written `fetch`, no axios | base |
@@ -109,10 +109,10 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Data tables | TanStack Table | every interactive table; plain display stays `<table>` | base |
 | Long lists | TanStack Virtual | from about 200 rows, and log views | base |
 | Search in the browser | Fuse.js | only small lists already loaded (command palette, `ComboBox`, navigation, settings); data search on the server | base |
-| Behaviour | VueUse 14 `core`; `integrations` only for `useSortable` and what BootstrapVueNext needs (UI-09) | `useFetch`, `useAxios`, `useEventSource` never; `useStorage` only for device comfort | base |
+| Behavior | VueUse 14 `core`; `integrations` only for `useSortable` and what BootstrapVueNext needs (UI-09) | `useFetch`, `useAxios`, `useEventSource` never; `useStorage` only for device comfort | base |
 | Code and longer text | CodeMirror 6 in the own `CodeEditor` (JSON, YAML, Markdown, Python, SQL, TOML, Shell, each loaded on use), `DiffView` with `@codemirror/merge`, `WordDiff` with jsdiff | only for reading where a value is code (arguments, answers, configuration) or for a value that is code; Tab leaves the editor; no other editor or diff package | base |
 | Password strength | zxcvbn-ts with the common and German dictionaries, loaded on use (`PasswordStrength`) | a hint while one types; the server's password rules decide | base |
-| Motion | AutoAnimate for lists; CSS for a single element (Vue `<Transition>` to fade in and out, a change of colour or opacity, lifting and pressing on `ease-spring`); motion-v (`frontend/src/components/motion.ts`) only for motion on the spring: an element that comes and goes moving (`AnimatePresence` with `exit`), or is pulled and springs back; Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter); the browser's View Transitions API for the change of view (`frontend/src/app/transitions.ts`: the router cross-fades two views, `transition()` two states of one view) | off with `prefers-reduced-motion` (`MotionConfig` around the app; no view transition then, nor without the API); never motion-v's `mode="popLayout"` or `AnimateView`, which write a `<style>` element | base |
+| Motion | AutoAnimate for lists; CSS for a single element (Vue `<Transition>` to fade in and out, a change of color or opacity, lifting and pressing on `ease-spring`); motion-v (`frontend/src/components/motion.ts`) only for motion on the spring: an element that comes and goes moving (`AnimatePresence` with `exit`), or is pulled and springs back; Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter); the browser's View Transitions API for the change of view (`frontend/src/app/transitions.ts`: the router cross-fades two views, `transition()` two states of one view) | off with `prefers-reduced-motion` (`MotionConfig` around the app; no view transition then, nor without the API); never motion-v's `mode="popLayout"` or `AnimateView`, which write a `<style>` element | base |
 | Icons | `@lucide/vue`; `icons.svg` and `{% icon %}` on the error and maintenance pages | the only icon set | base |
 | Texts | i18n JSON, `GET /api/v1/texts`, own `t()` with `Intl` (UI-15) | no second translation system | base |
 | Feedback and confirmation | `notify()` on BootstrapVueNext toasts, `confirm()` with the dry-run preview (UI-07) | no toast or dialog library | base |
@@ -122,9 +122,9 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Tabs in step | a `BroadcastChannel` between the app's tabs of one browser (UI-05) | signing out and a changed preference reach the other tabs at once; a browser without it keeps the poll | base |
 | Signals outside the page | native Badging, Wake Lock and Web Locks, one composable (`useSignals`) run by the frame | for the account's own jobs, always on: the number of those that wait or run in the tab's title and on the app icon, a red dot on the tab's icon (`/icon-alert.svg`) after a failure until the list of jobs is seen, the screen awake during a restore or an upload; one tab signals | base |
 | Loading state | skeletons: `SkeletonLines` on Bootstrap's placeholders | no spinners for page content | base |
-| Avatars | initials on a colour of the palette of `ui.json`: `InitialsAvatar`, `AvatarStack` | no pictures | base |
+| Avatars | initials on a color of the palette of `ui.json`: `InitialsAvatar`, `AvatarStack` | no pictures | base |
 | Installable app | web app manifest with icons and shortcuts; service worker from vite-plugin-pwa (Workbox) | only the app's shell: the build's files, and the page from the server first (its CSP nonce), the last one kept for offline; never API, sign-in or error pages; a new version on the user's reload; no Web Push; no second service worker | building block `installable-app` |
-| Date, time, colour, range input | native `<input>` elements | no picker library | base |
+| Date, time, color, range input | native `<input>` elements | no picker library | base |
 | Contrast | measured in the browser over the workbench, WCAG's ratio and APCA's Lc with Color.js; start check of `ui.json` (UI-14) | WCAG is the gate, APCA advises | base |
 | Workbench | the style guide `/app/styleguide`, only in a development build, with its data from `GET /api/v1/workbench` (UI-12) | never in the image's bundle | base |
 | Demo data | Faker with a fixed seed and reference date, development only (UI-12) | only for the workbench's examples and tests; never in program code or the image | base |
@@ -143,7 +143,7 @@ program code use the component, never the part's classes.
 | --- | --- | --- |
 | `PageHeader` | `page-header`: pretitle, title, actions in a `btn-list` | the head of every view, its one `<h1>` |
 | `StatCard` | card with `subheader` and a large figure | a figure of the status or a metric; a sparkline in its slot `chart` |
-| `StatusDot`, `StatusBadge` | `status-dot`, badge `bg-*-lt` | a state: jobs, worker, connection, roles, tags; the text says it, the colour only repeats it |
+| `StatusDot`, `StatusBadge` | `status-dot`, badge `bg-*-lt` | a state: jobs, worker, connection, roles, tags; the text says it, the color only repeats it |
 | `EmptyState` | `empty` | every list or view without content, never a blank space |
 | `StepsBar` | `steps` | a process in order: setup, two-factor setup, restore |
 | `TimelineList` | `timeline` | what happened, newest first: audit, events, the course of a job |
@@ -278,7 +278,7 @@ Five things hold for every addition:
      openly in the ADR and under "Known limits" in `docs/security.md`.
 4. **Clean integration.** Exactly one wrapper knows the tool and translates between it and the program's standard
    language: a component or composable in the interface, an adapter behind a port in the backend (ARC-06), a wrapper of the tool runner for an external program (SEC-02). The addition
-   takes its colours, sizes and motion from the tokens, its texts from the i18n files, gets a workbench section when
+   takes its colors, sizes and motion from the tokens, its texts from the i18n files, gets a workbench section when
    it has a visible part, and tests. It enters the project like any other tool: as a package in a lock file, or as a
    program with its SHA-256 in `targets.toml` (PRI-15, REL-02, REL-03), so that the SBOM names it; it follows STK-04.
 5. **The record.** An ADR holds the purpose, why no package tool covers it (with the estimated effort when it is a
@@ -396,7 +396,7 @@ never enough:
    with its tests for the same task, **and** the glue already does the core of the task, so that the package is left
    an empty shell. Larger glue alone is not enough while the package still does the core.
 2. **Fragile interventions.** Fitting it needs private internals of the package (monkey patching, undocumented
-   interfaces, private attributes), so that later updates easily break the behaviour, **and** a clean, isolated change
+   interfaces, private attributes), so that later updates easily break the behavior, **and** a clean, isolated change
    inside the package (below) is not possible.
 3. **Extreme dependency weight.** Dependencies are accepted as such: many of them are no reason. It becomes out of
    proportion only when a tiny, narrowly bounded part of the task would pull in a foreign heavyweight (a whole other

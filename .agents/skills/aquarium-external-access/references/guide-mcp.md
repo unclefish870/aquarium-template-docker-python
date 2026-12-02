@@ -2,7 +2,7 @@
 
 How an AI agent reaches the program through its MCP server, locally and over the network, how the reverse proxy
 carries it, how `docs/mcp.md` stays right for every client, and what to do when it does not work. The rules are
-MCP-01 to MCP-06; the user's document is `docs/mcp.md`, the proxy rules are in `docs/operations.md` ("MCP and
+MCP-01 to MCP-06; the user's document is `docs/mcp.md`, the proxy rules are in `docs/installation.md` ("MCP and
 accesses from outside").
 
 ## 1. Local or over the network
@@ -51,7 +51,7 @@ docker exec -i <container> myprog mcp --profile read
 ## 4. The reverse proxy
 
 One host name, two targets: `/mcp` to 8081, everything else to 8080. The ready rules for Caddy, nginx and Traefik are
-in `docs/operations.md`; the agent copies them from there and adapts the service name and host, never writes new
+in `docs/installation.md`; the agent copies them from there and adapts the service name and host, never writes new
 ones from memory.
 
 - **Under a path** (`web.base_path`, for example `/aquarium`): MCP answers at `/aquarium/mcp`, and the proxy also
@@ -94,7 +94,7 @@ client's own sign-in.
 | `invalid_target`, or below a path no way to sign in | the client uses `/mcp` without the base path, or the proxy lacks the two `.well-known` rules | the address with the path; the proxy rules of §4 |
 | `400` or `403` before any tool | the host name is not in `web.allowed_hosts`, or the call came from a web page of another site | add the host name; call from the client, not a page |
 | `429` | too many wrong tokens from the address, or too many calls of an expensive command | wait `Retry-After`; fix the token; `calls_per_minute` holds per user and per access |
-| `access_without_https` in the log, a warning on the status page | a token travelled from another machine without HTTPS (`via=direct` or `via=proxy`) | the reverse proxy with HTTPS, sending `X-Forwarded-Proto` |
+| `access_without_https` in the log, a warning on the status page | a token traveled from another machine without HTTPS (`via=direct` or `via=proxy`) | the reverse proxy with HTTPS, sending `X-Forwarded-Proto` |
 | a tool fails with an error ID | an error of the command | `type_error <id>` (profile `operate` or `admin`, or a role that allows it), or the log |
 | a long command "times out" in the client | the client waited for the command | it answers with the job's number; `type_job` until it ended |
 

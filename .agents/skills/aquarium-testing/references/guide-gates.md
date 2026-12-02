@@ -2,7 +2,7 @@
 
 Guidance, not binding: how the agent uses `scripts/gates` in an Aquarium program, what it does with a red gate, and
 how it recommends checks beyond the shipped ones. The binding rules are QUA-10, QUA-11 and QUA-14 in
-[rules-testing.md](rules-testing.md); the full list of what each level runs is in `docs/build.md`, "The gates".
+[rules-testing.md](rules-testing.md); the full list of what each level runs is in `docs/development.md`, "The gates".
 
 ## 1. Which level, when
 
@@ -48,8 +48,8 @@ the limits of `vite.config.ts` for the interface (QUA-10). When it is short:
 
 1. Look at the missing lines: the full gate prints them; `scripts/dev coverage report --show-missing
    --include='src/app/modules/invoices/*'` after a run with `--cov` shows one module.
-2. Ask what behaviour the missing lines are: an error nobody tested, a branch of a rule, a dry run. Write the test of
-   that behaviour, with its criterion where there is one.
+2. Ask what behavior the missing lines are: an error nobody tested, a branch of a rule, a dry run. Write the test of
+   that behavior, with its criterion where there is one.
 3. A line that can never run (an `AssertionError` after a loop that always returns) gets
    `# pragma: no cover - <why it cannot run>`, as the template's own code has it; never a test that only executes it
    and never a pragma for a line that can run.

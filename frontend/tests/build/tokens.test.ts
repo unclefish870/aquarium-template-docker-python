@@ -14,7 +14,7 @@ import {
 const UI_JSON = resolve(import.meta.dirname, "../../../config/frontend/ui.json");
 
 describe("tokens", () => {
-  it("reads the shipped ui.json with light and dark colours", () => {
+  it("reads the shipped ui.json with light and dark colors", () => {
     const tokens = readTokens(UI_JSON);
     expect(tokens.light["color-background"]).toBe("#fafafa");
     expect(Object.keys(tokens.dark).every((name) => name.startsWith("color-"))).toBe(true);
@@ -23,7 +23,7 @@ describe("tokens", () => {
     }
   });
 
-  it("writes every token as a variable, and each colour of the dark scheme", () => {
+  it("writes every token as a variable, and each color of the dark scheme", () => {
     const module = tokensModule({
       light: { "color-text": "#000000", "color-ok": "#00ff00", font: "system-ui, sans-serif" },
       dark: { "color-text": "#eeeeee" },
@@ -70,7 +70,7 @@ describe("tokens", () => {
     expect(scheme(undefined)).toBe("dark");
   });
 
-  it("writes the sidebar's scheme in each colour scheme, dark without its own background", () => {
+  it("writes the sidebar's scheme in each color scheme, dark without its own background", () => {
     const sample = tokensModule({
       light: { "color-surface": "#ffffff" },
       dark: { "color-surface": "#262626" },
@@ -85,7 +85,7 @@ describe("tokens", () => {
     expect(own).toContain("$dark-sidebar-scheme: dark;");
   });
 
-  it("ships every optional token but the icons' colour, each in both schemes where it is a colour", () => {
+  it("ships every optional token but the icons' color, each in both schemes where it is a color", () => {
     const tokens = readTokens(UI_JSON);
     for (const name of OPTIONAL.filter((name) => name !== "color-icon")) {
       expect(tokens.light).toHaveProperty(name);

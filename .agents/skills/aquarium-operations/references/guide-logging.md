@@ -155,4 +155,4 @@ A module does not log again what the platform logs for it:
 - **From the event table instead of the log:** `dir event --level warning --since 12h`, `dir event --event
   job_finished --since 7d --json`, `type error E-3F9A`; for an agent through the API or MCP with the role `operate`.
 - **More detail for one command:** `-vv` on the command line; for `serve`, `set log.level debug` and a restart, and
-  back to `info` afterwards: `debug` writes per item.
+  back to `info` afterward: `debug` writes per item.

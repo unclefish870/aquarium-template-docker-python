@@ -96,7 +96,7 @@ setup (applied): myprog 0.0.0 (MIT)
   pruned languages: de
   pruned pointers: aider, copilot, gemini, qwen
   updated: pyproject.toml, Dockerfile, config/build/targets.toml, LICENSE, README.md, AGENTS.md, .gitignore
-  created: docs/index.md, docs/functional-spec.md, …, records/standards-feedback.md
+  created: docs/functional-spec.md, docs/user-guide.md, …, records/standards-feedback.md
   archived files in Git: toolchain/tools/…, toolchain/wheels/…
   leftover: <path>
   next: <what the agent does now>

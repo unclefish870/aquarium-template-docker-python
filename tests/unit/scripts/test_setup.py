@@ -483,7 +483,12 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     assert "# ledger-box" in readme
     assert "Apache-2.0" in readme
     assert "MCP server" not in readme
-    assert "## Deutsch" in (repo / "docs" / "installation.md").read_text(encoding="utf-8")
+    guide = (repo / "docs" / "user-guide.md").read_text(encoding="utf-8")
+    assert "## Deutsch" in guide
+    assert "### Überblick" in guide
+    assert "| [user-guide.md](user-guide.md) |" in (repo / "docs" / "README.md").read_text(
+        encoding="utf-8"
+    )
     assert (repo / "records" / "plan.md").is_file()
     assert (repo / "records" / "sessions").is_dir()
     assert not (repo / "records" / "conversion").exists()
@@ -494,7 +499,10 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     assert report.git_files == small
     assert all(f"!/{path}" in (repo / ".gitignore").read_text(encoding="utf-8") for path in small)
     assert (repo / "docs" / "functional-spec.md").is_file()
-    assert (repo / "SECURITY.md").is_file()
+    # REL-11, SET-04: the template's own policy is gone, the project's skeleton takes its place.
+    security = (repo / "SECURITY.md").read_text(encoding="utf-8")
+    assert "ledger-box" in security
+    assert "aquarium-template-docker-python" not in security
     assert any("DOC-06" in step for step in report.next_actions)
 
     (repo / "frontend" / "node_modules").unlink()
@@ -519,6 +527,55 @@ def test_the_glossary_comes_with_german_documents_not_with_the_working_language(
     created = setup_tool._ensure_doc_skeleton(tmp_path, config)
     assert ("docs/glossary.md" in created) is glossary
     assert (tmp_path / "docs" / "glossary.md").is_file() is glossary
+
+
+@pytest.mark.parametrize(
+    ("languages", "first", "last"),
+    [(("en",), "## Overview", "## See also"), (("de",), "## Überblick", "## Siehe auch")],
+)
+def test_a_document_of_the_skeleton_has_the_frame(
+    tmp_path: Path, languages: tuple[str, ...], first: str, last: str
+) -> None:
+    """DOC-03, SET-11: a created document opens with the overview and ends with the way on."""
+    config = setup_tool.SetupConfig(
+        name="x", description="x", owner="Jane Doe", doc_languages=languages
+    )
+    setup_tool._ensure_doc_skeleton(tmp_path, config)
+    headings = [
+        line
+        for line in (tmp_path / "docs" / "ui.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("## ")
+    ]
+    assert headings == [first, last]
+    assert "Overview" not in (tmp_path / "SECURITY.md").read_text(encoding="utf-8")
+
+
+def test_the_created_documents_join_the_map_in_reading_order(tmp_path: Path) -> None:
+    """DOC-03: each created document of docs/ gets its row before the rows that come after it."""
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "README.md").write_text(
+        "# Documentation\n\n| Document | What it answers |\n| --- | --- |\n"
+        "| [faq.md](faq.md) | a |\n| [architecture.md](architecture.md) | b |\n"
+        "| [development.md](development.md) | c |\n| [cli.md](cli.md) | d |\n",
+        encoding="utf-8",
+    )
+    created = ["docs/functional-spec.md", "docs/user-guide.md", "docs/adr/README.md", "SECURITY.md"]
+    assert setup_tool._add_to_map(tmp_path, created)
+    rows = [
+        line.split("](", 1)[0].removeprefix("| [")
+        for line in (tmp_path / "docs" / "README.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("| [")
+    ]
+    assert rows == [
+        "user-guide.md",
+        "faq.md",
+        "functional-spec.md",
+        "architecture.md",
+        "development.md",
+        "adr/",
+        "cli.md",
+    ]
+    assert not setup_tool._add_to_map(tmp_path, created)
 
 
 def _copy_archived(repo: Path, *, small_only: bool) -> list[str]:

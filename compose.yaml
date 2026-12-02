@@ -7,7 +7,7 @@
 #
 # The values a user adapts on their machine come from a file .env beside this one, never committed: .env.example lists
 # them, config/build/environment.toml explains them, and without .env the defaults below apply. Never a secret there:
-# secrets are Docker secrets in .secrets/, added under `secrets:` as docs/operations.md shows (Secrets with Docker
+# secrets are Docker secrets in .secrets/, added under `secrets:` as docs/installation.md shows (Secrets with Docker
 # Compose, SEC-05).
 # aquarium:begin block external-db
 # With the program's own external database: compose.database.yaml, switched on in .env (COMPOSE_FILE).

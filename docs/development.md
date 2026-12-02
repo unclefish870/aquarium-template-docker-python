@@ -1,0 +1,316 @@
+# Development
+
+## Overview
+
+For developers and their AI agents: where the work runs (the dev container), how to open it from each kind of
+computer and editor, what differs on a Mac, the gates and the tests, the work on the interface, the playground for
+trials, and the way to a new module, use case or adapter. Setting up the computer itself is in
+[installation.md](installation.md); how the image is built and kept current is in [build.md](build.md); how the
+program is structured is in [architecture.md](architecture.md).
+
+## The dev container
+
+The computer needs only Docker (with Compose and buildx) and Git ([installation.md](installation.md)). Everything
+else is in the stage `dev` of the Dockerfile, with the same packages and tools as the image: the tests run against
+exactly what ships. `compose.dev.yaml` runs it with the source mounted at `/app`:
+
+| What | Where |
+| --- | --- |
+| Python with the development packages | `/opt/python`, `PYTHONPATH=/app/src` |
+| uv, gitleaks, syft, Biome | `/opt/tools/bin` |
+| oasdiff | `/opt/tools/bin` | <!-- aquarium:block external-access -->
+| Node.js and npm | `/opt/node`; the packages in `node_modules` of `frontend/`, which `scripts/vue.py` installs |
+| the browser of the tests | `/opt/playwright` |
+| sqlite-multiwriter | `/opt/aquarium`, as in the image |
+| the user | the host user's ID, so that files written to `/app` keep their owner; home `/home/dev` |
+| `/config`, `/data` | empty folders, so that the program runs here too (`python3 -m app <command>`) |
+| `.secrets/` | covered by an empty folder in memory: development packages never see the agent's secrets |
+| Docker | none: no socket, no client; the image gates run on the host |
+
+`scripts/dev` is the way in from the host:
+
+| Command | What it does |
+| --- | --- |
+| `scripts/dev` | opens a shell in the dev container |
+| `scripts/dev <command>` | runs one command, then the container is gone; files written to `/app` stay |
+| `scripts/dev scripts/vue.py dev` | the interface with hot reload on `http://localhost:5173/`, published on the host's `127.0.0.1` only |
+| `scripts/dev --paths <command>` | takes the folders after `--from` and `--target` relative to where you are; a folder outside the project is mounted at its own path |
+| `scripts/dev --prepare` | only loads the toolchain, activates the Git hooks and builds the dev image (for editors) |
+| `scripts/dev --no-build <command>` | runs in the existing dev image without rebuilding it, after a version change that cannot be built yet ([build.md](build.md#python-the-tools-the-browser-and-the-debian-snapshot)) |
+
+Before every command, `scripts/dev` loads missing toolchain files (`scripts/update_toolchain fetch`), points Git to the
+hooks in `scripts/hooks`, creates `.secrets/` with mode 700, and rebuilds the dev image when its inputs changed; the
+first build takes a few minutes. Inside the dev container it runs the command directly. In a Git worktree it also
+mounts the repository's shared Git folder, so Git, the hooks and the gates work there too.
+
+**What runs where:**
+
+| On the host | In the dev container |
+| --- | --- |
+| `git`; the Git hook, which starts the fast gates in the dev container | `pytest`, ruff, mypy, uv, npm, Vitest, Biome, Playwright, pre-commit |
+| `scripts/gates`: the code gates in the dev container, the image gates itself | `scripts/vue.py`, `scripts/licenses`, `scripts/generate_docs.py`, `scripts/migrations.py` |
+| `scripts/update_toolchain`, `scripts/mirror_images`, `scripts/doctor` | the program: `python3 -m app <command>` |
+| `docker compose up` for the program | |
+| `scripts/finish secrets`, which must see `.secrets/` | |
+
+## Editors
+
+| Editor | How |
+| --- | --- |
+| VS Code | the extension "Dev Containers", then "Reopen in Container". `.devcontainer/devcontainer.json` runs `scripts/dev --prepare` first and uses the image it built, as the user `dev` with the host user's ID, in `/app`, with the Python and Ruff extensions and port 5173 forwarded |
+| JetBrains IDEs | their dev container support opens the same `.devcontainer/devcontainer.json` |
+| any other editor | edit the files on the host, run every command with `scripts/dev` |
+
+The editor never builds the dev image itself: its build adds a generated Dockerfile outside the project, which Docker
+Compose refuses without an extra permission, so `scripts/dev --prepare` builds it.
+
+- **Windows:** keep the project in the Linux file system of WSL and start the editor from there (VS Code: `code .` in
+  the Ubuntu window, in the project's folder); then open the dev container.
+- **A full Linux VM on a Mac** (UTM, Parallels Desktop, VMware Fusion): the project lives in the VM; VS Code connects
+  with "Remote - SSH" and opens the dev container there.
+
+## On a Mac
+
+The Linux environment of a Mac is a VM ([installation.md](installation.md#the-linux-environment-per-computer)). Four
+things differ from Linux and Windows:
+
+- **Architecture.** Apple Silicon is ARM64. The dev image and the program's image are built for ARM64 and run
+  natively; an x86-64 image runs only emulated and slowly (with Colima through Rosetta, `--vz-rosetta`). Run the
+  terminal and the Docker tool natively, not under Rosetta: `scripts/doctor` warns when the Docker engine runs on
+  another architecture than the computer. The reference images of the visual comparison are kept per architecture
+  (`tests/browser/screenshots/<architecture>/`, [The tests](#the-tests)).
+- **Upper and lower case.** The file system of macOS ignores case by default: `Readme.md` and `README.md` are one file
+  there and two on Linux. A structural test fails when two paths of the repository differ only in case
+  (`test_no_two_paths_differ_only_in_case`), so a name that would clash on a Mac never gets in.
+- **CPU, memory and disk.** Building the images and running the gates need more than most of these tools give by
+  default. Colima starts with 2 CPUs, 2 GiB of memory and 100 GiB of disk; the command in
+  [installation.md](installation.md#the-linux-environment-per-computer) gives it 4 CPUs and 8 GiB. Other tools set
+  this in their settings. `scripts/doctor` checks the memory and the free space the engine sees.
+- **The mounted source.** The dev container reads the project from macOS through the VM. With `virtiofs` this is
+  fast; with older ways of sharing, the tests and the build are much slower. Colima uses it with
+  `--vm-type vz --mount-type virtiofs`; with another tool, choose `virtiofs` where its settings offer a choice.
+
+## The gates
+
+`scripts/gates` runs the same checks locally and in the CI (QUA-14), in four levels. The code gates run in the dev
+container; the image gates need Docker and run on the host.
+
+| Level | When | Budget |
+| --- | --- | --- |
+| `scripts/gates fast` | before every commit (the pre-commit hook) | ≤ 3 min |
+| `scripts/gates check` | after every step | 1–5 min |
+| `scripts/gates full` | at the end of a milestone and before a release | ≤ 15 min |
+| `scripts/gates mutation` | at the end of a milestone; `--all` before a release and in the closing milestone | – |
+
+**`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
+not yet committed:
+
+| Check | What it finds |
+| --- | --- |
+| ruff check, ruff format | errors, unsafe calls (`S` rules), style; the format of the Python code |
+| Biome | errors and the format of CSS, JavaScript, TypeScript and JSON |
+| `scripts/vue.py check` | ESLint with the rules of accessibility and regular expressions, stylelint (tokens only), `vue-tsc`, type coverage, knip and dependency-cruiser ([The interface](#the-interface)) |
+| mypy strict | types of the Python code |
+| import-linter | the dependency rules of the layers (ARC-05, [architecture.md](architecture.md)) |
+| deptry, vulture, typos | declared and imported packages agree, no unused code, no misspellings ([The tests](#the-tests)) |
+| pytest | the unit, contract and structural tests, in parallel |
+| `scripts/current_state.py` | `AGENTS.md` "Current state" keeps its required fields; in the commit hook of a configured project also that the commit updates it (an amend against the commit before; not the first commit, merge, rebase, cherry-pick, revert, or a commit of only `playground/` or `records/`); the gates check only the form (GIT-12, DOC-11) |
+| gitleaks | secrets in the files |
+| `scripts/api_stability.py` | with oasdiff, a breaking change of the API against the last stable version ([api.md](api.md), UI-18) | <!-- aquarium:block external-access -->
+
+**`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
+break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
+`.git/aquarium/green` (never in the index or a commit); without one it runs everything:
+
+| A change to | adds |
+| --- | --- |
+| Python code, tests, `config/`, `reference/`, `scripts/`, the Python packages | the integration tests, in parallel, among them Schemathesis against every operation of the API ([The tests](#the-tests)); then those marked `heavy`, a few at a time |
+| `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration or to `config/frontend/` (tokens, texts) |
+| the interface, the web entry point, the kernel, the interface's texts and tokens, the browser tests | the browser tests (`tests/browser/`) |
+| the npm packages, `vite.config.ts`, `config/build/`, `config/frontend/`, or a file of the interface that marks a block | the bundle and prune checks of the interface |
+| `config/build/`, the packages, `tests/support/blocks.py`, `tests/template/`, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> |
+| `config/build/`, `pyproject.toml`, `uv.lock`, `tests/support/blocks.py`, `tests/template/`, or a file that marks a part of `external-connections` | in the template only: the program without `external-connections` (and so without `external-access`), which calls nothing outside, and the unit and structural tests of that copy | <!-- aquarium:block external-connections --> |
+| the web entry point, the platform or the processes of `serve` | the web workers under load |
+| the Dockerfile, Compose, the packages, the entry points, the processes of `serve`, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
+
+**`scripts/gates full`**, at the end of a milestone and before a release, runs the fast gates and then, in this
+order:
+
+| Stage | What it checks |
+| --- | --- |
+| every test with coverage, Hypothesis at full strength | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface) four at a time; then the tests marked `serial` one at a time |
+| coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10) |
+| Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` |
+| pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, [security.md](security.md)) |
+| `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, `[[native_wheel]]` entries for the locked versions, and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
+| gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
+| image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
+| `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
+| `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test ([operations.md](operations.md)) |
+| `tests/e2e/database` | the relational database gateway against a PostgreSQL server | <!-- aquarium:block external-db -->
+
+**`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
+domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80 %
+of the mutants killed. It takes the files changed since its own last green run (`.git/aquarium/mutation-green`);
+`--all` takes every file, which lasts about an hour. Stryker leaves out values computed once at load (`ignoreStatic`);
+a module without logic is excluded with a `// Stryker disable` comment that says why.
+
+A gate that fails names the stage. Fix the cause and repeat that stage, not the whole run.
+
+## The tests
+
+The tests are sorted by level, each in its folder of `tests/` (QUA-09):
+
+| Folder | What it tests | With |
+| --- | --- | --- |
+| `unit/` | the domain and the use cases | the fakes of `tests/fakes/`, no input or output |
+| `contract/` | the same cases against the fake and the real adapter of a port | so that a fake never says something the adapter does not do |
+| `integration/` | the real adapters with the bundled tools | temporary folders, small files |
+| `structure/` | rules about the repository itself (QUA-13) | the files and their metadata |
+| `browser/` | the interface in the browser | the program's own `serve` and the test browser |
+| `e2e/` | the program in its image | a real start with real volumes, on the host |
+
+The tests a program ships are short: a new test adds seconds to the full gate, never a long run (QUA-09).
+
+pytest runs the tests in the dev container, in a random order, each with a limit of five minutes and without any
+connection except to the computer itself (QUA-09).
+
+| Command | What it does |
+| --- | --- |
+| `scripts/dev pytest tests/unit` | runs a folder, a file or one test |
+| `scripts/dev pytest -n auto -m "not serial and not heavy"` | runs the tests in parallel, as the check and full gates do |
+| `scripts/dev pytest -n 4 -m heavy` | runs the tests with their own `serve` and browser or a build of the interface, four at a time; the interface is built once for all of them |
+| `scripts/dev pytest -m serial` | runs the tests that need the machine or a shared file for themselves, one at a time: web workers under load, the build into the interface's folder, the changed `sw.js` |
+| `scripts/dev pytest --randomly-seed=<seed> …` | repeats the order of an earlier run, which names its seed in its first lines |
+| `scripts/dev pytest -p no:randomly …` | runs the tests in the order of their files |
+| `scripts/dev pytest tests/browser/test_screens.py --update-screenshots` | writes the reference images of the visual comparison anew for this machine's architecture (`tests/browser/screenshots/<architecture>/`), after a change of the look that is meant; look at each before it is committed. A missing reference is written and fails once; an image that differs goes to `frontend/reports/screenshots/` with its changes in red |
+
+A test that only fails in some orders depends on what another test left behind. Run it again with the seed of the
+failed run, and fix the test that leaves something behind, not the order.
+
+**Schemathesis** tests the API against its document (UI-18): `tests/integration/test_api_schema.py` generates calls of
+every operation of `docs/openapi.json`, valid and invalid, and sends them to the program in-process, signed in as an
+administrator. No answer may be a server error, each must match its status code, headers and schema, and invalid
+input and a call without the sign-in or with a wrong one must be refused. Each operation is a test of its own
+(`-k "dir/job"`); a finding names the call as `curl`. Its settings are in `tests/support/schema_calls.py`: 50 calls per
+operation, 200 at full strength; the operations that need the external database at once are left out (the relational
+database gateway part of the full gate has one). "Every call the schema allows succeeds" is off: the catalog checks
+more than a schema can say (a dry run before `confirm`, `If-Match`, the rules of names and paths).
+<!-- aquarium:begin block external-access -->
+
+`tests/integration/test_outside_api_schema.py` calls every operation open from outside the same way, with the token
+of an access of the role `operate` instead of the session.
+<!-- aquarium:end block external-access -->
+
+Three checks of the fast gates look at the Python code as a whole (QUA-16); each is configured in `pyproject.toml`:
+
+| Command | What it does |
+| --- | --- |
+| `scripts/dev vulture` | names functions, classes, constants and fields of `src/` and `scripts/` that nothing uses; a use in a test alone does not count. Delete what it finds; what a framework calls by its name goes into `ignore_names`, in the group with its reason |
+| `scripts/dev deptry src scripts` | compares the imports with the dependencies of `pyproject.toml`: an import without a dependency, a dependency without an import, a development package in the program |
+| `scripts/dev typos` | finds common misspellings in every text file; a word that is right goes into the word list `[tool.typos.default.extend-words]` |
+
+## The interface
+
+`frontend/` holds the Vue sources: `package.json` with exact versions, `package-lock.json` with the integrity checksum
+of every package, and the configuration of Vite, TypeScript, ESLint and Vitest. `scripts/vue.py` installs the npm
+packages from the npm registry whenever `node_modules` does not match the lock file (`npm ci`, without install
+scripts), then runs the command:
+
+| Command | What it does |
+| --- | --- |
+| `scripts/dev scripts/vue.py build` | builds the app with its page `index.html`, the stylesheet and `icons.svg` into `src/app/entrypoints/web/static/build/vue/`, as the image has them, and writes a Brotli and a gzip copy beside each file they make smaller |
+| `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
+| `scripts/dev scripts/vue.py check` | ESLint, stylelint, `vue-tsc`, type coverage, knip and dependency-cruiser; part of the fast gates, and of a commit that changes `frontend/`. knip leaves out `axe-core` (`knip.json`): the browser tests load it from `node_modules`, no frontend code imports it |
+| `scripts/dev scripts/vue.py test` | Vitest with coverage; fails below the limits in `vite.config.ts` (QUA-10); part of the full gates |
+| `scripts/dev scripts/vue.py related [<file>…]` | Vitest without coverage, only the tests that import one of the files (paths below `frontend/`), all without files; part of the check gates |
+| `scripts/dev scripts/vue.py mutation [<file>…]` | Stryker changes the TypeScript modules line by line and runs the tests that cover the line, only the given modules if named; fails below the limit in `frontend/stryker.config.json` (QUA-11); part of the mutation gates |
+| `scripts/dev scripts/vue.py treemap` | builds once more and draws `frontend/reports/treemap.html`: which package takes how much of which built file |
+| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit_exceptions.toml` accepts ([security.md](security.md)); part of the full gates (SEC-13) |
+
+`dev` is the one way to work on the interface: Vite answers its own files under `/static/build/vue/` and the app's
+page under `/app/`, and passes every other address to `serve`, so pages, API, cookie and CSRF work as in production,
+on one origin. `scripts/dev` publishes the port on the host's `127.0.0.1` only; an editor's dev container forwards it.
+Only in development mode, and only for pages that come through the dev server, Django links its sources and allows
+inline styles and `data:` images, which the dev server needs. The data of this `serve` lives in the dev container and
+is gone with it; set up the first user with the code from its log. To see the result exactly as in the image, run
+`build` and open the program without the dev server. How the build turns the sources into the files the image serves
+is in [build.md](build.md#how-the-interface-is-built).
+
+## The playground
+
+`playground/` is the place to try two or three variants of a function, a module or a look before deciding which one
+the program gets (PLN-20). Each trial is a folder `playground/<topic>/` with a `README.md`: the question, the
+criteria, the variants and the result. Its code is thrown away:
+
+- Only gitleaks checks it; the other gates, the image (`.dockerignore`), the building blocks and `scripts/prune` leave
+  it out. Code in the playground may import the program; the program never imports the playground (a structural
+  test).
+- It works with test data and simulated services. A package for a trial is installed only after its license check,
+  into a folder of the topic that Git ignores, and is removed with the topic.
+- The result goes into `records/decisions.md` (designs: `records/design/`) or an ADR. The chosen variant is then
+  built again properly in the program, test first; playground code never moves into the program.
+- The topic's folder is deleted in a commit of its own; the history keeps the trial. The closing milestone checks that
+  `playground/` is empty or missing (`scripts/finish check`).
+
+## A new module, use case or adapter
+
+[architecture.md](architecture.md) holds the structure every new piece fits into; this section only names where to
+start.
+
+| New | Where | Details |
+| --- | --- | --- |
+| a function (a command) | a use case in its module, an entry in the catalog `src/app/catalog/commands.py`, the wiring in `src/app/bootstrap.py`, the texts in `config/frontend/i18n/`, then `scripts/dev scripts/generate_docs.py` | [A new function](architecture.md#a-new-function) walks each step; the CLI, the API and the other ways get the command from the catalog |
+| a module | `src/app/modules/<name>/` with `domain/`, `application/use_cases/`, `application/ports/` and `adapters/`; its line in the contract "modules are independent" in `pyproject.toml`; its files in `[core]` of `config/build/blocks.toml`; with tables, an app in `DJANGO_APPS` of `bootstrap.py` | [Modules](architecture.md#modules) and [Layers](architecture.md#layers); a structural test fails when the module is missing from the contract |
+| an adapter | the port in `application/ports/` of the module, named after what the module needs; the adapter in `adapters/`; its fake in `tests/fakes/`; one contract test in `tests/contract/` that runs the same cases against both | [Ports and adapters](architecture.md#ports-and-adapters) |
+| tables | the models in the module's app, then `scripts/dev scripts/migrations.py new <app> "<what it changes>"` | [Migrations](data.md#migrations) |
+<!-- aquarium:begin block example -->
+
+The module `example` shows each of these pieces in working code: domain, use case, port, adapter, fake, contract
+test, a job, a tool and its own tables. The setup step removes it.
+<!-- aquarium:end block example -->
+
+## Checking
+
+- `scripts/dev true` builds the dev image, if needed, and ends without an error: the dev container works.
+- `scripts/gates fast` ends green on an unchanged checkout: the tools, the hooks and the tests agree with the
+  computer.
+- `scripts/dev scripts/vue.py dev` shows the program on `http://localhost:5173/`, with the setup page on the first
+  start.
+
+## Good practice
+
+- Run every tool through `scripts/dev`, never with `sudo` and never as root: files written as root in the project
+  then belong to root on the host.
+- Call the tools by name in the dev container (`biome`, the tools in `node_modules/.bin` of `frontend/`);
+  `npx <name>` for a tool that is not among the packages of `frontend/` downloads a stranger's package and runs it.
+- Start Vitest and npm through `scripts/vue.py`, never from the project root, which would create a second
+  `node_modules/` there.
+- After a package was added, leave a running shell and call `scripts/dev` again, which rebuilds the dev image.
+- Run only the tests a change touches while working, and the gate of the level when a step ends.
+- The source stays writable in the dev container, so a compromised development package could change scripts and
+  hooks that later run on the host. The pinned and checked packages with their waiting time and a review of every
+  change to `scripts/` are the protection there (CTR-11).
+
+## Development and operation
+
+| | Dev container | Installation |
+| --- | --- | --- |
+| the program | the sources of the checkout, `/app/src` | the image, read-only |
+| development mode | on: the program runs from a Git checkout | off |
+| the workbench `/app/styleguide` | in a build in the dev container, with its development packages | not in the image; the address answers 404 |
+| `/config` and `/data` | empty folders in the container, gone with it; the program does not check that `/data` is a volume | volumes that keep the data ([installation.md](installation.md#volumes)) |
+| the reference database | built by the program when it is missing or older than its seed ([data.md](data.md#reference-data)) | built by the image build |
+| ports | `5173` for the dev server, on the host's `127.0.0.1` only | as `compose.yaml` publishes them ([installation.md](installation.md#ports-and-addresses)) |
+| secrets | `.secrets/` hidden | Docker secrets in `/run/secrets` ([installation.md](installation.md#secrets-with-docker-compose)) |
+| the user | the host user's ID | `10001` |
+
+## See also
+
+- [installation.md](installation.md): the computer, Docker and the Linux environment, and installing the program.
+- [architecture.md](architecture.md): the layers, modules, ports and adapters a change fits into.
+- [build.md](build.md): how the image is built, where every file comes from, and keeping the packages current.
+- [data.md](data.md): the databases, their tables and migrations.
+- [security.md](security.md): the threat model every new input is added to.
+- [troubleshooting.md](troubleshooting.md): the dev container and the build when something fails.
+- [README.md](README.md): every document with one sentence.

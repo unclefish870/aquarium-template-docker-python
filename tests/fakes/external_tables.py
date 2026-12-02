@@ -36,7 +36,7 @@ class InMemoryRunHistory:
 
 
 class InMemoryForeignCatalog:
-    """A foreign catalogue in memory, by path."""
+    """A foreign catalog in memory, by path."""
 
     def __init__(self, entries: tuple[CatalogEntry, ...] = ()) -> None:
         self._entries = sorted(entries, key=lambda entry: entry.path)

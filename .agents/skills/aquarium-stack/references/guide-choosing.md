@@ -10,7 +10,7 @@ Write the need as what the program must do, never as a tool: "read the EXIF date
 with the schedules", "talk to a bank by FinTS", "a short celebration when an import ends". A need named by a tool
 ("add moment.js") hides the question whether the program already has it (here: `Intl` and the native date input).
 
-For each need, note the acceptance criterion it serves. A tool without a criterion it fulfils is not added (PRI-07).
+For each need, note the acceptance criterion it serves. A tool without a criterion it fulfills is not added (PRI-07).
 
 ## 2. The existing mechanism first
 
@@ -55,7 +55,7 @@ series type), and the standard library. Take at least two candidates into the we
 | --- | --- |
 | Native first | the browser's API (`Intl`, `<input type="date">`, `navigator.clipboard`, Web Audio), the standard library (`zipfile`, `csv`, `email`, `sqlite3`), or the base already does it |
 | License | the package's metadata, then its license file (LIC-02, [guide-licenses.md](guide-licenses.md)); weak copyleft, AGPL and anything not open source only after the user's decision (W3) |
-| Maintenance | releases in the last year, issues answered, more than one maintainer or a known organisation; "no commit for two years" is a warning, not a verdict on its own |
+| Maintenance | releases in the last year, issues answered, more than one maintainer or a known organization; "no commit for two years" is a warning, not a verdict on its own |
 | Platforms | a Python package: wheels for Linux x86-64 and ARM64 on the image's Python (look at the files of the release on PyPI); a compiled npm package: binaries for both architectures; an external program: a binary per architecture or a Debian package |
 | CSP | no inline script or style, no `eval` or `new Function`, no `<style>` element written at run time; the workbench's browser test fails on every CSP violation in the console |
 | Offline | it loads nothing from a CDN or another host: fonts, icons, maps, language files come from the image |
@@ -100,7 +100,7 @@ the lock files; what is chosen enters the program fully by [guide-packages.md](g
 
 | Kind | The wrapper |
 | --- | --- |
-| a Vue widget or browser library | one component or composable in `frontend/src/components/` or the module's folder; colours, sizes and motion from the tokens, texts from the i18n files, a workbench section and its test; loaded with `import()` when it is large |
+| a Vue widget or browser library | one component or composable in `frontend/src/components/` or the module's folder; colors, sizes and motion from the tokens, texts from the i18n files, a workbench section and its test; loaded with `import()` when it is large |
 | a Python library | one adapter behind a port of the module (ARC-06); the domain never imports it; errors mapped to the program's errors (ARC-09) |
 | a library with its own HTTP client | its session or transport bound to `outgoing`: `RequestsAdapter` for a `requests.Session`, `HttpxTransport`/`AsyncHttpxTransport` for classic `httpx`, `httpx2_transport` for `httpx2`; only when none fits, one adapter that enforces the boundaries of UI-20 itself, and the ADR names what it cannot enforce |
 | an external program | one wrapper of the tool runner, the binary with its SHA-256 in `targets.toml` (`aquarium-container` §4), called by absolute path |

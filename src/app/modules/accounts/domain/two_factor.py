@@ -50,7 +50,7 @@ class TwoFactorReport:
 
     Attributes:
         name: The account.
-        enabled: Whether the second factor is on afterwards.
+        enabled: Whether the second factor is on afterward.
         recovery_codes: The new recovery codes, shown once when the second factor is switched on.
     """
 

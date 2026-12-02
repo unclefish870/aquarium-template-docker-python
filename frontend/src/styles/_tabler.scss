@@ -34,7 +34,7 @@
 @forward "pkg:@tabler/core/scss/bootstrap/utilities/api";
 @forward "pkg:@tabler/core/scss/props";
 
-// The layout: vertical sidebar and header, page header and body, centred pages, footer.
+// The layout: vertical sidebar and header, page header and body, centered pages, footer.
 @forward "pkg:@tabler/core/scss/layout/root";
 @forward "pkg:@tabler/core/scss/layout/animations";
 @forward "pkg:@tabler/core/scss/layout/core";
@@ -86,7 +86,7 @@
 @forward "pkg:@tabler/core/scss/ui/offcanvas";
 @forward "pkg:@tabler/core/scss/helpers/index";
 
-// The theme colours as text, background and light background (`bg-*-lt`): only for the template's components
+// The theme colors as text, background and light background (`bg-*-lt`): only for the template's components
 // (STK-06).
 @forward "pkg:@tabler/core/scss/utils/colors";
 

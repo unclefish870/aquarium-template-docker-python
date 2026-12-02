@@ -3,7 +3,7 @@ update whose migration fails (DAT-04), and what the log never holds (LOG-11).
 
 Runs only with a PostgreSQL server: `AQUARIUM_TEST_POSTGRES` holds the URL of a user who may
 create databases, for example `postgresql+psycopg://aquarium:secret@db/postgres`; the end-to-end
-script tests/e2e/database sets it. Every test works in a database of its own, dropped afterwards.
+script tests/e2e/database sets it. Every test works in a database of its own, dropped afterward.
 The values are the edges PostgreSQL's text form keeps and Python values would lose: `infinity`,
 the months of an `interval`, JSON `null` beside SQL `NULL`, a `json` text with its spaces.
 """

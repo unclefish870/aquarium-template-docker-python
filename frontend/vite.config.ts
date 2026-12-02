@@ -126,8 +126,8 @@ export default defineConfig(({ command }) => ({
     // The polyfill would be an inline script, which the CSP forbids (SEC-08).
     modulePreload: { polyfill: false },
     // The stylesheet for browsers with light-dark() (all since 2024): Lightning CSS would otherwise replace Tabler's
-    // light-dark() with custom properties set once on :root, and a part of the page with a colour mode of its own,
-    // such as a dark pane of the workbench in a light page, would keep the page's colours for its fields and surfaces.
+    // light-dark() with custom properties set once on :root, and a part of the page with a color mode of its own,
+    // such as a dark pane of the workbench in a light page, would keep the page's colors for its fields and surfaces.
     cssTarget: ["chrome123", "edge123", "firefox120", "safari17.5"],
     rolldownOptions: {
       input: {

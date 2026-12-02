@@ -154,7 +154,7 @@ class JobSummary:
         actor: The account that queued it; `None` in a terminal.
         attempt: Its attempt, from 1; a retry counts up.
         schedule: The schedule whose run it is.
-        cpu: Percent of one core: now while it runs, on average once its process ended; `None`
+        cpu: Percentage of one core: now while it runs, on average once its process ended; `None`
             before the first measurement and for a job that never ran.
         memory: Bytes in memory: now while it runs, at the peak once its process ended.
         started: When its process started last; `None` while it never ran.
@@ -179,7 +179,7 @@ class JobSummary:
 
 
 def average_cpu(cpu_seconds: float, run_seconds: float | None) -> float | None:
-    """Percent of one core a job's process kept busy over its whole run."""
+    """Percentage of one core a job's process kept busy over its whole run."""
     if not run_seconds:
         return None
     return round(cpu_seconds / run_seconds * 100, 1)
@@ -205,7 +205,7 @@ class OutputLine:
     Attributes:
         id: The running number over all jobs; a later line always has a higher one.
         stream: `stdout` or `stderr`.
-        text: The line without its line break, cut at `OUTPUT_LINE_CHARS`; colours of a tool stay
+        text: The line without its line break, cut at `OUTPUT_LINE_CHARS`; colors of a tool stay
             as its escape codes.
     """
 

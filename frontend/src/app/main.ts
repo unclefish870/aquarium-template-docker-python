@@ -1,6 +1,6 @@
 // The Vue app (UI-05) on the page index.html: Pinia for interface state, Pinia Colada for server state (UI-08),
 // BootstrapVueNext's registries for its components (UI-07), the router. When the session ends, every view goes to
-// the page that says why; its sign-in brings the browser back to the same address afterwards. The app measures its Core Web Vitals
+// the page that says why; its sign-in brings the browser back to the same address afterward. The app measures its Core Web Vitals
 // for the server (vitals.ts) and reports the errors no view caught to its log (errors.ts). With the block
 // installable-app the service worker comes after the app.
 import { PiniaColada } from "@pinia/colada";

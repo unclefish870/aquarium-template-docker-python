@@ -35,7 +35,7 @@ unmodified upstream source, archived with its checksum, and only with the user's
 erosion.
 
 **Rejected alternatives.** "Types where helpful": the unhelpful places are where the bugs hide. "pyright instead of
-mypy": both are good; one checker keeps one set of behaviours.
+mypy": both are good; one checker keeps one set of behaviors.
 
 **Applies when.** Always.
 
@@ -155,23 +155,23 @@ duplicated (PRI-13); this rule is about logic only.
 
 ## QUA-08 Measure before optimizing
 
-**Rule.** Optimisation happens only after a measurement with the profiler (`cProfile`). Data structures are chosen by
+**Rule.** Optimization happens only after a measurement with the profiler (`cProfile`). Data structures are chosen by
 access pattern (a set instead of a list for lookups); lookup columns in SQLite get an index.
 
-**Why.** Guessed bottlenecks are usually wrong; optimised code is harder to read, so it must pay off.
+**Why.** Guessed bottlenecks are usually wrong; optimized code is harder to read, so it must pay off.
 
-**Rejected alternatives.** "Write fast code from the start": premature optimisation at the expense of clarity.
+**Rejected alternatives.** "Write fast code from the start": premature optimization at the expense of clarity.
 
 **Applies when.** Always.
 
 ---
 
-## QUA-15 Refactoring: behaviour-preserving, in small steps, separate commits
+## QUA-15 Refactoring: behavior-preserving, in small steps, separate commits
 
 **Rule.** A refactoring changes the structure of the code, never what it does.
 
-- **Safety net first.** The tests that pass before pass afterwards, unchanged; a test that has to change shows a
-  change of behaviour, which is not a refactoring. Code without tests that pin its behaviour gets characterisation
+- **Safety net first.** The tests that pass before pass afterward, unchanged; a test that has to change shows a
+  change of behavior, which is not a refactoring. Code without tests that pin its behavior gets characterization
   tests first, as in a conversion (CNV-05).
 - **Small steps.** One transformation at a time, fast gates green after each; what cannot be cut into green steps is a
   rewrite and goes into the plan with the user (PLN-10), never as one large change.
@@ -189,9 +189,9 @@ Typical smells and what helps in this rule set:
 | Smell | What helps here |
 | --- | --- |
 | long function, deep nesting, tangled conditions | extract a function with a name for its purpose, guard clauses (QUA-06), one function per case of a condition; Ruff's limits point to them (QUA-03) |
-| long parameter list, the same values travelling together | a frozen dataclass as one parameter or a domain value type; keyword-only arguments |
+| long parameter list, the same values traveling together | a frozen dataclass as one parameter or a domain value type; keyword-only arguments |
 | bare numbers, strings and flags for domain concepts | a named constant, a `StrEnum`, a small value type in the domain (ARC-07); a value users change is a setting (FMT-07), one only developers set goes to `app_config.yaml` (FMT-05) |
-| a chain of `if`/`match` on a kind that keeps growing | a mapping from kind to handler, or a `Protocol` with one implementation per kind when each kind brings behaviour |
+| a chain of `if`/`match` on a kind that keeps growing | a mapping from kind to handler, or a `Protocol` with one implementation per kind when each kind brings behavior |
 | duplicated logic | abstract on the third repetition (QUA-07); a duplicated fact goes at once (PRI-13) |
 | a module or class with several reasons to change | split it by responsibility along modules and layers (ARC-02, ARC-03) |
 | one change needs edits in many places | one source for the fact (PRI-13), generated from the catalog where it is a command (CLI-02) |
@@ -201,7 +201,7 @@ Typical smells and what helps in this rule set:
 | dead code, hooks for imagined needs | delete it; additions need a requirement (PRI-11) |
 | an attribute that is set only in some states | separate types per state, or a value that is passed instead of stored |
 
-**Why.** A refactoring that changes behaviour, or shares a commit with a change that does, hides regressions from the
+**Why.** A refactoring that changes behavior, or shares a commit with a change that does, hides regressions from the
 tests and from the review, and cannot be taken back alone. Small, green steps keep every state of the project
 releasable.
 
@@ -228,7 +228,7 @@ findings.
 | no unused file, export or npm package in the interface | knip | `frontend/knip.json` |
 | the imports of the interface: no cycle, nothing that cannot be resolved, no development package outside the workbench, no building block that imports another, the islands and the Django pages without the app, the sources without tests and build steps | dependency-cruiser | `frontend/.dependency-cruiser.mjs`, each rule with its reason |
 | at least 99 % of the interface's TypeScript has a type other than `any` | type-coverage | – |
-| the Sass partials follow the standard rules and name no colour besides the tokens (UI-06) | stylelint | a `stylelint-disable` comment with the reason |
+| the Sass partials follow the standard rules and name no color besides the tokens (UI-06) | stylelint | a `stylelint-disable` comment with the reason |
 | accessible templates and sound regular expressions | ESLint with `eslint-plugin-vuejs-accessibility` and `eslint-plugin-regexp` (UI-09) | an `eslint-disable` comment with the reason, or the rule's option in `eslint.config.js` |
 
 A finding is fixed, not listed: unused code is deleted (PRI-11), an export that nobody imports loses its `export`, a

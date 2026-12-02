@@ -1,14 +1,24 @@
 # MCP server
 
-AI agents such as Claude Code, Codex or Cursor operate the program through its MCP server: every command of the
-catalog is an MCP tool named `<verb>_<object>` (`dir_job`, `type_error`), with the command's arguments as its input and
-its `--json` result as its output (MCP-01). The tools call the same use cases as the CLI and the API; no tool is
-written by hand. `tools/list` names them all, with hints for tools that change or delete something (MCP-03).
+## Overview
+
+For everyone who lets AI agents such as Claude Code, Codex or Cursor operate the program: how an agent connects to
+the MCP server, locally or over the network, what it may do, how each client is set up, and what helps when it
+fails. The same commands on the command line are in [cli.md](cli.md), over HTTP in [api.md](api.md).
+
+## Tools
+
+Every command of the catalog is an MCP tool named `<verb>_<object>` (`dir_job`, `type_error`), with the command's
+arguments as its input and its `--json` result as its output (MCP-01). The tools call the same use cases as the CLI
+and the API; no tool is written by hand. `tools/list` names them all, with hints for tools that change or delete
+something (MCP-03).
 
 Never a tool: the sessions (`serve`, `shell`, `mcp`, `manage`), commands with a secret argument such as a password,
 commands that ask for the own password again, and the commands that manage accesses. Every call is logged as
 `mcp_call` with its tool, its arguments without secrets and its result, and a changing call is in the audit log
 ([operations.md](operations.md)).
+
+## Two ways to connect
 
 There are two ways to connect an agent:
 
@@ -49,10 +59,10 @@ the web on 8080: `serve` starts MCP's Steward on 8081 and behind it a Granian wi
 restarts both like the others. As for the web, the Steward gives every call a request ID and sends it again when the
 process ended in the middle; a tool call that changes data runs exactly once. `compose.yaml` does
 not publish 8081; the line is there, commented out. Run it behind a reverse proxy with HTTPS that sends `/mcp` to 8081
-and everything else to 8080, under one host name ([operations.md](operations.md), Reverse proxy and HTTPS). Below a
+and everything else to 8080, under one host name ([installation.md](installation.md#reverse-proxy-and-https)). Below a
 path of a shared host name (`web.base_path`, for example `/aquarium`) the server's address is
 `https://nas.example.org/aquarium/mcp`; use it in every example below, and let the proxy send the two addresses of the
-sign-in at the root to the program (operations.md, MCP and accesses from outside).
+sign-in at the root to the program ([installation.md](installation.md#mcp-and-accesses-from-outside)).
 
 Every call needs a bearer token. The agent then uses what its access's role and its user's role grant now, never
 `admin`; there is no profile over the network. There are two ways to a token:
@@ -73,7 +83,7 @@ A client may only sign in as far as an administrator allows it, with two setting
 - `mcp.open_registration` lets any client register itself, at most 10 per address and hour (`mcp_client_registered`).
 
 Both are off at first, and an agent never changes them. Which way a client uses, its own documentation says; when in
-doubt, turn on `mcp.open_registration` for the sign-in and off again afterwards. A client that came by itself and that
+doubt, turn on `mcp.open_registration` for the sign-in and off again afterward. A client that came by itself and that
 nobody allowed within a week goes with the clean-up (`data_pruned`, `mcp_clients`), and so do expired tokens and codes
 and refresh tokens rotated more than 7 days ago (`oauth_rows`); until then, a rotated refresh token that comes again
 ends every token of its sign-in. A client sends you back only to an `https` address or to your own computer
@@ -302,8 +312,17 @@ Examples).
 | The sign-in says the client is not allowed | neither `mcp.client_ids` nor `mcp.open_registration` lets it in | an administrator sets one of them (above) |
 | `429` | too many wrong tokens from this address, or too many calls | wait the seconds `Retry-After` names; fix the token |
 | `400` or `403` before any tool | the host name is not in `web.allowed_hosts`, or the request came from a web page of another site | add the host name; call it from the client, not a browser page |
-| `access_without_https` in the log | a token travelled without HTTPS from another machine | put the program behind the reverse proxy with HTTPS |
+| `access_without_https` in the log | a token traveled without HTTPS from another machine | put the program behind the reverse proxy with HTTPS |
 | Below a path the client finds no way to sign in, or its sign-in says `invalid_target` | the proxy does not send `/.well-known/oauth-…/<path>` to the program, or the client uses `/mcp` without the path | add the two rules of the proxy; use the address with the path |
 
 A tool that fails names its error ID and the `type_error` call that shows it (profile `operate` or `admin`, or a role
 that allows `type error`).
+
+## See also
+
+- [cli.md](cli.md): every command, and so every tool, with its arguments.
+- [api.md](api.md): the same commands over HTTP, and the accesses from outside.
+- [configuration.md](configuration.md): the settings `mcp.*` and `web.allowed_hosts`.
+- [installation.md](installation.md): the reverse proxy for MCP and the accesses from outside.
+- [operations.md](operations.md): the audit log and the events of the accesses.
+- [README.md](README.md): every document with one sentence.

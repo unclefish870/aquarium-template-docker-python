@@ -218,7 +218,7 @@ clean repository.
 
 ## 9. A regression test
 
-A bug gets its test before its fix: at the lowest level that shows the symptom, named for the behaviour that must
+A bug gets its test before its fix: at the lowest level that shows the symptom, named for the behavior that must
 hold (`test_an_invoice_number_with_spaces_is_refused`), red with the bug, green with the fix. When the bug came
 through a level that should have caught it (a fake that differed from the adapter, a property nobody stated), that
 level gets its test too.

@@ -155,8 +155,8 @@ def test_the_protocol_is_checked(web: WebFactory) -> None:
     other.sign_in("ben")
     assert other.client.head(address, headers=TUS).status_code == 404  # another's upload
     assert _announce(other, "backup", "b.tar.gz", 1).status_code == 403  # administrators only
-    cancelled = browser.client.delete(address, headers={**TUS, "X-CSRFToken": browser.token()})
-    assert cancelled.status_code == 204
+    canceled = browser.client.delete(address, headers={**TUS, "X-CSRFToken": browser.token()})
+    assert canceled.status_code == 204
     assert browser.client.head(address, headers=TUS).status_code == 404
     signed_out = browser.browser().client.head(address, headers=TUS)
     assert signed_out.status_code == 401

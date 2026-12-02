@@ -1,5 +1,5 @@
 // Stop, continue and repeat a job (DAT-10): the call, its message through notify() (UI-07), busy while it runs, and
-// the lists and the job read again afterwards, also when the call failed.
+// the lists and the job read again afterward, also when the call failed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useJobActions } from "../../src/app/job-actions";
 

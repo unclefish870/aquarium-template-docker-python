@@ -48,7 +48,7 @@ round in the skill `aquarium-planning`.
 10. Git always. Without GitHub the work happens on `main`; with GitHub one branch per milestone, merged through a
     pull request with a merge commit. One atomic commit per step with green check gates, tests and documentation.
     Commit messages by GIT-08: Conventional Commits in English, imperative, subject at most 50 characters (72 hard),
-    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behaviour. (GIT-01–GIT-09,
+    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behavior. (GIT-01–GIT-09,
     QUA-15)
 11. Every milestone ends with its version by SemVer, derived from the commits, and a tag `vX.Y.Z`, also when nobody
     asks for it. A tag publishes nothing. Push, release, registry and repository settings only with permission;
@@ -80,7 +80,7 @@ round in the skill `aquarium-planning`.
     schedules go through the one queue; every upload and download goes through `transfer`; with calls out, every
     call to another service goes the one way of `outgoing`. (UI-01–UI-07, UI-19, UI-20,
     CTR-15, ARC-01, DAT-10, DAT-16)
-19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV exports.
+19. The format states ownership: TOML project, YAML behavior, JSON look and texts, XML user settings, CSV exports.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/config` volume through its one writer, working data outside (`/data`, external paths
     or an external database), reached only through the file gateway and the relational database gateway; every place is
@@ -92,7 +92,8 @@ round in the skill `aquarium-planning`.
     (QUA-10, QUA-14, AUT-08)
 23. Report "done" only with green gates; name everything that was not run. (REV-03)
 24. Documentation is part of every step, in the documentation languages the user chose (English by default); the
-    project records only in the working language. (DOC-06, DOC-09)
+    project records only in the working language. Every English text in American English. (DOC-06, DOC-09,
+    DOC-15)
 25. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
     (LIC-02, PRI-08)
 26. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,

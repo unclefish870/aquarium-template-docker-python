@@ -30,7 +30,7 @@ of the tokens, no hero areas, no marketing sections. White space separates group
 **Width.** Long text and forms keep a readable width (the tokens `width-content`, `width-field`); lists and tables
 take the whole width.
 
-## 2. Responsive behaviour
+## 2. Responsive behavior
 
 - The frame does the navigation: on a narrow screen the sidebar becomes the side panel behind the menu button. A view
   adds nothing of its own for that.
@@ -47,7 +47,7 @@ take the whole width.
 ## 3. Own styles
 
 **When.** Only when the parts and the kept utilities cannot say it: a layout of its own (a calendar grid, a board),
-the size of a measured area, a detail of an own component. Not for colour, size or shadow on existing parts.
+the size of a measured area, a detail of an own component. Not for color, size or shadow on existing parts.
 
 **How a partial looks:**
 
@@ -74,7 +74,7 @@ the size of a measured area, a detail of an own component. Not for colour, size 
 - A comment at the top says what the partial styles and for which function.
 - Values come from the tokens' custom properties, named as in `ui.json` (`var(--space)`, `var(--color-muted)`,
   `var(--radius)`, `var(--duration)`), or from the token module (`@use "aquarium:tokens" as t;`) where Sass needs a
-  value at build, as `_frame.scss` does. Never a hex colour, a pixel size, a shadow or a
+  value at build, as `_frame.scss` does. Never a hex color, a pixel size, a shadow or a
   duration written out.
 - Class names: the component's name, then the part (`invoice-total`, `invoice-total-currency`); a component's root
   class may be its name alone. A name says what the thing is, never how it looks.
@@ -97,9 +97,9 @@ Build one only after §3 of the skill found nothing. Then:
 
 - **Name and place:** `PascalCase.vue`; in `src/components/` when several modules use it, in the module's folder
   otherwise. A comment at the top: what it shows, which part of Tabler it wraps, its rule of use.
-- **Props in the template's words:** `tone: Tone` for a theme colour, `label` for the words that carry the meaning,
+- **Props in the template's words:** `tone: Tone` for a theme color, `label` for the words that carry the meaning,
   `title`/`subtitle`, `icon: Component` for a Lucide icon, `size` with a union of the sizes the part has, a boolean
-  per variant (`simple`, `horizontal`, `dot`, `pulse`). The text always says what the colour says.
+  per variant (`simple`, `horizontal`, `dot`, `pulse`). The text always says what the color says.
 - **Slots** for content the caller shapes (`actions`, `chart`, `value`), each rendered with its wrapper only when
   filled.
 - **Accessibility built in:** the right element (`button`, `a`, `ul`, `dl`, `time`), names for icon-only controls,
@@ -143,7 +143,7 @@ Motion answers an action or shows a change; it never decorates a page load.
 
 | Wanted | Tool |
 | --- | --- |
-| an element comes, goes, changes colour or opacity | Vue `<Transition>` with CSS on the tokens' durations |
+| an element comes, goes, changes color or opacity | Vue `<Transition>` with CSS on the tokens' durations |
 | items of a list come, go or move | AutoAnimate |
 | something springs, is pulled and snaps back, or leaves moving | motion-v through `src/components/motion.ts` |
 | a figure counts to its new value | Number-Flow (`StatCard`, `RollingText`) |
@@ -158,7 +158,7 @@ With reduced motion nothing slides, springs, lifts or shimmers; only a fade rema
 - [ ] Loading, empty, failed and filled states seen.
 - [ ] Light, dark, 390 px and 1280 px looked at.
 - [ ] Tab reaches every control in order, each with a visible focus and a name; nothing needs a pointer only.
-- [ ] Colour never carries meaning alone; texts from i18n in every UI language.
+- [ ] Color never carries meaning alone; texts from i18n in every UI language.
 - [ ] A new component has its section, its test and its looked-at screenshot; a new view its address in
       `APP_PATHS`.
 - [ ] `scripts/dev scripts/vue.py check` and the related Vitest tests green; the browser tests at the step's gate.

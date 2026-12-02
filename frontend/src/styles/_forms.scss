@@ -1,5 +1,5 @@
 // The borders of text fields, selects, check boxes, radio buttons and switches need 3:1 against their background
-// (WCAG 2.2, 1.4.11): they take color-control instead of Tabler's lighter border colour. Everything else of the
+// (WCAG 2.2, 1.4.11): they take color-control instead of Tabler's lighter border color. Everything else of the
 // controls is Tabler's.
 .form-control,
 .form-select {
@@ -30,7 +30,7 @@
 
 // The chips of a combobox with several values (BootstrapVueNext's autocomplete) stand in a box of their own before
 // the text field: it takes the field's border and background, and the focus outlines both as one control, instead of
-// Bootstrap's fixed focus colours.
+// Bootstrap's fixed focus colors.
 .b-autocomplete-selection {
   background-color: var(--bs-btn-input-bg);
   border-color: var(--color-control);
@@ -54,10 +54,10 @@
   outline-offset: calc(var(--line) * 2);
 }
 
-// A disabled control (UI-14): Bootstrap dims a button to 40 % of its own colours, which leaves the white text of a
+// A disabled control (UI-14): Bootstrap dims a button to 40 % of its own colors, which leaves the white text of a
 // primary button 1.3:1 on its paler blue, and a check box's label to half. Each keeps its full opacity and takes a
 // neutral look of its own instead, which holds 3:1 and reads as not clickable: a filled or outlined button the border
-// colour as its surface with the muted text, a ghost or link button the muted text alone, a field (Tabler's own) and
+// color as its surface with the muted text, a ghost or link button the muted text alone, a field (Tabler's own) and
 // a check box's label the muted text.
 .btn {
   &:disabled,

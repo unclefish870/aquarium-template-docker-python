@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// An account's initials in a circle (STK-02): Tabler's avatar on a colour of the palette of ui.json, the same colour
+// An account's initials in a circle (STK-02): Tabler's avatar on a color of the palette of ui.json, the same color
 // for the same name, no pictures. The name always stands beside it or in the list's text, so the circle is
 // decoration for screen readers.
 import { computed } from "vue";
@@ -10,7 +10,7 @@ const props = withDefaults(defineProps<{ name: string; size?: "xs" | "sm" | "md"
 });
 
 const initials = computed(() => initialsOf(props.name));
-const colour = computed(() => `avatar-palette-${paletteOf(props.name)}`);
+const color = computed(() => `avatar-palette-${paletteOf(props.name)}`);
 </script>
 
 <script lang="ts">
@@ -23,5 +23,5 @@ export function initialsOf(name: string): string {
 </script>
 
 <template>
-  <span class="avatar avatar-rounded" :class="[`avatar-${size}`, colour]" aria-hidden="true">{{ initials }}</span>
+  <span class="avatar avatar-rounded" :class="[`avatar-${size}`, color]" aria-hidden="true">{{ initials }}</span>
 </template>

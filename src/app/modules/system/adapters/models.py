@@ -16,7 +16,7 @@ class Activity(models.Model):
     memory_used: models.BigIntegerField[int | None, int | None] = models.BigIntegerField(null=True)
     # the container's limit or the machine's
     memory_limit: models.BigIntegerField[int | None, int | None] = models.BigIntegerField(null=True)
-    # percent of the minute tasks waited
+    # percentage of the minute tasks waited
     memory_pressure: models.FloatField[float | None, float | None] = models.FloatField(null=True)
     # the stage of the emergency mode; NULL without serve
     stage: models.IntegerField[int | None, int | None] = models.IntegerField(null=True)

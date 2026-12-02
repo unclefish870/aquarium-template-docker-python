@@ -439,7 +439,7 @@ def test_status_and_del_user_name_the_cleanups_of_deleted_accounts() -> None:
     deleted = AccountReport("ben", "operate", changed=True, cleanups_due=("example.exclusions",))
     assert render_account(deleted, T, "deleted") == [
         "The user ben was deleted.",
-        "Cleanup runs afterwards: example.exclusions. One that fails stays due and shows in status"
+        "Cleanup runs afterward: example.exclusions. One that fails stays due and shows in status"
         " until it ran.",
     ]
     assert render_account(replace(deleted, cleanups_due=()), T, "deleted") == [

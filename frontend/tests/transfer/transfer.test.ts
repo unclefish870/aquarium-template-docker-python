@@ -156,7 +156,7 @@ describe("useUpload", () => {
     expect(upload.error.value).toBe("network down");
   });
 
-  it("pauses, continues and cancels; a cancelled upload is forgotten on the server", async () => {
+  it("pauses, continues and cancels; a canceled upload is forgotten on the server", async () => {
     const upload = useUpload({ purpose: "backup", csrfCookie: "aquarium_csrf" });
     const done = upload.start(FILE);
     await flushPromises();

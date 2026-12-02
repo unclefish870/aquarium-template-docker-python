@@ -78,7 +78,7 @@ Never in the repository, a `.env` that is committed, a test, a log line, an issu
 
 **A token leaked:** `del access <name>` at once (it ends the token and, for a client, the tokens it holds), then look
 at what it did: `dir audit --access <name>` and the events `access_first_used` and `access_refused`. Create a new access
-only afterwards.
+only afterward.
 
 ## 6. OAuth clients (client credentials)
 
@@ -108,7 +108,7 @@ FMT-07), both off at first and read at each request:
 | Setting | Lets in | Recommend when |
 | --- | --- | --- |
 | `mcp.client_ids` | the clients whose metadata document (an `https` address) is listed; fetched only once listed | the client's documentation names such an address: the narrowest way |
-| `mcp.open_registration` | any client that registers itself (RFC 7591), at most 10 per address and hour | the client only registers itself: turn it on for the sign-in, off again afterwards |
+| `mcp.open_registration` | any client that registers itself (RFC 7591), at most 10 per address and hour | the client only registers itself: turn it on for the sign-in, off again afterward |
 
 A client that came by itself and that nobody allowed within a week goes with the clean-up. A client may send the user
 back only to `https` or to their own computer (`http` to loopback). The agent explains which setting the user's client

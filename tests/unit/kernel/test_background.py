@@ -66,7 +66,7 @@ def test_a_failed_write_keeps_its_items_and_the_caller_hears_of_it() -> None:
 
 
 def test_nothing_is_written_during_a_restore() -> None:
-    """BAK-04: the items wait and go into the restored database afterwards."""
+    """BAK-04: the items wait and go into the restored database afterward."""
     store = Store()
     restoring = threading.Event()
     restoring.set()

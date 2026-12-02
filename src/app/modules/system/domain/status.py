@@ -106,7 +106,7 @@ class ServerStatus:
         stage: The stage of the memory emergency mode, 0 for normal, `None` without `serve`.
         memory_used: Bytes in use, `None` when they cannot be read.
         memory_limit: The container's limit, or the machine's memory.
-        memory_pressure: Percent of the last minute in which tasks waited for memory.
+        memory_pressure: Percentage of the last minute in which tasks waited for memory.
         regulator: What the capacity regulator does now (`steady`, `starting`, `draining`,
             `pausing`, `most`, `cpu_full`, `memory_short`), `None` without `serve` or before it
             decided.

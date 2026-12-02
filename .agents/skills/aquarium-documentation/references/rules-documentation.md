@@ -38,7 +38,7 @@ and their reasons would be lost with the chat.
 
 ```text
 records/
-├── README.md               what this folder is, how it is organised
+├── README.md               what this folder is, how it is organized
 ├── sessions/               one summary per working session, e.g. 2026-10-19-01-planning-start.md
 ├── requirements.md         confirmed requirements summary with version history
 ├── plan.md                 milestones, steps, acceptance criteria, mandatory items table, working agreement,
@@ -83,10 +83,11 @@ for the user and the agent, who share one working language.
 | File | Content | When |
 | --- | --- | --- |
 | `README.md` | the showcase (DOC-04) | always |
-| `docs/index.md` | map of the documentation: every document with one sentence | always |
+| `docs/README.md` | map of the documentation: every document and folder of `docs/` with one sentence, in reading order; GitHub shows it when the folder is opened | always |
 | `docs/functional-spec.md` | complete functional specification (DOC-05) | always |
 | `docs/user-guide.md` | every function from the user's view, step by step, web and CLI, with screenshots (Playwright) | always |
-| `docs/installation.md` | installation per chosen deployment target: volumes, ports, environment variables, secrets, user ID, `TZ`, update, rollback, removal; the Linux environment per host system (CTR-01) | always |
+| `docs/faq.md` | the questions readers ask before and while they use the program, each answered in a few sentences with a link to the document that holds the detail | always |
+| `docs/installation.md` | the shortest path from nothing to a running program first; then installation per chosen deployment target: volumes, ports, environment variables, secrets, user ID, `TZ`, update, rollback, removal; the Linux environment per host system (CTR-01) | always |
 | `docs/cli.md` | command reference, generated from the catalog | always |
 | `docs/mcp.md` | MCP server: profiles, roles over the network, setup per AI client locally and over the network (MCP-06) | with the block `external-access` |
 | `docs/api.md` | HTTP API: endpoints, permissions, errors, paging, versions, polling, link to the OpenAPI document (UI-18); with the block `external-access` also the accesses from outside, client credentials, examples with `curl`, Python and an automation tool, the roles and HTTPS | always |
@@ -95,7 +96,8 @@ for the user and the agent, who share one working language.
 | `docs/data.md` | ER diagram, data inside and outside, migrations, exports | always |
 | `docs/backup.md` | backup and restore, schedule, encryption, external data | always |
 | `docs/ui.md` | the tools of the package the program uses, building blocks, design tokens, components, workbench, accessibility | always |
-| `docs/operations.md` | logs, event catalogue, error IDs, exit codes, status page, health check, troubleshooting | always |
+| `docs/operations.md` | logs, event catalog, error IDs, exit codes, jobs and schedules, status page, health check, measurements, audit log, diagnosis, capacity, emergency modes | always |
+| `docs/troubleshooting.md` | every known problem as symptom, cause and remedy, ordered by where it shows (build, start, browser, commands, backup, connections), and the limits the program does not overcome | always |
 | `docs/security.md` | threat model with references to the code (SEC-13) | always |
 | `docs/development.md` | dev container per host system and editor (CTR-01, CTR-11), gate commands, test strategy, playground (PLN-20), adding a module, use case or adapter | always |
 | `docs/build.md` | "Why the image brings everything" (PRI-15), where every file comes from, the waiting time, the archived rest and its size zones (REL-03), `targets.toml`, release flow, standards updates | always |
@@ -109,11 +111,23 @@ for the user and the agent, who share one working language.
 
 Documents belong to building blocks and are removed with them (SET-03).
 
+**The frame of every document.** Every document directly in `docs/` except the map begins with the section
+`Overview` (what the document answers and for whom, in one paragraph) and ends with `See also` (the documents that
+continue it). Between them stand the document's own topics first; after them, where a document has something to say
+under them, the sections `Configuration`, `Usage`, `Checking`, `Good practice` and `Development and operation`, in
+this order. In a German part the names
+are `Überblick`, `Konfiguration`, `Benutzung`, `Prüfen`, `Gute Praxis`, `Entwicklung und Betrieb` and `Siehe auch`.
+The map `docs/README.md` names every file and folder of `docs/` and nothing else; a new document gets its row in the
+same commit. A structural test checks both.
+
 **Why.** "Complete" must mean the same in every project. A fixed set tells the agent what to write and the reader
-where to look.
+where to look. The same frame on every page lets a reader find the summary and the way on without reading the page
+first, and the map is what GitHub shows when someone opens `docs/`.
 
 **Rejected alternatives.** "Document what seems important": what seems unimportant to the author is often what the
-reader needs.
+reader needs. "The same seven sections on every page": a generated reference, a threat model or an API description
+has no usage or good practice of its own, and empty sections are noise. "`docs/index.md` as the map": GitHub shows
+only a `README.md` when a folder is opened, and the documents are read on GitHub and in the editor.
 
 **Applies when.** Always.
 
@@ -135,7 +149,7 @@ reader needs.
 10. Configuration (overview, link),
 11. Backup and restore (overview, link),
 12. Updating,
-13. Documentation (link to `docs/index.md`),
+13. Documentation (link to `docs/README.md`),
 14. Security,
 15. License, third-party components,
 16. Credits: "Built with Aquarium" and copyright.
@@ -357,3 +371,32 @@ specific to the project go into `records/standards-feedback.md` and follow REV-0
 **Rejected alternatives.** "Fix and move on": the next session makes the same mistake.
 
 **Applies when.** Always.
+
+---
+
+## DOC-15 American English in every English text
+
+**Rule.** Every English text of the program and of the project is written in American English (en-US): the code
+with its names, comments and docstrings, the documents and the README, `AGENTS.md` and the skills, the interface
+texts (`config/frontend/i18n/en.json`), the help and the messages of the commands and scripts, records, commit
+messages and release notes.
+
+- American spelling: `-ize` and `-ization` (organize, normalization), `-yze` (analyze), `-or` (color, behavior),
+  `-er` (center), `-og` (catalog), `-ense` (license, defense), a single `l` (canceled, labeled, modeling), judgment,
+  artifact, gray, toward, afterward, percent.
+- Unchanged: the text of others quoted word for word (license texts, notices), the names and interfaces of other
+  software (the error and the method of `asyncio` for a canceled task), file names that others ship, and every
+  German text.
+- A structural test (`test_every_english_text_is_american`) checks every file of the repository against a list of
+  British forms and fails on each one it finds. A word it does not know yet goes into its list.
+
+**Why.** One spelling reads as one voice. Mixed spellings (one form on a page, the other in the code next to it) look
+careless and make searching unreliable: whoever searches for one form misses the other. American English is the
+spelling of the languages, libraries, standards and tools the program is built with (CSS `color`, `license` in
+`pyproject.toml`, `NO_COLOR`), so names, code and prose all use the same words.
+
+**Rejected alternatives.** "British English": the code and every library around it speak American English, and the
+prose would differ from the names it explains. "American in the code, British in the documents": two spellings in
+one repository, and every author must switch by file. "Each author as they like": the mix this rule ends.
+
+**Applies when.** Always; for every English text, also in a German-speaking project.

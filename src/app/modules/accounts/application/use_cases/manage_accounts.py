@@ -229,7 +229,7 @@ class DeleteAccount:
     `after_commit`, each in its own database (DAT-03), so no transaction spans two databases. A
     cleanup that fails, or one a process that ended never ran, stays due and runs again in the
     worker's upkeep (`FinishAccountCleanups`). The answer is kept before the cleanups run, so the
-    report names those that run afterwards (`cleanups_due`); one still due shows in `status`.
+    report names those that run afterward (`cleanups_due`); one still due shows in `status`.
 
     Args:
         store: The accounts.

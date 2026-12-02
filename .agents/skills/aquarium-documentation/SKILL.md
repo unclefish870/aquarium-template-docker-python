@@ -1,6 +1,6 @@
 ---
 name: aquarium-documentation
-description: "Documentation of an Aquarium program and its history: records/ and the program documents (README.md, docs/), what each step updates, generated references by scripts/generate_docs.py, the functional specification with function IDs, user guide, installation, operations, ADRs and when one is needed, records/decisions.md, session summaries, languages and glossary, Mermaid diagrams, screenshots, the README, repository description, AGENTS.md (owned blocks, Current state), pointer files, the learning loop. Use when: a step changes behaviour, a command, setting, exit code, log event, table or screen; a decision is hard to reverse or deviates from a rule; a document, README, ADR, glossary entry, diagram or session summary is written or updated; a docs drift or language test fails; the user chose German documents. Not for: docstrings and comments in code (aquarium-code-quality), CHANGELOG.md and release notes (aquarium-release), the questions and plan feeding the records (aquarium-questions, aquarium-planning)."
+description: "Documentation of an Aquarium program and its history: records/ and the program documents (README.md, docs/ with its map and page frame), what each step updates, generated references, the functional specification with function IDs, user guide, FAQ, installation, operations, troubleshooting, ADRs and when one is needed, records/decisions.md, session summaries, languages and glossary, Mermaid diagrams, screenshots, repository description, AGENTS.md (owned blocks, Current state), pointer files, the learning loop. Use when: a step changes behavior, a command, setting, exit code, log event, table or screen; a decision is hard to reverse or deviates from a rule; a document, README, ADR, glossary entry, diagram or session summary is written or updated; a drift or language test fails; the user chose German documents. Not for: docstrings and comments in code (aquarium-code-quality), CHANGELOG.md and release notes (aquarium-release), the questions and plan feeding the records (aquarium-questions, aquarium-planning)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -29,11 +29,12 @@ the map of all skills are there.
 | --- | --- | --- |
 | a step is about to be committed | the step's documents from the table in §3, "Current state", a read for contradictions | §3 |
 | a command, its arguments, the API or a setting changed | `scripts/dev scripts/generate_docs.py`, then the prose around it | §4 |
-| a new function, or one that changes its behaviour | its entry in `docs/functional-spec.md` with the function ID of the plan | §5, [guide-documents.md](references/guide-documents.md) §3 |
+| a new function, or one that changes its behavior | its entry in `docs/functional-spec.md` with the function ID of the plan | §5, [guide-documents.md](references/guide-documents.md) §3 |
 | a decision that is hard to reverse, a deviation, a tool beyond the package | an ADR in `docs/adr/` and the row in `records/decisions.md` | §7, [guide-decisions.md](references/guide-decisions.md) |
 | any other decision of the user or the agent | a row in `records/decisions.md` at once | §8 |
 | a document is written or rewritten | evidence first, one kind of document, plain words, every command checked | [guide-writing.md](references/guide-writing.md) |
 | the user chose English and German, or German | the form of DOC-06, the glossary | §6, [guide-writing.md](references/guide-writing.md) §5 |
+| an English text is written: code, a document, an interface text, a message, a comment | American English: color, license, catalog, organize, analyze, canceled | DOC-15 |
 | a diagram or a screenshot in a document | Mermaid in the Markdown; screenshots from the browser tests | [guide-documents.md](references/guide-documents.md) §7, §8 |
 | a session ends | the session summary in `records/sessions/` | §8, [guide-decisions.md](references/guide-decisions.md) §5 |
 | the agent made an architectural mistake | a project rule in `AGENTS.md` or an entry in `records/standards-feedback.md` | §8, DOC-14 |
@@ -43,22 +44,24 @@ the map of all skills are there.
 
 `records/` (never in the image, in Git until the closing milestone, FIN-09): `plan.md`, `requirements.md`,
 `decisions.md`, `inbox-index.md`, `sessions/`, `design/`, `reviews/`, `reports/`, `standards-feedback.md`,
-`conversion/` for a conversion. Its `README.md` says how the folder is organised (DOC-02).
+`conversion/` for a conversion. Its `README.md` says how the folder is organized (DOC-02).
 
 The program documentation (DOC-03), with who writes it:
 
 | Written by the generator, never by hand | Written by the agent |
 | --- | --- |
-| `docs/cli.md`, `docs/openapi.json`, `frontend/src/api/generated.ts` | `README.md` (DOC-04), `docs/index.md` |
-| the settings table in `docs/configuration.md` (`<!-- generated: settings -->`) | `docs/functional-spec.md` (DOC-05), `docs/user-guide.md` |
-| the tables of `/config` and the volumes in `docs/data.md` (`<!-- generated: data … -->`) | `docs/installation.md`, `docs/development.md`, `docs/operations.md` |
+| `docs/cli.md`, `docs/openapi.json`, `frontend/src/api/generated.ts` | `README.md` (DOC-04), `docs/README.md` (the map) |
+| the settings table in `docs/configuration.md` (`<!-- generated: settings -->`) | `docs/functional-spec.md` (DOC-05), `docs/user-guide.md`, `docs/faq.md` |
+| the tables of `/config` and the volumes in `docs/data.md` (`<!-- generated: data … -->`) | `docs/installation.md`, `docs/development.md`, `docs/operations.md`, `docs/troubleshooting.md` |
 | `THIRD_PARTY_NOTICES.md` (`scripts/licenses generate`, `aquarium-stack`) | `docs/architecture.md`, `docs/data.md`, `docs/backup.md`, `docs/ui.md` |
 | `CHANGELOG.md`, English part (`aquarium-release`) | `docs/configuration.md` around its table, `docs/api.md`, `docs/security.md` |
 | | `docs/build.md`, `docs/licensing.md`, `docs/patterns.md` (once there is one) |
 | | `docs/glossary.md` (German documents), `docs/adr/`, `SECURITY.md` (when the project publishes), `docs/mcp.md` (with `external-access`) |
 
-The setup step writes a first line into every document the template does not bring (SET-11); the agent fills it as
-the program grows. A document of a building block leaves with the block (SET-03). The image carries `LICENSE`,
+Every document in `docs/` has the same frame, `Overview` first and `See also` last, and a row in the map (DOC-03,
+[guide-documents.md](references/guide-documents.md) §1, §1a). The setup step creates every document the template
+does not bring as a skeleton in that frame and adds its row to the map (SET-11); the agent fills it as the program
+grows. A document of a building block leaves with the block (SET-03). The image carries `LICENSE`,
 `THIRD_PARTY_NOTICES.md` and the license collection; its labels point to the README and `docs/cli.md` (DOC-08).
 What each document holds, heading by heading: [guide-documents.md](references/guide-documents.md).
 
@@ -206,6 +209,7 @@ How to write each one, and how to write for agents: [guide-decisions.md](referen
 | DOC-12 | Pointer files hold only the pointer |
 | DOC-13 | The chat package for chatbots, template-owned |
 | DOC-14 | The learning loop: a mistake becomes a project rule or standards feedback |
+| DOC-15 | Every English text in American English, checked by a structural test |
 
 All in [rules-documentation.md](references/rules-documentation.md). Close by: PRI-06, PRI-10 (in `aquarium-main`);
 PLN-10, PLN-15, PLN-16, PLN-20 (in `aquarium-planning`); GIT-04, GIT-12, AUT-03, AUT-07 (in `aquarium-workflow`);
@@ -232,7 +236,7 @@ STK-06 (in `aquarium-stack`); CLI-11 (in `aquarium-backend`); MCP-06 (in `aquari
 | a `GLOSSARY.md` or `CONTEXT.md` in the root | `docs/glossary.md`, only with German documents (DOC-07) |
 | "Wächter", "Schreiber" in a German text | the English names of the Aquarium parts in every language |
 | SVG, PNG or Excalidraw files for a diagram | Mermaid in the Markdown, versioned with the text |
-| a screenshot taken by hand, or of the developer's own colours | the reviewed reference images of the browser tests, default look |
+| a screenshot taken by hand, or of the developer's own colors | the reviewed reference images of the browser tests, default look |
 | a command in a document that was never run | run it in the dev container, or mark the line as an example |
 | rules in `CLAUDE.md` or `.github/copilot-instructions.md` | `AGENTS.md`; pointer files hold only the pointer (DOC-12) |
 | a chat transcript as the session record | a summary from the template, without secrets |

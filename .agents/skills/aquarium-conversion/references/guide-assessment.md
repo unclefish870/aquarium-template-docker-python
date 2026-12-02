@@ -14,7 +14,7 @@ way to apply them.
 | screenshots, manuals, exports, sample data | `inbox/`, each listed in `records/inbox-index.md` (PLN-15) |
 
 `inbox/` is ignored by Git and never in the image. The program there is the reference: the agent reads it and records
-its behaviour, it never edits it.
+its behavior, it never edits it.
 
 ## 2. Reading in four passes
 
@@ -81,7 +81,7 @@ started.
 
 | Part | Close | Further | Far |
 | --- | --- | --- | --- |
-| backend | Python in modules with separated domain logic: adapted into Aquarium modules | Python without structure: the domain logic is extracted and rebuilt in modules | another language or system: rebuilt in Python from its observed behaviour |
+| backend | Python in modules with separated domain logic: adapted into Aquarium modules | Python without structure: the domain logic is extracted and rebuilt in modules | another language or system: rebuilt in Python from its observed behavior |
 | frontend | built on Tabler: moved onto the template's components and `ui.json` | another web interface: rebuilt with Vue, BootstrapVueNext and Tabler's Sass | no web interface: a new one, designed in the design phase (PLN-16) |
 
 ## 5. The seven pitfalls
@@ -131,7 +131,7 @@ each time before plan approval (CNV-02).
   or copied in, or in the playground for Python (PLN-20). Never on the host, never with the user's real secrets, never
   against the only copy of real data.
 - **Installing:** its dependencies inside that container only, by PRI-15: the ladder first, then the user's consent.
-- **Afterwards:** the container is removed; nothing of it stays in the project except the records and screenshots.
+- **Afterward:** the container is removed; nothing of it stays in the project except the records and screenshots.
 
 ## 7. Screens
 
@@ -160,6 +160,6 @@ copyright line in it are recorded as they are.
 - Sections 1 to 3 have no placeholder left when the inventory is done; `scripts/convert check` refuses otherwise. A
   section that does not apply says so ("no Git history: loose files").
 - The functions are the heart of it: every route, command, menu entry, job, import and export, notification, and the
-  behaviour found only in the code (a default, a rounding, a silent retry). They feed the deviation report.
+  behavior found only in the code (a default, a rounding, a silent retry). They feed the deviation report.
 - Written in the working language; never a secret value; personal data from screenshots or samples removed.
 - The inventory changes when something new turns up later; the deviation report follows it.

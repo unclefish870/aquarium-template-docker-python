@@ -27,7 +27,7 @@ Every decision goes into `records/decisions.md` at once. An ADR in `docs/adr/` c
 | the program never converts currencies, by the user's wish | ADR: a deliberate no that someone will propose again |
 | the import page shows 50 rows per page | `decisions.md` only: easy to change |
 | a job uses the job system | neither: the rule decides it (STK-01), nothing was chosen |
-| the user's colour for the brand | `decisions.md` only (and `ui.json`) |
+| the user's color for the brand | `decisions.md` only (and `ui.json`) |
 
 ## 2. Writing an ADR
 
@@ -179,7 +179,7 @@ reaching into another's tables), it says so, names its reasoning, fixes it, and 
   layout in the tree. Write down what no file says: the reason, the convention, the trap.
 - **A pointer says when to follow it.** "Before changing an amount, read ADR 0007" is followed; "see ADR 0007" is
   skipped.
-- **Every sentence must change behaviour.** A line the agent would follow anyway ("write clean code") costs reading
+- **Every sentence must change behavior.** A line the agent would follow anyway ("write clean code") costs reading
   time in every session and says nothing; delete it.
 - **Pointer files stay pointers** (DOC-12): a rule found in `CLAUDE.md`, `GEMINI.md`, `QWEN.md`,
   `.github/copilot-instructions.md` or `.aider.conf.yml` moves to `AGENTS.md`.

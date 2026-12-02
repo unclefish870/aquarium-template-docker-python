@@ -33,7 +33,7 @@ stops the publication; a WARN is named to the user.
 
 | Check | How | FAIL when |
 | --- | --- | --- |
-| The tag | `git rev-parse vX.Y.Z`; the version in `pyproject.toml` at that commit | missing, or not equal (normalised for a pre-release) |
+| The tag | `git rev-parse vX.Y.Z`; the version in `pyproject.toml` at that commit | missing, or not equal (normalized for a pre-release) |
 | Gates | `scripts/gates full` and `scripts/gates mutation --all`, or the levels the user decided (QUA-14), green on the tagged commit | either red or not run on it |
 | CI | `gh run list --branch main --limit 5` | the run of the tagged commit is not green |
 | Architectures | the chosen architectures checked natively by the CI (REL-06) | one not checked and not named |
@@ -96,7 +96,7 @@ gh attestation verify <file>.tar --repo <owner>/<program>           # public rep
 | The workflow stopped before anything was published (tag and version differ, a gate red) | report it; the version stays unpublished; fix it in the next milestone and publish that version |
 | Something was published (an image, a release) and is wrong | the version is spent: never move the tag, never overwrite the image; fix and publish the next PATCH; the user decides whether the wrong release is marked or deleted |
 | The upload of assets broke off | continue it into the same release; do not delete and start over (REL-10) |
-| A deployment fails after the update | REL-09: put the previous image back; after a successful migration also `restore` the backup the update made (`docs/operations.md`) |
+| A deployment fails after the update | REL-09: put the previous image back; after a successful migration also `restore` the backup the update made (`docs/installation.md`) |
 | A security fix is urgent | a short milestone with only the fix, its gates and its version, then publish it; the waiting time of a package is skipped only by its one-time switch (`aquarium-stack`) |
 
 ## 7. After publishing

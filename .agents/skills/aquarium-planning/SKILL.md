@@ -9,7 +9,7 @@ metadata:
 
 # aquarium-planning
 
-The way from the first message to an approved plan, and how the program keeps growing afterwards. Planning runs the
+The way from the first message to an approved plan, and how the program keeps growing afterward. Planning runs the
 same way in every autonomy mode; nothing of the program is built before the plan is approved (PLN-14).
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
@@ -147,7 +147,7 @@ Own ideas go to the "Suggestions" list with one sentence of reason, never into t
 Every new program, and every conversion that rebuilds the interface, gets a design phase before its first screen
 (PLN-16); plan it as a step. The user's
 style and material come first; then two or three directions as equals, or one close to the user's model or finished
-design, in `playground/design/`, built only with the package's means. Fonts are asked; every colour and font is agreed
+design, in `playground/design/`, built only with the package's means. Fonts are asked; every color and font is agreed
 and written as tokens into `ui.json`; every place where a rule forced a deviation is told and recorded in
 `records/design/`. The design phase also confirms the building blocks of the interface (BLK-04). How it is built:
 `aquarium-ui`.
@@ -157,7 +157,7 @@ and written as tokens into `ui.json`; every place where a rule forced a deviatio
 When a decision needs variants side by side, or a technical question needs a measurement, compare them in
 `playground/<topic>/` (PLN-20, PLN-14): question and criteria first, test data only, decision by PRI-09, result into
 the records, the chosen variant rebuilt properly, the topic deleted in its own commit. Before plan approval only with
-the user's consent in each case; afterwards as the working agreement says. Playground code never moves into the
+the user's consent in each case; afterward as the working agreement says. Playground code never moves into the
 program.
 
 ## 9. Changes and extension cycles

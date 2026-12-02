@@ -116,7 +116,7 @@ query per row: `selectinload` for the many side, `joinedload` for one-to-one, or
   `RefusedError` and is not tried again. The store does not retry by itself.
 - Many rows in batches of a few hundred to a few thousand per statement; a large import as a task with items.
 - Each process keeps a small pool (`external_db.pool_size`, `max_overflow`); processes × (pool + overflow) stays below
-  the server's `max_connections`, as `docs/operations.md` shows. Never raise the pool to solve a slow query.
+  the server's `max_connections`, as `docs/installation.md` shows. Never raise the pool to solve a slow query.
 
 **When it is away:** the commands that need it fail with exit code 4 and name host and database; `health` stays
 healthy; nothing else of the program stops. A use case that writes the external database and the SQLite files writes

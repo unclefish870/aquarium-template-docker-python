@@ -105,7 +105,7 @@ def _project(root: Path) -> Path:
     _write(root, ".agents/skills/aquarium-main/SKILL.md", "skill\n")
     _write(root, "records/plan.md", PLAN)
     _write(root, "records/inbox-index.md", INDEX)
-    for name in ("AGENTS.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "uv.lock", "docs/index.md"):
+    for name in ("AGENTS.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "uv.lock", "docs/README.md"):
         _write(root, name, "x\n")
     _write(root, "frontend/package-lock.json", "{}\n")
     _write(root, "src/app/banner.txt", "demo\n")
@@ -452,7 +452,7 @@ def test_a_block_the_code_uses_is_never_removed_for_missing_in_the_plan(tmp_path
     )
 
 
-def test_the_armour_and_the_key_names_of_a_secret_file_are_no_leak(tmp_path: Path) -> None:
+def test_the_armor_and_the_key_names_of_a_secret_file_are_no_leak(tmp_path: Path) -> None:
     """B11: a PEM or JSON secret shares its frame with every such file; its value counts."""
     root = _project(tmp_path)
     _write(root, ".dockerignore", "**/.secrets/\n")

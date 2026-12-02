@@ -162,7 +162,7 @@ in `docs/operations.md`.
 - **Logic lives with its data.** A function that mostly reads another value's fields belongs on that value, or in the
   domain module that owns it.
 - **Branching on a kind in several places** is a missing concept: one `match` over an `Enum` in the domain is fine; the
-  same `match` in three use cases means the kind should carry the behaviour, or the decision belongs to one function.
+  same `match` in three use cases means the kind should carry the behavior, or the decision belongs to one function.
 - **No speculative generality** (PRI-11): no option nobody sets, no second implementation "for later", no hook for a
   plugin. The second real case brings the abstraction, shaped by what the two cases actually share.
 - **Consistency first.** Inside the program, the pattern the template uses wins over a cleaner idea of your own

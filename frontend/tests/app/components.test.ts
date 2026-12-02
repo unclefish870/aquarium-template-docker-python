@@ -1,4 +1,4 @@
-// The template's components on Tabler's (STK-02): each says in words what its colour shows (UI-14), and each renders
+// The template's components on Tabler's (STK-02): each says in words what its color shows (UI-14), and each renders
 // Tabler's classes, so that the look comes from Tabler and the tokens.
 import { readFileSync } from "node:fs";
 import { Inbox, Play } from "@lucide/vue";
@@ -119,7 +119,7 @@ describe("the timeline", () => {
     { key: 1, title: "Job 7 started", time: "2026-11-02T10:00:00Z" },
   ] as const;
 
-  it("shows each entry with its time for people and machines, and an icon in its colour", async () => {
+  it("shows each entry with its time for people and machines, and an icon in its color", async () => {
     const wrapper = await mountPart(TimelineList, { entries });
     const events = wrapper.findAll(".timeline-event");
     expect(events).toHaveLength(2);
@@ -171,7 +171,7 @@ describe("the key-value grid", () => {
 });
 
 describe("the tile card", () => {
-  it("shows a coloured edge, a ribbon, its title, content and footer", async () => {
+  it("shows a colored edge, a ribbon, its title, content and footer", async () => {
     const wrapper = await mountPart(
       TileCard,
       { title: "Backups", status: "danger", statusSide: "start", ribbon: "new" },
@@ -230,10 +230,10 @@ describe("the stat card", () => {
 });
 
 describe("the avatars", () => {
-  it("give the same name the same colour of the palette", () => {
-    const colours = ["ada", "grace", "linus", "margaret", "ken", "barbara"].map(paletteOf);
-    expect(colours.every((colour) => colour >= 1 && colour <= PALETTE_SIZE)).toBe(true);
-    expect(new Set(colours).size).toBeGreaterThan(1);
+  it("give the same name the same color of the palette", () => {
+    const colors = ["ada", "grace", "linus", "margaret", "ken", "barbara"].map(paletteOf);
+    expect(colors.every((color) => color >= 1 && color <= PALETTE_SIZE)).toBe(true);
+    expect(new Set(colors).size).toBeGreaterThan(1);
     expect(paletteOf("ada")).toBe(paletteOf("ada"));
   });
 
@@ -262,7 +262,7 @@ describe("the avatars", () => {
     expect(wrapper.find(".visually-hidden").text()).toBe("ada, grace, linus, ken, barbara");
   });
 
-  it("have a colour for every colour of the palette in ui.json", () => {
+  it("have a color for every color of the palette in ui.json", () => {
     const ui = JSON.parse(readFileSync("../config/frontend/ui.json", "utf-8")) as {
       tokens: object;
     };

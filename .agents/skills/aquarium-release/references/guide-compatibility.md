@@ -16,7 +16,7 @@ update without the user doing anything. Whatever would make them act is breaking
 | Exit codes | ARC-11, `docs/operations.md` | a case gets a different code |
 | HTTP API below `/api/v1/` | `docs/openapi.json` (generated) | an endpoint, a parameter or a response field removed or renamed, a parameter becomes required, a status code changes |
 | MCP tools (block `external-access`) | the catalog, `docs/mcp.md` | as the API |
-| Settings | `config/settings/settings.xml`, the table in `docs/configuration.md` | a key removed or renamed, its type or unit changed, its default changes behaviour |
+| Settings | `config/settings/settings.xml`, the table in `docs/configuration.md` | a key removed or renamed, its type or unit changed, its default changes behavior |
 | Environment variables | `config/build/environment.toml`, `docs/configuration.md` | a name removed or renamed, its meaning changed |
 | Data | the migrations, `docs/data.md` | data cannot be read, or something stored is lost (never allowed: §4) |
 | `/config` and `/data` | the data map, `docs/data.md` | a file or folder users or their tools read or write moves |
@@ -34,13 +34,13 @@ within the documented limits. A change there is not breaking; one users will not
 
 | Change | Kind |
 | --- | --- |
-| a new command, option with a default that keeps the old behaviour, endpoint, optional field, setting with a default that keeps the old behaviour | compatible (MINOR) |
+| a new command, option with a default that keeps the old behavior, endpoint, optional field, setting with a default that keeps the old behavior | compatible (MINOR) |
 | a new field in a `--json` result or an API response | compatible (MINOR) |
-| a new behaviour switched on by a setting whose default keeps the old one | compatible (MINOR) |
+| a new behavior switched on by a setting whose default keeps the old one | compatible (MINOR) |
 | a new look, a new layout, new texts | compatible; named when visible |
-| a bug fixed whose old behaviour was clearly wrong (a wrong total, a crash, a check that let invalid data through) | a fix (PATCH), named in the changelog |
+| a bug fixed whose old behavior was clearly wrong (a wrong total, a crash, a check that let invalid data through) | a fix (PATCH), named in the changelog |
 | something removed, renamed, its meaning changed | breaking |
-| a default of behaviour changed (what runs, when, how often, what is kept) | breaking |
+| a default of behavior changed (what runs, when, how often, what is kept) | breaking |
 | an input refused that used to be accepted, unless it was invalid and harmed data | breaking |
 | a manual step after the update (a new required secret, a new volume, a changed port) | breaking |
 | a raised requirement of the host (more memory, a newer Docker, another architecture dropped) | breaking |
@@ -90,9 +90,9 @@ The older program refuses data a newer one migrated; the way back is the backup 
 | Instead of | Do |
 | --- | --- |
 | changing what an option or setting does | a new option or setting; the old one keeps its meaning |
-| changing a default of behaviour | the new behaviour behind a setting whose default is the old one; the default may flip in the next MAJOR |
+| changing a default of behavior | the new behavior behind a setting whose default is the old one; the default may flip in the next MAJOR |
 | removing a command, option, setting or field | keep it working, mark it deprecated in its help text, in `docs/` and under "Deprecated" in the changelog, and remove it in the next MAJOR |
-| making an argument or a parameter required | give it a default that reproduces the old behaviour |
+| making an argument or a parameter required | give it a default that reproduces the old behavior |
 | refusing input that used to work | accept it as before and warn in the log, or convert it; refuse only in the next MAJOR |
 | removing a field from `--json` or an API response | keep it until the next MAJOR, even when nothing in the program reads it |
 | moving a file in `/config` or `/data` that users touch | move it with a migration and leave nothing behind that they would miss |

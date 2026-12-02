@@ -12,8 +12,8 @@ changelog and the tag are in `aquarium-release`; the commands that lose work are
 | --- | --- |
 | users or the API can do something new | `feat` |
 | something that was wrong now works | `fix` |
-| the same behaviour, another structure | `refactor` |
-| the same behaviour, measurably faster or smaller | `perf` |
+| the same behavior, another structure | `refactor` |
+| the same behavior, measurably faster or smaller | `perf` |
 | only `docs/`, the README, comments | `docs` |
 | only tests | `test` |
 | packages, the lock files, the Dockerfile, `targets.toml`, build scripts | `build` |

@@ -26,7 +26,7 @@ tables, migrations, formats and the external database in `aquarium-data`; the vi
 | `modules/<module>/application/use_cases/` | one class per command (or a few close ones per file), called with the command's arguments | **every program function** |
 | `modules/<module>/application/ports/` | `Protocol`s at the edges: a store, a tool, a service | a port only where storage, a tool or a service is behind it (ARC-06) |
 | `modules/<module>/application/settings.py` | the module's settings dataclass | a setting the user changes (§9) |
-| `modules/<module>/adapters/` | what fulfils the ports: Django models, files, tools, calls out | `aquarium-data` (stores), §8 (calls out) |
+| `modules/<module>/adapters/` | what fulfills the ports: Django models, files, tools, calls out | `aquarium-data` (stores), §8 (calls out) |
 | `modules/<module>/__init__.py` | the public interface (ARC-04) | every name the catalog and `bootstrap.py` import |
 | `catalog/commands.py` | every command, `COMMANDS`; `verbs.py` the verbs (`OWN`) | the catalog entry (§4) |
 | `bootstrap.py` | the composition root: every use case under its command's key | the wiring (§2 step 6) |

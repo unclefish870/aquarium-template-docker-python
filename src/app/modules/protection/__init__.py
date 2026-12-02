@@ -1,7 +1,7 @@
 """The protection module: originals kept before a change, the undo log, `undo job` (DAT-12).
 
 A task makes a change reversible through its own `ChangeGuard`
-port, which `ProtectChange` fulfils; bootstrap.py wires them. The names below are the public
+port, which `ProtectChange` fulfills; bootstrap.py wires them. The names below are the public
 interface (ARC-04).
 """
 

@@ -124,7 +124,7 @@ path in the container; `command:` and `entrypoint:` are replaced whole.
 | `mem_limit:` | the container's memory limit | only on the user's yes (CTR-12) |
 | `x-<name>:` at the top level | an extension Compose ignores; systems read their own (`x-casaos`) | CasaOS |
 
-**Behaviour that matters here:**
+**Behavior that matters here:**
 
 - **Named volume or folder of the host.** An empty named volume is filled with what the image has at that path, owner
   included, on its first use; a folder of the host is used as it is, with its owner. That is why the template's
