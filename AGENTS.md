@@ -109,8 +109,8 @@ round in the skill `aquarium-planning`.
 | --- | --- |
 | Open the dev container | `scripts/dev` (or the editor's dev container support) |
 | Fast gates (every commit) | `scripts/gates fast` |
-| Check gates (every step) | `scripts/gates check` |
-| Full gates (milestone, release, closing) | `scripts/gates full` |
+| Check gates (every step) | `scripts/gates check [--depth short\|standard\|thorough]` |
+| Full gates (milestone, release, closing) | `scripts/gates full [--depth short\|standard\|thorough]` |
 | Mutation testing (milestone; `--all` for release and closing) | `scripts/gates mutation` |
 | Setup step M1-S1 | `scripts/setup check --plan records/plan.md`, `scripts/setup apply --from-plan records/plan.md --description "…" --owner "…" --backup-working-data yes\|no` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
@@ -118,6 +118,7 @@ round in the skill `aquarium-planning`.
 | Closing milestone: checks and clean-up | `scripts/finish check`, `scripts/finish blocks`, `scripts/finish clean`, `scripts/finish inbox`, `scripts/finish secrets`, `scripts/finish records` |
 | Add or update a package (dev container) | `uv add <name>==<version>`, `npm install --save-exact <name>@<version>` |
 | Update Python, the tools, the browser, the Debian snapshot | `scripts/update_toolchain update` |
+| The toolchain as attachments of a release (with permission) | `scripts/update_toolchain release vX.Y.Z [--confirm]`; a project that does not publish: `scripts/update_toolchain upload [--confirm]` |
 | Mirror the base image and uv, or keep them as files | `scripts/mirror_images [--confirm\|--save\|--load]` |
 | Update the Aquarium standards | `scripts/update_standards check`, `scripts/update_standards apply`, `scripts/update_standards decline <version>` |
 | Convert an existing repository (way A / visual check) | `scripts/convert prepare`, `scripts/convert check`, `scripts/convert screens` |

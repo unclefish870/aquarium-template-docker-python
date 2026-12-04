@@ -1,6 +1,6 @@
 ---
 name: aquarium-release
-description: "Versions, publishing and standards updates of an Aquarium program: a SemVer version at every milestone end, with changelog entry and tag; 0.0.0 through 0.x to the scope's version; breaking changes; CHANGELOG.md with git-cliff; publishing only if the project publishes; updating and rolling back a deployment; toolchain releases; open-source files; the update check, applying or declining a newer version, what is new. Use when: a milestone ends and gets its version; choosing or checking a version number; writing the changelog or a migration section; deciding whether a change is breaking; publishing a version or pre-release; the update check at session start or extension cycle; a newer Aquarium version is offered, applied or declined; a toolchain release was uploaded; a deployment is updated or rolled back. Not for: packages, Python, Node.js, toolchain (aquarium-stack); the image (aquarium-container); commits, branches, merges, permissions (aquarium-workflow); the closing checklist (aquarium-closing)."
+description: "Versions, publishing and standards updates of an Aquarium program: a SemVer version at every milestone end, with changelog entry and tag; 0.0.0 through 0.x to the scope's version; breaking changes; CHANGELOG.md with git-cliff; publishing only if the project publishes; updating and rolling back a deployment; the toolchain in every release; open-source files; the update check, applying or declining a newer version, what is new. Use when: a milestone ends and gets its version; choosing or checking a version number; writing the changelog or a migration section; deciding whether a change is breaking; publishing a version or pre-release; the update check at session start or extension cycle; a newer Aquarium version is offered, applied or declined; a toolchain release was uploaded; a deployment is updated or rolled back. Not for: packages, Python, Node.js, toolchain (aquarium-stack); the image (aquarium-container); commits, branches, merges, permissions (aquarium-workflow); the closing checklist (aquarium-closing)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -40,16 +40,13 @@ branches and permissions are in `aquarium-workflow`.
 | a milestone ends in a project that publishes | ask whether this version goes out, as a release or a pre-release; then publish with the user's yes | §6, [guide-publishing.md](references/guide-publishing.md) |
 | the session starts, an extension cycle starts | `scripts/update_standards check`; a newer version is proposed | §7, [guide-standards.md](references/guide-standards.md) |
 | the user says yes or no to a newer Aquarium version | `apply` (after `--dry-run`) or `decline`; then tell what is new | §7, [guide-standards.md](references/guide-standards.md) |
-| a new toolchain release was uploaded | the keep/delete question (REL-05) | §8 |
+| a new `toolchain-<date>` was uploaded, or the user wants space back | the keep/delete question (REL-05) | §8 |
 | a deployment is updated, an update failed, the user wants the previous version | REL-09 and `docs/installation.md` | §9 |
 
 ## 2. Versions
 
-| Part | Raised when | Users of the previous version |
-| --- | --- | --- |
-| MAJOR | a breaking change: commands, the API, settings, the data or the behavior change so that users must adapt something | must act; the changelog says what to do |
-| MINOR | a new function; everything that worked before works unchanged | update without changes |
-| PATCH | a fix, a security fix, a small internal correction | update without changes |
+MAJOR for a breaking change users must adapt to, MINOR for a new function, PATCH for a fix; the table with what each
+means for the users of the previous version is REL-08's.
 
 - **From the commits:** `!` or `BREAKING CHANGE:` → MAJOR (in 0.x MINOR); `feat` → MINOR; only `fix`, `perf`,
   `refactor`, `docs`, `build`, `ci`, `test`, `chore` → PATCH; only `chore(playground)` → no version. The agent names
@@ -170,15 +167,18 @@ scripts/update_standards decline X.Y.Z              # after the user's no
 The conversation, the dry run, the report, links, new `AGENTS.md` blocks and the migration milestone:
 [guide-standards.md](references/guide-standards.md).
 
-## 8. Toolchain releases
+## 8. The toolchain in the release
 
-Toolchain releases hold only files without a dependable source; they are never changed, and every new version goes
-into a new release (REL-01, REL-03, REL-04). They exist only with GitHub and have nothing to do with publishing the
-program. Updating Python, the tools, the browser or the Debian snapshot and the upload with `scripts/update_toolchain`
-are in `aquarium-stack`; a file for the image in `aquarium-container`.
+Every release `vX.Y.Z` carries the toolchain of its state as six attachments: one archive per architecture with what
+the build takes, the source packages, the SBOMs, the list of every file and `SHA256SUMS` (REL-01, REL-03, REL-04).
+`scripts/update_toolchain release vX.Y.Z` bundles them and, with `--confirm` and the user's yes, attaches them to the
+draft the release workflow made; a published release is never changed. A project on GitHub that does not publish
+keeps its files outside the small zone in a `toolchain-<date>` of its own (`upload`, SET-07). Updating Python, the
+tools, the browser or the Debian snapshot is in `aquarium-stack`; a file for the image in `aquarium-container`.
 
-After every new toolchain release the agent lists all toolchain releases with content, size and the program versions
-that need them, and asks: keep all, or delete up to which version? It names the versions that would no longer be
+Old releases stay. When a new `toolchain-<date>` was uploaded, or the user wants space back, the agent lists the
+releases with their attachments, size and the program versions that need them, and asks: keep all, or delete up to
+which version? It names the versions that would no longer be
 buildable, deletes only after an explicit yes, and records the choice (REL-05). In autonomous mode everything is kept
 and the question waits for the closing milestone. Archived files in Git are never deleted.
 
@@ -211,11 +211,11 @@ not exist.
 
 | Rule | In one sentence |
 | --- | --- |
-| REL-01 | A toolchain release holds only files without a dependable source, as delivered, never changed |
+| REL-01 | Every release carries its toolchain: only files without a dependable source, as delivered, never changed |
 | REL-02 | Packages through the package managers and lock files; Dependabot; `update_toolchain` for the rest |
 | REL-03 | Every file from its source or an archive; the size zones of archived files; self-provided packages |
-| REL-04 | Mirrors of the base image and uv; the Debian sources and SBOMs in the sources release |
-| REL-05 | After a new toolchain release: keep all, or delete up to which version, only after a yes |
+| REL-04 | Mirrors of the base image and uv; the Debian sources of the handed-out images and SBOMs in the release |
+| REL-05 | Old releases stay; deleting up to a version only after the keep/delete question and a yes |
 | REL-06 | CI on every push, native runners for every chosen architecture |
 | REL-07 | Publishing only in a project that publishes, after the user's yes; the release workflow started for a tag |
 | REL-08 | A version at every milestone end by SemVer from the commits; 0.0.0 → 0.x → the scope's version; the user decides only about publishing |
@@ -263,7 +263,7 @@ CLI-08 (in `aquarium-backend`); FIN-10 (in `aquarium-closing`).
   a down-migration.
 - A breaking change of the API inside `/api/v1/` with the block `external-access`.
 - A standards update applied without the user's yes, or project code changed by it; a declined version offered again.
-- A toolchain release deleted without the keep/delete question and an explicit yes.
+- A release or its attachments deleted without the keep/delete question and an explicit yes.
 
 ## 14. Files of this skill
 
@@ -274,4 +274,4 @@ CLI-08 (in `aquarium-backend`); FIN-10 (in `aquarium-closing`).
 | [references/guide-changelog.md](references/guide-changelog.md) | the changelog entry, the migration section, the German part, highlights |
 | [references/guide-publishing.md](references/guide-publishing.md) | a project that publishes: the question at the milestone end, the readiness check, publishing, verifying, a failed release |
 | [references/guide-standards.md](references/guide-standards.md) | the update check, applying or declining a newer Aquarium version, telling the user what is new, a migration milestone |
-| [references/rules-release.md](references/rules-release.md) | the binding rules of versions, publishing, toolchain releases and standards updates (REL) |
+| [references/rules-release.md](references/rules-release.md) | the binding rules of versions, publishing, the toolchain of releases and standards updates (REL) |

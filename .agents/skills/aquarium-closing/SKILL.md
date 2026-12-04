@@ -114,7 +114,7 @@ so a new machine starts from `AGENTS.md` (DOC-11), which therefore carries every
 | `scripts/finish secrets` (host) | the entries of `.secrets/` for the talk with the user |
 | `scripts/finish records --apply` | records out of Git for the GitHub variants |
 | `scripts/gates full`, `scripts/gates mutation --all` | the proof of step 5 |
-| `scripts/mirror_images --confirm`, `scripts/update_toolchain upload --confirm` | the upload of local first, with permission |
+| `scripts/mirror_images --confirm`, `scripts/update_toolchain upload --confirm` (or `release vX.Y.Z --confirm` when the project publishes) | the upload of local first, with permission |
 
 ## 8. Rules of this area
 

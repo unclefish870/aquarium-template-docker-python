@@ -56,21 +56,22 @@ A dual license ("MIT OR Apache-2.0") is read as the user may choose; the more pe
 | --- | --- | --- | --- |
 | Permissive (MIT, BSD, Apache-2.0, ISC, PSF, Zlib, 0BSD, Unlicense, CC0 …) | yes | yes | yes |
 | Font (OFL-1.1) | as font files, unchanged, with the text; never sold alone; a changed font without its reserved names | yes | yes |
-| Weak copyleft (LGPL, MPL-2.0) | only unchanged and replaceable (a package file of its own in the image), with license text and source reference, after the user's decision (W3) | yes | yes; the audit does not ask |
-| Strong copyleft (GPL) | never | yes, with the source of exactly that version (LIC-04) | yes, when it does not restrict publishing the project |
-| Network copyleft (AGPL) | never | only after the user's explicit decision | refused by the audit |
+| Weak copyleft (LGPL, MPL-2.0) | only unchanged and replaceable (a package file of its own in the image), with license text and source reference, after the user's decision (W3) | as Debian's package; from its vendor refused by the audit (LIC-04) | yes; the audit does not ask |
+| Strong copyleft (GPL) | never | as Debian's package, whose source the release carries (LIC-04); from its vendor refused by the audit | yes, when it does not restrict publishing the project |
+| Network copyleft (AGPL) | never | only after the user's explicit decision (W3), as Debian's package; from its vendor refused by the audit (LIC-04) | refused by the audit |
 | Not open source, unclear, none | only on the user's explicit wish, then no publication (PRI-08) | the same | a good reason and the user's consent |
 
 - **Calling a program is aggregation (LIC-03):** a GPL program behind the tool runner leaves the program's code under
   its own license. A Python binding that links the GPL library into the process does not: Exiv2 as a program is
-  allowed, `py3exiv2` is not.
+  allowed, `py3exiv2` is not. Shipped in the image, the program comes from Debian (`exiv2`), whose source package the
+  release carries; a copyleft program from its vendor fails the audit (LIC-04).
 - **What reaches the browser counts as shipped:** an npm dependency whose code goes into the built files is judged like
   a runtime package; a build or test tool is development only.
 - **The whole tree counts:** a permissive package that pulls in a GPL one is a GPL problem. Look at the transitive
   packages (`uv tree --package <name>`, `npm ls --all <name>`) before deciding.
 - **A Debian package** brings its licenses from its `copyright` file; the inventory reads them per architecture
   (`config/build/debian_runtime.toml`). Prefer Debian's package for a system library or program when Debian has a
-  version that fits: its license and source come with the inventory and the sources release.
+  version that fits: its license and source come with the inventory and the sources attachment of the release.
 
 ## 4. Recording it in `config/build/licenses.toml`
 
@@ -112,13 +113,13 @@ Published images also get an SBOM (syft) and the base image's source packages (R
 
 ## 6. Shipping a GPL program
 
-When a program under the GPL goes into the image (as a Debian package or from its vendor):
+When a program under the GPL goes into the image (as a Debian package; a vendor's copyleft program fails the audit,
+LIC-04):
 
 1. its full license text in the image's license collection;
 2. its copyright notices unchanged;
-3. the complete source of exactly the shipped version in the sources release, attached to every program release
-   (a Debian package's source comes with the Debian sources automatically; a vendor's program needs its source archive
-   recorded beside the binary);
+3. the complete source of exactly the shipped version in the sources attachment of every program release
+   (a Debian package's source comes with the Debian sources automatically);
 4. own changes to it published as source (better: no changes, only a wrapper);
 5. the licenses of every library it links statically.
 

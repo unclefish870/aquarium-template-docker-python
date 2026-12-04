@@ -1,7 +1,7 @@
 """A request waiting for a decision: the state machine for "a job waits for approval" (DAT-10).
 
-A job ends; it has no state "waiting for a person". Work that needs a decision first (a payment the
-bank wants confirmed with a TAN, a mail someone releases) is modeled as data of the program in two
+A job ends; it has no state "waiting for a person". Work that needs a decision first (an order the
+supplier confirms with a code, a mail someone releases) is modeled as data of the program in two
 commands: `submit <object>` stores a `PendingApproval` and answers with its ID, `approve <object>
 <id>` (or `reject`) decides it, and only the approval queues the work as a job. This file is the
 reference for the rules of such a request, pure and without storage:

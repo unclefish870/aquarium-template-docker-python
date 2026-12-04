@@ -27,13 +27,14 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import os
 import re
 import subprocess
 import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import licenses as license_tool
 import prune
@@ -58,6 +59,7 @@ TARGETS_PATH = Path("config/build/targets.toml")
 PYPROJECT_PATH = Path("pyproject.toml")
 DOCKERFILE_PATH = Path("Dockerfile")
 AGENTS_PATH = Path("AGENTS.md")
+GATES_PATH = Path("config/build/gates.toml")
 LICENSE_PATH = Path("LICENSE")
 README_PATH = Path("README.md")
 
@@ -259,8 +261,9 @@ class SetupConfig:
                 raise ValueError("local only has no repository; drop --repository (GIT-09)")
         elif self.repository and not _GITHUB_REPO.search(self.repository):
             raise ValueError(
-                f"{self.repository} is not a GitHub repository; the toolchain release and the "
-                "image mirrors need one (SET-07, SET-08); another host is local only (GIT-09)"
+                f"{self.repository} is not a GitHub repository; the releases with the toolchain "
+                "and the image mirrors need one (SET-07, SET-08); another host is local only "
+                "(GIT-09)"
             )
         elif not self.resolved_repo_slug():
             raise ValueError(
@@ -281,6 +284,7 @@ class SetupReport:
     updated_files: list[str] = field(default_factory=list)
     created_files: list[str] = field(default_factory=list)
     next_actions: list[str] = field(default_factory=list)
+    core_recorded: bool = False
 
 
 def mandatory_items(root: Path = ROOT) -> tuple[list[str], list[str]]:
@@ -636,6 +640,16 @@ def _decouple_targets(root: Path, config: SetupConfig) -> list[str]:
     path.write_text(text, encoding="utf-8")
     _track_in_git(root, in_git)
     return in_git
+
+
+def _set_depth(root: Path) -> None:
+    """The project tests at the depth `standard`; the template tests at `thorough` (QUA-14)."""
+    path = root / GATES_PATH
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        re.sub(r'^depth = "[a-z]+"', 'depth = "standard"', text, flags=re.MULTILINE),
+        encoding="utf-8",
+    )
 
 
 def _write_license(root: Path, config: SetupConfig) -> None:
@@ -997,7 +1011,95 @@ def _complete_records(root: Path, *, include_conversion: bool = False) -> list[s
     return created
 
 
-_WRITTEN = (PYPROJECT_PATH, DOCKERFILE_PATH, TARGETS_PATH, LICENSE_PATH, README_PATH, AGENTS_PATH)
+def _write_project_section(root: Path, created: list[str], git_files: list[str]) -> bool:
+    """Writes `[project]` in config/build/blocks.toml for project-owned files (BLK-03, QUA-14)."""
+    manifest_file = root / prune.MANIFEST_PATH
+    if not manifest_file.is_file():
+        return False
+    manifest = prune.load_manifest(root)
+    other_globs = [
+        glob
+        for owner_name, globs in prune.manifest_owners(manifest).items()
+        if owner_name != "project"
+        for glob in globs
+    ]
+    candidates: set[str] = set()
+    for name in ("README.md", "SECURITY.md"):
+        if (root / name).is_file():
+            candidates.add(name)
+    if (root / "records").is_dir() and any(p.is_file() for p in (root / "records").rglob("*")):
+        candidates.add("records/**")
+    for rel in created:
+        if rel.startswith("records/"):
+            continue
+        candidates.add("docs/adr/**" if rel.startswith("docs/adr/") else rel)
+    candidates.update(git_files)
+    project_files = sorted(
+        entry
+        for entry in candidates
+        if entry.endswith("/**")
+        or not any(PurePosixPath(entry).full_match(glob) for glob in other_globs)
+    )
+    if not project_files:
+        return False
+    base = prune.without_sections(manifest_file.read_text(encoding="utf-8"), {"[project]"})
+    block_lines = [
+        "[project]",
+        "# Files owned by this project, not Aquarium Core (BLK-03, QUA-14): own business modules,",
+        "# their tests and frontend folders, project docs, records/ and deploy/.",
+        "files = [",
+        *(f'    "{entry}",' for entry in project_files),
+        "]",
+    ]
+    manifest_file.write_text(base.rstrip("\n") + "\n\n" + "\n".join(block_lines) + "\n", "utf-8")
+    return True
+
+
+def _record_core_green(root: Path) -> bool:
+    """Records the current tree as Aquarium Core's green state via `scripts/gates` (QUA-14)."""
+    if not ((root / ".git").exists() and (root / "scripts" / "gates").is_file()):
+        return False
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    subprocess.run(
+        ["bash", "scripts/gates", "record-core"],  # noqa: S607 - bash from PATH
+        cwd=root,
+        env=env,
+        check=True,
+    )
+    return True
+
+
+_WRITTEN = (
+    PYPROJECT_PATH, DOCKERFILE_PATH, TARGETS_PATH, LICENSE_PATH, README_PATH, AGENTS_PATH,
+    GATES_PATH,
+)  # fmt: skip
+
+
+def _fill_dry_run_report(
+    root: Path,
+    config: SetupConfig,
+    report: SetupReport,
+    targets: dict[str, object],
+    *,
+    regenerate: bool,
+) -> SetupReport:
+    """Populates `report` for `--dry-run` without writing any file."""
+    report.updated_files.extend(str(path) for path in _WRITTEN)
+    report.git_files = _keep_in_git(root, config, targets)
+    if report.git_files:
+        report.updated_files.append(".gitignore")
+    report.created_files.extend(
+        rel
+        for rel in [*_DOC_SKELETONS, "docs/glossary.md"]
+        if not (root / rel).is_file()
+        and (rel != "docs/glossary.md" or "de" in config.doc_languages)
+    )
+    if (root / MAP_PATH).is_file() and any(rel.startswith("docs/") for rel in report.created_files):
+        report.updated_files.append(str(MAP_PATH))
+    report.updated_files.append(str(prune.MANIFEST_PATH))
+    if regenerate:
+        report.updated_files.extend([str(license_tool.NOTICES_PATH), "reference.tinydb"])
+    return report
 
 
 def apply_setup(
@@ -1023,23 +1125,7 @@ def apply_setup(
     )
     targets = tomllib.loads((root / TARGETS_PATH).read_text(encoding="utf-8"))
     if dry_run:
-        report.updated_files.extend(str(path) for path in _WRITTEN)
-        report.git_files = _keep_in_git(root, config, targets)
-        if report.git_files:
-            report.updated_files.append(".gitignore")
-        report.created_files.extend(
-            rel
-            for rel in [*_DOC_SKELETONS, "docs/glossary.md"]
-            if not (root / rel).is_file()
-            and (rel != "docs/glossary.md" or "de" in config.doc_languages)
-        )
-        if (root / MAP_PATH).is_file() and any(
-            rel.startswith("docs/") for rel in report.created_files
-        ):
-            report.updated_files.append(str(MAP_PATH))
-        if regenerate:
-            report.updated_files.extend([str(license_tool.NOTICES_PATH), "reference.tinydb"])
-        return report
+        return _fill_dry_run_report(root, config, report, targets, regenerate=regenerate)
 
     if not selection.is_empty():
         pruned = prune.prune_repository(
@@ -1052,6 +1138,7 @@ def apply_setup(
     _write_license(root, config)
     _write_project_readme(root, config)
     _update_agents_md(root, config)
+    _set_depth(root)
     report.updated_files.extend(str(path) for path in _WRITTEN)
     report.updated_files.extend(_name_the_command(root, config))
     if report.git_files:
@@ -1067,6 +1154,10 @@ def apply_setup(
     if regenerate:
         license_tool.generate(root)
         report.updated_files.extend(["THIRD_PARTY_NOTICES.md", "reference/seed/reference.tinydb"])
+    if _write_project_section(root, created, report.git_files):
+        report.updated_files.append(str(prune.MANIFEST_PATH))
+    if not report.orphans:
+        report.core_recorded = _record_core_green(root)
 
     report.next_actions.extend(_next_actions(root, config, report, created))
     return report
@@ -1393,6 +1484,13 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             sys.stderr.write(f"setup: {command} failed with exit code {error.returncode}\n")
             return 2
         mode = "dry-run" if args.dry_run else "applied"
+        core_state = (
+            "would record (.git/aquarium/core-green, QUA-14)"
+            if args.dry_run
+            else "recorded (.git/aquarium/core-green, QUA-14)"
+            if report.core_recorded
+            else "not recorded (no Git repository or leftovers remain)"
+        )
         lines = [
             f"setup ({mode}): {config.name} {config.resolved_version()} ({config.license})",
             f"  pruned blocks: {', '.join(report.pruned_blocks) or 'none'}",
@@ -1402,6 +1500,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             f"  {'would create' if args.dry_run else 'created'}: "
             f"{', '.join(report.created_files) or 'nothing'}",
             f"  archived files in Git: {', '.join(report.git_files) or 'none'}",
+            f"  Aquarium Core state: {core_state}",
         ]
         lines += [f"  leftover: {orphan}" for orphan in report.orphans]
         lines += [f"  next: {step}" for step in report.next_actions]

@@ -175,7 +175,7 @@ def test_outgoing_httpx_is_imported_only_by_module_adapters() -> None:
 def test_the_outgoing_httpx_check_finds_imports_outside_module_adapters() -> None:
     assert (
         outgoing_httpx_findings(
-            "src/app/modules/banking/adapters/sdk.py", {"app.platform.outgoing_httpx"}
+            "src/app/modules/weather/adapters/sdk.py", {"app.platform.outgoing_httpx"}
         )
         == []
     )

@@ -43,7 +43,7 @@ its result type, its query key and its catalog facts. What stays (`docs/architec
 1. **Place:** the view in `src/<module>/<Name>View.vue`; its logic that is no UI (formatting, derived states,
    permission checks on a record) as plain functions in `src/<module>/<module>.ts`, its reading in one composable
    there (`use<Module>List`, like `useJobList`). A button for an existing view goes into that view. A new folder
-   gets its owner in `config/build/blocks.toml`, `[core]`: `frontend/src/<module>/**` and `frontend/tests/<module>/**`
+   gets its owner in `config/build/blocks.toml`, `[project]`: `frontend/src/<module>/**` and `frontend/tests/<module>/**`
    (BLK-03; a structural test fails without it).
 2. **Route** in `src/app/router.ts`: name and path in `RouteNamedMap`, `meta.title` (a text key), `meta.needs` (the
    command the role must grant) or `meta.admin`, `meta.area` below `/admin/` or `/account/`, and `meta.commands` with
@@ -215,6 +215,8 @@ CSP (in `aquarium-security`).
 | Options API, `this`, mixins | `<script setup>`; the build switches the Options API off |
 | reactive props destructure (`const { title } = defineProps()`) | `const props = defineProps()` and `withDefaults`, as the template's components do (ARC-08) |
 | `next()` in a navigation guard | the one guard of `router.ts`; a guard returns its answer |
+| Vue Router 4 `unplugin-vue-router` / `vue-router/auto` | Vue Router 5 built-in typed routes via `declare module "vue-router" { interface TypesConfig { RouteNamedMap: { … } } }` in `src/app/router.ts` (UI-09) |
+| Zod 3: `error.errors`, `z.ZodIssue`/`issue.type`, `z.ZodObject<any>`, default JIT | Zod 4: `z.config({ jitless: true })` (required by the strict CSP, set in `generated.ts`), `error.issues`, `z.core.$ZodIssue` with `issue.origin`, plain `z.ZodObject` |
 | TanStack Table 8: `useVueTable`, `getCoreRowModel()`, `getSortedRowModel()`, `sortingFn`, `table.getState()`, `onStateChange`, pinning `left`/`right`, `<FlexRender :render :props>` | Table 9: `useTable` with `tableFeatures({…})`, `create*RowModel()` slots, `sortFn`, `table.atoms.<slice>.get()`, one callback per slice, `start`/`end`, `<FlexRender :cell>` |
 | `.eslintrc`, `rollupOptions.output.manualChunks` | `eslint.config.js` (flat), `rolldownOptions.output.codeSplitting.groups` (Vite 8) |
 | an icon set from a CDN, a font service | `@lucide/vue`, self-hosted fonts (STK-02) |

@@ -51,7 +51,7 @@ poison request. A command line call has the same ten seconds, a `long` command 6
 | --- | --- |
 | more than a few seconds, or more than 10 MiB to or from a service | `queued`: the API answers 202 with the job; the app polls it (`aquarium-backend`, guide-jobs) |
 | a heavy read the interface needs at once | make it cheap: an index, a page (`dir` pages), a value a job computed beforehand; `long` helps only the command line |
-| waiting for another service | inside a request only a call the service answers within a few seconds: `outgoing` waits up to 5 s to connect and 30 s to read per try, and tries again, far longer than a request may take; anything slower is a job; a transfer above 10 MiB inside a request is refused (`outgoing_stream_in_request`) |
+| waiting for another service | inside a request only a call the service answers within a few seconds: there `outgoing` gives a call 3 s to connect and 8 s in all, tries included, and then ends it with `outgoing_request_too_long`, so that the request answers before the watcher ends it; anything slower is a job; a transfer above 10 MiB inside a request is refused (`outgoing_stream_in_request`) |
 | an external program | the tool runner with `tools.timeout_seconds` (600), inside a job unless it is quick |
 | sleeping, polling, waiting for a lock | never in a request; a job with items, or the clock loop |
 
@@ -100,8 +100,8 @@ of the limit and takes from the caches first.
 | --- | --- | --- |
 | a list of every record, a file read whole | grows with the input until the kernel ends the process | stream: iterate rows, read in pieces, write as you go (DAT-08) |
 | a module-level dict as cache | grows per request, never freed, outside every budget | Halo, with its kind in `tests/structure/test_cache.py` (DAT-18) |
-| a list a job collects to sort or join | the whole input in memory | a temporary SQLite database (`aquarium-data`), or the data's own table with an index |
-| `/tmp` used for a large file | `/tmp` is 128 MiB in memory | small and short-lived only; large files go where `aquarium-data` puts working data |
+| a list a job collects to sort or join | the whole input in memory | a temporary SQLite database through `ScratchDatabases` (`aquarium-data`), or the data's own table with an index |
+| `/tmp` used for a large file | `/tmp` is 128 MiB in memory | small and short-lived only; intermediate data through `ScratchDatabases`, which moves on to `/config/work/` or `/data/.work/`; the upkeep removes what an ended process left there |
 | a worker that holds references by accident (listeners, closures, a growing list in a long-lived object) | the worker's memory grows | find it with `tracemalloc` (guide-performance); the Regulator renews a worker above 768 MiB and Granian's own net at 1 GiB, which hides a leak but does not fix it |
 
 When the memory still runs out, the emergency mode steps in (CTR-16) and, past it, the kernel ends a process: the

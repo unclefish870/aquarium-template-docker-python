@@ -46,6 +46,7 @@ OWN_WRITERS = {
     "src/app/modules/backup/adapters/local_data.py": "the snapshot of a backup, in /config/outbox",
     "src/app/platform/multiwriter.py": "the lock of a restore's switch among the sidecars (BAK-04)",
     "src/app/platform/restore_handover.py": "the handover of a restore in /run (BAK-04)",
+    "src/app/platform/scratch.py": "the temporary databases of large intermediate data (DAT-08)",
     # aquarium:begin block external-db
     "src/app/modules/backup/adapters/external_data.py": "the export's folder, in /config/outbox",
     "src/app/platform/gateways/relational_gateway/backup.py": "an export's files, in its folder",

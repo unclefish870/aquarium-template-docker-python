@@ -10,7 +10,11 @@
 // app's notice (`registerType: "prompt"`). The app registers it itself as /app/sw.js with the scope /app/, below the
 // base path of a reverse proxy (src/installable-app/service-worker.ts, SEC-07); Django serves the built file there
 // (vue_app_views.py), the manifest and the icons on addresses of their own (public_files.py). Nothing in it names a
-// path of the host: it finds the build relative to itself, and its scope is where it was registered.
+// path of the host: it finds the build relative to itself, and its scope is where it was registered. A click on a
+// notification the app showed through it (Chrome on Android refuses the page its own) opens what the notification is
+// about in a window of the app (openFromNotification).
+import { appendFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { readTokens } from "./tokens.ts";
@@ -18,13 +22,15 @@ import { readTokens } from "./tokens.ts";
 // Addresses Django serves for the block (src/app/entrypoints/web/urls.py).
 const MANIFEST = "/manifest.webmanifest";
 const TOUCH_ICON = "/app-icons/apple-touch-icon.png";
+// The service worker's file in the build; Django serves it as /app/sw.js.
+const WORKER = "sw.js";
 
 /**
  * build: where the service worker finds the build, relative to itself; app: the app's address, the service worker's
  * scope; uiJson: the tokens, for the color of the browser's frame in light and dark.
  */
 export function installableApp(build: string, app: string, uiJson: string): Plugin[] {
-  return [...VitePWA(serviceWorker(build, app)), pageTags(uiJson)];
+  return [...VitePWA(serviceWorker(build, app)), notificationClicks(), pageTags(uiJson)];
 }
 
 /** A page below the service worker's scope: the app's, wherever the base path put it. */
@@ -32,6 +38,84 @@ export function belowScope({ url }: { url: URL }): boolean {
   return url.href.startsWith(
     (self as unknown as { registration: { scope: string } }).registration.scope,
   );
+}
+
+/** What openFromNotification uses of its event: the types of a service worker are not this file's. */
+export interface NotificationClick {
+  readonly notification: { readonly data: unknown; close(): void };
+  waitUntil(done: Promise<unknown>): void;
+}
+
+/** A window of the browser, as the service worker sees it. */
+export interface WindowOfApp {
+  readonly url: string;
+  focus(): Promise<unknown>;
+  postMessage(message: unknown): void;
+}
+
+/** What openFromNotification uses of the service worker's globals. */
+interface WorkerGlobals {
+  readonly registration: { readonly scope: string };
+  readonly clients: {
+    matchAll(options: {
+      type: "window";
+      includeUncontrolled: boolean;
+    }): Promise<readonly WindowOfApp[]>;
+    openWindow(url: string): Promise<unknown>;
+  };
+}
+
+/**
+ * A click on a notification the app showed through the service worker: the notification closes, and the address it
+ * names in `data.url` opens in a window of the app, which comes forward and goes there without loading anew
+ * (src/installable-app/service-worker.ts), or in a new window when none is open. An address outside the scope opens
+ * the app's start. Serialized into the worker like belowScope: it uses only its event and the worker's globals.
+ */
+export function openFromNotification(event: NotificationClick): void {
+  event.notification.close();
+  const worker = self as unknown as WorkerGlobals;
+  const scope = worker.registration.scope;
+  const named = (event.notification.data as { url?: unknown } | null | undefined)?.url;
+  const url = typeof named === "string" && named.startsWith(scope) ? named : scope;
+  event.waitUntil(
+    worker.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((client) => client.url.startsWith(scope));
+      if (open === undefined) {
+        return worker.clients.openWindow(url);
+      }
+      open.postMessage({ type: "OPEN", url });
+      return open.focus();
+    }),
+  );
+}
+
+/** The service worker's listener for a click on a notification, as code for its end. */
+export function clickListener(): string {
+  return `\nself.addEventListener("notificationclick", ${openFromNotification.toString()});\n`;
+}
+
+/**
+ * Adds the listener of openFromNotification to the service worker vite-plugin-pwa wrote, which Workbox's generateSW
+ * leaves no place for: after it, as both run one after the other (`sequential`) and this one last (`order: "post"`).
+ */
+export function notificationClicks(): Plugin {
+  let worker = "";
+  return {
+    name: "aquarium-notification-clicks",
+    apply: "build",
+    configResolved(config) {
+      worker = resolve(config.root, config.build.outDir, WORKER);
+    },
+    closeBundle: {
+      sequential: true,
+      order: "post",
+      async handler(error?: Error) {
+        if (error === undefined) {
+          await appendFile(worker, clickListener(), "utf8");
+        }
+      },
+    },
+  };
 }
 
 export function serviceWorker(build: string, app: string): Parameters<typeof VitePWA>[0] {
@@ -43,7 +127,7 @@ export function serviceWorker(build: string, app: string): Parameters<typeof Vit
     // Django writes the manifest: the program's name, its texts in the program's language, its colors.
     manifest: false,
     includeManifestIcons: false,
-    filename: "sw.js",
+    filename: WORKER,
     buildBase: app,
     scope: app,
     // The dev server runs without a service worker: its files change with every save.

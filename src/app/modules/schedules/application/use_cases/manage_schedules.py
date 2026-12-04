@@ -341,6 +341,7 @@ def summary(schedule: Schedule, runs: Runs) -> ScheduleSummary:
     return ScheduleSummary(
         schedule.name, schedule.when, timing(schedule.when), schedule.line, schedule.owner,
         schedule.held, schedule.version, None if schedule.held else schedule.due, last,
+        preset=schedule.preset,
     )  # fmt: skip
 
 

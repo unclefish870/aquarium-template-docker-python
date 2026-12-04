@@ -2,7 +2,7 @@
 
 Block `external-connections`. This is the only module in `src/` that imports `requests` (checked by
 structural tests). A business module whose protocol or SDK library speaks through a
-`requests.Session` (for example `python-fints`, which holds `client.connection.session`) mounts
+`requests.Session` (for example one that keeps it as `client.connection.session`) mounts
 `RequestsAdapter(caller)` on both `"https://"` and `"http://"`, so that host checks, time limits,
 buffering/streaming limits, certificate checks, secret masking, logging and idempotent retries
 apply automatically.

@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": ["Bash(scripts/doctor)", "Bash(scripts/gates fast)", "Bash(scripts/gates check)"],
+    "deny": [
+      "Read(.env)",
+      "Edit(.env)",
+      "Write(.env)",
+      "Read(.secrets/**)",
+      "Edit(.secrets/**)",
+      "Write(.secrets/**)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || exit 0; exec python3 \"$CLAUDE_PROJECT_DIR/scripts/agent_format.py\" claude",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -47,6 +47,14 @@
   }
 }
 
+// The button that opens a combobox's list belongs to its field: it takes the field's border, not the paler one of a
+// button (UI-14, WCAG 2.2 1.4.11).
+.b-autocomplete .input-group > .btn {
+  --bs-btn-border-color: var(--color-control);
+  --bs-btn-hover-border-color: var(--color-control);
+  --bs-btn-active-border-color: var(--color-control);
+}
+
 // A range's focus: Bootstrap takes the outline away and rings only the thumb, a pseudo-element in a light shade; the
 // range shows the focus outline of every other control instead (UI-14).
 .form-range:focus-visible {

@@ -33,7 +33,10 @@ from load_test import PASSWORD, Browser
 PARALLEL = 16
 REQUESTS = 120
 
-pytestmark = pytest.mark.serial  # several web workers under load, with times that count
+pytestmark = [
+    pytest.mark.serial,  # several web workers under load, with times that count
+    pytest.mark.deep,  # a stress test of Aquarium Core: only at the depth thorough (QUA-14)
+]
 
 
 @dataclass(frozen=True)

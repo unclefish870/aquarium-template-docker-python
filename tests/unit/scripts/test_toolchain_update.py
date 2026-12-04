@@ -3,6 +3,8 @@
 import hashlib
 import io
 import json
+import shutil
+import subprocess
 import sys
 import tarfile
 import tomllib
@@ -191,7 +193,7 @@ class _Apt:
 def test_the_debian_sources_are_those_of_every_package_the_groups_bring(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """REL-04: the sources release covers each resolved package of every group, per architecture."""
+    """REL-04: the sources attachment covers each resolved package of a group and architecture."""
     monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64",))
     groups = {"runtime": ["ca-certificates"], "git": ["git"]}
     sources = toolchain.deb_sources(_Apt(), groups)  # type: ignore[arg-type]  # a fake of apt
@@ -227,7 +229,17 @@ def adding(monkeypatch: pytest.MonkeyPatch, targets: Path, tmp_path: Path) -> li
     targets.write_text(HEAD + _block(**_tool("ffmpeg-7", "ffmpeg")), encoding="utf-8")
     monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path / "toolchain")
     monkeypatch.setattr(toolchain, "open_url", lambda _: io.BytesIO(CONTENT))
-    return ["add", "--tool", "ffmpeg", "--arch", "aarch64"]
+    return [
+        "add",
+        "--tool",
+        "ffmpeg",
+        "--arch",
+        "aarch64",
+        "--license",
+        "LGPL-2.1-or-later",
+        "--version",
+        "7.1",
+    ]
 
 
 def _add(monkeypatch: pytest.MonkeyPatch, arguments: list[str]) -> None:
@@ -249,7 +261,9 @@ def test_an_added_file_is_loaded_and_entered_for_its_own_tool(
         "sha256": hashlib.sha256(CONTENT).hexdigest(),
         "size": len(CONTENT),
         "source": "https://example.org/dl/ffmpeg-arm64%2Bstatic",
-        "from": "release",
+        "from": "source",
+        "license": "LGPL-2.1-or-later",
+        "version": "7.1",
     }
     assert (tmp_path / "toolchain/tools/ffmpeg-arm64+static").read_bytes() == CONTENT
 
@@ -269,6 +283,10 @@ def test_an_added_file_must_match_the_vendors_checksum(
         (["--tool", "gitleaks", "--arch", "any", "https://example.org/x"], "update manages"),
         (["--tool", "ffmpeg", "--arch", "any", "https://example.org/ffmpeg-7"], "already"),
         (["--tool", "ffmpeg", "--arch", "any", "https://example.org/"], "names no file"),
+        (
+            ["--tool", "ffmpeg", "--arch", "any", "https://example.org/ffmpeg-8"],
+            "--license and --version",
+        ),
     ],
 )
 @pytest.mark.usefixtures("adding")
@@ -284,11 +302,11 @@ def test_a_very_large_file_can_only_come_from_its_source(
 ) -> None:
     monkeypatch.setattr(toolchain, "VERY_LARGE", len(CONTENT))
     with pytest.raises(SystemExit, match="--from source"):
-        _add(monkeypatch, [*adding, "--kind", "model", "https://example.org/weights.bin"])
-    _add(
-        monkeypatch,
-        [*adding, "--kind", "model", "--from", "source", "https://example.org/weights.bin"],
-    )
+        _add(
+            monkeypatch,
+            [*adding, "--kind", "model", "--from", "release", "https://example.org/weights.bin"],
+        )
+    _add(monkeypatch, [*adding, "--kind", "model", "https://example.org/weights.bin"])
     entry = tomllib.loads(targets.read_text(encoding="utf-8"))["file"][-1]
     assert (entry["kind"], entry["from"]) == ("model", "source")
 
@@ -858,3 +876,145 @@ def test_a_wheel_brings_its_own_license_files(tmp_path: Path) -> None:
         "licenses/LICENSE.BSD": "BSD text",
         "licenses/vendor/LICENSE": "vendored text",
     }
+
+
+def _bundled(tmp_path: Path, targets: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
+    """Six files in toolchain/: four the build takes, a source package and an SBOM."""
+    monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path / "toolchain")
+    monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64", "aarch64"))
+    files = {
+        ("browser-x86.zip", "browser", "x86_64", "release"): b"x86 browser",
+        ("browser-arm64.zip", "browser", "aarch64", "release"): b"arm64 browser",
+        ("model.bin", "model", "any", "release"): b"model",
+        ("tool.tar.gz", "tool", "x86_64", "source"): b"from its vendor",
+        ("git_2.dsc", "source", "any", "sources"): b"source package",
+        ("sbom-x86.json", "sbom", "x86_64", "sources"): b'{"spdx": 1}' * 100,
+    }
+    blocks = ""
+    for (name, kind, arch, origin), content in files.items():
+        file = tmp_path / "toolchain" / toolchain.FOLDERS[kind] / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(content)
+        blocks += _block(
+            name=name, kind=kind, arch=arch, sha256=hashlib.sha256(content).hexdigest(),
+            size=len(content), source=f"https://example.org/{name}", **{"from": origin},
+        )  # fmt: skip
+    targets.write_text(HEAD + blocks, encoding="utf-8")
+    return {name: content for (name, *_rest), content in files.items()}
+
+
+def test_a_release_bundles_every_file_by_architecture_unchanged(
+    monkeypatch: pytest.MonkeyPatch, targets: Path, tmp_path: Path
+) -> None:
+    """REL-01, REL-04: an archive per architecture, the sources, the SBOMs, the list and sums."""
+    contents = _bundled(tmp_path, targets, monkeypatch)
+    out = tmp_path / "release"
+    written = toolchain.bundle("aquarium", "1.0.0", out)
+    assert [path.name for path in written] == [
+        "aquarium-v1.0.0-toolchain-x86-64.tar",
+        "aquarium-v1.0.0-toolchain-arm64.tar",
+        "aquarium-v1.0.0-sources.tar",
+        "aquarium-v1.0.0-sbom.tar.zst",
+        "aquarium-v1.0.0-toolchain.json",
+        "SHA256SUMS",
+    ]
+
+    def members(name: str) -> dict[str, bytes]:
+        with tarfile.open(out / name) as archive:
+            found = {m.name: archive.extractfile(m) for m in archive.getmembers()}
+            return {name: file.read() for name, file in found.items() if file is not None}
+
+    assert members("aquarium-v1.0.0-toolchain-x86-64.tar") == {
+        "browsers/browser-x86.zip": contents["browser-x86.zip"],
+        "models/model.bin": contents["model.bin"],
+    }
+    assert set(members("aquarium-v1.0.0-toolchain-arm64.tar")) == {
+        "browsers/browser-arm64.zip",
+        "models/model.bin",
+    }
+    assert set(members("aquarium-v1.0.0-sources.tar")) == {"sources/git_2.dsc"}
+    assert members("aquarium-v1.0.0-sbom.tar.zst") == {
+        "sources/sbom-x86.json": contents["sbom-x86.json"]
+    }
+    listing = json.loads((out / "aquarium-v1.0.0-toolchain.json").read_text(encoding="utf-8"))
+    assert {row["file"]: row["archives"] for row in listing} == {
+        "browser-x86.zip": ["aquarium-v1.0.0-toolchain-x86-64.tar"],
+        "browser-arm64.zip": ["aquarium-v1.0.0-toolchain-arm64.tar"],
+        # A file of every architecture lies in both archives.
+        "model.bin": [
+            "aquarium-v1.0.0-toolchain-x86-64.tar",
+            "aquarium-v1.0.0-toolchain-arm64.tar",
+        ],
+        "git_2.dsc": ["aquarium-v1.0.0-sources.tar"],
+        "sbom-x86.json": ["aquarium-v1.0.0-sbom.tar.zst"],
+    }
+    assert "tool.tar.gz" not in {row["file"] for row in listing}  # from its source, not attached
+    sums = dict(line.split("  ")[::-1] for line in (out / "SHA256SUMS").read_text().splitlines())
+    assert all(sums[p.name] == hashlib.sha256(p.read_bytes()).hexdigest() for p in written[:-1])
+    first = (out / "aquarium-v1.0.0-toolchain-x86-64.tar").read_bytes()
+    toolchain.bundle("aquarium", "1.0.0", out)
+    assert (out / "aquarium-v1.0.0-toolchain-x86-64.tar").read_bytes() == first
+
+
+def test_a_release_is_not_bundled_from_a_damaged_or_missing_file(
+    monkeypatch: pytest.MonkeyPatch, targets: Path, tmp_path: Path
+) -> None:
+    _bundled(tmp_path, targets, monkeypatch)
+    (tmp_path / "toolchain/models/model.bin").write_bytes(b"changed")
+    (tmp_path / "toolchain/sources/git_2.dsc").unlink()
+    with pytest.raises(SystemExit, match=r"git_2\.dsc, model\.bin"):
+        toolchain.bundle("aquarium", "1.0.0", tmp_path / "release")
+
+
+# scripts/update_toolchain, the shell part: fetch from a mirror of the releases (TOOLCHAIN_MIRROR).
+
+
+def test_fetch_loads_every_file_it_can_and_counts_the_ones_it_cannot(tmp_path: Path) -> None:
+    """REL-01: a failed load does not end the run; it is named, counted and leaves no part."""
+    project = tmp_path / "project"
+    (project / "scripts").mkdir(parents=True)
+    shutil.copy(toolchain.ROOT / "scripts" / "update_toolchain", project / "scripts")
+    (project / "scripts" / "mirror_images").write_text(
+        '#!/bin/sh\necho "mirror_images $*" >&2\n', encoding="utf-8"
+    )
+    (project / "scripts" / "mirror_images").chmod(0o755)
+    # curl, as far as fetch uses it: -o <file> and a file:// address of the mirror. Like curl, it
+    # leaves the part it wrote when the load fails (22: the server answered with an error).
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "curl").write_text(
+        "#!/bin/sh\nout=''; url=''\nwhile [ $# -gt 0 ]; do case $1 in -o) out=$2; shift 2 ;;\n"
+        '-*) shift ;; *) url=$1; shift ;; esac; done\nprintf part >"$out"\n'
+        '[ -f "${url#file://}" ] || exit 22\ncp "${url#file://}" "$out"\n',
+        encoding="utf-8",
+    )
+    (tools / "curl").chmod(0o755)
+    mirror = tmp_path / "mirror" / "owner" / "repo" / "releases" / "download" / "toolchain-1"
+    mirror.mkdir(parents=True)
+    blocks = ""
+    for name, content in (("missing.zip", b"never uploaded"), ("there.zip", b"in the release")):
+        if name == "there.zip":
+            (mirror / name).write_bytes(content)
+        blocks += _block(
+            name=name, kind="browser", arch="any", sha256=hashlib.sha256(content).hexdigest(),
+            size=len(content), source=f"https://example.org/{name}", release="toolchain-1",
+            **{"from": "release"},
+        )  # fmt: skip
+    (project / "config" / "build").mkdir(parents=True)
+    (project / "config" / "build" / "targets.toml").write_text(HEAD + blocks, encoding="utf-8")
+
+    done = subprocess.run(  # noqa: S603 - the copied script, a list without shell
+        [shutil.which("bash") or "bash", "scripts/update_toolchain", "fetch", "--arch", "x86_64"],
+        cwd=project,
+        env={"PATH": f"{tools}:/usr/bin:/bin", "TOOLCHAIN_MIRROR": (tmp_path / "mirror").as_uri()},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert done.returncode == 1
+    assert "missing.zip failed to load" in done.stderr
+    assert "1 loaded, 0 already there, 1 failed" in done.stderr
+    assert "mirror_images" not in done.stderr  # only after every file loaded
+    browsers = project / "toolchain" / "browsers"
+    assert sorted(path.name for path in browsers.iterdir()) == ["there.zip"]

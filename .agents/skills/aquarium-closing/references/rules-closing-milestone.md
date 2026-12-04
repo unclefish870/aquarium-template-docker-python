@@ -4,7 +4,7 @@ The closing milestone is the large final check before every "done": everything i
 consistent. Load this file together with the skills `aquarium-review`, `aquarium-documentation`,
 `aquarium-workflow` (git workflow) and `aquarium-security`.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -237,10 +237,11 @@ is already out of Git otherwise).
    The version tags go up with the full history. With a fresh start the tag of the current version moves to the new
    first commit before the push (it was never pushed), and the older tags stay local with the archive branch. Pushing
    a tag publishes nothing (REL-07).
-2. Then, because they live in the new repository, the archived files outside the small zone move to the project's
-   own toolchain release or, in the large zones, to their source (SET-07, REL-03); the base image and uv are mirrored
-   into the project's registry: `scripts/mirror_images --confirm` points the mirrors at it, copies the images by
-   digest and sets `[toolchain] images = "registry"` (SET-08). The changed `targets.toml` is committed and pushed.
+2. Then, because they live in the new repository, the archived files outside the small zone move to the attachments of
+   the next release (while the project does not publish: its own `toolchain-<date>`) or, in the large zones, to their
+   source (SET-07, REL-03); the base image and uv are mirrored into the project's registry: `scripts/mirror_images
+   --confirm` points the mirrors at it, copies the images by digest and sets `[toolchain] images = "registry"` (SET-08).
+   The changed `targets.toml` is committed and pushed.
 3. From then on every further development also goes to the online repository (GIT-09), with branch protection
    (GIT-11).
 

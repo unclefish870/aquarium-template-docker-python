@@ -68,14 +68,15 @@ To move to a newer template version first, update the standards (`aquarium-relea
 ## 5. Owners
 
 A structural test (`test_every_file_has_exactly_one_owner`) gives every file of the repository exactly one owner in
-`blocks.toml`: the core, one block, an optional interface language, the pointer file of one AI tool, or template-only
-(BLK-03). Another test fails for a glob that matches no file.
+`blocks.toml`: the core, the project (`[project]`), one block, an optional interface language, the pointer file of one
+AI tool, or template-only (BLK-03). Another test fails for a glob that matches no file.
 
-- A file the program adds belongs to `[core]` almost always: a new module's folder
-  (`"src/app/modules/<name>/**"`), its tests, its frontend folder, its docs. A program adds no block of its own.
+- A file the program adds belongs to `[project]` almost always: a new module's folder
+  (`"src/app/modules/<name>/**"`), its tests, its frontend folder, its docs, `records/` and `deploy/`. A program adds
+  no block of its own.
 - A file that only makes sense with a kept block (a test of the program's dashboard tiles) belongs to that block, so
   that a later removal takes it along.
-- When a glob of `[core]` and a block's glob both match, narrow one of them; never list a file twice.
+- When a glob of `[core]` or `[project]` and a block's glob both match, narrow one of them; never list a file twice.
 
 ## 6. Markers in shared files
 

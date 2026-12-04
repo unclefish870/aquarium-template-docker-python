@@ -66,8 +66,8 @@ Ask what the program is about, then listen (PLN-03). Do not interrogate; ask onl
   the solution ladder (PRI-04). Fixed rules are not up for discussion; the way to the user's goal is.
 - **Review depth** (PLN-08): level 2 applies; mention levels 1 and 3 once (`aquarium-questions` §5).
 
-When you have enough, ask the transition question in substance: "I have a few targeted questions. Shall I ask them,
-or would you like to tell me more first?" (PLN-04). The targeted questions start only when the user agrees.
+When you have enough, ask the transition question of PLN-04 (targeted questions now, or more from the user first);
+the targeted questions start only when the user agrees.
 
 ## 4. Targeted questions
 

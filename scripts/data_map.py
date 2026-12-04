@@ -177,9 +177,12 @@ def backup_mismatches(
 
 
 def folder_mismatches(places: Iterable[Place], folders: Iterable[str]) -> list[str]:
-    """Differences between the data folders of the map and `data.folders` (with `backups/`)."""
+    """Differences between the data folders of the map and `data.folders` (with the fixed ones)."""
     mapped = {place.name for place in places if place.kind == "data-folder"}
-    configured = {f"{name}/" for name in folders} | {"backups/"}
+    configured = {f"{name}/" for name in folders} | {
+        "backups/",
+        ".work/",
+    }  # fixed, never in data.folders
     return [
         f"{name} is in data.folders but not in the data map" for name in configured - mapped
     ] + [f"{name} is in the data map but not in data.folders" for name in mapped - configured]

@@ -4,7 +4,7 @@ Two separate areas: the project records (how the program came about) and the pro
 how to use, run and develop it). Plus `AGENTS.md`, the pointer files, the chat package and the learning loop. Load
 this file in every phase; documentation is part of every step.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -27,8 +27,6 @@ into a published program.
 
 **Rejected alternatives.** "Everything in `docs/`": users would wade through session notes. "No records": decisions
 and their reasons would be lost with the chat.
-
-**Applies when.** Always.
 
 ---
 
@@ -71,8 +69,6 @@ also keep accidentally shared secrets out, which transcripts would not.
 
 **Rejected alternatives.** "Chat transcripts": unreadable and risky. "Bilingual records": records are working material
 for the user and the agent, who share one working language.
-
-**Applies when.** Always.
 
 ---
 
@@ -129,8 +125,6 @@ reader needs. "The same seven sections on every page": a generated reference, a 
 has no usage or good practice of its own, and empty sections are noise. "`docs/index.md` as the map": GitHub shows
 only a `README.md` when a folder is opened, and the documents are read on GitHub and in the editor.
 
-**Applies when.** Always.
-
 ---
 
 ## DOC-04 README structure
@@ -162,8 +156,6 @@ answers that in every project.
 
 **Rejected alternatives.** "Free structure": every README ends up different, and some forget the quick start.
 
-**Applies when.** Always.
-
 ---
 
 ## DOC-05 Functional specification
@@ -176,16 +168,15 @@ answers that in every project.
   the chosen safeguard; the related acceptance criteria IDs.
 - **Flows:** state diagrams (Mermaid) for jobs, restore, login and similar.
 
-Entries are written in the plan, before building (PLN-10), and updated with every step. The doc drift test checks that
-every use case in the code has exactly one function ID in the specification and vice versa.
+Entries are written in the plan, before building (PLN-10), and updated with every step. Every command of the project
+names its function in the catalog (`function="F-IMPORT-01"`); the doc drift test checks that every named ID has
+exactly one heading in the specification and every heading a command (DOC-10).
 
 **Why.** The functional specification is the contract between the user's wishes and the code. Without it, "does it do
 what was agreed" cannot be answered.
 
 **Rejected alternatives.** "The plan is the specification": the plan describes how to build; the specification
 describes what was built, and it stays valid after the plan is done.
-
-**Applies when.** Always.
 
 ---
 
@@ -270,8 +261,6 @@ image labels and the head of the release notes. Release notes are in the documen
 
 **Rejected alternatives.** "A documentation milestone at the end": by then the reasons are forgotten.
 
-**Applies when.** Always.
-
 ---
 
 ## DOC-10 Documentation drift test
@@ -315,46 +304,76 @@ project's.
 **Rejected alternatives.** "Tool-specific instruction files with full content": several copies of the same rules that
 drift apart.
 
-**Applies when.** Always.
-
 ---
 
-## DOC-12 Pointer files contain only the pointer
+## DOC-12 Pointer files and path hints contain only pointers
 
-**Rule.** A pointer file exists only for an AI tool that does not reliably read `AGENTS.md` (SET-05). It contains only
-the pointer and, where the tool requires it, the tool-specific mechanism (for example `@AGENTS.md` in `CLAUDE.md`,
-the `read:` list with `AGENTS.md` and the main skill in `.aider.conf.yml`), never rules:
+**Rule.** A root pointer file exists only for an AI tool that does not reliably read `AGENTS.md` across all surfaces
+(SET-05). It contains only the pointer and, where the tool requires it, the tool-specific mechanism (`@AGENTS.md` in
+`CLAUDE.md`, `GEMINI.md` and `QWEN.md`; the `read:` list with `AGENTS.md` and the main skill in `.aider.conf.yml`),
+never rules:
 
 ```markdown
 # Project instructions
+
 This project follows AGENTS.md in the repository root. Read and follow it before doing anything else.
 Do not add rules here.
 ```
 
 Claude Code also gets one pointer skill per Aquarium skill, `.claude/skills/aquarium-*/SKILL.md`, because it loads
-skills only from `.claude/skills/`. A structural test checks every pointer file.
+skills only from `.claude/skills/`.
 
-**Why.** Rules in pointer files would be a second source that only one tool reads.
+Tools with path-scoped hint files (Claude Code `.claude/rules/aquarium-*.md` with `paths:`, GitHub Copilot
+`.github/instructions/aquarium-*.instructions.md` with `applyTo:` and Cursor `.cursor/rules/aquarium-*.mdc` with
+`globs:` and `alwaysApply: false`) get thin area hints, the same paths and skills in all three tools (a structural
+test keeps them equal). Each hint carries the `aquarium-` prefix so the project's own rules stay untouched, points only
+to existing Aquarium skills in `.agents/skills/`, and holds no rule text. A hint for a block's skill (such as `aquarium-external-access`) goes and comes with both its block
+and its tool. A structural test checks every pointer file, pointer skill and path hint.
 
-**Rejected alternatives.** "Copy the rules into each tool's file": see DOC-11.
+**Why.** Rules in pointer files or path hints would be a second source that only one tool reads. Path hints still help
+agents open the right area skill before editing files there, without duplicating any rule.
 
-**Applies when.** Always.
+**Rejected alternatives.** "Copy the rules into each tool's file": see DOC-11. "Nested `AGENTS.md` files in source
+folders": they cannot match file globs such as `*.scss` or `Dockerfile`, risk confusion with the root `AGENTS.md`, and
+tools that read `AGENTS.md` natively already load `.agents/skills/`.
 
 ---
 
 ## DOC-13 Chat package
 
-**Rule.** For pure chatbots (Custom GPTs, ChatGPT projects, Gemini Gems and similar) the folder `chat/` contains a
-core instruction below the instruction field's limit (currently about 8,000 characters for Custom GPTs) with role,
-precedence, mandatory items, question technique, flow and a pointer to the knowledge file, plus a knowledge file
-generated from the skill. The package is meant for planning, review and advice; building is done with an agent tool. A
-test checks the size limit and that the knowledge file matches the skill.
+**Rule.** For pure chatbots (Custom GPTs, ChatGPT projects, Gemini Gems, Claude projects, Perplexity projects and
+similar tools that do not load `.agents/skills/` directly), the folder `chat/` holds:
 
-**Why.** Many users plan in a chatbot before they build. The package gives them the same rules there, from the same
-source.
+- `chat/core.md`: a condensed core instruction strictly within the 8,000-character instruction limit (Custom GPTs,
+  ChatGPT projects, Perplexity projects) with role, precedence, condensed binding rules summary, mandatory items,
+  question technique, workflow phase map and pointers to the knowledge files. Nothing important is dropped: everything
+  condensed here stands in full in the knowledge files.
+- Four generated knowledge files built from all active Aquarium skills in the order of the skill map in
+  `aquarium-main/SKILL.md` (`scripts/chat_package.py`), staying below the strictest platform file limit (5 files on
+  ChatGPT Free projects, 10 on Gemini Gems, 20 on Custom GPTs):
+  1. `chat/knowledge-01-workflow.md` (entry and workflow skills)
+  2. `chat/knowledge-02-program.md` (architecture, backend, data, frontend and UI skills)
+  3. `chat/knowledge-03-quality-and-delivery.md` (testing, code quality, security, container, operations, stack,
+     documentation, release and, wrapped in its block markers, external access)
+  4. `chat/knowledge-04-index-and-templates.md` (the rule index and all Markdown templates from `assets/templates/`,
+     omitting license boilerplate written by `scripts/setup apply`)
+- `chat/README.md`: short setup instructions and platform limits.
+
+Each skill contributes `SKILL.md` (including its `Traps` version notes), `references/rules-*.md` and
+`references/guide-*.md` with file headers, so version notes and rules enter automatically from the single source. The
+package is meant for planning, review and advice; building and gate runs belong to an AI coding agent tool. Structural
+tests verify the 8,000-character limit and references of `chat/core.md`, byte-for-byte parity of the generated
+knowledge files with `scripts/chat_package.py`, and that every rule ID of the active skills appears exactly once across
+the knowledge files.
+
+**Why.** Many users plan, review or ask rule questions in a chatbot before or alongside building. Generating the
+knowledge files from all skills gives them the exact same rules, traps and templates from one source, grouped to fit
+every major chat platform.
 
 **Rejected alternatives.** "No chatbot support": users would plan without the rules and then fight them in the build.
-"Hand-written chatbot instructions": a second source that drifts.
+"Hand-written chatbot instructions": a second source that drifts. "One large knowledge file": retrieval platforms chunk
+and search topical bundles more reliably, while four files still fit under the smallest platform file cap with room
+left for project documents.
 
 **Applies when.** Always (template-owned).
 
@@ -369,8 +388,6 @@ specific to the project go into `records/standards-feedback.md` and follow REV-0
 **Why.** A mistake that leads to a rule is not repeated by the next session or the next agent.
 
 **Rejected alternatives.** "Fix and move on": the next session makes the same mistake.
-
-**Applies when.** Always.
 
 ---
 

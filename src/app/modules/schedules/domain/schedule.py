@@ -115,6 +115,7 @@ class Schedule:
         version: Counts every change.
         due: The next time it runs, UTC; `None` while it is held.
         last_job: The job of its last run.
+        preset: Whether the program preset it in a migration, such as `backup`.
     """
 
     name: str
@@ -127,6 +128,7 @@ class Schedule:
     version: int = 1
     due: datetime | None = None
     last_job: int | None = None
+    preset: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +174,7 @@ class ScheduleSummary:
         last_run: Its last run, `None` before the first.
         upcoming: Its runs of the next `UPCOMING_DAYS` days, UTC, at most `UPCOMING_MOST`, for
             the week view of the schedules page; only `dir schedule` gives them.
+        preset: Whether the program preset it; the app tells it from one made at the terminal.
     """
 
     name: str
@@ -184,6 +187,7 @@ class ScheduleSummary:
     next_run: datetime | None
     last_run: LastRun | None = None
     upcoming: tuple[datetime, ...] = ()
+    preset: bool = False
 
 
 @dataclass(frozen=True, slots=True)

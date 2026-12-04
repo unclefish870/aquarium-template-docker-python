@@ -458,3 +458,75 @@ def test_apply_keeps_the_skill_of_a_pruned_block_and_its_pointer_away(tmp_path: 
     assert (project / ".agents/skills/aquarium-beta/SKILL.md").is_file()  # beta is kept
     assert (project / ".claude/skills/aquarium-beta/SKILL.md").is_file()
     assert std.verify_all_skill_checksums(project) == []
+
+
+def test_apply_syncs_path_hints_and_keeps_project_settings_untouched(tmp_path: Path) -> None:
+    """SET-05, REL-12: path hints follow blocks/tools; settings.json stays project-editable."""
+    project = _make_project(tmp_path / "project")
+    custom_settings = '{"permissions": {"allow": ["Bash(custom)"]}}\n'
+    _write(project, ".claude/settings.json", custom_settings)
+    _write(project, ".claude/rules/aquarium-alpha.md", "stale hint of pruned block\n")
+    _write(project, ".claude/rules/aquarium-main.md", "old hint\n")
+    _write(project, ".claude/rules/project-own.md", "project's own rule stays\n")
+    claude_files = (
+        'files = ["CLAUDE.md", ".claude/skills/aquarium-*/**", '
+        '".claude/rules/aquarium-*.md", ".claude/settings.json"]'
+    )
+    proj_blocks = project / "config/build/blocks.toml"
+    proj_blocks.write_text(
+        proj_blocks.read_text(encoding="utf-8").replace(
+            'files = ["CLAUDE.md", ".claude/skills/aquarium-*/**"]',
+            claude_files,
+        ),
+        encoding="utf-8",
+    )
+
+    template = _make_template(tmp_path / "template")
+    tb = template / "config/build/blocks.toml"
+    tb.write_text(
+        tb.read_text(encoding="utf-8")
+        .replace(
+            'files = ["src/alpha/**"]',
+            'files = ["src/alpha/**", ".agents/skills/aquarium-alpha/**"]',
+        )
+        .replace(
+            'files = ["CLAUDE.md", ".claude/skills/aquarium-*/**"]',
+            claude_files,
+        ),
+        encoding="utf-8",
+    )
+    _write_skill(template, {"SKILL.md": "alpha\n"}, name="aquarium-alpha")
+    _write(template, ".claude/settings.json", '{"permissions": {"deny": []}}\n')
+    _write(template, ".claude/rules/aquarium-main.md", "new hint v2\n")
+    _write(template, ".claude/rules/aquarium-alpha.md", "alpha hint\n")
+
+    report = std.apply_update(project, source=template)
+
+    assert (project / ".claude/rules/aquarium-main.md").read_text(
+        encoding="utf-8"
+    ) == "new hint v2\n"
+    assert not (project / ".claude/rules/aquarium-alpha.md").exists()
+    assert ".claude/rules/aquarium-alpha.md" in report.removed_files
+    assert (project / ".claude/rules/project-own.md").read_text(encoding="utf-8") == (
+        "project's own rule stays\n"
+    )
+    assert (project / ".claude/settings.json").read_text(encoding="utf-8") == custom_settings
+    assert ".claude/settings.json" not in report.updated_files
+
+
+def test_extract_changelog_range_reads_git_cliff_headings(tmp_path: Path) -> None:
+    """REL-12: `git-cliff` headings `## [X.Y.Z] - YYYY-MM-DD` feed the once-per-update summary."""
+    changelog = tmp_path / "CHANGELOG.md"
+    changelog.write_text(
+        "# Changelog\n\n"
+        "## [1.2.0] - 2026-12-15\n\n### Added\n- New hook\n\n"
+        "## [1.1.0] - 2026-12-01\n\n### Fixed\n- Path hints\n\n"
+        "## [1.0.0] - 2026-11-01\n\n### Added\n- Initial release\n",
+        encoding="utf-8",
+    )
+    notes = std.extract_changelog_range(
+        changelog, std.parse_version("1.0.0"), std.parse_version("1.2.0")
+    )
+    assert "## [1.2.0] - 2026-12-15" in notes
+    assert "## [1.1.0] - 2026-12-01" in notes
+    assert "1.0.0" not in notes

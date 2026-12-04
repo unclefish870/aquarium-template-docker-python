@@ -51,7 +51,7 @@ Every amount is stored and computed as an integer number of the currency's small
 
 ## Why
 
-The user wants the monthly sums to match the bank statement to the cent. Binary floats cannot hold 0.10 exactly,
+The user wants the monthly sums to match the supplier's statement to the cent. Binary floats cannot hold 0.10 exactly,
 and the error grows with every sum.
 
 ## Rejected alternatives
@@ -125,7 +125,7 @@ change only with a standards update (REL-12); a test compares the rules block wi
 - Step: M2-S3 export a month, done; M2-S4 next
 - Done: import and list of invoices with tests (M2-S1, M2-S2), export to CSV (M2-S3)
 - Next: M2-S4 export to Excel – acceptance criteria M2-S4-AC1 to AC3 in `records/plan.md`
-- Open points: the user sends a sample invoice of the second bank (asked on 2026-12-03)
+- Open points: the user sends a sample invoice of the second supplier (asked on 2026-12-03)
 ```
 
 `scripts/current_state.py` checks that the five fields are there and filled, and the pre-commit hook that every step
@@ -154,12 +154,12 @@ reaching into another's tables), it says so, names its reasoning, fixes it, and 
 - **Specific to this project** → a rule in `AGENTS.md` section 8, in the rule form:
 
   ```markdown
-  ### Amounts from the bank import
+  ### Amounts from the supplier import
 
-  **Rule.** Amounts from the bank import are read with `money.parse_bank_amount`, never with `Decimal(text)`.
-  **Why.** The bank writes "1.234,56" with a German thousands separator; `Decimal` reads it wrong without an error.
+  **Rule.** Amounts from the supplier import are read with `money.parse_supplier_amount`, never with `Decimal(text)`.
+  **Why.** The supplier writes "1.234,56" with a German thousands separator; `Decimal` reads it wrong without an error.
   **Rejected alternatives.** Parsing in each adapter: the second adapter got it wrong in M3.
-  **Applies when.** Every amount that comes from a bank file.
+  **Applies when.** Every amount that comes from a supplier file.
   ```
 
 - **A gap in the Aquarium rules** (it would have happened in any project) → `records/standards-feedback.md`, without

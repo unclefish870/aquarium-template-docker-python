@@ -5,7 +5,7 @@ merges only with GitHub, commit messages, the three working variants and the res
 milestone. Load this file when writing the plan, during the
 build and in the closing milestone.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -18,8 +18,6 @@ Without it none of the guarantees in this rule set can be checked.
 
 **Rejected alternatives.** "Git only when publishing": the history that makes work reviewable would be missing exactly
 when it is needed.
-
-**Applies when.** Always.
 
 ---
 
@@ -40,8 +38,6 @@ requests let the CI and the branch protection check a milestone before it reache
 **Rejected alternatives.** "An empty first commit": the template commit already is the common base, and it records
 which template version the project started from. "Branches for every project": work done alone and locally gains
 nothing from them. "Work on `main` also on GitHub": every push would reach `main` before the CI has checked it.
-
-**Applies when.** Always.
 
 ---
 
@@ -68,13 +64,15 @@ committed only after a green `scripts/gates check` and with green fast gates, en
 and only together with its tests, its
 documentation in every required language (DOC-09) and the updated resumable state (GIT-12). Corrections are separate
 commits (`fix: …`), and so is every refactoring (`refactor: …`), which never shares a commit with a change of behavior
-(QUA-15).
+(QUA-15). A hook is never bypassed: no `--no-verify`, no other `core.hooksPath`, no `SKIP=`; a red hook is fixed at its
+cause, and only the user may decide otherwise for one commit (QUA-14, AUT-08).
 
 **Why.** One commit per step makes every step revertable and reviewable on its own, and the changelog reflects the
 plan. Docs in the same commit keep them from falling behind the code.
 
 **Rejected alternatives.** "Many small work-in-progress commits": the history no longer matches the plan, and
-intermediate states do not pass the gates. "Docs in a later commit": they are then forgotten.
+intermediate states do not pass the gates. "Docs in a later commit": they are then forgotten. "`--no-verify` when the
+hook is slow or red": the commit then carries what the gates would have stopped.
 
 **Applies when.** Build phase.
 
@@ -237,7 +235,11 @@ feat(API): Added new endpoint for exporting data.    ← past tense, uppercase s
 
 The version step of a milestone reads `chore(version): set version X.Y.Z` (GIT-07). With GitHub, the merge commit of a
 milestone reads `Merge milestone M2: <title>` and lists the acceptance criteria met.
-No hook and no package checks the messages; the agent writes them by this rule, and the review reads them (REV-02).
+The `commit-msg` hook checks the form (`scripts/commit_message.py`, the standard library only, with the host's
+`python3` of 3.9 or newer, else in the dev container): the type, a scope in lowercase, a subject of at most 72
+characters that starts in lowercase and ends without a full stop, the blank line, body lines of at most 72 characters.
+A merge commit and the message `git revert` writes (`Revert "…"`, its body then says why) pass as they are. What the
+message says stays the agent's, and the review reads it (REV-02).
 
 **Why.** The changelog is generated from these messages (REL-08), the type decides the next version, and the `Refs:`
 footer connects every commit to the plan. A fixed form lets a person and an agent read the history in seconds: the
@@ -246,8 +248,8 @@ subject says what, the body why, the footer where it belongs.
 **Rejected alternatives.** "Free-form messages": no changelog, no version from the history, no link to the plan.
 "Messages in the working language": the history is read by agents and contributors of any language; English is the
 common ground. "A body on every commit": small commits get filler that repeats the subject. "The how in the body": it
-duplicates the diff and goes stale. "A commit-message hook or package": the rule is short and clear, the agent follows
-it, and the review checks it without another tool.
+duplicates the diff and goes stale. "A package such as commitlint": a Node tool and its configuration for a check of a
+few lines; the own script needs nothing.
 
 **Applies when.** Every commit.
 
@@ -271,8 +273,6 @@ variant, so the history reads the same; only the way to `main` differs.
 
 **Rejected alternatives.** "GitHub for everyone": some programs are private and stay on one machine. "Local for
 everyone": users who want CI and releases would lose them.
-
-**Applies when.** Always.
 
 ---
 

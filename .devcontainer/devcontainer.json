@@ -9,9 +9,18 @@
   "updateRemoteUserUID": true,
   "customizations": {
     "vscode": {
-      "extensions": ["ms-python.python", "charliermarsh.ruff"],
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "ms-python.mypy-type-checker",
+        "Vue.volar",
+        "biomejs.biome",
+        "tamasfe.even-better-toml"
+      ],
       "settings": {
-        "python.defaultInterpreterPath": "/opt/python/bin/python3"
+        "python.defaultInterpreterPath": "/opt/python/bin/python3",
+        "mypy-type-checker.interpreter": ["/opt/python/bin/python3"],
+        "biome.lsp.bin": "/opt/tools/bin/biome"
       }
     }
   }

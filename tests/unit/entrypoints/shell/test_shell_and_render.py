@@ -291,7 +291,7 @@ def test_status_lists_the_volumes() -> None:
         "for it)",
         "/config holds 2.5 MB: core.sqlite 2.0 MB, logs 500.0 KB",
         "Tool directory: nothing recorded yet; the next start of the program records it",
-        "Cores: 3 (CPU quota: 250000 100000)",
+        "Cores: 3 (CPU quota: 2.5 cores)",
         "Memory: 900.0 MB of 1.0 GB in use, pressure 12.5 %",
         "Memory emergency mode: stage 2",
         "Capacity regulator: CPU full, no further web worker helps",
@@ -363,15 +363,15 @@ def test_status_names_the_external_database_and_whether_it_answers() -> None:
         "External database: none set up",
     ]
     instance = ConnectionStatus(
-        "sparkasse",
-        "https://fints.example/",
+        "station_b",
+        "https://feed.example/",
         True,
         reachable=True,
         seconds=0.011,
         need="external_db",
     )
     rendered = render.render_status(replace(report, connections=(instance,)), T)
-    assert any("sparkasse (External database)" in line and "11 ms" in line for line in rendered)
+    assert any("station_b (External database)" in line and "11 ms" in line for line in rendered)
 
 
 # aquarium:end block external-db

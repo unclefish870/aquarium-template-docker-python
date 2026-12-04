@@ -130,15 +130,18 @@ fi
 rm -rf /var/cache/debconf/*-old /var/lib/dpkg/*-old /var/log/dpkg.log /var/log/apt
 EOF
 
-# --- native: sqlite-multiwriter from its source archive -------------------------------------------------------------
-# The C compiler (the group `native` of [debian_packages]) builds the loadable SQLite extension of [sqlite_multiwriter]
-# in targets.toml for the target architecture, without network. Only the result goes on: the extension, its license
-# and NOTICE, and an SPDX SBOM of what was built from what. The compiler never reaches the image or the dev stage. The
-# extension may need nothing but the C library; anything else stops the build.
+# --- native: the SQLite extensions, compiled ------------------------------------------------------------------------
+# The C compiler (the group `native` of [debian_packages]) builds, for the target architecture and without network,
+# the loadable SQLite extension of [sqlite_multiwriter] in targets.toml from its source archive, and Aquarium's own
+# extension scratchvfs from src/native/ against the SQLite header of that archive (DAT-08). Only the results go on:
+# the extensions, the license and NOTICE of sqlite-multiwriter, and an SPDX SBOM of each, what was built from what.
+# The compiler never reaches the image or the dev stage. An extension may need nothing but the C library; anything
+# else stops the build.
 FROM system AS native
 RUN --network=none \
     --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
-    --mount=type=bind,source=config/build/targets.toml,target=/build/targets.toml <<'EOF'
+    --mount=type=bind,source=config/build/targets.toml,target=/build/targets.toml \
+    --mount=type=bind,source=src/native,target=/build/native <<'EOF'
 set -eu
 value() {  # $1 = section, $2 = key: a string value of targets.toml
     awk -v section="[$1]" -v key="$2" '/^\[/ { inside = ($0 == section) }
@@ -147,6 +150,14 @@ value() {  # $1 = section, $2 = key: a string value of targets.toml
 entry() {  # $1 = file name, $2 = key: a string value of its [[file]] entry
     awk -v want="\"$1\"" -v key="$2" '/^\[/ { inside = 0 } $1 == "name" { inside = ($3 == want) }
         inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' /build/targets.toml
+}
+only_libc() {  # $1 = an extension: stops the build when it needs any library but the C library
+    for library in $(readelf --dynamic "$1" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+        case "$library" in
+            libc.so.6 | libm.so.6 | libpthread.so.0 | ld-linux-*.so.*) ;;
+            *) echo "native: $(basename "$1") needs $library; only the C library is allowed" >&2; exit 1 ;;
+        esac
+    done
 }
 dpkg --install --skip-same-version /fetch/debs/native/*.deb >/dev/null
 version=$(value sqlite_multiwriter version)
@@ -160,13 +171,15 @@ created=$(date -u -d "@$(find . -type f -printf '%T@\n' | sort -n | tail -n 1 | 
 built=$(make --no-print-directory version)
 [ "$built" = "$version" ] || { echo "native: the archive holds sqlite-multiwriter $built, not $version" >&2; exit 1; }
 make extension PLATFORM=linux >/tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log >&2; exit 1; }
-for library in $(readelf --dynamic dist/multiwriter.so | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
-    case "$library" in
-        libc.so.6 | libm.so.6 | libpthread.so.0 | ld-linux-*.so.*) ;;
-        *) echo "native: multiwriter.so needs $library; only the C library is allowed" >&2; exit 1 ;;
-    esac
-done
+only_libc dist/multiwriter.so
 install -D -m 0644 dist/multiwriter.so /out/lib/multiwriter.so
+# scratchvfs: every warning stops the build, hardened, only its entry point visible. The header of the archive is
+# older than or equal to the SQLite of Python, and the extension calls only functions both have.
+gcc -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror -fPIC -shared -pthread -fvisibility=hidden -s \
+    -fstack-protector-strong -D_FORTIFY_SOURCE=3 -Wl,-z,relro,-z,now,-z,noexecstack \
+    -I/tmp/src/third_party/sqlite -o /tmp/scratchvfs.so /build/native/scratchvfs.c
+only_libc /tmp/scratchvfs.so
+install -D -m 0644 /tmp/scratchvfs.so /out/lib/scratchvfs.so
 install -D -m 0644 LICENSE /out/licenses/sqlite-multiwriter/LICENSE
 install -D -m 0644 NOTICE /out/licenses/sqlite-multiwriter/NOTICE
 # The SBOM: the package from its archive, and the file built from it.
@@ -213,6 +226,50 @@ cat >/out/sbom/sqlite-multiwriter.spdx.json <<SBOM
   ]
 }
 SBOM
+# The SBOM of scratchvfs: Aquarium's source file under the license of [standards], and the file built from it; the
+# time is that of the SBOM above, so that the same sources give the same SBOM here too.
+aquarium=$(value standards version)
+aquarium_license=$(value standards license)
+repository=$(value standards repository)
+copyright=$(awk '/^\[/ { inside = ($0 == "[standards]") } inside && $1 == "copyright" {
+    sub(/^[^"]*"/, ""); sub(/"[^"]*$/, ""); print; exit }' /build/targets.toml)
+source_sha=$(sha256sum /build/native/scratchvfs.c | cut -d' ' -f1)
+file_sha=$(sha256sum /out/lib/scratchvfs.so | cut -d' ' -f1)
+cat >/out/sbom/aquarium-scratchvfs.spdx.json <<SBOM
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "aquarium-scratchvfs-$aquarium-$arch",
+  "documentNamespace": "https://spdx.org/spdxdocs/aquarium-scratchvfs-$aquarium-$arch-$file_sha",
+  "creationInfo": {"created": "$created", "creators": ["Tool: Dockerfile stage native"]},
+  "packages": [{
+    "name": "aquarium-scratchvfs",
+    "SPDXID": "SPDXRef-Package-aquarium-scratchvfs",
+    "versionInfo": "$aquarium",
+    "supplier": "NOASSERTION",
+    "downloadLocation": "$repository",
+    "filesAnalyzed": false,
+    "checksums": [{"algorithm": "SHA256", "checksumValue": "$source_sha"}],
+    "licenseConcluded": "$aquarium_license",
+    "licenseDeclared": "$aquarium_license",
+    "copyrightText": "$copyright"
+  }],
+  "files": [{
+    "fileName": "/opt/aquarium/lib/scratchvfs.so",
+    "SPDXID": "SPDXRef-File-scratchvfs",
+    "checksums": [{"algorithm": "SHA256", "checksumValue": "$file_sha"}],
+    "licenseConcluded": "$aquarium_license",
+    "copyrightText": "$copyright"
+  }],
+  "relationships": [
+    {"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-aquarium-scratchvfs"},
+    {"spdxElementId": "SPDXRef-File-scratchvfs", "relationshipType": "GENERATED_FROM",
+      "relatedSpdxElement": "SPDXRef-Package-aquarium-scratchvfs"}
+  ]
+}
+SBOM
 EOF
 
 # --- deps: the runtime and the runtime packages ----------------------------------------------------------------------
@@ -244,7 +301,8 @@ EOF
 # --- build: program files, bytecode, no pip ---------------------------------------------------------------------------
 # Later also model files from /fetch/models (REL-03).
 FROM deps AS build
-COPY src/ /app/src/
+# The Python sources; the C sources of src/native/ only ever reach the stage `native`.
+COPY src/app/ /app/src/app/
 # The shipped configuration (read-only at runtime, FMT-01) and pyproject.toml for name and version (PRI-13).
 COPY config/backend/ /app/config/backend/
 COPY config/frontend/ /app/config/frontend/
@@ -256,7 +314,7 @@ COPY config/build/targets.toml /app/config/build/
 COPY reference/ /app/reference/
 # The built Vue app (UI-10).
 COPY --from=frontend /out/vue/ /app/src/app/entrypoints/web/static/build/vue/
-# sqlite-multiwriter with its license, NOTICE and SBOM.
+# The SQLite extensions with their licenses and SBOMs.
 COPY --from=native /out/ /opt/aquarium/
 RUN --network=none \
     --mount=type=bind,source=scripts/licenses.py,target=/build/licenses.py \
@@ -266,10 +324,12 @@ set -eu
 # Image license collection (LIC-01, LIC-05): project LICENSE, THIRD_PARTY_NOTICES.md, Aquarium notice,
 # Apache NOTICE files, weak-copyleft license texts and OFL-1.1 font licenses.
 python3 -I /build/licenses.py collect --root /app --top-files /build/top --out /opt/aquarium/licenses
-# No image ships an extension that its own start would refuse: the version and SQLite are the tested pair.
+# No image ships an extension that its own start would refuse: multiwriter's version and SQLite are the tested pair,
+# and scratchvfs loads.
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -c 'from pathlib import Path
-from app.platform import multiwriter
-multiwriter.check(Path("/app/config/build/targets.toml"))'
+from app.platform import multiwriter, scratch
+multiwriter.check(Path("/app/config/build/targets.toml"))
+scratch.check()'
 # The reference database is built here, never committed; the CSV seeds stay out of the image (DAT-09).
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -m app.platform.reference /app
 rm -f /app/reference/seed/*.csv
@@ -312,7 +372,7 @@ ENV PATH=/opt/tools/bin:/opt/node/bin:/opt/python/bin:$PATH \
     UV_NO_SYNC=1
 COPY --from=fetch /fetch/python-dev/ /opt/python/
 COPY --from=uv /uv /opt/tools/bin/uv
-# sqlite-multiwriter as in the image, so that the program runs here as it does there.
+# The SQLite extensions as in the image, so that the program runs here as it does there.
 COPY --from=native /out/ /opt/aquarium/
 # The bytecode of Python and the packages: the container runs with the host user's ID, which cannot write it below
 # /opt/python, so without it every process would compile Django and the others anew. Checked by time stamp, as a

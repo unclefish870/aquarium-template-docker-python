@@ -11,7 +11,7 @@ language. The order is fixed, and the uncomfortable parts come first, so they ar
 
 | Section | Write | An example line |
 | --- | --- | --- |
-| 1. Deviation log | every autonomous deviation: rule or plan item, reason, ADR, commits to revert; or "None." | "M3: export as CSV instead of Excel (plan M3-S4), the bank's file has no Excel import; ADR-0007; revert a1b2c3d, d4e5f6a" |
+| 1. Deviation log | every autonomous deviation: rule or plan item, reason, ADR, commits to revert; or "None." | "M3: export as CSV instead of Excel (plan M3-S4), the supplier's portal has no Excel import; ADR-0007; revert a1b2c3d, d4e5f6a" |
 | 2. Criteria not met | each with the reason and the user's decision | "M4-S2-AC3 a backup to the NAS share: not met, the share was not reachable from the dev container; the user decided to test it on the NAS (2026-12-14)" |
 | 3. Not run or not checked | each gate, architecture, device or pass, and why | "ARM64: image, end-to-end and load test not run, no ARM64 machine" |
 | 4. Questions collected | each question, the default applied, the answer, what changed | "Which exports are deleted? Default: none. Answer: older than 12 months. Built in M5-S1." |
@@ -113,7 +113,7 @@ git push origin vX.Y.Z
 The older tags stay local with the archive branch. `git checkout --orphan` keeps the working tree and the index;
 `git switch --orphan` would empty them.
 
-**2. The archived files and the images,** once the repository exists, because the toolchain release and the images
+**2. The archived files and the images,** once the repository exists, because the release with the toolchain and the images
 live in it. Files outside the small zone and the images move to the project's own homes (SET-07, SET-08, REL-03):
 
 ```bash
@@ -154,7 +154,7 @@ template repository as an issue? The user may add remarks, change the text, choo
 
 | In the project | In the feedback |
 | --- | --- |
-| a path (`/home/anna/haushalt/src/app/modules/banking/import.py`) | `<path>` or "a module's adapter" |
+| a path (`/home/anna/haushalt/src/app/modules/invoices/import.py`) | `<path>` or "a module's adapter" |
 | a credential, a token, a key | `<redacted>` |
 | the program's or a company's name | `<program>`, `<company>` |
 | a person's name, an e-mail address | `<user>` |

@@ -318,6 +318,7 @@ export const SCHEDULES: ScheduleList = {
         "2026-10-31T02:00:00+00:00",
         "2026-11-01T02:00:00+00:00",
       ],
+      preset: true,
     },
   ],
   next: null,

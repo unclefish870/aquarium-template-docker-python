@@ -7,7 +7,7 @@ Commands:
 - `check --version <ver> [--previous <ver>] [--changelog <path>]`:
   verifies that `[standards].version`, `pyproject.toml`, the `SKILL.md` of every Aquarium skill
   and its pointer in `.claude/skills/`, every template-owned block marker in `AGENTS.md` and the
-  main skill, the `rules-summary` block parity, and every skill's `SHA256SUMS` agree on
+  main skill, the `rules-summary` block parity, every skill's `SHA256SUMS` and `chat/` agree on
   `<ver>`, and so does the line `- Built with: Aquarium v<ver>` in `AGENTS.md`. For a major
   release (a higher major than the newest older `v*` tag or `--previous`; without either, a
   version `X.0.0` from `2.0.0` on), such as a Bootstrap 6 upgrade, requires a `Migration`
@@ -25,6 +25,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+import chat_package
 import update_standards as std
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -218,6 +219,8 @@ def check_release(
     problems = _check_metadata_versions(root, target)
     problems.extend(_check_block_markers(root, target))
     problems.extend(std.verify_all_skill_checksums(root))
+    if (root / chat_package.CHAT_DIR).is_dir():
+        problems.extend(chat_package.check_chat_package(root, expected_version=str(target)))
 
     changelog = changelog_path if changelog_path is not None else root / std.CHANGELOG_PATH
     if changelog.is_file():
@@ -235,6 +238,28 @@ def check_release(
     return problems
 
 
+# The attachments of every release and what each holds (REL-01, REL-04).
+_ATTACHMENTS = (
+    ("toolchain-x86-64.tar", "x86-64", "what the build takes from the release"),
+    ("toolchain-arm64.tar", "ARM64", "what the build takes from the release"),
+    ("sources.tar", "both", "the source packages of the handed-out images"),
+    ("sbom.tar.zst", "both", "an SPDX SBOM of the base image per architecture"),
+    (
+        "toolchain.json",
+        "both",
+        "every file with its version, architecture, SHA-256, source and archives",
+    ),
+)
+
+
+def _split_highlights(body: str) -> tuple[str, str]:
+    """The `### Highlights` of a changelog section, and the rest: the changes by kind."""
+    match = re.search(r"^### Highlights\n(.*?)(?=^### |\Z)", body, re.MULTILINE | re.DOTALL)
+    if match is None:
+        return "", body.strip()
+    return match.group(1).strip(), (body[: match.start()] + body[match.end() :]).strip()
+
+
 def render_release_notes(
     root: Path,
     raw_version: str,
@@ -242,35 +267,36 @@ def render_release_notes(
     raw_previous: str | None = None,
     changelog_path: Path | None = None,
 ) -> str:
-    """Renders structured GitHub Release notes for an Aquarium standards release (REL-12)."""
+    """The page of an Aquarium release (REL-12): its changes, its attachments, how to check them."""
     target = std.parse_version(raw_version)
     previous = std.parse_version(raw_previous) if raw_previous else None
     kind = determine_release_kind(root, target, previous)
     titles = {
-        "major": "Major standards release — code migration required in existing projects.",
-        "minor": "Minor standards release — new rules, options or building blocks.",
-        "patch": "Patch standards release — clarifications and fixes.",
+        "major": "Major release — code migration required in existing projects.",
+        "minor": "Minor release — new rules, options or building blocks.",
+        "patch": "Patch release — clarifications and fixes.",
     }
+    targets = tomllib.loads((root / "config/build/targets.toml").read_text(encoding="utf-8"))
+    repository = str(targets["standards"]["repository"]).removesuffix("/")
+    raw = repository.replace("https://github.com/", "https://raw.githubusercontent.com/")
     changelog = changelog_path if changelog_path is not None else root / std.CHANGELOG_PATH
     body = extract_version_section(changelog, target) if changelog.is_file() else ""
+    highlights, changes = _split_highlights(body)
+    tag = target.tag
     parts = [
-        f"## Aquarium Standards {target.tag}",
+        f"![Aquarium]({raw}/{tag}/.github/readme/aquarium-banner.png)",
+        "",
+        "Aquarium is a template and rule set for building larger Python programs as Docker "
+        "containers with any AI tool.",
+        f"This release carries the rules, the code and the complete toolchain of {tag}.",
         "",
         f"**Release kind:** `{kind}` — {titles.get(kind, '')}",
     ]
-    if body:
-        parts.extend(["", body])
-    parts.extend(
-        [
-            "",
-            "### Updating an existing project",
-            "",
-            "```bash",
-            "scripts/update_standards check",
-            f"scripts/update_standards apply --version {target}",
-            "```",
-        ]
-    )
+    if highlights:
+        parts.extend(["", "## Highlights", "", highlights])
+    if changes:
+        parts.extend(["", "## Latest Changes", "", changes])
+    parts.extend(["", f"All versions: [CHANGELOG.md]({repository}/blob/{tag}/CHANGELOG.md)"])
     if kind == "major":
         parts.extend(
             [
@@ -279,6 +305,41 @@ def render_release_notes(
                 "> run the migration steps above as a milestone of their own.",
             ]
         )
+    parts.extend(
+        [
+            "",
+            "## Updating an existing project",
+            "",
+            "```bash",
+            "scripts/update_standards check",
+            f"scripts/update_standards apply --version {target}",
+            "```",
+            "",
+            "## Attachments",
+            "",
+            "| File | Architecture | Holds |",
+            "| --- | --- | --- |",
+            *(
+                f"| `aquarium-{tag}-{name}` | {arch} | {holds} |"
+                for name, arch, holds in _ATTACHMENTS
+            ),
+            "| `SHA256SUMS` | both | the SHA-256 of every attachment |",
+            "",
+            "## Verify",
+            "",
+            "```bash",
+            f"gh release download {tag} -R {repository.removeprefix('https://github.com/')}",
+            "sha256sum --check SHA256SUMS",
+            "```",
+            "",
+            "## Release checks",
+            "",
+            "- versions, rule checksums and migration notes (`scripts/standards_release.py check`)",
+            "- `scripts/gates full` on x86-64 and ARM64, `scripts/gates mutation --all`",
+            "- every attachment against `SHA256SUMS` and every file against its entry in "
+            "`config/build/targets.toml`",
+        ]
+    )
     return "\n".join(parts) + "\n"
 
 

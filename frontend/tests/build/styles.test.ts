@@ -6,7 +6,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { PREFIX, THEME_SWITCHES } from "../../build/styles.ts";
+import { NAVBAR_BREAKPOINTS, PREFIX, THEME_SWITCHES } from "../../build/styles.ts";
 import { OPTIONAL, readTokens } from "../../build/tokens.ts";
 import { build, FRONTEND, step, UI_JSON } from "./stylesheet.ts";
 
@@ -112,6 +112,14 @@ describe("styles", () => {
     expect(css).not.toMatch(THEME_SWITCHES);
   });
 
+  it("keeps the navbars of the breakpoints the frame uses, and no empty media query", () => {
+    const expanding = new Set(
+      [...css.matchAll(/\.navbar-expand(?:-([a-z]+))?\b/g)].map((m) => m[1] ?? ""),
+    );
+    expect(expanding).toEqual(new Set(["", ...NAVBAR_BREAKPOINTS]));
+    expect(css).not.toMatch(/@media[^{]*\{\s*\}/);
+  });
+
   it("keeps utility classes for spacing, alignment and the grid only", () => {
     for (const kept of [".d-flex", ".mt-3", ".gap-2", ".justify-content-between", ".text-center"]) {
       expect(css).toContain(`${kept} {`);
@@ -191,6 +199,15 @@ describe("the step on the CSS", () => {
     expect(
       step('html[data-bs-navbar-theme="dark"] .navbar { color: red; } .x { color: blue; }'),
     ).toBe(".x { color: blue; }");
+  });
+
+  it("removes the navbars of the breakpoints the frame does not use, and a media query left empty", () => {
+    expect(
+      step(
+        "@media (width >= 768px) { .navbar-expand-md .nav { display: flex; } } " +
+          ".navbar-expand-lg .nav, .navbar-expand-xl .nav { gap: 1px; } .navbar-expand .nav { gap: 2px; }",
+      ).replace(/\s+/g, " "),
+    ).toBe(".navbar-expand-lg .nav { gap: 1px; } .navbar-expand .nav { gap: 2px; }");
   });
 });
 

@@ -233,6 +233,7 @@ ARC-09 (in `aquarium-architecture`); PRI-11, PRI-13 (in `aquarium-main`); PLN-13
 | Black, isort, flake8, pylint each with its config | ruff alone, configured in `pyproject.toml` (QUA-03) |
 | a project's own import order | ruff's `I` sorts; never disable it |
 | `Optional[X]`, `List[str]`, `typing.Callable` | `X \| None`, `list[str]`, `collections.abc.Callable` (ruff `UP`) |
+| `TypeAlias`, `TypeVar`, `Generic[T]`, `except (A, B):` | Python 3.15 syntax: `type Alias = …`, `def f[T](…)`, `except A, B:` (PEP 695/758, ruff `UP`) |
 | `from __future__ import annotations` in every file | not in the program; Python evaluates annotations lazily |
 | `assert x is not None` to please mypy | restructure, or raise the program's error; S101 refuses `assert` outside tests |
 | `# type: ignore` on a line mypy complains about | a precise type, then `cast`, then `# type: ignore[code]  # reason` |

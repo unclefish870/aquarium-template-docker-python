@@ -16,14 +16,16 @@ from typing import Any
 import pytest
 import yaml
 
+import chat_package
 import current_state
 import prune
+import setup as setup_script
 from app.bootstrap import Bootstrap
 from app.catalog.commands import COMMANDS
 from app.entrypoints.application import StartOptions
 from app.kernel.paths import AppPaths
 from app.platform.i18n import load_texts
-from blocks import BLOCKS, MARKER, ROOT, files, text, with_dependents
+from blocks import BLOCKS, MARKER, ROOT, files, owners, text, with_dependents
 
 SKILLS = ROOT / ".agents" / "skills"
 MAIN_SKILL = SKILLS / "aquarium-main"
@@ -83,30 +85,19 @@ POINTER = (
 )
 
 
-def _owners() -> dict[str, list[str]]:
-    """The file globs per owner: core, template-only, blocks, optional languages and pointers."""
-    owners = {"core": BLOCKS["core"]}
-    if "template_only" in BLOCKS:
-        owners["template_only"] = BLOCKS["template_only"]
-    owners |= {f"block.{name}": block for name, block in BLOCKS.get("block", {}).items()}
-    owners |= {f"language.{name}": lang for name, lang in BLOCKS.get("language", {}).items()}
-    owners |= {f"pointer.{name}": pointer for name, pointer in BLOCKS.get("pointer", {}).items()}
-    return {owner: list(entry.get("files", [])) for owner, entry in owners.items()}
-
-
 def test_every_file_has_exactly_one_owner() -> None:
-    owners = _owners()
+    by_owner = owners()
     for name in files():
         path = PurePosixPath(name)
         matches = [
-            owner for owner, globs in owners.items() for glob in globs if path.full_match(glob)
+            owner for owner, globs in by_owner.items() for glob in globs if path.full_match(glob)
         ]
         assert len(set(matches)) == 1, f"{name}: {matches or 'no owner'} (BLK-03)"
 
 
 def test_every_glob_matches_a_file() -> None:
     paths = [PurePosixPath(name) for name in files()]
-    for owner, globs in _owners().items():
+    for owner, globs in owners().items():
         for glob in globs:
             assert any(path.full_match(glob) for path in paths), f"{owner}: {glob} matches nothing"
 
@@ -124,7 +115,7 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
     A block's identifier may stand only on a line marked for that block, or for a block that
     requires it and so goes with it.
     """
-    core = _owners()["core"]
+    core = owners()["core"]
     # Generated, the manifest itself, texts, which prune removes by their prefixes, and the rule
     # files, which describe every block and stay unchanged in every project (PRI-06).
     skipped = {
@@ -133,7 +124,7 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
         "frontend/src/api/generated.ts",
         "config/build/blocks.toml",
     }
-    owners = [
+    block_identifiers = [
         (identifier, name)
         for name, block in BLOCKS["block"].items()
         for identifier in block.get("identifiers", [])
@@ -144,7 +135,7 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
         if (
             content is None
             or name in skipped
-            or name.startswith(("config/frontend/i18n/", ".agents/skills/aquarium-"))
+            or name.startswith(("config/frontend/i18n/", ".agents/skills/aquarium-", "chat/"))
         ):
             continue
         if not any(path.full_match(glob) for glob in core):
@@ -152,7 +143,7 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
         for number, line, marker in _lines_with_markers(content):
             wrong = [
                 f"{identifier} ({owner})"
-                for identifier, owner in owners
+                for identifier, owner in block_identifiers
                 if identifier in line and (marker is None or marker not in with_dependents({owner}))
             ]
             assert not wrong, f"{name}:{number}: {wrong}, marked {marker}"
@@ -202,12 +193,13 @@ def _check_markers(name: str, text: str) -> None:
 def test_the_npm_packages_of_the_blocks_are_those_of_package_json() -> None:
     """Every direct npm package belongs to the core, a block or an optional language."""
     package = ROOT / "frontend" / "package.json"
-    owners = [
+    entries = [
         BLOCKS["core"],
+        *([BLOCKS["project"]] if "project" in BLOCKS else []),
         *BLOCKS.get("block", {}).values(),
         *BLOCKS.get("language", {}).values(),
     ]
-    listed = [name for owner in owners for name in owner.get("npm", [])]
+    listed = [name for owner in entries for name in owner.get("npm", [])]
     assert len(listed) == len(set(listed))
     declared = json.loads(package.read_text(encoding="utf-8")) if package.is_file() else {}
     direct = {*declared.get("dependencies", {}), *declared.get("devDependencies", {})}
@@ -243,9 +235,13 @@ def _lock_packages() -> tuple[set[str], set[str]]:
 def test_the_python_packages_of_the_blocks_are_those_of_uv_lock() -> None:
     """BLK-03: every runtime and dev package in uv.lock belongs to core, a block or template."""
     rt_lock, dev_lock = _lock_packages()
-    owners = [BLOCKS["core"], *BLOCKS.get("block", {}).values()]
-    listed_rt = {pkg for owner in owners for pkg in owner.get("requirements", [])}
-    dev_owners = [*owners, *([BLOCKS["template_only"]] if "template_only" in BLOCKS else [])]
+    entries = [
+        BLOCKS["core"],
+        *([BLOCKS["project"]] if "project" in BLOCKS else []),
+        *BLOCKS.get("block", {}).values(),
+    ]
+    listed_rt = {pkg for owner in entries for pkg in owner.get("requirements", [])}
+    dev_owners = [*entries, *([BLOCKS["template_only"]] if "template_only" in BLOCKS else [])]
     listed_dev = {pkg for owner in dev_owners for pkg in owner.get("requirements_dev", [])}
     # uvicorn is listed for external-access, yet kept out of uv.lock by override-dependencies.
     assert rt_lock == listed_rt - {"uvicorn"}
@@ -255,8 +251,12 @@ def test_the_python_packages_of_the_blocks_are_those_of_uv_lock() -> None:
 def test_the_toolchain_entries_of_the_blocks_are_those_of_targets_toml() -> None:
     """BLK-03: every tool, Debian group/runtime package and wheel in targets.toml has an owner."""
     targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
-    owners = [BLOCKS["core"], *BLOCKS.get("block", {}).values()]
-    listed = {item for owner in owners for item in owner.get("toolchain", [])}
+    entries = [
+        BLOCKS["core"],
+        *([BLOCKS["project"]] if "project" in BLOCKS else []),
+        *BLOCKS.get("block", {}).values(),
+    ]
+    listed = {item for owner in entries for item in owner.get("toolchain", [])}
     expected = set(targets.get("tools", {}))
     debian = targets.get("debian_packages", {})
     expected |= set(debian.get("runtime", []))
@@ -865,10 +865,10 @@ def test_there_are_exactly_the_template_s_islands() -> None:
     assert core <= set(mounted) <= core | {"consent"}
 
 
-# CTR-13: the program's own data is on `/config`, the user's data volume is `/data`. The volume's
-# former name and the shipped folder's former place must not come back: a path or a name of the
-# old layout would point to the other volume and keep working, wrongly. The word is put together,
-# so that this file is checked too.
+# CTR-13: the program's own data is on `/config`, the volume of external data is `/data`. The
+# volume's former name and the shipped folder's former place must not come back: a path or a name
+# of the old layout would point to the other volume and keep working, wrongly. The word is put
+# together, so that this file is checked too.
 _OLD = "stor" + "age"
 _SHIPPED = "da" + "ta"
 _OLD_LAYOUT = re.compile(
@@ -1241,6 +1241,131 @@ def test_the_check_for_british_spelling_finds_each_kind() -> None:
     ]
 
 
+# QUA-03: a shell script or C source is read in a terminal and a diff; lines past 120 wrap.
+SHELL_MOST = 120
+_SHEBANG = re.compile(r"#!\s*/\S*(?:env\s+)?(?:bash|sh)\b")
+
+
+def _too_long(content: str) -> list[int]:
+    """The lines of a shell script or C source longer than SHELL_MOST characters."""
+    return [n for n, line in enumerate(content.splitlines(), 1) if len(line) > SHELL_MOST]
+
+
+def test_no_line_of_a_shell_script_or_c_source_is_longer_than_120_characters() -> None:
+    """QUA-03: every `.sh` and `.c` file and every file whose first line starts `sh` or `bash`."""
+    found = []
+    for name in files():
+        content = text(name)
+        if content is not None and (name.endswith((".sh", ".c")) or _SHEBANG.match(content)):
+            found += [f"{name}:{number}" for number in _too_long(content)]
+    assert found == []
+
+
+def test_the_check_for_long_shell_lines_finds_each_kind() -> None:
+    assert _SHEBANG.match("#!/usr/bin/env bash\n") and _SHEBANG.match("#!/bin/sh -e\n")
+    assert not _SHEBANG.match("#!/usr/bin/env python3\n")
+    assert _too_long("x" * 120 + "\n" + "y" * 121 + "\n  " + "z" * 119) == [2, 3]
+
+
+def test_the_depth_of_the_gates_is_one_the_gates_know() -> None:
+    """QUA-14: gates.toml names short, standard or thorough, and scripts/gates reads it."""
+    depth = tomllib.loads((ROOT / "config/build/gates.toml").read_text(encoding="utf-8"))["depth"]
+    assert depth in {"short", "standard", "thorough"}
+    gates = (ROOT / "scripts/gates").read_text(encoding="utf-8")
+    assert "config/build/gates.toml" in gates
+    assert "^(short|standard|thorough)$" in gates
+
+
+def test_gates_evaluate_core_green_only_outside_thorough() -> None:
+    """QUA-14: scripts/gates skips Aquarium Core tests only on depths other than thorough."""
+    gates = (ROOT / "scripts/gates").read_text(encoding="utf-8")
+    assert "aquarium/core-green" in gates
+    assert "AQUARIUM_PROJECT_TESTS_ONLY=1" in gates
+    assert "scripts/core_changed.py" in gates
+    helper = gates.split("core_tests_needed() {", 1)[1].split("\n}", 1)[0]
+    assert helper.index("[[ $DEPTH == thorough ]] && return 0") < helper.index(
+        'changed_since "$CORE_GREEN"'
+    )
+
+
+# What mutmut copies into mutants/ on its own besides source_paths and also_copy.
+MUTMUT_COPIES = ("tests/", "test/", "setup.cfg", "pyproject.toml", "uv.lock", "poetry.lock")
+
+
+def _paths_read_through_root(source: str) -> set[str]:
+    """The paths a test writes as `ROOT / "a" / "b/c"`: the strings after ROOT, in a row."""
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        parts: list[ast.expr] = []
+        left: ast.expr | ast.AST = node
+        while isinstance(left, ast.BinOp) and isinstance(left.op, ast.Div):
+            parts.insert(0, left.right)
+            left = left.left
+        root = (isinstance(left, ast.Name) and left.id == "ROOT") or (
+            isinstance(left, ast.Attribute) and left.attr == "ROOT"
+        )
+        strings = []
+        for part in parts if root else []:
+            if not (isinstance(part, ast.Constant) and isinstance(part.value, str)):
+                break
+            strings.append(part.value)
+        if strings:
+            found.add("/".join(strings))
+    return found
+
+
+def _not_copied(read: set[str], copied: list[str], tracked: list[str]) -> list[str]:
+    """The tracked paths of `read` that are no entry of `copied`, inside none, around none."""
+    places = [PurePosixPath(name.rstrip("/")) for name in copied]
+    missing = []
+    for name in sorted(read):
+        path = PurePosixPath(name)
+        if not any(file == name or file.startswith(f"{name}/") for file in tracked):
+            continue  # made by a tool (frontend/node_modules) or missing on purpose
+        if not any(
+            path == place or place in path.parents or path in place.parents for place in places
+        ):
+            missing.append(name)
+    return missing
+
+
+def test_mutmut_copies_every_file_its_tests_read() -> None:
+    """QUA-11: mutmut runs the unit and contract tests in a copy, mutants/; a file they read that
+    the copy lacks fails the run before the first mutant. Every path a test of that selection reads
+    through ROOT is in source_paths, in also_copy or among the files mutmut copies on its own."""
+    mutmut = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["mutmut"]
+    copied = [*mutmut["source_paths"], *mutmut["also_copy"], *MUTMUT_COPIES]
+    selection = mutmut["pytest_add_cli_args_test_selection"]
+    folders = tuple(f"{folder.rstrip('/')}/" for folder in selection)
+    tracked = files()
+    read: set[str] = set()
+    for name in tracked:
+        if name.startswith(folders) and name.endswith(".py"):
+            read |= _paths_read_through_root((ROOT / name).read_text(encoding="utf-8"))
+    assert _not_copied(read, copied, tracked) == [], "add them to also_copy in pyproject.toml"
+
+
+def test_the_check_for_what_mutmut_copies_finds_each_kind() -> None:
+    read = _paths_read_through_root(
+        'a = ROOT / "chat/core.md"\nb = blocks.ROOT / "frontend" / "build" / name / "x"\n'
+        'c = ROOT / "gone.toml"\nd = ROOT / "docs" / "cli.md"\ne = ROOT / "config"\n'
+        'f = OTHER / "docs"\n'
+    )
+    assert read == {
+        "chat/core.md",
+        "frontend/build",
+        "frontend",
+        "gone.toml",
+        "docs/cli.md",
+        "docs",
+        "config",
+    }
+    tracked = ["chat/core.md", "config/build/gates.toml", "docs/cli.md", "frontend/build/tokens.ts"]
+    copied = ["config/", "frontend/build/", "docs/cli.md"]
+    assert _not_copied(read, copied, tracked) == ["chat/core.md"]
+    assert _not_copied(read, [*copied, "chat/"], tracked) == []
+
+
 def test_no_two_paths_differ_only_in_case() -> None:
     paths = {
         str(parent)
@@ -1363,8 +1488,8 @@ def test_the_mirror_check_finds_a_folder_without_its_source() -> None:
     ("pointer", "name", "extra"),
     [
         ("claude", "CLAUDE.md", "\n@AGENTS.md\n"),
-        ("gemini", "GEMINI.md", ""),
-        ("qwen", "QWEN.md", ""),
+        ("gemini", "GEMINI.md", "\n@AGENTS.md\n"),
+        ("qwen", "QWEN.md", "\n@AGENTS.md\n"),
         ("copilot", ".github/copilot-instructions.md", ""),
     ],
 )
@@ -1373,6 +1498,245 @@ def test_pointer_files_contain_only_the_pointer(pointer: str, name: str, extra: 
         assert not (ROOT / name).exists()
         return
     assert (ROOT / name).read_text(encoding="utf-8") == POINTER + extra
+
+
+def _parse_path_hint(path: Path, tool: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Checks one path hint's frontmatter and thin body; returns `(globs, skills)`."""
+    content = path.read_text(encoding="utf-8")
+    head_raw = _head(path)
+    meta = yaml.safe_load(head_raw.strip().strip("-"))
+    assert isinstance(meta, dict), path
+    if tool == "claude":
+        assert list(meta.keys()) == ["paths"], path
+        assert isinstance(meta["paths"], list) and meta["paths"], path
+        globs = tuple(str(item) for item in meta["paths"])
+    elif tool == "copilot":
+        assert list(meta.keys()) == ["applyTo"], path
+        globs = tuple(part.strip() for part in str(meta["applyTo"]).split(",") if part.strip())
+    else:
+        assert list(meta.keys()) == ["description", "globs", "alwaysApply"], path
+        assert isinstance(meta["description"], str) and meta["description"].strip(), path
+        assert meta["alwaysApply"] is False, path
+        globs = tuple(part.strip() for part in str(meta["globs"]).split(",") if part.strip())
+    assert globs, path
+    body = content.removeprefix(head_raw)
+    stem = path.name.removesuffix(".instructions.md") if tool == "copilot" else path.stem
+    skill_matches = re.findall(
+        r"^- `\.agents/skills/(aquarium-[\w-]+)/SKILL\.md`$", body, re.MULTILINE
+    )
+    assert skill_matches, path
+    expected_lines = "\n".join(f"- `.agents/skills/{skill}/SKILL.md`" for skill in skill_matches)
+    assert body == (
+        f"\n# {stem} (path hint)\n\n"
+        "Before editing files matched by these paths, read and follow:\n\n"
+        f"{expected_lines}\n\n"
+        "Do not add rules here.\n"
+    ), path
+    return globs, tuple(skill_matches)
+
+
+def test_path_hints_point_only_to_existing_skills_and_agree_across_tools() -> None:
+    """DOC-12, SET-05: every path hint points only to existing Aquarium skills with no rule text."""
+    specs = (
+        ("claude", ROOT / ".claude" / "rules", ".md"),
+        ("copilot", ROOT / ".github" / "instructions", ".instructions.md"),
+        ("cursor", ROOT / ".cursor" / "rules", ".mdc"),
+    )
+    present_skills = {skill.name for skill in _skills()}
+    by_tool: dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]] = {}
+    for tool, folder, suffix in specs:
+        if tool not in BLOCKS.get("pointer", {}):
+            if folder.is_dir():
+                assert not [p for p in folder.iterdir() if p.name.startswith("aquarium-")], tool
+            continue
+        found = sorted(
+            p for p in folder.iterdir() if p.is_file() and p.name.startswith("aquarium-")
+        )
+        assert found, tool
+        entries: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {}
+        for path in found:
+            assert path.name.endswith(suffix), path
+            area = path.name.removesuffix(suffix)
+            globs, skills = _parse_path_hint(path, tool)
+            assert set(skills) <= present_skills, f"{path}: missing skill(s)"
+            entries[area] = (globs, skills)
+        by_tool[tool] = entries
+    if len(by_tool) > 1:
+        first = next(iter(by_tool.values()))
+        for tool, entries in by_tool.items():
+            assert entries == first, f"path hints drifted for {tool}"
+
+
+def test_agent_hooks_and_settings_are_valid_and_protect_secrets() -> None:
+    """SET-05, SEC-06: post-edit hooks invoke agent_format.py; Claude settings protect secrets."""
+    assert (ROOT / "scripts" / "agent_format.py").is_file()
+    agy = json.loads((ROOT / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+    agy_hooks = agy["aquarium-format"]["PostToolUse"]
+    assert any(
+        "agent_format.py antigravity" in handler["command"]
+        for group in agy_hooks
+        for handler in group["hooks"]
+    )
+
+    claude_settings = ROOT / ".claude" / "settings.json"
+    if "claude" in BLOCKS.get("pointer", {}):
+        claude = json.loads(claude_settings.read_text(encoding="utf-8"))
+        deny = set(claude["permissions"]["deny"])
+        assert {
+            "Read(.env)",
+            "Edit(.env)",
+            "Write(.env)",
+            "Read(.secrets/**)",
+            "Edit(.secrets/**)",
+            "Write(.secrets/**)",
+        } <= deny
+        assert not any(".env*" in rule for rule in deny)
+        # The deny rules reach only Claude's file tools: `git diff --no-index` would show a secret
+        # and `git log --output` write any file, so no Git command is allowed without asking.
+        assert not [rule for rule in claude["permissions"]["allow"] if rule.startswith("Bash(git")]
+        assert any(
+            "agent_format.py" in handler["command"]
+            for group in claude["hooks"]["PostToolUse"]
+            for handler in group["hooks"]
+        )
+    else:
+        assert not claude_settings.exists()
+
+    gemini_settings = ROOT / ".gemini" / "settings.json"
+    if "gemini" in BLOCKS.get("pointer", {}):
+        gemini = json.loads(gemini_settings.read_text(encoding="utf-8"))
+        assert any(
+            "agent_format.py" in handler["command"] and handler["timeout"] >= 1000
+            for group in gemini["hooks"]["AfterTool"]
+            for handler in group["hooks"]
+        )
+    else:
+        assert not gemini_settings.exists()
+
+
+# Python 3.9's standard library has none of these; the host's python3 may be a 3.9 (macOS).
+_NOT_IN_3_9 = {
+    "tomllib",
+    "itertools.pairwise",
+    "enum.StrEnum",
+    "datetime.UTC",
+    *(
+        f"typing.{name}"
+        for name in (
+            *("TypeAlias", "ParamSpec", "Concatenate", "TypeGuard", "Self", "Never"),
+            *("LiteralString", "assert_never", "reveal_type", "Required", "NotRequired"),
+            *("Unpack", "TypeVarTuple", "dataclass_transform", "override"),
+        )
+    ),
+}
+
+
+def _evaluated_unions(tree: ast.AST) -> list[int]:
+    """The lines of each `|` outside annotations, which Python evaluates when it runs them."""
+    annotations: set[int] = set()
+    for node in ast.walk(tree):
+        found: list[ast.expr | None] = []
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            arguments = node.args
+            every = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
+            every += [argument for argument in (arguments.vararg, arguments.kwarg) if argument]
+            found = [node.returns, *(argument.annotation for argument in every)]
+        elif isinstance(node, ast.AnnAssign):
+            found = [node.annotation]
+        annotations |= {id(inner) for expr in found if expr for inner in ast.walk(expr)}
+    return [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr)
+        if id(node) not in annotations
+    ]
+
+
+def _newer_than_3_9(tree: ast.AST) -> list[str]:
+    """What of the standard library or of the calls the script uses that Python 3.9 lacks."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found += [alias.name for alias in node.names if alias.name in _NOT_IN_3_9]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names = {f"{node.module}.{alias.name}" for alias in node.names}
+            found += sorted(names & _NOT_IN_3_9) + [node.module] * (node.module in _NOT_IN_3_9)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            keywords = {keyword.arg for keyword in node.keywords}
+            if node.func.id == "zip" and "strict" in keywords:
+                found.append("zip(strict=)")
+            if node.func.id == "dataclass" and keywords & {"slots", "kw_only"}:
+                found.append("dataclass(slots=, kw_only=)")
+    return found
+
+
+def test_the_scripts_for_the_hosts_python3_run_on_python_3_9() -> None:
+    """QUA-03, CTR-01: the scripts ruff checks as py39 parse and run on Python 3.9.
+
+    Ruff checks their syntax and style for 3.9, not what Python evaluates when it runs: `X | None`
+    outside an annotation fails on 3.9, and so does a module or a call 3.9 does not know.
+    """
+    versions = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    targets = versions["tool"]["ruff"]["per-file-target-version"]
+    scripts = sorted(name for name, version in targets.items() if version == "py39")
+    assert "scripts/agent_format.py" in scripts
+    for name in scripts:
+        tree = ast.parse((ROOT / name).read_text(encoding="utf-8"), feature_version=(3, 9))
+        future = [node for node in tree.body if isinstance(node, ast.ImportFrom)]
+        assert any(node.module == "__future__" for node in future), name  # annotations unevaluated
+        assert _evaluated_unions(tree) == [], name
+        assert _newer_than_3_9(tree) == [], name
+
+
+def test_the_check_for_python_3_9_finds_each_kind() -> None:
+    tree = ast.parse(
+        "import tomllib\nfrom typing import Optional, Self\n"
+        "def f(a: int | None) -> str | None: ...\nx: int | None = None\n"
+        "Alias = dict[str, str] | None\nzip(a, b, strict=True)\n"
+        "@dataclass(slots=True)\nclass C: ..."
+    )
+    assert _evaluated_unions(tree) == [5]
+    assert _newer_than_3_9(tree) == [
+        "tomllib",
+        "typing.Self",
+        "zip(strict=)",
+        "dataclass(slots=, kw_only=)",
+    ]
+
+
+def test_devcontainer_includes_all_stack_extensions() -> None:
+    """CTR-11: the dev container configures Python, Ruff, mypy, Vue, Biome and TOML extensions."""
+    devcontainer = json.loads(
+        (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    )
+    vscode = devcontainer["customizations"]["vscode"]
+    assert {
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "ms-python.mypy-type-checker",
+        "Vue.volar",
+        "biomejs.biome",
+        "tamasfe.even-better-toml",
+    } <= set(vscode["extensions"])
+    assert vscode["settings"]["python.defaultInterpreterPath"] == "/opt/python/bin/python3"
+    assert vscode["settings"]["biome.lsp.bin"] == "/opt/tools/bin/biome"
+
+
+def test_the_dev_container_writes_with_the_host_users_id() -> None:
+    """CTR-11: files written to the mounted source keep their owner. scripts/dev runs the container
+    with the host user's ID; an editor works in it as `dev`, user 1000 of the image, whose ID it
+    sets to the host user's; without either, the container runs as 1000."""
+    script = (ROOT / "scripts" / "dev").read_text(encoding="utf-8")
+    assert "AQUARIUM_UID=$(id -u)\nAQUARIUM_GID=$(id -g)\n" in script
+    dev = yaml.safe_load((ROOT / "compose.dev.yaml").read_text(encoding="utf-8"))["services"]["dev"]
+    assert dev["user"] == "${AQUARIUM_UID:-1000}:${AQUARIUM_GID:-1000}"
+    assert dev["environment"]["HOME"] == "/home/dev"
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"^useradd --uid 1000 .*--home-dir /home/dev .*dev$", dockerfile, re.MULTILINE)
+    devcontainer = json.loads(
+        (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    )
+    assert (devcontainer["remoteUser"], devcontainer["updateRemoteUserUID"]) == ("dev", True)
 
 
 def test_the_aider_pointer_only_reads_the_instructions() -> None:
@@ -1526,6 +1890,34 @@ def test_agents_md_current_state_has_the_required_fields() -> None:
     """DOC-11, GIT-12: AGENTS.md keeps the project-owned Current state section with all fields."""
 
     assert current_state.validate_file(ROOT / "AGENTS.md") == []
+
+
+def test_chat_core_instruction_fits_limit_and_covers_skills_and_mandatory_items() -> None:
+    """DOC-13: chat/core.md stays within 8,000 chars and covers every skill, bundle and PLN-05."""
+    core = (ROOT / chat_package.CORE_PATH).read_text(encoding="utf-8")
+    assert len(core) <= chat_package.CORE_MAX_CHARS
+    targets = tomllib.loads((ROOT / chat_package.TARGETS_PATH).read_text(encoding="utf-8"))
+    version = targets["standards"]["version"]
+    assert f"Aquarium v{version}" in core
+    for bundle in chat_package.BUNDLES:
+        assert bundle.filename in core, bundle.filename
+    for skill in _skills():
+        assert f"`{skill.name}`" in core, skill.name
+    always, applicable = setup_script.mandatory_items(ROOT)
+    for key in (*always, *applicable):
+        assert f"`{key}`" in core, key
+    for heading in ("Precedence", "Question Technique", "Start round", "Completion gate"):
+        assert heading in core, heading
+
+
+def test_chat_knowledge_files_match_generator_and_hold_every_rule_once() -> None:
+    """DOC-13: generated chat/knowledge-*.md match the skills and stay under platform file caps."""
+    assert len(chat_package.BUNDLES) <= 4
+    assert chat_package.check_chat_package(ROOT) == []
+    readme = (ROOT / chat_package.README_PATH).read_text(encoding="utf-8")
+    assert "core.md" in readme
+    for bundle in chat_package.BUNDLES:
+        assert bundle.filename in readme, bundle.filename
 
 
 def test_every_command_has_its_use_case_and_every_use_case_its_command(tmp_path: Path) -> None:

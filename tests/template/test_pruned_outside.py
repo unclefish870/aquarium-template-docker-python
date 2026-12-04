@@ -90,6 +90,7 @@ def _run(command: list[str], cwd: Path, **env: str) -> str:
 
 
 @pytest.mark.heavy  # a copy of the repository with its own run of the unit and structural tests
+@pytest.mark.deep  # the template's own matrix: only at the depth thorough (QUA-14)
 # Beyond the copy's own limit of a test (300 s), so that a test of the copy that hangs is reported
 # by name, and room for the copy's run on a machine busy with the other heavy tests.
 @pytest.mark.timeout(900)
@@ -264,3 +265,9 @@ def test_the_block_s_skill_and_its_pointer_are_there_only_with_the_block() -> No
     # The main skill keeps its row, which names the block (the skills never change, PRI-06).
     main = (ROOT / ".agents" / "skills" / "aquarium-main" / "SKILL.md").read_text(encoding="utf-8")
     assert f"`{skill}`" in main
+    # The chat knowledge file wraps the block's skill in markers, so pruning strips it cleanly.
+    chat_bundle = (ROOT / "chat" / "knowledge-03-quality-and-delivery.md").read_text(
+        encoding="utf-8"
+    )
+    assert (f"# Skill: {skill}" in chat_bundle) is WITH
+    assert ("## MCP-01 " in chat_bundle) is WITH

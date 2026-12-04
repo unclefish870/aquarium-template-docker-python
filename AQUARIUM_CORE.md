@@ -77,8 +77,8 @@ done the same for the other packages. A package stays as it is, and where it fal
 the gap, with tests. That is what the mark Aquarium Edition in the tech stack stands for.
 
 SQLite with several writers in continuous operation is a fair thing to doubt, so the full gate runs a load test
-against the finished image: 16 users for 30 seconds on two web workers, with reads, changes and backups mixed. It
-fails on any server error, on a job that ran twice and on a lost event.
+against the finished image: 16 users on two web workers, with reads, changes and backups mixed, for 30 seconds at the
+depth `thorough` and 10 at `standard`. It fails on any server error, on a job that ran twice and on a lost event.
 
 | Architecture | Requests per second | Slowest kind of request (95th percentile) |
 | --- | --- | --- |

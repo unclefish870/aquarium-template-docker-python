@@ -57,10 +57,9 @@ other interface is rebuilt with Vue, BootstrapVueNext and Tabler's Sass.
 
 ## 3. The two ways (CNV-01)
 
-| Way | What happens | Recommend for |
-| --- | --- | --- |
-| A: Aquarium into the existing repository | the Aquarium files go into the repository with `scripts/convert prepare`; the program is rebuilt there; the history stays | a complete Python repository with Git and its history |
-| B: the program into the template | a new project from the template (SET-02); the old program lies in `inbox/` as the read-only reference | everything else: another language, loose files, incomplete, without Git, downloaded, reverse engineered |
+Way A brings Aquarium into the existing repository (`scripts/convert prepare`) and keeps the history, for a complete
+Python repository with Git; way B starts a new project from the template (SET-02) with the old program in `inbox/` as
+the read-only reference, for everything else. The table with both is CNV-01's.
 
 `conversion_path` is an expert question (PRI-09): the agent recommends by the material, the user decides. In both
 ways the program follows every rule at the end; the way decides only where the history lives.
@@ -170,15 +169,11 @@ SET-01 with these differences:
 
 The details and the tables: [guide-ways.md](references/guide-ways.md), [guide-deviation.md](references/guide-deviation.md).
 
-## 10. The users' data (CNV-10)
+## 10. The program's data (CNV-10)
 
-1. Copy the data and the old deployment's volumes first, and verify the copy.
-2. Build and test the migration on a copy, never on the only one (DAT-12).
-3. Move it into Aquarium's formats on `/config`, or leave it in place as working data (`/data` or an external database,
-   DAT-01).
-4. Verify against the characterization tests and the counts or checksums of the old data.
-5. The old deployment runs until the user accepts the new one; until then the way back is the old deployment with the
-   copied data.
+Copy the data and the old volumes first and verify the copy; build the migration on a copy (DAT-12); move the data into
+Aquarium's formats on `/config` or leave it as external data (DAT-01); verify against the characterization tests and
+the counts of the old data. The old deployment runs until the user accepts the new one: it is the way back.
 
 The path is written in `docs/installation.md` and approved with `migration`. The import command, the checks, and the
 module-by-module case: [guide-data-migration.md](references/guide-data-migration.md).

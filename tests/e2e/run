@@ -22,7 +22,8 @@ app() {  # [docker run options --] command…
     while [[ $1 != -- ]]; do options+=("$1"); shift; done
     shift
   fi
-  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
+    --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$config:/config" -v "$data:/data" "${options[@]}" "$image" "$@"
 }
 
@@ -93,7 +94,8 @@ print("\n".join(sorted(needed)))'
 debs_marked() {  # CTR-05: every package the image adds to its base is in the group runtime or needed by it
   local base added runtime needed extra
   base=$(sed -n 's/^ARG BASE_IMAGE=//p' Dockerfile)
-  # BuildKit keeps the base image in its own cache rather than the local image store, so allow pulling the pinned digest.
+  # BuildKit keeps the base image in its own cache rather than the local image store, so allow pulling the pinned
+  # digest.
   added=$(comm -13 <(installed "$base" missing) <(installed "$image"))
   runtime=$(awk '/^\[/ { inside = ($0 == "[debian_packages]") }
     inside && $1 == "runtime" { sub(/^[^=]*= */, ""); gsub(/[][",]/, " "); print }' config/build/targets.toml | xargs)
@@ -144,7 +146,8 @@ check "the image's labels name its version and where an agent finds the commands
   '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "aquarium.commands"}}' "$image"
 # aquarium:begin block external-access
 check "with access from outside the labels name the API and MCP" 0 "^/api/openapi.json $name mcp --profile read\$" \
-  docker image inspect --format '{{index .Config.Labels "aquarium.api"}} {{index .Config.Labels "aquarium.mcp"}}' "$image"
+  docker image inspect \
+    --format '{{index .Config.Labels "aquarium.api"}} {{index .Config.Labels "aquarium.mcp"}}' "$image"
 # aquarium:end block external-access
 # The program's language is German since the setting above, so the list comes with semicolons, as German spreadsheets
 # read it; --lang changes the messages of one call, not the file.
@@ -178,7 +181,8 @@ as_nobody_on_bind_mounts() {  # Unraid's shares belong to nobody:users (99:100);
   docker run --rm --network none --user 0:0 -v "$base:/b" --entrypoint sh "$image" -c \
     'mkdir /b/config /b/data && chown 99:100 /b/config /b/data && chmod 770 /b/config /b/data'
   bound() {
-    docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL \
+    docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
+      --network none --cap-drop ALL \
       --security-opt no-new-privileges:true --user 99:100 -v "$base/config:/config" -v "$base/data:/data" "$image" "$@"
   }
   { bound set ui.language de >/dev/null && bound backup >/dev/null && bound dir backup --lang en; } || code=$?
@@ -193,7 +197,8 @@ check "user 99:100 runs on bind mounts that belong to it" 0 "tar\.gz" as_nobody_
 mcp_over_stdio() {  # a client's first messages to `mcp`, as `docker exec -i` hands them over (MCP-05)
   {
     printf '%s\n' \
-      '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}}' \
+      '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25",'\
+'"capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}}' \
       '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
       '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
     sleep 15  # the answers come before standard input ends, which ends the server
@@ -239,12 +244,14 @@ restored_into_a_new_installation() {  # BAK-04: a fresh /config on the same /dat
 }
 
 fresh_app() {  # command…: the program on a new, empty config volume with the same data volume
-  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
+    --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$fresh:/config" -v "$data:/data" "$image" "$@"
 }
 
 without_data_volume() {  # CTR-13: without /data the program would write its backups into the container
-  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
+    --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$config:/config" "$image" status --lang en
 }
 
@@ -258,7 +265,8 @@ stopped_and_continued() {  # DAT-10: docker stop saves the state, cont job finis
   local container=$run_id-job code job
   docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
     'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
-  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL \
+  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 \
+    --shm-size 1g --network none --cap-drop ALL \
     --cpus 1 -v "$config:/config" -v "$data:/data" "$image" \
     run checksum /data/many --yes >/dev/null
   # Until the job runs, at most 10 seconds: its process marks its call (`<pid>-0-<request ID>`, kind `job`). Looked at
@@ -288,7 +296,8 @@ restarted_after_kill() {  # DAT-11: without serve, a command whose process is ki
   before=$(app dir job --json | grep -c '"command": "run_checksum"' || true)
   docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
     'mkdir -p /data/again && cd /data/again && for i in $(seq 3000); do echo "$i" > "f$i"; done'
-  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
+  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 \
+    --shm-size 1g \
     --network none --cap-drop ALL --cpus 1 -v "$config:/config" -v "$data:/data" "$image" \
     run checksum /data/again --yes --lang en >/dev/null
   # The command's mark `<pid>-0-<request ID>` holds its kind and, once it waits for its job, since when; the shell's own

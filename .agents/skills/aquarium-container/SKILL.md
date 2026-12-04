@@ -88,14 +88,14 @@ Reading, changing and checking the Dockerfile: [guide-image.md](references/guide
 | a Python package | `scripts/dev uv add <name>==<version>` (`--dev` for a tool of development); the block's list in `blocks.toml`; license check | the runtime from `uv.lock`, only wheels |
 | an npm package | `scripts/dev bash -c 'cd frontend && npm install --save-exact <name>@<version>'`; `blocks.toml`; license check | `node_modules` of `fetch`, only the built files reach the image |
 | a library or program from Debian | its name in the group `runtime` of `[debian_packages]`, or a new group for the dev stage; `scripts/update_toolchain update` | `system` (and so every stage), or `dev` only |
-| a program from its vendor | `scripts/update_toolchain add --tool <name> --arch <arch> --from source <url>` once per architecture (`--arch any` for one file), then a `RUN --network=none` in `build` that unpacks it from `/fetch/tools/` to `/opt/aquarium/bin/`, its license to `/opt/aquarium/licenses/<name>/` | the image, called by its absolute path through the tool runner |
+| a program from its vendor | `scripts/update_toolchain add --tool <name> --arch <arch> --license <SPDX> --version <v> <url>` once per architecture (`--arch any` for one file; from its source by default), then a `RUN --network=none` in `build` that unpacks it from `/fetch/tools/` to `/opt/aquarium/bin/`, its license to `/opt/aquarium/licenses/<name>/`; the license inventory lists it from its entry | the image, called by its absolute path through the tool runner |
 | a model file | as a program, with `--kind model`; it arrives in `/fetch/models/` | `build`, read-only under `/opt/aquarium` |
-| a file without a dependable source | `--from release` (the default of `add`); archived by the size zones (REL-03) | through the build context `toolchain` |
+| a file without a dependable source | `--from release`; archived by the size zones (REL-03) | through the build context `toolchain` |
 
 Then: build (`scripts/dev true` builds the dev stage; the image through `docker compose build` or the image gates),
 check that the program finds it, write its wrapper and its row in `docs/security.md` (`aquarium-security`), and its
 license in the inventory (`aquarium-stack`; a GPL program also needs its source, LIC-04). Prefer Debian's package when
-Debian has a version that fits: its license and source come with the Debian inventory and the sources release.
+Debian has a version that fits: its license and source come with the Debian inventory and the sources attachment of the release.
 Step by step, with an example: [guide-image.md](references/guide-image.md) §3–§4.
 
 ## 5. Run settings
@@ -142,14 +142,9 @@ The platform per host, editors, worktrees, failures of the dev image: [guide-dev
 
 The template ships no deployment file. In the setup step the agent writes one per target the user runs
 (`deployment_targets`) into `deploy/<target>/`, by the list and the table of systems in CTR-12. Before writing, it asks whether the user wants a memory limit (a preference, PRI-09,
-with both sides explained). Each file passes three steps before it counts as done:
-
-1. **Syntax:** `docker compose -f deploy/<target>/compose.yaml config --quiet`; the Unraid XML read with defusedxml
-   with every required element.
-2. **Start with the same parameters:** the local image tagged with the file's image name, empty folders owned by the
-   file's user ID in place of the host paths; the Unraid XML as the `docker run` Unraid builds from it.
-3. **Result:** `healthy`, `/health` answers `200` on the host port, the files in `/config` belong to the file's user,
-   `docker stop` ends it within 60 seconds without a kill; then everything the test made is removed.
+with both sides explained). Each file passes the three steps of CTR-12 before it counts as done: its syntax, a start with
+the same parameters (the local image under the file's name, empty folders for the host paths), and the result
+(`healthy`, `/health` 200, the files of `/config` owned by the file's user, `docker stop` without a kill).
 
 Skeletons per system, the translation of the Unraid XML, the test as commands, `docs/installation.md`:
 [guide-deploy.md](references/guide-deploy.md).

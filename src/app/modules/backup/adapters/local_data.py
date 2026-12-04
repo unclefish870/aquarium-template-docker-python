@@ -39,6 +39,7 @@ ALWAYS_EXCLUDED = frozenset(
         "update",
         "update.partial",
         "update.failed",
+        "work",
     }
 )
 _RESTORE_PREFIX = ".restore-"

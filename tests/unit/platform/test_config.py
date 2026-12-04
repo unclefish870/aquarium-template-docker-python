@@ -213,16 +213,16 @@ def test_connection_needs_allow_optional_multiple_and_check_its_type(tmp_path: P
     content = _valid()
     content["connections"]["needs"] = {  # type: ignore[index]  # the YAML as it was loaded
         "ha": {"purpose": "lights", "auth": ["bearer"], "probe": "api/"},
-        "fints": {"purpose": "banks", "auth": ["none"], "probe": "", "multiple": True},
+        "weather": {"purpose": "weather stations", "auth": ["none"], "probe": "", "multiple": True},
     }
     loaded = load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
     needs = loaded.defaults.modules.of(ConnectionsSettings).needs
     assert needs["ha"].multiple is False
-    assert needs["fints"].multiple is True
-    content["connections"]["needs"]["fints"]["multiple"] = "yes"  # type: ignore[index]  # the YAML as it was loaded
+    assert needs["weather"].multiple is True
+    content["connections"]["needs"]["weather"]["multiple"] = "yes"  # type: ignore[index]  # the YAML as it was loaded
     with pytest.raises(ConfigError) as raised:
         load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
-    assert raised.value.params["key"] == "connections.needs.fints.multiple"
+    assert raised.value.params["key"] == "connections.needs.weather.multiple"
 
 
 # aquarium:end block external-connections

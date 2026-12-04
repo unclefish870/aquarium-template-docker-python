@@ -4,7 +4,7 @@ Where data lives, how databases are built and migrated, how batch jobs survive i
 decided, and how user data is protected when the program changes it. Load this file when the program stores or
 processes data.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -58,8 +58,6 @@ container.
 **Rejected alternatives.** "Everything in the container's volume": large data inflates backups and is lost to every
 other tool. "Bundle a database server in the template": an extra service every project would have to run, secure and
 update, whether it needs it or not.
-
-**Applies when.** Always.
 
 ---
 
@@ -208,8 +206,6 @@ keeps SQLite's locks reliable.
 **Rejected alternatives.** "Several volumes for the internal data": more to configure on every deployment target, with
 no gain for the program's own small data. "`/config` on the NAS": SQLite's locks and shared memory are not reliable there.
 
-**Applies when.** Always.
-
 ---
 
 ## DAT-06 Every list exports as CSV
@@ -326,14 +322,20 @@ documents when it keeps document-like, mostly read information.
 ## DAT-08 Stream data that grows with the input
 
 **Rule.** Data that grows with the input is streamed. If it must be collected or queried, it goes into a temporary
-SQLite database instead of a list. Small, bounded data may stay in memory completely.
+SQLite database instead of a list, through `ScratchDatabases` (`app.kernel.scratch`): the platform puts it in the
+first place with room for the estimate (`/tmp`, which keeps three quarters of its 128 MiB free; `/config/work/` and
+`/data/.work/`, which keep 1 GiB or 10 % of their volume free), and no file of a place grows past that line, give or
+take a MiB for each file that grows at the same time. It sets the database for speed (no journal, `synchronous=OFF`,
+an exclusive lock), keeps its sort files and temporary tables beside it (Aquarium's SQLite extension scratchvfs, a VFS
+per place), builds it once more in the next place with room when it runs full while it is filled, and ends the work
+with `scratch_full` when no place has room, or with `scratch_ran_full` when it ran full in the last place with room
+for it (at most two are tried) or while it is read. A backup holds none of them; the upkeep removes what an ended
+process left. Small, bounded data may stay in memory completely.
 
 **Why.** A program that holds 80,000 file paths in a list works in the test and fails on the user's NAS with little
 memory.
 
 **Rejected alternatives.** "Load everything; memory is cheap": not in a container on a small NAS.
-
-**Applies when.** Always.
 
 ---
 
@@ -572,8 +574,6 @@ cost several connections per request. "One connection per thread for every reque
 would stall behind the turn of its changing ones. "`soft_heap_limit` to bound the memory": it takes memory from a
 transaction in the middle and makes its commit fail.
 
-**Applies when.** Always.
-
 ---
 
 ## DAT-15 Database first for the program's own information
@@ -619,26 +619,26 @@ next to the states": the rules of a process change more often than its states, a
 checked by people who do not read code. "The database as the only source": changes would bypass review and Git
 history; shipped data keep their seeds in Git (DAT-09).
 
-**Applies when.** Always.
-
 ---
 
 ## DAT-17 Internal data has a bound
 
-**Rule.** Nothing the program keeps for itself grows without bound. Every table of the core database and every
-entry the program creates in `/config` has a stated retention, in the tables of `docs/data.md`: a time (a setting such
-as `jobs.keep_days` or `log.events_keep_days`), a number (`backup.keep`, `log.file_count`), "with its parent" (a job's
+**Rule.** Nothing the program keeps for itself grows without bound. Every table of the core database and every entry the
+program creates in `/config` has a stated retention, in the tables of `docs/data.md`: a time (a setting such as
+`jobs.keep_days` or `log.events_keep_days`), a number (`backup.keep`, `log.file_count`), "with its parent" (a job's
 items, attempts, lock file and copies of the originals for `undo job`), "with the process", or bounded by its content
-(one row per command, text or schedule). A table that a flood could fill within its days has a second bound, its
-number: events, audit entries and ended jobs (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`); beyond
-it the oldest go, and the warning `data_capped` says so, which for the audit log, the security trail, never goes
-unnoticed. A job's output goes after `jobs.output_keep_days` and with its job at the latest, and at most its newest
-10 000 lines stay; the answers of requests by their ID (CTR-15) go once their time to be sent again is over; with the
-block `external-access`, expired tokens and codes of `django-oauth-toolkit` go, and a rotated refresh token seven days
-after its rotation (until then, a client that sends it again loses every token of its sign-in; the toolkit's own
-`cleartokens` would keep them for ever); the measured minutes of the status page keep one day (UI-13); the file cache
-keeps below `cache.files_max_mb` (DAT-18). A structural test refuses a table without one; an integration test refuses
-an entry of `/config` that the data map (DAT-01) does not name, and `docs/data.md` shows the map's tables, generated.
+(one row per command, text or schedule). A table that a flood could fill within its days has a second bound, its number:
+events, audit entries and ended jobs (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`); beyond it the
+oldest go, and the warning `data_capped` says so, which for the audit log, the security trail, never goes unnoticed. A
+job's output goes after `jobs.output_keep_days` and with its job at the latest, and at most its newest 10 000 lines
+stay; the answers of requests by their ID (CTR-15) go once their time to be sent again is over; with the block
+`external-access`, expired tokens and codes of `django-oauth-toolkit` go, and a rotated refresh token seven days after
+its rotation (until then, a client that sends it again loses every token of its sign-in; the toolkit's own `cleartokens`
+would keep them for ever); the measured minutes of the status page keep one day (UI-13); the file cache keeps below
+`cache.files_max_mb` (DAT-18). What a process or the browser keeps in memory beside the caches of DAT-18 (the effective
+settings, the counters of a request, a value a function computes once, the browser's last answers) is bounded by its
+design. A structural test refuses a table or a value kept by a function without one; an integration test refuses an
+entry of `/config` that the data map (DAT-01) does not name, and `docs/data.md` shows the map's tables, generated.
 
 The clean-up runs in the worker process with its upkeep, every ten minutes, and never touches working data
 (`/data`, the external folders, an external database; DAT-01), with one exception: at its start and then once a day
@@ -675,11 +675,9 @@ of a surprise.
 **Rejected alternatives.** "Delete the internal data at each start": it holds accounts, schedules, the audit log and
 the job history, which are not throwaway. "A scheduler for the clean-up (APScheduler, Celery)": a tool for what the
 existing upkeep does (STK-07). "A warning when `/config` passes a
-size": a threshold that is hard to choose; the sizes are shown instead. "Let the clean-up bound the working data too":
-it would remove the user's data by a rule nobody chose. "A general command of the base that removes old working data":
+size": a threshold that is hard to choose; the sizes are shown instead. "Let the clean-up bound the external data too":
+it would remove external data by a rule nobody chose. "A general command of the base that removes old external data":
 what is old, and what belongs together, only the module that owns the data knows.
-
-**Applies when.** Always.
 
 ---
 
@@ -788,5 +786,3 @@ build. "Halo 2 that answers as empty when it fails": a lost count or session wou
 live instead of versions": until it runs out, a process shows old settings or keeps a session that was signed out.
 "Tell the other processes of every change": a channel of its own; the version in the database reaches every process.
 "Fixed cache sizes": a size that fits one host is too large for a small NAS and too small for a server.
-
-**Applies when.** Always.

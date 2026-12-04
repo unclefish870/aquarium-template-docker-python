@@ -92,7 +92,7 @@ Outside the module:
 | File | Entry |
 | --- | --- |
 | `pyproject.toml` | `"app.modules.invoices",` in the contract "modules are independent until the plan declares a dependency" |
-| `config/build/blocks.toml` | `"src/app/modules/invoices/**"`, `"tests/unit/modules/invoices/**"`, the fake and the contract test in `[core].files` |
+| `config/build/blocks.toml` | `"src/app/modules/invoices/**"`, `"tests/unit/modules/invoices/**"`, the fake and the contract test in `[project].files` |
 | `src/app/bootstrap.py` | `"app.modules.invoices.adapters.apps.InvoicesConfig",` in `DJANGO_APPS`; `"invoices": InvoicesSettings` in `MODULE_SETTINGS` when it has settings; the store and use cases in `_wire_blocks` beside the others |
 | `src/app/catalog/commands.py` | the commands (`aquarium-backend`) |
 | `config/frontend/i18n/<lang>.json` | the texts of its commands and errors, in every UI language |

@@ -147,6 +147,7 @@ def _values(schedule: Schedule) -> dict[str, object]:
         "arguments": json_value(dict(schedule.arguments)),
         "owner": schedule.owner,
         "held": schedule.held,
+        "preset": schedule.preset,
         "due": None if schedule.due is None else _second(schedule.due),
     }
 
@@ -163,4 +164,5 @@ def _schedule(row: Any) -> Schedule:  # Any (QUA-02): Django's model
         version=row.version,
         due=row.due,
         last_job=row.last_job,
+        preset=row.preset,
     )

@@ -13,7 +13,7 @@ through them, and which tool serves which purpose. The rules behind it are in th
 ## The Aquarium Principles
 
 The program is built on the Aquarium Principles (ARC-15), and each choice below follows from one of them: **The Glass
-Wall** (the program's own data inside, the user's data only through the gateways), **One way** (one tool per purpose
+Wall** (internal data inside, external data only through the gateways), **One way** (one tool per purpose
 and per world of data), **Build on what is there**, **Proven before new**, **Nothing grows unchecked** (every internal
 store has a bound, the Regulator fits the program to the machine), **Everything in the image**, **Data is not code**
 and **Shown, not claimed**. ARC-15 states each with what follows from it and how it is checked.
@@ -112,7 +112,7 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 
 Every piece of data the program keeps or reads is internal or external, and the wall between the two is never crossed
 (ARC-14). The program's own data, its state, accounts, settings, jobs, caches, sessions and locks, live in the
-**Sanctum** on `/config` and in memory; the user's data pass only through the **Aquarium Gateways**. Each world of
+**Sanctum** on `/config` and in memory; external data pass only through the **Aquarium Gateways**. Each world of
 data has exactly one tool, and nothing reaches its data past that tool:
 
 | World | Side | Tool | Place |
@@ -121,6 +121,7 @@ data has exactly one tool, and nothing reaches its data past that tool:
 | the program's documents in `/config/documents/` | Sanctum | TinyDB, read in every process, written only by the Scribe | `src/app/platform/documents.py`, `src/app/platform/scribe.py` |
 | every other file on `/config` | Sanctum | `ConfigFiles`: atomic writes with `fsync` | `src/app/platform/config_files.py` |
 | the caches | Sanctum | Aquarium Halo (below) | `src/app/platform/cache_blade.py`, `src/app/platform/cache_backend.py` |
+| the temporary databases of large intermediate data, in `/tmp`, `/config/work/` or `/data/.work/` | Sanctum | SQLite through scratchvfs, Aquarium's extension: a VFS for each place keeps the sort files beside the database and stops every file at the place's line, give or take a MiB for each file that grows at the same time (DAT-08) | `src/app/platform/scratch.py`, `src/native/scratchvfs.c` |
 | `/data` and the external folders | gateway | the **file gateway**: fsspec, boltons for atomic writes, pathvalidate for names | `src/app/platform/gateways/file_gateway/` |
 | the external database | gateway | the **relational database gateway**: SQLAlchemy, Alembic, psycopg | `src/app/platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` | <!-- aquarium:block external-db -->
 | services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `src/app/platform/outgoing.py`, `src/app/platform/outgoing_requests.py`, `src/app/platform/outgoing_httpx.py` | <!-- aquarium:block external-connections -->
@@ -345,7 +346,8 @@ caller from `bootstrap.py`, asked at each use so that a changed address or secre
 `lambda: caller_of(connections.reach("shop", need="shop"))` (`caller_of` in
 `src/app/modules/connections/adapters/http_outside.py`).
 
-- **`Outgoing.call`** for ordinary API calls up to 10 MiB (`BUFFER_BYTES`), buffered with a whole-answer deadline.
+- **`Outgoing.call`** for ordinary API calls up to 10 MiB (`BUFFER_BYTES`), buffered with a whole-answer deadline;
+  inside a web or MCP request 3 s to connect and 8 s in all, its tries included (`outgoing_request_too_long`).
 - **`Outgoing.stream`** for large downloads and uploads (above 10 MiB in jobs and CLI; refused in web and MCP workers
   with `outgoing_stream_in_request`). A job streams a large download straight into the file gateway without buffering it
   in memory: `with caller.stream("GET", "archive") as answer: area.write("archive.bin", answer.chunks())`
@@ -353,8 +355,8 @@ caller from `bootstrap.py`, asked at each use so that a changed address or secre
 - **`Outgoing.relay` and the three library bridges (STK-06)** for protocol or SDK libraries with their own HTTP client:
   - `httpx2_transport(caller)` / `httpx2_async_transport(caller)` (`src/app/platform/outgoing.py`) for `httpx2` clients;
   - `RequestsAdapter(caller)` (`src/app/platform/outgoing_requests.py`) mounted on `"https://"` and `"http://"` of a
-    library's `requests.Session` (for example `python-fints`, whose `FinTSHTTPSConnection` holds
-    `client.connection.session`: mount the adapter on `client.connection.session` before sending messages);
+    library's `requests.Session` (for example a protocol library whose connection keeps it as
+    `client.connection.session`: mount the adapter there before sending messages);
   - `HttpxTransport(caller)` / `AsyncHttpxTransport(caller)` (`src/app/platform/outgoing_httpx.py`, imported only by
     module adapters whose library brings classic `httpx` into the image; with `httpx`, client `verify`, `cert` and
     `proxy` options do not take effect when a custom `transport=` is set, so `Outgoing`'s checks always apply).

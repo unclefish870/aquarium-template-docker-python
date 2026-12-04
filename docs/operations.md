@@ -428,7 +428,7 @@ ceilings and reserve nothing:
 | --- | --- | --- |
 | `/run/aquarium` (tmpfs) | `size=33%`, a third of the host's memory, at least 64 MiB | the rack cache, which may hold at most half of it, the sockets, the marks of running requests and the state files of `serve` and the Watcher |
 | `/dev/shm` (`shm_size`) | `1g` | the files the processes of a database share (multiwriter); every process checks at its start that those of three databases fit whole |
-| `/tmp` (tmpfs) | `128m` | the temporary files of the tools |
+| `/tmp` (tmpfs) | `128m` | the temporary files of the tools, and in `aquarium-work/` the temporary databases of large intermediate data, which leave three quarters of it free (DAT-08) |
 
 ## Emergency modes
 
@@ -471,16 +471,17 @@ outbox on `/config` (`outbox_waiting`), and the worker delivers them once the sh
 
 ## Load test
 
-The load test of the full gate (`scripts/load_test.py`) runs against the image: 16 users for 30 seconds, each polling
-the events with `after` and ETag, reading the status and the job list, changing a setting with the version it read and
-now and then starting a backup. It fails on any 5xx, on any answer other than the expected ones (412 when another user
+The load test of the full gate (`scripts/load_test.py`) runs against the image for as long as the depth of the gates
+says (QUA-14): 30 seconds at `thorough`, 10 at `standard`, none at `short`. 16 users poll the events with `after` and
+ETag, read the status and the job list, change a setting with the version they read and now and then start a backup.
+It fails on any 5xx, on any answer other than the expected ones (412 when another user
 changed the setting first), on a job that ran twice or failed, on a lost event, when `/metrics` did not count every
 request, and when the 95th percentile of a kind of request is above the limit of the architecture, or three times that
 limit for the setting change and the backup: each request that changes data runs as one transaction with its answer
 (exactly once), and changes of the core database at the same time run one after the other, here all of the same setting.
 A kind needs at least 50 requests for a 95th percentile of its own; the backup, started only now and then (about 15
-times a run), counts with the setting changes in one percentile of all changes. Measured with two web workers
-(`--cpus 2`):
+times in 30 seconds), counts with the setting changes in one percentile of all changes. Measured at `thorough` with
+two web workers (`--cpus 2`):
 
 | Architecture | Requests per second | p95 of the slowest kind | Limit of the gate (p95) |
 | --- | --- | --- | --- |

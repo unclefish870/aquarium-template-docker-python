@@ -17,17 +17,18 @@ import { startVitals } from "./vitals";
 
 onSignedOut((reason) => window.location.assign(signedOutAddress(window.location, reason)));
 
+const router = createAppRouter();
 const app = createApp(App)
   .use(createPinia())
   .use(PiniaColada)
   .use(createBootstrap({ orchestrator: false }))
-  .use(createAppRouter());
+  .use(router);
 startErrorReports(app);
 app.mount("#app");
 startVitals();
 // aquarium:begin block installable-app
 // Only in a build: the dev server serves no service worker, its files change with every save (UI-10).
 if (import.meta.env.PROD) {
-  registerServiceWorker();
+  registerServiceWorker(router);
 }
 // aquarium:end block installable-app

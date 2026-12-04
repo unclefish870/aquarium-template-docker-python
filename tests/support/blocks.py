@@ -14,6 +14,21 @@ BLOCKS = prune.load_manifest(ROOT)
 MARKER = prune.MARKER
 
 
+def owners() -> dict[str, list[str]]:
+    """The file globs per owner from config/build/blocks.toml."""
+    return prune.manifest_owners(BLOCKS)
+
+
+def owner(name: str) -> str | None:
+    """The owner of `name` in config/build/blocks.toml, or `None` for an unlisted path."""
+    return prune.file_owner(BLOCKS, name)
+
+
+def core_owned(name: str) -> bool:
+    """Whether `name` belongs to Aquarium Core: core, a building block or a UI language."""
+    return prune.is_core_owned(BLOCKS, name)
+
+
 def files() -> list[str]:
     """Every file Git would commit, uncommitted ones included."""
     listing = subprocess.run(

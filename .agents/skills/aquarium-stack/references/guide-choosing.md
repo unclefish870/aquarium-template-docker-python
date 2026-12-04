@@ -7,7 +7,7 @@ selection rules, built in once and recorded. The binding rules are STK-01 to STK
 ## 1. Name the need before the tool
 
 Write the need as what the program must do, never as a tool: "read the EXIF date of a photo", "show a calendar month
-with the schedules", "talk to a bank by FinTS", "a short celebration when an import ends". A need named by a tool
+with the schedules", "talk to a weather station by its protocol", "a short celebration when an import ends". A need named by a tool
 ("add moment.js") hides the question whether the program already has it (here: `Intl` and the native date input).
 
 For each need, note the acceptance criterion it serves. A tool without a criterion it fulfills is not added (PRI-07).
@@ -141,9 +141,9 @@ against one or two other candidates and say why it was chosen or not.
 
 | Need | Path |
 | --- | --- |
-| read EXIF data of photos | no package tool; candidates: a pure Python reader under a permissive license, or Exiv2 (GPL-2.0) as a separate program through the tool runner (LIC-03); `py3exiv2`, which links libexiv2 into the process, never |
+| read EXIF data of photos | no package tool; candidates: a pure Python reader under a permissive license, or Debian's Exiv2 (GPL-2.0) as a separate program through the tool runner (LIC-03, LIC-04); `py3exiv2`, which links libexiv2 into the process, never |
 | a calendar view of schedules | no package tool for a month grid; weigh calendar components first; own code on Tabler's parts and the tokens only under a limit of STK-08 ("unsuitable" when no candidate can be made to fit the tokens and the CSP); ECharts' calendar for a heatmap of runs |
-| FinTS with a bank | `python-fints` behind an adapter; its `requests.Session` gets `RequestsAdapter`, so `outgoing` checks the host, times and secrets |
+| a protocol library with its own `requests.Session` | the library behind an adapter; its session gets `RequestsAdapter`, so `outgoing` checks the host, times and secrets |
 | a confetti moment when an import ends | no package tool; a small canvas library loaded with `import()` in one component, off with `prefers-reduced-motion` |
 | PDF reports | no package tool; weigh a pure Python generator against an external program; the license decides as much as the output |
 | a map | no package tool; tiles must come from the image or a service the user configures, never a CDN by default; the ADR names the data that leaves the program |

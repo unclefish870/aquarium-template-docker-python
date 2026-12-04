@@ -29,8 +29,6 @@ answer.
 the order exists to remove. "Framework conventions first": frameworks are tools inside the rule set, not above it;
 where the rule set is silent they apply at level 4.
 
-**Applies when.** Always.
-
 ---
 
 ## PRI-02 Owner decisions are final
@@ -50,8 +48,6 @@ reasons and rejected alternatives are written down so that the weighing does not
 **Rejected alternatives.** "Agents should challenge rules to keep them current": rules are kept current through
 standards releases and the feedback channel (REV-05), not through per-project debate. "Allow deviations when the agent
 is confident": confidence is not evidence; a provable defect is.
-
-**Applies when.** Always.
 
 ---
 
@@ -256,7 +252,8 @@ recommendation": every new or project-specific question would need a new entry; 
 ## PRI-10 Project rules use the same rule form
 
 **Rule.** Project rules in `AGENTS.md` and ADRs use the same form as this rule set: **Rule**, **Why**, **Rejected
-alternatives**, **Applies when**. No tool tutorials, only decisions, deviations from defaults and their reasons.
+alternatives**, **Applies when**. **Applies when** is left out when the rule always applies. No tool tutorials,
+only decisions, deviations from defaults and their reasons.
 
 Decisions are justified so that critical models accept them:
 
@@ -375,8 +372,6 @@ the copies turns a silent inconsistency into a red gate.
 **Rejected alternatives.** "A global config module or singleton": it hides dependencies and couples tests. "Keep
 duplicates in sync by discipline": discipline fails across sessions and agents; tests do not.
 
-**Applies when.** Always.
-
 ---
 
 ## PRI-14 Data is not code
@@ -448,5 +443,3 @@ the newest versions during the build, without lock files": the result depends on
 or confused package goes unnoticed. "Archive every package ourselves": see REL-01. "Develop on the host": every host
 differs; the dev container is identical to the build. "Never install anything anywhere": some tasks need a tool the
 project does not bring, and the playground must be able to try a package before it is chosen.
-
-**Applies when.** Always.

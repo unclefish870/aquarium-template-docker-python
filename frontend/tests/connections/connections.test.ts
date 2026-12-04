@@ -87,13 +87,13 @@ describe("the form of a connection", () => {
 
   it("builds a new named connection for a multiple need", () => {
     const form = newConnectionForm({
-      name: "fints",
-      purpose: "fetches bank statements",
+      name: "weather",
+      purpose: "fetches the weather reports",
       auth_offered: ["none", "bearer"],
     });
     expect(form).toEqual({
       name: "",
-      need: "fints",
+      need: "weather",
       url: "",
       auth: "none",
       header: "",
@@ -102,17 +102,17 @@ describe("the form of a connection", () => {
     expect(
       newConnectionInput({
         ...form,
-        name: " sparkasse ",
-        url: " https://fints.sparkasse.example/ ",
+        name: " station_b ",
+        url: " https://feed.station-b.example/ ",
         auth: "header",
-        header: " X-Bank-Key ",
+        header: " X-Station-Key ",
       }),
     ).toEqual({
-      name: "sparkasse",
-      need: "fints",
-      url: "https://fints.sparkasse.example/",
+      name: "station_b",
+      need: "weather",
+      url: "https://feed.station-b.example/",
       auth: "header",
-      header: "X-Bank-Key",
+      header: "X-Station-Key",
       timeout: 30,
     });
   });

@@ -37,7 +37,7 @@ the map of all skills are there. Which tests a new command, view or table needs 
 | `frontend/tests/<path>/` | Vitest, mirroring `frontend/src/`; `server.ts` (MSW), `setup.ts`, `app/mount.ts` | a test file per view, composable and module |
 
 `tests/template/` belongs to the template and is gone after the setup step (SET-04). Every test file has its owner in
-`config/build/blocks.toml`, as every file does (BLK-03).
+`config/build/blocks.toml`, `[project]` for the project's own tests, as every file does (BLK-03).
 
 ## 2. Which level proves it
 
@@ -100,12 +100,13 @@ Examples, the fixtures and the traps per level: [guide-writing-tests.md](referen
 
 ## 5. The gates
 
-| Command | When | Budget | Runs |
-| --- | --- | --- | --- |
-| `scripts/gates fast` | every commit (the hook) | ≤ 3 min | static checks of Python and the interface, unit, contract and structural tests, gitleaks |
-| `scripts/gates check` | after every step | 1–5 min | `fast`, then what the diff since the last green `check` or `full` reaches: integration, Vitest of the changed files, browser tests, the image |
-| `scripts/gates full` | milestone end, release, closing | ≤ 15 min | everything with coverage and Hypothesis at full strength, audits, image, end-to-end, load test |
-| `scripts/gates mutation` | milestone end; `--all` before a release and when closing | – | mutmut and Stryker on the files changed since the last green run, at least 80 % killed |
+Four levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step
+(1–5 min, what the diff reaches), `full` at a milestone end, a release and the closing milestone (≤ 15 min), `mutation`
+at a milestone end (`--all` before a release). `check` and `full` test at the depth of `config/build/gates.toml`; on
+`short` and `standard` they leave out Aquarium Core's pytest tests while Aquarium Core has not changed since
+`.git/aquarium/core-green`, while `fast`, the project's own tests, Vitest, the audits and the image gates always run. A
+new module, a new package or another change to Aquarium Core beyond its Markdown and registers runs them again, and
+`full` then takes noticeably longer (QUA-14).
 
 - Run them from the host; in the dev container `check` and `full` run the code part and exit with 3 when the image
   gates are due: then run the same command on the host.

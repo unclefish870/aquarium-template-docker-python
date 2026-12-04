@@ -171,7 +171,7 @@ widest form. These need it in every mode (AUT-02 W1, W4; AUT-08):
 | `docker compose down -v`, `docker volume rm`, `docker volume prune -a` | the program's data on its volumes | `docker compose down` keeps the volumes |
 | `docker system prune -a --volumes`, `docker image prune -a`, `docker builder prune -a` | images, anonymous volumes, the build cache (a long rebuild) | `docker system df`, then the narrow prune |
 | `docker rm -f`, `docker kill` of a container the agent did not start | its unsaved state | `docker stop`, which ends it cleanly |
-| `rm -r` in `/data`, an external folder, `records/`, `.secrets/`, a backup | the user's data, the project's memory | move into a folder the user can check |
+| `rm -r` in `/data`, an external folder, `records/`, `.secrets/`, a backup | external data, the project's memory | move into a folder the user can check |
 | the program's `del …`, `restore`, an import with `--yes` | records, or all data replaced | `--dry-run` first and show what it lists |
 
 Without asking, the agent may remove only what it created itself in this session for testing (a container, a scratch

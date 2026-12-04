@@ -185,12 +185,22 @@ def test_show_status_probes_each_connection_once() -> None:
     settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "en")
     mail = _Connection(ConnectionStatus("mail", "smtp:25", True, reachable=True, seconds=0.01))
     queue = _Connection(ConnectionStatus("queue", None, False, reachable=None, seconds=None))
-    banks = _ConnectionGroup(
+    stations = _ConnectionGroup(
         ConnectionStatus(
-            "dkb", "https://dkb.lan/", True, reachable=True, seconds=0.02, need="fints"
+            "station_c",
+            "https://station-c.lan/",
+            True,
+            reachable=True,
+            seconds=0.02,
+            need="weather",
         ),
         ConnectionStatus(
-            "sparkasse", "https://sk.lan/", True, reachable=False, seconds=None, need="fints"
+            "station_b",
+            "https://station-b.lan/",
+            True,
+            reachable=False,
+            seconds=None,
+            need="weather",
         ),
     )
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
@@ -201,11 +211,11 @@ def test_show_status_probes_each_connection_once() -> None:
         paths,
         volumes,
         SERVER,
-        connections=(mail, queue, banks),
+        connections=(mail, queue, stations),
         **_history(),
     )
     report = show()
-    assert report.connections == (mail.status(), queue.status(), *banks.statuses())
+    assert report.connections == (mail.status(), queue.status(), *stations.statuses())
     assert (mail.asked, queue.asked) == (2, 2)  # once by the status, once by this test
     none = ShowStatus(program, lambda: settings, paths, volumes, SERVER, **_history())
     assert none().connections == ()
@@ -216,8 +226,8 @@ def test_show_status_probes_each_connection_once() -> None:
     assert [(c.name, c.target, c.reachable) for c in shown] == [
         ("mail", None, True),
         ("queue", None, None),
-        ("fints_1", None, True),
-        ("fints_2", None, False),
+        ("weather_1", None, True),
+        ("weather_2", None, False),
     ]
 
 

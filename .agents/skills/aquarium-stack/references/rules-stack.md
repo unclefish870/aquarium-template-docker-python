@@ -4,7 +4,7 @@ Aquarium delivers one package: for every purpose exactly one tool, shipped, test
 file holds the package, its purpose table, how tools are used, extended and blocked. Load this file in every phase,
 and always before choosing, adding or replacing a tool, library, framework or package.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -32,8 +32,6 @@ HTTP clients. "A fixed tool list without rules of use": overlapping tools would 
 case. "A small way of its own for one need", such as copying `/config` with rsync or a timer thread for a recurring
 task: it gives up what the mechanism it repeats guarantees (a consistent backup, the queue, the audit) and has to be
 kept working on its own.
-
-**Applies when.** Always.
 
 ---
 
@@ -215,8 +213,6 @@ of the look. Without them, every tool would bring its own habits.
 **Rejected alternatives.** "Let each tool work its own way": libraries that touch Vue's DOM or keep their own copy of
 server state produce bugs that are hard to find.
 
-**Applies when.** Always.
-
 ---
 
 ## STK-05 No alternative to a package tool, not even on request
@@ -254,14 +250,14 @@ Five things hold for every addition:
 3. **Nothing twice.** An addition brings no second tool for a purpose of the package, not through its dependencies
    either (a second library for motion, dates, charts or HTTP). Such a candidate is dropped, or bound in so that it
    uses what is there. A blocked tool is never chosen (STK-07).
-   - **Libraries with their own HTTP client.** A domain or protocol library (such as a banking, calendar or device SDK)
+   - **Libraries with their own HTTP client.** A domain or protocol library (such as a weather, calendar or device SDK)
      that brings its own HTTP client internally does not introduce a second HTTP client for the program: the program
      never imports that internal client (`requests`, `urllib3`, `httpx`, `aiohttp` …) itself (STK-07, UI-20), except
      through the three platform bridges of `external-connections`:
      - `httpx2_transport` and `httpx2_async_transport` in `app.platform.outgoing` (the only file importing `httpx2`)
        for libraries built on `httpx2`;
      - `RequestsAdapter` in `app.platform.outgoing_requests` (the only file importing `requests`) for libraries that
-       expose a `requests.Session` (mount on `"https://"` and `"http://"`, for example `python-fints` on
+       expose a `requests.Session` (mount on `"https://"` and `"http://"`, for example a library that keeps it on
        `client.connection.session`);
      - `HttpxTransport` and `AsyncHttpxTransport` in `app.platform.outgoing_httpx` (the only file importing classic
        `httpx`, imported only by module adapters whose library brings `httpx` into the runtime image; with `httpx`,

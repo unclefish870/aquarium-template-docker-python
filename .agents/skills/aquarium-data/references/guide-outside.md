@@ -1,8 +1,8 @@
 # Guide: working data outside the program
 
-How a module reaches the user's data: files on `/data` and in external paths through the file gateway, records in
+How a module reaches external data: files on `/data` and in external paths through the file gateway, records in
 the program's own external database through the relational database gateway, a foreign database, large inputs, and
-the safeguards when the program changes the user's data. Not binding by itself; the rules are DAT-01, DAT-08, DAT-12,
+the safeguards when the program changes external data. Not binding by itself; the rules are DAT-01, DAT-08, DAT-12,
 DAT-13, DAT-17 and BAK-08 in `rules-persistence.md` and `rules-backup.md`. References in the template: the module
 `example` (`area_files.py`, `sql_models.py`, `sql_run_history.py`, `sql_foreign_catalog.py`, `check file`).
 
@@ -46,7 +46,7 @@ the file and reports `intact`, `changed` or `unknown`. The example's `RecordedFi
 
 ## 2. Data the program changes
 
-The plan lists every operation that changes, overwrites or deletes the user's data, and the user chose its safeguard
+The plan lists every operation that changes, overwrites or deletes external data, and the user chose its safeguard
 (`data_protection`, DAT-12): a dry run (`--dry-run` checks everything and changes nothing), copies of the originals
 (under `/data/originals/` through the file gateway, kept "with its job"), an undo log (a table of the module, so that
 `undo job` restores), a start warning (`confirm`, `--yes`). An operation that moves or renames files writes the undo
@@ -56,8 +56,18 @@ entry before the change, in a short transaction of its own (DAT-11).
 
 Data that grows with the input is streamed: `files_below` yields one file at a time, a CSV is read row by row, an
 answer of a service in pieces (DAT-08). What must be collected, sorted or joined goes into a temporary SQLite database,
-never into a list of everything; `/tmp` holds only 128 MiB in memory and is no place for it. A job that processes many items lists them one at a time as items of a
-task (DAT-10, `aquarium-backend`), and runs them in parallel only after a measurement (DAT-11).
+never into a list of everything: the use case gets `ScratchDatabases` (`app.kernel.scratch`, wired with
+`ScratchPlaces(places(paths))` of `app.platform.scratch`) and calls `filled(estimate, fill)` with the size it
+expects, then reads the database inside the `with`. The platform picks `/tmp` (three quarters of its 128 MiB stay
+free), `/config/work/` or `/data/.work/` (1 GiB or 10 % of the volume stay free) before the work starts, and no file
+of the place grows past that line, give or take a MiB for each file that grows at the same time; the database's sort
+files and temporary tables lie beside it. A database that runs full while it is filled is built once more in the next
+place with room. The work ends with `scratch_full` when no place has room for the estimate, and with
+`scratch_ran_full` when the database ran full in the last place with room for it (at most two are tried) or while the
+`with` reads it: it is never moved once it is read. So name an estimate with room to sort: a sort or a new index needs
+up to as much again as the data it sorts, in the same place. Fill it in large batches and create its indexes after the
+rows. A job that processes many items lists them one at a time as items of a task (DAT-10, `aquarium-backend`), and
+runs them in parallel only after a measurement (DAT-11).
 
 ## 4. The program's own external database
 

@@ -4,7 +4,7 @@ The setup step M1-S1 turns the template into this project: it checks the start, 
 template's base image and toolchain, removes everything the project does not need, and names the project. Load this
 file together with the building blocks (`aquarium-architecture`), `aquarium-release` and `aquarium-container` for M1-S1.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -28,8 +28,10 @@ approval, on `main`, or with GitHub on the branch of milestone M1 (GIT-02, GIT-0
 is answered and that the building blocks agree with the answers. `scripts/setup apply` does steps 2 to 7 in one pass:
 it reads the plan by the keys of its rows, in any working language; flags win over the plan, and a choice that neither
 gives stops it (the owner, the one-line description and `--backup-working-data` always come as flags). It relocks
-`uv.lock` and `package-lock.json` and ends with exit 1 while leftovers of a pruned block remain. What is left for the
-agent it lists: the banner, the files of the deployment targets, the documents of the skeleton, the commit.
+`uv.lock` and `package-lock.json`, adds `[project]` to `config/build/blocks.toml` for the project's files (BLK-03),
+records the starting Aquarium Core state in `.git/aquarium/core-green` (QUA-14), and ends with exit 1 while leftovers
+of a pruned block remain. What is left for the agent it lists: the banner, the files of the deployment targets, the
+documents of the skeleton, the commit.
 
 The setup step never runs again, not even in extension cycles (PLN-18).
 
@@ -92,10 +94,11 @@ behind. "Keep all blocks and ignore unused ones": see PRI-11.
 
 ## SET-04 Remove template-only files
 
-**Rule.** Files marked as template-only in `blocks.toml` are removed in the setup step. They include the feedback
-issue form, the workflows for standards, toolchain and base-image-mirror releases, the scenario matrix of the template
-CI, the template's own README and its security policy. The template README is replaced by the project README built
-from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
+**Rule.** The files listed under `[template_only]` in `blocks.toml` are removed in the setup step: the tests of the
+template itself (the matrix of pruned block combinations, its README and release checks), the workflow and script of
+the template's own releases (`standards-release.yml`, `scripts/standards_release.py`), the template's README with its
+pictures and its page on Aquarium Core, and its security policy. The template README is replaced by the project README
+built from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
 `SECURITY.md` by the project's skeleton (SET-11, REL-11).
 
 `scripts/prune` removes them together with the unused blocks.
@@ -111,25 +114,29 @@ workflows in the project's CI and present the template instead of the program.
 
 ## SET-05 Remove pointer files of unused AI tools
 
-**Rule.** Only the pointer files of the AI tools the user named (`ai_tools`, PLN-02) stay. As of October 2026:
+**Rule.** Only the pointer files, path hints and tool settings of the AI tools the user named (`ai_tools`, PLN-02) stay.
+As of December 2026:
 
-| AI tool | Pointer file |
-| --- | --- |
-| Claude Code | `CLAUDE.md` (imports `AGENTS.md`) and the pointer skills `.claude/skills/aquarium-*/SKILL.md` |
-| Gemini CLI | `GEMINI.md` |
-| Qwen Code | `QWEN.md` |
-| GitHub Copilot | `.github/copilot-instructions.md` |
-| Aider | `.aider.conf.yml` (`read:` `AGENTS.md` and the main skill) |
-| Codex, Cursor, Windsurf, Cline, Kiro, Antigravity, TRAE, Grok Build and others that read `AGENTS.md` | none |
+| AI tool | Pointer, path hints and settings | Skills |
+| --- | --- | --- |
+| Claude Code | `CLAUDE.md` (`@AGENTS.md`), `.claude/rules/aquarium-*.md`, `.claude/settings.json` | pointer skills `.claude/skills/aquarium-*/SKILL.md` |
+| Gemini CLI | `GEMINI.md` (`@AGENTS.md`), `.gemini/settings.json` | `.agents/skills/` natively |
+| Qwen Code | `QWEN.md` (`@AGENTS.md`) | `.agents/skills/` natively |
+| GitHub Copilot | `.github/copilot-instructions.md` (VS Code, Coding Agent and CLI also read `AGENTS.md`; other surfaces need the file), `.github/instructions/aquarium-*.instructions.md` | `.agents/skills/` natively |
+| Cursor | `.cursor/rules/aquarium-*.mdc` (reads `AGENTS.md` natively) | `.agents/skills/` natively |
+| Aider | `.aider.conf.yml` (`read:` `AGENTS.md` and `aquarium-main/SKILL.md`) | via `read:` |
+| Codex, Antigravity, Windsurf, Cline, Kiro, TRAE, Grok Build and others that read `AGENTS.md` | none (`.agents/hooks.json` stays in the core) | `.agents/skills/` natively |
 
 If the user names a tool that is not listed, it is treated like the last row: `AGENTS.md` is the open standard for
-instruction files. Only when the user says the tool does not read it, and names the file the tool reads instead, the
-agent adds a pointer file there with the same content as the others (DOC-12).
+instruction files and `.agents/skills/` for skills. Only when the user says the tool does not read `AGENTS.md`, and
+names the file the tool reads instead, the agent adds a pointer file there with the same content as the others (DOC-12).
 
-**Why.** Every pointer file is one more file in the repository. Only the tools the user really uses need one.
+**Why.** Every pointer file is one more file in the repository. Only the tools the user really uses need their tool-specific
+files.
 
 **Rejected alternatives.** "Keep all pointer files, they are harmless": they clutter the repository and suggest the
-project supports tools nobody uses. "Remove all and rely on `AGENTS.md`": several tools do not read it reliably.
+project supports tools nobody uses. "Remove all and rely on `AGENTS.md`": several tools do not read it reliably across
+all surfaces, or use their own path-hint and settings files.
 
 **Applies when.** M1-S1; again when the user starts using a new AI tool.
 
@@ -159,7 +166,7 @@ everything they need, and the user can install from the first build on.
 ## SET-07 Decouple the toolchain
 
 **Rule.** A new project first builds with the Aquarium entries: its packages come from the registries anyway (CTR-05),
-but its archived files (the Playwright browser) come from the Aquarium toolchain release. In the setup step the agent
+but its archived files (the Playwright browser) come from the attachments of the Aquarium release. In the setup step the agent
 decouples it:
 
 1. After pruning, remove every entry in `config/build/targets.toml` that is no longer needed; `scripts/prune` has
@@ -170,14 +177,15 @@ decouples it:
 | Variant | Where the archived files live |
 | --- | --- |
 | Local only | in the local Git repository, by the size zones of REL-03 |
-| Local first, then GitHub | in the local Git repository; at the upload, files outside the small zone move to the project's own toolchain release or, in the large zones, to their source (REL-03); a file above 100 MiB in the history rules out uploading the full history (FIN-10) |
+| Local first, then GitHub | in the local Git repository; at the upload, files outside the small zone move to the attachments of the next release (while the project does not publish: its own `toolchain-<date>`) or, in the large zones, to their source (REL-03); a file above 100 MiB in the history rules out uploading the full history (FIN-10) |
 | Full GitHub | small zone (every file below 50 MiB, the whole set below 100 MiB): directly in Git; otherwise the project's own toolchain release `toolchain-<date>` in its own repository, created with `scripts/update_toolchain upload` (W4, only with permission), or for the large zones the source (REL-03) |
 
 Files with a dependable source need nothing more. No Git LFS (GitHub templates do not support it). Afterward the
-project no longer depends on the Aquarium toolchain release. `scripts/setup apply` does this: no entry keeps the
+project no longer depends on the Aquarium release. `scripts/setup apply` does this: no entry keeps the
 template's `release`; the archived files that go into Git are let in by `.gitignore` (the rest of `toolchain/` stays
 ignored), with the project's own repository as `[toolchain] repository` (`local/<name>` for local only); the other
-files go into the project's own release with `scripts/update_toolchain upload`. On updates the agent offers to take
+files go into the project's own release with `scripts/update_toolchain upload`, or, once it publishes, into the
+attachments of each of its releases (`release vX.Y.Z`, REL-01). On updates the agent offers to take
 over newer Aquarium entries (REL-02).
 
 **Why.** A project that keeps building from someone else's release breaks the day that release changes or disappears.
@@ -274,8 +282,9 @@ documentation languages the user chose (DOC-06): English only, English and Germa
 (`ui_languages`, UI-15), the step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German.
 Documents of pruned blocks are already gone (SET-03). `scripts/setup apply` creates the documents of DOC-03 the
 template does not bring, in the chosen form and in the frame of DOC-03, adds their rows to the map `docs/README.md`,
-and lists the template's documents that still need the form. The agent
-also fills the project-owned sections of `AGENTS.md` that the approved plan already answers (DOC-11).
+and lists the template's documents that still need the form. The agent replaces what the template's documents say
+about the template itself (its clone, the choice of a template) with the program's own, and fills the project-owned
+sections of `AGENTS.md` that the approved plan already answers (DOC-11).
 
 **Why.** Documentation is part of every step (DOC-09). With the skeleton in place from the start, every step only
 fills in its own section.

@@ -3,7 +3,7 @@
 Which file format is used for what, and why the format itself tells who owns a file. Load this file whenever a
 configuration file, the settings definition, a stored setting or an export is created or changed.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -31,8 +31,6 @@ standard library. "JSON for the settings definition": JSON is reserved for the f
 language (XSD) for types, limits and choices, and safe parsing with defusedxml. "TOML for the backend": nested lists of
 mappings are hard to read in TOML.
 
-**Applies when.** Always.
-
 ---
 
 ## FMT-02 A format appears only if its data category exists
@@ -43,8 +41,6 @@ exists; the five formats never justify creating a file.
 **Why.** Files without content are noise that agents and users must read and maintain.
 
 **Rejected alternatives.** "Create all files for completeness": empty files invite content that does not belong there.
-
-**Applies when.** Always.
 
 ---
 
@@ -265,8 +261,6 @@ once.
 **Rejected alternatives.** "A file users edit by hand": every hand edit is a potential broken value at the next start,
 and no process would know that it changed.
 
-**Applies when.** Always.
-
 ---
 
 ## FMT-11 Value precedence
@@ -289,8 +283,6 @@ part of this chain; they are read from Docker secrets (SEC-05).
 **Rejected alternatives.** "Each module reads what it needs": values would be read in many places, with different
 precedence.
 
-**Applies when.** Always.
-
 ---
 
 ## FMT-12 Banned APIs enforced by ruff
@@ -302,8 +294,6 @@ in its loader module (per-file ignores with a reason).
 **Why.** Unsafe parsing is a one-line mistake. A banned API turns it into a red gate.
 
 **Rejected alternatives.** "Code review": one missed line is enough.
-
-**Applies when.** Always.
 
 ---
 
@@ -318,8 +308,6 @@ different scopes (FMT-07); Django's models hold no settings.
 
 **Rejected alternatives.** "Configure Django the usual way in `settings.py`": the precedence (FMT-11) would be
 bypassed.
-
-**Applies when.** Always.
 
 ---
 
@@ -338,5 +326,3 @@ time (`exclude-newer`), never builds a package from source (`no-build`), and Dep
 **Rejected alternatives.** "`requirements.txt` with hashes, installed with pip": two files kept up to date by a script
 of our own, no waiting time and no resolution for both architectures at once. "`pylock.toml`": not yet as widely
 supported; can be revisited by ADR.
-
-**Applies when.** Always.

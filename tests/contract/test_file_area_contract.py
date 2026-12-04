@@ -4,7 +4,8 @@ The contract of `app.kernel.files.FileArea`: reading and writing, `info`, the li
 and delete, folders, empty and large files, Unicode names, ranges, streams that are always closed,
 the errors when the file system refuses, and capabilities that hold. Each implementation enters
 through the `storage` fixture with the few hooks the contract needs beyond the port: an area on the
-same files read-only or with a reserve, and a way to take the program's rights on an entry away.
+same files read-only or with a reserve, a way to take the program's rights on an entry away, and
+what the process holds open of the files.
 Today these are the three forms of `LocalArea`; a new implementation adds itself there and passes
 every test.
 """
@@ -16,7 +17,7 @@ import stat
 import threading
 import unicodedata
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -47,12 +48,15 @@ class Storage:
         reach: How the files are reached, as the capabilities must tell.
         forbid: Takes the program's rights on an entry away for a block: all of them, or only
             writing (`writing=True`).
+        held: What the process holds open of these files. Other threads of the process open and
+            close descriptors of their own at any time, so the contract counts only these.
     """
 
     make: Callable[..., FileArea]
     own: bool
     reach: Reach
     forbid: Callable[..., AbstractContextManager[None]]
+    held: Callable[[], list[str]]
 
 
 def _local(tmp_path: Path, form: str) -> Storage:
@@ -77,7 +81,18 @@ def _local(tmp_path: Path, form: str) -> Storage:
         finally:
             target.chmod(mode)
 
-    return Storage(make, own, Reach.LOCAL, forbid)
+    def held() -> list[str]:
+        """The process's descriptors of the volume and of everything below it."""
+        root = str(volume.resolve())
+        targets = []
+        for entry in Path("/proc/self/fd").iterdir():
+            with suppress(OSError):  # closed while listed
+                targets.append(str(entry.readlink()))
+        return sorted(
+            target for target in targets if target == root or target.startswith(f"{root}/")
+        )
+
+    return Storage(make, own, Reach.LOCAL, forbid, held)
 
 
 @pytest.fixture(
@@ -104,10 +119,6 @@ def _names(area: FileArea, folder: str = ".") -> list[str]:
 
 def _walked(area: FileArea, folder: str = ".") -> list[str]:
     return [str(entry.path) for entry in area.files_below(folder)]
-
-
-def _open_descriptors() -> int:
-    return len(list(Path("/proc/self/fd").iterdir()))
 
 
 # Reading and writing
@@ -465,35 +476,36 @@ def test_a_read_only_area_reads_and_refuses_every_write(storage: Storage, area: 
 # Streams
 
 
-def test_a_read_stream_is_closed_after_its_block_also_after_an_error(area: FileArea) -> None:
+def test_a_read_stream_is_closed_after_its_block_also_after_an_error(
+    storage: Storage, area: FileArea
+) -> None:
     area.write("a.txt", b"x")
-    before = _open_descriptors()
+    before = storage.held()
     with area.read("a.txt") as file:
         file.read()
+        assert len(storage.held()) > len(before)  # the measure sees the open file
     assert file.closed
     with pytest.raises(ValueError, match="the caller's own"), area.read("a.txt") as failing:
         raise ValueError("the caller's own")  # passes unchanged, never as the area's error
     assert failing.closed
-    assert _open_descriptors() == before
+    assert storage.held() == before
 
 
-def test_a_walk_stopped_early_leaves_nothing_open(area: FileArea) -> None:
+def test_a_walk_stopped_early_leaves_nothing_open(storage: Storage, area: FileArea) -> None:
     for path in ("a/1.txt", "a/b/2.txt", "a/b/c/3.txt", "z.txt"):
         area.write(path, b"x")
-    # The first walk of a process loads its lister, which keeps one descriptor for the life of
-    # the process; only what a walk leaves behind each time counts.
-    list(area.files_below())
-    before = _open_descriptors()
+    before = storage.held()
     walk = area.files_below()  # a generator, closed by a caller that stops early
     assert str(next(walk).path) == "a/1.txt"
     assert str(next(walk).path) == "a/b/2.txt"
+    assert len(storage.held()) > len(before)  # meanwhile the walk holds its folders open
     walk.close()
-    assert _open_descriptors() == before
+    assert storage.held() == before
 
 
-def test_the_methods_that_fail_leave_nothing_open(area: FileArea) -> None:
+def test_the_methods_that_fail_leave_nothing_open(storage: Storage, area: FileArea) -> None:
     area.write("a.txt", b"x")
-    before = _open_descriptors()
+    before = storage.held()
     for call in (
         lambda: area.info("missing"),
         lambda: area.read("missing").__enter__(),
@@ -504,7 +516,7 @@ def test_the_methods_that_fail_leave_nothing_open(area: FileArea) -> None:
     ):
         with pytest.raises((FileMissingError, FileExistsAlreadyError)):
             call()
-    assert _open_descriptors() == before
+    assert storage.held() == before
 
 
 # The file system refuses

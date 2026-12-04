@@ -50,10 +50,16 @@ _SKIP_ORPHAN_FILES = frozenset(
         "config/build/blocks.toml",
     }
 )
-# The skills and the folder of their pointers for Claude, one pointer per skill (DOC-12). A skill a
-# block owns goes and comes with the block, and its pointer with it (BLK-03).
+# The skills, Claude's pointer skills and the path-scoped hints of tools (DOC-12). A skill a block
+# owns goes and comes with the block, and every pointer or path hint named after it goes with it
+# (BLK-03).
 SKILLS_DIR = PurePosixPath(".agents/skills")
 SKILL_POINTERS_DIR = PurePosixPath(".claude/skills")
+PATH_HINT_PATTERNS: tuple[tuple[PurePosixPath, str], ...] = (
+    (PurePosixPath(".claude/rules"), ".md"),
+    (PurePosixPath(".github/instructions"), ".instructions.md"),
+    (PurePosixPath(".cursor/rules"), ".mdc"),
+)
 # REL-04: source packages and SBOMs for distributed images are never removed by pruning.
 _PROTECTED_KINDS = frozenset({"source", "sbom"})
 _PIN = re.compile(r'^(\s*)"([\w.-]+)==[^"]*",?.*$')
@@ -129,6 +135,36 @@ def normalize_package(name: str) -> str:
 def load_manifest(root: Path) -> dict[str, Any]:
     """Loads config/build/blocks.toml below `root`."""
     return tomllib.loads((root / MANIFEST_PATH).read_text(encoding="utf-8"))
+
+
+def manifest_owners(manifest: dict[str, Any]) -> dict[str, list[str]]:
+    """File globs per owner: core, project, template-only, blocks, languages and pointers."""
+    owners: dict[str, dict[str, Any]] = {"core": manifest["core"]}
+    if "project" in manifest:
+        owners["project"] = manifest["project"]
+    if "template_only" in manifest:
+        owners["template_only"] = manifest["template_only"]
+    owners |= {f"block.{name}": block for name, block in manifest.get("block", {}).items()}
+    owners |= {f"language.{name}": lang for name, lang in manifest.get("language", {}).items()}
+    owners |= {f"pointer.{name}": pointer for name, pointer in manifest.get("pointer", {}).items()}
+    return {name: list(entry.get("files", [])) for name, entry in owners.items()}
+
+
+def file_owner(manifest: dict[str, Any], name: str) -> str | None:
+    """The owner of `name` in `blocks.toml` (`core`, `project`, `block.<x>`, ...), or `None`."""
+    path = PurePosixPath(name)
+    for owner_name, globs in manifest_owners(manifest).items():
+        if any(path.full_match(glob) for glob in globs):
+            return owner_name
+    return None
+
+
+def is_core_owned(manifest: dict[str, Any], name: str) -> bool:
+    """Whether `name` belongs to Aquarium Core: `core`, a building block or a UI language."""
+    owner_name = file_owner(manifest, name)
+    return owner_name is not None and (
+        owner_name == "core" or owner_name.startswith(("block.", "language."))
+    )
 
 
 def repo_files(root: Path) -> list[str]:
@@ -288,28 +324,34 @@ def block_skills(manifest: dict[str, Any], blocks: set[str] | frozenset[str]) ->
 
 
 def skill_of_pointer(name: str) -> str | None:
-    """The skill whose pointer for Claude the file `name` is part of, or `None`."""
+    """The skill whose pointer or path hint the file `name` belongs to, or `None`."""
     parts = PurePosixPath(name).parts
     if parts[:2] == SKILL_POINTERS_DIR.parts and len(parts) > 3:  # noqa: PLR2004 - folder and file follow
         return parts[2]
+    for folder, suffix in PATH_HINT_PATTERNS:
+        depth = len(folder.parts)
+        if (
+            len(parts) == depth + 1
+            and parts[:depth] == folder.parts
+            and parts[-1].startswith("aquarium-")
+            and parts[-1].endswith(suffix)
+        ):
+            return parts[-1].removesuffix(suffix)
     return None
 
 
 def _pointer_globs(skills: set[str]) -> list[str]:
-    return [f"{SKILL_POINTERS_DIR}/{skill}/**" for skill in sorted(skills)]
-
-
-def _has_skill_pointers(manifest: dict[str, Any], pointers: set[str]) -> bool:
-    """Whether one of `pointers` owns the skills' pointers for Claude."""
-    return any(
-        PurePosixPath(glob).parts[:2] == SKILL_POINTERS_DIR.parts
-        for name in pointers
-        for glob in manifest.get("pointer", {}).get(name, {}).get("files", [])
-    )
+    globs: list[str] = []
+    for skill in sorted(skills):
+        globs.append(f"{SKILL_POINTERS_DIR}/{skill}/**")
+        globs.extend(f"{folder}/{skill}{suffix}" for folder, suffix in PATH_HINT_PATTERNS)
+    return globs
 
 
 def _remaining_entries(manifest: dict[str, Any], selection: Selection) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = [manifest["core"]]
+    if "project" in manifest:
+        entries.append(manifest["project"])
     entries += [
         entry for name, entry in manifest.get("block", {}).items() if name not in selection.blocks
     ]
@@ -579,7 +621,7 @@ def find_orphans(root: Path, manifest: dict[str, Any], pruned_blocks: set[str]) 
     found: list[str] = []
     for name in repo_files(root):
         if name in _SKIP_ORPHAN_FILES or name.startswith(
-            ("config/frontend/i18n/", ".agents/skills/aquarium-")
+            ("config/frontend/i18n/", ".agents/skills/aquarium-", "chat/")
         ):
             continue
         if not any(PurePosixPath(name).full_match(glob) for glob in core_globs):
@@ -969,13 +1011,23 @@ def _restore_owned_files(  # noqa: PLR0913 - mirrors prune file pass
         for owner in _selected_entries(tpl_manifest, effective)
         for glob in owner.get("files", [])
     ]
-    # A skill's pointer for Claude stands only beside its skill: it comes with a restored block's
-    # skill while the project has the pointers, and never for a skill whose block stays away.
-    if _has_skill_pointers(tpl_manifest, pointers_after):
-        globs += _pointer_globs(block_skills(tpl_manifest, effective.blocks))
+    # A skill's pointers and path hints stand only beside its skill: they come with a restored
+    # block's skill for the pointers the project keeps, and never for a skill whose block stays
+    # away.
+    active_pointer_globs = [
+        glob
+        for name in pointers_after
+        for glob in tpl_manifest.get("pointer", {}).get(name, {}).get("files", [])
+    ]
+    restored_skills = block_skills(tpl_manifest, effective.blocks)
     absent = block_skills(tpl_manifest, set(tpl_manifest.get("block", {})) - blocks_after)
     for name in repo_files(template):
-        if not any(PurePosixPath(name).full_match(glob) for glob in globs):
+        path = PurePosixPath(name)
+        direct = any(path.full_match(glob) for glob in globs)
+        skill_pointer = skill_of_pointer(name) in restored_skills and any(
+            path.full_match(glob) for glob in active_pointer_globs
+        )
+        if not (direct or skill_pointer):
             continue
         if skill_of_pointer(name) in absent:
             continue

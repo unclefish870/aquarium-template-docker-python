@@ -38,7 +38,7 @@ tables, migrations, formats and the external database in `aquarium-data`; the vi
 Outside `src/app/`: texts in `config/frontend/i18n/<lang>.json` (every UI language), user settings in
 `config/settings/settings.xml`, developer values and connection needs in `config/backend/app_config.yaml`, and the
 generated `docs/cli.md`, `docs/openapi.json` and `frontend/src/api/generated.ts`. A new module gets its owner in
-`config/build/blocks.toml` `[core]` and its line in the import-linter contract "modules are independent" of
+`config/build/blocks.toml` `[project]` and its line in the import-linter contract "modules are independent" of
 `pyproject.toml` (`aquarium-architecture`).
 
 ## 2. A program function, step by step
@@ -286,8 +286,11 @@ DAT-03, DAT-06, DAT-11–DAT-13, FMT-07, FMT-10 (in `aquarium-data`); LOG-06, LO
 | `--force`, `--yes/--no` pairs, `--mode copy\|move` | `--yes`; one verb per action (CLI-07, CLI-10) |
 | `offset`/`page` in a list | `--after <cursor>` and `next` (CLI-06) |
 | Celery, `@shared_task`, `.delay()`, a Django `@task` of its own, a thread, `asyncio.run` in a task | a `queued` command or a task with items (DAT-10) |
+| third-party `django_tasks` backport (`from django_tasks import task`) | Django 6.1 built-in `from django.tasks import task, TaskResult` on `QueueBackend`, only for Django libraries; program functions use queued commands (DAT-10) |
 | Celery beat, APScheduler, cron on the host, a loop with `sleep` | a `schedulable` command; the user schedules it (DAT-16) |
+| `croniter(...)` in a module, 6-field cron strings | `app.platform.cron` (`normalize`, `next_after`, `local_zone`), the only module that imports croniter 7 (`is_valid(..., strict=True)`, 5 fields, `zoneinfo`/DST `fold`, DAT-16) |
 | `requests.get`, `httpx.Client`, `urllib`, a retry loop of your own | `app.platform.outgoing` with its need (UI-20) |
+| classic `httpx` or direct `import stamina` | `httpx2` through `app.platform.outgoing` (`httpx2_transport`; `HttpxTransport` only as a bridge for third-party libraries); retries only through `app.platform.retries` (logs `retry_scheduled` without call arguments, STK-02) |
 | `verify=False`, `trust_env`, a proxy from the environment | refused; a self-signed service gets `connection_<name>_ca` |
 | `request.FILES`, `FileResponse`, a link to a static folder | an `UploadPurpose` or `DownloadPurpose` (UI-19) |
 | pydantic-settings, `.env`, `os.environ["X"]`, values in `settings.py` | `settings.xml` or `app_config.yaml`; secrets as Docker secrets (FMT-07, SEC-05) |

@@ -19,8 +19,9 @@
 # the Dockerfile to the mirror changes nothing in the image. A kept .tar holds the image's own index with that digest
 # and the blobs of one architecture (scripts/toolchain.py split-image). BuildKit asks the registry for an image pinned
 # by digest even when Docker holds it, so the build gets the layout as a named context under the exact name of the
-# Dockerfile's FROM. The source packages and SBOMs that belong to the base image go into the sources release
-# (scripts/update_toolchain update, then upload). Writing to ghcr.io needs the user's permission (GIT-10) and a gh
+# Dockerfile's FROM. The source packages and SBOMs that belong to the base image go into the sources attachment
+# of each release (scripts/update_toolchain update, then release vX.Y.Z; upload for a project that does not
+# publish). Writing to ghcr.io needs the user's permission (GIT-10) and a gh
 # token with write:packages (gh auth refresh -s write:packages).
 #
 # MIRROR_PREFIX=<registry/path> copies to <registry/path>/<name> instead, for example a local test registry.

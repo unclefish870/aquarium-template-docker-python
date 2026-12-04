@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import prune
 import setup as setup_tool
 from blocks import ROOT
 
@@ -437,6 +438,33 @@ def _assert_metadata_and_notices(repo: Path) -> None:
     assert "jwcrypto" not in names
 
 
+def _assert_project_owner_and_core_green(repo: Path, report: setup_tool.SetupReport) -> None:
+    manifest = prune.load_manifest(repo)
+    assert "project" in manifest
+    for proj_file in (
+        "README.md",
+        "SECURITY.md",
+        "CHANGELOG.md",
+        "docs/user-guide.md",
+        "records/plan.md",
+    ):
+        assert prune.file_owner(manifest, proj_file) == "project", proj_file
+        assert prune.is_core_owned(manifest, proj_file) is False, proj_file
+    assert report.core_recorded is True
+    core_green = (repo / ".git" / "aquarium" / "core-green").read_text(encoding="utf-8").strip()
+    assert len(core_green) == 40
+    verify = subprocess.run(  # noqa: S603 - fixed cat-file check
+        ["git", "cat-file", "-e", f"{core_green}^{{tree}}"],  # noqa: S607 - git from PATH
+        cwd=repo,
+        check=False,
+    )
+    assert verify.returncode == 0
+    # REL-11, SET-04: the template's own policy is gone, the project's skeleton takes its place.
+    security = (repo / "SECURITY.md").read_text(encoding="utf-8")
+    assert "ledger-box" in security
+    assert "aquarium-template-docker-python" not in security
+
+
 @pytest.mark.skipif(
     not (ROOT / "frontend" / "node_modules").is_dir(), reason="needs the dev container"
 )
@@ -444,6 +472,7 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     tmp_path: Path,
 ) -> None:
     repo = _copy_repo(tmp_path / "my-app")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)  # noqa: S607 - git from PATH
     (repo / "frontend" / "node_modules").symlink_to(ROOT / "frontend" / "node_modules")
     small = _copy_archived(repo, small_only=True)
 
@@ -495,15 +524,14 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     agents = (repo / "AGENTS.md").read_text(encoding="utf-8")
     assert "- Name: ledger-box" in agents
     assert "<!-- aquarium:begin rules-summary" in agents
+    # QUA-14: the project tests at the depth standard; the template itself at thorough.
+    assert 'depth = "standard"' in (repo / "config/build/gates.toml").read_text(encoding="utf-8")
     # With GitHub, the small zone goes into Git; the browsers go to the project's own release.
     assert report.git_files == small
     assert all(f"!/{path}" in (repo / ".gitignore").read_text(encoding="utf-8") for path in small)
     assert (repo / "docs" / "functional-spec.md").is_file()
-    # REL-11, SET-04: the template's own policy is gone, the project's skeleton takes its place.
-    security = (repo / "SECURITY.md").read_text(encoding="utf-8")
-    assert "ledger-box" in security
-    assert "aquarium-template-docker-python" not in security
     assert any("DOC-06" in step for step in report.next_actions)
+    _assert_project_owner_and_core_green(repo, report)
 
     (repo / "frontend" / "node_modules").unlink()
 

@@ -4,7 +4,7 @@ Aquarium programs run exclusively as Docker containers. This file covers the pla
 the build, the development container, the deployment targets and the delivery. Load it for the setup step, the build
 infrastructure and every release.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -20,6 +20,9 @@ x86-64 and ARM64. Docker needs a Linux kernel. The user therefore provides a Lin
 | macOS | a Linux VM |
 
 On the host only Docker (with buildx) and Git are needed; development runs in the container on every host (CTR-11).
+A `python3` of 3.9 or newer on the host is optional: the post-edit hooks of the agent tools and the `commit-msg` hook
+use it when it is there, and otherwise skip or run in the dev container; only `scripts/finish secrets` needs it, as
+`.secrets/` is hidden in the container (SEC-06).
 The agent may help set up the platform; system-wide installations, for example with Homebrew, happen only with the
 user's explicit consent (AUT-09).
 
@@ -72,8 +75,6 @@ provide a C library, a few system packages and a shell for the bundled tools and
 would double the build matrix for compiled packages and tools. "scratch or distroless": no C library or shell for the
 bundled tools and the health check.
 
-**Applies when.** Always.
-
 ---
 
 ## CTR-03 Runtime: python-build-standalone
@@ -93,8 +94,6 @@ out).
 official `python` Docker image": Python would be tied to the image's release, and the build would need a second way to
 provide it.
 
-**Applies when.** Always.
-
 ---
 
 ## CTR-04 Multi-stage Dockerfile; only `fetch` has network, the runtime stage only copies
@@ -107,11 +106,11 @@ provide it.
 | `toolchain` | the local toolchain folder as a build context (`additional_contexts`), from which `fetch` takes the files without a dependable source (REL-01) |
 | `fetch` | the only stage with network: loads Python and the tools from their vendors and checks each SHA-256, installs the Python packages of `uv.lock` with uv into two copies of the runtime (without and with the dev group), installs the npm packages of `package-lock.json` with `npm ci`, loads the Debian packages from the fixed snapshot with apt, and takes the few files without a dependable source from the local toolchain (REL-01), which `scripts/dev` fills before every build; very large packages and model files come from their source (REL-03) |
 | `system` | the base image with the Debian runtime packages, installed with `dpkg` (CTR-05) |
-| `native` | `system` with the C compiler, which builds the SQLite extension sqlite-multiwriter (DAT-11) from its source archive for the target architecture, without network; only the extension, its license and NOTICE and an SPDX SBOM go on, the compiler never reaches the image or the dev stage, and the extension may need nothing but the C library (ldd gate, CTR-10) |
+| `native` | `system` with the C compiler, which builds the SQLite extensions for the target architecture, without network: sqlite-multiwriter (DAT-11) from its source archive, Aquarium's own scratchvfs (DAT-08) from `src/native/`; only the extensions, the license and NOTICE of sqlite-multiwriter and an SPDX SBOM of each go on, the compiler never reaches the image or the dev stage, and an extension may need nothing but the C library (ldd gate, CTR-10) |
 | `deps` | `system` with the runtime and the runtime packages from `fetch` |
 | `frontend` | builds the Vue app, the stylesheet and `icons.svg` with Node.js and the npm packages from `fetch`; only the built files with hashed names and the manifest go on (UI-10) |
-| `build` | precompiles bytecode, builds the reference database, takes the built frontend files and the extension from `native`, and removes pip |
-| `dev` | `system` with the runtime that has the dev group, the extension from `native`, uv, the tools, the other Debian packages and the browser; used by the dev container (CTR-11) |
+| `build` | precompiles bytecode, builds the reference database, takes the built frontend files and the extensions from `native`, and removes pip |
+| `dev` | `system` with the runtime that has the dev group, the extensions from `native`, uv, the tools, the other Debian packages and the browser; used by the dev container (CTR-11) |
 | `runtime` | the final image: only `COPY` from earlier stages, the non-root user, `HEALTHCHECK` for web containers |
 
 Only `fetch` may reach the network; every later stage builds with the network disabled and installs only what `fetch`
@@ -126,8 +125,6 @@ for building. The full reasoning is in `docs/build.md` ("Why the image brings ev
 package in the stage that uses it": every such stage would need the network, and the places where the build could take
 in something unchecked would multiply.
 
-**Applies when.** Always.
-
 ---
 
 ## CTR-05 Install only what is pinned and checked, after a waiting time
@@ -136,11 +133,11 @@ in something unchecked would multiply.
 
 | What | Source | Pinned and checked by |
 | --- | --- | --- |
-| Python packages | PyPI, the only index; a self-provided package from the toolchain release (REL-03) | `uv.lock` with the SHA-256 of every file; `uv sync --frozen`, only wheels (`no-build`) |
+| Python packages | PyPI, the only index; a self-provided package from the attachments of the release (REL-03) | `uv.lock` with the SHA-256 of every file; `uv sync --frozen`, only wheels (`no-build`) |
 | npm packages | the npm registry | `frontend/package-lock.json` with the integrity checksum of every package; `npm ci` without install scripts (UI-10) |
 | Debian packages | the Debian snapshot archive (main and security) at the point in time of `[debian_packages]` in `targets.toml` | apt with Debian's signed package index; installed later with `dpkg`, without network |
 | Python, Node.js and the tools | the vendor's release | version, address and SHA-256 per architecture in `targets.toml` |
-| Files without a dependable source, such as the Playwright browser and self-provided packages (REL-03) | the toolchain release (REL-01) | SHA-256 in `targets.toml` |
+| Files without a dependable source, such as the Playwright browser and self-provided packages (REL-03) | the attachments of the release (REL-01) | SHA-256 in `targets.toml` |
 | Base image and uv | their official images, mirrored (SET-08) | digest (CTR-02) |
 
 - **Waiting time.** A package that is added or updated takes only versions published at least 5 days earlier:
@@ -150,7 +147,7 @@ in something unchecked would multiply.
   with `--exclude-newer-package <name>=false`; npm: `npm install --save-exact --min-release-age=0`), never by leaving a
   temporary exception in `pyproject.toml`, with the reason in `records/decisions.md`.
 - **No fallback.** The snapshot is apt's only source, uv uses only PyPI (and for a self-provided package only its
-  file of the toolchain release, through `[tool.uv.sources]`, REL-03) and npm only its registry. A source that cannot
+  file of the release's attachments, through `[tool.uv.sources]`, REL-03) and npm only its registry. A source that cannot
   be reached stops the build (apt with `--error-on=any`); nothing falls back to a moving archive or another index.
 - **Debian runtime packages.** What the program needs from Debian at runtime (for example the CA certificates) is in
   the group `runtime` of `[debian_packages]` and goes into the stage `system`; the other groups go only into `dev`. A
@@ -174,8 +171,6 @@ build before anyone noticed. "Fall back to the current Debian archive when the s
 packages nobody pinned. "Load model files when the container starts": the start would depend on the network and on a
 source that may change or vanish; the image would no longer be complete.
 
-**Applies when.** Always.
-
 ---
 
 ## CTR-06 Multi-arch images
@@ -189,8 +184,6 @@ expect.
 
 **Rejected alternatives.** "Separate image names per architecture": users would have to pick the right one. "Emulation
 in the CI": many times slower and less representative than native runners.
-
-**Applies when.** Always.
 
 ---
 
@@ -208,8 +201,6 @@ volume.
 **Rejected alternatives.** "Writable program directory for caches": hides state in the container layer, which is lost
 on every update.
 
-**Applies when.** Always.
-
 ---
 
 ## CTR-08 Bundled tzdata, identical time zones, `TZ`
@@ -223,8 +214,6 @@ one makes time calculations identical everywhere.
 
 **Rejected alternatives.** "Install the system `tzdata` package": its version depends on the base image, not on the
 project.
-
-**Applies when.** Always.
 
 ---
 
@@ -276,8 +265,6 @@ host, and two containers on the same volume do not share the files of the databa
 check": a tool in the image only for that. "Poll for ended processes instead of `pidfd`": an end is noticed late, and
 a new process with the same number could be taken for the old one.
 
-**Applies when.** Always.
-
 ---
 
 ## CTR-11 Development environment in the container
@@ -302,8 +289,6 @@ nothing but Docker and Git.
 **Rejected alternatives.** "A virtual environment on the host": different Python, different tools, different results.
 "Mount the Docker socket into the dev container": everything in it, a compromised development package included, could
 control the host as root.
-
-**Applies when.** Always.
 
 ---
 
@@ -427,8 +412,6 @@ without the markers the program would quietly write its backups there and lose t
 copy written back to the NAS": data is lost between two synchronizations. "Configurable program paths": every template
 and document would need to explain them. "An entry point that changes ownership as root": the container would have to
 start as root, against `cap_drop: ALL` and `no-new-privileges`.
-
-**Applies when.** Always.
 
 ---
 

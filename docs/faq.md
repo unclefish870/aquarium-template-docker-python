@@ -155,16 +155,17 @@ the data back as it was and says so. Going back after a successful update restor
 
 ### How do fixes to Aquarium reach my project?
 
-`scripts/update_standards apply` replaces only the files that belong to the template: the skills, the pointer files
-and the marked blocks of `AGENTS.md`. Changes to the code of the foundation come with the same release as migration
-notes, and your agent carries them out in your project as a step of its own ([build.md](build.md#standards-updates)).
+`scripts/update_standards apply` replaces only the files that belong to the template: the skills, the pointer files, the
+marked blocks of `AGENTS.md` and the chat package in `chat/`. Changes to the code of the foundation come with the same
+release as migration notes, and your agent carries them out in your project as a step of its own
+([build.md](build.md#standards-updates)).
 
 ## Running it
 
 ### Where do my data live, and what does a backup hold?
 
 `/config` holds the program's own data, the databases among them, and must be a local disk; `/data` holds the backups
-and your working data and may be a share ([data.md](data.md)). A backup holds `/config`, not the working data on
+and the external data the program works on and may be a share ([data.md](data.md)). A backup holds `/config`, not the external data on
 `/data` ([backup.md](backup.md#what-a-backup-contains)).
 
 ### Does it run on a NAS?

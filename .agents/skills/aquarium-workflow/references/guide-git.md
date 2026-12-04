@@ -37,13 +37,16 @@ before the step, when it stands alone.
 Plain words, no filler, no list of what the diff shows:
 
 ```text
-fix(import): keep the last row of a bank file without a line break
+fix(import): keep the last row of a supplier file without a line break
 
-The bank ends its files without a newline; the reader dropped the
+The supplier ends its files without a newline; the reader dropped the
 row it could not terminate.
 
 Refs: M2-S1, M2-S1-AC3
 ```
+
+Moving or renaming a tracked file: `git mv old new` stages both sides at once; after a plain `mv`, `git add -A`
+before the commit, or the old path stays in the index.
 
 Before the commit, read the message once against these questions: would the subject make sense in the changelog
 next to the others? Does any word say "and"? (Then it is two commits.) Is anything in it a secret, a host name, a

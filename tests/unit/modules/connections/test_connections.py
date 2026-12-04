@@ -63,7 +63,7 @@ from fakes.connections import FakeConnections
 NOW = datetime(2026, 11, 15, 8, 0, tzinfo=UTC)
 HA = Need("home_assistant", "switches the lights", ("bearer", "none"), "api/")
 DOCS = Need("docs", "files the documents", ("header",), "")
-FINTS = Need("fints", "fetches bank statements", ("none", "bearer"), "hbci", multiple=True)
+WEATHER = Need("weather", "fetches the weather reports", ("none", "bearer"), "feed", multiple=True)
 
 
 class FakeOutside:
@@ -427,94 +427,100 @@ def test_multiple_need_creates_lists_and_reaches_named_instances(
     events: pytest.LogCaptureFixture,
 ) -> None:
     given: dict[str, str] = {
-        "connection_dkb": "docker-token",
-        "connection_dkb_ca": "DKB-CA-PEM",
+        "connection_station_c": "docker-token",
+        "connection_station_c_ca": "STATION-C-CA-PEM",
     }
-    connections = Connections({"home_assistant": HA, "fints": FINTS}, FakeConnections(), given.get)
+    connections = Connections(
+        {"home_assistant": HA, "weather": WEATHER}, FakeConnections(), given.get
+    )
     outside = FakeOutside()
     create = CreateConnection(connections, outside, lambda: NOW)
     listing = ListConnections(connections)
 
-    # Before any instance exists: only the single need is listed, and `offer` names `fints`.
+    # Before any instance exists: only the single need is listed, and `offer` names `weather`.
     initial = listing()
     assert [c.name for c in initial.connections] == ["home_assistant"]
-    assert [n.name for n in initial.offer.needs] == ["fints"]
-    assert connections.for_need("fints") == ()
+    assert [n.name for n in initial.offer.needs] == ["weather"]
+    assert connections.for_need("weather") == ()
     assert [c.name for c in connections.for_need("home_assistant")] == ["home_assistant"]
 
     # Dry run validates without storing.
-    dry = create("sparkasse", need="fints", url="https://fints.sparkasse.example/", dry_run=True)
+    dry = create("station_b", need="weather", url="https://feed.station-b.example/", dry_run=True)
     assert not dry.changed
     assert (dry.connection.name, dry.connection.need, dry.connection.multiple) == (
-        "sparkasse",
-        "fints",
+        "station_b",
+        "weather",
         True,
     )
-    assert connections.store.get("sparkasse") is None
+    assert connections.store.get("station_b") is None
 
     # Create two named instances for the same `multiple` need.
-    created_sp = create("sparkasse", need="fints", url="https://fints.sparkasse.example/")
+    created_sp = create("station_b", need="weather", url="https://feed.station-b.example/")
     assert created_sp.changed
     assert (created_sp.connection.auth, created_sp.connection.ready) == ("none", True)
-    created_dkb = create(
-        "dkb", need="fints", url="https://fints.dkb.example/", auth="bearer", timeout=45
+    created_station_c = create(
+        "station_c",
+        need="weather",
+        url="https://feed.station-c.example/",
+        auth="bearer",
+        timeout=45,
     )
-    assert (created_dkb.changed, created_dkb.connection.secret) == (True, "docker")
+    assert (created_station_c.changed, created_station_c.connection.secret) == (True, "docker")
     assert [r.msg for r in events.records if r.msg == Event.CONNECTION_CREATED]
 
     # Filtering by need and module lookup `for_need` / `reach(name, need=...)`.
-    assert [c.name for c in listing().connections] == ["dkb", "home_assistant", "sparkasse"]
-    assert [c.name for c in listing(need="fints").connections] == ["dkb", "sparkasse"]
-    assert [c.name for c in connections.for_need("fints")] == ["dkb", "sparkasse"]
-    dkb_reach = connections.reach("dkb", need="fints")
-    assert (dkb_reach.name, dkb_reach.secret, dkb_reach.ca_pem) == (
-        "dkb",
+    assert [c.name for c in listing().connections] == ["home_assistant", "station_b", "station_c"]
+    assert [c.name for c in listing(need="weather").connections] == ["station_b", "station_c"]
+    assert [c.name for c in connections.for_need("weather")] == ["station_b", "station_c"]
+    station_c_reach = connections.reach("station_c", need="weather")
+    assert (station_c_reach.name, station_c_reach.secret, station_c_reach.ca_pem) == (
+        "station_c",
         "docker-token",
-        "DKB-CA-PEM",
+        "STATION-C-CA-PEM",
     )
     # A module asking with its own `need` cannot reach a connection of another need.
     EditConnection(connections, outside, lambda: NOW)(
         "home_assistant", url="https://ha.lan/", auth="none"
     )
     with pytest.raises(NotFoundError):
-        connections.reach("home_assistant", need="fints")
+        connections.reach("home_assistant", need="weather")
     with pytest.raises(NotFoundError):
-        connections.reach("dkb", need="home_assistant")
+        connections.reach("station_c", need="home_assistant")
 
 
 def test_multiple_need_edits_probes_and_deletes_named_instances() -> None:
     no_secret: dict[str, str] = {}
     connections = Connections(
-        {"home_assistant": HA, "fints": FINTS}, FakeConnections(), no_secret.get
+        {"home_assistant": HA, "weather": WEATHER}, FakeConnections(), no_secret.get
     )
     outside = FakeOutside()
     CreateConnection(connections, outside, lambda: NOW)(
-        "sparkasse", need="fints", url="https://fints.sparkasse.example/"
+        "station_b", need="weather", url="https://feed.station-b.example/"
     )
-    EditConnection(connections, outside, lambda: NOW)("sparkasse", auth="bearer", timeout=60)
-    assert connections.summary("sparkasse").secret == "missing"
-    EditConnectionSecret(connections)("sparkasse", secret="sp-secret")
-    assert connections.reach("sparkasse", need="fints").secret == "sp-secret"
-    checked = CheckConnection(connections, outside)("sparkasse")
+    EditConnection(connections, outside, lambda: NOW)("station_b", auth="bearer", timeout=60)
+    assert connections.summary("station_b").secret == "missing"
+    EditConnectionSecret(connections)("station_b", secret="sp-secret")
+    assert connections.reach("station_b", need="weather").secret == "sp-secret"
+    checked = CheckConnection(connections, outside)("station_b")
     assert checked.reachable
-    assert outside.probes[-1][1] == "hbci"
+    assert outside.probes[-1][1] == "feed"
 
-    deleted = DeleteConnection(connections)("sparkasse")
-    assert (deleted.changed, deleted.connection.name) == (True, "sparkasse")
-    assert connections.for_need("fints") == ()
+    deleted = DeleteConnection(connections)("station_b")
+    assert (deleted.changed, deleted.connection.name) == (True, "station_b")
+    assert connections.for_need("weather") == ()
     with pytest.raises(NotFoundError):
-        connections.summary("sparkasse")
+        connections.summary("station_b")
 
 
 def test_new_connection_refuses_invalid_names_single_needs_unknown_needs_and_duplicates() -> None:
-    assert checked_connection_name(" bank_1 ") == "bank_1"
+    assert checked_connection_name(" station_1 ") == "station_1"
     with pytest.raises(DomainError) as bad_name:
-        checked_connection_name("Bank-1")
+        checked_connection_name("Station-1")
     assert bad_name.value.message_key == "connection_name_invalid"
 
     no_secret: dict[str, str] = {}
     connections = Connections(
-        {"home_assistant": HA, "fints": FINTS}, FakeConnections(), no_secret.get
+        {"home_assistant": HA, "weather": WEATHER}, FakeConnections(), no_secret.get
     )
     create = CreateConnection(connections, FakeOutside(), lambda: NOW)
     with pytest.raises(NotFoundError) as unknown_need:
@@ -525,46 +531,46 @@ def test_new_connection_refuses_invalid_names_single_needs_unknown_needs_and_dup
     assert single.value.message_key == "connection_need_single"
     # Colliding with a declared single need name is refused even before it is set up.
     with pytest.raises(DomainError) as collides_single:
-        create("home_assistant", need="fints", url="https://fints.example/")
+        create("home_assistant", need="weather", url="https://feed.example/")
     assert collides_single.value.message_key == "connection_exists"
-    create("sparkasse", need="fints", url="https://fints.example/")
+    create("station_b", need="weather", url="https://feed.example/")
     with pytest.raises(DomainError) as duplicate:
-        create("sparkasse", need="fints", url="https://fints2.example/")
+        create("station_b", need="weather", url="https://feed2.example/")
     assert duplicate.value.message_key == "connection_exists"
     with pytest.raises(NotFoundError):
         ListConnections(connections)(need="unknown_need")
 
 
 def test_no_named_connection_ends_like_the_secret_of_another_ones_ca() -> None:
-    """`bank_ca` would share the Docker secret `connection_bank_ca` with the CA of `bank`."""
+    """`station_ca` would share `connection_station_ca` with the CA of `station`."""
     with pytest.raises(DomainError) as ca:
-        checked_connection_name("bank_ca")
+        checked_connection_name("station_ca")
     assert ca.value.message_key == "connection_name_invalid"
-    assert checked_connection_name("bank_cash") == "bank_cash"
+    assert checked_connection_name("station_cash") == "station_cash"
 
 
 def test_a_named_connection_whose_need_is_no_longer_multiple_is_listed_and_can_go() -> None:
     no_secret: dict[str, str] = {}
     store = FakeConnections()
-    before = Connections({"fints": FINTS}, store, no_secret.get)
+    before = Connections({"weather": WEATHER}, store, no_secret.get)
     CreateConnection(before, FakeOutside(), lambda: NOW)(
-        "sparkasse", need="fints", url="https://fints.sparkasse.example/"
+        "station_b", need="weather", url="https://feed.station-b.example/"
     )
-    single = replace(FINTS, multiple=False)
-    after = Connections({"fints": single}, store, no_secret.get)  # an update of the program
+    single = replace(WEATHER, multiple=False)
+    after = Connections({"weather": single}, store, no_secret.get)  # an update of the program
     listing = ListConnections(after)()
-    assert [c.name for c in listing.connections] == ["fints"]
-    assert listing.offer.orphaned == ("sparkasse",)
+    assert [c.name for c in listing.connections] == ["weather"]
+    assert listing.offer.orphaned == ("station_b",)
     with pytest.raises(NotFoundError):
-        after.reach("sparkasse")  # never called
-    dry = DeleteConnection(after)("sparkasse", dry_run=True)
-    assert (dry.changed, store.get("sparkasse") is not None) == (False, True)
-    deleted = DeleteConnection(after)("sparkasse")
-    assert (deleted.changed, deleted.connection.name) == (True, "sparkasse")
-    assert store.get("sparkasse") is None
+        after.reach("station_b")  # never called
+    dry = DeleteConnection(after)("station_b", dry_run=True)
+    assert (dry.changed, store.get("station_b") is not None) == (False, True)
+    deleted = DeleteConnection(after)("station_b")
+    assert (deleted.changed, deleted.connection.name) == (True, "station_b")
+    assert store.get("station_b") is None
     assert ListConnections(after)().offer.orphaned == ()
     with pytest.raises(NotFoundError):
-        DeleteConnection(after)("sparkasse")
+        DeleteConnection(after)("station_b")
 
 
 # Webhooks
@@ -827,22 +833,22 @@ def test_the_caller_of_a_need_signs_in_with_the_connection_and_keeps_its_limit()
 
 
 class _Instances:
-    """`Connections` with `count` named instances of the need `bank`, all set up."""
+    """`Connections` with `count` named instances of the need `station`, all set up."""
 
     def __init__(self, count: int) -> None:
         self.needs: dict[str, object] = {}
-        self.names = [f"bank_{n:02d}" for n in range(count)]
+        self.names = [f"station_{n:02d}" for n in range(count)]
 
     def all_summaries(self) -> tuple[ConnectionSummary, ...]:
         return tuple(
             ConnectionSummary(
                 name,
-                "bank",
+                "station",
                 True,
                 "",
                 ("none",),
                 True,
-                "https://bank.example",
+                "https://station.example",
                 "none",
                 None,
                 "none",
@@ -918,4 +924,4 @@ def test_statuses_asked_at_once_after_an_instance_went_never_fail() -> None:
     for worker in workers:
         worker.join(5)
     assert failures == []
-    assert [s.name for s in status.statuses()] == ["bank_00", "bank_01"]
+    assert [s.name for s in status.statuses()] == ["station_00", "station_01"]

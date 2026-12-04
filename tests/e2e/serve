@@ -36,7 +36,8 @@ serve() {  # name [docker run options…]: starts `serve` on fresh volumes as co
   shift
   volumes+=("$name-config" "$name-data")
   containers+=("$name")
-  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network "${network:-none}" --cap-drop ALL \
+  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 \
+    --shm-size 1g --network "${network:-none}" --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$name-config:/config" -v "$name-data:/data" "$@" "$image" serve \
     >/dev/null
 }
@@ -112,8 +113,9 @@ for n in range(8):
   return "$code"
 }
 
-log_has() {  # container pattern: the container's log has a line that matches. Not `docker logs | grep -q`: grep ends at the
-  # first match and, with pipefail, the SIGPIPE of `docker logs` that still writes would count as "no match".
+log_has() {  # container pattern: the container's log has a line that matches. Not `docker logs | grep -q`:
+  # grep ends at the first match and, with pipefail, the SIGPIPE of `docker logs` that still writes would count as
+  # "no match".
   grep -qE "$2" < <(docker logs "$1" 2>&1)
 }
 
@@ -147,7 +149,8 @@ load_test() {  # container: the load test against it, from a second container in
   code=$(docker exec "$container" cat /config/web/setup_code)
   docker run --rm --read-only --network "container:$container" --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$PWD/scripts/load_test.py:/load_test.py:ro" \
-    --entrypoint python3 "$image" /load_test.py http://127.0.0.1:8080 --code "$code" | tee "${report:-/dev/null}"
+    --entrypoint python3 "$image" /load_test.py http://127.0.0.1:8080 --code "$code" --seconds "${LOAD_SECONDS:-30}" \
+    | tee "${report:-/dev/null}"
 }
 
 large_files() {  # container: 1 GiB up in pieces, 1 GiB down as a stream (module `transfer`); memory stays flat
@@ -181,7 +184,8 @@ download_survives_its_worker() {  # DAT-11: a web worker killed in the middle of
   program=$(in_container "$container" status --json | grep -o '"program": "[^"]*"' | cut -d'"' -f4)
   version=$(in_container "$container" status --json | grep -o '"version": "[^"]*"' | head -1 | cut -d'"' -f4)
   name=$program-$version-backup-2026-01-02T00-00-00Z.tar.gz
-  sha=$(docker exec "$container" sh -c "head -c $size /dev/urandom > /data/backups/$name && sha256sum /data/backups/$name" |
+  sha=$(docker exec "$container" \
+    sh -c "head -c $size /dev/urandom > /data/backups/$name && sha256sum /data/backups/$name" |
     cut -d' ' -f1)
   containers+=("$client")
   docker run -d --name "$client" --read-only --network "container:$container" --cap-drop ALL \
@@ -293,7 +297,8 @@ cli_announced() {  # DAT-11: `docker exec` runs the command through its parent, 
 
 stopped_job_goes_on() {  # DAT-10, CTR-15: docker stop of serve interrupts a running job; at the next start it goes on
   local container=$1 job="" state=""
-  docker exec "$container" sh -c 'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
+  docker exec "$container" \
+    sh -c 'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
   docker exec -d "$container" python3 -m app run checksum /data/many --yes
   for _ in $(seq 100); do  # until the worker runs it, at most 10 seconds
     job=$(in_container "$container" dir job --status running --json | grep -o '"id": [0-9]*' | head -1 | cut -d' ' -f2)
@@ -373,8 +378,9 @@ print(f"mcp over the network: {len(tools)} tools for the role read, status answe
 }
 # aquarium:end block external-access
 
-# SEC-07: a reverse proxy with HTTPS in front (tests/support/https_proxy.py), in a network of its own without a way out. The
-# program trusts the proxy's address only; a client in the same network reaches it through the proxy and directly.
+# SEC-07: a reverse proxy with HTTPS in front (tests/support/https_proxy.py), in a network of its own without a way
+# out. The program trusts the proxy's address only; a client in the same network reaches it through the proxy and
+# directly.
 # A second proxy serves it below /aquarium on a host name it shares (web.base_path), the first without the path.
 proxied=$run_id-proxied
 proxy=$run_id-proxy
@@ -572,7 +578,10 @@ check "a frozen web worker is bypassed: every request answers" 0 "request 7 200"
 check "the watcher ends a web worker that answers no more, serve starts it again" 0 "" \
   watcher_ends_a_frozen_worker "$web"
 check "the watcher ends a web worker its killed Granian left behind" 0 "" watcher_ends_an_orphan "$web"
-check "the load test: correct under load, times within the limits" 0 "Load test on" load_test "$web"
+# The depth of the gates sets its length (QUA-14): none at short, 10 seconds at standard, 30 at thorough.
+if ((${LOAD_SECONDS:-30} > 0)); then
+  check "the load test: correct under load, times within the limits" 0 "Load test on" load_test "$web"
+fi
 check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
 check "a download goes on when its web worker is killed in the middle" 0 "SHA-256 matches" \
   download_survives_its_worker "$web"
@@ -599,10 +608,13 @@ check "below a base path on a shared host name: pages, cookies and the app have 
   "below the base path, health directly 200" below_the_base_path
 # aquarium:begin block external-access
 check "through the proxy the OAuth and MCP addresses say https" 0 \
-  "'issuer': 'https://nas.example.org'.*'resource': 'https://nas.example.org/mcp'.*401 Bearer.*resource_metadata=\"https://nas" \
+  "'issuer': 'https://nas.example.org'.*'resource': 'https://nas.example.org/mcp'.*"\
+"401 Bearer.*resource_metadata=\"https://nas" \
   oauth_through_the_proxy
 check "below a base path the OAuth metadata at the root name it, MCP answers there" 0 \
-  "'issuer': 'https://nas.example.org/aquarium'.*'resource': 'https://nas.example.org/aquarium/mcp'.*401 Bearer resource_metadata=\"https://nas.example.org/.well-known/oauth-protected-resource/aquarium/mcp\".*tools 200 True" \
+  "'issuer': 'https://nas.example.org/aquarium'.*'resource': 'https://nas.example.org/aquarium/mcp'.*"\
+"401 Bearer resource_metadata=\"https://nas.example.org/.well-known/oauth-protected-resource/aquarium/mcp\""\
+".*tools 200 True" \
   oauth_below_the_base_path
 # aquarium:end block external-access
 

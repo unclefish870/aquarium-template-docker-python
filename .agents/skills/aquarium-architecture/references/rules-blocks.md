@@ -4,7 +4,7 @@ What every project keeps, which parts of the template are optional building bloc
 blocks are removed and restored. "Building blocks" are removable parts of the template; "modules" are only the business modules of the
 program (ARC-02). Load this file for the start round, discovery, the plan and the setup step.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -39,8 +39,6 @@ Only the package is part of the template (STK-01); project-specific tools (for e
 
 **Rejected alternatives.** "Make everything optional": rules would need exceptions for every missing part, and agents
 could no longer rely on anything.
-
-**Applies when.** Always.
 
 ---
 
@@ -99,8 +97,9 @@ sentence it is explained with (BLK-02), files (paths or globs), its Python packa
 dev group), tests, documentation sections, import-linter contracts, its entries in `targets.toml`, its npm packages
 and top-level keys of `package.json`, its texts (prefixes of the i18n keys), the names core files may use only on lines
 marked for it, the blocks it requires, and whether it is template-only. A structural test assigns every file of the
-repository to exactly one owner: the core, one block, an optional interface language (`[language.<code>]`), the
-pointer file of one AI tool (`[pointer.<tool>]`, SET-05), or template-only. `playground/` is outside the manifest and
+repository to exactly one owner: the core (`[core]`), the project (`[project]`, added in the setup step for the
+project's own files, modules and tests), one block, an optional interface language (`[language.<code>]`), the pointer
+file of one AI tool (`[pointer.<tool>]`, SET-05), or template-only. `playground/` is outside the manifest and
 untouched by `scripts/prune` (PLN-20).
 
 **Why.** Pruning and restoring are only reliable if the manifest is complete. The test turns "complete" from a promise
@@ -109,7 +108,7 @@ into a fact.
 **Rejected alternatives.** "Folder per block": blocks touch shared files (`pyproject.toml`, `uv.lock`, `package.json`,
 documents), which a folder cannot express.
 
-**Applies when.** Always; every file added to the project is assigned (usually to the core).
+**Applies when.** Always; every file added to the project is assigned (to `[project]`, or to the block it belongs to).
 
 ---
 

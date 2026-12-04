@@ -132,7 +132,7 @@ warning or a failure; it exits with `1` only when a check failed.
 ## Volumes
 
 The container needs two volumes. `/config` holds the program's own data and must be local: on a network share the
-program refuses to start (on Unraid the cache pool under `appdata`). `/data` holds the backups and your working data
+program refuses to start (on Unraid the cache pool under `appdata`). `/data` holds the backups and the external data
 ([data.md](data.md)) and may be a NAS share; put it on another disk than `/config`, so that the backups survive that
 disk.
 
@@ -144,7 +144,7 @@ disk.
 ├── .aquarium      the identity of this data volume
 ├── backups/       the signed backups of /config
 ├── exports/       exported and uploaded settings documents
-├── files/         your working data
+├── files/         external data the program works on
 └── originals/     copies of files before a job changed them, for undo job
 ```
 
@@ -334,7 +334,7 @@ fields.
 | Command | none: the image starts the web interface and runs the jobs and schedules itself; no scheduler of the host is needed |
 | Port | container port `8080` to a free port of the host |
 | `/config` | a folder on a local disk of the host, never a share ([Volumes](#volumes)) |
-| `/data` | a folder or share for the backups and your working data, best on another disk than `/config` |
+| `/data` | a folder or share for the backups and the external data the program works on, best on another disk than `/config` |
 | User | the user ID and group ID that own both folders, if the system sets one (for example `99:100` on Unraid, `568:568` for the apps of TrueNAS SCALE) |
 | `TZ` | your time zone, for example `Europe/Berlin` |
 | Secrets | each one as a read-only file at `/run/secrets/<name>` ([configuration.md](configuration.md#secrets)) |

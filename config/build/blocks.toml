@@ -35,14 +35,15 @@ files = [
     ".agents/skills/aquarium-questions/**", ".agents/skills/aquarium-release/**", ".agents/skills/aquarium-review/**",
     ".agents/skills/aquarium-security/**", ".agents/skills/aquarium-setup/**", ".agents/skills/aquarium-stack/**",
     ".agents/skills/aquarium-testing/**", ".agents/skills/aquarium-ui/**", ".agents/skills/aquarium-workflow/**",
-    ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
+    ".agents/hooks.json",
+    ".devcontainer/**", ".dockerignore", ".editorconfig", ".gitattributes", ".gitignore",
     ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "THIRD_PARTY_NOTICES.md",
-    "compose.yaml", "compose.dev.yaml",
+    "chat/**", "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/en.json", "config/settings/**", "reference/README.md",
     "reference/seed/reference.tinydb",
     "docs/README.md", "docs/installation.md", "docs/development.md", "docs/faq.md", "docs/troubleshooting.md", "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md",
     "docs/data.md", "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
-    "pyproject.toml", "uv.lock", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/hooks/**",
+    "pyproject.toml", "uv.lock", "scripts/agent_format.py", "scripts/chat_package.py", "scripts/commit_message.py", "scripts/core_changed.py", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/hooks/**",
     "scripts/licenses", "scripts/licenses.py", "scripts/prune", "scripts/prune.py", "scripts/setup", "scripts/setup.py",
     "scripts/finish", "scripts/finish.py", "scripts/finish_secrets.py", "scripts/update_standards",
     "scripts/update_standards.py",
@@ -156,6 +157,7 @@ files = [
     "src/app/platform/meter.py", "src/app/platform/metrics.py",
     "src/app/platform/serve_state.py", "src/app/entrypoints/web/metrics.py", "tests/support/serving.py",
     "src/app/platform/housekeeping.py", "tests/unit/platform/test_housekeeping.py",
+    "src/app/platform/scratch.py", "src/native/scratchvfs.c", "tests/unit/platform/test_scratch.py",
     "scripts/load_test.py", "scripts/transfer_test.py", "tests/unit/platform/test_metrics.py", "tests/integration/test_web_workers.py",
     "src/app/modules/schedules/**", "src/app/platform/cron.py", "src/app/entrypoints/schedules.py",
     "src/app/entrypoints/cli/render_schedules.py", "tests/unit/modules/schedules/**", "tests/fakes/schedules.py",
@@ -606,17 +608,20 @@ npm = ["@zxcvbn-ts/language-de"]
 texts = ["vue.account.languages.de"]
 
 [pointer.claude]
-# one pointer per skill (DOC-12); the pointer of a block's skill goes and comes with that skill
-files = ["CLAUDE.md", ".claude/skills/aquarium-*/**"]
+# one pointer per skill and path hints (DOC-12); a block's skill pointer and path hint go and come with that skill
+files = ["CLAUDE.md", ".claude/skills/aquarium-*/**", ".claude/rules/aquarium-*.md", ".claude/settings.json"]
 
 [pointer.gemini]
-files = ["GEMINI.md"]
+files = ["GEMINI.md", ".gemini/settings.json"]
 
 [pointer.qwen]
 files = ["QWEN.md"]
 
 [pointer.copilot]
-files = [".github/copilot-instructions.md"]
+files = [".github/copilot-instructions.md", ".github/instructions/aquarium-*.instructions.md"]
+
+[pointer.cursor]
+files = [".cursor/rules/aquarium-*.mdc"]
 
 [pointer.aider]
 files = [".aider.conf.yml"]

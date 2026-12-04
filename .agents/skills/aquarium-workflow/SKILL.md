@@ -73,8 +73,9 @@ Wording for the user and the stop report: [guide-modes.md](references/guide-mode
    `refactor:` commit of its own (QUA-15); ideas to the suggestions list (PLN-13); more than the plan says is said
    openly, never absorbed or dropped silently.
 4. **Documentation** in the same commit, every documentation language (DOC-09, `aquarium-documentation` §3).
-5. **Proof:** the focused tests, then `scripts/gates check`; every criterion's ID found in a test. Stop when it is
-   proven; report passed, failed, not run, blocked (REV-03).
+5. **Proof:** the focused tests, then `scripts/gates check`; every criterion's ID found in a test. Treat any finding
+   reported by the post-edit hook (`scripts/agent_format.py`) like a red check and fix it before moving on. Stop when
+   it is proven; report passed, failed, not run, blocked (REV-03).
 6. **Commit:** "Current state" updated (GIT-12), files staged by name, the message by GIT-08 with `Refs:`; the hook
    runs `fast` and checks "Current state" (GIT-04).
 7. **Report** the step: what changed and why, the checks with their numbers, what was not run, the agent's

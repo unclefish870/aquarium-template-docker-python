@@ -3,6 +3,7 @@
 import io
 import logging
 import os
+import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
@@ -305,6 +306,63 @@ def test_the_whole_answer_ends_after_the_time_limits(monkeypatch: pytest.MonkeyP
         caller.call("GET", "states")
     assert late.value.params["reason"] == "ReadTimeout"
     assert clock[0] <= 40
+
+
+def test_a_call_in_a_request_ends_in_time_for_its_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DAT-10: in a web or MCP request a call connects within 3 s and ends within 8 s in all."""
+    monkeypatch.setattr(waiting_board, "_request_worker", True)
+    clock = [0.0]
+    monkeypatch.setattr("app.platform.outgoing.time.monotonic", lambda: clock[0])
+    limits: list[dict[str, float]] = []
+
+    def late_and_busy(request: httpx2.Request) -> httpx2.Response:
+        limits.append(dict(request.extensions["timeout"]))
+        clock[0] += 5.0
+        return httpx2.Response(503)
+
+    caller, seen = _caller(late_and_busy)
+    with pytest.raises(OutgoingError) as late:
+        caller.call("GET", "states")
+    assert late.value.message_key == "outgoing_request_too_long"
+    assert (limits[0]["connect"], limits[0]["read"]) == (3.0, 8.0)
+    assert limits[1]["read"] == 3.0  # what is left of the 8 seconds
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "statuses", "waits"), [("30", [503], []), ("2", [503, 200], [2.0])]
+)
+def test_in_a_request_no_wait_for_retry_after_outlasts_the_time_left(
+    monkeypatch: pytest.MonkeyPatch, retry_after: str, statuses: list[int], waits: list[float]
+) -> None:
+    """DAT-10: in a request a wait that would end after the call's 8 seconds ends it at once."""
+    monkeypatch.setattr(waiting_board, "_request_worker", True)
+    slept: list[float] = []
+    monkeypatch.setattr(time, "sleep", slept.append)  # stamina's own waits, recorded, not waited
+    stamina.set_testing(False)
+    busy = httpx2.Response(503, headers={"retry-after": retry_after})
+    answers = iter([busy, httpx2.Response(200)])
+    caller, seen = _caller(lambda _r: next(answers))
+
+    status: object
+    try:
+        status = caller.call("GET", "states").status
+    except OutgoingError as error:
+        status = error.params["status"]
+
+    assert [status, len(seen), slept] == [statuses[-1], len(statuses), waits]
+
+
+def test_outside_a_request_a_call_keeps_the_limits_of_its_connection() -> None:
+    limits: list[dict[str, float]] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        limits.append(dict(request.extensions["timeout"]))
+        return httpx2.Response(200)
+
+    caller, _seen = _caller(answer)
+    caller.call("GET", "states")
+    assert (limits[0]["connect"], limits[0]["read"]) == (5.0, 30.0)
 
 
 def test_the_log_never_names_the_path_of_the_base_address(

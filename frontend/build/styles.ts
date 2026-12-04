@@ -23,6 +23,13 @@ export const PREFIX = "--bs-";
 export const THEME_SWITCHES =
   /\.theme-(dark|light)\b|\[data-theme[=\]]|\[data-bs-(navbar-theme|theme-[a-z]+)[=\]]/;
 
+// The breakpoints at which the frame lets a navbar expand: the bar always (`navbar-expand`), the sidebar from `lg` on
+// (App.vue). Bootstrap and Tabler write the rules of a navbar for every breakpoint, a sixth of the stylesheet; those
+// of the others leave it. A part that expands a navbar at another breakpoint adds it here: the test of the classes
+// names a class the stylesheet lacks.
+export const NAVBAR_BREAKPOINTS: ReadonlySet<string> = new Set(["lg"]);
+const NAVBAR_EXPAND = /\.navbar-expand-([a-z]+)\b/g;
+
 // The account's dark mode, and the selector that stands for a device set to dark without the account's choice.
 const DARK = /^(:root)?\[data-bs-theme=(["']?)dark\2\]/;
 const DEVICE_DARK = ":root:not([data-bs-theme=light])";
@@ -64,7 +71,8 @@ function tokenImporter(uiJson: string): Importer<"sync"> {
 //   the device. Bootstrap and Tabler alone do one or the other; the account's "light" wins over a dark device. A rule
 //   written only for a dark device (BootstrapVueNext's sort icons) applies to the account's dark mode as well, and on
 //   a dark device only without the account's "light".
-// - Tabler's theme switches leave the selectors; a rule with nothing else leaves the stylesheet.
+// - Tabler's theme switches leave the selectors, and so do the navbars of the breakpoints the frame does not use
+//   (NAVBAR_BREAKPOINTS); a rule with nothing else leaves the stylesheet, and a media query left empty too.
 // - A part with a color mode of its own (`data-bs-theme` on an element, such as the dark sidebar or a pane of the
 //   workbench) works out Tabler's derived properties again: a custom property of :root that reads another one, such as
 //   the text color of fields from the body's or the light shade of a color, gets its value there once, with the
@@ -84,8 +92,13 @@ export function cssProperties(uiJson: string): Plugin {
         new AtRule({ name: "media", params: "(prefers-color-scheme: dark)", nodes: [rule] });
       root.walkRules((rule) => {
         // The copies for the device are walked too; they name no dark mode of the account any more.
-        if (withoutThemeSwitches(rule)) {
+        if (withoutThemeSwitches(rule) && withoutOtherNavbars(rule)) {
           repeatForTheDevice(rule, media);
+        }
+      });
+      root.walkAtRules("media", (query) => {
+        if (query.nodes?.length === 0) {
+          query.remove();
         }
       });
       root.walkAtRules("media", followTheAccount);
@@ -142,7 +155,20 @@ function workOutAgainInEachColorMode(root: Root): void {
 }
 
 function withoutThemeSwitches(rule: Rule): boolean {
-  const selectors = rule.selectors.filter((selector) => !THEME_SWITCHES.test(selector));
+  return keepOnly(rule, (selector) => !THEME_SWITCHES.test(selector));
+}
+
+function withoutOtherNavbars(rule: Rule): boolean {
+  return keepOnly(rule, (selector) =>
+    [...selector.matchAll(NAVBAR_EXPAND)].every(([, breakpoint]) =>
+      NAVBAR_BREAKPOINTS.has(breakpoint ?? ""),
+    ),
+  );
+}
+
+/** Keeps the selectors of the rule that `kept` accepts; without any, the rule goes: `false`. */
+function keepOnly(rule: Rule, kept: (selector: string) => boolean): boolean {
+  const selectors = rule.selectors.filter(kept);
   if (selectors.length === 0) {
     rule.remove();
     return false;

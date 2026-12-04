@@ -13,6 +13,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from app.catalog.verbs import FIXED
 from blocks import ROOT, files
 
 README = ROOT / "README.md"
@@ -128,9 +129,7 @@ def test_the_counts_of_the_readme_are_those_of_the_repository() -> None:
     )
     assert f"{len(skills)} skills hold {rules} rules" in readme
 
-    reference = (ROOT / "docs/cli.md").read_text(encoding="utf-8")
-    verbs = reference.split("## Verbs")[1].split("## Commands")[0].count("\n| `")
-    assert f"There are {verbs} of them" in readme
+    assert f"There are {len(FIXED)} of them" in readme  # the fixed verbs of CLI-04
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     contracts = len(project["tool"]["importlinter"]["contracts"])

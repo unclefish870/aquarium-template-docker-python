@@ -122,8 +122,9 @@ runtime = ["ca-certificates", "libpq5"]
 git = ["git"]
 node = ["libatomic1"]
 procps = ["procps"]
-# The C compiler of the stage `native`, which builds sqlite-multiwriter from its source archive. Resolved on top of
-# `runtime` alone and installed only there: neither the dev stage nor the image gets it (scripts/fetch_toolchain.py).
+# The C compiler of the stage `native`, which builds sqlite-multiwriter from its source archive and Aquarium's own
+# SQLite extension scratchvfs from src/native/. Resolved on top of `runtime` alone and installed only there: neither
+# the dev stage nor the image gets it (scripts/fetch_toolchain.py).
 native = ["gcc", "make", "libc6-dev"]
 chromium-headless-shell = [
     "libasound2t64", "libatk-bridge2.0-0t64", "libatk1.0-0t64", "libatspi2.0-0t64", "libcairo2", "libcups2t64",

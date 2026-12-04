@@ -128,7 +128,7 @@ category the runtime rules out (one job run twice at once: the queue starts each
 
 | Call | Timeout | Tries | Bound | When it fails |
 | --- | --- | --- | --- | --- |
-| another service through `outgoing` | 5 s to connect, 30 s to read per try (at most 120) | safe methods and keyed ones, with a growing pause | a transfer above 10 MiB not inside a request | `OutgoingError`; the module's error names the connection |
+| another service through `outgoing` | 5 s to connect, 30 s to read per try (at most 120); inside a web or MCP request 3 s to connect and 8 s in all, tries included (`outgoing_request_too_long`) | safe methods and keyed ones, with a growing pause | a transfer above 10 MiB not inside a request | `OutgoingError`; the module's error names the connection |
 | an external program through the tool runner | `tools.timeout_seconds` (600) or the call's own | as given to the call | one process per call, waited for | `ToolExecutionError`, `tool_failed` |
 | the external database (block `external-db`) | the gateway's | none in the module | the gateway's pool | the commands that need it fail, the program runs on |
 

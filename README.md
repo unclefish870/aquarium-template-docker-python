@@ -313,7 +313,7 @@ Error: There is no job 7.
 ```
 
 - **A fixed set of verbs, each with one meaning.** `dir` lists, `type` shows one object, `new`, `edit`, `del` and
-  `ren` do what they say, `cont` continues a job, `hold` holds a schedule back. There are 27 of them and no aliases.
+  `ren` do what they say, `cont` continues a job, `hold` holds a schedule back. There are 30 of them and no aliases.
   For functions your program adds, the rules keep further verbs in reserve, each with its own fixed meaning. This
   is the vocabulary of the Aquarium CLI: an agent reads the command reference once and knows it, and for people
   every command answers `--help`.
@@ -383,9 +383,16 @@ them at once: it loads the skills that belong to the phase and the topic at hand
 | gates in four levels | `fast` before every commit, `check` after every step, `full` at every milestone, `mutation` to test the tests |
 | API tests from the OpenAPI document | an endpoint that answers differently than it is documented |
 
-**Your tools.** Claude Code, Gemini CLI, Qwen Code, GitHub Copilot and Aider get a small pointer file. Codex, Cursor,
-Windsurf, Cline and every other tool that reads `AGENTS.md` need nothing extra. Some tools ask you to trust a project
-folder before they apply its instructions. If yours does, accept that prompt.
+**Your tools.** Claude Code, Gemini CLI, Qwen Code, GitHub Copilot and Aider get a small pointer file; Claude Code,
+GitHub Copilot and Cursor also get thin path hints (`aquarium-*`) that point to the area's skills. Codex, Antigravity,
+Windsurf, Cline and every other tool that reads `AGENTS.md` and `.agents/skills/` need no extra pointer. A post-edit
+hook (`scripts/agent_format.py`, wired for Claude Code, Antigravity and Gemini CLI) formats and lints each edited
+Python, TypeScript, JavaScript, CSS or JSON file with ruff or Biome inside the dev container, and
+`.claude/settings.json` keeps `.env` and `.secrets/` away from Claude's file tools. Some tools ask you to trust a
+project folder before they apply its instructions, hooks and settings. If yours does, accept that prompt; details are in
+[docs/development.md](docs/development.md#ai-tools-and-hooks). For planning, reviews and rule questions in pure chatbots
+(Custom GPTs, ChatGPT projects, Gemini Gems, Claude projects, Perplexity projects), [`chat/`](chat/) ships a core
+instruction and four generated knowledge files built from the same skills.
 
 **Without an agent.** Aquarium is made for working with an agent, and that is where it is at its best. The scripts
 work by hand as well: `scripts/setup` turns the template into your project and `scripts/prune` removes blocks. The
@@ -401,9 +408,14 @@ more tokens than building without them. That is on purpose: what gets built is a
 for years, not one you start, use and close. The gates have fixed time budgets: 3 minutes before every commit, 1 to
 5 minutes after a step and 15 minutes at the end of a milestone.
 
-How much is tested is yours to set. More tests mean more safety, more time and more tokens. Fewer tests mean a
-faster build and more risk. The shipped depth is what I recommend for a program in 24/7 operation. You can ask for
-more, or go with less at your own risk. The agent records what you decided and never lowers a limit on its own.
+How much is tested is yours to set, in one line of `config/build/gates.toml`: `short`, `standard` or `thorough`.
+More tests mean more safety, more time and more tokens. Fewer tests mean a faster build and more risk. `standard`, the
+depth a project starts with, is what I recommend for a program in 24/7 operation; `thorough` adds the stress tests of
+Aquarium Core, for a release. On `short` and `standard` the gates leave out the tests of Aquarium Core while a step
+changes only your own modules, their commands and texts: those tests passed with the template release. A new module,
+a new package or a change to Aquarium Core itself brings them back, and the gate at the end of the milestone then
+takes noticeably longer. You can ask for more, or go with less at your own risk. The agent records what you decided
+and never lowers a limit on its own.
 
 ## The Aquarium Principles
 
@@ -510,7 +522,7 @@ A README can say anything. This is what stands behind the sentences above:
 | --- | --- |
 | Layers and boundaries | 8 import contracts and the structural tests, on every commit |
 | The tests themselves | mutation testing: at least 80 % of the changes it makes to the code must be noticed by a test |
-| Load and memory | a load test and the memory emergency mode run against the image in the full gate |
+| Load and memory | a load test (from the depth `standard` on) and the memory emergency mode run against the image in the full gate |
 | The API | every operation of the OpenAPI document is called with generated valid and invalid input |
 | The interface | browser tests with accessibility checks, contrast measured in both color schemes, a visual comparison |
 | Supply chain | audits of the Python and npm packages, a license audit, a secret scan over the whole history |
@@ -603,7 +615,7 @@ themselves.
 | Check this computer | `scripts/doctor` |
 | A shell or a command in the dev container | `scripts/dev`, `scripts/dev <command>` |
 | The interface with hot reload | `scripts/dev scripts/vue.py dev` |
-| Gates before a commit, after a step, at a milestone | `scripts/gates fast`, `scripts/gates check`, `scripts/gates full` |
+| Gates before a commit, after a step, at a milestone | `scripts/gates fast`, `scripts/gates check`, `scripts/gates full` (`check` and `full` with `--depth short\|standard\|thorough` for one run) |
 | Mutation testing | `scripts/gates mutation` |
 | The setup step | `scripts/setup check`, `scripts/setup apply` |
 | Remove or restore building blocks | `scripts/prune <block>`, `scripts/prune --restore <block>` |
@@ -622,8 +634,9 @@ themselves.
 | --- | --- |
 | `AGENTS.md` | the entry point for every AI agent |
 | `CLAUDE.md`, `GEMINI.md`, `QWEN.md`, `.aider.conf.yml`, `.github/copilot-instructions.md` | pointer files that lead each tool to `AGENTS.md` |
-| `.agents/skills/` | the Aquarium skills: the rules and the guides for agents |
-| `.claude/skills/` | pointers so that Claude Code finds the skills |
+| `.agents/skills/`, `.agents/hooks.json` | the Aquarium skills (rules and guides) and the post-edit hook for Antigravity |
+| `.claude/`, `.github/instructions/`, `.cursor/rules/`, `.gemini/` | Claude Code pointer skills and settings, plus `aquarium-*` path hints and hooks per tool |
+| `chat/` | the chat package for pure chatbots: core instruction, setup guide and four generated knowledge files |
 | `src/app/` | the program: kernel, platform, modules, command catalog, entry points |
 | `frontend/` | the Vue app |
 | `config/` | behavior (`backend/`), the build (`build/`), look and texts (`frontend/`), the settings users change (`settings/`) |
@@ -649,12 +662,12 @@ themselves.
   least 5 days old.
 - **Python, the tools and the Debian snapshot:** `scripts/update_toolchain update`, then the full gates.
 - **Aquarium itself:** `scripts/update_standards check` shows a newer version of the rules, and
-  `scripts/update_standards apply` takes it. It replaces only the files that belong to the template and never
-  touches your code. That works because the template's files are a fixed list: the skills, the pointer files of
-  your AI tools and the marked blocks of `AGENTS.md`. The update verifies the checksums of the skills and replaces
-  nothing else. Changes to the code of the foundation come with the same release, as migration notes, and your
-  agent carries them out in your project as a step of its own. So a project that already exists keeps getting
-  fixes and improvements, and you decide when.
+  `scripts/update_standards apply` takes it. It replaces only the files that belong to the template and never touches
+  your code. That works because the template's files are a fixed list: the skills, the pointer files of your AI tools,
+  the marked blocks of `AGENTS.md` and the chat package in `chat/`. The update verifies the checksums of the skills and
+  replaces nothing else. Changes to the code of the foundation come with the same release, as migration notes, and your
+  agent carries them out in your project as a step of its own. So a project that already exists keeps getting fixes and
+  improvements, and you decide when.
 - **A running program:** start the new image on the same volumes. The program backs up first and migrates then. If
   a migration fails, it restores the data and says so.
 

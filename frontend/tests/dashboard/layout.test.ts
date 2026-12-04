@@ -5,7 +5,7 @@
 import { flushPromises } from "@vue/test-utils";
 import fc from "fast-check";
 import { HttpResponse, http } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import type { LayoutReport } from "../../src/api/generated";
 import { useFeedback } from "../../src/app/feedback";
@@ -166,9 +166,18 @@ async function dashboard(name: string) {
   return found;
 }
 
-const later = () => new Promise((resolve) => setTimeout(resolve, SAVE_AFTER + 100));
+// The moment after the last change passes at once: only the timers are faked, the answers of the server still
+// come as promises.
+const later = () => vi.advanceTimersByTimeAsync(SAVE_AFTER + 100);
 
 describe("the layout of a dashboard", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const MAIN: Place[] = [{ id: "a", x: 0, y: 0, w: 6, h: 2 }];
   const OTHER: Place[] = [{ id: "z", x: 0, y: 0, w: 3, h: 1 }];
 
@@ -187,12 +196,11 @@ describe("the layout of a dashboard", () => {
     layout.change(moved);
     expect(layout.layout.value).toEqual(moved);
     await later();
-    await flushPromises();
+    await vi.waitFor(() => expect(sent.layouts).toEqual({ main: moved, other: OTHER }));
     expect(sent).toHaveLength(1);
     expect(sent[0]?.version).toBe('"3"');
     expect(sent[0]).toMatchObject({ path: "edit", body: { dashboard: "main", user: "ada" } });
     expect(JSON.parse(String(sent[0]?.body.places))).toEqual(moved);
-    expect(sent.layouts).toEqual({ main: moved, other: OTHER });
   });
 
   it("is stored at the new version after a change of another dashboard in between", async () => {
@@ -200,8 +208,7 @@ describe("the layout of a dashboard", () => {
     const layout = await dashboard("main");
     layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
     await later();
-    await flushPromises();
-    expect(sent.map((one) => one.version)).toEqual(['"3"', '"4"']);
+    await vi.waitFor(() => expect(sent.map((one) => one.version)).toEqual(['"3"', '"4"']));
   });
 
   it("shows a change another window made to it, says so, and never stores its own over it", async () => {
@@ -211,12 +218,10 @@ describe("the layout of a dashboard", () => {
     sent.layouts.main = theirs; // another window stored it meanwhile
     layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
     await later();
-    await flushPromises();
-    await flushPromises();
+    await vi.waitFor(() => expect(layout.layout.value).toEqual(theirs));
+    expect(useFeedback().notes.at(-1)).toMatchObject({ kind: "warning" });
     expect(sent).toHaveLength(1);
     expect(sent.layouts.main).toEqual(theirs);
-    expect(layout.layout.value).toEqual(theirs);
-    expect(useFeedback().notes.at(-1)).toMatchObject({ kind: "warning" });
   });
 
   it("keeps a change made while the one before is being stored, and stores it after", async () => {
@@ -227,15 +232,14 @@ describe("the layout of a dashboard", () => {
     const second = [{ id: "a", x: 2, y: 0, w: 6, h: 2 }];
     layout.change(first);
     await later();
-    expect(sent).toHaveLength(1);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
     layout.change(second);
     release();
     await flushPromises();
     await flushPromises();
     expect(layout.layout.value).toEqual(second);
     await later();
-    await flushPromises();
-    expect(sent).toHaveLength(2);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(JSON.parse(String(sent[1]?.body.places))).toEqual(second);
     expect(layout.layout.value).toEqual(second);
   });
@@ -258,8 +262,10 @@ describe("the layout of a dashboard", () => {
     const layout = await dashboard("main");
     layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
     await layout.reset();
+    const calls = vi.spyOn(globalThis, "fetch");
     await later();
-    await flushPromises();
+    expect(calls).not.toHaveBeenCalled(); // the change waiting before the reset is never sent
+    calls.mockRestore();
     expect(sent).toHaveLength(1);
     expect(sent[0]?.path).toBe("del");
     expect(sent.layouts).toEqual({ other: OTHER });
@@ -273,13 +279,12 @@ describe("the layout of a dashboard", () => {
     const reads = sent.reads.count;
     layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
     await later();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(layout.busy.value).toBe(true);
     release();
-    await flushPromises();
-    await flushPromises();
-    expect(layout.busy.value).toBe(false);
     // The version is the one the view showed: one read after the write, as the cache was told.
-    expect(sent.reads.count).toBe(reads + 1);
+    await vi.waitFor(() => expect(sent.reads.count).toBe(reads + 1));
+    expect(layout.busy.value).toBe(false);
   });
 
   it("says why a layout could not be stored, and tries a refused one only once more", async () => {
@@ -287,9 +292,13 @@ describe("the layout of a dashboard", () => {
     const layout = await dashboard("main");
     layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
     await later();
-    await flushPromises();
+    await vi.waitFor(() =>
+      expect(useFeedback().notes.at(-1)).toMatchObject({
+        text: "The disk is full.",
+        kind: "danger",
+      }),
+    );
     expect(failed).toHaveLength(1);
-    expect(useFeedback().notes.at(-1)).toMatchObject({ text: "The disk is full.", kind: "danger" });
     expect(layout.busy.value).toBe(false);
 
     unmountAll();

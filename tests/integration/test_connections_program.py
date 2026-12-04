@@ -175,14 +175,14 @@ def _multiple_program(tmp_path: Path) -> tuple[AppPaths, Cli]:
         "  needs:\n"
         '    home_assistant: {purpose: "switches the lights", auth: [bearer, none],'
         ' probe: "api/"}\n'
-        '    fints: {purpose: "fetches bank statements", auth: [none, bearer],'
+        '    weather: {purpose: "fetches the weather reports", auth: [none, bearer],'
         ' probe: "", multiple: true}'
     )
     paths = program_with(tmp_path, "  needs: {}", needs)
     for texts in sorted((paths.program / "config" / "frontend" / "i18n").glob("*.json")):
         data = json.loads(texts.read_text(encoding="utf-8"))
         data["status"]["connection_name"].update(
-            {"home_assistant": "Home Assistant", "fints": "FinTS"}
+            {"home_assistant": "Home Assistant", "weather": "Weather"}
         )
         texts.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
@@ -200,57 +200,64 @@ def test_multiple_need_instances_work_through_cli_and_secrets(tmp_path: Path) ->
     listed = cli("dir", "connection")
     assert listed.code == ExitCode.SUCCESS, listed.stderr
     assert "home_assistant  not set up" in listed.stdout
-    assert "Needs that accept named connections: fints" in listed.stdout
+    assert "Needs that accept named connections: weather" in listed.stdout
 
     sp = cli(
         "new",
         "connection",
-        "sparkasse",
+        "station_b",
         "--need",
-        "fints",
+        "weather",
         "--url",
         "http://localhost:9001/",
         "--auth",
         "none",
     )
-    assert (sp.code, "The connection sparkasse was created." in sp.stdout) == (
+    assert (sp.code, "The connection station_b was created." in sp.stdout) == (
         ExitCode.SUCCESS,
         True,
     )
-    dkb = cli(
+    station_c = cli(
         "new",
         "connection",
-        "dkb",
+        "station_c",
         "--need",
-        "fints",
+        "weather",
         "--url",
         "http://localhost:9002/",
         "--auth",
         "bearer",
     )
-    assert dkb.code == ExitCode.SUCCESS, dkb.stderr
-    (paths.secrets / "connection_dkb").write_text("dkb-docker-secret\n", encoding="utf-8")
-    filtered = json.loads(cli("dir", "connection", "--need", "fints", "--json").stdout)
+    assert station_c.code == ExitCode.SUCCESS, station_c.stderr
+    (paths.secrets / "connection_station_c").write_text(
+        "station-c-docker-secret\n", encoding="utf-8"
+    )
+    filtered = json.loads(cli("dir", "connection", "--need", "weather", "--json").stdout)
     rows = [(c["name"], c["need"], c["multiple"], c["secret"]) for c in filtered["connections"]]
-    assert rows == [("dkb", "fints", True, "docker"), ("sparkasse", "fints", True, "none")]
-    assert [n["name"] for n in filtered["offer"]["needs"]] == ["fints"]
+    assert rows == [
+        ("station_b", "weather", True, "none"),
+        ("station_c", "weather", True, "docker"),
+    ]
+    assert [n["name"] for n in filtered["offer"]["needs"]] == ["weather"]
 
     assert (
         cli("new", "connection", "ha2", "--need", "home_assistant", "--url", "http://ha.lan/").code
         == ExitCode.INPUT
     )
     assert (
-        cli("new", "connection", "dkb", "--need", "fints", "--url", "http://localhost:9003/").code
+        cli(
+            "new", "connection", "station_c", "--need", "weather", "--url", "http://localhost:9003/"
+        ).code
         == ExitCode.INPUT
     )
 
-    deleted = cli("del", "connection", "sparkasse", "--yes")
-    assert (deleted.code, "The connection sparkasse was deleted." in deleted.stdout) == (
+    deleted = cli("del", "connection", "station_b", "--yes")
+    assert (deleted.code, "The connection station_b was deleted." in deleted.stdout) == (
         ExitCode.SUCCESS,
         True,
     )
-    remaining = json.loads(cli("dir", "connection", "--need", "fints", "--json").stdout)
-    assert [c["name"] for c in remaining["connections"]] == ["dkb"]
+    remaining = json.loads(cli("dir", "connection", "--need", "weather", "--json").stdout)
+    assert [c["name"] for c in remaining["connections"]] == ["station_c"]
 
 
 def test_multiple_need_instances_appear_in_status_and_metrics(tmp_path: Path) -> None:
@@ -259,15 +266,15 @@ def test_multiple_need_instances_appear_in_status_and_metrics(tmp_path: Path) ->
     paths, cli = _multiple_program(tmp_path)
     status_before = cli("status")
     assert status_before.code == ExitCode.SUCCESS, status_before.stderr
-    assert "FinTS: none set up" in status_before.stdout
+    assert "Weather: none set up" in status_before.stdout
 
     assert (
         cli(
             "new",
             "connection",
-            "sparkasse",
+            "station_b",
             "--need",
-            "fints",
+            "weather",
             "--url",
             "http://localhost:9001/",
             "--auth",
@@ -279,9 +286,9 @@ def test_multiple_need_instances_appear_in_status_and_metrics(tmp_path: Path) ->
         cli(
             "new",
             "connection",
-            "dkb",
+            "station_c",
             "--need",
-            "fints",
+            "weather",
             "--url",
             "http://localhost:9002/",
             "--auth",
@@ -289,16 +296,18 @@ def test_multiple_need_instances_appear_in_status_and_metrics(tmp_path: Path) ->
         ).code
         == ExitCode.SUCCESS
     )
-    (paths.secrets / "connection_dkb").write_text("dkb-docker-secret\n", encoding="utf-8")
+    (paths.secrets / "connection_station_c").write_text(
+        "station-c-docker-secret\n", encoding="utf-8"
+    )
 
-    checked = cli("type", "connection", "sparkasse")
+    checked = cli("type", "connection", "station_b")
     assert (checked.code, "may not call this host" in checked.stdout) == (ExitCode.SUCCESS, True)
     status_after = cli("status")
-    assert "dkb (FinTS)" in status_after.stdout
-    assert "sparkasse (FinTS)" in status_after.stdout
+    assert "station_c (Weather)" in status_after.stdout
+    assert "station_b (Weather)" in status_after.stdout
     status_json = json.loads(cli("status", "--json").stdout)
     by_name = {c["name"]: c for c in status_json["connections"]}
-    assert (by_name["dkb"]["need"], by_name["sparkasse"]["need"]) == ("fints", "fints")
+    assert (by_name["station_c"]["need"], by_name["station_b"]["need"]) == ("weather", "weather")
 
     metric_lines = list(
         _connections(
@@ -316,5 +325,5 @@ def test_multiple_need_instances_appear_in_status_and_metrics(tmp_path: Path) ->
             ),
         )
     )
-    assert 'aquarium_connection_up{name="dkb"} 0' in metric_lines
-    assert 'aquarium_connection_up{name="sparkasse"} 0' in metric_lines
+    assert 'aquarium_connection_up{name="station_c"} 0' in metric_lines
+    assert 'aquarium_connection_up{name="station_b"} 0' in metric_lines

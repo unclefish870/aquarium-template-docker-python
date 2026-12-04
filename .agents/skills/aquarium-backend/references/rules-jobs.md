@@ -2,7 +2,7 @@
 
 Background work and schedules: the one queue with its child processes, resumable jobs, and schedules. Load this file whenever a job or a schedule is planned, added or changed.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -97,8 +97,6 @@ done. "The database backend of `django-tasks-db`": a second queue in the ORM and
 "A job that pauses and waits for human input": a child process would sit idle or block a slot for hours and lose its
 state on a restart; a waiting decision is program data, and only the approval queues the job.
 
-**Applies when.** Always.
-
 ---
 
 ## DAT-16 Schedules
@@ -156,5 +154,3 @@ needs a second way to describe a command.
 another process cannot reach (STK-07). "A scheduler on the host": a second place to configure the program. "A history
 table of its own": the jobs already hold every run. "Only administrators manage schedules": accounts could not plan
 their own work.
-
-**Applies when.** Always.

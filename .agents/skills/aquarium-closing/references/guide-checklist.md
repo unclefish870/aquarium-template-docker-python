@@ -80,7 +80,7 @@ question, with the whole list:
 
 ```text
 The inbox holds 7 items, all worked through (see records/inbox-index.md):
-bank-export-2025.csv, old-tool.zip, screenshot-1.png … (full list below)
+supplier-export-2025.csv, old-tool.zip, screenshot-1.png … (full list below)
 The finished program needs none of them. May I delete both inbox folders?
 Deleting is the default. If you want to keep something, move it out of the project first and tell me.
 ```

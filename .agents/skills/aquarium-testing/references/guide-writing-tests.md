@@ -228,5 +228,8 @@ level gets its test too.
 `tests/conftest.py` cleans up after every test what a started program leaves: claims on database files, cache
 shards, documents, audit threads, root log handlers, the flag `serve` sets against new databases. A new kind of
 resource that a program keeps open (a thread, a pool, a file) gets its own autouse fixture there, or the next test
-in the same worker inherits it. A test that runs `git` in a throwaway repository removes the inherited `GIT_*`
-variables first, or it writes into the index of the gate that runs it.
+in the same worker inherits it. Before any test module loads, `tests/conftest.py` also removes what a commit's hooks
+hand the tests: the variables that bind Git to one repository (`git rev-parse --local-env-vars`) and those of
+`scripts/hooks/pre-commit`. Inherited, `git add` in a test's throwaway repository writes into the commit's index,
+and `scripts/dev` called by a test passes the hook's folder on. A test that needs one of them sets it with
+`monkeypatch.setenv`.

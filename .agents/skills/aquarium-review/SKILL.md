@@ -177,7 +177,7 @@ Applied here as well: AUT-04 (the frequency), AUT-06, AUT-08 (in `aquarium-workf
   memory.
 - A fix made during the review, or several findings fixed in one commit.
 - A self-review presented as independent, or a same-model review as a third party's.
-- A secret, a personal value or the user's data in a finding, a record or a standards feedback.
+- A secret, a personal value or a record of internal or external data in a finding, a record or a standards feedback.
 
 ## 12. Files of this skill
 

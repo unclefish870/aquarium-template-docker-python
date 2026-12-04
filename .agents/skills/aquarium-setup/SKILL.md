@@ -24,7 +24,7 @@ pass, ending green in one commit. Three things matter most:
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
 the map of all skills are there. The plan and its mandatory items are in `aquarium-planning`; the blocks in
-`aquarium-architecture`; the deployment files in `aquarium-container`; versions and the toolchain release in
+`aquarium-architecture`; the deployment files in `aquarium-container`; versions and the toolchain in the release in
 `aquarium-release`; a conversion's differences in `aquarium-conversion`.
 
 ## 1. When a task touches the setup

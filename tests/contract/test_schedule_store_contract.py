@@ -132,10 +132,20 @@ def test_the_backup_schedule_is_a_preset_entry_held_at_first(tmp_path: Path) -> 
     core_database(tmp_path / "core.sqlite", tmp_path)
     preset = DjangoScheduleStore(lambda: NOW).get("backup")
     assert preset is not None
-    assert (preset.when, preset.line, preset.command, preset.owner, preset.held) == (
+    assert (preset.when, preset.line, preset.command, preset.owner, preset.held, preset.preset) == (
         "0 3 * * *",
         "backup",
         "backup",
         None,
         True,
+        True,
     )
+
+
+def test_the_mark_of_a_preset_entry_is_kept(store: ScheduleStore) -> None:
+    """A preset entry and one made at the terminal both have no owner; the mark tells them apart."""
+    store.add(_schedule("made", owner=None))
+    store.add(_schedule("preset", owner=None, preset=True))
+    assert (store.get("made").preset, store.get("preset").preset) == (False, True)  # type: ignore[union-attr]  # added above
+    changed = store.replace(_schedule("preset", owner=None, preset=True, held=True), version=1)
+    assert changed.preset

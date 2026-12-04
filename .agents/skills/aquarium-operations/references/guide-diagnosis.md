@@ -51,7 +51,7 @@ step is `aquarium-debugging`.
 | `capacity_step` `change=renew` `reason=memory` often | a worker grows past 768 MiB again and again | a leak or an unbounded collection in a request's path (guide-performance §5) |
 | `memory_budget` with `exhausted` true, `memory_stage` | every cache holds its least and memory is still short | first look for growth in the code (§4); if the load is real, the container needs more memory |
 | `sqlite_retries_*` high for one database | writers lose against each other | long write transactions, a write inside a loop, a call out inside a transaction (`aquarium-data`) |
-| `job_time_limit` | a job ran past its command's `time_limit` | a slow item (profile it with `scripts/benchmark`) or a limit too small for the user's data |
+| `job_time_limit` | a job ran past its command's `time_limit` | a slow item (profile it with `scripts/benchmark`) or a limit too small for the data it works on |
 | `job_process_failed`, `job_interrupted` with an `exit_code` | a job's process crashed or was ended | `type job <n>`; the item it was on; memory at that time |
 | `process_restarted` repeating, `process_failed` | a child of `serve` ends again and again; after too many `serve` stops | the child named and the events just before its first end |
 | `tool_unusable`, a job waits for a tool | an external program is missing or of another version | `status` names it; the image (`aquarium-container`) |

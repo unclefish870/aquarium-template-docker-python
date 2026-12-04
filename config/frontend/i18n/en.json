@@ -479,7 +479,7 @@
       "arguments": {
         "name": "a unique name for this connection: lowercase letters, digits and _, starting with a letter, at most 40",
         "need": "the multiple need in connections.needs this connection belongs to",
-        "url": "the base address, for example https://api.bank.example/; without a user, password, query or fragment",
+        "url": "the base address, for example https://api.station.example/; without a user, password, query or fragment",
         "auth": "how a call signs in: none, bearer, header or basic",
         "header": "the header of --auth header, for example X-Api-Key",
         "timeout": "seconds a call may wait for its answer, 1 to 120; 30 without it"
@@ -756,7 +756,7 @@
         "theme": "Light, dark, or as the device is set.",
         "sounds": "A short tone when one of your jobs finished or failed.",
         "speech": "Says aloud when one of your jobs finished or failed.",
-        "notifications": "A notification of the system when one of your jobs finished or failed while the page is not shown."
+        "notifications": "A notification of the system when one of your jobs finished or failed while the page is not shown; a click on it opens the job."
       },
       "log": {
         "level": "Log level of the services and of the log files; commands use -v and -q.",
@@ -823,6 +823,7 @@
     },
     "cores": "Cores: {cores} (CPU quota: {quota})",
     "no_quota": "none",
+    "quota_cores": "{cores, plural, one {# core} other {# cores}}",
     "memory": "Memory: {used} of {limit} in use, pressure {pressure} %",
     "stage_normal": "Memory emergency mode: off",
     "stage": "Memory emergency mode: stage {stage}",
@@ -1176,6 +1177,8 @@
     "multiwriter_folder_unusable": "The folder {folder} for the shared files of the databases cannot be made ({detail}). The container needs a writable /dev/shm, as Docker gives it by default.",
     "multiwriter_folder_foreign": "The folder {folder} for the shared files of the databases belongs to user {owner}, and this process runs as {user}, which is neither its owner nor in its group. Run the command as the container's user, for example docker exec without --user.",
     "multiwriter_folder_unsafe": "The folder {folder} for the shared files of the databases is no plain folder with the rights 0770 ({mode}). Restart the container; /dev/shm starts empty.",
+    "scratch_extension_missing": "The SQLite extension {file} is missing from the image. The program keeps its large intermediate data only through it; build the image again with the Dockerfile of this version.",
+    "scratch_extension_not_loaded": "The SQLite extension {file} cannot be loaded ({detail}). The program keeps its large intermediate data only through it; build the image again with the Dockerfile of this version.",
     "database_failed": "The database {file} cannot be used: {detail}",
     "database_busy": "The database {file} is busy with other changes; this one lost against them {tries, plural, one {# time} other {# times}} and was not made. Try again in a moment.",
     "database_stray_files": "The database {file} is missing, but files of an earlier one lie next to it ({files}). The program does not create a new database beside them; restore the database, or remove these files if the database was deleted on purpose.",
@@ -1343,6 +1346,9 @@
     "outgoing_header_not_allowed": "The call of {connection} tried to set a header that signs in; only the connection does that.",
     "outgoing_busy": "The service of {connection} is busy or away for now (HTTP {status}); try again later.",
     "outgoing_unreachable": "The service of {connection} cannot be reached ({reason}).",
+    "outgoing_request_too_long": "The service of {connection} takes too long for a request; run it as a job.",
+    "scratch_full": "The intermediate data need about {needed}; the most room in /tmp, /config or /data is {free}.",
+    "scratch_ran_full": "The intermediate data needed more than the {room} that {folder} had for them; the most room in /tmp, /config or /data is now {free}.",
     "outgoing_answer": "The service of {connection} answered with HTTP {status}.",
     "outgoing_too_large": "The service's answer is larger than {most, plural, one {# byte} other {# bytes}} and was broken off.",
     "outgoing_packed": "The service answered packed ({encoding}) although the program asked for an answer as it is; it reads none it would have to unpack first.",
@@ -1796,7 +1802,7 @@
       "failed": "The status could not be loaded.",
       "system": "System",
       "cores": "Cores",
-      "quota": "CPU quota {quota}",
+      "quota": "CPU quota {cores, plural, one {# core} other {# cores}}",
       "web": "Web",
       "workers": "{workers} of {by_cores, plural, one {# worker} other {# workers}}, up to {limit, plural, one {# thread} other {# threads}} each, {threads, plural, one {# thread} other {# threads}} now",
       "workers_uncounted": "{workers} of {by_cores, plural, one {# worker} other {# workers}}, up to {limit, plural, one {# thread} other {# threads}} each",
@@ -1942,7 +1948,8 @@
       "not_planned": "No run planned",
       "last": "Last run {time}:",
       "preset": "Preset by the program",
-      "owner": "Made by {name}"
+      "owner": "Made by {name}",
+      "terminal": "Made at the terminal"
     },
     "backups": {
       "title": "Backups",
@@ -2153,7 +2160,7 @@
       "base_image": "Base image",
       "cores": "CPU limit",
       "cores_value": "{cores, plural, one {# core} other {# cores}}",
-      "cores_quota": "{cores, plural, one {# core} other {# cores}} (quota {quota})",
+      "cores_quota": "{cores, plural, one {# core} other {# cores}} (quota {quota, plural, one {# core} other {# cores}})",
       "memory": "Memory limit",
       "tools": "Tools",
       "tool_path": "Path",

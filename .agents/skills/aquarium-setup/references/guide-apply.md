@@ -94,7 +94,7 @@ data, and for local only and local first keeps the base image and uv as files on
 setup (applied): myprog 0.0.0 (MIT)
   pruned blocks: backup-encryption, dashboard, example, example-db, external-access, …
   pruned languages: de
-  pruned pointers: aider, copilot, gemini, qwen
+  pruned pointers: aider, copilot, cursor, gemini, qwen
   updated: pyproject.toml, Dockerfile, config/build/targets.toml, LICENSE, README.md, AGENTS.md, .gitignore
   created: docs/functional-spec.md, docs/user-guide.md, …, records/standards-feedback.md
   archived files in Git: toolchain/tools/…, toolchain/wheels/…
@@ -122,7 +122,7 @@ setup (applied): myprog 0.0.0 (MIT)
 | `inbox/<file> is missing` | the path of `--license-file` is wrong | the path relative to the project root |
 | `the Git variant is unknown` | `permissions` names none of the three variants | ask; then the flag |
 | `local only has no repository` | `--local-only` with `--repository` | one of the two is wrong; the plan decides |
-| `… is not a GitHub repository` | another Git host | the toolchain release and the image mirrors need GitHub; with another host the project is local only (GIT-09) |
+| `… is not a GitHub repository` | another Git host | the releases with the toolchain and the image mirrors need GitHub; with another host the project is local only (GIT-09) |
 | `a pre-release is published, and local only publishes nothing` | scope and variant contradict each other | correct the plan with the user (PLN-19) |
 | `the interface is always English, German comes second` | `ui_languages` without English first | UI-15 |
 | `toolchain/… is missing; run scripts/update_toolchain fetch` | an archived file that goes into Git is not on this machine | `scripts/update_toolchain fetch`, then again |

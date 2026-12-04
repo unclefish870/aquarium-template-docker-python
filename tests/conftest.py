@@ -4,6 +4,7 @@ import io
 import logging
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
@@ -29,11 +30,66 @@ from next_version import NextVersion
 from web_client import WebFactory, web_factory
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+# What scripts/hooks/pre-commit hands the dev container besides Git's own variables (scripts/dev).
+HOOK_VARIABLES = ("PRE_COMMIT_HOME", "AQUARIUM_COMMIT")
+
+
+def _forget_the_commit_that_runs_the_tests() -> None:
+    """Removes what a commit's hooks hand the tests: Git's variables that bind it to one repository,
+    as Git names them, and those of scripts/hooks/pre-commit.
+
+    A commit runs the tests with `GIT_INDEX_FILE` of the project (scripts/dev hands it to the dev
+    container), the gates with an index of their own. Inherited, `git add` in a test's throwaway
+    repository writes into that index, and scripts/dev called by a test passes the hook's folder on.
+    Here, before any test module copies `os.environ`; a test that needs one sets it itself.
+    """
+    names = list(HOOK_VARIABLES)
+    if shutil.which("git") is not None:
+        listed = subprocess.run(
+            ["git", "rev-parse", "--local-env-vars"],  # noqa: S607 - git from PATH
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        names += listed.stdout.split()
+    for name in names:
+        os.environ.pop(name, None)
+
+
+_forget_the_commit_that_runs_the_tests()
 # The fixtures of the browser tests (tests/browser/); they start a server and a browser when asked.
 pytest_plugins = ["browsing"]
 
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Leaves out Aquarium Core tests when `AQUARIUM_PROJECT_TESTS_ONLY=1` (QUA-14)."""
+    if os.environ.get("AQUARIUM_PROJECT_TESTS_ONLY") != "1":
+        return
+    from blocks import core_owned, owner  # noqa: PLC0415 - loaded only when filtering core tests
+
+    root = ROOT.resolve()
+    kept: list[pytest.Item] = []
+    deselected: list[pytest.Item] = []
+    for item in items:
+        try:
+            rel = item.path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            kept.append(item)
+            continue
+        if core_owned(rel) or owner(rel) == "template_only":
+            deselected.append(item)
+        else:
+            kept.append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = kept
+
+
 # `fast` in the fast gate, `full` in the full gate (scripts/gates sets HYPOTHESIS_PROFILE).
 settings.register_profile("fast", max_examples=50, deadline=None)
+settings.register_profile("standard", max_examples=200, deadline=None)
 settings.register_profile("full", max_examples=1000, deadline=None)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "fast"))
 st.register_type_strategy(Path, st.builds(Path, st.text(min_size=1).map(lambda text: "/" + text)))

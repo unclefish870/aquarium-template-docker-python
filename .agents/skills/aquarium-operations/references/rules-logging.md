@@ -3,7 +3,7 @@
 What the user sees and what the program records travel on separate channels. In the container the log goes to stderr,
 so that `docker logs` and the NAS log views show it. Load this file throughout the build.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -25,8 +25,6 @@ both worse.
 **Rejected alternatives.** "Log messages are the user output": untranslatable, too detailed, and they change with
 every log tweak.
 
-**Applies when.** Always.
-
 ---
 
 ## LOG-02 Standard library logging, configured once
@@ -38,8 +36,6 @@ silent `pass`.
 **Why.** The standard library is enough and is what every library already logs to.
 
 **Rejected alternatives.** "structlog or loguru": a dependency for what a formatter and a filter do.
-
-**Applies when.** Always.
 
 ---
 
@@ -59,8 +55,6 @@ viewer.
 
 **Rejected alternatives.** "JSON logs": hard to read in `docker logs` and in NAS log views. "Free text": cannot be
 filtered reliably.
-
-**Applies when.** Always.
 
 ---
 
@@ -83,8 +77,6 @@ Console verbosity for CLI commands: default WARNING, `-v` INFO, `-vv` DEBUG, `-q
 
 **Rejected alternatives.** "INFO for everything noteworthy": the log becomes noise, and real problems drown.
 
-**Applies when.** Always.
-
 ---
 
 ## LOG-05 Error IDs
@@ -104,8 +96,6 @@ query strings (LOG-10); the error still shows in the browser's console.
 
 **Rejected alternatives.** "Timestamps as reference": several errors per second are common in batch runs. "An error
 service such as Sentry for the browser": the errors would leave the program, and logs stay local (LOG-11).
-
-**Applies when.** Always.
 
 ---
 
@@ -130,8 +120,6 @@ test. Mandatory events:
 **Why.** Fixed event names make logs searchable across versions and programs.
 
 **Rejected alternatives.** "Free event names": the same event gets three names in three modules.
-
-**Applies when.** Always.
 
 ---
 
@@ -163,8 +151,6 @@ log view is too short-lived, so they are available but not forced.
 files": some NAS log views keep only a few hundred lines. "The standard rotating handler": each process rotates on its
 own count, and the others keep writing into the renamed file.
 
-**Applies when.** Always.
-
 ---
 
 ## LOG-09 Event table for the status page
@@ -189,8 +175,6 @@ still has its warnings in the table, and the bounds keep a long outage from fill
 
 **Rejected alternatives.** "Read the log files": they may be off (LOG-08). "A ring buffer per process": every reload
 could land on a different worker with different events.
-
-**Applies when.** Always.
 ---
 
 ## LOG-10 Web request logging
@@ -200,8 +184,6 @@ could land on a different worker with different events.
 **Why.** Query strings can carry personal data or tokens; health checks every few seconds would drown everything else.
 
 **Rejected alternatives.** "Full access logs": a privacy and secret risk, and the reverse proxy already has them.
-
-**Applies when.** Always.
 
 ---
 
@@ -217,8 +199,6 @@ its path often holds a secret. Logs stay local; the program never transmits them
 
 **Rejected alternatives.** "Be careful when logging": one careless argument dump is enough.
 
-**Applies when.** Always.
-
 ---
 
 ## LOG-12 Log tests
@@ -230,8 +210,6 @@ secrets.
 
 **Rejected alternatives.** "Logging is not worth testing": it is the only record when something goes wrong at a user's
 site.
-
-**Applies when.** Always.
 
 ---
 
@@ -256,8 +234,6 @@ feels slow.
 **Rejected alternatives.** "A Prometheus client library": a dependency for a few counters, and its multi-process
 mode needs a shared folder of files. "No metrics": tuning and the emergency mode would rest on assumptions. "A write
 per request": every request would write the same rows of the metrics, and the writers would conflict on them (DAT-11).
-
-**Applies when.** Always.
 
 ---
 
@@ -287,5 +263,3 @@ refuses for itself (a constraint it breaks: it would be refused every time) goes
 **Rejected alternatives.** "The log is enough": logs rotate, may be off and are hard to search per user. "Audit only
 in the web interface": changes through the CLI, MCP or schedules would be missing. "The change stands, the entry is
 lost with a warning": a gap in the trail that nobody notices.
-
-**Applies when.** Always.

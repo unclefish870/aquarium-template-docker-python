@@ -2,7 +2,7 @@
 
 How the agent asks the user: the question technique for every round of questions. Which kind a question is (expert question, preference, fact) is PRI-09 in `aquarium-main`. Load this file before every question to the user, in every phase.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 

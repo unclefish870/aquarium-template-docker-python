@@ -158,7 +158,7 @@ read their `engines` before.
 
 **The base image and uv** are mirrored by digest (`scripts/mirror_images`, SET-08, `aquarium-container`).
 
-After any of these: `scripts/gates full` on the host (it builds the image), and `scripts/update_toolchain upload`
+After any of these: `scripts/gates full` on the host (it builds the image), and at the next release `scripts/update_toolchain release vX.Y.Z`
 for new archived files only with the user's permission (GIT-10). A compiled wheel that `update` stops at needs its
 `[[native_wheel]]` entry for the new version ([guide-licenses.md](guide-licenses.md) §4).
 

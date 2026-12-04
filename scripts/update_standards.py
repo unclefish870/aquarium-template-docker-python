@@ -63,6 +63,9 @@ _BUILT_WITH = re.compile(
 )
 _MAX_INLINE_LIST = 96
 _SUMMARY_LINES = 12
+# Tool settings go and come with their tool in setup/prune, yet stay project-editable afterward so
+# standards updates never overwrite a project's own permissions or hooks (SET-05).
+_PROJECT_EDITABLE_POINTER_FILES = frozenset({".claude/settings.json", ".gemini/settings.json"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -620,15 +623,20 @@ def _sync_active_pointers(  # noqa: PLR0913 - updates files of active AI tool po
     proj_files = prune.repo_files(root)
     for pointer in active_pointers:
         globs: list[str] = template_manifest["pointer"][pointer].get("files", [])
-        # A pointer stands only beside its skill: none for the skill of a pruned block.
+        # A pointer or path hint stands only beside its skill: none for a pruned block's skill;
+        # tool settings stay project-editable once created.
         src_matched = {
             name
             for name in tpl_files
-            if any(PurePosixPath(name).full_match(g) for g in globs)
+            if name not in _PROJECT_EDITABLE_POINTER_FILES
+            and any(PurePosixPath(name).full_match(g) for g in globs)
             and prune.skill_of_pointer(name) not in away
         }
         dst_matched = {
-            name for name in proj_files if any(PurePosixPath(name).full_match(g) for g in globs)
+            name
+            for name in proj_files
+            if name not in _PROJECT_EDITABLE_POINTER_FILES
+            and any(PurePosixPath(name).full_match(g) for g in globs)
         }
         for rel in sorted(src_matched):
             _sync_single_file(

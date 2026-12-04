@@ -537,7 +537,7 @@ describe("the page About", () => {
       "6.0",
       "Granian",
       "2.5",
-      "3 cores (quota 250000 100000)",
+      "3 cores (quota 2.5 cores)",
       "4,000 MB",
     ]) {
       expect(system).toContain(fact);

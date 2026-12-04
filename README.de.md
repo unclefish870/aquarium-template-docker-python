@@ -324,7 +324,7 @@ Error: There is no job 7.
 
 - **Ein fester Vorrat an Verben, jedes mit einer Bedeutung.** `dir` listet auf, `type` zeigt ein Objekt, `new`,
   `edit`, `del` und `ren` tun, was sie sagen, `cont` setzt einen Job fort, `hold` hält einen Zeitplan zurück. Es sind
-  27, und es gibt keine Aliasse. Für Funktionen, die dein Programm ergänzt, halten die Regeln weitere Verben bereit,
+  30, und es gibt keine Aliasse. Für Funktionen, die dein Programm ergänzt, halten die Regeln weitere Verben bereit,
   jedes mit seiner festen Bedeutung. Das ist der Wortschatz der Aquarium CLI: Ein Agent liest die Befehlsreferenz
   einmal und kennt ihn, und für Menschen antwortet jeder Befehl auf `--help`.
 - **Für Skripte gemacht.** Daten gehen auf die Standardausgabe, Meldungen auf die Fehlerausgabe, `--json` hat ein
@@ -395,10 +395,17 @@ dafür, dass sie halten:
 | Gates in vier Stufen | `fast` vor jedem Commit, `check` nach jedem Schritt, `full` an jedem Meilenstein, `mutation`, um die Tests zu testen |
 | API-Tests aus dem OpenAPI-Dokument | einen Endpunkt, der anders antwortet, als er dokumentiert ist |
 
-**Deine Werkzeuge.** Claude Code, Gemini CLI, Qwen Code, GitHub Copilot und Aider bekommen eine kleine Zeigerdatei.
-Codex, Cursor, Windsurf, Cline und jedes andere Werkzeug, das `AGENTS.md` liest, brauchen nichts weiter. Manche
-Werkzeuge fragen, ob du einem Projektordner vertraust, bevor sie seine Anweisungen anwenden. Wenn deines das tut,
-bestätige die Frage.
+**Deine Werkzeuge.** Claude Code, Gemini CLI, Qwen Code, GitHub Copilot und Aider bekommen eine kleine Zeigerdatei;
+Claude Code, GitHub Copilot und Cursor erhalten außerdem dünne Pfadhinweise (`aquarium-*`), die auf die passenden Skills
+des Bereichs verweisen. Codex, Antigravity, Windsurf, Cline und jedes andere Werkzeug, das `AGENTS.md` und
+`.agents/skills/` liest, brauchen keinen zusätzlichen Zeiger. Ein Post-Edit-Hook (`scripts/agent_format.py`, verdrahtet
+für Claude Code, Antigravity und Gemini CLI) formatiert und prüft jede geänderte Python-, TypeScript-, JavaScript-, CSS-
+oder JSON-Datei mit ruff oder Biome im Dev-Container, und `.claude/settings.json` hält `.env` und `.secrets/` von
+Claudes Datei-Werkzeugen fern. Manche Werkzeuge fragen, ob du einem Projektordner vertraust, bevor sie seine
+Anweisungen, Hooks und Einstellungen anwenden. Wenn deines das tut, bestätige die Frage; Einzelheiten stehen in
+[docs/development.md](docs/development.md#ai-tools-and-hooks). Für Planung, Reviews und Regelfragen in reinen Chatbots
+(Custom GPTs, ChatGPT-Projekte, Gemini Gems, Claude-Projekte, Perplexity-Projekte) liefert [`chat/`](chat/) eine
+Kern-Anweisung und vier aus denselben Skills erzeugte Wissensdateien.
 
 **Ohne Agent.** Aquarium ist für die Arbeit mit einem Agenten gemacht, und dort ist es am stärksten. Die Skripte
 funktionieren auch von Hand: `scripts/setup` macht aus dem Template dein Projekt, und `scripts/prune` entfernt
@@ -414,10 +421,15 @@ länger und braucht mehr Tokens als ohne sie. Das ist Absicht: Gebaut wird ein P
 läuft, nicht eines, das du startest, nutzt und wieder schließt. Die Gates haben feste Zeitbudgets: 3 Minuten vor jedem
 Commit, 1 bis 5 Minuten nach einem Schritt und 15 Minuten am Ende eines Meilensteins.
 
-Wie viel getestet wird, stellst du ein. Mehr Tests bedeuten mehr Sicherheit, mehr Zeit und mehr Tokens. Weniger Tests
-bedeuten einen schnelleren Build und mehr Risiko. Der ausgelieferte Umfang ist das, was ich für ein Programm im
-24/7-Betrieb empfehle. Du kannst mehr verlangen oder auf eigenes Risiko mit weniger arbeiten. Der Agent hält fest, was
-du entschieden hast, und senkt nie von sich aus eine Grenze.
+Wie viel getestet wird, stellst du ein, in einer Zeile von `config/build/gates.toml`: `short`, `standard` oder
+`thorough`. Mehr Tests bedeuten mehr Sicherheit, mehr Zeit und mehr Tokens. Weniger Tests bedeuten einen schnelleren
+Build und mehr Risiko. `standard`, die Tiefe, mit der ein Projekt beginnt, empfehle ich für ein Programm im
+24/7-Betrieb; `thorough` nimmt die Stresstests von Aquarium Core dazu, für ein Release. Auf `short` und `standard`
+lassen die Gates die Tests von Aquarium Core weg, solange ein Schritt nur deine eigenen Module, ihre Befehle und Texte
+ändert: Diese Tests haben mit dem Release des Templates bestanden. Ein neues Modul, ein neues Paket oder eine Änderung
+an Aquarium Core selbst holt sie zurück, und das Gate am Ende des Meilensteins dauert dann deutlich länger. Du kannst
+mehr verlangen oder auf eigenes Risiko mit weniger arbeiten. Der Agent hält fest, was du entschieden hast, und senkt
+nie von sich aus eine Grenze.
 
 ## Die Aquarium Principles
 
@@ -524,7 +536,7 @@ Ein README kann alles behaupten. Das hier steht hinter den Sätzen oben:
 | --- | --- |
 | Schichten und Grenzen | 8 Import-Verträge und die Strukturtests, bei jedem Commit |
 | Die Tests selbst | Mutationstests: Mindestens 80 % der Änderungen, die sie am Code vornehmen, muss ein Test bemerken |
-| Last und Speicher | ein Lasttest und der Notbetrieb bei Speichernot laufen im vollen Gate gegen das Image |
+| Last und Speicher | ein Lasttest (ab der Tiefe `standard`) und der Notbetrieb bei Speichernot laufen im vollen Gate gegen das Image |
 | Die API | jede Operation des OpenAPI-Dokuments wird mit erzeugten gültigen und ungültigen Eingaben aufgerufen |
 | Die Oberfläche | Browsertests mit Prüfungen der Barrierefreiheit, Kontrast in beiden Farbschemata gemessen, ein Bildvergleich |
 | Lieferkette | Audits der Python- und npm-Pakete, ein Lizenz-Audit, eine Suche nach Geheimnissen über die ganze Geschichte |
@@ -619,7 +631,7 @@ starten.
 | Diesen Rechner prüfen | `scripts/doctor` |
 | Eine Shell oder ein Befehl im Dev-Container | `scripts/dev`, `scripts/dev <command>` |
 | Die Oberfläche mit Hot Reload | `scripts/dev scripts/vue.py dev` |
-| Gates vor einem Commit, nach einem Schritt, an einem Meilenstein | `scripts/gates fast`, `scripts/gates check`, `scripts/gates full` |
+| Gates vor einem Commit, nach einem Schritt, an einem Meilenstein | `scripts/gates fast`, `scripts/gates check`, `scripts/gates full` (`check` und `full` mit `--depth short\|standard\|thorough` für einen Lauf) |
 | Mutationstests | `scripts/gates mutation` |
 | Der Einrichtungsschritt | `scripts/setup check`, `scripts/setup apply` |
 | Bausteine entfernen oder wiederherstellen | `scripts/prune <block>`, `scripts/prune --restore <block>` |
@@ -638,8 +650,9 @@ starten.
 | --- | --- |
 | `AGENTS.md` | der Einstieg für jeden KI-Agenten |
 | `CLAUDE.md`, `GEMINI.md`, `QWEN.md`, `.aider.conf.yml`, `.github/copilot-instructions.md` | Zeigerdateien, die jedes Werkzeug zu `AGENTS.md` führen |
-| `.agents/skills/` | die Aquarium-Skills: die Regeln und die Anleitungen für Agenten |
-| `.claude/skills/` | Zeiger, damit Claude Code die Skills findet |
+| `.agents/skills/`, `.agents/hooks.json` | die Aquarium-Skills (Regeln und Anleitungen) und der Post-Edit-Hook für Antigravity |
+| `.claude/`, `.github/instructions/`, `.cursor/rules/`, `.gemini/` | Verweis-Skills und Einstellungen für Claude Code sowie `aquarium-*`-Pfadhinweise und Hooks je Werkzeug |
+| `chat/` | das Chat-Paket für reine Chatbots: Kern-Anweisung, Einrichtungshinweise und vier erzeugte Wissensdateien |
 | `src/app/` | das Programm: Kernel, Plattform, Module, Befehlskatalog, Einstiegspunkte |
 | `frontend/` | die Vue-App |
 | `config/` | Verhalten (`backend/`), der Build (`build/`), Aussehen und Texte (`frontend/`), die Einstellungen, die Nutzer ändern (`settings/`) |
@@ -666,9 +679,9 @@ starten.
 - **Python, die Werkzeuge und der Debian-Snapshot:** `scripts/update_toolchain update`, danach die vollen Gates.
 - **Aquarium selbst:** `scripts/update_standards check` zeigt eine neuere Version der Regeln, und
   `scripts/update_standards apply` übernimmt sie. Es ersetzt nur die Dateien, die zum Template gehören, und berührt
-  deinen Code nie. Das funktioniert, weil die Dateien des Templates eine feste Liste sind: die Skills, die
-  Zeigerdateien deiner KI-Werkzeuge und die markierten Blöcke von `AGENTS.md`. Das Update prüft die Prüfsummen der
-  Skills und ersetzt sonst nichts. Änderungen am Code des Fundaments kommen mit demselben Release, als
+  deinen Code nie. Das funktioniert, weil die Dateien des Templates eine feste Liste sind: die Skills, die Zeigerdateien
+  deiner KI-Werkzeuge, die markierten Blöcke von `AGENTS.md` und das Chat-Paket in `chat/`. Das Update prüft die
+  Prüfsummen der Skills und ersetzt sonst nichts. Änderungen am Code des Fundaments kommen mit demselben Release, als
   Migrationshinweise, und dein Agent setzt sie in deinem Projekt als eigenen Schritt um. So bekommt ein bestehendes
   Projekt weiter Korrekturen und Verbesserungen, und du entscheidest wann.
 - **Ein laufendes Programm:** Starte das neue Image auf denselben Volumes. Das Programm sichert zuerst und migriert

@@ -2,7 +2,7 @@
 
 Quality is measured, not hoped for: every style rule that can be checked is bound to a tool. Python version, types, Ruff, comments, what a senior never writes, guard clauses, the rule of three, measuring before optimizing, refactoring and unused code. Load this file for every change to code.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -36,8 +36,6 @@ erosion.
 
 **Rejected alternatives.** "Types where helpful": the unhelpful places are where the bugs hide. "pyright instead of
 mypy": both are good; one checker keeps one set of behaviors.
-
-**Applies when.** Always.
 
 ---
 
@@ -75,14 +73,16 @@ max-nested-blocks = 3
 class docstring (Google style). `T201` does not report `print(..., file=...)`, so a structural test keeps every
 `print` in the CLI output module, the one place for user output (CLI-06). Rules are suspended only where they are
 deliberately broken, with a reason: `S603` in tool adapters (calling a subprocess is their purpose, secured by
-SEC-02). Type stubs (for example `types-PyYAML`) are development dependencies.
+SEC-02). Type stubs (for example `types-PyYAML`) are development dependencies. A line of a shell script or of the C
+source of an SQLite extension has at most 120 characters (a structural test); a long command breaks before an option,
+a long word list grows with `+=`, and a block marker on such a line becomes a `begin`/`end` pair. The C source
+compiles without a warning (the stage `native` builds it with `-Werror`). `.editorconfig` gives every editor these
+limits.
 
 **Why.** Limits on complexity, arguments and nesting keep functions readable; one formatter ends style discussions.
 
 **Rejected alternatives.** "Black plus flake8 plus isort": three tools for what ruff does alone. "Relax limits when
 code gets complex": the limits exist to signal that the code should be split.
-
-**Applies when.** Always.
 
 ---
 
@@ -101,8 +101,6 @@ code gets complex": the limits exist to signal that the code should be split.
 it.
 
 **Rejected alternatives.** "Comment every step": comments that repeat the code go stale and add noise.
-
-**Applies when.** Always.
 
 ---
 
@@ -136,8 +134,6 @@ foreign input stays at the system boundaries; the core does not re-check what th
 
 **Rejected alternatives.** "Nested if-else for every case": the main path disappears in indentation.
 
-**Applies when.** Always.
-
 ---
 
 ## QUA-07 Rule of three
@@ -149,8 +145,6 @@ duplicated (PRI-13); this rule is about logic only.
 
 **Rejected alternatives.** "Abstract at the second occurrence": two cases rarely show what varies.
 
-**Applies when.** Always.
-
 ---
 
 ## QUA-08 Measure before optimizing
@@ -161,8 +155,6 @@ access pattern (a set instead of a list for lookups); lookup columns in SQLite g
 **Why.** Guessed bottlenecks are usually wrong; optimized code is harder to read, so it must pay off.
 
 **Rejected alternatives.** "Write fast code from the start": premature optimization at the expense of clarity.
-
-**Applies when.** Always.
 
 ---
 

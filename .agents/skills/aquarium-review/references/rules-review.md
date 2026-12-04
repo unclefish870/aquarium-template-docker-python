@@ -3,7 +3,7 @@
 How work is checked independently, when "done" may be said, how reports are ordered, and how feedback on the Aquarium
 rules reaches the template. Load this file at every milestone check and in the closing milestone.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 

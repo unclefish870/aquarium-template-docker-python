@@ -4,7 +4,7 @@ The Aquarium CLI, the command standard of every Aquarium program: one command ca
 verbs, one name per thing, the same commands in single calls, the interactive shell and the MCP server. Load this file
 whenever a command is planned, added or changed. `myprog` stands for the program name (SET-10).
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -20,8 +20,6 @@ exists only in the web interface cannot be automated.
 **Rejected alternatives.** "CLI only for batch functions": users then need the browser for tasks that a script could
 do. "The web API is the automation interface": it needs a running server, authentication and HTTP; a command needs
 none of that.
-
-**Applies when.** Always.
 
 ---
 
@@ -43,8 +41,6 @@ documentation agree by construction.
 
 **Rejected alternatives.** "click or typer": third-party dependencies for what the standard library does, and their
 decorators would become a second place that defines commands. "Hand-written `docs/cli.md`": it drifts (DOC-10).
-
-**Applies when.** Always.
 
 ---
 
@@ -114,10 +110,10 @@ Linux background.
 | `health`, `status` | state for the health check (exit code and a short line only); overview like the status page |
 | `serve`, `shell`, `mcp`, `manage` | web server, interactive shell, MCP server (only with the block `external-access`, MCP-01), Django's maintenance commands (UI-04) |
 
-**Verbs for functions a program adds.** The template builds none of these. A program that adds such a function takes
-its verb from here, with exactly this meaning, for every object type alike. A verb is never stretched to do a
-neighbor's work, and no two verbs share a meaning: "Not the same as" names the nearest verbs and what they do
-instead. A pair (`archive`, `retrieve`) is an action and its reversal.
+**Verbs for functions a program adds.** The template builds one of these itself: `check`, in its example command
+`check file`. A program that adds such a function takes its verb from here, with exactly this meaning, for every
+object type alike. A verb is never stretched to do a neighbor's work, and no two verbs share a meaning: "Not the same
+as" names the nearest verbs and what they do instead. A pair (`archive`, `retrieve`) is an action and its reversal.
 
 *Recycle bin, versions and archive*
 
@@ -169,9 +165,9 @@ instead. A pair (`archive`, `retrieve`) is an action and its reversal.
 | `merge` | join two objects of one type into one: the second goes into the first, which stays (confirmation) | `collate` (compares, changes nothing), `link` (both stay), `copy` | `myprog merge contact 41 57` |
 | `split` | divide one object into several of its type (by pages, by size, by a field) | `extract` (takes a part out, the object stays whole), `merge` | `myprog split document 17 --pages 1-3,4-9` |
 | `link`, `unlink` | make a relation between two objects, which both stay as they are; remove the relation | `merge` (one remains), `connect` (an outside service) | `myprog link photo 812 --contact 41` |
-| `collate` | compare two sources by a key: the pairs, and what is left on each side; changes nothing | `merge`, `reconcile` (records the pairs), `compare` (two versions) | `myprog collate invoice --input bank.csv --by number` |
+| `collate` | compare two sources by a key: the pairs, and what is left on each side; changes nothing | `merge`, `reconcile` (records the pairs), `compare` (two versions) | `myprog collate invoice --input supplier.csv --by number` |
 | `compare` | show the differences between two objects of one type or two versions of one object; changes nothing | `collate` (many entries by a key), `check` | `myprog compare document 17 --revision 3 --against 4` |
-| `reconcile` | match the entries of two sources by a key and record each pair as settled; what is left stays open | `collate` (only reports), `merge` | `myprog reconcile payment --input bank.csv --by reference` |
+| `reconcile` | match the entries of two sources by a key and record each pair as settled; what is left stays open | `collate` (only reports), `merge` | `myprog reconcile payment --input payments.csv --by reference` |
 | `resolve` | settle a conflict between two versions of an object by choosing the one that stays | `merge`, `close` (an open item), `revert` | `myprog resolve conflict 9 --keep theirs` |
 
 *Many objects and derived data*
@@ -376,8 +372,6 @@ identical commands, nothing new has to be learned.
 container would have to be started for every single command. "`readline` from the standard library": no menu, no
 suggestions, and no highlighting from the catalog.
 
-**Applies when.** Always.
-
 ---
 
 ## CLI-10 Creating project-specific commands
@@ -389,8 +383,9 @@ it always ends up in the form of every other command.
 1. **Action and object:** what does the user do, and to what? One command does exactly one action on exactly one
    object type.
 2. **Verb, in this order; the first that fits exactly is taken, and only one:**
-   1. a verb of CLI-04 whose fixed meaning fits exactly: the verbs the template builds, then the verbs for functions
-      a program adds. Where two seem to fit, "Not the same as" decides; a verb is never chosen for its sound;
+   1. a verb of CLI-04 whose fixed meaning fits exactly: the fixed verbs of its first table, then the verbs for
+      functions a program adds. Where two seem to fit, "Not the same as" decides; a verb is never chosen for its
+      sound;
    2. an object instead of a verb: an action that creates, changes or ends something with a life of its own (a
       booking, a loan, a comment, an invoice) makes that thing an object type with `new`, `edit`, `del` or `close`,
       never a verb of its own;
@@ -541,8 +536,6 @@ incomplete for the sake of a word.
 full command set without reading code.
 
 **Rejected alternatives.** "Agents can read the source": slow, error-prone and impossible from outside the container.
-
-**Applies when.** Always.
 
 ---
 

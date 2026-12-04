@@ -3,7 +3,7 @@
 Everything that comes from outside is hostile until it is checked. The rules derive from this threat model, so that
 agents can recognize new cases too. Load this file throughout the build and for every security gate.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -28,8 +28,6 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 a row here.
 
 **Rejected alternatives.** "A checklist without a model": new inputs would not be recognized as dangerous.
-
-**Applies when.** Always.
 
 ---
 
@@ -82,8 +80,6 @@ Linux file names are case-sensitive; the program never assumes otherwise.
 
 **Rejected alternatives.** "String checks for `..`": encodings, symlinks and absolute paths get around them.
 
-**Applies when.** Always.
-
 ---
 
 ## SEC-04 No `eval`, `exec` or `pickle` on foreign data; parameterized SQL; `tempfile`
@@ -106,8 +102,6 @@ no fixed version).
 
 **Rejected alternatives.** "pickle for internal caches": caches are files, and files can be replaced. "diskcache's
 `JSONDisk`": its `get` and `fetch` hand any other row to the `Disk` they extend, which unpickles it.
-
-**Applies when.** Always.
 
 ---
 
@@ -241,8 +235,6 @@ would need a line more, and the program two ways to test.
 "Forbid access beyond localhost": users would work around it. "Refuse bearer tokens without HTTPS": a home network
 without certificates would lose the access the user chose; the warning keeps the decision with the user.
 
-**Applies when.** Always.
-
 ---
 
 ## SEC-08 Web protections
@@ -273,8 +265,6 @@ throttle, body limit); the rest is Django's middleware and Django's content secu
 **Rejected alternatives.** "Rely on the framework defaults": they cover only part of the list. "django-csp or
 django-cors-headers": Django's own policy covers the first, and the second opens what one origin keeps closed
 (STK-07).
-
-**Applies when.** Always.
 ---
 
 ## SEC-09 Passwords, sessions, sign-in throttling, two-factor sign-in
@@ -360,8 +350,6 @@ leak.
 
 **Rejected alternatives.** "Run as root for compatibility": the NAS systems assign user IDs precisely to avoid that.
 "A writable file system": it hides writes to the program directory and grows the attack surface.
-
-**Applies when.** Always.
 
 ---
 

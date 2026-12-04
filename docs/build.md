@@ -28,13 +28,14 @@ You never install anything for the program: no `pip install`, no system package,
 | What | Source | Pinned by | Checked by |
 | --- | --- | --- | --- |
 | Python packages | PyPI, the only index (except self-provided packages below, REL-03) | `pyproject.toml` and `uv.lock` | the SHA-256 of every file in `uv.lock`; only wheels, never a build from source |
-| Self-provided packages | the toolchain release, never the registry (REL-03) | `targets.toml` (`kind = "wheel"`, `kind = "license"`) and `[tool.uv.sources]` in `pyproject.toml` | the SHA-256 in `targets.toml` and `uv.lock`; `LICENSE` (and `NOTICE`, if any) beside the wheel |
+| Self-provided packages | the attachments of the release, never the registry (REL-03) | `targets.toml` (`kind = "wheel"`, `kind = "license"`) and `[tool.uv.sources]` in `pyproject.toml` | the SHA-256 in `targets.toml` and `uv.lock`; `LICENSE` (and `NOTICE`, if any) beside the wheel |
 | npm packages | the npm registry | `frontend/package.json` and `package-lock.json` | the integrity checksum of every package in the lock file |
 | Debian packages | snapshot.debian.org at the time in `[debian_packages]` | the snapshot time and the package groups in `targets.toml` | Debian's signed package index |
 | Python (python-build-standalone), Node.js, gitleaks, syft | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
 | Biome | the npm registry, as the npm package `@biomejs/biome` | `package-lock.json` | as every npm package |
-| The Playwright browser (dev stage only) | the toolchain release | `targets.toml` | the SHA-256 in `targets.toml` |
-| sqlite-multiwriter, built in the stage `native` | its source archive (GitHub's archive of the tag), kept in the toolchain release because the vendor publishes no checksum for it | version and address in `targets.toml` | the SHA-256 in `targets.toml`; at every start, the version of the extension and of SQLite against `[sqlite_multiwriter]` |
+| The Playwright browser (dev stage only) | the attachments of the release | `targets.toml` | the SHA-256 in `targets.toml` |
+| sqlite-multiwriter, built in the stage `native` | its source archive (GitHub's archive of the tag), kept in the attachments of the release because the vendor publishes no checksum for it | version and address in `targets.toml` | the SHA-256 in `targets.toml`; at every start, the version of the extension and of SQLite against `[sqlite_multiwriter]` |
+| scratchvfs, Aquarium's own SQLite extension, built in the stage `native` | `src/native/scratchvfs.c` of this repository, compiled against the SQLite header of the sqlite-multiwriter archive | the repository | every compiler warning stops the build; every start loads it |
 | oasdiff (dev stage only) | the vendor's release | version and address in `targets.toml` | as gitleaks and syft | <!-- aquarium:block external-access -->
 | Base image and uv | `debian:13-slim` and `ghcr.io/astral-sh/uv`, mirrored | the digest in `targets.toml` and the Dockerfile | the digest |
 
@@ -59,15 +60,15 @@ Everything is loaded in the `fetch` stage, the only stage with network. Every la
 ### What is still archived, and why
 
 A source is dependable when it keeps every published version at a fixed address: PyPI, the npm registry,
-snapshot.debian.org, nodejs.org, a vendor's release page with checksums. What has no such source is archived in a
-toolchain release of the repository (REL-01):
+snapshot.debian.org, nodejs.org, a vendor's release page with checksums. What has no such source is archived in the
+attachments of every release `vX.Y.Z` (REL-01):
 
 - **The Playwright browser** of the dev stage: its download server makes no promise to keep old builds.
 - **The source archive of sqlite-multiwriter**, which the stage `native` builds the SQLite extension from: GitHub makes
   its archive of a tag anew on request and gives no checksum for it, so the archive is kept with its own.
 - **What a project adds without a dependable source**, such as a program from a personal server or a self-provided
   package (REL-03).
-- **The sources release** with the Debian source packages and SBOMs, because distributing an image brings source
+- **The source packages and SBOMs** of the images that are handed out, because distributing an image brings source
   obligations, whichever way a package entered it (REL-04).
 
 The base image and uv are copied by digest into the project's own registry (SET-08), so that a moved tag or a
@@ -75,8 +76,8 @@ deleted image upstream changes nothing.
 
 ### Self-provided packages
 
-By exception to installing from PyPI or npm (REL-03), a package may be archived unmodified in the toolchain release
-(`from = "release"`) with its license files beside it when a holistic review (adoption, maintainer base, currency and
+By exception to installing from PyPI or npm (REL-03), a package may be archived unmodified in the attachments of the
+release (`from = "release"`) with its license files beside it when a holistic review (adoption, maintainer base, currency and
 fit to current versions — age alone is never a reason) meets one of four grounds: (1) no dependable registry or
 official download path, (2) uncertain alpha/pre-stable foundation with minimal adoption, (3) unmaintained for at least
 three years with no maintained replacement chosen and working only with our glue code, or (4) dubious installers run
@@ -87,8 +88,8 @@ this table in agreement.
 
 | Package | Origin & SHA-256 | Reason | License | Glue / wrapper | Date | Exit condition |
 | --- | --- | --- | --- | --- | --- | --- |
-| `adaptive-concurrency` 0.1.1 | `https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl` · `05e598ddb3ebbe443b04d5fc1834b407ef040a382385f0c30e9e9f424507bc3c` | Ground 2: alpha release (`Development Status :: 3 - Alpha`) with single author and minimal adoption | Apache-2.0 (`LICENSE` and `NOTICE` in wheel metadata and beside the wheel in the toolchain release) | `src/app/platform/parallel.py` (`WorkerTuner`) | 2026-11-28 | Return to PyPI once the package reaches a stable release (>= 1.0) with established adoption, or replace it behind `WorkerTuner`. |
-| `tinydb-smartcache` 2.0.0 | `https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl` · `c162fe6c558bb73ff1e6b33b168807ea87063e47e2b85cb9e84c12d4354aa7c8` | Ground 3: unmaintained since 2020-08-25, no maintained replacement chosen, works with TinyDB 4.9 only through our glue code | MIT (`LICENSE` in wheel metadata and beside the wheel in the toolchain release) | `src/app/platform/documents.py` (`DocumentTable`) | 2026-11-28 | Return to PyPI if active maintenance compatible with current TinyDB resumes, or adopt a maintained query-caching alternative. |
+| `adaptive-concurrency` 0.1.1 | `https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl` · `05e598ddb3ebbe443b04d5fc1834b407ef040a382385f0c30e9e9f424507bc3c` | Ground 2: alpha release (`Development Status :: 3 - Alpha`) with single author and minimal adoption | Apache-2.0 (`LICENSE` and `NOTICE` in wheel metadata and beside the wheel in the attachments of the release) | `src/app/platform/parallel.py` (`WorkerTuner`) | 2026-11-28 | Return to PyPI once the package reaches a stable release (>= 1.0) with established adoption, or replace it behind `WorkerTuner`. |
+| `tinydb-smartcache` 2.0.0 | `https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl` · `c162fe6c558bb73ff1e6b33b168807ea87063e47e2b85cb9e84c12d4354aa7c8` | Ground 3: unmaintained since 2020-08-25, no maintained replacement chosen, works with TinyDB 4.9 only through our glue code | MIT (`LICENSE` in wheel metadata and beside the wheel in the attachments of the release) | `src/app/platform/documents.py` (`DocumentTable`) | 2026-11-28 | Return to PyPI if active maintenance compatible with current TinyDB resumes, or adopt a maintained query-caching alternative. |
 
 ### What it costs
 
@@ -148,10 +149,20 @@ it is first loaded. A file whose source address did not change must keep its che
 
 ### Where it lives
 
-- **Toolchain releases** of the repository: `toolchain-<date>` with the archived files for the build, and
-  `toolchain-<date>-sources` with the source packages and SBOMs (REL-01, REL-04). An update release holds only the
-  files that changed; every entry in `targets.toml` names the release of its file. Releases are never changed; a new
-  version goes into a new release.
+- **Every release `vX.Y.Z`** carries the toolchain of its version as six attachments (REL-01, REL-04):
+
+  | Attachment | Holds |
+  | --- | --- |
+  | `<name>-vX.Y.Z-toolchain-x86-64.tar`, `…-arm64.tar` | the files the build takes from the release, per architecture; `fetch` loads only its own |
+  | `<name>-vX.Y.Z-sources.tar` | the Debian source packages of the base image and the group `runtime`, the npm sources |
+  | `<name>-vX.Y.Z-sbom.tar.zst` | an SPDX SBOM of the base image per architecture |
+  | `<name>-vX.Y.Z-toolchain.json` | every file with its tool, version, architecture, kind, SHA-256, source and the archives it lies in |
+  | `SHA256SUMS` | the SHA-256 of every attachment |
+
+  The archives hold the files unchanged; `fetch` checks an archive against `SHA256SUMS` and every file against its
+  entry. A published release is never changed; a new toolchain comes with the next version. An entry that names a
+  `release` of its own is loaded from that release. A project on GitHub that does not publish keeps the files outside
+  the small zone in a release `toolchain-<date>` of its own (`upload`, SET-07).
 - **The local cache `toolchain/`.** Git ignores it except its `README.md` and `.dockerignore`.
   `scripts/update_toolchain fetch` fills it from the releases, with `gh` (private repositories too) or `curl`, and loads
   a damaged file again. For the template that is the browser of this computer's architecture, about 120 MB, and the
@@ -165,11 +176,14 @@ their vendors, checks every file against `targets.toml`, and resolves the Debian
 base image of the target architecture. uv installs `uv.lock` into two copies of the runtime, without and with the dev
 group, and `npm ci` installs `package-lock.json`. All later stages build without network.
 
-The `native` stage installs the group `native` (the C compiler) on top of the runtime packages and builds the SQLite
-extension sqlite-multiwriter from its source archive. Only the extension, its license and NOTICE and an SPDX SBOM go
-on to `/opt/aquarium/` in the image and the dev stage; the compiler goes nowhere else. The build stops when the
-extension needs any library but the C library, and when it and the SQLite of the bundled Python are not the pair
-`[sqlite_multiwriter]` names.
+The `native` stage installs the group `native` (the C compiler) on top of the runtime packages and builds two SQLite
+extensions: sqlite-multiwriter from its source archive, and scratchvfs, which keeps the temporary databases of large
+intermediate data and their sort files in their place (DAT-08), from `src/native/scratchvfs.c` against the SQLite
+header of that archive, hardened and with every warning as an error. Only the extensions, the license and NOTICE of
+sqlite-multiwriter and an SPDX SBOM of each go on to `/opt/aquarium/` in the image and the dev stage; the compiler and
+the C source go nowhere else. The build stops when an extension needs any library but the C library, when
+sqlite-multiwriter and the SQLite of the bundled Python are not the pair `[sqlite_multiwriter]` names, and when
+scratchvfs does not load.
 
 The Dockerfile reads `toolchain/` as the named build context `toolchain`; only the dev stage takes something from it
 (the browser), and its `.dockerignore` keeps the source packages out. A missing or damaged file stops the build,
@@ -193,19 +207,21 @@ Written by `scripts/update_toolchain`, read by the Dockerfile, the scripts and t
 | `[python]` | Python version, python-build-standalone build and flavor; the modules and paths the runtime image leaves out (`_dbm` with Berkeley DB under the Sleepycat license, the Tk stack; CTR-03) |
 | `[base_image]` | Debian release, codename, glibc, the digests, the mirror |
 | `[uv]` | the uv image, its version and digest, the mirror |
-| `[toolchain]` | the repository that holds the toolchain releases; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves; `images`, where the images of the build live: `"registry"` (the mirrors) or `"local"` (files in `toolchain/images/`, SET-08) |
+| `[toolchain]` | the repository whose releases hold the toolchain; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves; `images`, where the images of the build live: `"registry"` (the mirrors) or `"local"` (files in `toolchain/images/`, SET-08) |
 | `[tools]` | versions of the bundled programs; the browser follows the Playwright pin of `uv.lock` |
 | `[sqlite_multiwriter]` | the version of the SQLite extension, its license, and the SQLite version it was tested with; the start refuses any other pair |
 | `[debian_packages]` | the snapshot time and the package groups: `runtime` for the final image, `native` for the compiler of the stage `native`, the others for the dev stage |
 | `[vendored.htmx]` | the file committed under `static/vendor/` with its checksum (UI-03) |
-| `[npm_sources]` | source archives of npm packages under a weak copyleft license, for the sources release (REL-04) |
+| `[npm_sources]` | source archives of npm packages under a weak copyleft license, for the sources attachment of the release (REL-04) |
 | `[[file]]` | one entry per file: `name`, `kind`, `tool`, `arch`, `sha256`, `size`, `source`, `from`, `release` |
 
 `from` says where the build takes the file: `source` (from the vendor in `fetch`), `release` (from the toolchain,
 through the local cache) or `sources` (never; for the licenses). An entry without `release` is not uploaded yet.
 `update` keeps `from`, also for a new version of the same tool. A file the project adds itself, such as a program
 called through a tool adapter, gets an entry of its own tool through `scripts/update_toolchain add`; `update` leaves
-it unchanged. Other sections come before the `[[file]]` entries.
+it unchanged. Such a program under a copyleft license fails the license audit: its complete source would have to go
+with the release, and the toolchain cannot carry it (LIC-04); Debian's package of a program brings its source. Other
+sections come before the `[[file]]` entries.
 
 ## Size zones and files from their source
 
@@ -215,8 +231,8 @@ on its size and on whether the project uses GitHub (REL-03). The zones apply per
 | Zone | Size | With GitHub | Local only, and local first until the upload |
 | --- | --- | --- | --- |
 | Small | every archived file below 50 MiB and all of them below 100 MiB | directly in Git | local Git |
-| Medium | above the small zone, up to the threshold | the project's toolchain release | local Git |
-| Large | a file of 500 MiB or more, or more than 2 GiB of archived files per architecture | the toolchain release or from its source | local Git or from its source |
+| Medium | above the small zone, up to the threshold | the attachments of the project's release | local Git |
+| Large | a file of 500 MiB or more, or more than 2 GiB of archived files per architecture | the attachments of the release or from its source | local Git or from its source |
 | Very large | a file of 2 GiB or more | only from its source | from its source |
 
 **From its source** means: only in the `fetch` stage, always with SHA-256 and source in `targets.toml`, never at
@@ -256,11 +272,12 @@ scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0
 
 | Command | What it does |
 | --- | --- |
-| `scripts/update_toolchain fetch [--arch x86_64\|aarch64\|all]` | loads missing and damaged archived files from the releases into `toolchain/` (default: this computer's architecture) |
+| `scripts/update_toolchain fetch [--arch x86_64\|aarch64\|all]` | loads missing and damaged archived files into `toolchain/`: from the archive of the architecture in the release of the version, or from the release an entry names (default: this computer's architecture) |
 | `scripts/update_toolchain verify [--arch …]` | checks the SHA-256 of every file the build takes from `toolchain/` |
-| `scripts/update_toolchain update` | after a new version in `[python]` or `[tools]`, a new Playwright in `uv.lock` or a new snapshot: loads and checks the new files, rewrites their entries in `targets.toml` and the source packages and SBOMs of the sources release, and writes the two license inventories per architecture (LIC-05): `config/build/debian_runtime.toml`, the Debian packages of the image with their licenses, and `config/build/bundled_runtime.toml`, what the runtime wheels and CPython compile in (the Rust crates from each wheel's SBOM, the libraries of a wheel without one from its `[[native_wheel]]` entry in `config/build/licenses.toml`, the libraries in CPython from python-build-standalone's full archive), each with the license files it ships with, equal texts kept once (a crate's from its archive on crates.io, checked against the index's checksum, or from its repository at the fixed commit; a crate of a wheel's own source distribution under the wheel's license files); stops at a compiled wheel without an SBOM or an entry for its version and at a component without a license text; reports a newer Python (QUA-01) |
-| `scripts/update_toolchain add --tool <name> --arch <arch> [--kind tool\|model] [--sha256 <hex>] [--from release\|source] <url>` | adds a file the project brings itself, one call per architecture: loads it, checks it against the vendor's SHA-256 (recorded on first download without one) and writes its entry; the stage that needs the file then copies it from `/fetch` |
-| `scripts/update_toolchain upload [--confirm]` | uploads the files that are in no release yet; without `--confirm` it only shows what it would upload; an interrupted upload continues on the next run |
+| `scripts/update_toolchain update` | after a new version in `[python]` or `[tools]`, a new Playwright in `uv.lock` or a new snapshot: loads and checks the new files, rewrites their entries in `targets.toml` and the source packages and SBOMs of the handed-out images, and writes the two license inventories per architecture (LIC-05): `config/build/debian_runtime.toml`, the Debian packages of the image with their licenses, and `config/build/bundled_runtime.toml`, what the runtime wheels and CPython compile in (the Rust crates from each wheel's SBOM, the libraries of a wheel without one from its `[[native_wheel]]` entry in `config/build/licenses.toml`, the libraries in CPython from python-build-standalone's full archive), each with the license files it ships with, equal texts kept once (a crate's from its archive on crates.io, checked against the index's checksum, or from its repository at the fixed commit; a crate of a wheel's own source distribution under the wheel's license files); stops at a compiled wheel without an SBOM or an entry for its version and at a component without a license text; reports a newer Python (QUA-01) |
+| `scripts/update_toolchain add --tool <name> --arch <arch> [--kind tool\|model] [--license <SPDX> --version <v>] [--sha256 <hex>] [--from source\|release] <url>` | adds a file the project brings itself, one call per architecture: loads it, checks it against the vendor's SHA-256 (recorded on first download without one) and writes its entry, from its source unless `--from release` archives it (REL-03); a program needs `--license` and `--version`, from which the license inventory lists it; the stage that needs the file then copies it from `/fetch` |
+| `scripts/update_toolchain release vX.Y.Z [--confirm]` | bundles the attachments of the release `vX.Y.Z` (the version of `pyproject.toml`) from `toolchain/`, the unchanged files from the newest published release; with `--confirm` attaches them to the draft the release workflow made and checks each (REL-07) |
+| `scripts/update_toolchain upload [--confirm]` | a project on GitHub that does not publish: uploads the files that are in no release yet into a `toolchain-<date>` of its own; without `--confirm` it only shows what it would upload; an interrupted upload continues on the next run |
 | `scripts/mirror_images [--confirm]` | copies the base image and uv by digest into the project's registry (SET-08); with `[toolchain] images = "local"` (the upload of local first, FIN-10) it first points the mirrors at the project's registry and then sets `"registry"` |
 | `scripts/mirror_images --save` | local only and local first: keeps each image as one `.tar` per architecture in `toolchain/images/`, with its own index digest (SET-08); `scripts/setup apply` runs it, and it runs again after a new base image or uv and on every other machine of the project, because the `.tar` files stay outside Git |
 | `scripts/mirror_images --load` | loads the kept images that Docker lacks and unpacks them as OCI layouts the build takes by the same digest (`toolchain/images/compose.<service>.yaml`); `scripts/update_toolchain fetch` runs it |
@@ -270,8 +287,8 @@ After a new version in `targets.toml`:
 ```bash
 scripts/update_toolchain update
 scripts/gates full
-scripts/update_toolchain upload            # shows what would be published
-scripts/update_toolchain upload --confirm  # only with the owner's permission (GIT-10)
+scripts/update_toolchain release v1.4.0            # at the next release: shows its attachments
+scripts/update_toolchain release v1.4.0 --confirm  # only with the owner's permission (GIT-10)
 ```
 
 `update` and the `fetch` stage repeat server errors and lost connections up to eight times; Debian source files fall
@@ -334,7 +351,9 @@ it. Faker and Color.js get chunks of their own, which only the workbench loads.
 
 With the installable app, `frontend/build/installable-app.ts` adds the service worker, which vite-plugin-pwa writes with
 Workbox as `sw.js` into the build: it lists the hashed files of the app and its page, which it keeps, and nothing
-else; Django serves it as `/app/sw.js`, so that its scope is the app. The same plugin puts the links to the manifest
+else; Django serves it as `/app/sw.js`, so that its scope is the app. A step after it adds the worker's listener for a
+click on a notification the app showed through it, which Workbox leaves no place for: the click brings a window of the
+app forward, which opens the address the notification names. The same plugin puts the links to the manifest
 and the home screen icon and the frame's color in light and dark into the app's page. Django writes the manifest
 itself (`/manifest.webmanifest`) from the program's name, its texts and `ui.json`. The PNG icons in
 `config/frontend/app-icons/` are drawn from `icon.svg` by `scripts/dev python scripts/app_icons.py`, with the dev
@@ -362,8 +381,8 @@ by the same digests). Before every build those are loaded into Docker and unpack
 and the build takes the base image and uv from them under the exact name of the Dockerfile's `FROM`: BuildKit asks the
 registry for an image pinned by digest even when Docker holds it, so a loaded image alone would not keep the build
 offline. Distributing an image distributes every component of every layer, including GPL
-components of the base. The sources release therefore contains the source packages of the exact versions in the base
-image and of the Debian packages the build installs from the snapshot, and an SPDX SBOM of the base image per
+components of the base. Every release therefore carries the source packages of the exact versions in the base image
+and of the Debian packages of the group `runtime`, and an SPDX SBOM of the base image per
 architecture (REL-04, LIC-05). This follows the usual interpretation of the license obligations and is not legal
 advice.
 
@@ -371,8 +390,9 @@ advice.
 
 A program is delivered three ways: the Dockerfile in the repository, the image in `ghcr.io`, and an image archive
 `.tar` per release for offline installation (CTR-14). Images are multi-arch for the chosen architectures (CTR-06).
-Toolchain releases and the image mirrors are separate from program releases and are marked as not latest. Every
-publication needs the owner's permission (GIT-10).
+The toolchain goes with every release as its attachments (REL-01); only the image mirrors and the `toolchain-<date>` of
+a project that does not publish are releases of their own, marked as not latest. Every publication needs the owner's
+permission (GIT-10).
 
 ## Standards updates
 

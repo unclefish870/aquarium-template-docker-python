@@ -1,0 +1,13 @@
+---
+description: "Container, Compose, devcontainer, deployment, and toolchain targets"
+globs: "Dockerfile, compose*.yaml, .devcontainer/**, deploy/**, config/build/targets.toml"
+alwaysApply: false
+---
+
+# aquarium-container (path hint)
+
+Before editing files matched by these paths, read and follow:
+
+- `.agents/skills/aquarium-container/SKILL.md`
+
+Do not add rules here.

@@ -24,6 +24,18 @@ configuration); the browser tests after a change of the interface, the web entry
 the image and its end-to-end tests after a change of the Dockerfile, the packages or the entry points. Without a
 recorded state, after work on another machine for one, it runs everything; that takes longer and is expected.
 
+On `short` and `standard`, both `check` and `full` also compare the files of Aquarium Core (`core`, `block.*` and
+`language.*` in `config/build/blocks.toml`) with `.git/aquarium/core-green`. While Aquarium Core has not changed since
+its last green run (`scripts/setup apply` records the starting state from the tested template release), the pytest
+tests owned by Aquarium Core are left out and coverage checks only the project's own modules (`[project]`). The fast
+gate (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits, the image build and
+the end-to-end tests always run. Markdown in `docs/`, `AGENTS.md` and the registers a new command, text or file changes
+(`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`, `config/build/blocks.toml`) do not count as a change of
+Aquarium Core. Any other change runs its tests again: a new module (`src/app/bootstrap.py`), a new package
+(`pyproject.toml`, `uv.lock`), a change to the kernel, a block or a script. `full` then takes noticeably longer than
+its budget; that is expected, not a defect. Only a green `full` that ran them updates `core-green`, never `check`;
+`thorough` always runs every test.
+
 ## 2. Reading a red gate
 
 Every stage prints its name (`== ...`) before it runs; the last one printed is the red one. Fix the cause, repeat
@@ -119,7 +131,7 @@ that the user plans, on demand. The shipped tests stay short (QUA-09).
 
 ### How to say it
 
-> The new CSV import reads files from your bank's export. The shipped gates test it with the three examples from the
+> The new CSV import reads files from your supplier's export. The shipped gates test it with the three examples from the
 > plan. I recommend a property-based test of the reader with generated rows (odd quotes, empty fields, other line
 > endings): about 15 minutes to write, a few seconds in every gate. Your call: add it, or keep the three examples.
 

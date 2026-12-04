@@ -3,7 +3,7 @@
 Every program that owns data can back it up, verify the backup and restore it safely. Load this file whenever backup or
 restore is touched, and for the mandatory item `backup`.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -24,8 +24,6 @@ restore is the cheapest insurance a program can offer.
 **Rejected alternatives.** "Leave backups to the NAS": a snapshot of a running SQLite file can be inconsistent, and
 NAS backups do not know about schema versions. "Backup as an optional block": almost every program needs it, and
 removing it also removes the backup before migrations.
-
-**Applies when.** Always.
 ---
 
 ## BAK-02 What is backed up
@@ -60,8 +58,6 @@ a half-written transaction; the backup API cannot.
 **Rejected alternatives.** "Copy the `/config` folder": inconsistent databases. "Back up only the databases": generated
 keys and the documents would be lost. "A step-wise copy that lets writers through": with writers at work it never
 ends.
-
-**Applies when.** Always.
 
 ---
 
@@ -105,8 +101,6 @@ with standard tools, even when the program is gone. Named after the version of i
 proprietary archive format": unreadable without the program. "Checksums without a signature": anyone who can write to
 the share can change an archive and its checksums together. "The signing key in the backup": it would travel with the
 archives it is meant to protect.
-
-**Applies when.** Always.
 
 ---
 
@@ -174,8 +168,6 @@ files of the old database and spoils the new one. "Restore
 newer backups and hope": the old program cannot know the newer schema. "Restore a new installation only from the
 terminal": the users who need it most are the ones without a terminal at hand.
 
-**Applies when.** Always.
-
 ---
 
 ## BAK-05 Backup location and the same-disk warning
@@ -199,8 +191,6 @@ own, and a new installation on the same data volume finds them (BAK-04).
 **Rejected alternatives.** "A folder inside `/config`": the backup would be backed up into itself and lost with it. "A
 volume of its own for backups": one more mount point on every deployment target, which users forget or leave on the
 local disk.
-
-**Applies when.** Always.
 ---
 
 ## BAK-06 Schedule: recommended, user decides
@@ -215,8 +205,6 @@ schedule survives restarts and restores like any other.
 **Rejected alternatives.** "A separate backup scheduler with its own settings": a second mechanism next to the
 schedules. "Host snippets for cron or the NAS's task scheduler": every program container runs permanently (CTR-10),
 so the schedule belongs inside it.
-
-**Applies when.** Always.
 ---
 
 ## BAK-07 Encryption: recommended for sensitive data, user decides
@@ -230,8 +218,6 @@ lost password means a lost backup.
 
 **Rejected alternatives.** "Always encrypt": a forgotten password destroys every backup, which is worse than an
 unencrypted backup of harmless data. "Password in YAML": it would sit next to the data it protects.
-
-**Applies when.** Always.
 
 ---
 
@@ -276,5 +262,3 @@ volumes; with an external database, the round trip of both parts against a real 
 **Why.** An untested backup is a hope, not a backup. The error cases are where restores fail in practice.
 
 **Rejected alternatives.** "Test the happy path": the happy path is not the one users depend on.
-
-**Applies when.** Always.

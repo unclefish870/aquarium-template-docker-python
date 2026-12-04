@@ -87,7 +87,9 @@ if ((build == 1)); then
 else
   scripts/update_toolchain fetch || echo "dev: the toolchain is incomplete; the update loads what is missing" >&2
 fi
-if git rev-parse --git-dir >/dev/null 2>&1; then
+# The Git hooks (GIT-04), written only while not set: Git locks its configuration for a call that writes it, and a call
+# beside it would fail.
+if git rev-parse --git-dir >/dev/null 2>&1 && [[ $(git config --get core.hooksPath || true) != scripts/hooks ]]; then
   git config core.hooksPath scripts/hooks
 fi
 # The mount point of the empty folder that hides .secrets/ in the container; created here, so Docker does not create
@@ -133,6 +135,13 @@ done <<<"$mounts"
 # An amend, seen by scripts/hooks/pre-commit on the host, for the current-state hook (GIT-12).
 if [[ -n ${AQUARIUM_COMMIT:-} ]]; then
   options+=(-e "AQUARIUM_COMMIT=$AQUARIUM_COMMIT")
+fi
+# Where pre-commit sets aside the changes that are not staged (scripts/hooks/pre-commit): the same folder in the
+# container.
+if [[ -n ${PRE_COMMIT_HOME:-} && -d $PRE_COMMIT_HOME ]]; then
+  patches=$(cd "$PRE_COMMIT_HOME" && pwd -P)
+  [[ $patches != "$root"/* ]] || patches=/app/${patches#"$root"/}
+  options+=(-e "PRE_COMMIT_HOME=$patches")
 fi
 # git commit -a and git commit <paths> stage into a temporary index; the hooks must see that one.
 if [[ -n ${GIT_INDEX_FILE:-} ]]; then

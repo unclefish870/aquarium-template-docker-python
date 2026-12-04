@@ -15,6 +15,7 @@ import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
+import { quotaCores } from "../quota";
 import { useTexts } from "../session";
 import { TOOL_TONE, type Tool } from "../tools";
 import AboutComponent from "./AboutComponent.vue";
@@ -112,9 +113,11 @@ const system = computed<KeyValue[]>(() => {
   if (!found) {
     return [];
   }
-  const cores = found.cpu_quota
-    ? t("vue.about.cores_quota", { cores: found.cores, quota: found.cpu_quota })
-    : t("vue.about.cores_value", { cores: found.cores });
+  const quota = quotaCores(found.cpu_quota);
+  const cores =
+    quota === null
+      ? t("vue.about.cores_value", { cores: found.cores })
+      : t("vue.about.cores_quota", { cores: found.cores, quota });
   return [
     { key: "django", label: t("vue.about.django"), value: found.django },
     { key: "granian", label: t("vue.about.granian"), value: found.granian },

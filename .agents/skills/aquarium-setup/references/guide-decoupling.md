@@ -10,7 +10,7 @@ SET-07 and SET-08 in [rules-setup-milestone.md](rules-setup-milestone.md); the s
 | Part | Before the setup | After the setup |
 | --- | --- | --- |
 | packages (PyPI, npm, Debian snapshot) and tools with a dependable source | from their sources by checksum | the same; nothing to do (CTR-05) |
-| archived files (the Playwright browser, the packages Aquarium provides itself, their licenses) | from the Aquarium toolchain release | in the project's Git, or its own release `toolchain-<date>` (SET-07) |
+| archived files (the Playwright browser, the packages Aquarium provides itself, their licenses) | from the attachments of the Aquarium release | in the project's Git, or its own release `toolchain-<date>` (SET-07) |
 | base image and uv | the Aquarium copies, same digests | the project's registry, or one `.tar` per image and architecture in `toolchain/images/` (SET-08) |
 | `[toolchain] repository` in `targets.toml` | the template's | the project's `<owner>/<repo>`, or `local/<name>` for local only |
 

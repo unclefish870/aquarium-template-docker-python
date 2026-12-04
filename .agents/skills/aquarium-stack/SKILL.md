@@ -176,7 +176,7 @@ The procedure with the checks before and after, TypeScript and Python updates, D
 | `scripts/dev uv tree --invert --package <name>`, `scripts/dev bash -c 'cd frontend && npm ls <name>'` | who pulls a package in |
 | `scripts/licenses generate`, `scripts/licenses audit` | writes the notices and the list of "About"; checks every license |
 | `scripts/dev python3 scripts/python_audit.py`, `scripts/dev python3 scripts/vue.py audit` | pip-audit and the npm audit, as in the full gates |
-| `scripts/update_toolchain update`, `scripts/update_toolchain upload` | after a new version in `targets.toml`; the upload only with permission |
+| `scripts/update_toolchain update`, `scripts/update_toolchain release vX.Y.Z` | after a new version in `targets.toml`; the toolchain goes with the next release, attached only with permission |
 | `scripts/prune --restore <block>` | brings a pruned building block back |
 | `scripts/gates fast`, `scripts/gates full` | deptry, the blocked tools and the block lists in `fast`; the audits in `full` |
 
@@ -223,6 +223,7 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
 | npm `overrides` to force a fixed version under a tool | an update of the tool, or the exception path of SEC-13 for a development-only package |
 | `ignoreDeprecations`, `// @ts-ignore`, `any` or a weaker `tsconfig` to get through an update | fix the code; a check is never loosened for an update |
 | TypeScript 7 installed plainly | vue-tsc and typescript-eslint load the TypeScript API, which 7.0 does not ship: TypeScript 7 only with the 6.0 API beside it ([guide-updates.md](references/guide-updates.md) §5) |
+| bumping `@vueuse/core` or `@vueuse/integrations` to 15.x | stay on 14.x while `bootstrap-vue-next` pins VueUse 14; mixing 14 and 15 puts two copies of VueUse into the bundle |
 | a blocked package "only as a dependency, so fine to import" | a dependency may bring it; the program never imports it (STK-07) |
 | "it is only a few lines, I will write it myself" (a date parser, a retry loop, a CSV dialect, a slug function) | the package that does it, made to fit; own code only under a proven limit (STK-08) |
 | dropping a package because its interface is awkward or needs translating | a wrapper that translates; the detour beats the shortcut (STK-08) |

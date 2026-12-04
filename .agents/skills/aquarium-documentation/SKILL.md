@@ -104,9 +104,10 @@ in `gates fast` compare every file with a fresh rendering.
   every setting and its environment variable in `docs/configuration.md`, every database table with its retention in
   `docs/data.md`, every path and test a document names exists. A red test is fixed in the document, unless the code
   is what is wrong.
-- **The function IDs have no test yet:** at every step the agent compares the plan's table "Functions", the
-  functions the code offers and the `## F-…` headings of `docs/functional-spec.md`; each function appears once in
-  each, none is left over (DOC-05).
+- **The function IDs:** a command of the project names its function (`function="F-IMPORT-01"` in the catalog);
+  `test_every_function_id_of_the_code_and_of_the_specification_matches` checks that each named ID has one `## F-…`
+  heading in `docs/functional-spec.md` and each heading a command. That a new command names its function at all, and
+  that the plan's table "Functions" agrees, the agent checks at every step (DOC-05).
 
 ## 5. Writing a document
 
@@ -175,8 +176,9 @@ Examples, numbering, writing the reasons so that a critical model accepts them:
 - **Learning loop** (DOC-14): an architectural mistake of the agent is named, and the missing rule goes into section
   8 "Project rules" in the rule form; a gap of the Aquarium rules goes into `records/standards-feedback.md` (REV-05).
   The agent never changes a skill.
-- **Pointer files** (DOC-12): `CLAUDE.md`, `GEMINI.md`, `QWEN.md`, `.github/copilot-instructions.md`,
-  `.aider.conf.yml` and the pointer skills hold only the pointer; a rule written there is moved to `AGENTS.md`.
+- **Pointer files and path hints** (DOC-12): `CLAUDE.md`, `GEMINI.md`, `QWEN.md`, `.github/copilot-instructions.md`,
+  `.aider.conf.yml`, the pointer skills and the `aquarium-*` path hints (`.claude/rules/`, `.github/instructions/`,
+  `.cursor/rules/`) hold only pointers; a rule written there is moved to `AGENTS.md`.
 
 How to write each one, and how to write for agents: [guide-decisions.md](references/guide-decisions.md).
 
@@ -206,7 +208,7 @@ How to write each one, and how to write for agents: [guide-decisions.md](referen
 | DOC-09 | Documentation is part of every step, decision, session and milestone |
 | DOC-10 | The drift test: everything that exists is documented, nothing documented is gone |
 | DOC-11 | `AGENTS.md`: its nine sections, the owned blocks, the Current state |
-| DOC-12 | Pointer files hold only the pointer |
+| DOC-12 | Pointer files, pointer skills and path hints hold only pointers |
 | DOC-13 | The chat package for chatbots, template-owned |
 | DOC-14 | The learning loop: a mistake becomes a project rule or standards feedback |
 | DOC-15 | Every English text in American English, checked by a structural test |

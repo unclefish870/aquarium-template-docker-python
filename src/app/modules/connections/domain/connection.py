@@ -44,7 +44,7 @@ class Need:
     """A service the program calls, as it was built.
 
     Attributes:
-        name: The name, for example `home_assistant` or `fints`.
+        name: The name, for example `home_assistant` or `weather`.
         purpose: What the program does with it, in one sentence.
         auth: The ways it may sign in; the first is the one a new connection starts with.
         probe: The path below the base address whose answer tells that the service is there;

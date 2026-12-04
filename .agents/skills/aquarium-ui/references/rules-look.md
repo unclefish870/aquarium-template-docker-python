@@ -2,7 +2,7 @@
 
 How the interface looks and is used: Tabler's styling through Sass, the components of BootstrapVueNext, the theme from `ui.json`, design tokens and the workbench, the status page and accessibility. Load this file whenever something visible is planned, designed, built or changed.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -60,8 +60,6 @@ states anew. "Tabler with its JavaScript, icons and theme settings": a second be
 icon set and a second source of the look. "Bulma, Tailwind or Pico": second styling systems (STK-07). "Tabler's
 classes in every view": the look would spread over the markup instead of living in components and tokens.
 
-**Applies when.** Always.
-
 ---
 
 ## UI-07 Components: BootstrapVueNext
@@ -82,8 +80,6 @@ happens.
 
 **Rejected alternatives.** "Own components for everything": much code for what a maintained library already does
 well. "Bootstrap's own JavaScript next to Vue": two owners of the same DOM.
-
-**Applies when.** Always.
 
 ---
 
@@ -144,8 +140,6 @@ its own takes every other color from that mode, not from the design. "Effects fr
 `data:` address the CSP refuses (SEC-08); the dot grid is drawn with CSS. "A spotlight that follows the pointer":
 JavaScript for a decoration.
 
-**Applies when.** Always.
-
 ---
 
 ## UI-12 Design tokens and the workbench
@@ -185,8 +179,6 @@ beside the app": a second place that shows the components in another frame than 
 in every build, only locked": Faker and the examples would ship in the image (SEC-13). "Random demo data": every
 screenshot would differ.
 
-**Applies when.** Always.
-
 ---
 
 ## UI-13 Status page in every program
@@ -218,8 +210,6 @@ where they already are.
 
 **Rejected alternatives.** "Show the log files in the browser": raw logs are hard to read; the event table shows what
 matters, with error IDs that point into the logs.
-
-**Applies when.** Always.
 
 ---
 
@@ -265,5 +255,3 @@ every private tool needs. "APCA as the gate": a draft standard would decide what
 and audits expect would no longer be guaranteed. "Drag and drop without a keyboard way": the order could not be
 changed without a pointer. "Bootstrap's dimmed disabled controls": the text of a disabled primary button kept 1.3:1
 and was barely readable.
-
-**Applies when.** Always.

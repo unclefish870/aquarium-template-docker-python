@@ -3,10 +3,10 @@
 ## Overview
 
 For developers and their AI agents: where the work runs (the dev container), how to open it from each kind of
-computer and editor, what differs on a Mac, the gates and the tests, the work on the interface, the playground for
-trials, and the way to a new module, use case or adapter. Setting up the computer itself is in
-[installation.md](installation.md); how the image is built and kept current is in [build.md](build.md); how the
-program is structured is in [architecture.md](architecture.md).
+computer and editor, how AI tools, trust prompts and post-edit hooks work here, what differs on a Mac, the gates and
+the tests, the work on the interface, the playground for trials, and the way to a new module, use case or adapter.
+Setting up the computer itself is in [installation.md](installation.md); how the image is built and kept current is in
+[build.md](build.md); how the program is structured is in [architecture.md](architecture.md).
 
 ## The dev container
 
@@ -21,7 +21,7 @@ exactly what ships. `compose.dev.yaml` runs it with the source mounted at `/app`
 | oasdiff | `/opt/tools/bin` | <!-- aquarium:block external-access -->
 | Node.js and npm | `/opt/node`; the packages in `node_modules` of `frontend/`, which `scripts/vue.py` installs |
 | the browser of the tests | `/opt/playwright` |
-| sqlite-multiwriter | `/opt/aquarium`, as in the image |
+| the SQLite extensions sqlite-multiwriter and scratchvfs | `/opt/aquarium`, as in the image |
 | the user | the host user's ID, so that files written to `/app` keep their owner; home `/home/dev` |
 | `/config`, `/data` | empty folders, so that the program runs here too (`python3 -m app <command>`) |
 | `.secrets/` | covered by an empty folder in memory: development packages never see the agent's secrets |
@@ -57,9 +57,11 @@ mounts the repository's shared Git folder, so Git, the hooks and the gates work 
 
 | Editor | How |
 | --- | --- |
-| VS Code | the extension "Dev Containers", then "Reopen in Container". `.devcontainer/devcontainer.json` runs `scripts/dev --prepare` first and uses the image it built, as the user `dev` with the host user's ID, in `/app`, with the Python and Ruff extensions and port 5173 forwarded |
+| VS Code | the extension "Dev Containers", then "Reopen in Container". `.devcontainer/devcontainer.json` runs `scripts/dev --prepare` first and uses the image it built, as the user `dev` with the host user's ID, in `/app`, with the Python, Ruff, mypy, Vue, Biome and TOML extensions and port 5173 forwarded |
 | JetBrains IDEs | their dev container support opens the same `.devcontainer/devcontainer.json` |
 | any other editor | edit the files on the host, run every command with `scripts/dev` |
+
+`.editorconfig` gives every editor the indentation, line endings and line limits that ruff, Biome and the gates use.
 
 The editor never builds the dev image itself: its build adds a generated Dockerfile outside the project, which Docker
 Compose refuses without an extra permission, so `scripts/dev --prepare` builds it.
@@ -68,6 +70,35 @@ Compose refuses without an extra permission, so `scripts/dev --prepare` builds i
   the Ubuntu window, in the project's folder); then open the dev container.
 - **A full Linux VM on a Mac** (UTM, Parallels Desktop, VMware Fusion): the project lives in the VM; VS Code connects
   with "Remote - SSH" and opens the dev container there.
+
+## AI tools and hooks
+
+- **Trusting the project folder.** Many AI coding tools and editors ask whether you trust a repository before they
+  apply its instructions, path hints, hooks or tool settings. Review the repository once and accept that trust prompt
+  when you open it; without trust, the tool ignores `AGENTS.md`, the skills, the path hints and the hooks below.
+- **Instructions and path hints.** `AGENTS.md` and `.agents/skills/` are the single source of all rules (DOC-11,
+  DOC-12). Tools that need a pointer file (`CLAUDE.md`, `GEMINI.md`, `QWEN.md`, `.github/copilot-instructions.md`,
+  `.aider.conf.yml`) or path-scoped hints (`aquarium-*` files under `.claude/rules/`, `.github/instructions/` and
+  `.cursor/rules/`) receive thin pointers only, never rule text. The setup step removes the files of tools the project
+  does not use (SET-05).
+- **Post-edit formatting and linting hook.** `scripts/agent_format.py` runs after an agent edits a file, wired for
+  Claude Code (`.claude/settings.json`), Antigravity (`.agents/hooks.json`) and Gemini CLI (`.gemini/settings.json`).
+  It checks only the edited file: Python with `ruff format` and `ruff check --fix`, CSS/JavaScript/JSON/TypeScript with
+  Biome. An import or a variable not used yet is reported, never removed, since the next edit may use it. Inside the
+  dev container it runs directly; on the host it runs with the host's `python3` (3.9 or newer) in the existing dev
+  image without fetching or building, and skips silently without such a `python3`, when Docker is unavailable, when
+  the dev image has not been built yet or when Docker does not answer within 20 seconds (a container that ran out of
+  time is removed). Remaining lint findings are reported back to the agent so it fixes them before moving on.
+- **Permissions and standards updates.** `.claude/settings.json` denies reading or editing `.env` and `.secrets/**` with
+  Claude's file tools (while keeping `.env.example` readable); a shell command is not covered by these rules, so Claude
+  asks before any command beyond the three it allows: `scripts/doctor`, `scripts/gates fast` and `scripts/gates check`.
+  The secrets themselves stay in `.secrets/`, readable only by their owner (SEC-06). `scripts/update_standards apply`
+  updates skills, pointer files and `aquarium-*` path hints, and leaves `.claude/settings.json` and
+  `.gemini/settings.json` untouched so project-specific permissions and hooks stay intact.
+- **Chat package.** For pure chatbots (Custom GPTs, ChatGPT projects, Gemini Gems, Claude projects, Perplexity
+  projects), `chat/core.md` holds the core instruction (at most 8,000 characters) and four generated knowledge files
+  hold the full skill pack (including Traps), rule index and Markdown templates (`scripts/chat_package.py`, DOC-13).
+  Setup notes live in `chat/README.md`; `scripts/update_standards apply` keeps `chat/` in sync with `.agents/skills/`.
 
 ## On a Mac
 
@@ -102,6 +133,22 @@ container; the image gates need Docker and run on the host.
 | `scripts/gates full` | at the end of a milestone and before a release | ≤ 15 min |
 | `scripts/gates mutation` | at the end of a milestone; `--all` before a release and in the closing milestone | – |
 
+`check` and `full` test as deep as `config/build/gates.toml` says: `short` (no stress tests, properties with 50
+examples, no load test), `standard` (properties with 200 examples, a load test of 10 seconds; a project's start
+setting, within the budgets above) or `thorough` (properties with 1,000 examples, the stress tests of Aquarium Core
+marked `deep`, a load test of 30 seconds; for a release). `scripts/gates full --depth thorough` takes another depth for
+one run.
+
+On `short` and `standard`, `check` and `full` leave out Aquarium Core's pytest tests (`core`, `block.*` and
+`language.*` in `config/build/blocks.toml`) while no file of Aquarium Core has changed since `.git/aquarium/core-green`
+(`scripts/setup apply` records the starting state; a green `full` that ran them updates it, never `check`, which runs
+a selection). Coverage then checks only the project's own modules (`[project]`). Markdown in `docs/`, `AGENTS.md` and
+the registers a new command, text or file changes (`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
+`config/build/blocks.toml`) do not count as a change; a new module (`src/app/bootstrap.py`), a new package or any
+other change to Aquarium Core runs its tests again, and `full` then takes noticeably longer. `fast` (all unit,
+contract and structural tests), the project's own pytest tests, Vitest, the audits, the image build and the end-to-end
+tests always run; `thorough` always runs everything.
+
 **`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
 not yet committed:
 
@@ -117,6 +164,12 @@ not yet committed:
 | `scripts/current_state.py` | `AGENTS.md` "Current state" keeps its required fields; in the commit hook of a configured project also that the commit updates it (an amend against the commit before; not the first commit, merge, rebase, cherry-pick, revert, or a commit of only `playground/` or `records/`); the gates check only the form (GIT-12, DOC-11) |
 | gitleaks | secrets in the files |
 | `scripts/api_stability.py` | with oasdiff, a breaking change of the API against the last stable version ([api.md](api.md), UI-18) | <!-- aquarium:block external-access -->
+
+While its hooks run, pre-commit sets the changes that are not staged aside as a patch in `.git/aquarium/pre-commit`
+and puts them back after; a run that was stopped hard leaves the patch there, and `git apply <patch>` brings the
+changes back (the hook names the file). After the pre-commit hook, the `commit-msg` hook checks the form of the
+message (GIT-08, `scripts/commit_message.py`): with the host's `python3` when it is 3.9 or newer, else in the dev
+container. Both hooks are in `scripts/hooks/`, which `scripts/dev` activates.
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
 break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
@@ -138,15 +191,15 @@ order:
 
 | Stage | What it checks |
 | --- | --- |
-| every test with coverage, Hypothesis at full strength | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface) four at a time; then the tests marked `serial` one at a time |
-| coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10) |
+| every test with coverage, Hypothesis with the examples of the depth | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface) four at a time; then the tests marked `serial` one at a time |
+| coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10); while Aquarium Core's tests are left out, of the project's modules |
 | Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, [security.md](security.md)) |
 | `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, `[[native_wheel]]` entries for the locked versions, and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
 | gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
-| `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test ([operations.md](operations.md)) |
+| `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test for the seconds of the depth ([operations.md](operations.md#load-test)) |
 | `tests/e2e/database` | the relational database gateway against a PostgreSQL server | <!-- aquarium:block external-db -->
 
 **`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
@@ -180,7 +233,7 @@ connection except to the computer itself (QUA-09).
 | `scripts/dev pytest tests/unit` | runs a folder, a file or one test |
 | `scripts/dev pytest -n auto -m "not serial and not heavy"` | runs the tests in parallel, as the check and full gates do |
 | `scripts/dev pytest -n 4 -m heavy` | runs the tests with their own `serve` and browser or a build of the interface, four at a time; the interface is built once for all of them |
-| `scripts/dev pytest -m serial` | runs the tests that need the machine or a shared file for themselves, one at a time: web workers under load, the build into the interface's folder, the changed `sw.js` |
+| `scripts/dev pytest -m serial` | runs the tests that need the machine or a shared file for themselves, one at a time: web workers under load, the build into the interface's folder, the changed `sw.js`, the line of the temporary databases in `/dev/shm` |
 | `scripts/dev pytest --randomly-seed=<seed> …` | repeats the order of an earlier run, which names its seed in its first lines |
 | `scripts/dev pytest -p no:randomly …` | runs the tests in the order of their files |
 | `scripts/dev pytest tests/browser/test_screens.py --update-screenshots` | writes the reference images of the visual comparison anew for this machine's architecture (`tests/browser/screenshots/<architecture>/`), after a change of the look that is meant; look at each before it is committed. A missing reference is written and fails once; an image that differs goes to `frontend/reports/screenshots/` with its changes in red |
@@ -261,7 +314,7 @@ start.
 | New | Where | Details |
 | --- | --- | --- |
 | a function (a command) | a use case in its module, an entry in the catalog `src/app/catalog/commands.py`, the wiring in `src/app/bootstrap.py`, the texts in `config/frontend/i18n/`, then `scripts/dev scripts/generate_docs.py` | [A new function](architecture.md#a-new-function) walks each step; the CLI, the API and the other ways get the command from the catalog |
-| a module | `src/app/modules/<name>/` with `domain/`, `application/use_cases/`, `application/ports/` and `adapters/`; its line in the contract "modules are independent" in `pyproject.toml`; its files in `[core]` of `config/build/blocks.toml`; with tables, an app in `DJANGO_APPS` of `bootstrap.py` | [Modules](architecture.md#modules) and [Layers](architecture.md#layers); a structural test fails when the module is missing from the contract |
+| a module | `src/app/modules/<name>/` with `domain/`, `application/use_cases/`, `application/ports/` and `adapters/`; its line in the contract "modules are independent" in `pyproject.toml`; its files in `[project]` of `config/build/blocks.toml`; with tables, an app in `DJANGO_APPS` of `bootstrap.py` | [Modules](architecture.md#modules) and [Layers](architecture.md#layers); a structural test fails when the module is missing from the contract |
 | an adapter | the port in `application/ports/` of the module, named after what the module needs; the adapter in `adapters/`; its fake in `tests/fakes/`; one contract test in `tests/contract/` that runs the same cases against both | [Ports and adapters](architecture.md#ports-and-adapters) |
 | tables | the models in the module's app, then `scripts/dev scripts/migrations.py new <app> "<what it changes>"` | [Migrations](data.md#migrations) |
 <!-- aquarium:begin block example -->

@@ -22,16 +22,15 @@ on licenses, rootless Docker, SELinux and a project on a Windows drive.
 consequences, and recommends none. If a Docker solution is already set up, it asks nothing and only names that
 solution's license.
 
-| Kind | Options |
-| --- | --- |
-| VM in the background; Docker commands on macOS | Colima (MIT, Docker Engine), Docker Desktop (proprietary; free only for personal use, education, non-commercial open source and small businesses), OrbStack (proprietary; free only for personal use and non-commercial education), Rancher Desktop (Apache-2.0, with `dockerd`) |
-| a full Linux VM, as WSL2 is on Windows | UTM (Apache-2.0), Parallels Desktop (paid), VMware Fusion (free); the editor connects with Remote-SSH |
+The options with their licenses are the table of CTR-01: a VM in the background with Docker commands on macOS
+(Colima, Docker Desktop, OrbStack, Rancher Desktop), or a full Linux VM as WSL2 is on Windows (UTM, Parallels Desktop,
+VMware Fusion).
 
 The pitfalls to name: Apple Silicon is ARM64 and runs x86-64 images only emulated; the macOS file system ignores upper
 and lower case by default (a structural test forbids paths that differ only in case); the VM needs CPU, memory and
 disk for builds; bind mounts should use `virtiofs` (Colima: `--vm-type vz --mount-type virtiofs`, `--vz-rosetta` for
 x86-64 images, and more CPU and memory than its defaults). `docs/installation.md` takes the license notes from the
-table above (CTR-01).
+table of CTR-01.
 
 **Installing on the host** (Docker, Git, a VM, a package manager) always needs the user's explicit yes for that
 installation, in every mode, and is recorded in `records/decisions.md` (AUT-09). The agent explains what it would
@@ -47,7 +46,7 @@ install and why, and offers the commands for the user to run.
 | uv, gitleaks, syft, Biome (oasdiff with `external-access`) | `/opt/tools/bin` |
 | Node.js and npm | `/opt/node`; the packages in `frontend/node_modules` |
 | the Playwright browser | `/opt/playwright` |
-| sqlite-multiwriter | `/opt/aquarium`, as in the image |
+| the SQLite extensions sqlite-multiwriter and scratchvfs | `/opt/aquarium`, as in the image |
 | git, ps, the browser's libraries | Debian packages of the dev groups |
 | the user | the host user's ID (`AQUARIUM_UID`, `AQUARIUM_GID`); home `/home/dev`, writable for every ID |
 | `/config`, `/data` | empty folders, so that `python3 -m app` runs here too |

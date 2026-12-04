@@ -69,7 +69,7 @@ The plan's module cut names it (ARC-03, PLN-10). A module that the plan does not
    as the domain says it (`invoices`, `library`), lower case.
 2. **Independence:** its line `"app.modules.<name>"` in the contract "modules are independent" in `pyproject.toml`;
    `test_every_module_is_in_the_independence_contract` fails without it.
-3. **Owner:** `"src/app/modules/<name>/**"` and its tests in `[core].files` of `config/build/blocks.toml` (BLK-03).
+3. **Owner:** `"src/app/modules/<name>/**"` and its tests in `[project].files` of `config/build/blocks.toml` (BLK-03).
 4. **Domain, ports, use cases** for the first function, as `aquarium-backend` §2 walks it; the module's docstring in
    `__init__.py` says what the module is for, and `__all__` lists what others may import (ARC-04).
 5. **Tables:** with its own tables an app in `adapters/apps.py` derived from `ProgramApp`, its line in `DJANGO_APPS`
@@ -149,7 +149,7 @@ pattern in the project, recorded in `docs/patterns.md` (DOC-03), and every later
 
 ## 7. The Glass Wall and the Principles
 
-The program's own data live in the Sanctum, the user's data pass only through the gateways, and each world of data has
+Internal data live in the Sanctum, external data pass only through the gateways, and each world of data has
 exactly one tool (ARC-14). For the architecture this means: a module never holds a path, a driver or a connection; it
 gets a port, and the adapter behind it uses the world's tool. The worlds, their tools and how to use them are in
 `aquarium-data`.
@@ -170,7 +170,8 @@ and assigns every file of the repository to exactly one owner (BLK-02, BLK-03).
 - **Remove:** `scripts/prune <block>…` (`--dry-run` first). **Bring back:** `scripts/prune --restore <block>`, from
   the template version the project is on, never from a newer one (BLK-05). Then adapt it like any code, in a planned
   step.
-- **Every new file gets its owner**, almost always `[core]`; a program adds no block of its own.
+- **Every new file gets its owner**, almost always `[project]` (or the kept block it belongs to); a program adds no
+  block of its own.
 - **Markers in shared files** belong to the block and go with it: `# aquarium:block <name>` at the end of one line,
   `# aquarium:begin block <name>` … `# aquarium:end block <name>` around several, `<!-- aquarium:block <name> -->` in
   Markdown. Keep them when you edit around them.

@@ -7,7 +7,7 @@ import { EditorView } from "@codemirror/view";
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RestoreReport, ScheduleReport } from "../../src/api/generated";
+import type { RestoreReport, ScheduleList, ScheduleReport } from "../../src/api/generated";
 import { commands } from "../../src/api/generated";
 import { load } from "../../src/app/jobs";
 import { commandCompletion, completionFrom, cronOf, timingText } from "../../src/app/schedules";
@@ -341,15 +341,15 @@ describe("the status page", () => {
     server.use(
       answers.texts({
         ...TEXTS,
-        texts: { ...TEXTS.texts, "status.connection_name.fints": "FinTS" },
+        texts: { ...TEXTS.texts, "status.connection_name.weather": "Weather" },
       }),
       answers.status({
         ...STATUS,
         connections: [
           {
-            name: "sparkasse",
-            need: "fints",
-            target: "https://fints.sparkasse.example/",
+            name: "station_b",
+            need: "weather",
+            target: "https://feed.station-b.example/",
             configured: true,
             reachable: true,
             seconds: 0.015,
@@ -361,7 +361,7 @@ describe("the status page", () => {
     );
     const { wrapper } = await mountApp("/");
     const card = wrapper.find("#connections-title").element.closest(".card");
-    expect(card?.textContent).toContain("sparkasse (FinTS)");
+    expect(card?.textContent).toContain("station_b (Weather)");
     expect(card?.querySelector(".badge.bg-success-lt")?.textContent).toContain("reachable, 15 ms");
   });
 
@@ -501,6 +501,25 @@ describe("the schedules", () => {
     const { wrapper } = await mountApp("/schedules");
     expect(wrapper.text()).toContain("daily at 03:00");
     expect(wrapper.text()).toContain("Preset by the program");
+  });
+
+  it("tell a preset entry from one made at the terminal and from one an account made", async () => {
+    const backup = SCHEDULES.schedules[0] as ScheduleList["schedules"][number];
+    server.use(
+      answers.schedules({
+        ...SCHEDULES,
+        schedules: [
+          backup,
+          { ...backup, name: "nightly", preset: false },
+          { ...backup, name: "weekly", preset: false, owner: "anna" },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/schedules");
+    const text = wrapper.text();
+    expect(text.match(/Preset by the program/g)).toHaveLength(1);
+    expect(text).toContain("Made at the terminal");
+    expect(text).toContain("Made by anna");
   });
 
   it("are made with the selection fields, which write the cron string", async () => {

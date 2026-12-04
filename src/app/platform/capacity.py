@@ -73,6 +73,14 @@ def usable_cores(affinity: int, cpu_max: str | None) -> int:
     return cores
 
 
+def quota_cores(cpu_max: str | None) -> float | None:
+    """The cgroup quota in cores, for example `"150000 100000"` → 1.5; `None` without a quota."""
+    parts = (cpu_max or "").split()
+    if len(parts) != 2 or parts[0] == "max" or int(parts[1]) <= 0:  # noqa: PLR2004 - quota, period
+        return None
+    return int(parts[0]) / int(parts[1])
+
+
 def most_workers(cores: int) -> int:
     """The most web workers: one per usable core, and never fewer than the least, 2."""
     return max(MIN_WORKERS, cores)

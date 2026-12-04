@@ -96,7 +96,7 @@ fast`. A whole building block is removed with `scripts/prune <block>`, never pac
 
 ## 6. The self-provided exception
 
-A package normally comes from PyPI or npm. It is archived in the toolchain release instead only after a holistic
+A package normally comes from PyPI or npm. It is archived in the attachments of the release instead only after a holistic
 review (adoption, maintainers, currency, fit with current versions; age alone is never a reason) finds one of four
 grounds, and only with the user's approval (REL-03):
 

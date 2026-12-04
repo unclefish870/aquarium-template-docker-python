@@ -61,8 +61,10 @@ export function useCues(
     }
     if (preferences.notifications.value && visibility.value === "hidden") {
       const program = session.data.value?.program.name ?? "";
-      notifySystem(program, text, `job-${job.id}`, () => {
-        void router.push({ name: "job", params: { job: job.id } });
+      const view = { name: "job", params: { job: job.id } } as const;
+      const url = new URL(router.resolve(view).href, window.location.href).href;
+      notifySystem(program, text, `job-${job.id}`, url, () => {
+        void router.push(view);
       });
     }
   });

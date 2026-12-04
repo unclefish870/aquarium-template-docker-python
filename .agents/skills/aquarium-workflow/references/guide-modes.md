@@ -120,7 +120,7 @@ can be reverted on its own.
 ## 6. Guided and expert in practice
 
 - **Guided:** the agent decides everything technical by the skills and records it (AUT-03). It asks when the content
-  or the structure could go two ways ("the bank's CSV or its API as the source?", "an invoice locked after sending, or
+  or the structure could go two ways ("the supplier's CSV or its API as the source?", "an invoice locked after sending, or
   editable with a history?"), at W1–W7, and in real doubt. After every step the short step report, without stopping
   (AUT-01); it waits only at the agreed report pauses and at questions it cannot work around.
 - **Expert:** in addition the technical questions, bundled at most three per round, each with the recommendation

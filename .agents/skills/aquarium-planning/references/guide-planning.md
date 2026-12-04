@@ -41,7 +41,7 @@ missing, and fill the gaps only after the transition question:
   none marked (PLN-05).
 
 A confirmed summary after a longer stretch of talk can be as short as: "So: you import the monthly statements of two
-banks as CSV, the program sorts them into your categories and shows a yearly overview; only you use it, at home. Right?"
+suppliers as CSV, the program sorts them into your categories and shows a yearly overview; only you use it, at home. Right?"
 
 ## 3. When the user wants to start now
 
@@ -60,10 +60,10 @@ The summary is the user's program in the user's words, ordered. Check it before 
 
 | Part | It holds up when | Weak | Strong |
 | --- | --- | --- | --- |
-| Goal | it names who has which problem and what changes | "a tool for my finances" | "monthly statements of two banks sorted into my categories, with a yearly overview, for me alone" |
-| Inputs and outputs | every input has a source and a format, every output a destination and a format | "bank data" | "CSV export of bank A (semicolon, ISO dates), of bank B (comma, German dates)" |
+| Goal | it names who has which problem and what changes | "a tool for my finances" | "monthly invoices of two suppliers sorted into my categories, with a yearly overview, for me alone" |
+| Inputs and outputs | every input has a source and a format, every output a destination and a format | "supplier data" | "CSV export of supplier A (semicolon, ISO dates), of supplier B (comma, German dates)" |
 | Constraints | they come from the answers: targets, architecture, amount of data, network, languages | "should be fast" | "about 2,000 rows a month; reachable in the home network" |
-| Non-goals | each is a real boundary someone might expect | "nothing unnecessary" | "no online banking connection; no multi-user budgets" |
+| Non-goals | each is a real boundary someone might expect | "nothing unnecessary" | "no online connection to the suppliers' portals; no multi-user budgets" |
 | Open points | everything not yet known is listed, nothing is guessed | (missing) | "which categories the user starts with" |
 
 Nothing goes in that the user did not say or confirm (PLN-09). When the requirements change later, the summary changes
@@ -102,7 +102,7 @@ observable result.
 
 | Weak | Strong |
 | --- | --- |
-| "Import works." | "M2-S1-AC1: importing the sample CSV of bank A creates 31 bookings with amounts and dates as in the file." |
+| "Import works." | "M2-S1-AC1: importing the sample CSV of supplier A creates 31 bookings with amounts and dates as in the file." |
 | "Errors are handled." | "M2-S1-AC2: a file with a missing amount column is refused with the message key `error.import_missing_column`; nothing is stored." |
 | "The overview is fast." | "M3-S2-AC1: the yearly overview of 25,000 bookings answers within 1 second on the test data." |
 

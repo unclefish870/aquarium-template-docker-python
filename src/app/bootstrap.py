@@ -327,6 +327,7 @@ from app.platform import (
     once,
     request_ids,
     restore_handover,
+    scratch,
     versions,
     watched,
 )
@@ -513,15 +514,17 @@ class Bootstrap:
         self._mcp_port = mcp_port  # aquarium:block external-access
 
     def _check_before_the_databases(self, options: StartOptions) -> None:
-        """Refuses an unsafe host or volume, an untested SQLite extension, a cache that fails.
+        """Refuses an unsafe host or volume, a missing or untested SQLite extension, a broken cache.
 
-        CTR-13 for the volume, DAT-11 for the extension, the room in `/dev/shm` and one container
-        on the databases, DAT-18 for the cache (platform/host.py, platform/database_owner.py).
+        CTR-13 for the volume, DAT-11 and DAT-08 for the extensions, the room in `/dev/shm` and one
+        container on the databases, DAT-18 for the cache (platform/host.py,
+        platform/database_owner.py).
 
         Raises:
             ConfigError: The kernel is older than 5.3, the volume is not local or not writable,
-                the SQLite extension and SQLite are not the pair that targets.toml names,
-                `/dev/shm` is too small, or the rack cache cannot be used by this process.
+                the SQLite extension and SQLite are not the pair that targets.toml names, the
+                extension scratchvfs is missing or does not load, `/dev/shm` is too small, or the
+                rack cache cannot be used by this process.
             BlockedError: Processes of another container work with the databases.
         """
         # Before anything is written to the volume; in every process, as the rack cache below.
@@ -530,6 +533,7 @@ class Bootstrap:
             check_config_volume(self._paths.config)
         # Before any database is opened, for every command.
         multiwriter.check(self._paths.program / "config" / "build" / "targets.toml")
+        scratch.check()
         if not options.peek_settings:
             host.check_shared_memory()
             database_owner.claim(self._paths.locks)
@@ -1753,6 +1757,7 @@ def _clean_up(
             "jobs": jobs_by_age(now - timedelta(days=kept)),
             "leftovers": remove_leftovers(parts.files),
             "part_files": part_files(),
+            "scratch": scratch.remove_unheld(scratch.places(parts.paths)),
             "uploads": uploads(),
             "file_cache": FileCache(
                 parts.files.below(parts.files.relative(parts.paths.file_cache)),

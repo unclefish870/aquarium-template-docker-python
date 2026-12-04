@@ -94,6 +94,7 @@ from app.modules.system import (
     ToolState,
     VolumeStatus,
 )
+from app.platform.capacity import quota_cores
 from app.platform.i18n import Translator
 
 type Renderer = Callable[[Any, Translator], list[str]]
@@ -431,7 +432,12 @@ def _last_day_lines(day: LastDay, t: Translator) -> list[str]:
 
 def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
     """Cores, memory and the emergency mode (UI-02, CTR-16); the web interface is a row."""
-    quota = server.quota or t.text("status.no_quota")
+    cores = quota_cores(server.quota)
+    quota = (
+        t.text("status.no_quota")
+        if cores is None
+        else t.text("status.quota_cores", cores=units.cores_number(cores))
+    )
     lines = [t.text("status.cores", cores=server.cores, quota=quota)]
     if server.memory_used is not None and server.memory_limit:
         lines.append(

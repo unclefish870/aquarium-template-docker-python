@@ -51,6 +51,14 @@ function mine(schedule: Schedule): boolean {
   return account.value?.admin === true || schedule.owner === account.value?.name;
 }
 
+/** Who made a schedule: the program preset it, it came from the terminal, or an account made it. */
+function madeBy(schedule: Schedule): string {
+  if (schedule.preset) {
+    return t("vue.schedules.preset");
+  }
+  return schedule.owner === null ? t("vue.schedules.terminal") : t("vue.schedules.owner", { name: schedule.owner });
+}
+
 async function act(call: () => Promise<string | null>): Promise<void> {
   busy.value = true;
   try {
@@ -192,7 +200,7 @@ const remove = (schedule: Schedule) =>
             />
           </p>
           <p class="text-secondary small mb-0">
-            {{ schedule.owner === null ? t("vue.schedules.preset") : t("vue.schedules.owner", { name: schedule.owner }) }}
+            {{ madeBy(schedule) }}
           </p>
         </div>
         <div v-if="mine(schedule)" class="card-footer d-flex flex-wrap align-items-center gap-3">

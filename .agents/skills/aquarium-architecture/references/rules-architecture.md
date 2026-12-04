@@ -4,7 +4,7 @@ The shape of every Aquarium program: a modular monolith of business modules, eac
 together in one composition root, with dependency rules that are checked, not just intended. Load this file when
 writing the plan (module cut) and throughout the build.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -36,8 +36,6 @@ be tied to one interface, and CLI–web parity (CLI-01) would need duplicate cod
 instead of a composition root": it hides dependencies and couples tests. "State in memory with one process": the
 program would lose the protection of several processes and could never grow beyond one.
 
-**Applies when.** Always.
-
 ---
 
 ## ARC-02 Modular monolith: business modules with their own layers
@@ -52,8 +50,6 @@ boundaries without the operational cost of separate services.
 **Rejected alternatives.** "One hexagon for the whole program": in larger programs `domain/` becomes a grab bag with
 hidden couplings. "Microservices": network calls, separate deployments and distributed failure modes are not justified
 for programs that run as one container on a NAS. "A plugin system": a speculative extension point (PRI-11).
-
-**Applies when.** Always.
 
 ---
 
@@ -86,8 +82,6 @@ without the benefits of either.
 **Rejected alternatives.** "Allow imports of anything that is convenient": boundaries erode one import at a time, and
 nobody notices until a change breaks a distant module.
 
-**Applies when.** Always.
-
 ---
 
 ## ARC-05 Dependency rules enforced by import-linter
@@ -113,8 +107,6 @@ weakened to make a gate green (AUT-08).
 
 **Rejected alternatives.** "Code review catches violations": reviewers miss indirect imports; import-linter does not.
 
-**Applies when.** Always.
-
 ---
 
 ## ARC-06 Ports as `Protocol`, only at system boundaries; the program's standard language, translated in the adapter
@@ -129,7 +121,7 @@ Everything that belongs to a tool or package stays in its adapter: its name, opt
 format, error texts and quirks. The adapter (wrapper, translator, connector) translates in both directions.
 
 1. **One adapter per tool and per package**, also when there is only one: each external program, each library that
-   does a task for a module (an EXIF reader, a PDF generator, a bank protocol), each service behind its port.
+   does a task for a module (an EXIF reader, a PDF generator, a weather protocol), each service behind its port.
 2. **Translation tables are data.** Where standard terms map to the tool's terms (field names, codes, units, options),
    the table is rows in the reference database (DAT-15, DAT-09), read by the adapter through its store; never a
    `dict` in the adapter.
@@ -152,8 +144,6 @@ updated in one place, and the contract test proves that nothing above it noticed
 "An interface for every class": indirection without a second implementation. "Call the library where it is needed,
 it has a good API": its types, errors and terms spread through the business code, and the next tool means a rewrite.
 "Mapping tables in the adapter's code": they are facts, which live in the database (DAT-15).
-
-**Applies when.** Always.
 
 ---
 
@@ -187,8 +177,6 @@ change. A working reference in the repository is followed more reliably than a d
 **Rejected alternatives.** "Describe the patterns in prose": descriptions are interpreted; code is copied. "Let each
 module find its own style": every agent session would invent another one.
 
-**Applies when.** Always.
-
 ---
 
 ## ARC-09 Error hierarchy; adapters translate foreign exceptions
@@ -215,8 +203,6 @@ independent of the libraries behind the adapters.
 
 **Rejected alternatives.** "Let library exceptions propagate": the core would depend on every library, and the entry
 points would need to know them all.
-
-**Applies when.** Always.
 
 ---
 
@@ -260,8 +246,6 @@ automatable in the same way.
 **Rejected alternatives.** "0 and 1 only": a script cannot tell a typo from a broken tool. "Free codes per project":
 every program would need its own handling.
 
-**Applies when.** Always.
-
 ---
 
 ## ARC-12 Repository layout
@@ -291,7 +275,7 @@ deploy/                     the files for the deployment targets, written in the
 docs/                       program documentation (DOC-03), adr/
 records/                    project records (DOC-02), never in the image
 playground/                 only while variants are compared (PLN-20), never in the image
-chat/                       chat package: core instruction and generated knowledge file (DOC-13)
+chat/                       chat package: core instruction, guide and generated knowledge files (DOC-13)
 scripts/                    dev, gates, prune, update_toolchain, mirror_images, update_standards, generators,
                             vue.py
 tests/                      unit/ contract/ integration/ e2e/ structure/ browser/ fakes/ support/ steady/
@@ -309,8 +293,6 @@ backups in `/data/backups`) and `/run/secrets` (CTR-13).
 **Rejected alternatives.** "Flat `src/app/` with modules at the top level": kernel, platform and business modules
 would mix. "Configurable program paths": every tool and test would need to read them first; the user chooses what is
 mounted at `/data`, not the path (CTR-13).
-
-**Applies when.** Always.
 
 ---
 
@@ -350,8 +332,6 @@ catalog is reached by every interface at once and tested without any.
 functions in the same file; a function that has no route cannot hold logic at all. "A `services.py` beside the views":
 a second pattern for the use case (ARC-08). "Write the rule down and trust the review": an agent under time pressure
 puts the parser where the request arrives.
-
-**Applies when.** Always.
 
 ---
 
@@ -439,7 +419,7 @@ every one is checked, not just stated:
 | **One way.** One tool per purpose and per world of data, used by its rule of use. | The purpose table; never a second client, cache or writer beside the first. | STK-01, STK-02, STK-05, ARC-08; the structural tests of each tool |
 | **Build on what is there.** A new need extends the mechanism the program has. | An external backup copies the built-in backup through the file gateway; schedules are jobs; messages go through `notify`. | STK-01, PLN-10, ARC-14; the review |
 | **Proven before new.** A solved problem is solved with a finished package, made to fit with wrappers and glue even at considerable effort; own parts exist only where a package is missing, unsuitable, out of all proportion or harmful elsewhere, and they carry a name. | Django, SQLite, TinyDB, diskcache and the like beside the parts of Aquarium Core: Steward, Watcher, Regulator, Scribe, Halo, the gateways and the CLI. | STK-06, STK-08, PRI-12; the ADRs of own code, the tests of every own part |
-| **Nothing grows unchecked.** Every internal store has a bound and a clean-up; the regulators fit workers, jobs and caches to the machine. | The program after a year runs as on its first day; the user's working data grow as the user decides. | DAT-17, DAT-18, UI-02, CTR-16; `test_internal_stores.py`, the data map tests |
+| **Nothing grows unchecked.** Every internal store has a bound and a clean-up; the regulators fit workers, jobs and caches to the machine. | The program after a year runs as on its first day; external data grow as the user decides. | DAT-17, DAT-18, UI-02, CTR-16; `test_internal_stores.py`, the data map tests |
 | **Everything in the image.** The image brings all it runs; nothing is installed or fetched while it runs. | Pinned packages, a bundled toolchain, no download at start. | PRI-15, CTR-04, CTR-05; the build gates |
 | **Data is not code.** Every fact the program works with lives in its databases, never in the code; and data the program reads never runs as code. | Lookup tables, mappings, texts and allowed transitions are rows, shipped as seeds in Git; the code keeps only logic. No `pickle`, `eval` or YAML tags on anything the program reads. | PRI-14, DAT-15, DAT-09, SEC-04; the review's check for facts in code, `test_cache.py`, the security gate |
 | **Shown, not claimed.** Every promise rests on a test, a gate or a measurement. | `docs/security.md` names the test of every protection; a figure names its measurement. | QUA-13, QUA-14, SEC-13 |

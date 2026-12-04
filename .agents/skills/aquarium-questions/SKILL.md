@@ -103,11 +103,8 @@ Open: 9 of 24 mandatory items
 The review depth (PLN-08) decides how hard the user's project wishes are questioned; fixed rules are never questioned
 and mandatory items stay mandatory on every level.
 
-| Level | What the agent does |
-| --- | --- |
-| 1 Light | asks only the missing mandatory items |
-| 2 Standard (default, applies without asking) | questions unneeded features, dependencies and complexity (PRI-11) |
-| 3 Deep | looks for edge cases, asks for the reason behind every wish, asks in advance what could make a decision fail |
+The levels are PLN-08's: 1 Light asks only the missing mandatory items, 2 Standard (the default, without asking)
+questions unneeded features, dependencies and complexity, 3 Deep looks for edge cases and the reason behind every wish.
 
 Mention levels 1 and 3 once. When the user wants something put to the test, the whole plan or one choice, apply
 level 3 to that part, in any phase, with the techniques of guide §4. What comes out are decisions, open points and

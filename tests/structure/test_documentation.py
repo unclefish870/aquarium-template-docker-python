@@ -1,6 +1,7 @@
 """The documentation matches the program and has the form of its languages (DOC-06, DOC-10)."""
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,8 @@ import yaml
 import documents
 import generate_docs
 from app.bootstrap import MODULE_SETTINGS
+from app.catalog.commands import COMMANDS
+from app.catalog.model import Command
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.platform.config import setting_keys, yaml_only_keys
@@ -274,3 +277,40 @@ def test_the_tabler_reference_is_of_the_version_in_the_lock() -> None:
         if page.name != "README.md":
             head = page.read_text(encoding="utf-8").splitlines()[0]
             assert f"@tabler/core@{version.group(1)} " in head, page.name
+
+
+# DOC-05, DOC-10: the function IDs of the commands and the headings of the specification.
+_FUNCTION = re.compile(r"^## (F-[A-Z0-9]+-\d{2})\b", re.MULTILINE)
+
+
+def _function_drift(spec: str | None, commands: tuple[Command, ...]) -> list[str]:
+    """What differs between the commands' function IDs and the `## F-…` headings."""
+    headings = _FUNCTION.findall(spec or "")
+    named = {command.function for command in commands if command.function}
+    found = [
+        f"{fid}: two headings" for fid in sorted({h for h in headings if headings.count(h) > 1})
+    ]
+    found += [f"{fid}: no command offers it" for fid in sorted(set(headings) - named)]
+    found += [f"{fid}: not in docs/functional-spec.md" for fid in sorted(named - set(headings))]
+    return found
+
+
+def test_every_function_id_of_the_code_and_of_the_specification_matches() -> None:
+    """DOC-05: every function a command offers has one heading, and every heading a command."""
+    spec = ROOT / "docs" / "functional-spec.md"
+    text = spec.read_text(encoding="utf-8") if spec.exists() else None
+    assert _function_drift(text, COMMANDS) == []
+
+
+def test_the_function_check_finds_each_kind() -> None:
+    def offering(*ids: str) -> tuple[Command, ...]:
+        base = next(command for command in COMMANDS if command.key == "dir_job")
+        return tuple(replace(base, function=fid) for fid in ids)
+
+    spec = "## F-LIST-01 List\n\n## F-LIST-01 Again\n\n## F-SHOW-01 Show\n"
+    assert _function_drift(spec, offering("F-LIST-01", "F-SEND-01")) == [
+        "F-LIST-01: two headings",
+        "F-SHOW-01: no command offers it",
+        "F-SEND-01: not in docs/functional-spec.md",
+    ]
+    assert _function_drift(None, offering()) == []

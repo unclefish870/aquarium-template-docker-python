@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Keeps the toolchain (REL-01, REL-02): Python, the tools and the files without a dependable source in
-# config/build/targets.toml, and the sources release. Python and npm packages are not part of it: uv.lock and
-# frontend/package-lock.json pin them (uv lock, npm install --save-exact in the dev container). Runs on the host, like
-# scripts/gates; needs Docker, Git and gh or curl.
+# config/build/targets.toml, and the source packages that go with each release. Python and npm packages are not part
+# of it: uv.lock and frontend/package-lock.json pin them (uv lock, npm install --save-exact in the dev container). Runs
+# on the host, like scripts/gates; needs Docker, Git and gh or curl.
 #
 #   scripts/update_toolchain fetch [--arch x86_64|aarch64|all]
-#       Loads every file that the build takes from a toolchain release (`from = "release"`, such as the browser of
-#       the dev stage) into the local cache toolchain/, with gh (private repositories too) or curl, and checks size
-#       and SHA-256. A file already there is kept when its SHA-256 matches and loaded again when not. Without --arch:
-#       this host's architecture. With [toolchain] images = "local" it then loads the images kept in toolchain/images/
-#       (scripts/mirror_images --load, SET-08). scripts/dev runs it before every build.
+#       Loads every file that the build takes from a release (`from = "release"`, such as the browser of the dev
+#       stage) into the local cache toolchain/, with gh (private repositories too) or curl, and checks size and
+#       SHA-256: from the attachments of the release vX.Y.Z of pyproject.toml (the archive of the architecture, checked
+#       against the release's SHA256SUMS), or from the release an entry names in `release`. A file already there is
+#       kept when its SHA-256 matches and loaded again when not. Without --arch: this host's architecture. With
+#       [toolchain] images = "local" it then loads the images kept in toolchain/images/ (scripts/mirror_images --load,
+#       SET-08). scripts/dev runs it before every build.
 #   scripts/update_toolchain verify [--arch x86_64|aarch64|all]
 #       Checks the SHA-256 of every file the build takes from the local cache (not the source packages).
 #   scripts/update_toolchain update
@@ -17,20 +19,27 @@
 #       uv.lock or a new Debian snapshot): copies the dpkg status of the base image per architecture ([toolchain]
 #       architectures) to toolchain/.base-image/ and runs scripts/toolchain.py in the dev container, which loads and
 #       checks the new files and rewrites the entries in config/build/targets.toml, the source packages of the
-#       sources release included, and writes the license inventories config/build/debian_runtime.toml and
+#       release's -sources.tar included, and writes the license inventories config/build/debian_runtime.toml and
 #       config/build/bundled_runtime.toml (LIC-05). New files belong to no release until they are uploaded.
 #   scripts/update_toolchain add --tool <name> --arch x86_64|aarch64|any [--kind tool|model] [--sha256 <hex>]
-#                                [--from release|source] <https url>
+#                                [--from source|release] [--license <SPDX> --version <v>] <https url>
 #       Adds a file the project brings itself, such as a program behind a tool adapter or a model file: loads it in
 #       the dev container, checks it against the vendor's SHA-256 when one is given, and writes its entry, which
 #       `update` keeps. One call per architecture; then upload.
+#   scripts/update_toolchain release vX.Y.Z [--confirm]
+#       The attachments of the release vX.Y.Z of [toolchain] repository, the version of pyproject.toml (REL-01,
+#       REL-04, REL-07): every file of the toolchain in toolchain/ (the unchanged ones from the newest published
+#       release), bundled in the dev container into one archive per architecture, the source packages, the SBOMs, the
+#       list of every file and SHA256SUMS. Without --confirm it only shows them; with it, it attaches them to the draft
+#       of vX.Y.Z that the release workflow made for the tag and checks every attachment. Publishing the draft needs
+#       the user's permission (GIT-10).
 #   scripts/update_toolchain upload [--confirm]
-#       Uploads every file that is in no release yet, for all architectures, into a new release toolchain-<date> of
-#       [toolchain] repository, marked as not latest, and records the release in each file's entry (REL-01); the
-#       source packages and SBOMs (`from = "sources"`) go into toolchain-<date>-sources (REL-04). A release stays a
-#       draft until every asset matches its name, size and SHA-256; a draft left by an interrupted upload is
-#       continued. Without --confirm it only shows what it would upload: publishing needs the user's permission
-#       (GIT-10).
+#       For a project on GitHub that does not publish (REL-07, SET-07): uploads every file that is in no release
+#       yet, for all architectures, into a new release toolchain-<date> of [toolchain] repository, marked as not
+#       latest, and records the release in each file's entry (REL-01); the source packages and SBOMs
+#       (`from = "sources"`) go into toolchain-<date>-sources (REL-04). A release stays a draft until every asset
+#       matches its name, size and SHA-256; a draft left by an interrupted upload is continued. Without --confirm it
+#       only shows what it would upload: publishing needs the user's permission (GIT-10).
 #
 # TOOLCHAIN_MIRROR=<url> downloads from <url>/<owner>/<repo>/releases/download/... with curl instead of GitHub.
 set -euo pipefail
@@ -38,7 +47,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 TARGETS=config/build/targets.toml
 
-# One line per file: name kind arch sha256 size from release ("-" when the file is in no release yet).
+# One line per file: name kind arch sha256 size from release ("-" when it comes from the release of the version).
 entries() {
   awk '
     function flush() {
@@ -81,6 +90,11 @@ copy_base_status() {
       toolchain/.base-image/archive-keyring.gpg
     docker rm "$container" >/dev/null
   done
+}
+
+project_field() {  # $1 = name or version: of [project] in pyproject.toml, which names the release vX.Y.Z
+  awk -v key="$1" '/^\[/ { section = $0 } section == "[project]" && $1 == key { gsub(/"/, "", $3); print $3; exit }' \
+    pyproject.toml
 }
 
 repository() {
@@ -136,19 +150,47 @@ download() {  # $1 = release, $2 = name, $3 = target file
   }
 }
 
-# Prints the files of the chosen architecture that the build takes from a release.
-selected() {  # $1 = x86_64, aarch64 or all
+# Prints the files of the chosen architecture that come from a release: those the build takes, and with
+# `sources` also the source packages and SBOMs.
+selected() {  # $1 = x86_64, aarch64 or all, $2 = release or sources
   local name kind arch sha size from release
   while read -r name kind arch sha size from release; do
-    [[ $from == release ]] || continue
+    [[ $from == release || (${2:-release} == sources && $from == sources) ]] || continue
     [[ $1 == all || $arch == any || $arch == "$1" ]] || continue
-    echo "$name $kind $sha $size $release"
+    echo "$name $kind $sha $size $release $arch"
   done < <(entries)
 }
 
-fetch() {  # $1 = architecture
-  local name kind sha size release file loaded=0 kept=0 failed=0
-  while read -r name kind sha size release; do
+# A file of the release of the version, from its attachment: the archive of the architecture, the sources or the
+# SBOMs. Each archive is loaded once and checked against the release's SHA256SUMS; its files go in unchanged.
+from_bundle() {  # $1 = name, $2 = kind, $3 = architecture, $4 = target file
+  local tag name archive
+  tag=v${BUNDLE_VERSION:-$(project_field version)}
+  tag=${tag#vv}
+  [[ $tag == v* ]] || tag=v$tag
+  name=$(project_field name)
+  case $2 in
+    source) archive=$name-$tag-sources.tar ;;
+    sbom) archive=$name-$tag-sbom.tar.zst ;;
+    *) archive=$name-$tag-toolchain-$([[ $3 == aarch64 ]] && echo arm64 || echo x86-64).tar ;;
+  esac
+  mkdir -p "toolchain/.release/$tag"
+  if [[ ! -f toolchain/.release/$tag/$archive ]]; then
+    download "$tag" SHA256SUMS "toolchain/.release/$tag/SHA256SUMS" || return 1
+    download "$tag" "$archive" "toolchain/.release/$tag/$archive.part" || return 1
+    grep -qxF "$(sha256_of "toolchain/.release/$tag/$archive.part")  $archive" "toolchain/.release/$tag/SHA256SUMS" || {
+      echo "update_toolchain: $archive does not match SHA256SUMS of $tag" >&2
+      rm -f "toolchain/.release/$tag/$archive.part"
+      return 1
+    }
+    mv "toolchain/.release/$tag/$archive.part" "toolchain/.release/$tag/$archive"
+  fi
+  tar -xOf "toolchain/.release/$tag/$archive" "$(folder "$2")/$1" >"$4"
+}
+
+fetch() {  # $1 = architecture, $2 = release (default) or sources
+  local name kind sha size release arch file status loaded=0 kept=0 failed=0
+  while read -r name kind sha size release arch; do
     file=toolchain/$(folder "$kind")/$name
     if [[ -f $file ]]; then
       if [[ $(size_of "$file") == "$size" && $(sha256_of "$file") == "$sha" ]]; then
@@ -157,15 +199,18 @@ fetch() {  # $1 = architecture
       fi
       echo "update_toolchain: $file is damaged, loading it again" >&2
     fi
-    if [[ $release == - ]]; then
-      echo "update_toolchain: $name is missing and in no release yet" >&2
-      failed=$((failed + 1))
-      continue
-    fi
-    echo "update_toolchain: loading $name ($((size / 1000000)) MB) from $release" >&2
     mkdir -p "$(dirname "$file")"
-    if download "$release" "$name" "$file.part" \
-        && [[ $(size_of "$file.part") == "$size" && $(sha256_of "$file.part") == "$sha" ]]; then
+    [[ $arch != any ]] || arch=$([[ $1 == all ]] && host_arch || echo "$1")
+    # A failed load is counted and the next file loaded, also under set -e: the status is caught, never raised.
+    status=0
+    if [[ $release == - ]]; then
+      echo "update_toolchain: taking $name ($((size / 1000000)) MB) from the release of the version" >&2
+      from_bundle "$name" "$kind" "$arch" "$file.part" || status=$?
+    else
+      echo "update_toolchain: loading $name ($((size / 1000000)) MB) from $release" >&2
+      download "$release" "$name" "$file.part" || status=$?
+    fi
+    if ((status == 0)) && [[ $(size_of "$file.part") == "$size" && $(sha256_of "$file.part") == "$sha" ]]; then
       mv "$file.part" "$file"
       loaded=$((loaded + 1))
     else
@@ -173,7 +218,7 @@ fetch() {  # $1 = architecture
       rm -f "$file.part"
       failed=$((failed + 1))
     fi
-  done < <(selected "$1")
+  done < <(selected "$1" "${2:-release}")
   if ((loaded > 0 || failed > 0)); then
     echo "update_toolchain: $loaded loaded, $kept already there, $failed failed" >&2
   fi
@@ -183,8 +228,8 @@ fetch() {  # $1 = architecture
 }
 
 verify() {  # $1 = architecture
-  local name kind sha size release file checked=0 failed=0
-  while read -r name kind sha size release; do
+  local name kind sha size release arch file checked=0 failed=0
+  while read -r name kind sha size release arch; do
     file=toolchain/$(folder "$kind")/$name
     if [[ ! -f $file ]]; then
       echo "missing: $file" >&2
@@ -331,8 +376,43 @@ upload() {  # $1 = --confirm or empty
   fi
 }
 
+# The attachments of the release vX.Y.Z (see the header).
+release() {  # $1 = vX.Y.Z, $2 = --confirm or empty
+  local version=${1#v} name latest out list file
+  name=$(project_field name)
+  [[ $version == "$(project_field version)" ]] || {
+    echo "update_toolchain: $1 is not the version of pyproject.toml ($(project_field version))" >&2
+    return 1
+  }
+  # The files that did not change come from the newest published release, which has them all.
+  latest=$(gh release list -R "$REPOSITORY" --exclude-drafts --limit 50 --json tagName,isLatest \
+    --jq '.[] | select(.isLatest) | .tagName' 2>/dev/null || true)
+  [[ $latest != v* ]] || BUNDLE_VERSION=$latest
+  fetch all sources || return 1
+  out=toolchain/.release/$1
+  rm -rf "$out"
+  scripts/dev python3 scripts/toolchain.py bundle --name "$name" --version "$version" --out "$out" || return 1
+  list=$(mktemp)
+  for file in "$out"/*; do echo "${file##*/} $file $(size_of "$file") $(sha256_of "$file")"; done >"$list"
+  if [[ $2 != --confirm ]]; then
+    while read -r name _ size _; do echo "  $name ($((size / 1000000)) MB)" >&2; done <"$list"
+    echo "update_toolchain: attaching them to the draft $1 of $REPOSITORY needs the user's permission;" \
+      "then add --confirm (GIT-10)" >&2
+    return 0
+  fi
+  gh auth status >/dev/null 2>&1 || { echo "update_toolchain: gh is missing or not logged in" >&2; return 1; }
+  [[ $(gh release view "$1" -R "$REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null) == true ]] || {
+    echo "update_toolchain: $1 is no draft; the release workflow makes it for the tag (REL-07)" >&2
+    return 1
+  }
+  gh release upload "$1" -R "$REPOSITORY" --clobber "$out"/*
+  check_assets "$1" "$list" || return 1
+  echo "update_toolchain: the attachments are in the draft $1; publish it once its checks are green (REL-07)" >&2
+}
+
 usage() {
-  echo "usage: scripts/update_toolchain fetch|verify [--arch x86_64|aarch64|all] | update | add … | upload [--confirm]" >&2
+  usage="usage: scripts/update_toolchain fetch|verify [--arch x86_64|aarch64|all] | update | add …"
+  echo "$usage | release vX.Y.Z [--confirm] | upload [--confirm]" >&2
   exit 2
 }
 
@@ -354,6 +434,11 @@ case $command in
   upload)
     [[ $# -eq 0 || ($# -eq 1 && $1 == --confirm) ]] || usage
     upload "${1:-}"
+    ;;
+  release)
+    [[ $# -ge 1 && $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]] || usage
+    [[ $# -eq 1 || ($# -eq 2 && $2 == --confirm) ]] || usage
+    release "$1" "${2:-}"
     ;;
   fetch | verify)
     arch=$(host_arch)

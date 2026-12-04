@@ -36,6 +36,7 @@ def _run(command: list[str], cwd: Path, **env: str) -> None:
 
 
 @pytest.mark.heavy
+@pytest.mark.deep  # the template's own matrix: only at the depth thorough (QUA-14)
 @pytest.mark.timeout(900)
 @pytest.mark.skipif(
     shutil.which("npx") is None or not (ROOT / "frontend" / "node_modules").is_dir(),

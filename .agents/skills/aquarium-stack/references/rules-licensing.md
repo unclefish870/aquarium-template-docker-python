@@ -4,7 +4,7 @@ The program's own license, which third-party licenses may be used and how, and h
 file whenever a dependency or tool is added, and for every release. This is the usual interpretation of the FSF FAQ
 and common practice, not legal advice.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -39,9 +39,9 @@ template's notice": violates the MIT license.
 | --- | --- | --- | --- |
 | Permissive | MIT, BSD, Apache-2.0, PSF, ISC, Zlib, 0BSD, public domain | yes | yes |
 | Font license | OFL-1.1 | yes, as font files bundled with the program: with the license text, never sold on their own, a modified font without its Reserved Font Names | yes |
-| Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes |
-| Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, with source obligation (LIC-04) |
-| Network copyleft | AGPL | never | only after the user's explicit decision (W3) |
+| Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package; from its vendor refused by the audit (LIC-04) |
+| Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, as Debian's package, with source obligation (LIC-04); from its vendor refused by the audit |
+| Network copyleft | AGPL | never | only after the user's explicit decision (W3), as Debian's package; from its vendor refused by the audit (LIC-04) |
 | Proprietary, licensed | – | only on the user's explicit wish, when open source is not reasonably possible; then no publication (PRI-08) | as import, if the license allows shipping |
 | Unclear or no license | – | only on the user's explicit wish, when open source is not reasonably possible; then local only (PRI-08) | as import |
 
@@ -83,10 +83,15 @@ would exclude many essential tools.
 
 1. include the full license text,
 2. keep the copyright notices unchanged,
-3. provide the complete source code of exactly the shipped version (in the sources release, REL-04, and attached to
+3. provide the complete source code of exactly the shipped version (in the sources attachment of the release, REL-04, and attached to
    every program release),
 4. publish own changes to the tool as source code,
 5. include the licenses of all statically linked libraries.
+
+A program from Debian's packages (the group `runtime`) meets the third point: its source package goes into the sources
+attachment. The toolchain cannot carry the source archive of a program from its vendor, and the address of its
+download is no source, so the license audit refuses a vendor's program under any copyleft license (weak, strong or
+network); the agent takes one under a permissive license or Debian's package.
 
 **Why.** These are the conditions under which the GPL allows distribution. Meeting them is what makes shipping the
 tool legal.

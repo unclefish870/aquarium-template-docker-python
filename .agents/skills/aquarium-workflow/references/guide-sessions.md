@@ -59,7 +59,7 @@ M1 Base         done   v0.1.0
 M2 Invoices     3/5    S4 Excel export next
 M3 Reminders    –
 M4 Closing      –
-Open: the second bank's sample file (asked 2026-12-03). Suggestions waiting: 2.
+Open: the second supplier's sample file (asked 2026-12-03). Suggestions waiting: 2.
 ```
 
 Counts come from the plan and the log; a percentage only when the steps are of a similar size, and then rounded.

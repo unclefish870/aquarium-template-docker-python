@@ -2,7 +2,7 @@
 
 How the program runs: `serve` supervises the processes with the Steward and the Watcher, and the Regulator fits web workers, jobs and memory to the machine. Load this file whenever the processes, their limits or their supervision are planned or changed, and when the program runs slowly or out of memory.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -137,8 +137,6 @@ it. "Granian alone on the port": a worker that ends takes its requests with it, 
 fault that is not the caller's. "A limit on how long an answer may flow": a program may send for days; the workers are
 protected instead (the 25 hours, the heartbeat). "Send a request again without its ID": a change would be made twice.
 
-**Applies when.** Always.
-
 ---
 
 ## CTR-16 The Regulator: web workers, jobs and memory fitted to the machine
@@ -220,5 +218,3 @@ the measurements back the constants. "Only a warning": the program would still b
 connections over with `net.ipv4.tcp_migrate_req`": the Steward holds the requests instead, and the setting stops the
 container from starting on kernels older than 5.14. "A cap that also raises the limit": a value above the machine only
 makes workers wait for the CPU.
-
-**Applies when.** Always.

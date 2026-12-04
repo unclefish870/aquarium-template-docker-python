@@ -86,7 +86,8 @@ PrinterQueue(lambda name: caller_of(connections.reach(name, need="printer")))   
 now, with its address, its way of signing in, its own certificate authority and its time limit; the status page's
 probe uses it too. So a changed address or secret applies at the next call, and a connection not set up raises
 `connection_not_ready`, which the command shows. `Connections.for_need("printer")` lists the instances of a
-`multiple` need; `need=` keeps a module to its own.
+`multiple` need; `need=` keeps a module to its own. Inside a web or MCP request a call gets 3 s to connect and 8 s
+in all, tries included, then `outgoing_request_too_long`: a call that may take longer belongs in a job (DAT-10).
 
 ```python
 class ShopOrders:

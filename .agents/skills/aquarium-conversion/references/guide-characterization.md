@@ -47,7 +47,7 @@ one file per case:
 
 `given` is the state before the call, `call` how the old program was reached, `output` and `effects` what it did.
 
-- **Where:** `tests/characterization/<module>/<function>--<case>.json`, data only; the folder belongs to `[core].files`
+- **Where:** `tests/characterization/<module>/<function>--<case>.json`, data only; the folder belongs to `[project].files`
   in `config/build/blocks.toml` like the module's tests (BLK-03).
 - **Normalize** what changes from run to run (time stamps, generated IDs, order without meaning, temporary paths)
   before writing, and name each normalized field in the file; the test normalizes the same way.

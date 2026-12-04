@@ -24,7 +24,7 @@ type Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 def _resolve(host: str, _port: int) -> tuple[str, ...]:
-    return {"bank.lan": (HOME,), "evil.lan": ("169.254.169.254",)}.get(host, ("10.0.0.9",))
+    return {"station.lan": (HOME,), "evil.lan": ("169.254.169.254",)}.get(host, ("10.0.0.9",))
 
 
 def _caller(
@@ -36,15 +36,15 @@ def _caller(
         seen.append(request)
         return handler(request)
 
-    target = target or Target("bank", "https://bank.lan/fints/", "bearer", "secret-tok")
+    target = target or Target("station", "https://station.lan/feed/", "bearer", "secret-tok")
     caller = Outgoing(
         target, transport=httpx2.MockTransport(record), resolve=_resolve, attempts=attempts
     )
     return caller, seen
 
 
-class _ExampleBankSdk:
-    """Small example protocol client built on `requests.Session` (like `python-fints`)."""
+class _ExampleStationSdk:
+    """A small protocol client on `requests.Session`, as many protocol libraries are."""
 
     def __init__(self, endpoint: str, adapter: RequestsAdapter) -> None:
         self.endpoint = endpoint
@@ -81,13 +81,13 @@ def test_example_library_on_requests_session_runs_through_outgoing() -> None:
         )
 
     caller, seen = _caller(handler)
-    sdk = _ExampleBankSdk("https://bank.lan/fints/", RequestsAdapter(caller))
+    sdk = _ExampleStationSdk("https://station.lan/feed/", RequestsAdapter(caller))
     try:
         data = sdk.fetch_balance("DE01")
     finally:
         sdk.close()
     assert data == {
-        "url": "https://bank.lan/fints/balance?sort=desc&id=DE01",
+        "url": "https://station.lan/feed/balance?sort=desc&id=DE01",
         "auth": "Bearer secret-tok",
     }
     assert seen[0].headers["accept-encoding"] == "identity"
@@ -97,11 +97,11 @@ def test_example_library_on_requests_session_runs_through_outgoing() -> None:
 
 
 def test_larger_library_timeout_is_capped_by_connection_limits() -> None:
-    target = Target("bank", "https://bank.lan/fints/", connect_seconds=3.0, read_seconds=7.0)
+    target = Target("station", "https://station.lan/feed/", connect_seconds=3.0, read_seconds=7.0)
     caller, seen = _caller(lambda _r: httpx2.Response(200, text="ok"), target)
     with requests.Session() as session:
         session.mount("https://", RequestsAdapter(caller))
-        assert session.get("https://bank.lan/fints/ping", timeout=(99.0, 99.0)).text == "ok"
+        assert session.get("https://station.lan/feed/ping", timeout=(99.0, 99.0)).text == "ok"
     timeout = seen[0].extensions["timeout"]
     assert timeout["connect"] == 3.0
     assert timeout["read"] == 7.0
@@ -112,37 +112,37 @@ def test_forbidden_options_are_refused_and_ca_path_is_ignored() -> None:
     with requests.Session() as session:
         session.mount("https://", RequestsAdapter(caller))
         with pytest.raises(OutgoingRefusedError) as refused:
-            session.get("https://bank.lan/fints/a", verify=False)
+            session.get("https://station.lan/feed/a", verify=False)
         assert refused.value.message_key == "outgoing_option_refused"
         assert refused.value.params["option"] == "verify=False"
 
         with pytest.raises(OutgoingRefusedError) as refused_cert:
-            session.get("https://bank.lan/fints/a", cert="/etc/ssl/client.pem")
+            session.get("https://station.lan/feed/a", cert="/etc/ssl/client.pem")
         assert refused_cert.value.message_key == "outgoing_option_refused"
         assert refused_cert.value.params["option"] == "cert"
 
         with pytest.raises(OutgoingRefusedError) as refused_proxy:
-            session.get("https://bank.lan/fints/a", proxies={"https": "http://proxy.lan:3128"})
+            session.get("https://station.lan/feed/a", proxies={"https": "http://proxy.lan:3128"})
         assert refused_proxy.value.message_key == "outgoing_option_refused"
         assert refused_proxy.value.params["option"] == "proxies"
 
         assert seen == []
         # A custom CA bundle path from a library is ignored: the connection's own check applies.
-        response = session.get("https://bank.lan/fints/a", verify="/etc/ssl/custom.pem")
+        response = session.get("https://station.lan/feed/a", verify="/etc/ssl/custom.pem")
         assert response.status_code == 200
         assert len(seen) == 1
 
 
 def test_cookies_are_extracted_into_session_and_sent_on_next_request() -> None:
-    target = Target("bank", "https://bank.lan/fints/", auth="none")
+    target = Target("station", "https://station.lan/feed/", auth="none")
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/login"):
             return httpx2.Response(
                 200,
                 headers=[
-                    ("Set-Cookie", "sid=abc123; Path=/fints/"),
-                    ("Set-Cookie", "csrf=xyz789; Path=/fints/"),
+                    ("Set-Cookie", "sid=abc123; Path=/feed/"),
+                    ("Set-Cookie", "csrf=xyz789; Path=/feed/"),
                 ],
                 text="logged-in",
             )
@@ -151,10 +151,10 @@ def test_cookies_are_extracted_into_session_and_sent_on_next_request() -> None:
     caller, _seen = _caller(handler, target)
     with requests.Session() as session:
         session.mount("https://", RequestsAdapter(caller))
-        first = session.post("https://bank.lan/fints/login")
+        first = session.post("https://station.lan/feed/login")
         assert first.cookies.get("sid") == "abc123"
         assert first.cookies.get("csrf") == "xyz789"
-        second = session.get("https://bank.lan/fints/statements")
+        second = session.get("https://station.lan/feed/statements")
         assert "sid=abc123" in second.text
         assert "csrf=xyz789" in second.text
 
@@ -162,7 +162,7 @@ def test_cookies_are_extracted_into_session_and_sent_on_next_request() -> None:
 def test_redirects_follow_same_origin_and_refuse_foreign_host() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/old"):
-            return httpx2.Response(302, headers={"location": "/fints/new"})
+            return httpx2.Response(302, headers={"location": "/feed/new"})
         if request.url.path.endswith("/escape"):
             return httpx2.Response(302, headers={"location": "https://other.lan/steal"})
         return httpx2.Response(200, text="arrived")
@@ -170,10 +170,10 @@ def test_redirects_follow_same_origin_and_refuse_foreign_host() -> None:
     caller, seen = _caller(handler)
     with requests.Session() as session:
         session.mount("https://", RequestsAdapter(caller))
-        assert session.get("https://bank.lan/fints/old").text == "arrived"
-        assert [r.url.path for r in seen] == ["/fints/old", "/fints/new"]
+        assert session.get("https://station.lan/feed/old").text == "arrived"
+        assert [r.url.path for r in seen] == ["/feed/old", "/feed/new"]
         with pytest.raises(OutgoingRefusedError) as refused:
-            session.get("https://bank.lan/fints/escape")
+            session.get("https://station.lan/feed/escape")
         assert refused.value.message_key == "outgoing_host_refused"
 
 
@@ -185,7 +185,7 @@ def test_network_errors_map_to_requests_exceptions_with_outgoing_cause() -> None
     with requests.Session() as session:
         session.mount("https://", RequestsAdapter(caller))
         with pytest.raises(requests.ConnectionError) as err:
-            session.get("https://bank.lan/fints/x")
+            session.get("https://station.lan/feed/x")
         assert isinstance(err.value.__cause__, OutgoingError)
 
     def fail_timeout(request: httpx2.Request) -> httpx2.Response:
@@ -195,7 +195,7 @@ def test_network_errors_map_to_requests_exceptions_with_outgoing_cause() -> None
     with requests.Session() as session:
         session.mount("https://", RequestsAdapter(caller_t))
         with pytest.raises(requests.ReadTimeout) as err_t:
-            session.get("https://bank.lan/fints/x")
+            session.get("https://station.lan/feed/x")
         assert isinstance(err_t.value.__cause__, OutgoingError)
 
 
@@ -220,7 +220,7 @@ def test_streaming_50_mib_download_keeps_memory_flat() -> None:
     try:
         with requests.Session() as session:
             session.mount("https://", RequestsAdapter(caller))
-            with session.get("https://bank.lan/fints/archive.bin", stream=True) as response:
+            with session.get("https://station.lan/feed/archive.bin", stream=True) as response:
                 assert response.status_code == 200
                 received = sum(len(piece) for piece in response.iter_content(chunk_size=256 * 1024))
         _current, peak = tracemalloc.get_traced_memory()
@@ -243,14 +243,14 @@ def test_streaming_upload_and_refusal_in_request_worker() -> None:
     payload = io.BytesIO(b"u" * big_size)
     with requests.Session() as session:
         session.mount("https://", RequestsAdapter(caller))
-        response = session.post("https://bank.lan/fints/upload", data=payload)
+        response = session.post("https://station.lan/feed/upload", data=payload)
         assert response.status_code == 201
         assert received == big_size
 
         waiting_board.mark_request_worker()
         payload.seek(0)
         with pytest.raises(OutgoingRefusedError) as refused:
-            session.post("https://bank.lan/fints/upload", data=payload)
+            session.post("https://station.lan/feed/upload", data=payload)
         assert refused.value.message_key == "outgoing_stream_in_request"
 
 

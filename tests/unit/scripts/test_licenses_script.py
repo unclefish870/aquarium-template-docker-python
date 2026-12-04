@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -200,6 +201,49 @@ def test_cpython_names_the_archive_of_each_image_architecture() -> None:
     assert cpython.source == (
         "https://example.org/x86.tar.gz (x86-64), https://example.org/aarch64.tar.gz (ARM64)"
     )
+
+
+def test_a_vendor_program_of_the_image_is_in_the_inventory_with_its_license() -> None:
+    """LIC-01, LIC-03, LIC-04: a program from its vendor (`add --license`) is listed once.
+
+    Under a copyleft license it is refused: its source would have to go with the release, and the
+    address of its download is no source.
+    """
+    targets: dict[str, object] = {
+        "toolchain": {"architectures": ["x86_64", "aarch64"]},
+        "file": [
+            {
+                "kind": "tool",
+                "tool": "gitleaks",
+                "arch": "x86_64",
+                "source": "https://example.org/g",
+            },
+            *(
+                {
+                    "kind": "tool",
+                    "tool": "mytool",
+                    "arch": arch,
+                    "source": f"https://example.org/{arch}",
+                    "license": "GPL-3.0-only",
+                    "version": "1.2.0",
+                }
+                for arch in ("aarch64", "x86_64")
+            ),
+        ],
+    }
+    found = [c for c in license_tool.collect_targets(ROOT, targets) if c.kind == "vendor_program"]
+    assert [(c.name, c.version, c.license) for c in found] == [("mytool", "1.2.0", "GPL-3.0-only")]
+    assert "/opt/aquarium/bin/mytool" in found[0].inclusion
+    assert found[0].source == (
+        "https://example.org/x86_64 (x86-64), https://example.org/aarch64 (ARM64)"
+    )
+    policy = license_tool.load_policy(ROOT)
+    for spdx in ("GPL-3.0-only", "MPL-2.0", "AGPL-3.0-only"):
+        problems = license_tool._audit_component(replace(found[0], license=spdx), policy)
+        assert len(problems) == 1, spdx
+        assert "a copyleft program from its vendor needs its complete source" in problems[0]
+    assert license_tool._audit_component(replace(found[0], license="MIT"), policy) == []
+    assert license_tool._audit_component(replace(found[0], license="Apache-2.0"), policy) == []
 
 
 def test_the_audit_ends_with_a_message_when_a_source_is_missing(

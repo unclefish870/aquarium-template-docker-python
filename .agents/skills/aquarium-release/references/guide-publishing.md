@@ -101,5 +101,6 @@ gh attestation verify <file>.tar --repo <owner>/<program>           # public rep
 
 ## 7. After publishing
 
-- REL-05 when a new toolchain release came with this version: the keep/delete question.
+- REL-01: the toolchain attached to the draft with `scripts/update_toolchain release vX.Y.Z --confirm`, every
+  attachment checked, before the draft is published.
 - The milestone report names the published version and its link; the next commit's "Current state" does too.

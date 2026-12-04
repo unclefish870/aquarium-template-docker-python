@@ -22,6 +22,8 @@ ALLOWED = {
 # Functions elsewhere that may, by module, and why.
 ALLOWED_FUNCTIONS = {
     ("src/app/entrypoints/web/serve.py", "paths_variable"): "hands the paths to the children",
+    # The fixed folder .work/ for intermediate data beside the data folders (DAT-08).
+    ("src/app/platform/scratch.py", "places"): "the third place of large intermediate data",
 }
 _PATH_FIELDS = {"data", "backups", "external"}
 _DATA = "/data"

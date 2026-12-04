@@ -51,7 +51,8 @@ for _ in $(seq 120); do
 done
 
 app() {  # command…: the program in the server's network, with the password as Docker secret
-  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network "$network" --cap-drop ALL \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
+    --network "$network" --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$config:/config" -v "$data:/data" \
     -v "$secrets/db_password:/run/secrets/db_password:ro" -e DB_HOST=db -e DB_NAME=aquarium -e DB_USER="$user" \
     "$image" "$@"
@@ -88,7 +89,8 @@ postgres_tests() {  # the suite's PostgreSQL tests, none skipped
   local output
   output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
     -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@db/postgres" \
-    -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 --shm-size 1g -w /app "$(docker compose -f compose.dev.yaml config --images dev)" \
+    -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 --shm-size 1g -w /app \
+    "$(docker compose -f compose.dev.yaml config --images dev)" \
     pytest -q -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,db -k "not sqlite" \
     tests/contract/test_relational_gateway_contract.py tests/integration/test_external_db_backup.py \
     tests/browser/test_external_db_restore.py 2>&1) || {

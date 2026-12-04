@@ -209,6 +209,7 @@ STK-04, STK-06 (in `aquarium-stack`), SEC-08 (the CSP, in `aquarium-security`), 
 | --- | --- |
 | Tabler from a CDN, `tabler.min.css` and `tabler.min.js` | Tabler's Sass through `_tabler.scss`, built with the tokens |
 | `data-bs-toggle`, Bootstrap's or Tabler's JavaScript | BootstrapVueNext's components |
+| BootstrapVue v2: `v-model:visible`, `.sync`, `BAlert show` | BootstrapVueNext (Vue 3): `v-model` on modals, collapses and dropdowns; `BAlert :model-value="true"` (UI-07) |
 | `data-bs-theme-primary`, `-font`, `-radius`, Tabler's themes stylesheet | tokens in `ui.json` |
 | Tabler Icons (`ti ti-*`, `@tabler/icons`) | `@lucide/vue`; `{% icon %}` on Django pages |
 | `text-muted`, `fw-bold`, `w-100`, `bg-blue`, `shadow-sm` on an element | a component, a token in a partial, or nothing |

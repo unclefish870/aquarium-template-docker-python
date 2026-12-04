@@ -1764,7 +1764,7 @@ Examples:
 
 ```text
 aquarium dir connection
-aquarium dir connection --need bank
+aquarium dir connection --need weather
 aquarium dir connection --json
 ```
 
@@ -1837,7 +1837,7 @@ aquarium new connection <name> --need <text> --url <text> [--auth none|bearer|he
 | --- | --- |
 | `<name>` | a unique name for this connection: lowercase letters, digits and _, starting with a letter, at most 40 |
 | `--need` | the multiple need in connections.needs this connection belongs to |
-| `--url` | the base address, for example https://api.bank.example/; without a user, password, query or fragment |
+| `--url` | the base address, for example https://api.station.example/; without a user, password, query or fragment |
 | `--auth` | how a call signs in: none, bearer, header or basic |
 | `--header` | the header of --auth header, for example X-Api-Key |
 | `--timeout` | seconds a call may wait for its answer, 1 to 120; 30 without it |
@@ -1845,8 +1845,8 @@ aquarium new connection <name> --need <text> --url <text> [--auth none|bearer|he
 Examples:
 
 ```text
-aquarium new connection bank_a --need bank --url https://api.bank-a.example/ --auth bearer
-aquarium new connection sparkasse --need fints --url https://fints.sparkasse.de/ --auth none
+aquarium new connection station_a --need weather --url https://station-a.example/ --auth bearer
+aquarium new connection station_b --need weather --url https://feed.station-b.example/ --auth none
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.

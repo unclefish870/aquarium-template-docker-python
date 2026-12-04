@@ -3,7 +3,9 @@
 # Triggered by a SemVer tag `vX.Y.Z` (never `toolchain-*`) or manually as a validation dry-run.
 #
 # The gates run before the tag, on both architectures (`scripts/gates full`, `scripts/gates mutation --all`); this
-# workflow checks the versions and publishes. Actions are pinned by commit SHA, the job that checks the repository
+# workflow checks the versions and creates the release as a draft with its page. `scripts/update_toolchain release
+# vX.Y.Z --confirm` then attaches the toolchain to the draft and checks every attachment (REL-01); only after that
+# the owner publishes the draft as latest. Actions are pinned by commit SHA, the job that checks the repository
 # only reads, and the job that publishes runs no code of the repository and no action (SEC-11). Values reach a script
 # only through `env`, never as an expression inside it.
 
@@ -97,7 +99,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Publish GitHub Release
+      - name: Create the release as a draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -105,7 +107,7 @@ jobs:
           PRERELEASE: ${{ needs.check.outputs.prerelease }}
           NOTES: ${{ needs.check.outputs.notes }}
         run: |
-          args=(release create "$TAG" --title "Aquarium $TAG" --notes "$NOTES" --verify-tag)
+          args=(release create "$TAG" --draft --title "Aquarium $TAG" --notes "$NOTES" --verify-tag)
           if [[ "$PRERELEASE" == "true" ]]; then
             args+=(--prerelease)
           fi

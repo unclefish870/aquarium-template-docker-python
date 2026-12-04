@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "AfterTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          {
+            "name": "aquarium-format",
+            "type": "command",
+            "command": "python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || exit 0; exec python3 \"${GEMINI_PROJECT_DIR:-.}/scripts/agent_format.py\" gemini",
+            "timeout": 30000
+          }
+        ]
+      }
+    ]
+  }
+}

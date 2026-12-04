@@ -6,7 +6,7 @@ already meets the rules stays as it is; everything that differs is adapted or co
 Load this file together with `aquarium-planning` as soon as the user brings an existing program, and together with
 `aquarium-setup` for the setup step of a conversion.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 

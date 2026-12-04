@@ -111,6 +111,36 @@ def test_the_app_comes_from_the_network_first_and_offline_from_its_cache(install
     expect(notice).to_be_hidden(timeout=30_000)
 
 
+# A click on a notification the worker showed, handed to its listener as the browser hands it
+# over; only a click of the user lets the worker bring a window forward, so that step alone fails
+# here.
+_CLICKED = """async (url) => {
+  let done = Promise.resolve();
+  let closed = false;
+  const click = new Event("notificationclick");
+  Object.defineProperties(click, {
+    notification: { value: { data: { url }, close: () => { closed = true; } } },
+    waitUntil: { value: (promise) => { done = promise; } },
+  });
+  self.dispatchEvent(click);
+  await done.catch(() => undefined);
+  return closed;
+}"""
+
+
+def test_a_click_on_a_notification_of_the_worker_opens_what_it_names(
+    installed: Page, server: Running
+) -> None:
+    """UI-05: Chrome on Android shows the app's notifications through the worker; a click there
+    has the app's window open the address the notification names, without loading anew."""
+    workers = [one for one in installed.context.service_workers if one.url.endswith("/app/sw.js")]
+    installed.evaluate("window.loadedBefore = true")
+    assert workers[-1].evaluate(_CLICKED, f"{server.base}/app/jobs") is True
+    expect(installed.locator("main h1")).to_have_text("Jobs")
+    assert urlparse(installed.url).path == "/app/jobs"
+    assert installed.evaluate("window.loadedBefore") is True
+
+
 def _changed(worker: Path, content: bytes | None) -> None:
     """Writes the built worker anew, or takes it away with `None`."""
     if content is None:

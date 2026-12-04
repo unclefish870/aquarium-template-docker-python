@@ -12614,7 +12614,7 @@
                   },
                   "url": {
                     "type": "string",
-                    "description": "the base address, for example https://api.bank.example/; without a user, password, query or fragment"
+                    "description": "the base address, for example https://api.station.example/; without a user, password, query or fragment"
                   },
                   "auth": {
                     "type": "string",
@@ -24666,6 +24666,9 @@
                     "type": "string",
                     "format": "date-time"
                   }
+                },
+                "preset": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -24678,7 +24681,8 @@
                 "version",
                 "next_run",
                 "last_run",
-                "upcoming"
+                "upcoming",
+                "preset"
               ],
               "additionalProperties": false
             }
@@ -24887,6 +24891,9 @@
                   "type": "string",
                   "format": "date-time"
                 }
+              },
+              "preset": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -24899,7 +24906,8 @@
               "version",
               "next_run",
               "last_run",
-              "upcoming"
+              "upcoming",
+              "preset"
             ],
             "additionalProperties": false
           },
@@ -25107,6 +25115,9 @@
                       "type": "string",
                       "format": "date-time"
                     }
+                  },
+                  "preset": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -25119,7 +25130,8 @@
                   "version",
                   "next_run",
                   "last_run",
-                  "upcoming"
+                  "upcoming",
+                  "preset"
                 ],
                 "additionalProperties": false
               },

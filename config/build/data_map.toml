@@ -98,6 +98,15 @@ kept = "during an update"
 backup = false
 
 [[place]]
+name = "work/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, when `/tmp` has no room; 1 GiB or 10 % of the volume stay free (DAT-08)"
+kept = "while the command runs; the upkeep of the worker removes what an ended process left"
+backup = false
+
+[[place]]
 name = "update.partial/"
 kind = "config-folder"
 where = "/config"
@@ -223,6 +232,15 @@ where = "/data"
 module = "protection"
 purpose = "copies of files before a job changes them, for `undo job` (`protection.originals`)"
 kept = "with their job: `jobs.keep_days` (90) days after it ended"
+backup = false
+
+[[place]]
+name = ".work/"
+kind = "data-folder"
+where = "/data"
+module = "kernel"
+purpose = "large intermediate data of a running command when neither `/tmp` nor `/config` has room, one process at a time; 1 GiB or 10 % of the volume stay free (DAT-08)"
+kept = "while the command runs; the upkeep of the worker removes what an ended process left"
 backup = false
 
 [[place]]

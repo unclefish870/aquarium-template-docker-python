@@ -126,3 +126,48 @@ def test_no_file_names_a_decision_of_the_templates_makers() -> None:
             if re.search(r"\bE\d{2,3}\b", _LINT_CODE.sub("", line))
         ]
     assert found == []
+
+
+# How the template came about stays with its makers: no "inspired by" or "formerly", no
+# milestone of their own build (MW8, M10 S5, S0a, C4t). The plans of a project write their
+# steps with a hyphen (M1-S1), which stays.
+_ORIGIN = re.compile(
+    r"\binspired\b|\bformerly\b|\bwas renamed\b|\bused to be called\b"
+    r"|\bMW\d{1,2}[a-d]?\b|\bM\d{1,2} S\d{1,2}[a-d]?\b|\bS0[ab]\b|\bC[45][abdst]\d?\b",
+    re.IGNORECASE,
+)
+_FOREIGN: tuple[str, ...] = (
+    "toolchain/",
+    "frontend/package-lock.json",
+    "uv.lock",
+    "config/build/targets.toml",
+)
+_FOREIGN += ("THIRD_PARTY_NOTICES.md", "config/build/bundled_runtime.toml", "reference/seed/")
+_FOREIGN += ("docs/reference/", "tests/template/test_template.py")  # this file names the patterns
+
+
+def test_no_file_tells_how_the_template_came_about() -> None:
+    """Everything reads as the finished Aquarium; licenses and lock files of others are left out."""
+    found = []
+    for name in files():
+        if name.startswith(_FOREIGN):
+            continue
+        try:
+            lines = (ROOT / name).read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError:  # images, archives
+            continue
+        found += [f"{name}:{n}" for n, line in enumerate(lines, 1) if _ORIGIN.search(line)]
+    assert found == []
+
+
+def test_the_check_for_how_it_came_about_finds_each_kind() -> None:
+    hits = ["Inspired by", "formerly X", "was renamed", "MW8b", "M10 S5", "S0a", "C4t"]
+    misses = ["M1-S1-AC1", "<renamed from=", "the C4 model", "MW", "S0"]
+    assert all(_ORIGIN.search(text) for text in hits)
+    assert not any(_ORIGIN.search(text) for text in misses)
+
+
+def test_the_template_tests_itself_at_the_depth_thorough() -> None:
+    """QUA-14: the template runs the stress tests of Aquarium Core; a project starts at standard."""
+    gates = tomllib.loads((ROOT / "config/build/gates.toml").read_text(encoding="utf-8"))
+    assert gates["depth"] == "thorough"

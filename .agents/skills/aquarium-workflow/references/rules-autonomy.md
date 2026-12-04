@@ -3,7 +3,7 @@
 How much the agent decides on its own during the build phase, and the strict limits of autonomous mode. Load this file
 when writing the plan (mode and working agreement) and throughout the build phase.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -51,7 +51,7 @@ chooses without knowing how often the build will stop and how long it takes.
 
 | ID | Criterion | Examples |
 | --- | --- | --- |
-| W1 | irreversible | deleting data, toolchain releases or history |
+| W1 | irreversible | deleting data, releases or their attachments, or history |
 | W2 | security of user data | authentication, encryption, what is exposed on the network |
 | W3 | legal consequences (licenses) | weak copyleft, AGPL, non-open-source components |
 | W4 | publishes something | push, release, registry, repository settings |

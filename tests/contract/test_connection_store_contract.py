@@ -26,32 +26,32 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> ConnectionStore:
     return DjangoConnectionStore(lambda: None, sealer, lambda _secret: None)
 
 
-def _bank(name: str, url: str = "https://bank.example/hbci") -> Connection:
-    return Connection(name, url, "none", None, False, 10, NOW, need="fints")
+def _station(name: str, url: str = "https://station.example/feed") -> Connection:
+    return Connection(name, url, "none", None, False, 10, NOW, need="weather")
 
 
 def test_a_new_connection_is_stored_without_a_secret(store: ConnectionStore) -> None:
-    store.add(replace(_bank("sparkasse"), stored_secret=True))
-    assert store.get("sparkasse") == _bank("sparkasse")
-    assert store.secret("sparkasse") is None
+    store.add(replace(_station("station_b"), stored_secret=True))
+    assert store.get("station_b") == _station("station_b")
+    assert store.secret("station_b") is None
     assert store.get("missing") is None
 
 
 def test_a_second_connection_of_the_same_name_is_refused_and_the_first_stays(
     store: ConnectionStore,
 ) -> None:
-    store.add(_bank("sparkasse"))
+    store.add(_station("station_b"))
     with pytest.raises(DomainError) as twice:
-        store.add(_bank("sparkasse", "https://other.example/hbci"))
+        store.add(_station("station_b", "https://other.example/feed"))
     assert twice.value.message_key == "connection_exists"
-    assert store.connections() == (_bank("sparkasse"),)
+    assert store.connections() == (_station("station_b"),)
 
 
 def test_a_deleted_connection_frees_its_name(store: ConnectionStore) -> None:
-    store.add(_bank("sparkasse"))
-    store.save_secret("sparkasse", "pin-1234")
-    assert store.get("sparkasse").stored_secret  # type: ignore[union-attr]  # the test made it, so it is there
-    assert store.delete("sparkasse")
-    assert not store.delete("sparkasse")
-    store.add(_bank("sparkasse"))
-    assert store.secret("sparkasse") is None
+    store.add(_station("station_b"))
+    store.save_secret("station_b", "pin-1234")
+    assert store.get("station_b").stored_secret  # type: ignore[union-attr]  # the test made it, so it is there
+    assert store.delete("station_b")
+    assert not store.delete("station_b")
+    store.add(_station("station_b"))
+    assert store.secret("station_b") is None

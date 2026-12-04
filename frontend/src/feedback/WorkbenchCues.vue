@@ -17,7 +17,13 @@ const items = (Object.keys(can) as (keyof typeof can)[]).map((key) => ({
 
 async function notifyNow(): Promise<void> {
   if (await allowNotifications()) {
-    notifySystem(t("vue.workbench.section.cues.title"), t("vue.cues.sample"), "workbench", () => undefined);
+    notifySystem(
+      t("vue.workbench.section.cues.title"),
+      t("vue.cues.sample"),
+      "workbench",
+      window.location.href,
+      () => undefined,
+    );
   }
 }
 </script>

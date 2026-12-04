@@ -79,15 +79,22 @@ export async function allowNotifications(): Promise<boolean> {
 }
 
 /**
- * Shows a notification of the system, if allowed; a click brings the page forward and opens what it is about. A browser
- * that refuses the constructor (Chrome on Android) gets it through the service worker, where a click only closes it.
- * Never throws, so the other cues of a job's end still come.
+ * Shows a notification of the system, if allowed; a click brings the page forward and opens what it is about: `url`,
+ * its address in the app, which this page opens with `open`. A browser that refuses the constructor (Chrome on Android)
+ * gets it through the app's service worker, if it has one, which opens `url` in a window of the app on a click. Never
+ * throws, so the other cues of a job's end still come.
  */
-export function notifySystem(title: string, body: string, tag: string, open: () => void): void {
+export function notifySystem(
+  title: string,
+  body: string,
+  tag: string,
+  url: string,
+  open: () => void,
+): void {
   if (!supported().notifications || Notification.permission !== "granted") {
     return;
   }
-  const options = { body, tag, icon: address(PAGES.icon) };
+  const options = { body, tag, icon: address(PAGES.icon), data: { url } };
   try {
     const note = new Notification(title, options);
     note.onclick = () => {

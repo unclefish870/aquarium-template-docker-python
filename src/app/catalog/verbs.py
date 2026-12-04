@@ -7,14 +7,14 @@ other and every forbidden word. The rule texts hold the same lists; a test keeps
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-# The verbs the template builds (CLI-04, the first table).
+# The fixed verbs (CLI-04, the first table).
 FIXED = frozenset({
     "dir", "type", "new", "edit", "del", "copy", "move", "ren", "find", "tree", "set", "backup",
     "restore", "verify", "run", "stop", "cont", "retry", "hold", "unhold", "undo", "import",
     "export", "migrate", "health", "status", "serve", "shell", "mcp", "manage",
 })  # fmt: skip
 
-# The verbs for functions a program adds (CLI-04): the template builds none of them.
+# The verbs for functions a program adds (CLI-04); the template's example commands use `check`.
 FOR_ADDED_FUNCTIONS = frozenset({
     # recycle bin, versions and archive
     "undelete", "expunge", "purge", "revert", "archive", "retrieve", "compact",

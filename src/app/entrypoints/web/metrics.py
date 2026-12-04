@@ -30,7 +30,7 @@ from app.entrypoints.web.steward_state import (
 from app.modules.jobs import QueueFigures
 from app.modules.system import ConnectionStatus, ServerStatus
 from app.platform import system
-from app.platform.capacity import MIN_WORKERS
+from app.platform.capacity import MIN_WORKERS, quota_cores
 from app.platform.memory_regulator import HALO
 from app.platform.meter import Tally, labels, parsed_labels
 from app.platform.scribe import ScribeCounts, read_scribe_counts
@@ -155,7 +155,7 @@ def _queue(prefix: str, figures: QueueFigures) -> Iterator[str]:
 def _server(prefix: str, state: ServeState) -> Iterator[str]:
     values: list[tuple[str, str, float | None]] = [
         ("cores", "The usable cores, measured at the start (UI-02).", state.cores),
-        ("cpu_quota_cores", "The cgroup CPU quota in cores.", _quota_cores(state.quota)),
+        ("cpu_quota_cores", "The cgroup CPU quota in cores.", quota_cores(state.quota)),
         ("web_workers", "The web workers that take requests now.", state.workers),
         ("web_workers_min", "The fewest web workers.", MIN_WORKERS),
         (
@@ -512,11 +512,3 @@ def _seconds(ms: float) -> str:
 
 def _number(value: float) -> str:
     return str(value) if isinstance(value, int) else f"{value:.3f}"
-
-
-def _quota_cores(quota: str | None) -> float | None:
-    """`cpu.max` as cores, for example `"150000 100000"` → 1.5; `None` without a quota."""
-    parts = (quota or "").split()
-    if len(parts) != 2 or parts[0] == "max" or int(parts[1]) <= 0:  # noqa: PLR2004 - quota, period
-        return None
-    return int(parts[0]) / int(parts[1])

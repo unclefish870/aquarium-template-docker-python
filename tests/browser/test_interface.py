@@ -651,6 +651,31 @@ def test_every_disabled_control_of_the_workbench_stays_readable(
     assert too_faint == []
 
 
+# The top border of each part of every combobox of the workbench, as drawn: its field and the
+# button that opens its list.
+_COMBOBOX_BORDERS = """() => [...document.querySelectorAll("#combobox .input-group")]
+  .map(group => [...group.querySelectorAll(":scope > .btn, .form-control")]
+    .map(part => getComputedStyle(part).borderTopColor))"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_button_of_a_combobox_has_the_border_of_its_field(
+    browser: Browser, server: Running, signed_in: Any, scheme: Literal["light", "dark"]
+) -> None:
+    """UI-14: the button that opens a combobox's list belongs to its field and takes the field's
+    border (3:1, WCAG 2.2 1.4.11), not the paler one of a button."""
+    pages = watched(
+        browser, server, storage_state=signed_in, color_scheme=scheme, reduced_motion="reduce"
+    )
+    page = next(pages)
+    page.goto("/app/styleguide")
+    expect(page.locator("#combobox .b-autocomplete").first).to_be_visible()
+    borders = page.evaluate(_COMBOBOX_BORDERS)
+    next(pages, None)
+    assert borders and all(len(colors) == 2 for colors in borders)  # each one's field and button
+    assert all(len(set(colors)) == 1 for colors in borders), borders
+
+
 # Where the focus is, two frames after it came (CodeMirror marks its focus in the next one): its
 # section, whether it shows (an outline or a ring on the element, on a CodeMirror field on the
 # field's wrapper), and its name from aria-labelledby, aria-label, a label, its text, title or alt.

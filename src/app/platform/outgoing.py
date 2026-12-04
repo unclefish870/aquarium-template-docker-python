@@ -97,6 +97,11 @@ ATTEMPTS = 3
 CONNECT_SECONDS = 5.0
 READ_SECONDS = 30.0
 MOST_SECONDS = 120.0
+# In a web or MCP request the watcher gives the answer 10 seconds to begin; a call outside gets at
+# most this much of them in all, its tries and waits included, and at most this long to connect.
+# What takes longer is a job (DAT-10).
+REQUEST_CALL_SECONDS = 8.0
+REQUEST_CONNECT_SECONDS = 3.0
 _REDIRECTS = 3
 _SAFE = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE"})
 _FOLLOWED = frozenset({"GET", "HEAD"})
@@ -691,7 +696,9 @@ class Outgoing:
         for trying in retries.retry_context(
             on=self._again if again else _never,
             attempts=self._attempts,
-            timeout=None,
+            # stamina also stops before a wait that would end after it: no `Retry-After` outlasts
+            # the time of a call in a request.
+            timeout=REQUEST_CALL_SECONDS if waiting_board.is_request_worker() else None,
             wait_initial=0.5,
             wait_max=10.0,
         ):
@@ -729,7 +736,15 @@ class Outgoing:
     def _send(self, request: _Request, started: float, tries: list[int]) -> StreamedAnswer:
         """One try: the request, and (for `call`/`stream`) same-origin redirects of GET/HEAD."""
         connect_limit, read_limit = self._limits(request.timeout)
-        deadline = time.monotonic() + connect_limit + read_limit
+        span = connect_limit + read_limit
+        if waiting_board.is_request_worker():
+            left = started + REQUEST_CALL_SECONDS - time.monotonic()
+            if left <= 0:
+                raise OutgoingError("outgoing_request_too_long", connection=self._target.name)
+            connect_limit = min(connect_limit, REQUEST_CONNECT_SECONDS, left)
+            read_limit = min(read_limit, left)
+            span = left
+        deadline = time.monotonic() + span
         client = self._client(connect_limit, read_limit)
         keep_open = False
         try:

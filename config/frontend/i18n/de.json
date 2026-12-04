@@ -479,7 +479,7 @@
       "arguments": {
         "name": "ein eindeutiger Name für diese Verbindung: Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben, höchstens 40",
         "need": "der Mehrfach-Bedarf in connections.needs, zu dem diese Verbindung gehört",
-        "url": "die Basis-Adresse, zum Beispiel https://api.bank.example/; ohne Benutzer, Passwort, Query oder Fragment",
+        "url": "die Basis-Adresse, zum Beispiel https://api.station.example/; ohne Benutzer, Passwort, Query oder Fragment",
         "auth": "wie sich ein Aufruf anmeldet: none, bearer, header oder basic",
         "header": "der Header von --auth header, zum Beispiel X-Api-Key",
         "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 120; ohne Angabe 30"
@@ -756,7 +756,7 @@
         "theme": "Hell, dunkel oder wie das Gerät eingestellt ist.",
         "sounds": "Ein kurzer Ton, wenn ein eigener Job fertig oder fehlgeschlagen ist.",
         "speech": "Sagt an, wenn ein eigener Job fertig oder fehlgeschlagen ist.",
-        "notifications": "Eine Benachrichtigung des Systems, wenn ein eigener Job fertig oder fehlgeschlagen ist, während die Seite nicht zu sehen ist."
+        "notifications": "Eine Benachrichtigung des Systems, wenn ein eigener Job fertig oder fehlgeschlagen ist, während die Seite nicht zu sehen ist; ein Klick darauf öffnet den Job."
       },
       "log": {
         "level": "Log-Stufe der Dienste und der Log-Dateien; Befehle nutzen -v und -q.",
@@ -823,6 +823,7 @@
     },
     "cores": "Kerne: {cores} (CPU-Quote: {quota})",
     "no_quota": "keine",
+    "quota_cores": "{cores, plural, one {# Kern} other {# Kerne}}",
     "memory": "Speicher: {used} von {limit} belegt, Druck {pressure} %",
     "stage_normal": "Notbetrieb bei Speicherknappheit: aus",
     "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}",
@@ -1176,6 +1177,8 @@
     "multiwriter_folder_unusable": "Der Ordner {folder} für die gemeinsamen Dateien der Datenbanken lässt sich nicht anlegen ({detail}). Der Container braucht ein beschreibbares /dev/shm, wie Docker es von sich aus gibt.",
     "multiwriter_folder_foreign": "Der Ordner {folder} für die gemeinsamen Dateien der Datenbanken gehört dem Nutzer {owner}, und dieser Prozess läuft als {user}, der weder Besitzer noch in dessen Gruppe ist. Starten Sie den Befehl als Nutzer des Containers, zum Beispiel docker exec ohne --user.",
     "multiwriter_folder_unsafe": "Der Ordner {folder} für die gemeinsamen Dateien der Datenbanken ist kein einfacher Ordner mit den Rechten 0770 ({mode}). Starten Sie den Container neu; /dev/shm beginnt leer.",
+    "scratch_extension_missing": "Die SQLite-Erweiterung {file} fehlt im Image. Das Programm legt seine großen Zwischendaten nur über sie ab; bauen Sie das Image mit dem Dockerfile dieser Version neu.",
+    "scratch_extension_not_loaded": "Die SQLite-Erweiterung {file} lässt sich nicht laden ({detail}). Das Programm legt seine großen Zwischendaten nur über sie ab; bauen Sie das Image mit dem Dockerfile dieser Version neu.",
     "database_failed": "Die Datenbank {file} kann nicht verwendet werden: {detail}",
     "database_busy": "Die Datenbank {file} ist mit anderen Änderungen beschäftigt; diese Änderung ist {tries}-mal an ihnen gescheitert und wurde nicht ausgeführt. Versuchen Sie es gleich noch einmal.",
     "database_stray_files": "Die Datenbank {file} fehlt, aber neben ihr liegen Dateien einer früheren ({files}). Das Programm legt daneben keine neue Datenbank an; stellen Sie die Datenbank wieder her oder entfernen Sie diese Dateien, wenn die Datenbank absichtlich gelöscht wurde.",
@@ -1343,6 +1346,9 @@
     "outgoing_header_not_allowed": "Der Aufruf von {connection} wollte einen Header zur Anmeldung setzen; das tut nur die Verbindung.",
     "outgoing_busy": "Der Dienst von {connection} ist gerade ausgelastet oder weg (HTTP {status}); versuchen Sie es später.",
     "outgoing_unreachable": "Der Dienst von {connection} ist nicht erreichbar ({reason}).",
+    "outgoing_request_too_long": "Der Dienst von {connection} braucht für eine Anfrage zu lange; als Job ausführen.",
+    "scratch_full": "Die Zwischendaten brauchen etwa {needed}; am meisten Platz in /tmp, /config oder /data sind {free}.",
+    "scratch_ran_full": "Die Zwischendaten brauchten mehr als die {room}, die {folder} für sie hatte; am meisten Platz in /tmp, /config oder /data sind jetzt {free}.",
     "outgoing_answer": "Der Dienst von {connection} antwortete mit HTTP {status}.",
     "outgoing_too_large": "Die Antwort des Dienstes ist größer als {most, plural, one {# Byte} other {# Bytes}} und wurde abgebrochen.",
     "outgoing_packed": "Der Dienst hat gepackt geantwortet ({encoding}), obwohl das Programm eine ungepackte Antwort verlangt hat; es liest keine, die es erst entpacken müsste.",
@@ -1796,7 +1802,7 @@
       "failed": "Der Status konnte nicht geladen werden.",
       "system": "System",
       "cores": "Kerne",
-      "quota": "CPU-Kontingent {quota}",
+      "quota": "CPU-Kontingent {cores, plural, one {# Kern} other {# Kerne}}",
       "web": "Web",
       "workers": "{workers} von {by_cores, plural, one {# Worker} other {# Workern}}, je bis zu {limit, plural, one {# Thread} other {# Threads}}, jetzt {threads, plural, one {# Thread} other {# Threads}}",
       "workers_uncounted": "{workers} von {by_cores, plural, one {# Worker} other {# Workern}}, je bis zu {limit, plural, one {# Thread} other {# Threads}}",
@@ -1942,7 +1948,8 @@
       "not_planned": "Kein Lauf geplant",
       "last": "Letzter Lauf {time}:",
       "preset": "Vom Programm vorbelegt",
-      "owner": "Angelegt von {name}"
+      "owner": "Angelegt von {name}",
+      "terminal": "Am Terminal angelegt"
     },
     "backups": {
       "title": "Sicherungen",
@@ -2153,7 +2160,7 @@
       "base_image": "Basis-Image",
       "cores": "CPU-Grenze",
       "cores_value": "{cores, plural, one {# Kern} other {# Kerne}}",
-      "cores_quota": "{cores, plural, one {# Kern} other {# Kerne}} (Quota {quota})",
+      "cores_quota": "{cores, plural, one {# Kern} other {# Kerne}} (Quota {quota, plural, one {# Kern} other {# Kerne}})",
       "memory": "Speichergrenze",
       "tools": "Werkzeuge",
       "tool_path": "Pfad",

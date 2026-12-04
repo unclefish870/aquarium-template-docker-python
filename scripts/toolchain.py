@@ -15,8 +15,8 @@ tools: the programs in [tools] and Python in [python], checked against the SHA-2
     uv.lock, read from its wheel (checked against the lock); Chrome for Testing publishes no
     checksum, so x86-64 is compared with Google's own copy and ARM64 is recorded on first download.
     Reports a newer Python (QUA-01).
-sources: for the sources release (REL-04): every file of the source packages behind the base
-    images and behind the Debian packages of [debian_packages] (resolved with apt against the
+sources: for the sources attachment of the release (REL-04): every file of the source packages
+    behind the base images and behind the Debian group `runtime` (resolved with apt against the
     snapshot and the dpkg status of each architecture's base image, which scripts/update_toolchain
     copies to toolchain/.base-image/ with Debian's archive keyring), checked against the signed
     source index; an SPDX SBOM of the base image per architecture (syft, made once per digest); and
@@ -44,14 +44,20 @@ split-image: one OCI archive per architecture from a `docker save` of an image p
     image's own index with that digest, named so that `docker load` files it under it, and only
     the blobs of that architecture. Every blob is checked against its digest.
 
-add: a file the project brings itself, such as a program behind a tool adapter or a model file
-   : loaded from its https source, checked against the vendor's SHA-256 when one is given
-    (recorded on first download otherwise), and entered as a file of its own tool.
+add: a file the project brings itself, such as a program behind a tool adapter or a model file:
+    loaded from its https source, checked against the vendor's SHA-256 when one is given
+    (recorded on first download otherwise), and entered as a file of its own tool; a program
+    names its license and version for the license inventory.
+
+bundle: the attachments of the release vX.Y.Z (REL-01, REL-04): one archive per architecture
+    with what the build takes from the release, the source packages, the SBOMs, the list of every
+    file and SHA256SUMS; the files go in unchanged (scripts/update_toolchain release).
 
 Usage:
     python scripts/toolchain.py update [tools] [sources] [inventory]   (all if none named)
     python scripts/toolchain.py add --tool <name> --arch x86_64|aarch64|any [--kind tool|model]
-        [--sha256 <hex>] [--from release|source] <https url>
+        [--license <SPDX> --version <v>] [--sha256 <hex>] [--from source|release] <https url>
+    python scripts/toolchain.py bundle --name <name> --version X.Y.Z --out <folder>
     python scripts/toolchain.py split-image --archive <saved.tar> --image <name:tag@digest>
         --arch x86_64|aarch64 --out <file.tar>
 """
@@ -763,9 +769,13 @@ def source_of(fields: dict[str, str]) -> tuple[str, str]:
 
 
 def source_entries(recorded: Recorded, apt: Apt, snapshot: str) -> list[dict[str, Any]]:
-    """Load every file of the source packages behind the base images and the Debian packages."""
+    """Load every file of the source packages behind the images that are handed out (REL-04).
+
+    The base image and the group `runtime`: what the program's image holds. The dev stage's groups
+    (git, the browser's libraries) and the compiler of `native` never leave the build machine.
+    """
     section = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["debian_packages"]
-    groups = {key: value for key, value in section.items() if isinstance(value, list)}
+    groups = {"runtime": section["runtime"]}
     entries = []
     for block in apt.source_records(base_sources() | deb_sources(apt, groups)).values():
         directory = control_fields(block)["Directory"]
@@ -830,7 +840,7 @@ def sbom_entries() -> list[dict[str, Any]]:
 
 
 def update_sources(recorded: Recorded, apt: Apt) -> None:
-    """Bring source packages, SBOMs and npm sources of the sources release up to date (REL-04)."""
+    """Bring the source packages, SBOMs and npm sources of the release up to date (REL-04)."""
     snapshot = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["debian_packages"]["snapshot"]
     sources = [{**entry, "from": "sources"} for entry in source_entries(recorded, apt, snapshot)]
     sboms = sbom_entries()
@@ -1715,6 +1725,8 @@ def add_file(args: argparse.Namespace) -> None:
     entries = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["file"]
     if any(e["name"] == name for e in entries):
         sys.exit(f"toolchain: {name} is in targets.toml already")
+    if args.kind == "tool" and not (args.license and args.version):
+        sys.exit("toolchain: a program needs --license and --version (LIC-01)")
     expected = args.sha256.lower() if args.sha256 else None
     digest, size = store(TOOLCHAIN / FOLDERS[args.kind], name, args.url, expected)
     if expected is None:
@@ -1725,9 +1737,92 @@ def add_file(args: argparse.Namespace) -> None:
         log(f"{name} is in the large zone; --from source is the owner's alternative (REL-03)")
     new = {"name": name, "kind": args.kind, "tool": args.tool, "arch": args.arch, "sha256": digest}
     new |= {"size": size, "source": args.url, "from": args.origin}
+    if args.license:  # a vendor program of the runtime image: into the license inventory (LIC-01)
+        new |= {"license": args.license, "version": args.version or ""}
     own = [e for e in entries if e["kind"] == args.kind and e.get("tool") == args.tool]
     write_entries((args.kind,), [*own, new], frozenset({args.tool}))
-    log(f"{name} entered for {args.tool} ({args.arch}); then: scripts/update_toolchain upload")
+    log(f"{name} entered for {args.tool} ({args.arch}); it goes with the next release (REL-01)")
+
+
+# --- the attachments of a release ------------------------------------------------------------
+
+# The architecture in the names of the attachments, as people write it.
+ARCHITECTURE_LABELS = {"x86_64": "x86-64", "aarch64": "arm64"}
+
+
+def _tar(path: Path, members: list[dict[str, Any]], *, zst: bool = False) -> None:
+    """A tar of the files as they are, in a fixed order and with fixed times."""
+    with tarfile.open(path, "w:zst") if zst else tarfile.open(path, "w") as archive:
+        for entry in sorted(members, key=lambda e: (FOLDERS[e["kind"]], e["name"])):
+            file = TOOLCHAIN / FOLDERS[entry["kind"]] / entry["name"]
+            info = archive.gettarinfo(file, arcname=f"{FOLDERS[entry['kind']]}/{entry['name']}")
+            # No time, owner or mode of this computer: a second bundle is equal byte for byte.
+            info = info.replace(mtime=0, uid=0, gid=0, uname="", gname="", mode=0o644, deep=False)
+            with file.open("rb") as content:
+                archive.addfile(info, content)
+
+
+def bundle(name: str, version: str, out: Path) -> list[Path]:
+    """The attachments of the release vX.Y.Z: every file of the toolchain, bundled (REL-01, REL-04).
+
+    One archive per architecture with what the build takes from the release (`from = "release"`;
+    `fetch` loads only its own), the source packages, the SBOMs (zstd, they are text), the list of
+    every file and `SHA256SUMS` of the attachments. Every file must be in `toolchain/` as its entry
+    says; the files go into the archives unchanged.
+    """
+    entries = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["file"]
+    bundled = [e for e in entries if e["from"] in {"release", "sources"}]
+    bad = [
+        e["name"]
+        for e in bundled
+        if not (TOOLCHAIN / FOLDERS[e["kind"]] / e["name"]).is_file()
+        or sha256(TOOLCHAIN / FOLDERS[e["kind"]] / e["name"]) != e["sha256"]
+    ]
+    if bad:
+        sys.exit(
+            f"toolchain: missing or damaged in toolchain/: {', '.join(sorted(bad))}; run fetch"
+        )
+    out.mkdir(parents=True, exist_ok=True)
+    prefix = f"{name}-v{version}"
+    archives: dict[str, list[dict[str, Any]]] = {
+        f"{prefix}-toolchain-{ARCHITECTURE_LABELS[arch]}.tar": [
+            e for e in bundled if e["from"] == "release" and e["arch"] in {arch, "any"}
+        ]
+        for arch in ARCHITECTURES
+    }
+    archives[f"{prefix}-sources.tar"] = [
+        e for e in bundled if e["from"] == "sources" and e["kind"] != "sbom"
+    ]
+    archives[f"{prefix}-sbom.tar.zst"] = [e for e in bundled if e["kind"] == "sbom"]
+    written = []
+    for archive, members in archives.items():
+        _tar(out / archive, members, zst=archive.endswith(".zst"))
+        if (out / archive).stat().st_size >= VERY_LARGE:
+            sys.exit(f"toolchain: {archive} is 2 GiB or larger; GitHub takes no such file (REL-10)")
+        written.append(out / archive)
+    listing = [
+        {
+            "file": e["name"],
+            "kind": e["kind"],
+            "tool": e.get("tool", ""),
+            "version": e.get("version", ""),
+            "arch": e["arch"],
+            "size": e["size"],
+            "sha256": e["sha256"],
+            "source": e.get("source", ""),
+            # A file of every architecture lies in the archive of each.
+            "archives": [a for a, members in archives.items() if e in members],
+        }
+        for e in sorted(bundled, key=lambda e: e["name"])
+    ]
+    (out / f"{prefix}-toolchain.json").write_text(
+        json.dumps(listing, indent=1) + "\n", encoding="utf-8"
+    )
+    written.append(out / f"{prefix}-toolchain.json")
+    sums = "".join(f"{sha256(path)}  {path.name}\n" for path in written)
+    (out / "SHA256SUMS").write_text(sums, encoding="utf-8")
+    log(f"{len(written) + 1} attachments of v{version} in {out}, {len(bundled)} files")
+    return [*written, out / "SHA256SUMS"]
 
 
 def update(parts: list[str]) -> None:
@@ -1752,7 +1847,7 @@ def update(parts: list[str]) -> None:
 
 
 def main() -> None:
-    """Run `update` or `add`."""
+    """Run `update`, `add`, `bundle` or `split-image`."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     parts = commands.add_parser("update", help="bring the toolchain to the pins and versions")
@@ -1762,8 +1857,16 @@ def main() -> None:
     add.add_argument("--arch", required=True, choices=[*KNOWN_ARCHITECTURES, "any"])
     add.add_argument("--kind", default="tool", choices=["tool", "model", "wheel", "license"])
     add.add_argument("--sha256", type=matching(r"[0-9a-fA-F]{64}"))
-    add.add_argument("--from", dest="origin", default="release", choices=["release", "source"])
+    add.add_argument("--from", dest="origin", default="source", choices=["release", "source"])
+    add.add_argument("--license", type=matching(r"[A-Za-z0-9.+() -]+"))
+    add.add_argument("--version", type=matching(r"[A-Za-z0-9][A-Za-z0-9._+~-]*"))
     add.add_argument("url", type=matching(r'https://[^\s"\\]+'))
+    bundled = commands.add_parser("bundle", help="the attachments of a release vX.Y.Z (REL-01)")
+    bundled.add_argument("--name", required=True, type=matching(r"[a-z0-9][a-z0-9._-]*"))
+    bundled.add_argument(
+        "--version", required=True, type=matching(r"\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?")
+    )
+    bundled.add_argument("--out", required=True, type=Path)
     split = commands.add_parser("split-image", help="one OCI archive per architecture (SET-08)")
     split.add_argument("--archive", required=True, type=Path)
     split.add_argument("--image", required=True, type=matching(r"[^\s@]+@sha256:[0-9a-f]{64}"))
@@ -1776,6 +1879,8 @@ def main() -> None:
             log(f"{args.out.name}: {args.image} for {args.arch}, {count} blobs")
         elif args.command == "add":
             add_file(args)
+        elif args.command == "bundle":
+            bundle(args.name, args.version, args.out)
         else:
             update(args.parts)
     except urllib.error.HTTPError as error:

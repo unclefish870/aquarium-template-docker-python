@@ -24,11 +24,11 @@ holds; the code is evidence, not the answer.
 ## 2. Building the decision tree
 
 Write the open decisions down as a tree before the first targeted round; the mandatory items of PLN-05 are its trunk,
-the requirements add the branches. An example for a program that imports bank statements:
+the requirements add the branches. An example for a program that imports supplier invoices:
 
 ```text
 purpose (confirmed)
- +-- io_definition: which banks, which file formats          fact
+ +-- io_definition: which suppliers, which file formats          fact
  |    +-- working_data: where the statements live            fact, then expert question
  |    |    +-- data_retention: how long they stay            expert question
  |    |    +-- backup: schedule, place, encryption           expert question
@@ -43,7 +43,7 @@ purpose (confirmed)
 The due questions of the first round here are `io_definition`, `network_access` and `external_access`: all three hang
 only on the confirmed purpose. `working_data` waits for the formats, because the answer may need a database.
 
-Re-draw the tree when an answer moves a branch: "the statements come from an online bank API" turns `io_definition`
+Re-draw the tree when an answer moves a branch: "the invoices come from a supplier's online API" turns `io_definition`
 into a question for `external_connections` and drops the file formats. Say in half a sentence when the number of open
 mandatory items changes (PLN-07).
 
@@ -73,7 +73,7 @@ precise. Question the user's wishes, never the fixed rules. The techniques:
 - **Scenarios at the edges.** Make the user decide concrete cases: the same file imported twice, an empty file, two
   people changing the same entry at once, the NAS share missing at start, a backup restored on a new machine. Every
   answer is an edge case for the plan (`edge_cases`, PLN-11).
-- **One meaning per word.** When the user says "account", ask whether they mean the bank account or the user account of
+- **One meaning per word.** When the user says "account", ask whether they mean the customer account at a supplier or the user account of
   the program; when one word names two things, settle on one name each and use it from then on. With German as a
   documentation language, the settled terms go into `docs/glossary.md` (DOC-07).
 - **Claims against evidence.** When the user describes how something works today, check it in the code, the material

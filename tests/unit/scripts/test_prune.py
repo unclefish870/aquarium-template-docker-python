@@ -610,3 +610,58 @@ def test_a_restored_block_brings_no_pointer_to_a_project_without_claude(tmp_path
     )
     assert (project / ".agents/skills/aquarium-alpha/SKILL.md").is_file()
     assert not (project / ".claude").exists()
+
+
+def test_path_hints_of_a_block_go_and_come_with_the_block_for_active_tools_only(
+    tmp_path: Path,
+) -> None:
+    """BLK-03, BLK-05: path hints of a block's skill follow both the block and the active tools."""
+    template = _with_skills(_make_repo(tmp_path / "template"))
+    blocks = template / "config/build/blocks.toml"
+    copilot_section = (
+        '\n[pointer.copilot]\nfiles = [".github/copilot-instructions.md", '
+        '".github/instructions/aquarium-*.instructions.md"]\n'
+    )
+    blocks.write_text(
+        blocks.read_text(encoding="utf-8").replace(
+            'files = ["CLAUDE.md", ".claude/skills/aquarium-*/**"]',
+            'files = ["CLAUDE.md", ".claude/skills/aquarium-*/**", ".claude/rules/aquarium-*.md"]',
+        )
+        + copilot_section
+        + '\n[pointer.cursor]\nfiles = [".cursor/rules/aquarium-*.mdc"]\n',
+        encoding="utf-8",
+    )
+    _write(template, ".github/copilot-instructions.md", "Read AGENTS.md.\n")
+    for skill in ("aquarium-main", "aquarium-alpha"):
+        _write(template, f".claude/rules/{skill}.md", f"# {skill}\n")
+        _write(template, f".github/instructions/{skill}.instructions.md", f"# {skill}\n")
+        _write(template, f".cursor/rules/{skill}.mdc", f"# {skill}\n")
+
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    # Prune alpha and claude/cursor, keeping only copilot.
+    prune.prune_repository(
+        project,
+        prune.Selection(
+            blocks=frozenset({"alpha"}),
+            pointers=frozenset({"claude", "cursor"}),
+        ),
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert not (project / ".claude").exists()
+    assert not (project / ".cursor").exists()
+    assert (project / ".github/instructions/aquarium-main.instructions.md").is_file()
+    assert not (project / ".github/instructions/aquarium-alpha.instructions.md").exists()
+
+    # Restoring alpha restores its Copilot hint, never Claude's or Cursor's.
+    restored = prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert ".github/instructions/aquarium-alpha.instructions.md" in restored.restored_files
+    assert not (project / ".claude").exists()
+    assert not (project / ".cursor").exists()

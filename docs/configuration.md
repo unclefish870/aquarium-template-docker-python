@@ -23,7 +23,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `/config/core.sqlite` | the program's own data: users, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.sqlite` | the data of the program's own modules, such as parameters, lists, rules and states | the program, through its modules' commands, and `manage migrate --database program` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile ([data.md](data.md#documents)), and the program's own | the program, through its Scribe | the start replaces the tool directory when the tools or the system changed | |
-| `/data` | the backups in `backups/`, your working data and what the program produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
+| `/data` | the backups in `backups/`, the external data the program works on and what it produces from them, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
 | `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to ([operations.md](operations.md)) | the program | written by the program | |
 | `/config/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
 | `/config/inbox/uploads` | uploads in pieces (module `transfer`), until their purpose takes the file | the program | removed when the upload is complete or canceled, or after `transfer.unfinished_hours` without a piece; never in a backup | |
@@ -124,7 +124,7 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `ui.theme` | `system`, `light`, `dark` | `system` | system, role, user | – | at once | Light, dark, or as the device is set. | |
 | `ui.sounds` | `true`, `false` | `false` | user | – | at once | A short tone when one of your jobs finished or failed. | <!-- aquarium:block feedback --> |
 | `ui.speech` | `true`, `false` | `false` | user | – | at once | Says aloud when one of your jobs finished or failed. | <!-- aquarium:block feedback --> |
-| `ui.notifications` | `true`, `false` | `false` | user | – | at once | A notification of the system when one of your jobs finished or failed while the page is not shown. | <!-- aquarium:block feedback --> |
+| `ui.notifications` | `true`, `false` | `false` | user | – | at once | A notification of the system when one of your jobs finished or failed while the page is not shown; a click on it opens the job. | <!-- aquarium:block feedback --> |
 | `log.level` | `debug`, `info`, `warning`, `error`, `critical` | `info` | system | `LOG_LEVEL` | at the next start | Log level of the services and of the log files; commands use -v and -q. | |
 | `log.files` | `true`, `false` | `false` | system | – | at the next start | Also write /config/logs/app.log and error.log. | |
 | `web.allowed_hosts` | text matching `([A-Za-z0-9.\-]+(:[0-9]{1,5})?(, *[A-Za-z0-9.\-]+(:[0-9]{1,5})?)*)?` | empty | system | `WEB_ALLOWED_HOSTS` | at the next start | Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local; behind a reverse proxy on a port of its own with that port, for example nas.local:8443. | |
@@ -206,7 +206,7 @@ The program calls the services it was built for, for example Home Assistant or P
 `connections.needs`, which the program brings; where a service is and how a call signs in belong to your
 installation, and an administrator sets a single need on the page "Connections" or with `edit connection` and
 `edit connection-secret`. A need marked `multiple: true` accepts several named connections created with
-`new connection <name> --need <need>` (globally unique `<name>`), for example several bank servers of the same
+`new connection <name> --need <need>` (globally unique `<name>`), for example several weather stations of the same
 protocol. The secret can also be the Docker secret `connection_<name>`, which wins. Every call goes
 only to the host of that address and follows no redirect to another one; addresses in the home network are allowed,
 the container itself and the metadata of a cloud never. An address with `http://` works, and the page and the status
@@ -222,7 +222,7 @@ it uses the external API.
 connections:
   needs:
     home_assistant: {purpose: "switches the lights", auth: [bearer], probe: "api/"}
-    fints: {purpose: "fetches bank statements", auth: [none], probe: "", multiple: true}
+    weather: {purpose: "fetches the weather reports", auth: [none], probe: "", multiple: true}
 ```
 
 The needs are written when the program is built, not by the person who installs it:

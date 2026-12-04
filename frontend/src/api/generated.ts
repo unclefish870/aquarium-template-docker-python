@@ -697,6 +697,7 @@ export type ScheduleList = {
       error_id: string | null;
     } | null;
     upcoming: string[];
+    preset: boolean;
   }[];
   next: string | null;
 };
@@ -728,6 +729,7 @@ export type ScheduleReport = {
       error_id: string | null;
     } | null;
     upcoming: string[];
+    preset: boolean;
   };
   changed: boolean;
   removed: boolean;
@@ -758,6 +760,7 @@ export type ScheduleReport = {
       error_id: string | null;
     } | null;
     upcoming: string[];
+    preset: boolean;
   } | null;
 };
 

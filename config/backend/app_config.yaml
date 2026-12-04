@@ -82,7 +82,7 @@ connections:
   # in the app (new connection, edit connection, edit connection-secret) or as the Docker secret connection_<name>.
   # Set multiple: true when administrators may create several named connections for the same need. For example:
   #   home_assistant: {purpose: "switches the lights", auth: [bearer], probe: "api/"}
-  #   fints: {purpose: "fetches bank statements", auth: [none], probe: "", multiple: true}
+  #   weather: {purpose: "fetches the weather reports", auth: [none], probe: "", multiple: true}
   needs: {}
   webhook_events:          # the only events a webhook may get; nothing else ever leaves through one
     - job_finished

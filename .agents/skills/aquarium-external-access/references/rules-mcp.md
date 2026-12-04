@@ -5,7 +5,7 @@ The MCP server makes the program usable by AI agents through the Model Context P
 (`external_access`, PLN-05), together with the external API and the API reference, and gone without it. Load this
 file whenever commands change and the block is kept.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 

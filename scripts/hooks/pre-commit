@@ -10,8 +10,24 @@ root=$(git rev-parse --show-toplevel)
 case " $(ps -o args= -p "$PPID" 2>/dev/null || true) " in
   *" --amend "*) export AQUARIUM_COMMIT=amend ;;
 esac
+# pre-commit sets the changes that are not staged aside as a patch while its hooks run. In the Git folder, which the
+# container sees, a container stopped hard leaves the patch on the host, where `git apply <patch>` brings the changes
+# back; in the container's own home it would be gone. A patch whose changes are back in the files goes after the run;
+# one of an earlier run that was stopped stays.
+PRE_COMMIT_HOME=$(git rev-parse --path-format=absolute --git-path aquarium/pre-commit)
+export PRE_COMMIT_HOME
+mkdir -p "$PRE_COMMIT_HOME"
+earlier=$(cd "$PRE_COMMIT_HOME" && ls -1)
 status=0
 "$root/scripts/dev" pre-commit run --hook-stage pre-commit || status=$?
+for patch in "$PRE_COMMIT_HOME"/patch*; do
+  [[ -f $patch ]] && ! grep -qxF "${patch##*/}" <<<"$earlier" || continue
+  if git apply --reverse --check "$patch" 2>/dev/null; then
+    rm -f "$patch"
+  else
+    echo "pre-commit: the changes that were not staged are in $patch; git apply $patch brings them back" >&2
+  fi
+done
 if ((status != 0)) && ! git diff --quiet -- AGENTS.md; then
   echo 'pre-commit: AGENTS.md has changes that are not staged; if they update "Current state", run' \
     'git add AGENTS.md and commit again (GIT-12)' >&2

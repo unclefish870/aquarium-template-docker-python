@@ -93,8 +93,8 @@ The same works for time: the measurement as the check, a threshold between the g
    shorten a timeout in the test, or repeat the critical part inside the test.
 2. **Red only with others:** another test left something behind in the same worker. `tests/conftest.py` cleans up
    with autouse fixtures what a started program leaves (database claims, cache shards, documents, audit threads, root
-   log handlers, the flag `serve` sets); a new kind of resource needs its own. A test that runs `git` must drop the
-   inherited `GIT_*` variables first. Find the polluter by running the failing test after halves of the file.
+   log handlers, the flag `serve` sets); a new kind of resource needs its own, as it drops the inherited variables
+   that bind Git to a repository. Find the polluter by running the failing test after halves of the file.
 3. **Red alone now and then:** a wait for a time instead of a state, an order of events taken for granted, a clock
    read twice, two processes or threads on one file. Wait for the state (a condition with a deadline, Playwright's
    `expect`); pass the time in; make the order explicit.

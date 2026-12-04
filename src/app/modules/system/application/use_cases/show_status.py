@@ -188,7 +188,7 @@ class ShowStatus:
 def _anonymous(connections: tuple[ConnectionStatus, ...]) -> tuple[ConnectionStatus, ...]:
     """The connections without where they go, and named ones of a need only by number.
 
-    An administrator names the connections of a `multiple` need, for example after a bank; who is
+    An administrator names the connections of a `multiple` need, for example after a station; who is
     no administrator sees `<need>_1`, `<need>_2`, … in the order of the names.
     """
     numbers: dict[str, int] = {}

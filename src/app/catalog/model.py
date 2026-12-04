@@ -145,6 +145,8 @@ class Command:
             command asks first, with a dry run, when the command of that line deletes data.
         exports: The key of the list whose rows the command writes as CSV, `dir_job` for
             `export job` (DAT-06); its arguments and their texts are the list's filters.
+        function: The ID of the function in `docs/functional-spec.md` the command offers, for
+            example `F-IMPORT-01` (DOC-05); the commands of Aquarium Core have none.
     """
 
     verb: str
@@ -180,6 +182,7 @@ class Command:
     schedulable: bool = False
     confirm_target: str | None = None
     exports: str | None = None
+    function: str | None = None
     # aquarium:begin block external-access
     # Never through an access from outside or MCP, whatever its role: the management of the
     # accesses themselves (UI-18, MCP-02).

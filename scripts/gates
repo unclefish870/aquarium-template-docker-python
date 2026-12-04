@@ -8,34 +8,54 @@
 #                                  gates, all tests with coverage and Hypothesis at full strength, Vitest with coverage,
 #                                  the security gate (SEC-13), the image build, the ldd gate (CTR-10), the end-to-end
 #                                  tests of the image and the load test against it
-#                                  and of the relational database gateway against PostgreSQL  # aquarium:block external-db
+# aquarium:begin block external-db
+#                                  and of the relational database gateway against PostgreSQL
+# aquarium:end block external-db
 #   scripts/gates mutation [--all] milestone end: mutation testing (QUA-11) of the files changed since the last green
 #                                  mutation run; --all mutates everything (before a release, in the closing milestone,
 #                                  in the CI)
 #
+# `check` and `full` test as deep as config/build/gates.toml says (short, standard, thorough); `--depth <depth>` takes
+# another one for this run.
+#
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
 # the dev container has no Docker socket; inside it, `check` and `full` run the code gates and then name the host
-# command when the image gates are due. A green `check` or `full` records the state it checked, a green `mutation`
-# its own: a Git tree of every file Git would commit, in .git/aquarium/, never in the index or a commit. Without a
-# recorded state, `check` and `mutation` take everything.
+# command when the image gates are due. A green `check` or `full` records the state it checked, a green `full` that
+# ran Aquarium Core's tests also as Core's last green state, a green `mutation` its own: a Git tree of every file Git
+# would commit, in .git/aquarium/, never in the index or a commit. Without a recorded state, `check` and `mutation`
+# take everything.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 GREEN=$(git rev-parse --git-path aquarium/green)
+CORE_GREEN=$(git rev-parse --git-path aquarium/core-green)
+# How deep `check` and `full` test (QUA-14): from config/build/gates.toml, or --depth for one run.
+DEPTH=$(sed -n 's/^depth *= *"\([a-z]*\)".*/\1/p' config/build/gates.toml 2>/dev/null | head -n 1)
+DEPTH=${DEPTH:-standard}
+if [[ ${2:-} == --depth ]]; then
+  DEPTH=${3:-}
+  set -- "$1" "${@:4}"
+fi
+[[ $DEPTH =~ ^(short|standard|thorough)$ ]] || {
+  echo "gates: depth $DEPTH is not short, standard or thorough" >&2
+  exit 2
+}
 MUTATION_GREEN=$(git rev-parse --git-path aquarium/mutation-green)
 
 # The tree of every file Git would commit, uncommitted and untracked ones included, through a temporary index.
 worktree() {
-  local index tree
+  local index src tree
   index=$(mktemp)
-  cp "$(git rev-parse --git-path index)" "$index"
+  src=$(git rev-parse --git-path index)
+  if [[ -f $src ]]; then cp "$src" "$index"; else rm -f "$index"; fi
   GIT_INDEX_FILE=$index git add --all
   tree=$(GIT_INDEX_FILE=$index git write-tree)
   rm -f "$index"
   echo "$tree"
 }
 
-# The files that differ between the recorded state in $1 and the tree $2, or `*` when nothing usable is recorded.
+# The files that differ between the recorded state in $1 and the tree $2, or `*` when nothing usable is recorded. A
+# moved file is listed under its old and its new path, whatever diff.renames says.
 changed_since() {
   local base
   base=$(cat "$1" 2>/dev/null || true)
@@ -43,12 +63,40 @@ changed_since() {
     echo '*'
     return
   fi
-  git diff --name-only "$base" "$2"
+  git diff --no-renames --name-only "$base" "$2"
 }
 
 record() {  # $1 = file, $2 = tree
   mkdir -p "$(dirname "$1")"
   echo "$2" >"$1"
+}
+
+commit_core_green() {
+  [[ -f $CORE_GREEN.pending ]] && mv "$CORE_GREEN.pending" "$CORE_GREEN" || true
+}
+
+# Leaves out Aquarium Core pytest tests on non-thorough depths when Core is unchanged since CORE_GREEN (QUA-14).
+# Returns 0 when Aquarium Core tests stay active, 1 when they are left out. Only scripts/core_changed.py's answer
+# that no file of Aquarium Core changed (1) leaves them out; when it or the list of changes fails, they run.
+core_tests_needed() {  # $1 = tree
+  local core_changed status=0
+  unset AQUARIUM_PROJECT_TESTS_ONLY
+  [[ $DEPTH == thorough ]] && return 0
+  core_changed=$(changed_since "$CORE_GREEN" "$1") || {
+    echo "== the changes since Aquarium Core's last green run are unknown: its tests run (QUA-14)"
+    return 0
+  }
+  if [[ -n $core_changed ]]; then
+    printf '%s\n' "$core_changed" | python3 scripts/core_changed.py || status=$?
+    ((status == 0)) && return 0
+    if ((status != 1)); then
+      echo "== scripts/core_changed.py failed ($status): Aquarium Core counts as changed, its tests run (QUA-14)"
+      return 0
+    fi
+  fi
+  export AQUARIUM_PROJECT_TESTS_ONLY=1
+  echo "== Aquarium Core unchanged since its last green run: its tests are left out (QUA-14)"
+  return 1
 }
 
 fast() {
@@ -74,16 +122,25 @@ MUTATION_MINIMUM=80
 PYTHON='src/* tests/* config/* reference/* scripts/* pyproject.toml uv.lock'
 FRONTEND='frontend/* config/frontend/*'
 # A change that can alter what the browser gets or how serve answers it.
-WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/frontend/* config/settings/* tests/browser/* tests/support/browsing.py'
+WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/frontend/* config/settings/* tests/browser/*'
+WEB+=' tests/support/browsing.py'
 # Inputs of the bundle and prune checks.
-BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* config/frontend/* tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
+BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* config/frontend/*'
+BUNDLES+=' tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
 # What scripts/prune reads, besides the marks of the block in the changed files themselves (marked).
 PRUNE='config/build/* pyproject.toml uv.lock frontend/package.json frontend/package-lock.json scripts/prune'
 PRUNE+=' scripts/prune.py tests/support/blocks.py tests/template/*'
 # serve and its worker processes.
-WORKERS='src/app/entrypoints/web/* src/app/entrypoints/watcher.py src/app/platform/* src/app/processes.py tests/integration/test_web_workers.py tests/integration/test_capacity_program.py tests/integration/test_crashes_program.py tests/integration/test_steady_program.py tests/steady/* tests/support/serving.py'
+WORKERS='src/app/entrypoints/web/* src/app/entrypoints/watcher.py src/app/platform/* src/app/processes.py'
+WORKERS+=' tests/integration/test_web_workers.py tests/integration/test_capacity_program.py'
+WORKERS+=' tests/integration/test_crashes_program.py tests/integration/test_steady_program.py tests/steady/*'
+WORKERS+=' tests/support/serving.py'
+# The VFS of the temporary databases, whose tests of the line need /dev/shm for themselves (DAT-08).
+SCRATCH='src/native/* src/app/platform/scratch.py tests/unit/platform/test_scratch.py'
 # Inputs of the image and its end-to-end tests.
-IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/processes.py src/app/__main__.py tests/e2e/* tests/support/https_proxy.py scripts/gates'
+IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json'
+IMAGE+=' frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/processes.py'
+IMAGE+=' src/app/__main__.py src/native/* tests/e2e/* tests/support/https_proxy.py scripts/gates'
 
 # Succeeds when one of the changed paths ($1, one per line, `*` for all) matches one of the patterns in $2.
 touches() {
@@ -121,14 +178,17 @@ marked() {
   return 1
 }
 
-check_code() {  # $1 = changed paths
-  local changed=$1 files german
+# `check` runs a selection of the tests, so it never records Aquarium Core's last green state (QUA-14).
+check_code() {  # $1 = changed paths, $2 = tree
+  local changed=$1 tree=$2 files german
+  unset AQUARIUM_PROJECT_TESTS_ONLY
   fast
+  core_tests_needed "$tree" || true  # left out: it exports AQUARIUM_PROJECT_TESTS_ONLY
   if touches "$changed" "$PYTHON"; then
     echo "== integration tests, in parallel, in a random order (QUA-09)"
-    pytest -q -n auto -m "not serial and not heavy" tests/integration
+    selected_tests pytest -q -n auto -m "$(deep "not serial and not heavy")" tests/integration
     echo "== the unit and integration tests with processes or a program of their own, $HEAVY_WORKERS at a time"
-    pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" tests/unit tests/integration
+    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" tests/unit tests/integration
   fi
   if touches "$changed" "$FRONTEND"; then
     files=$(matching "$changed" 'frontend/src/* frontend/tests/*' | sed 's|^frontend/||')
@@ -143,17 +203,19 @@ check_code() {  # $1 = changed paths
   fi
   if touches "$changed" "$WEB"; then
     echo "== the browser tests, $HEAVY_WORKERS at a time"
-    pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" tests/browser
+    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" tests/browser
   fi
   # Only the template has the matrix of pruned blocks; a project drops tests/template/ in its setup step (SET-04).
-  if [[ -d tests/template ]] && { touches "$changed" "$BUNDLES" || marked "$(matching "$changed" 'frontend/*')" '[a-z-]+'; }; then
+  if [[ -d tests/template ]] \
+    && { touches "$changed" "$BUNDLES" || marked "$(matching "$changed" 'frontend/*')" '[a-z-]+'; }; then
     echo "== the interface without each of its blocks, $HEAVY_WORKERS at a time"
-    pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" tests/template/test_pruned_frontend.py
+    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" \
+      tests/template/test_pruned_frontend.py
   fi
   # aquarium:begin block external-access
   if [[ -d tests/template ]] && { touches "$changed" "$PRUNE" || marked "$changed" external-access; }; then
     echo "== the program without the block external-access: what is left of it, and the copy's own tests"
-    pytest -q -n "$HEAVY_WORKERS" tests/template/test_pruned_outside.py
+    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" tests/template/test_pruned_outside.py
   fi
   # aquarium:end block external-access
   # aquarium:begin block external-connections
@@ -161,39 +223,70 @@ check_code() {  # $1 = changed paths
     && { touches "$changed" 'config/build/* pyproject.toml uv.lock tests/support/blocks.py tests/template/*' \
       || marked "$changed" external-connections; }; then
     echo "== the program without the block external-connections: no call outside, and the copy's own tests"
-    pytest -q -n "$HEAVY_WORKERS" tests/template/test_pruned_connections.py
+    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" tests/template/test_pruned_connections.py
   fi
   # aquarium:end block external-connections
   # aquarium:begin language de
   german="$PRUNE config/frontend/i18n/* config/settings/settings.xml src/app/kernel/settings.py"
   if [[ -d tests/template ]] && { touches "$changed" "$german" || marked "$changed" de; }; then
     echo "== the program without German (English only), and the copy's own tests"
-    pytest -q -n "$HEAVY_WORKERS" tests/template/test_pruned_english.py
+    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" tests/template/test_pruned_english.py
   fi
   # aquarium:end language de
   local serial=()
   if touches "$changed" "$WEB"; then serial+=(tests/browser); fi
   if touches "$changed" "$BUNDLES"; then serial+=(tests/integration/test_vue_bundles.py); fi
+  if touches "$changed" "$SCRATCH"; then serial+=(tests/unit/platform/test_scratch.py); fi
   if touches "$changed" "$WORKERS"; then
     serial+=(tests/integration/test_web_workers.py tests/integration/test_capacity_program.py)
     serial+=(tests/integration/test_crashes_program.py tests/integration/test_steady_program.py)
   fi
   if ((${#serial[@]})); then
     echo "== the tests that need the machine or a shared file for themselves: ${serial[*]}"
-    pytest -q -m serial "${serial[@]}"
+    selected_tests pytest -q -m "$(deep serial)" "${serial[@]}"
   fi
+  unset AQUARIUM_PROJECT_TESTS_ONLY
 }
 
-full_code() {
+# The properties' strength and the tests of a depth: the stress tests (`deep`) only at thorough.
+profile() { case $DEPTH in short) echo fast ;; standard) echo standard ;; *) echo full ;; esac; }
+deep() { [[ $DEPTH == thorough ]] && echo "$1" || echo "($1) and not deep"; }
+
+# pytest ends with 5 when a marker selects no test, which a depth may do.
+selected_tests() {
+  local status=0
+  "$@" || status=$?
+  ((status == 0 || status == 5))
+}
+
+full_code() {  # $1 = tree
+  local tree=$1 core_ran=0 include
+  rm -f "$CORE_GREEN.pending"
+  unset AQUARIUM_PROJECT_TESTS_ONLY
   fast
-  echo "== all tests with coverage, Hypothesis at full strength: in parallel, in a random order (QUA-09)"
-  HYPOTHESIS_PROFILE=full pytest -q -n auto -m "not serial and not heavy" --cov --cov-report=
+  if core_tests_needed "$tree"; then core_ran=1; fi
+  echo "== all tests with coverage, depth $DEPTH: in parallel, in a random order (QUA-09)"
+  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n auto -m "$(deep "not serial and not heavy")" --cov \
+    --cov-report=
   echo "== the tests with their own serve and browser or a build of the interface, $HEAVY_WORKERS at a time"
-  HYPOTHESIS_PROFILE=full pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" --cov --cov-append --cov-report=
+  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" \
+    --cov --cov-append --cov-report=
   echo "== the tests that need the machine or a shared file for themselves, one at a time"
-  HYPOTHESIS_PROFILE=full pytest -q -m serial --cov --cov-append --cov-report=term
-  echo "== coverage of kernel, domain and application at least 90 % (QUA-10)"
-  coverage report --include="$CORE" --fail-under=90 --skip-covered
+  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -m "$(deep serial)" --cov --cov-append --cov-report=term
+  if ((core_ran)); then
+    echo "== coverage of kernel, domain and application at least 90 % (QUA-10)"
+    coverage report --include="$CORE" --fail-under=90 --skip-covered
+  else
+    include=$(python3 scripts/core_changed.py --project-coverage-include)
+    if [[ -n $include ]]; then
+      echo "== coverage of the project's modules (domain and application) at least 90 % (QUA-10)"
+      coverage report --include="$include" --fail-under=90 --skip-covered
+    else
+      echo "== coverage: no domain or application code in the project's modules yet; Aquarium Core was checked on" \
+        "its last green run (QUA-10)"
+    fi
+  fi
+  unset AQUARIUM_PROJECT_TESTS_ONLY
   echo "== Vitest with coverage (Vue components, UI-09, QUA-10)"
   python3 scripts/vue.py test
   echo "== pip-audit (every package of uv.lock, SEC-13)"
@@ -206,6 +299,7 @@ full_code() {
   gitleaks git --redact --no-banner
   echo "== .secrets/ is ignored"
   git check-ignore --quiet .secrets/ || { echo ".secrets/ is not ignored by Git (SEC-06)" >&2; return 1; }
+  if ((core_ran)); then record "$CORE_GREEN.pending" "$tree"; fi
 }
 
 # Mutation testing (QUA-11) of the changed paths in $1 (`*` for all), each tool at least $MUTATION_MINIMUM % killed.
@@ -319,7 +413,8 @@ image_gates() {
   echo "== end-to-end tests of the image"
   tests/e2e/run "$image"
   echo "== end-to-end tests of serve: health over HTTP, load test, memory emergency mode"
-  tests/e2e/serve "$image"
+  case $DEPTH in short) LOAD_SECONDS=0 ;; standard) LOAD_SECONDS=10 ;; *) LOAD_SECONDS=30 ;; esac
+  LOAD_SECONDS=$LOAD_SECONDS tests/e2e/serve "$image"
   # aquarium:begin block external-db
   echo "== end-to-end tests of the relational database gateway against PostgreSQL"
   tests/e2e/database "$image"
@@ -340,37 +435,42 @@ case ${1:-} in
       exit 0
     fi
     if inside; then
-      check_code "$changed"
+      check_code "$changed" "$tree"
       if touches "$changed" "$IMAGE"; then
         echo "Code gates green. The change reaches the image: run scripts/gates check on the host." >&2
         exit 3
       fi
     else
       mapfile -t paths <<<"$changed"
-      scripts/dev scripts/gates check-code "${paths[@]}"
+      scripts/dev scripts/gates check-code --depth "$DEPTH" "$tree" "${paths[@]}"
       if touches "$changed" "$IMAGE"; then image_gates; fi
     fi
     record "$GREEN" "$tree"
     echo "Check gates green."
     ;;
-  check-code)  # internal: the code part of `check`, in the dev container; the changed paths as arguments
-    shift
-    check_code "$(printf '%s\n' "$@")"
+  check-code)  # internal: the code part of `check`, in the dev container; tree, then changed paths
+    tree=$2
+    shift 2
+    check_code "$(printf '%s\n' "$@")" "$tree"
     ;;
   full)
     tree=$(worktree)
     if inside; then
-      full_code
+      full_code "$tree"
       echo "Code gates green. The image gates need Docker: run scripts/gates full on the host." >&2
       exit 3
     fi
-    scripts/dev scripts/gates full-code
+    scripts/dev scripts/gates full-code --depth "$DEPTH" "$tree"
     image_gates
     record "$GREEN" "$tree"
+    commit_core_green
     echo "Full gates green."
     ;;
-  full-code)  # internal: the code part of `full`, in the dev container
-    full_code
+  full-code)  # internal: the code part of `full`, in the dev container; optional tree as $2
+    full_code "${2:-$(worktree)}"
+    ;;
+  record-core)  # internal: records the current tree as the last green state of Aquarium Core (QUA-14)
+    record "$CORE_GREEN" "$(worktree)"
     ;;
   mutation)
     if ! inside; then exec scripts/dev scripts/gates "$@"; fi
@@ -385,7 +485,7 @@ case ${1:-} in
     echo "Mutation gates green."
     ;;
   *)
-    echo "usage: scripts/gates fast|check|full|mutation [--all]" >&2
+    echo "usage: scripts/gates fast|check|full [--depth short|standard|thorough]|mutation [--all]" >&2
     exit 2
     ;;
 esac

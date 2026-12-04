@@ -257,6 +257,45 @@ FIXED = {
     "media_type": "shipped reference data, replaced with each update",
 }
 
+# What a process or the browser keeps in memory beside the caches (DAT-18), each bounded by its
+# design and so without a clean-up: the file, the text there that bounds it, and how. Every
+# `functools.cache` of the program is one of them.
+IN_MEMORY = (
+    ("src/app/platform/system.py", "@functools.cache\ndef read_banner(", "one value, the banner"),
+    (
+        "src/app/platform/django_setup.py",
+        "@functools.cache\ndef migration_files(",
+        "one value per folder of migrations, and the program reads its own",
+    ),
+    (
+        "src/app/platform/live_settings.py",
+        "class LiveSettings:",
+        "one set of effective settings per process, replaced when their version moves",
+    ),
+    (
+        "src/app/platform/versions.py",
+        "class _Request(threading.local):",
+        "the counters of the kinds once per thread, read anew for each request",
+    ),
+    (
+        "frontend/src/api/http.ts",
+        "const REMEMBERED = 50;",
+        "the browser's last 50 answers with their ETag, the oldest dropped first",
+    ),
+    (
+        "frontend/src/app/main.ts",
+        ".use(PiniaColada)",
+        "the answers of Pinia Colada: one that no view uses goes after its gcTime of 5 minutes",
+    ),
+    # aquarium:begin block installable-app
+    (
+        "frontend/build/installable-app.ts",
+        "expiration: { maxEntries: 20 }",
+        "the service worker's copies of the app's page, at most 20, beside the files of one build",
+    ),
+    # aquarium:end block installable-app
+)
+
 
 def _modeled() -> set[str]:
     texts = [path.read_text(encoding="utf-8") for path in SRC.rglob("models.py")]
@@ -340,3 +379,36 @@ def test_every_clean_up_exists_runs_and_is_tested(store: Store) -> None:
             and (name == "__call__" or re.search(rf"\b{re.escape(name)}\(", text))
             for text in tests.values()
         ), f"no test covers {cleaner}"
+
+
+@pytest.mark.parametrize(("file", "bound", "how"), IN_MEMORY, ids=[e[0] for e in IN_MEMORY])
+def test_what_stays_in_memory_has_the_bound_the_list_names(file: str, bound: str, how: str) -> None:
+    assert bound in (ROOT / file).read_text(encoding="utf-8"), f"{file}: {bound!r} ({how}) is gone"
+
+
+def test_every_value_a_function_keeps_is_in_the_list() -> None:
+    """A new `functools.cache` must say how it stays small before its tests pass (DAT-17)."""
+    memo = re.compile(
+        r"^@(?:functools\.)?(?:cache|lru_cache)\b[^\n]*\n(?:@[^\n]*\n)*def (\w+)\(", re.M
+    )
+    listed = {(file, bound) for file, bound, _ in IN_MEMORY}
+    missing = [
+        f"{path.relative_to(ROOT)}:{name}"
+        for path in sorted((SRC / "app").rglob("*.py"))
+        for name in memo.findall(path.read_text(encoding="utf-8"))
+        if not any(
+            file == path.relative_to(ROOT).as_posix() and f"def {name}(" in bound
+            for file, bound in listed
+        )
+    ]
+    assert not missing, f"kept values without an entry in IN_MEMORY: {missing}"
+
+
+def test_the_browser_keeps_an_unused_answer_only_for_pinia_coladas_gc_time() -> None:
+    """No query sets its own `gcTime`, which could keep an answer no view uses for ever."""
+    sources = [
+        path
+        for path in sorted((ROOT / "frontend" / "src").rglob("*"))
+        if path.suffix in {".ts", ".vue"} and "gcTime" in path.read_text(encoding="utf-8")
+    ]
+    assert not sources, f"gcTime set in {sources}"

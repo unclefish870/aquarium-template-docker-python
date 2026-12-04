@@ -2,7 +2,7 @@
 
 The interfaces every program has, the one Vue app, its state, data and forms, how Vue is written, the frontend build and supply chain, and the texts in every UI language. The tools and their rules of use are in `aquarium-stack` (STK-02). Load this file whenever the web interface is planned, built or changed, and for the UI language question.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -24,8 +24,6 @@ programs grow a browser interface later anyway. "FastAPI or Flask for small prog
 Django (STK-07). "Access from outside in every program": a sign-in for other programs that most programs never use is
 still a door to secure. "The external API, MCP and the reference each on its own": an agent over MCP and a script
 over the API are the same access from outside, signed in the same way.
-
-**Applies when.** Always.
 
 ---
 
@@ -60,8 +58,6 @@ rules, the same components and the same tests.
 **Rejected alternatives.** "Server-rendered pages with Vue islands where needed": two ways to build a screen, and the
 line between them moves with every requirement. "A second app for administration": the same components twice.
 
-**Applies when.** Always.
-
 ---
 
 ## UI-08 State, data and forms
@@ -87,8 +83,6 @@ generated from the catalog mean the browser checks exactly what the server check
 **Rejected alternatives.** "Pinia for everything": server data would be cached by hand in every store. "vee-validate
 or FormKit": they duplicate `useForm` and lag behind the Zod version (STK-07). "Hand-written validation rules in the
 browser": a second source next to the catalog.
-
-**Applies when.** Always.
 
 ---
 
@@ -121,8 +115,6 @@ searchable and reviewable.
 **Rejected alternatives.** "Options API or mixed styles": two patterns for the same thing (ARC-08). "Runtime template
 compilation": needs `unsafe-eval` in the CSP. "Automatic imports": hidden dependencies and generated declaration files.
 
-**Applies when.** Always.
-
 ---
 
 ## UI-10 Frontend build and supply chain
@@ -153,8 +145,6 @@ archives make the build reproducible; hashed names let browsers cache for good a
 **Rejected alternatives.** "`npm install` in the build": the result depends on the registry on build day. "Fixed file
 names": browsers either check again and again or keep old files after an update. "A rebuild on every change instead of
 the dev server": slow, and a second way to develop the interface.
-
-**Applies when.** Always.
 
 ---
 
@@ -192,5 +182,3 @@ source for every interface keeps the wording identical.
 **Rejected alternatives.** "vue-i18n": a second translation system next to the JSON files (STK-07). "gettext for
 everything": a second format next to JSON. "English by default": the program may be meant for people who do not read
 English.
-
-**Applies when.** Always.

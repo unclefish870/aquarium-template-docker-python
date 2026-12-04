@@ -37,11 +37,18 @@ def _schedules(cli: Cli) -> dict[str, dict[str, object]]:
 
 def test_the_backup_schedule_is_there_and_held_until_it_is_unheld(cli: Cli) -> None:
     preset = _schedules(cli)["backup"]
-    assert (preset["when"], preset["line"], preset["held"], preset["next_run"]) == (
+    assert (
+        preset["when"],
+        preset["line"],
+        preset["held"],
+        preset["next_run"],
+        preset["preset"],
+    ) == (
         "0 3 * * *",
         "backup",
         True,
         None,
+        True,
     )
     listed = cli("dir", "schedule", "--lang", "en")
     assert "backup" in listed.stdout and "held" in listed.stdout

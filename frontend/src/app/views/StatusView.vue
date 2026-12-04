@@ -25,6 +25,7 @@ import { problem } from "../feedback";
 import { BADGE, load, progress, continuable, useJobList, what } from "../jobs";
 import { usePolling } from "../polling";
 import { proxyNotTrusted } from "../proxy";
+import { quotaCores } from "../quota";
 import { sessionQuery, useTexts } from "../session";
 import { TOOL_TONE } from "../tools";
 import { useJobActions } from "../job-actions";
@@ -33,6 +34,12 @@ import HttpsWarning from "../../outside/HttpsWarning.vue"; // aquarium:block ext
 const StatusCharts = defineAsyncComponent(() => import("../../charts/StatusCharts.vue"));
 
 const { t, format } = useTexts();
+
+/** The CPU quota under the cores, in cores; none without a quota. */
+function quotaHint(quota: string | null): string | undefined {
+  const cores = quotaCores(quota);
+  return cores === null ? undefined : t("vue.status.quota", { cores });
+}
 const session = useQuery(sessionQuery);
 const account = computed(() => session.data.value?.account);
 const admin = computed(() => account.value?.admin === true);
@@ -257,7 +264,7 @@ const operation = computed(() => {
         <StatCard
           :label="t('vue.status.cores')"
           :value="server.cores"
-          :hint="server.quota ? t('vue.status.quota', { quota: server.quota }) : undefined"
+          :hint="quotaHint(server.quota)"
         />
       </div>
       <div class="col-sm-6 col-xl-3">

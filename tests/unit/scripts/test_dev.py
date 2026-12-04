@@ -1,4 +1,7 @@
-"""scripts/dev loads the toolchain before a build and lets the update run without it (REL-02)."""
+"""scripts/dev loads the toolchain before a build and lets the update run without it (REL-02).
+
+It activates the Git hooks (GIT-04) without getting in the way of a call beside it.
+"""
 
 import os
 import shutil
@@ -12,6 +15,12 @@ DOCKER = """#!/bin/sh
 echo "$*" >>"$DOCKER_LOG"
 case "$*" in *"config --images"*) echo dev-image ;; esac
 """
+# Git without the settings of this computer, as in a fresh clone.
+GIT_ENV = {
+    **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
 
 
 def _dev(tmp_path: Path, *args: str) -> tuple[subprocess.CompletedProcess[str], str]:
@@ -26,7 +35,7 @@ def _dev(tmp_path: Path, *args: str) -> tuple[subprocess.CompletedProcess[str], 
     for script in (fetch, tools / "docker"):
         script.chmod(0o755)
     log = tmp_path / "docker.log"
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "AQUARIUM_DEV"))}
+    env = {k: v for k, v in GIT_ENV.items() if not k.startswith("AQUARIUM_DEV")}
     env |= {"PATH": f"{tools}:{env['PATH']}", "DOCKER_LOG": str(log)}
     done = subprocess.run(  # noqa: S603 - the copied script, a list without shell
         [str(project / "scripts" / "dev"), *args],
@@ -52,3 +61,40 @@ def test_the_update_runs_although_files_in_no_release_are_missing(tmp_path: Path
     assert "the update loads what is missing" in done.stderr
     assert "build" not in docker
     assert "run --rm -T dev python3 scripts/toolchain.py update" in docker
+
+
+def _repository(tmp_path: Path) -> Path:
+    """The project as a Git repository, before scripts/dev is copied into it."""
+    project = tmp_path / "project"
+    project.mkdir()
+    _git(project, "init", "-q")
+    return project
+
+
+def _git(project: Path, *args: str) -> str:
+    done = subprocess.run(  # noqa: S603 - git with fixed arguments
+        ["git", *args],  # noqa: S607 - git from PATH
+        cwd=project,
+        env=GIT_ENV,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout
+
+
+def test_the_first_call_activates_the_git_hooks(tmp_path: Path) -> None:
+    project = _repository(tmp_path)
+    done, _ = _dev(tmp_path, "--no-build", "true")
+    assert done.returncode == 0, done.stderr
+    assert _git(project, "config", "--get", "core.hooksPath") == "scripts/hooks\n"
+
+
+def test_a_call_beside_one_that_writes_gits_configuration_goes_on(tmp_path: Path) -> None:
+    # The hooks are active, and another call holds Git's lock on its configuration this moment.
+    project = _repository(tmp_path)
+    _git(project, "config", "core.hooksPath", "scripts/hooks")
+    (project / ".git" / "config.lock").touch()
+    done, docker = _dev(tmp_path, "--no-build", "true")
+    assert done.returncode == 0, done.stderr
+    assert "run --rm -T dev true" in docker

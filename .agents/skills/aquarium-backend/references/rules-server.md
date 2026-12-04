@@ -2,7 +2,7 @@
 
 The web server and its processes, the Django pages outside the Vue app, notifications, `/llms.txt`, the HTTP API generated from the catalog, uploads and downloads, and calls to other services. The tools and their rules of use are in `aquarium-stack` (STK-02); the CLI has its own file (`rules-cli.md`). Load this file whenever the server side of the web interface or the API is planned, built or changed.
 
-Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
 
 ---
 
@@ -46,8 +46,6 @@ the same host under another load. "WebSockets or Server-Sent Events": with sever
 shared channel layer (Redis, STK-07), and progress every few seconds does not need them. "A SharedWorker that polls once
 for all tabs": hidden tabs pause anyway, so mostly one tab asks; it needs a fallback where browsers lack it (Chrome on
 Android until 2026), a second data path next to Pinia Colada and exceptions in the CSP.
-
-**Applies when.** Always.
 
 ---
 
@@ -113,8 +111,6 @@ look, with no texts of the program. "Django pages with htmx for the sign-in": a 
 components next to the app's. "A native fallback below the error pages": one more page technique for a case whose
 cause the log already names.
 
-**Applies when.** Always.
-
 ---
 
 ## UI-04 Django specifics
@@ -123,7 +119,7 @@ cause the log already names.
 
 | Topic | Django |
 | --- | --- |
-| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles, restores a backup and imports settings, which bring back or change both; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a bank account; code and API fields keep `account` |
+| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles, restores a backup and imports settings, which bring back or change both; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a customer account; code and API fields keep `account` |
 | ORM | every table of the program, with Django migrations per app (DAT-04): accounts, sessions and sign-in protection, the tables of the frame, of the blocks and of the platform in `/config/core.sqlite`, those of the program's own modules in `/config/program.sqlite` (DAT-03); the adapters use it below the ports, raw SQL only where the ORM cannot (DAT-14) |
 | Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area; the tables of `django-oauth-toolkit` too are managed only through catalog commands |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
@@ -140,8 +136,6 @@ a glance what an account may do, and an access from outside could not be held to
 roles that manage accounts or roles": a role could grant itself everything. "A separate `manage.py`": a second entry point next to the CLI. "`manage` passes everything on": `createsuperuser`
 and `changepassword` would manage accounts past the use cases and the audit (LOG-14).
 "Own values in `settings.py`": they would bypass the value precedence (FMT-11).
-
-**Applies when.** Always.
 
 ---
 
@@ -175,8 +169,6 @@ the documentation links and the discovery chain (CLI-11), including the OpenAPI 
 server without guessing.
 
 **Rejected alternatives.** "Rely on the README": an agent that only knows the URL does not see the repository.
-
-**Applies when.** Always.
 
 ---
 
@@ -354,7 +346,7 @@ below the connection's base address, its parameters and body) and reads the answ
 - **Need and values.** What the program calls is fixed when it is built: each service is a need in
   `connections.needs` of `app_config.yaml`, with its purpose, the ways it may sign in (`none`, `bearer`, `header`,
   `basic`), the path that tells whether it answers, an optional `multiple: true` when an installation connects to
-  several endpoints of the same kind (for example several bank servers or printers), and a text
+  several endpoints of the same kind (for example several weather stations or printers), and a text
   `status.connection_name.<need>` in every UI language. Where a service is and its secret belong to the installation:
   an administrator sets a single need on the page "Connections" or with `edit connection` and
   `edit connection-secret`, and adds named instances of a `multiple` need with `new connection <name> --need <need>`

@@ -43,19 +43,19 @@ const DOCS: Connection = {
   auth: null,
   secret: "missing",
 };
-const BANK_NEED: OfferedNeed = {
-  name: "fints",
-  purpose: "fetches bank statements",
+const STATION_NEED: OfferedNeed = {
+  name: "weather",
+  purpose: "fetches the weather reports",
   auth_offered: ["none", "bearer"],
 };
-const SPARKASSE: Connection = {
-  name: "sparkasse",
-  need: "fints",
+const STATION_B: Connection = {
+  name: "station_b",
+  need: "weather",
   multiple: true,
-  purpose: "fetches bank statements",
+  purpose: "fetches the weather reports",
   auth_offered: ["none", "bearer"],
   set_up: true,
-  base_url: "https://fints.sparkasse.example/",
+  base_url: "https://feed.station-b.example/",
   auth: "none",
   header: null,
   secret: "none",
@@ -130,9 +130,9 @@ describe("the services", () => {
   });
 
   it("name the connections of a need this version no longer offers, which only deleting removes", async () => {
-    listing([HOME], [], [], ["sparkasse"]);
+    listing([HOME], [], [], ["station_b"]);
     const { wrapper } = await mountApp();
-    expect(wrapper.find(".alert-warning").text()).toContain("never called: sparkasse");
+    expect(wrapper.find(".alert-warning").text()).toContain("never called: station_b");
   });
 
   it("say so when the program calls none, and when they cannot be read", async () => {
@@ -285,17 +285,17 @@ describe("the services", () => {
   });
 
   it("create and delete named connections for a multiple need", async () => {
-    listing([], [], [BANK_NEED]);
+    listing([], [], [STATION_NEED]);
     const created: unknown[] = [];
     const deleted: string[] = [];
     server.use(
       http.post("/api/v1/new/connection", async ({ request }) => {
         created.push(await request.json());
-        return HttpResponse.json({ schema_version: 1, connection: SPARKASSE, changed: true });
+        return HttpResponse.json({ schema_version: 1, connection: STATION_B, changed: true });
       }),
       http.delete("/api/v1/del/connection", ({ request }) => {
         deleted.push(new URL(request.url).search);
-        return HttpResponse.json({ schema_version: 1, connection: SPARKASSE, changed: true });
+        return HttpResponse.json({ schema_version: 1, connection: STATION_B, changed: true });
       }),
     );
     const { wrapper } = await mountApp();
@@ -304,34 +304,34 @@ describe("the services", () => {
     const nameInput = await shown<HTMLInputElement>(
       ".modal input[autocomplete=off]:not([type=url])",
     );
-    typeInto(nameInput, "sparkasse");
+    typeInto(nameInput, "station_b");
     const urlInput = await shown<HTMLInputElement>(".modal input[type=url]");
-    typeInto(urlInput, "https://fints.sparkasse.example/");
+    typeInto(urlInput, "https://feed.station-b.example/");
     (editDialog()?.querySelector("form") as HTMLFormElement).requestSubmit();
     await confirmWith("Create");
     await vi.waitFor(() => expect(created).toHaveLength(1));
     expect(created[0]).toEqual({
-      name: "sparkasse",
-      need: "fints",
-      url: "https://fints.sparkasse.example/",
+      name: "station_b",
+      need: "weather",
+      url: "https://feed.station-b.example/",
       auth: "none",
       timeout: 30,
     });
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("The connection sparkasse was created."),
+      expect(document.body.textContent).toContain("The connection station_b was created."),
     );
 
     unmountAll();
-    listing([SPARKASSE], [], [BANK_NEED]);
+    listing([STATION_B], [], [STATION_NEED]);
     const withInstance = await mountApp();
-    expect(withInstance.wrapper.find("tbody").text()).toContain("sparkasse");
+    expect(withInstance.wrapper.find("tbody").text()).toContain("station_b");
     await button(withInstance.wrapper, "Delete")?.trigger("click");
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("The connection sparkasse would be deleted."),
+      expect(document.body.textContent).toContain("The connection station_b would be deleted."),
     );
     await confirmWith("Delete");
     await vi.waitFor(() =>
-      expect(deleted).toEqual(["?name=sparkasse&dry_run=true", "?name=sparkasse&confirm=true"]),
+      expect(deleted).toEqual(["?name=station_b&dry_run=true", "?name=station_b&confirm=true"]),
     );
   });
 });

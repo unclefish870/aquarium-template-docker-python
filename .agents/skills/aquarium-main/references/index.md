@@ -453,7 +453,7 @@ Total: 299 rules in 30 files of 23 skills.
 | DOC-09 | Documentation is part of every step |
 | DOC-10 | Documentation drift test |
 | DOC-11 | `AGENTS.md`: content, owned blocks, maintenance |
-| DOC-12 | Pointer files contain only the pointer |
+| DOC-12 | Pointer files and path hints contain only pointers |
 | DOC-13 | Chat package |
 | DOC-14 | Learning loop: project rules and standards feedback |
 | DOC-15 | American English in every English text |
@@ -462,11 +462,11 @@ Total: 299 rules in 30 files of 23 skills.
 
 | ID | Rule |
 | --- | --- |
-| REL-01 | Toolchain release: only what has no dependable source, as delivered, never changed |
+| REL-01 | The toolchain in every release: only what has no dependable source, as delivered, never changed |
 | REL-02 | Updates: lock files, Dependabot and `update_toolchain` |
 | REL-03 | Source or archive, and the size zones of archived files |
 | REL-04 | Mirrors of the base image and uv, and the Debian sources |
-| REL-05 | Toolchain versions in project releases: the keep/delete question |
+| REL-05 | Old releases stay; deleting one is the user's decision |
 | REL-06 | CI on every push, native runners for both architectures |
 | REL-07 | Publishing a version: only when the project publishes, started for its tag |
 | REL-08 | A version at every milestone end, by SemVer; publishing chosen by the user |
