@@ -189,17 +189,33 @@ def test_the_figures_of_the_load_test_are_those_of_the_operations_document() -> 
         assert f"| {architecture} | {requests} | {slowest} |" in page
 
 
+def _major_minor(version: str) -> str:
+    return ".".join(version.split(".")[:2])
+
+
 def test_the_badges_name_the_pinned_versions() -> None:
     readme = _readme()
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     python = re.fullmatch(r"==(\d+\.\d+)\.\*", project["requires-python"])
     assert python is not None
     assert f"badge/python-{python.group(1)}-" in readme
-    django = next(pin for pin in project["dependencies"] if pin.startswith("django=="))
-    assert f"badge/django-{'.'.join(django.split('==')[1].split('.')[:2])}-" in readme
+    for package in ("django", "granian"):
+        pin = next(item for item in project["dependencies"] if item.startswith(f"{package}=="))
+        assert f"badge/{package}-{_major_minor(pin.split('==')[1])}-" in readme
     frontend = json.loads((ROOT / "frontend/package.json").read_text(encoding="utf-8"))
-    assert f"badge/vue-{frontend['dependencies']['vue'].split('.')[0]}-" in readme
+    for label, package in (("vue", "vue"), ("tabler", "@tabler/core")):
+        assert f"badge/{label}-{_major_minor(frontend['dependencies'][package])}-" in readme
     assert f"License: {project['license']}" in readme
+    assert "label=docker&amp;message=linux/amd64%20%C2%B7%20linux/arm64" in readme
+
+
+def test_every_external_stack_link_points_to_github() -> None:
+    """Every third-party stack link in the Tech stack section points to its GitHub repository."""
+    section = _readme().split("## Tech stack", 1)[1].split("\n## ", 1)[0]
+    external = [link for link in _links(section) if link.startswith(("https://", "http://"))]
+    assert external
+    non_github = [link for link in external if not link.startswith("https://github.com/")]
+    assert non_github == []
 
 
 def test_the_pages_and_their_pictures_go_in_the_setup_step() -> None:

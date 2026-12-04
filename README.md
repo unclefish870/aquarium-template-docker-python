@@ -13,10 +13,13 @@
   <a href="https://github.com/unclefish870/aquarium-template-docker-python/actions/workflows/ci.yml"><img src="https://github.com/unclefish870/aquarium-template-docker-python/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/unclefish870/aquarium-template-docker-python/releases"><img src="https://img.shields.io/github/v/release/unclefish870/aquarium-template-docker-python" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/static/v1?label=docker&amp;message=linux/amd64%20%C2%B7%20linux/arm64&amp;color=2496ed" alt="Docker (linux/amd64, linux/arm64)">
+  <br>
   <img src="https://img.shields.io/badge/python-3.15-3776ab" alt="Python 3.15">
   <img src="https://img.shields.io/badge/django-6.1-0c4b33" alt="Django 6.1">
-  <img src="https://img.shields.io/badge/vue-3-42b883" alt="Vue 3">
-  <img src="https://img.shields.io/badge/linux-x86--64%20%7C%20ARM64-555555" alt="Linux on x86-64 and ARM64">
+  <img src="https://img.shields.io/badge/granian-2.8-ce422b" alt="Granian 2.8">
+  <img src="https://img.shields.io/badge/vue-3.5-42b883" alt="Vue 3.5">
+  <img src="https://img.shields.io/badge/tabler-1.7-066fd1" alt="Tabler 1.7">
 </p>
 
 <p align="center">
@@ -451,12 +454,14 @@ choice.
 | Purpose | Tool | Why this one |
 | --- | --- | --- |
 | The base | [Aquarium Core](AQUARIUM_CORE.md) | one package for what a container needs to run around the clock: it supervises the processes, carries out every change exactly once, fits the program to the machine and keeps its data within bounds |
-| Web framework | [Django](https://www.djangoproject.com) | accounts, sessions and security middleware that are mature and well known; the business logic lives outside of it, in use cases |
+| Web framework | [Django](https://github.com/django/django) | accounts, sessions and security middleware that are mature and well known; the business logic lives outside of it, in use cases |
 | HTTP server | [Granian](https://github.com/emmett-framework/granian) | one small server per web worker, so that a single worker can be added, drained or renewed without touching the others |
-| Internal data | [SQLite](https://www.sqlite.org) with multiple writers, through [sqlite-multiwriter](https://github.com/sqliteai/sqlite-multiwriter) (Aquarium Edition) | no second container to run, and every process writes at the same time |
+| Static files | [WhiteNoise](https://github.com/evansd/whitenoise) | serves the built frontend with Brotli and gzip copies built into the image, so no separate web server is needed |
+| Internal data | [SQLite](https://github.com/sqlite/sqlite) with multiple writers, through [sqlite-multiwriter](https://github.com/sqliteai/sqlite-multiwriter) (Aquarium Edition) | no second container to run, and every process writes at the same time |
 | Documents | [TinyDB](https://github.com/msiemens/tinydb) (Aquarium Edition) | information without a fixed structure that is read all the time and changed rarely: every process holds it in memory, and one writer of Aquarium Core writes it. Everything relational and everything written often stays in SQLite. Each has its purpose, and each purpose has one way |
-| Caches | Aquarium Halo, on [cachetools](https://github.com/tkem/cachetools/) and [diskcache](https://github.com/grantjenks/python-diskcache) | files on a tmpfs do the work of a cache server |
+| Caches | Aquarium Halo, on [cachetools](https://github.com/tkem/cachetools) and [diskcache](https://github.com/grantjenks/python-diskcache) | files on a tmpfs do the work of a cache server |
 | Background work | a job queue in SQLite | every job is a process of its own and survives a restart of the container |
+| Cryptography | [cryptography](https://github.com/pyca/cryptography) | Ed25519 backup signatures, AES-256-GCM backup encryption and sealed secrets in the database |
 | Command line | the Aquarium CLI, on argparse, [Rich](https://github.com/Textualize/rich) and [prompt_toolkit](https://github.com/prompt-toolkit/python-prompt-toolkit) | generated from the command catalog |
 
 **To the outside**
@@ -464,8 +469,9 @@ choice.
 | Purpose | Tool | Why this one |
 | --- | --- | --- |
 | Working files | the file gateway, on [fsspec](https://github.com/fsspec/filesystem_spec) and [boltons](https://github.com/mahmoud/boltons) | one way to `/data` and to mounted folders, with atomic writes |
-| An external database | the relational database gateway, on [SQLAlchemy](https://www.sqlalchemy.org), [Alembic](https://github.com/sqlalchemy/alembic/) and [psycopg](https://github.com/psycopg/psycopg) | PostgreSQL today, more are planned; a database that is not on the list comes as an adapter behind the gateway |
+| An external database | the relational database gateway, on [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic) and [psycopg](https://github.com/psycopg/psycopg) | [PostgreSQL](https://github.com/postgres/postgres) today, more are planned; a database that is not on the list comes as an adapter behind the gateway |
 | Calls to other services | [httpx2](https://github.com/pydantic/httpx2) | one way out, with time limits and checks of the address |
+| Retries | [stamina](https://github.com/hynek/stamina) | bounded retries with backoff on gateways, notifications and external tools |
 | Notifications | [Apprise](https://github.com/caronc/apprise) | one library for many services |
 | AI agents | the official [MCP SDK](https://github.com/modelcontextprotocol/python-sdk) | the tools are generated, none is written by hand |
 | Sign-in from outside | [django-oauth-toolkit](https://github.com/django-oauth/django-oauth-toolkit) | access tokens and OAuth clients on a maintained base |
@@ -474,20 +480,22 @@ choice.
 
 | Purpose | Tool | Why this one |
 | --- | --- | --- |
-| The app | [Vue](https://vuejs.org) 3 with TypeScript, Vue Router, [Pinia](https://pinia.vuejs.org) and Pinia Colada | one app over the program's own API, every screen built the same way |
-| The look | [Tabler](https://tabler.io) on [Bootstrap](https://getbootstrap.com), through Sass and design tokens | a clean, calm look made for application interfaces; the whole look changes in one file |
-| Components | BootstrapVueNext, TanStack Table and Virtual | focus handling, positioning and ARIA done once and tested by many |
-| Charts | [Apache ECharts](https://echarts.apache.org) | every chart of the app |
-| Build | [Vite](https://vite.dev) | hashed files, built once into the image |
+| The app | [Vue](https://github.com/vuejs/core) 3 with [TypeScript](https://github.com/microsoft/TypeScript), [Vue Router](https://github.com/vuejs/router), [Pinia](https://github.com/vuejs/pinia), [Pinia Colada](https://github.com/posva/pinia-colada) and [VueUse](https://github.com/vueuse/vueuse) | one app over the program's own API, every screen built the same way |
+| The look | [Tabler](https://github.com/tabler/tabler) on [Bootstrap](https://github.com/twbs/bootstrap), through [Sass](https://github.com/sass/dart-sass), design tokens and [Lucide](https://github.com/lucide-icons/lucide) icons | a clean, calm look made for application interfaces; the whole look changes in one file |
+| Components | [BootstrapVueNext](https://github.com/bootstrap-vue-next/bootstrap-vue-next), [TanStack Table](https://github.com/TanStack/table) and [Virtual](https://github.com/TanStack/virtual) | focus handling, positioning and ARIA done once and tested by many |
+| Forms, search and code | [Zod](https://github.com/colinhacks/zod), [Fuse.js](https://github.com/krisk/Fuse), [CodeMirror 6](https://github.com/codemirror/dev) and [tus](https://github.com/tus/tus-js-client) | generated form schemas, instant search in the command palette and combo boxes, code and diff views, and resumable uploads |
+| Charts | [Apache ECharts](https://github.com/apache/echarts) | every chart of the app |
+| Build | [Vite](https://github.com/vitejs/vite) | hashed files, built once into the image |
 
 **Build and quality**
 
 | Purpose | Tool | Why these |
 | --- | --- | --- |
-| Base image and packages | Debian slim pinned by digest, [uv](https://docs.astral.sh/uv/) and npm with lock files and checksums | the same build today and in a year |
-| Tests | pytest, Hypothesis, Schemathesis, Vitest, Playwright with axe-core | each kind of test has its tool: units, generated cases, the API from its own document, the interface in a real browser with accessibility checks |
-| Checks | ruff, mypy in strict mode, import-linter, Biome, ESLint, vue-tsc | each checks what the others cannot: Biome formats the TypeScript and checks JavaScript, CSS and JSON, ESLint checks the Vue components and their accessibility, vue-tsc checks the types |
-| Mutation testing | mutmut and Stryker | one for Python and one for TypeScript; they test the tests |
+| Base image and packages | Debian slim pinned by digest, [python-build-standalone](https://github.com/astral-sh/python-build-standalone), [uv](https://github.com/astral-sh/uv) and [npm](https://github.com/npm/cli) with lock files and checksums | the same build today and in a year |
+| Tests | [pytest](https://github.com/pytest-dev/pytest), [Hypothesis](https://github.com/HypothesisWorks/hypothesis), [Schemathesis](https://github.com/schemathesis/schemathesis), [Vitest](https://github.com/vitest-dev/vitest) with [MSW](https://github.com/mswjs/msw) and [fast-check](https://github.com/dubzzz/fast-check), [Playwright](https://github.com/microsoft/playwright) with [axe-core](https://github.com/dequelabs/axe-core) | each kind of test has its tool: units, generated cases, the API from its own document, the interface in a real browser with accessibility checks |
+| Checks | [ruff](https://github.com/astral-sh/ruff), [mypy](https://github.com/python/mypy) in strict mode, [import-linter](https://github.com/import-linter/import-linter), [deptry](https://github.com/osprey-oss/deptry), [vulture](https://github.com/jendrikseipp/vulture), [typos](https://github.com/crate-ci/typos), [Biome](https://github.com/biomejs/biome), [ESLint](https://github.com/eslint/eslint), [stylelint](https://github.com/stylelint/stylelint), [vue-tsc](https://github.com/vuejs/language-tools), [knip](https://github.com/webpro-nl/knip), [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) | each checks what the others cannot: Python style, strict types, imports, unused code and spelling alongside TypeScript, Vue, styles, accessibility and dependency boundaries |
+| Security and API | [gitleaks](https://github.com/gitleaks/gitleaks), [syft](https://github.com/anchore/syft), [pip-audit](https://github.com/pypa/pip-audit) and [oasdiff](https://github.com/oasdiff/oasdiff) | scans for leaked secrets, builds the SBOM, audits Python dependencies and guards the OpenAPI contract against breaking changes |
+| Mutation testing | [mutmut](https://github.com/boxed/mutmut) and [Stryker](https://github.com/stryker-mutator/stryker-js) | one for Python and one for TypeScript; they test the tests |
 
 The full list with the rule of use for every tool is the purpose table in
 [`rules-stack.md`](.agents/skills/aquarium-stack/references/rules-stack.md). Every component that ships, with its
