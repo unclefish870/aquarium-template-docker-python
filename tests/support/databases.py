@@ -51,7 +51,8 @@ def program_beside(core: Path) -> Path:
 
 def _template() -> Path:
     """The migrated, empty core database of this test run, its program database beside it."""
-    if not _TEMPLATE:
+    if not _TEMPLATE or not _TEMPLATE[0].is_file() or not program_beside(_TEMPLATE[0]).is_file():
+        _TEMPLATE.clear()
         folder = Path(tempfile.mkdtemp(prefix="core-schema-"))
         database = folder / "core.sqlite"
         django_setup.setup(_settings(database))

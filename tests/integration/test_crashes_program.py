@@ -47,10 +47,10 @@ from databases import live
 from fakes.documents import send
 from load_test import PASSWORD, Browser
 
-# Readers that fill the workers, so that the regulator starts more of them.
-READERS = 160
-# Writers, each making roles of its own names.
-WRITERS = 8
+# Writers that queue behind SQLite's write lock fill the workers' short places without burning
+# every CPU core on a 4-core host (which would legitimately trigger `cpu_full` before `web-4`).
+READERS = 4
+WRITERS = 24
 # How long the load may take to bring each further worker, and the low load to drain one.
 UP_SECONDS = 90.0
 DOWN_SECONDS = 150.0

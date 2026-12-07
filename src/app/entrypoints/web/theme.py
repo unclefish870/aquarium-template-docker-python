@@ -93,11 +93,6 @@ class Theme:
     tokens: Mapping[str, str]
     dark: Mapping[str, str]
 
-    @property
-    def colors(self) -> tuple[str, ...]:
-        """The names of the color tokens, in the order of ui.json."""
-        return tuple(name for name in self.tokens if name.startswith("color-"))
-
 
 @dataclass(frozen=True, slots=True)
 class Contrast:

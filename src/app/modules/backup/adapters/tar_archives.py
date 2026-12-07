@@ -559,8 +559,8 @@ class TarArchiveStore:
     def _decrypting(self, encrypted: bool, raw: IO[bytes]) -> Reader:
         if not encrypted:
             return raw
-        if self._cipher is None:
-            raise ConfigError("backup_password_missing")
+        if self._cipher is None:  # a program without encrypted backups reads plain tar.gz only
+            raise BackupDamagedError("backup_damaged", detail="not a tar.gz archive")
         return self._cipher.reader(raw)
 
 

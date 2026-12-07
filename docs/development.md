@@ -17,7 +17,7 @@ exactly what ships. `compose.dev.yaml` runs it with the source mounted at `/app`
 | What | Where |
 | --- | --- |
 | Python with the development packages | `/opt/python`, `PYTHONPATH=/app/src` |
-| uv, gitleaks, syft, Biome | `/opt/tools/bin` |
+| uv, actionlint, gitleaks, syft, zizmor, Biome | `/opt/tools/bin` |
 | oasdiff | `/opt/tools/bin` | <!-- aquarium:block external-access -->
 | Node.js and npm | `/opt/node`; the packages in `node_modules` of `frontend/`, which `scripts/vue.py` installs |
 | the browser of the tests | `/opt/playwright` |
@@ -123,6 +123,17 @@ things differ from Linux and Windows:
 
 ## The gates
 
+The template and the projects made from it test differently. The template proves Aquarium Core for every project, so
+it runs everything; a project tests what it changes, as deep as its user chose (QUA-14, REL-06):
+
+| | The Aquarium template's own repository | A project made from the template |
+| --- | --- | --- |
+| when its CI runs | only when started by hand (`workflow_dispatch`) | on every push, pull request and version tag, when the user chose the GitHub CI |
+| depth | `thorough` | the user's choice in `config/build/gates.toml` |
+| Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
+| mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
+| release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
+
 `scripts/gates` runs the same checks locally and in the CI (QUA-14), in four levels. The code gates run in the dev
 container; the image gates need Docker and run on the host.
 
@@ -131,23 +142,26 @@ container; the image gates need Docker and run on the host.
 | `scripts/gates fast` | before every commit (the pre-commit hook) | ≤ 3 min |
 | `scripts/gates check` | after every step | 1–5 min |
 | `scripts/gates full` | at the end of a milestone and before a release | ≤ 15 min |
-| `scripts/gates mutation` | at the end of a milestone; `--all` before a release and in the closing milestone | – |
+| `scripts/gates mutation` | at the end of a milestone, when `config/build/gates.toml` keeps it | – |
 
-`check` and `full` test as deep as `config/build/gates.toml` says: `short` (no stress tests, properties with 50
-examples, no load test), `standard` (properties with 200 examples, a load test of 10 seconds; a project's start
-setting, within the budgets above) or `thorough` (properties with 1,000 examples, the stress tests of Aquarium Core
-marked `deep`, a load test of 30 seconds; for a release). `scripts/gates full --depth thorough` takes another depth for
-one run.
+`config/build/gates.toml` holds the project's choices, asked at setup (QUA-14): the depth, the coverage limits and
+mutation testing. `check` and `full` test as deep as it says: `short` (no stress tests, properties with 50 examples, no
+load test), `standard` (properties with 200 examples, a load test of 10 seconds, within the budgets above) or
+`thorough` (properties with 1,000 examples, the stress tests of Aquarium Core marked `deep` when it changed, a load
+test of 30 seconds). `scripts/gates full --depth thorough` takes another depth for one run. `coverage = "on"` makes the
+full gate fail below the limits (QUA-10); `"off"` shows the coverage without a limit. `mutation = "changed"` mutates
+the files changed since the last green mutation run; `"off"` turns the mutation gate off (QUA-11).
 
-On `short` and `standard`, `check` and `full` leave out Aquarium Core's pytest tests (`core`, `block.*` and
-`language.*` in `config/build/blocks.toml`) while no file of Aquarium Core has changed since `.git/aquarium/core-green`
-(`scripts/setup apply` records the starting state; a green `full` that ran them updates it, never `check`, which runs
-a selection). Coverage then checks only the project's own modules (`[project]`). Markdown in `docs/`, `AGENTS.md` and
-the registers a new command, text or file changes (`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
-`config/build/blocks.toml`) do not count as a change; a new module (`src/app/bootstrap.py`), a new package or any
-other change to Aquarium Core runs its tests again, and `full` then takes noticeably longer. `fast` (all unit,
-contract and structural tests), the project's own pytest tests, Vitest, the audits, the image build and the end-to-end
-tests always run; `thorough` always runs everything.
+At every depth, `check` and `full` leave out Aquarium Core's pytest tests (`core`, `block.*` and `language.*` in
+`config/build/blocks.toml`) while no file of Aquarium Core has changed since `.git/aquarium/core-green`
+(`scripts/setup apply` records the starting state; without the record the setup commit counts; a green `full` that ran
+them updates it, never `check`, which runs a selection; the CI takes it from the last green run on `main`). Coverage
+then checks only the project's own modules (`[project]`). Markdown in `docs/`, `AGENTS.md` and the registers a new
+command, text, file or test choice changes (`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
+`config/build/blocks.toml`, `config/build/gates.toml`) do not count as a change; a new module (`src/app/bootstrap.py`),
+a new package or any other change to Aquarium Core runs its tests again, and `full` then takes noticeably longer.
+`fast` (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits, the image build
+and the end-to-end tests always run. Only the template itself runs every test at `thorough`.
 
 **`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
 not yet committed:
@@ -163,6 +177,7 @@ not yet committed:
 | pytest | the unit, contract and structural tests, in parallel |
 | `scripts/current_state.py` | `AGENTS.md` "Current state" keeps its required fields; in the commit hook of a configured project also that the commit updates it (an amend against the commit before; not the first commit, merge, rebase, cherry-pick, revert, or a commit of only `playground/` or `records/`); the gates check only the form (GIT-12, DOC-11) |
 | gitleaks | secrets in the files |
+| actionlint, zizmor | syntax, expressions and security issues in the GitHub workflows and Dependabot's settings (SEC-11) |
 | `scripts/api_stability.py` | with oasdiff, a breaking change of the API against the last stable version ([api.md](api.md), UI-18) | <!-- aquarium:block external-access -->
 
 While its hooks run, pre-commit sets the changes that are not staged aside as a patch in `.git/aquarium/pre-commit`
@@ -181,8 +196,8 @@ break. It compares the files Git would commit now with the state that last passe
 | `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration or to `config/frontend/` (tokens, texts) |
 | the interface, the web entry point, the kernel, the interface's texts and tokens, the browser tests | the browser tests (`tests/browser/`) |
 | the npm packages, `vite.config.ts`, `config/build/`, `config/frontend/`, or a file of the interface that marks a block | the bundle and prune checks of the interface |
-| `config/build/`, the packages, `tests/support/blocks.py`, `tests/template/`, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> |
-| `config/build/`, `pyproject.toml`, `uv.lock`, `tests/support/blocks.py`, `tests/template/`, or a file that marks a part of `external-connections` | in the template only: the program without `external-connections` (and so without `external-access`), which calls nothing outside, and the unit and structural tests of that copy | <!-- aquarium:block external-connections --> |
+| `config/build/`, the packages, `tests/support/blocks.py`, the template's own tests, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> |
+| `config/build/`, `pyproject.toml`, `uv.lock`, `tests/support/blocks.py`, the template's own tests, or a file that marks a part of `external-connections` | in the template only: the program without `external-connections` (and so without `external-access`), which calls nothing outside, and the unit and structural tests of that copy | <!-- aquarium:block external-connections --> |
 | the web entry point, the platform or the processes of `serve` | the web workers under load |
 | the Dockerfile, Compose, the packages, the entry points, the processes of `serve`, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
 
@@ -191,22 +206,27 @@ order:
 
 | Stage | What it checks |
 | --- | --- |
-| every test with coverage, Hypothesis with the examples of the depth | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface) four at a time; then the tests marked `serial` one at a time |
-| coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10); while Aquarium Core's tests are left out, of the project's modules |
-| Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` |
+| every test with coverage, Hypothesis with the examples of the depth | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface), one per two CPUs and at most four at a time; then the tests marked `serial` one at a time |
+| coverage | with `coverage = "on"` at least 90 % of the kernel and of the domain and application layers (QUA-10), with `"off"` shown only; while Aquarium Core's tests are left out, of the project's modules |
+| Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` when coverage is on |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, [security.md](security.md)) |
 | `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, `[[native_wheel]]` entries for the locked versions, and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
 | gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
+| `scripts/api_stability.py` | with oasdiff, no breaking change of the API against the last stable version before this one ([api.md](api.md), UI-18) | <!-- aquarium:block external-access -->
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
 | `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test for the seconds of the depth ([operations.md](operations.md#load-test)) |
 | `tests/e2e/database` | the relational database gateway against a PostgreSQL server | <!-- aquarium:block external-db -->
 
 **`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
-domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80 %
-of the mutants killed. It takes the files changed since its own last green run (`.git/aquarium/mutation-green`);
-`--all` takes every file, which lasts about an hour. Stryker leaves out values computed once at load (`ignoreStatic`);
-a module without logic is excluded with a `// Stryker disable` comment that says why.
+domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80 % of
+the mutants killed. It takes the files changed since its own last green run (`.git/aquarium/mutation-green`, recorded by
+`scripts/setup apply` for the starting state, so Aquarium Core is mutated only where the project changes it); with
+`mutation = "off"` in `config/build/gates.toml` it ends at once. A project without a recorded run and without a setup
+commit mutates nothing the first time and records its state; the next run takes what changed after it. `--all` takes
+every file, which lasts about an hour: the template's own test before its releases; a project's `scripts/gates`
+refuses it. Stryker leaves out values computed once at load
+(`ignoreStatic`); a module without logic is excluded with a `// Stryker disable` comment that says why.
 
 A gate that fails names the stage. Fix the cause and repeat that stage, not the whole run.
 
@@ -275,7 +295,7 @@ scripts), then runs the command:
 | `scripts/dev scripts/vue.py build` | builds the app with its page `index.html`, the stylesheet and `icons.svg` into `src/app/entrypoints/web/static/build/vue/`, as the image has them, and writes a Brotli and a gzip copy beside each file they make smaller |
 | `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
 | `scripts/dev scripts/vue.py check` | ESLint, stylelint, `vue-tsc`, type coverage, knip and dependency-cruiser; part of the fast gates, and of a commit that changes `frontend/`. knip leaves out `axe-core` (`knip.json`): the browser tests load it from `node_modules`, no frontend code imports it |
-| `scripts/dev scripts/vue.py test` | Vitest with coverage; fails below the limits in `vite.config.ts` (QUA-10); part of the full gates |
+| `scripts/dev scripts/vue.py test` | Vitest with coverage; fails below the limits in `vite.config.ts` when `config/build/gates.toml` says `coverage = "on"` (QUA-10); part of the full gates |
 | `scripts/dev scripts/vue.py related [<file>…]` | Vitest without coverage, only the tests that import one of the files (paths below `frontend/`), all without files; part of the check gates |
 | `scripts/dev scripts/vue.py mutation [<file>…]` | Stryker changes the TypeScript modules line by line and runs the tests that cover the line, only the given modules if named; fails below the limit in `frontend/stryker.config.json` (QUA-11); part of the mutation gates |
 | `scripts/dev scripts/vue.py treemap` | builds once more and draws `frontend/reports/treemap.html`: which package takes how much of which built file |

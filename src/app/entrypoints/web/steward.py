@@ -42,9 +42,12 @@ watcher's capacity regulator (how long requests wait for a free worker, how many
 warnings and errors go to a spool that `serve` adds to the event table (LOG-09): the steward writes
 no database.
 
-An answer that has begun streams to the caller as it comes. If the worker ends in the middle of
-it, the steward continues a download with `Range` and a stream of events with `Last-Event-ID` on
-another worker (entrypoints/web/steward_streams.py); any other answer ends the caller's connection.
+A short, bounded answer to an idempotent request (`GET` or `HEAD`, with a `Content-Length` up to
+`BODY_LIMIT` and no resumable stream) is read whole before its headers go out, so a worker killed
+between headers and body is retried like any other lost try. Any other answer streams to the caller
+as it comes. If the worker ends in the middle of it, the steward continues a download with `Range`
+and a stream of events with `Last-Event-ID` on another worker (entrypoints/web/steward_streams.py);
+any other answer ends the caller's connection.
 """
 
 import asyncio
@@ -81,6 +84,8 @@ logger = logging.getLogger(__name__)
 # The largest body the steward takes into memory; larger ones come in pieces, which the settings
 # keep at most this large (`transfer.chunk_mb`, `web.max_request_bytes`).
 BODY_LIMIT = STEWARD_BODY_MB * 1024 * 1024
+# Idempotent methods whose short, bounded answers may be read whole and retried on worker death.
+_SAFE_RETRY = frozenset({"GET", "HEAD"})
 # A request the program has not begun after this long never arrived: it is sent again at once.
 DELIVERY_SECONDS = 2.0
 # The longest a caller waits for an answer before the steward gives up.
@@ -573,7 +578,10 @@ class Steward:
         if isinstance(got, HTTPStatus):
             await self._own(send, got, call, page=call.page)
             return
-        response, worker = got
+        response, raw, worker = got
+        if raw is not None:
+            await self._deliver_buffered(response, raw, call, send, worker)
+            return
         stream = stream_of(call.method, response.status_code, list(response.headers.multi_items()))
         await self._start(response, call, send, worker)
         while True:
@@ -593,7 +601,7 @@ class Steward:
                 if isinstance(got, HTTPStatus):
                     logger.warning(Event.STEWARD_ANSWER_BROKEN, extra=_fields(call))
                     raise
-                response, worker = got
+                response, _raw, worker = got
                 if not stream.fits(response.status_code, list(response.headers.multi_items())):
                     worker.open -= 1
                     self._freed()
@@ -604,7 +612,26 @@ class Steward:
                 continue
             return
 
-    async def _answer(self, call: Call, came: float) -> tuple[httpx2.Response, Worker] | HTTPStatus:
+    async def _deliver_buffered(
+        self,
+        response: httpx2.Response,
+        raw: bytes,
+        call: Call,
+        send: Send,
+        worker: Worker,
+    ) -> None:
+        """Sends headers and an already-read raw body, releasing the worker slot once."""
+        await self._start(response, call, send, worker)
+        try:
+            worker.delivered += len(raw)
+            await send({"type": "http.response.body", "body": raw, "more_body": False})
+        finally:
+            worker.open -= 1
+            self._freed()
+
+    async def _answer(
+        self, call: Call, came: float
+    ) -> tuple[httpx2.Response, bytes | None, Worker] | HTTPStatus:
         """Sends the request until a worker answers; the status of the steward's own answer else."""
         place = _Place(self._queue, came, call.key)
         try:
@@ -614,7 +641,7 @@ class Steward:
 
     async def _tries(
         self, call: Call, came: float, place: _Place
-    ) -> tuple[httpx2.Response, Worker] | HTTPStatus:
+    ) -> tuple[httpx2.Response, bytes | None, Worker] | HTTPStatus:
         tries = ends = memory = 0
         held = undelivered = False
         while True:
@@ -638,7 +665,7 @@ class Steward:
             tries += 1
             began = self._clock()
             try:
-                answer = await self._try(worker, call, came, patient=undelivered)
+                response, raw = await self._try(worker, call, came, patient=undelivered)
             except _LostError as lost:
                 self.counts.lose(lost.why)
                 undelivered = undelivered or lost.why == UNDELIVERED
@@ -663,7 +690,7 @@ class Steward:
                 continue
             self._answered(tries, came, began)
             worker.answers += 1
-            return answer, worker
+            return response, raw, worker
 
     def _answered(self, tries: int, came: float, began: float) -> None:
         if tries > 1:
@@ -684,7 +711,7 @@ class Steward:
 
     async def _try(
         self, worker: Worker, call: Call, came: float, *, patient: bool
-    ) -> httpx2.Response:
+    ) -> tuple[httpx2.Response, bytes | None]:
         """Sends the request once; the answer, or `_LostError` why there is none.
 
         `patient`: it was sent again as undelivered once; it waits without `DELIVERY_SECONDS`,
@@ -703,7 +730,7 @@ class Steward:
 
     async def _sent(
         self, worker: Worker, call: Call, came: float, *, patient: bool
-    ) -> httpx2.Response:
+    ) -> tuple[httpx2.Response, bytes | None]:
         request = httpx2.Request(
             call.method,
             f"http://worker{call.target}",
@@ -735,6 +762,12 @@ class Steward:
             raise _LostError(REFUSED, LOOK_SECONDS) from error
         except httpx2.TransportError as error:
             raise _LostError(await self._why_ended(call), LOOK_SECONDS) from error
+        return await self._checked_answer(response, call)
+
+    async def _checked_answer(
+        self, response: httpx2.Response, call: Call
+    ) -> tuple[httpx2.Response, bytes | None]:
+        """Checks the worker's answer mark and status, buffering short bounded GET/HEAD bodies."""
         if response.headers.get(MARK) != MARK_VALUE:
             await response.aclose()
             raise _LostError(UNMARKED, LOOK_SECONDS)
@@ -742,7 +775,25 @@ class Steward:
             wait = _seconds(response.headers.get("retry-after"))
             await response.aclose()
             raise _LostError(UNAVAILABLE, wait)
-        return response
+        if not _bounded_body(call, response):
+            return response, None
+        return response, await self._read_bounded(response, call)
+
+    async def _read_bounded(self, response: httpx2.Response, call: Call) -> bytes:
+        """Reads a bounded idempotent body raw before headers go out; retries on worker death."""
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            async for chunk in response.aiter_raw():
+                size += len(chunk)
+                if size > BODY_LIMIT:
+                    raise _LostError(await self._why_ended(call), LOOK_SECONDS)
+                chunks.append(chunk)
+        except httpx2.TransportError as error:
+            raise _LostError(await self._why_ended(call), LOOK_SECONDS) from error
+        finally:
+            await response.aclose()
+        return b"".join(chunks)
 
     async def _why_ended(self, call: Call) -> str:
         """Why a try ended without an answer: its worker ended, or it never got the request.
@@ -949,6 +1000,17 @@ async def _body(receive: Receive) -> bytes | None:
         parts.append(chunk)
         if not message.get("more_body", False):
             return b"".join(parts)
+
+
+def _bounded_body(call: Call, response: httpx2.Response) -> bool:
+    """Whether a short, bounded idempotent answer may be read whole before headers go out."""
+    if call.method not in _SAFE_RETRY:
+        return False
+    headers = list(response.headers.multi_items())
+    if stream_of(call.method, response.status_code, headers) is not None:
+        return False
+    length = response.headers.get("content-length", "").strip()
+    return length.isdigit() and int(length) <= BODY_LIMIT
 
 
 def _seconds(value: str | None) -> float:

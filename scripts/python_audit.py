@@ -99,8 +99,19 @@ def strip_local_requirements(exported: str) -> str:
     return "".join(kept)
 
 
-def _run_pip_audit(requirements: Path, *, require_hashes: bool) -> dict[str, Any] | None:
-    command = ["pip-audit", "--disable-pip", "--progress-spinner", "off", "--format", "json"]
+def _run_pip_audit(
+    requirements: Path, *, cache_dir: Path, require_hashes: bool
+) -> dict[str, Any] | None:
+    command = [
+        "pip-audit",
+        "--disable-pip",
+        "--progress-spinner",
+        "off",
+        "--cache-dir",
+        str(cache_dir),
+        "--format",
+        "json",
+    ]
     command.append("--require-hashes" if require_hashes else "--no-deps")
     command += ["-r", str(requirements)]
     done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603 - a fixed command line; only a file name is inserted
@@ -123,7 +134,9 @@ def report_of_lock() -> dict[str, Any] | None:
         locked.write_text(
             strip_local_requirements(locked.read_text(encoding="utf-8")), encoding="utf-8"
         )
-        report = _run_pip_audit(locked, require_hashes=True)
+        cache = Path(folder) / "cache"
+        cache.mkdir()
+        report = _run_pip_audit(locked, cache_dir=cache, require_hashes=True)
         if report is None:
             return None
         local = self_provided_packages()
@@ -132,7 +145,7 @@ def report_of_lock() -> dict[str, Any] | None:
             pins.write_text(
                 "".join(f"{name}=={version}\n" for name, version in local), encoding="utf-8"
             )
-            extra = _run_pip_audit(pins, require_hashes=False)
+            extra = _run_pip_audit(pins, cache_dir=cache, require_hashes=False)
             if extra is None:
                 return None
             report["dependencies"] = [

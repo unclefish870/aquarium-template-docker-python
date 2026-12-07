@@ -19,6 +19,7 @@ import pytest
 from playwright.sync_api import Browser, Page, ViewportSize, expect
 
 from browsing import Running, backup, watched
+from conftest import PROGRAM_NAME
 
 pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
@@ -33,7 +34,7 @@ def _call(
 ) -> Any:
     """A call of the API as the app makes it, with the session's CSRF token; a change of a record
     with the version it was read at."""
-    token = next(c["value"] for c in page.context.cookies() if c["name"] == "aquarium_csrf")
+    token = next(c["value"] for c in page.context.cookies() if c["name"] == f"{PROGRAM_NAME}_csrf")
     headers = {"X-CSRFToken": token, "Content-Type": "application/json"}
     if version is not None:
         headers["If-Match"] = f'"{version}"'
@@ -295,7 +296,9 @@ def test_the_facts_and_tools_of_the_program_fit_their_cards(
     such as a checksum, breaks inside its card."""
     pages = _looking(browser, server, signed_in, scheme, viewport)
     page = next(pages)
-    for path, headings in (("/app/about", ("System", "Tools")), ("/app/", ("Tools",))):
+    tools: tuple[str, ...] = ()  # the card lists the tools; a program without any has none
+    tools = ("Tools",)  # aquarium:block example
+    for path, headings in (("/app/about", ("System", *tools)), ("/app/", tools)):
         page.goto(path)
         for heading in headings:
             card = _card(page, heading)

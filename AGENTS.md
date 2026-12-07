@@ -111,7 +111,7 @@ round in the skill `aquarium-planning`.
 | Fast gates (every commit) | `scripts/gates fast` |
 | Check gates (every step) | `scripts/gates check [--depth short\|standard\|thorough]` |
 | Full gates (milestone, release, closing) | `scripts/gates full [--depth short\|standard\|thorough]` |
-| Mutation testing (milestone; `--all` for release and closing) | `scripts/gates mutation` |
+| Mutation testing of the changed files (milestone, when `gates.toml` keeps it) | `scripts/gates mutation` |
 | Setup step M1-S1 | `scripts/setup check --plan records/plan.md`, `scripts/setup apply --from-plan records/plan.md --description "…" --owner "…" --backup-working-data yes\|no` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
 | Third-party notices and license audit | `scripts/licenses generate`, `scripts/licenses audit` |

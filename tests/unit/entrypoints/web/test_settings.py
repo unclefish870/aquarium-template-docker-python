@@ -29,13 +29,14 @@ def _settings(app: Application, key: str) -> dict[str, object]:
 
 
 def test_debug_is_off_and_the_protections_are_set(paths: AppPaths) -> None:
-    values = _settings(_program(paths), "the key")
+    app = _program(paths)
+    values = _settings(app, "the key")
     assert values["DEBUG"] is False
     assert values["SECRET_KEY"] == "the key"
     assert values["SESSION_COOKIE_HTTPONLY"] is True
     assert values["SESSION_COOKIE_SAMESITE"] == "Lax"
     assert values["SESSION_COOKIE_AGE"] == 24 * 60 * 60
-    assert values["SESSION_COOKIE_NAME"] == "aquarium_session"
+    assert values["SESSION_COOKIE_NAME"] == f"{app.program.name}_session"
     assert values["X_FRAME_OPTIONS"] == "DENY"
     assert values["SECURE_CONTENT_TYPE_NOSNIFF"] is True
     assert values["SECURE_CSP"] == {

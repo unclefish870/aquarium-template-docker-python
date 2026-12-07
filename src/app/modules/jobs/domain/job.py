@@ -1,7 +1,7 @@
 """Jobs and their items as `run`, `dir job` and `type job` show them (DAT-10)."""
 
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import Literal
@@ -176,6 +176,14 @@ class JobSummary:
     memory: int | None = None
     started: datetime | None = None
     ended: datetime | None = None
+
+    def as_running(self) -> JobSummary:
+        """The job as it shows while its process still holds it: running, no ending yet (DAT-10).
+
+        `cpu` and `memory` already show the average and the peak of its ended process, which lets
+        go of the job a moment later.
+        """
+        return replace(self, state=JobState.RUNNING, exit_code=None, ended=None)
 
 
 def average_cpu(cpu_seconds: float, run_seconds: float | None) -> float | None:
@@ -411,6 +419,23 @@ class QueuedJob:
     def ended(self) -> bool:
         """Whether nothing runs or waits any more: stopped, interrupted, failed or finished."""
         return self.state not in {JobState.QUEUED, JobState.RUNNING}
+
+    def settled(self, running: Collection[int]) -> bool:
+        """Whether the job ended and its process let go of it (DAT-10).
+
+        A job process stores how the job ended and then still finishes its work, the lock of
+        the job last; until then the job counts as running everywhere it is shown or awaited.
+
+        Args:
+            running: The jobs whose process runs now (`QueueStore.running`).
+        """
+        return self.ended and self.id not in running
+
+    def as_running(self) -> QueuedJob:
+        """The job as it shows while its process still holds it: running, no ending yet."""
+        return replace(
+            self, state=JobState.RUNNING, exit_code=None, result=None, error=None, ended_at=None
+        )
 
 
 FAILURES_SHOWN = 100

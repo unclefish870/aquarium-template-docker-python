@@ -34,7 +34,7 @@ from browsing import (
     sign_in,
     watched,
 )
-from conftest import ROOT, program_with
+from conftest import PROGRAM_NAME, ROOT, program_with
 
 pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
@@ -302,16 +302,16 @@ def test_the_frame_takes_its_own_tokens_in_both_schemes(
     assert sidebar.get_attribute("data-bs-theme") is None
     assert sidebar.evaluate(_STYLE, "backgroundColor") == rgb(values["color-sidebar-background"])
     assert rgb(values["color-sidebar-border"]) in sidebar.evaluate(_STYLE, "boxShadow")
+    # The links fade to their colors (Bootstrap's transition): expect waits until they are there.
     brand = sidebar.locator(".navbar-brand")
-    assert brand.evaluate(_STYLE, "color") == rgb(values["color-sidebar-active"])
+    expect(brand).to_have_css("color", rgb(values["color-sidebar-active"]))
     active = sidebar.locator(".nav-link.active")
-    assert active.evaluate(_STYLE, "color") == rgb(values["color-sidebar-active"])
-    background = rgb(values["color-sidebar-active-background"])
-    assert active.evaluate(_STYLE, "backgroundColor") == background
+    expect(active).to_have_css("color", rgb(values["color-sidebar-active"]))
+    expect(active).to_have_css("background-color", rgb(values["color-sidebar-active-background"]))
     other = sidebar.locator(".nav-link:not(.active)").first
-    assert other.evaluate(_STYLE, "color") == rgb(values["color-sidebar-text"])
+    expect(other).to_have_css("color", rgb(values["color-sidebar-text"]))
     icon = other.locator(".nav-link-icon")
-    assert icon.evaluate(_STYLE, "color") == rgb(values["color-sidebar-muted"])
+    expect(icon).to_have_css("color", rgb(values["color-sidebar-muted"]))
     header = page.locator(".app-header")
     surface = header.evaluate(_PROPERTY, "--bs-glass-surface")
     assert surface == rgb(values["color-header-background"])
@@ -1284,16 +1284,20 @@ def test_the_theme_follows_the_account_across_pages_and_reloads(page: Page) -> N
         expect(root).to_have_attribute("data-bs-theme", "dark")
         background = page.evaluate("getComputedStyle(document.body).backgroundColor")
         assert background != rgb("#fafafa")
+        # aquarium:begin block installable-app
         # The browser's frame takes the chosen background, whatever the device is set to.
         frame = page.evaluate(
             "[...document.querySelectorAll('meta[name=theme-color]')].map((meta) => meta.content)"
         )
         assert frame == ["#171717", "#171717"]
+        # aquarium:end block installable-app
         page.reload()
         expect(root).to_have_attribute("data-bs-theme", "dark")
+        # aquarium:begin block installable-app
         assert page.evaluate(
             "[...document.querySelectorAll('meta[name=theme-color]')].map((meta) => meta.content)"
         ) == ["#171717", "#171717"]
+        # aquarium:end block installable-app
         page.goto("/app/styleguide")
         expect(root).to_have_attribute("data-bs-theme", "dark")
     finally:
@@ -1487,7 +1491,7 @@ def test_the_banner_heads_the_page_about_whole_on_every_width(
     banner = page.locator(".about-banner pre")
     expect(banner).to_have_attribute("aria-hidden", "true")
     expect(banner).to_contain_text("><(((o> built with Aquarium")
-    expect(page.locator("main h2").first).to_have_text("aquarium")
+    expect(page.locator("main h2").first).to_have_text(PROGRAM_NAME)
     fits = banner.evaluate("element => element.scrollWidth <= element.clientWidth")
     assert fits, "the widest line is cut off"
     style = banner.evaluate(

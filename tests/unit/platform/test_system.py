@@ -1,6 +1,7 @@
 """Program facts and volume probes."""
 
 import platform
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -18,25 +19,31 @@ from app.platform.system import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
+# The program's own name and version, and the version of Aquarium it was made from: the template
+# is program and Aquarium at once, a project has its own (SET-01).
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+TARGETS = tomllib.loads((ROOT / "config" / "build" / "targets.toml").read_text(encoding="utf-8"))
 
 
 def test_name_and_version_come_from_pyproject() -> None:
     info = read_program_info(ROOT / "pyproject.toml")
-    assert (info.name, info.version) == ("aquarium", "1.0.0")
+    assert (info.name, info.version) == (PROJECT["name"], PROJECT["version"])
     assert info.python == platform.python_version()
     assert info.architecture == platform.machine()
 
 
 def test_the_license_and_the_aquarium_template_come_with_the_program() -> None:
     info = read_program_info(ROOT / "pyproject.toml", ROOT / "config" / "build" / "targets.toml")
-    assert info.license == "MIT"
-    assert info.aquarium.version == "1.0.0"
+    program = f"{PROJECT['name']} {PROJECT['version']}"
+    assert info.license == PROJECT["license"]
+    assert info.aquarium.version == TARGETS["standards"]["version"]
     assert info.aquarium.repository.startswith("https://github.com/")
     assert info.aquarium.copyright.startswith("Copyright (c) ")
-    assert info.version_line() == f"aquarium 1.0.0 (Aquarium 1.0.0, Python {info.python})"
+    aquarium = info.aquarium.version
+    assert info.version_line() == f"{program} (Aquarium {aquarium}, Python {info.python})"
     without = read_program_info(ROOT / "pyproject.toml", ROOT / "missing.toml")
     assert without.aquarium == Standards()
-    assert without.version_line() == f"aquarium 1.0.0 (Python {info.python})"
+    assert without.version_line() == f"{program} (Python {info.python})"
 
 
 def test_a_pyproject_without_version_is_rejected(tmp_path: Path) -> None:

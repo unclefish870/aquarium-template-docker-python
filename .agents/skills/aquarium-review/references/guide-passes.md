@@ -220,8 +220,8 @@ Not the coverage, but whether the tests would fail when the code goes wrong:
   value, the large input, the rollback of the range: tested where they matter;
 - assertions on what the caller sees (the result, the record, the event), not on how the code got there; no test that
   only checks that nothing was raised;
-- the surviving mutants of the changed modules (`scripts/gates mutation`): each survivor is a change of the code no
-  test noticed (`aquarium-testing` guide-gates.md §4);
+- the surviving mutants of the changed modules (`scripts/gates mutation`, when the project keeps it): each survivor
+  is a change of the code no test noticed (`aquarium-testing` guide-gates.md §4);
 - shared state or an order between tests, a fixed `sleep`, a mock of the module's own class
   (`aquarium-testing` guide-writing-tests.md).
 

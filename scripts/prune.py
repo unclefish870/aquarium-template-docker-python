@@ -678,8 +678,54 @@ def prune_repository(
     if not dry_run:
         _cleanup_empty_dirs(root, deleted_paths)
         report.orphans = find_orphans(root, manifest, set(effective.blocks))
+        tidy(root, report.updated_files)
         _post_prune_hooks(root, manifest, effective, relock=relock, regenerate_docs=regenerate_docs)
     return report
+
+
+# The files the project's checks format (`.pre-commit-config.yaml`): ruff the Python files, Biome
+# the CSS, JavaScript, TypeScript and JSON files its `biome.json` includes.
+_RUFF_SUFFIXES = frozenset({".py", ".pyi"})
+_BIOME_SUFFIXES = frozenset({".cjs", ".css", ".js", ".json", ".mjs", ".ts"})
+
+
+def tidy(root: Path, names: list[str]) -> None:
+    """Formats changed files the way the project's checks expect them (SET-03, BLK-05).
+
+    Removing or putting back marked lines can leave imports out of order, blank lines in a row or
+    a list that fits one line; ruff and Biome put them right with the project's own configuration.
+    Without a tool (outside the dev container) or its configuration the files stay as they are,
+    and the fast gate names them.
+    """
+    files = [
+        PurePosixPath(name)
+        for name in names
+        if (root / name).is_file() and not (root / name).is_symlink()
+    ]
+    python = [str(path) for path in files if path.suffix in _RUFF_SUFFIXES]
+    pyproject = root / "pyproject.toml"
+    text = read_text(pyproject) if pyproject.is_file() else None
+    tools = tomllib.loads(text or "").get("tool", {})
+    if python and "ruff" in tools and (ruff := shutil.which("ruff")):
+        for command in (["check", "--fix-only", "--select", "I"], ["format"]):
+            subprocess.run(  # noqa: S603 - ruff with fixed arguments on the changed files
+                [ruff, *command, "--force-exclude", "--quiet", *python], cwd=root, check=False
+            )
+    frontend = [str(path) for path in files if path.suffix in _BIOME_SUFFIXES]
+    if frontend and (root / "biome.json").is_file() and (biome := shutil.which("biome")):
+        subprocess.run(  # noqa: S603 - Biome with fixed arguments on the changed files
+            [
+                biome,
+                "format",
+                "--write",
+                "--vcs-enabled=false",
+                "--no-errors-on-unmatched",
+                *frontend,
+            ],
+            cwd=root,
+            capture_output=True,
+            check=False,
+        )
 
 
 def _prune_files(
@@ -849,16 +895,17 @@ def _post_prune_hooks(
         return
     gone_rt, gone_dev, _ = _leaving_python(manifest, effective)
     if (gone_rt or gone_dev) and (uv := shutil.which("uv")):
-        _run_with_offline_fallback([uv, "lock", "--offline"], [uv, "lock"], cwd=root, env=env)
+        run_with_offline_fallback([uv, "lock", "--offline"], [uv, "lock"], cwd=root, env=env)
     gone_npm = leaving(manifest, effective, "npm")
     if gone_npm and (root / PACKAGE_JSON_PATH).is_file() and (npm := shutil.which("npm")):
         base = [npm, "install", "--package-lock-only", "--ignore-scripts"]
-        _run_with_offline_fallback([*base, "--offline"], base, cwd=root / "frontend", env=env)
+        run_with_offline_fallback([*base, "--offline"], base, cwd=root / "frontend", env=env)
 
 
-def _run_with_offline_fallback(
+def run_with_offline_fallback(
     offline_cmd: list[str], online_cmd: list[str], *, cwd: Path, env: dict[str, str]
 ) -> None:
+    """Runs `offline_cmd`; when it fails, `online_cmd`, which must succeed."""
     done = subprocess.run(  # noqa: S603 - fixed uv/npm command list, no shell
         offline_cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False
     )
@@ -989,6 +1036,7 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
     _restore_marked_regions(root, template, effective, report, present, dry_run=dry_run)
     _restore_structured_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
     if not dry_run:
+        tidy(root, [*report.restored_files, *report.updated_files])
         _post_restore_hooks(
             root, tpl_manifest, effective, relock=relock, regenerate_docs=regenerate_docs
         )
@@ -1540,14 +1588,14 @@ def _post_restore_hooks(
     if any(o.get("requirements") or o.get("requirements_dev") for o in selected) and (
         uv := shutil.which("uv")
     ):
-        _run_with_offline_fallback([uv, "lock", "--offline"], [uv, "lock"], cwd=root, env=env)
+        run_with_offline_fallback([uv, "lock", "--offline"], [uv, "lock"], cwd=root, env=env)
     if (
         any(o.get("npm") for o in selected)
         and (root / PACKAGE_JSON_PATH).is_file()
         and (npm := shutil.which("npm"))
     ):
         base = [npm, "install", "--package-lock-only", "--ignore-scripts"]
-        _run_with_offline_fallback([*base, "--offline"], base, cwd=root / "frontend", env=env)
+        run_with_offline_fallback([*base, "--offline"], base, cwd=root / "frontend", env=env)
 
 
 # --- CLI -------------------------------------------------------------------------------------

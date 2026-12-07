@@ -998,6 +998,81 @@ def test_an_answer_that_cannot_be_continued_ends_the_callers_connection(places: 
     assert len(calls) == 1  # no `Range`, no events: never asked again
 
 
+def test_a_bounded_get_answer_whose_worker_dies_before_the_body_is_retried(places: Places) -> None:
+    """DAT-11: a worker OOM-killed between headers and body of a bounded GET costs no caller 500."""
+    _run_workers(places, {"web-1": 101, "web-2": 102})
+    places.watcher.parent.mkdir(parents=True, exist_ok=True)
+    calls: list[httpx2.Request] = []
+
+    def handler(_name: str, request: httpx2.Request) -> object:
+        calls.append(request)
+        headers = {**MARKED, "Content-Length": "10"}
+        if len(calls) == 1:
+            WatcherState(pid=5, ended={"901": MEMORY}).write(places.watcher)
+            (places.in_flight / f"901-7-{request.headers['x-request-id']}").touch()
+            return httpx2.Response(200, headers=headers, stream=_Breaking([], breaks=True))
+        return httpx2.Response(200, headers=headers, stream=_Flowing(b"0123456789"))
+
+    steward = _steward(places, Workers(handler), alive=lambda pid: pid < 900)
+    sent = asyncio.run(_call(steward, method="GET", path="/llms.txt", body=b""))
+    assert (sent.status, sent.body) == (200, b"0123456789")
+    assert len(calls) == 2
+    assert steward.counts.poison == 0
+    assert steward.counts.lost[MEMORY] == 1
+    assert steward.counts.resent == 1
+    assert all(w.open == 0 for w in steward.workers.all())
+
+
+def test_a_bounded_post_answer_whose_worker_dies_before_the_body_is_not_retried(
+    places: Places,
+) -> None:
+    """DAT-11: a mutation whose headers already arrived may have committed and is never retried."""
+    _run_workers(places, {"web-1": 101, "web-2": 102})
+    calls: list[httpx2.Request] = []
+
+    def handler(_name: str, request: httpx2.Request) -> object:
+        calls.append(request)
+        headers = {**MARKED, "Content-Length": "10"}
+        return httpx2.Response(200, headers=headers, stream=_Breaking([], breaks=True))
+
+    steward = _steward(places, Workers(handler))
+    with pytest.raises(httpx2.TransportError):
+        asyncio.run(_call(steward, method="POST", path="/api/v1/thing", body=b"{}"))
+    assert len(calls) == 1
+
+
+def test_a_bounded_get_answer_over_body_limit_is_not_buffered_or_retried(places: Places) -> None:
+    _run_workers(places, {"web-1": 101})
+    calls: list[httpx2.Request] = []
+
+    def handler(_name: str, request: httpx2.Request) -> object:
+        calls.append(request)
+        headers = {**MARKED, "Content-Length": str(BODY_LIMIT + 1)}
+        return httpx2.Response(200, headers=headers, stream=_Breaking([b"part"], breaks=True))
+
+    steward = _steward(places, Workers(handler))
+    with pytest.raises(httpx2.TransportError):
+        asyncio.run(_call(steward, method="GET", path="/api/v1/big", body=b""))
+    assert len(calls) == 1
+
+
+def test_a_bounded_get_answer_whose_body_overflows_body_limit_is_retried(places: Places) -> None:
+    _run_workers(places, {"web-1": 101, "web-2": 102})
+    calls: list[httpx2.Request] = []
+
+    def handler(_name: str, request: httpx2.Request) -> object:
+        calls.append(request)
+        headers = {**MARKED, "Content-Length": "4"}
+        if len(calls) == 1:
+            return httpx2.Response(200, headers=headers, stream=_Flowing(b"x" * (BODY_LIMIT + 1)))
+        return httpx2.Response(200, headers=headers, stream=_Flowing(b"fine"))
+
+    steward = _steward(places, Workers(handler))
+    sent = asyncio.run(_call(steward, method="GET", path="/api/v1/thing", body=b""))
+    assert (sent.status, sent.body) == (200, b"fine")
+    assert len(calls) == 2
+
+
 def _events(numbers: range, *, breaks: bool) -> httpx2.Response:
     pieces = [f"id: {n}\ndata: {n}\n\n".encode() for n in numbers]
     if breaks:

@@ -47,7 +47,7 @@ is open in one run.
 | 2 | Clean-up (FIN-06) | `scripts/finish blocks`, `clean`; deptry, knip, vulture; by hand what no tool sees | `finish` shows no FIN-06, BLK-04, SET-03/04/10, PLN-20 finding |
 | 3 | Inbox (FIN-07), secrets (FIN-08) | `scripts/finish inbox`, one question, `--delete`; `scripts/finish secrets` on the host, each entry with the user | inbox gone; each secret kept, moved or deleted by decision |
 | 4 | Consistency (FIN-04), languages (FIN-05), look back | read the pairs side by side; fix, never list | no contradiction left; the look back's checks built |
-| 5 | Gates (FIN-02) | `scripts/gates full`, `scripts/gates mutation --all`, or the user's levels; each architecture | green on the head commit, or what did not run named |
+| 5 | Gates (FIN-02) | `scripts/gates full`, and `scripts/gates mutation` when the project keeps it, at the user's choices; each architecture | green on the head commit, or what did not run named |
 | 6 | Criteria (FIN-03) | each criterion ID → the test that names it → its result | every criterion met, or named as not met |
 | 7 | Review (FIN-11) | `aquarium-review` over the whole project, every pass; fixes; gates again | no blocking finding; gates green on the final commit |
 | 8 | Report, `AGENTS.md` (FIN-12) | `final-report.md` in the order of REV-04; sections 6–9 of `AGENTS.md` | both describe the finished state |
@@ -113,7 +113,7 @@ so a new machine starts from `AGENTS.md` (DOC-11), which therefore carries every
 | `scripts/finish inbox --delete` | both inbox folders deleted, after the user's yes |
 | `scripts/finish secrets` (host) | the entries of `.secrets/` for the talk with the user |
 | `scripts/finish records --apply` | records out of Git for the GitHub variants |
-| `scripts/gates full`, `scripts/gates mutation --all` | the proof of step 5 |
+| `scripts/gates full`, `scripts/gates mutation` | the proof of step 5 |
 | `scripts/mirror_images --confirm`, `scripts/update_toolchain upload --confirm` (or `release vX.Y.Z --confirm` when the project publishes) | the upload of local first, with permission |
 
 ## 8. Rules of this area
@@ -124,7 +124,7 @@ commits and reports.
 | ID | Rule in one sentence |
 | --- | --- |
 | FIN-01 | Every plan and plan addendum ends with the closing milestone and its checklist in a fixed order; changes before the proof |
-| FIN-02 | The gates at the agreed level (`full` and `mutation --all`, or the user's levels) on every chosen architecture; what did not run named |
+| FIN-02 | The gates at the user's choices (`full`, and `mutation` of the changed files when kept) on every chosen architecture; what did not run named |
 | FIN-03 | Every acceptance criterion with the test that names it and its result; one without a passing test is not met |
 | FIN-04 | Code, documents, ADRs, specification, plan and `AGENTS.md` checked against each other; every inconsistency fixed |
 | FIN-05 | Every document complete in both documentation languages, read side by side, terms from the glossary |

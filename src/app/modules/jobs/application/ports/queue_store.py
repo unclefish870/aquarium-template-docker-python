@@ -120,6 +120,10 @@ class QueueStore(Protocol):
         """Returns the job, `None` if it does not exist."""
         ...
 
+    def running(self) -> tuple[int, ...]:
+        """Returns the jobs whose process runs now, in this or another process."""
+        ...
+
     def requeue(self, job: int, *, retry: bool) -> int:
         """Puts a job that ended back into the queue, its stored result cleared.
 

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import prune
+from blocks import ROOT
 
 MINI_BLOCKS = """\
 [core]
@@ -508,6 +509,41 @@ def test_prune_never_writes_through_a_link(tmp_path: Path) -> None:
         repo, prune.Selection(blocks=frozenset({"alpha"})), relock=False, regenerate_docs=False
     )
     assert outside.read_text(encoding="utf-8") == f"X = 1  # {_M}block alpha\n"
+
+
+@pytest.mark.skipif(
+    shutil.which("ruff") is None or shutil.which("biome") is None,
+    reason="ruff and Biome come with the dev container",
+)
+def test_tidy_formats_the_changed_files_as_the_project_s_checks_expect(tmp_path: Path) -> None:
+    """SET-03: what removing marked lines leaves behind passes the project's ruff and Biome."""
+    shutil.copy2(ROOT / "biome.json", tmp_path / "biome.json")
+    _write(tmp_path, "pyproject.toml", "[tool.ruff]\nline-length = 100\n")
+    left = {
+        "src/left.py": "import sys\n\nimport os\n\n\n\nX = os.sep + sys.platform\n",
+        "frontend/src/left.ts": 'export const commands = [\n  "editPassword",\n  "set",\n];\n',
+        "frontend/package-lock.json": '{"a":1}\n',
+        "frontend/src/Left.vue": "<template><p/></template>\n",
+    }
+    for name, content in left.items():
+        _write(tmp_path, name, content)
+    prune.tidy(tmp_path, list(left))
+    assert {name: (tmp_path / name).read_text(encoding="utf-8") for name in left} == left | {
+        "src/left.py": "import os\nimport sys\n\nX = os.sep + sys.platform\n",
+        "frontend/src/left.ts": 'export const commands = ["editPassword", "set"];\n',
+    }
+
+
+def test_tidy_leaves_files_alone_without_the_project_s_configuration(tmp_path: Path) -> None:
+    """Without `[tool.ruff]` and `biome.json` there is nothing to format the files after."""
+    left = {
+        "src/left.py": "import sys\n\nimport os\n",
+        "frontend/src/left.ts": "export const values = [\n  1,\n];\n",
+    }
+    for name, content in left.items():
+        _write(tmp_path, name, content)
+    prune.tidy(tmp_path, list(left))
+    assert {name: (tmp_path / name).read_text(encoding="utf-8") for name in left} == left
 
 
 def test_from_without_restore_is_refused(tmp_path: Path) -> None:

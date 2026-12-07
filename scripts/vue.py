@@ -6,7 +6,8 @@
     scripts/dev scripts/vue.py dev        serve behind Vite's dev server: http://localhost:5173/
     scripts/dev scripts/vue.py check      ESLint, stylelint, vue-tsc, type coverage, knip and
                                           dependency-cruiser (fast gates)
-    scripts/dev scripts/vue.py test       Vitest with coverage (full gates)
+    scripts/dev scripts/vue.py test       Vitest with coverage, its limits as
+                                          config/build/gates.toml says (full gates)
     scripts/dev scripts/vue.py related [FILE ...]
                                           Vitest without coverage, only the tests that import a
                                           file (below frontend/), all without files (check gates)
@@ -87,6 +88,10 @@ STRYKER_CONFIG = "stryker.config.json"
 SANDBOXES = ".stryker-tmp"
 # What the tests and the build read beside frontend/: tokens, texts, Django templates, rule files.
 BESIDE = ("config", "src", ".agents")
+# Vitest's coverage limits set to zero: coverage is measured and shown, without a limit (QUA-10).
+NO_COVERAGE_LIMITS = tuple(
+    f"--coverage.thresholds.{kind}=0" for kind in ("lines", "statements", "functions", "branches")
+)
 # Where `treemap` writes, relative to the frontend.
 TREEMAP = Path("reports/treemap.html")
 # What an exception may accept (SEC-13): low in any package, moderate only in development and build.
@@ -96,8 +101,18 @@ DEVELOPMENT_ONLY = "moderate"
 # preload helper, the Vue plugin's export helper, the PWA plugin's `virtual:pwa-register`, and
 # Workbox's modules in the service worker (every `workbox-*` but the build tool). `npm audit
 # --omit=dev` leaves them out; the audit counts them as shipped.
-BUNDLED = frozenset({"vite", "@vitejs/plugin-vue", "vite-plugin-pwa"})
+BUNDLED = frozenset({"vite", "@vitejs/plugin-vue"})
+BUNDLED |= {"vite-plugin-pwa"}  # aquarium:block installable-app
 _ADVISORY = re.compile(r"/(GHSA(?:-[0-9a-z]{4}){3})$")
+
+
+def coverage_limits(root: Path) -> bool:
+    """Whether the project keeps its coverage limits (`config/build/gates.toml`, QUA-10)."""
+    gates = root / "config" / "build" / "gates.toml"
+    if not gates.is_file():
+        return True
+    chosen: object = tomllib.loads(gates.read_text(encoding="utf-8")).get("coverage", "on")
+    return chosen != "off"
 
 
 def npm(frontend: Path, *arguments: str) -> None:
@@ -165,16 +180,122 @@ def mutated(frontend: Path, files: Collection[str]) -> list[str]:
     return [*files, *(glob for glob in configured if glob.startswith("!"))]
 
 
-def mutation(frontend: Path, files: Collection[str] = ()) -> None:
+def _configured_files(frontend: Path) -> list[str]:
+    """Every file in `frontend` matched by `mutate` in stryker.config.json, sorted."""
+    configured = json.loads((frontend / STRYKER_CONFIG).read_text(encoding="utf-8"))["mutate"]
+    includes = [pattern for pattern in configured if not pattern.startswith("!")]
+    excludes = [pattern.removeprefix("!") for pattern in configured if pattern.startswith("!")]
+    found: set[str] = set()
+    for pattern in includes:
+        for path in frontend.glob(pattern):
+            if path.is_file():
+                found.add(path.relative_to(frontend).as_posix())
+    excluded: set[str] = set()
+    for pattern in excludes:
+        for path in frontend.glob(pattern):
+            if path.is_file():
+                excluded.add(path.relative_to(frontend).as_posix())
+    return sorted(found - excluded)
+
+
+def parse_shard(spec: str) -> tuple[int, int]:
+    """Parses a `K/N` shard specification (1-based index `K` of `N` shards)."""
+    match = re.fullmatch(r"([1-9][0-9]*)/([1-9][0-9]*)", spec)
+    if not match:
+        raise ValueError(f"invalid shard {spec!r}: expected K/N (for example 1/4)")
+    index, total = int(match[1]), int(match[2])
+    if index > total:
+        raise ValueError(f"invalid shard {spec!r}: shard index exceeds shard count")
+    return index, total
+
+
+def shard_files(frontend: Path, index: int, total: int) -> list[str]:
+    """Deterministic size-balanced slice `index` (1-based) of `total` mutated frontend files."""
+    sized = sorted(
+        ((rel, (frontend / rel).stat().st_size) for rel in _configured_files(frontend)),
+        key=lambda item: (-item[1], item[0]),
+    )
+    buckets: list[list[str]] = [[] for _ in range(total)]
+    loads = [0] * total
+    for rel, size in sized:
+        lightest = min(range(total), key=lambda i: (loads[i], i))
+        buckets[lightest].append(rel)
+        loads[lightest] += size
+    return sorted(buckets[index - 1])
+
+
+def mutation(
+    frontend: Path,
+    files: Collection[str] = (),
+    *,
+    shard: tuple[int, int] | None = None,
+    report: Path | None = None,
+) -> None:
     """Runs Stryker on a fresh copy of the frontend, with what the tests read beside it (QUA-11)."""
     sandboxes = frontend / SANDBOXES
     shutil.rmtree(sandboxes, ignore_errors=True)
     sandboxes.mkdir()
-    for name in BESIDE:
-        (sandboxes / name).symlink_to(frontend.resolve().parent / name, target_is_directory=True)
-    only = ["--", "--mutate", ",".join(mutated(frontend, files))] if files else []
-    npm(frontend, "run", "mutation", *only)
-    shutil.rmtree(sandboxes, ignore_errors=True)
+    try:
+        for name in BESIDE:
+            (sandboxes / name).symlink_to(
+                frontend.resolve().parent / name, target_is_directory=True
+            )
+        if shard is not None:
+            index, total = shard
+            selected = shard_files(frontend, index, total)
+            target_report = (report or (frontend / "reports/mutation/mutation.json")).resolve()
+            target_report.parent.mkdir(parents=True, exist_ok=True)
+            if not selected:
+                target_report.write_text(json.dumps({"files": {}}), encoding="utf-8")
+                sys.stdout.write(f"vue: mutation shard {index}/{total}: no files assigned\n")
+                return
+            config = json.loads((frontend / STRYKER_CONFIG).read_text(encoding="utf-8"))
+            config["mutate"] = mutated(frontend, selected)
+            config["reporters"] = ["clear-text", "json", "progress-append-only"]
+            config["jsonReporter"] = {"fileName": str(target_report)}
+            thresholds = dict(config.get("thresholds", {}))
+            thresholds["break"] = None
+            config["thresholds"] = thresholds
+            shard_config = sandboxes / "shard.config.json"
+            shard_config.write_text(json.dumps(config, indent=2), encoding="utf-8")
+            npm(frontend, "run", "mutation", "--", str(shard_config.relative_to(frontend)))
+            return
+        only = ["--", "--mutate", ",".join(mutated(frontend, files))] if files else []
+        npm(frontend, "run", "mutation", *only)
+    finally:
+        shutil.rmtree(sandboxes, ignore_errors=True)
+
+
+def _report_statuses(reports: Collection[Path]) -> list[str]:
+    """All mutant status strings across the given Stryker JSON reports."""
+    return [
+        str(mutant.get("status", ""))
+        for path in reports
+        for entry in json.loads(path.read_text(encoding="utf-8")).get("files", {}).values()
+        for mutant in entry.get("mutants", [])
+    ]
+
+
+def mutation_score(reports: Collection[Path], frontend: Path = FRONTEND) -> int:
+    """Combines Stryker JSON shard reports and enforces `thresholds.break`."""
+    if not reports:
+        sys.stderr.write("vue: mutation-score requires at least one JSON report\n")
+        return 2
+    config = json.loads((frontend / STRYKER_CONFIG).read_text(encoding="utf-8"))
+    minimum = float(config.get("thresholds", {}).get("break", 80))
+    statuses = _report_statuses(reports)
+    detected = sum(1 for status in statuses if status in {"Killed", "Timeout"})
+    undetected = sum(1 for status in statuses if status in {"Survived", "NoCoverage"})
+    valid = detected + undetected
+    if valid == 0:
+        sys.stderr.write("vue: mutation-score found no valid mutants across reports\n")
+        return 1
+    score = 100.0 * detected / valid
+    sys.stdout.write(
+        f"Frontend mutation score: {detected} of {valid} mutants killed "
+        f"({score:.1f} %, minimum {minimum:.0f} %)\n"
+    )
+    return 0 if score >= minimum else 1
 
 
 def treemap(frontend: Path) -> Path:
@@ -276,38 +397,58 @@ def audit(frontend: Path, exceptions: Path = EXCEPTIONS) -> int:
     return 1 if problems else 0
 
 
+def _passed_on(options: argparse.Namespace) -> list[str]:
+    """What `build` and `test` pass on to their npm script: the folder, the limits switched off."""
+    if options.command == "build" and options.out:
+        return ["--", "--outDir", str(options.out.resolve())]
+    if options.command == "test" and not coverage_limits(options.frontend.parent):
+        return ["--", *NO_COVERAGE_LIMITS]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     """Installs when needed, then runs the command."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "command", choices=[*COMMANDS, "audit", "dev", "install", "mutation", "related", "treemap"]
+        "command",
+        choices=[
+            *COMMANDS,
+            "audit",
+            "dev",
+            "install",
+            "mutation",
+            "mutation-score",
+            "related",
+            "treemap",
+        ],
     )
-    parser.add_argument("files", nargs="*", help="related, mutation: paths below frontend/")
+    parser.add_argument("files", nargs="*", help="related, mutation, mutation-score: paths")
     parser.add_argument("--frontend", type=Path, default=FRONTEND, help=f"default: {FRONTEND}")
     parser.add_argument("--out", type=Path, help="build into this folder instead (the image)")
+    parser.add_argument("--shard", help="mutation: run only shard K/N (for example 1/4)")
+    parser.add_argument("--report", type=Path, help="mutation: write JSON report to this path")
     options = parser.parse_args(argv)
+    if options.command == "mutation-score":
+        return mutation_score([Path(item) for item in options.files], options.frontend)
     install(options.frontend)
-    if options.command == "dev":
-        return dev(options.frontend)
-    if options.command == "audit":
-        return audit(options.frontend)
+    if options.command in {"dev", "audit"}:
+        return dev(options.frontend) if options.command == "dev" else audit(options.frontend)
     if options.command == "mutation":
-        mutation(options.frontend, options.files)
-        return 0
-    if options.command == "related":
+        parsed_shard = parse_shard(options.shard) if options.shard else None
+        mutation(options.frontend, options.files, shard=parsed_shard, report=options.report)
+    elif options.command == "related":
         if options.files:
             npm(options.frontend, "run", "test:related", "--", *options.files)
         else:
             npm(options.frontend, "run", "test:all")
-        return 0
-    if options.command == "treemap":
+    elif options.command == "treemap":
         sys.stdout.write(f"vue: {treemap(options.frontend)}\n")
-        return 0
-    out = ["--", "--outDir", str(options.out.resolve())] if options.out else []
-    for arguments in COMMANDS.get(options.command, []):
-        npm(options.frontend, *arguments, *(out if options.command == "build" else []))
-    if options.command == "build":
-        compress(options.out or (options.frontend / BUILT).resolve())
+    else:
+        extra = _passed_on(options)
+        for arguments in COMMANDS.get(options.command, []):
+            npm(options.frontend, *arguments, *extra)
+        if options.command == "build":
+            compress(options.out or (options.frontend / BUILT).resolve())
     return 0
 
 

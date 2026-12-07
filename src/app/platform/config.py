@@ -251,24 +251,6 @@ def format_value(value: object) -> str:
     return str(value)
 
 
-def get_value(settings: Settings, key: str) -> object:
-    """Returns the value of a dotted key, also `<module>.<name>` of a module.
-
-    Args:
-        settings: The settings.
-        key: The dotted key.
-
-    Returns:
-        The value.
-    """
-    head, *rest = key.split(".")
-    modules = settings.modules.by_name
-    value: object = modules[head] if head in modules else getattr(settings, head)
-    for part in rest:
-        value = getattr(value, part)
-    return value
-
-
 def with_value(settings: Settings, key: str, value: object) -> Settings:
     """Returns a copy of the settings with one dotted key changed.
 

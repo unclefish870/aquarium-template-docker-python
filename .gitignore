@@ -38,6 +38,7 @@ htmlcov/
 .hypothesis/
 mutants/
 mutants.log
+mutants-shard.json
 
 # Frontend
 node_modules/

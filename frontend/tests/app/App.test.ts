@@ -2,7 +2,7 @@
 // sign-out, the polled events.
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PolledEvents } from "../../src/api/generated";
+import { CSRF_COOKIE, type PolledEvents } from "../../src/api/generated";
 import { onSignedOut } from "../../src/api/http";
 import { signedOutAddress } from "../../src/app/session";
 import { answers, EVENTS, MEMBER, server, TEXTS } from "../server";
@@ -81,16 +81,16 @@ describe("the app", () => {
   });
 
   it("signs out with a form to the server, with the CSRF token it has when the form leaves", async () => {
-    document.cookie = "aquarium_csrf=token";
+    document.cookie = `${CSRF_COOKIE}=token`;
     const { wrapper } = await mountApp("/");
     const form = wrapper.find("form[action='/logout']");
     expect(form.attributes("method")).toBe("post");
     // Signing in again in another tab gives a new token.
-    document.cookie = "aquarium_csrf=newer";
+    document.cookie = `${CSRF_COOKIE}=newer`;
     form.element.addEventListener("submit", (event) => event.preventDefault());
     await form.trigger("submit");
     expect(form.find("input[name=csrfmiddlewaretoken]").element).toHaveProperty("value", "newer");
-    document.cookie = "aquarium_csrf=; max-age=0";
+    document.cookie = `${CSRF_COOKIE}=; max-age=0`;
   });
 
   it("says why the session ended, and the sign-in comes back afterward", async () => {

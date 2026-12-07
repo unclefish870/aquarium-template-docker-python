@@ -43,7 +43,7 @@ questions per round does not apply here.
    converts first (PLN-17); a program without a web interface gets one (UI-01): say so.
 3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
    other. The template brings no files for them; the agent writes them in the setup step (CTR-12, SET-06).
-4. **Architecture**: x86-64, ARM64 or both. A fact: say how to find out; only if the user cannot, recommend "both".
+4. **Architecture**: x86-64 only, ARM64 only, or both. A preference: the three as equals with their consequences, plus how to find out what the devices use; no recommendation.
 5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05).
 
 Working language and kind of start are preferences, targets and tools are facts: no recommendation on them (PRI-09).

@@ -139,7 +139,8 @@ block's files and entries from the template version recorded in `[standards]` of
 repository (its tag `v<version>`) or a local copy given with `--from <path>`. It never mixes template versions: the
 source must name the same version and carry the same `SHA256SUMS` in every `.agents/skills/aquarium-*/` as the project.
 A restore is the reverse of the prune: packages go back where they were, texts and keys in the template's order; a
-file with marks of the restored block whose own owner is still removed stays away, and the script names it. Besides
+file with marks of the restored block whose own owner is still removed stays away, and the script names it; the files
+it changed it formats like the prune (SET-03). Besides
 the blocks it takes `--without-language <code>`, `--pointer <tool>` and `--template-only` (not with `--restore`),
 `--dry-run` and `--no-lock`; it never follows a link. The restored block is then adapted to the project like any
 other code, in a planned step.

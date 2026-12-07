@@ -1,6 +1,15 @@
 // The browser's API client (UI-08, UI-18): the generated calls over api/http.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { delUser, dirJob, dirJobInput, keys, set, setRead, status } from "../../src/api/generated";
+import {
+  CSRF_COOKIE,
+  delUser,
+  dirJob,
+  dirJobInput,
+  keys,
+  set,
+  setRead,
+  status,
+} from "../../src/api/generated";
 import {
   ApiError,
   csrfToken,
@@ -36,7 +45,7 @@ function header(call: Recorded | undefined, name: string): string | undefined {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  document.cookie = "aquarium_csrf=; max-age=0";
+  document.cookie = `${CSRF_COOKIE}=; max-age=0`;
   onSignedOut(() => undefined);
   onReached(() => undefined);
 });
@@ -64,7 +73,7 @@ describe("generated calls", () => {
   });
 
   it("change with POST, a JSON body, the CSRF token and If-Match", async () => {
-    document.cookie = "aquarium_csrf=token";
+    document.cookie = `${CSRF_COOKIE}=token`;
     const { calls } = answer(200, { schema_version: 1, entries: [], changed: true, version: 4 });
     await set({ key: "log.level", value: "debug" }, { ifMatch: 3 });
     expect(calls[0]?.address).toBe("/api/v1/set");

@@ -24,6 +24,9 @@ root=$(pwd -P)
 
 build=1
 prepare=0
+if [[ ${AQUARIUM_DEV_NO_BUILD:-0} == 1 ]]; then
+  build=0
+fi
 if [[ ${1:-} == --no-build ]]; then
   build=0
   shift

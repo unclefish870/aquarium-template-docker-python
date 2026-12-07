@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import tarfile
+import tomllib
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
@@ -609,10 +610,11 @@ def test_a_failed_external_migration_of_an_update_puts_both_sides_back(
 ) -> None:
     """DAT-04: PostgreSQL rolls the revisions back, the update the SQLite files."""
     program = program_with(tmp_path, "pool_size", "pool_size")
-    assert _run(program, {}, "status").code == ExitCode.SUCCESS  # version 1.0.0, no database yet
+    assert _run(program, {}, "status").code == ExitCode.SUCCESS  # initial version, no database yet
     before = _core_migrations(program)
     pyproject = program.program / "pyproject.toml"
     text = pyproject.read_text(encoding="utf-8")
+    initial = str(tomllib.loads(text)["project"]["version"])
     pyproject.write_text(
         re.sub(r'^version = ".*"$', 'version = "99.0.0"', text, count=1, flags=re.M),
         encoding="utf-8",
@@ -628,7 +630,7 @@ def test_a_failed_external_migration_of_an_update_puts_both_sides_back(
     failed = _run(program, environ, "status")
     assert failed.code == ExitCode.VERSION, failed.stderr
     assert _core_migrations(program) == before
-    assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"
+    assert program.program_version.read_text(encoding="utf-8") == f"{initial}\n"
     gone = "SELECT to_regclass('checksum_run')::text, to_regclass('alembic_version')::text"
     assert _sql(environ, gone) == [(None, None)]
     monkeypatch.setattr(migration_module, "upgrade_on", upgrade)

@@ -50,14 +50,17 @@ the map of all skills are there. The plan and its mandatory items are in `aquari
    damaged `[standards]`, an open mandatory item and a block table that contradicts the answers. The conditions it
    cannot see (data changed, further targets, notifications, data amount) the agent checks against PLN-05.
 3. **Dry run:** `scripts/setup apply --from-plan records/plan.md --description "…" --owner "…"
-   --backup-working-data yes|no --dry-run`. Compare every pruned block, pointer file and archived file with the plan;
-   anything unexpected is cleared now.
+   --backup-working-data yes|no --dry-run`. Compare every pruned block, pointer file, removed GitHub file and archived
+   file with the plan; anything unexpected is cleared now.
 4. **Run** the same without `--dry-run`. It prunes the unused blocks, `example` and `example-db`, the template-only
    files, the pointer files of unused AI tools and an unused interface language (SET-03 to SET-05, SET-11); sets name,
    version `0.0.0`, description, license and owner (SET-09, SET-10); decouples toolchain and images (SET-07, SET-08);
    writes `LICENSE`, the project README, the document skeleton, `AGENTS.md` sections 1, 6 (a summary the agent
-   completes, DOC-11) and 9, and the missing `records/` (SET-11, SET-12); relocks `uv.lock` and `package-lock.json`. Exit 1 means leftovers: remove each, run again
-   until exit 0.
+   completes, DOC-11) and 9, and the missing `records/` (SET-11, SET-12); removes the GitHub files that `permissions`
+   and `ci` do not need and writes Dependabot's settings for a project on GitHub (REL-11, REL-02); writes the depth,
+   the coverage limits and mutation testing of `testing` into `config/build/gates.toml` (QUA-14); records Aquarium
+   Core's green state; formats the files the pruning changed and relocks `uv.lock` and `package-lock.json`. Exit 1
+   means leftovers: remove each, run again until exit 0.
 5. **By hand,** in the order of the `next:` lines (§3).
 6. **Check:** `scripts/setup check`, `scripts/dev scripts/generate_docs.py`, `scripts/gates full` (SET-13, QUA-14).
 7. **"Current state" and the one commit:** `chore(setup): set up <program_name> from Aquarium vX.Y.Z` with
@@ -78,10 +81,12 @@ The setup step runs once. Extension cycles never repeat it (PLN-18); a later blo
 | documents | the skeleton's first lines; the list of documents to bring into two languages | what the plan already says; the form of DOC-06; `docs/backup.md` by BAK-08; README and `AGENTS.md` sections 7, 8 |
 | deployment targets | – | one file per target in `deploy/<target>/`, tested (SET-06, CTR-12) |
 | `records/` | the missing files and folders | commits the planning records for the first time |
+| GitHub files, test choices | removes `ci.yml` without `ci`, `release.yml` without publishing, Dependabot's settings without GitHub, `zizmor.yml` without a workflow; writes `.github/dependabot.yml` with GitHub; writes `depth`, `coverage`, `mutation` to `config/build/gates.toml`; records `core-green` and `mutation-green` | compares `removed:` and `gates.toml` with the plan; tells the user which files went |
 | proof | – | the checks, "Current state", the commit, the report |
 
-The report names: the program and `0.0.0`; the blocks pruned and kept in the user's words; license and owner; where the
-toolchain and the images live; the deployment files and how each was tested; what waits for permission; what was not
+The report names: the program and `0.0.0`; the blocks pruned and kept in the user's words; license and owner; whether
+the project uses the GitHub CI and the GitHub files that went; the test choices; where the toolchain and the images
+live; the deployment files and how each was tested; what waits for permission; what was not
 verified, and why. Each statement rests on a command of this step.
 
 ## 4. Decoupling in brief (SET-07, SET-08)

@@ -1,0 +1,701 @@
+# Continuous integration for Aquarium projects (REL-06, QUA-14, SEC-11).
+# Runs `scripts/gates check` against the merge-base on feature branch pushes and pull requests,
+# `scripts/gates full` split across parallel jobs on `main` and version tags, and `scripts/gates mutation`
+# on the changed files as its own parallel job when `config/build/gates.toml` keeps it. Native GitHub-hosted
+# runners test each chosen architecture from `config/build/targets.toml`; `AQUARIUM_CI_PROFILE` (`private` or
+# `public`) controls the pull-request matrix. Aquarium Core's tests run only when Aquarium Core changed since
+# the last green run on `main` (or since the setup commit).
+#
+# In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), the jobs
+# run only when started by hand; `full` there also runs the template's whole mutation suite in parallel shards.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Gate mode: auto (check on branches, full on main/tags), check or full"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - check
+          - full
+      depth:
+        description: "Gate depth: auto (from gates.toml), short, standard or thorough"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - short
+          - standard
+          - thorough
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('{0}:refs/heads/{1}', github.event.pull_request.head.repo.full_name, github.head_ref) || format('{0}:{1}', github.repository, github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+permissions: {}
+
+jobs:
+  plan:
+    name: Plan CI matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # read targets.toml, gates.toml and lock files
+      actions: read # find the last green CI run on main for Aquarium Core's tests
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      green_sha: ${{ steps.plan.outputs.green_sha }}
+      mutation_enabled: ${{ steps.plan.outputs.mutation_enabled }}
+      mode: ${{ steps.plan.outputs.mode }}
+      depth: ${{ steps.plan.outputs.depth }}
+      profile: ${{ steps.plan.outputs.profile }}
+      lock_hash: ${{ steps.plan.outputs.lock_hash }}
+      arch_matrix: ${{ steps.plan.outputs.arch_matrix }}
+      full_matrix: ${{ steps.plan.outputs.full_matrix }}
+      mutation_runner: ${{ steps.plan.outputs.mutation_runner }}
+      mutation_arch: ${{ steps.plan.outputs.mutation_arch }}
+      mutation_all: ${{ steps.plan.outputs.mutation_all }}
+      mutation_matrix: ${{ steps.plan.outputs.mutation_matrix }}
+      can_write_cache: ${{ steps.plan.outputs.can_write_cache }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Resolve mode, depth, profile, lock hash and runner matrices
+        id: plan
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_DEPTH: ${{ inputs.depth }}
+          VAR_PROFILE: ${{ vars.AQUARIUM_CI_PROFILE }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import hashlib, json, os, pathlib, subprocess, tomllib
+
+          targets = tomllib.loads(pathlib.Path("config/build/targets.toml").read_text(encoding="utf-8"))
+          arches = list(targets["toolchain"]["architectures"])
+          runner_map = {
+              "x86_64": {"arch": "x86_64", "runner": "ubuntu-24.04", "platform": "linux/amd64"},
+              "aarch64": {"arch": "aarch64", "runner": "ubuntu-24.04-arm", "platform": "linux/arm64"},
+          }
+          chosen = [runner_map[a] for a in arches if a in runner_map]
+          if not chosen:
+              raise SystemExit(f"Unsupported [toolchain].architectures: {arches}")
+
+          ref = os.environ["REF"]
+          event_name = os.environ["EVENT_NAME"]
+          is_template = pathlib.Path(".github/workflows/standards-release.yml").is_file()
+          run = (not is_template) or event_name == "workflow_dispatch"
+          gates_toml = pathlib.Path("config/build/gates.toml")
+          gates = tomllib.loads(gates_toml.read_text(encoding="utf-8")) if gates_toml.is_file() else {}
+          input_mode = os.environ.get("INPUT_MODE", "auto") or "auto"
+          is_main_or_tag = ref == "refs/heads/main" or ref.startswith("refs/tags/")
+          mode = input_mode if input_mode in {"check", "full"} else ("full" if is_main_or_tag else "check")
+
+          raw_profile = os.environ.get("VAR_PROFILE", "").strip().lower()
+          if raw_profile in {"private", "public"}:
+              profile = raw_profile
+          else:
+              profile = "private" if os.environ.get("IS_PRIVATE") == "true" else "public"
+
+          input_depth = os.environ.get("INPUT_DEPTH", "auto") or "auto"
+          if input_depth in {"short", "standard", "thorough"}:
+              depth = input_depth
+          else:
+              depth = str(gates.get("depth", "standard"))
+
+          if mode == "check" and profile == "private":
+              pr_chosen = [r for r in chosen if r["arch"] == "x86_64"] or chosen[:1]
+          else:
+              pr_chosen = chosen
+
+          full_matrix = [
+              {**entry, "part": part}
+              for entry in pr_chosen
+              for part in ("checks", "tests", "browser", "image")
+          ]
+
+          mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
+          # A project mutates only the changed files, and only when gates.toml keeps it (QUA-11); the whole suite
+          # in parallel shards runs only for the template itself.
+          mutation_all = run and is_template and mode == "full"
+          mutation_enabled = run and (mutation_all or str(gates.get("mutation", "changed")) != "off")
+          mutation_matrix = (
+              [
+                  "python-1/8",
+                  "python-2/8",
+                  "python-3/8",
+                  "python-4/8",
+                  "python-5/8",
+                  "python-6/8",
+                  "python-7/8",
+                  "python-8/8",
+                  "frontend-1/6",
+                  "frontend-2/6",
+                  "frontend-3/6",
+                  "frontend-4/6",
+                  "frontend-5/6",
+                  "frontend-6/6",
+              ]
+              if mutation_all
+              else ["all"]
+          )
+
+          digest = hashlib.sha256()
+          for rel in (
+              "Dockerfile",
+              "config/build/targets.toml",
+              "uv.lock",
+              "frontend/package-lock.json",
+              "frontend/.npmrc",
+              "src/native/scratchvfs.c",
+          ):
+              p = pathlib.Path(rel)
+              if p.is_file():
+                  digest.update(rel.encode())
+                  digest.update(p.read_bytes())
+          lock_hash = digest.hexdigest()[:16]
+
+          # The last commit of main with a green CI run: Aquarium Core's tests are left out while it has not
+          # changed since then (QUA-14); without one, scripts/gates compares with the setup commit.
+          green_sha = ""
+          if run and not is_template:
+              try:
+                  green_sha = subprocess.check_output(
+                      [
+                          "gh", "api", "-X", "GET",
+                          f"repos/{os.environ['REPO_FULL_NAME']}/actions/workflows/ci.yml/runs",
+                          "-f", "branch=main", "-f", "event=push", "-f", "status=success", "-f", "per_page=1",
+                          "--jq", ".workflow_runs[0].head_sha // \"\"",
+                      ],
+                      text=True,
+                  ).strip()
+              except (OSError, subprocess.CalledProcessError):
+                  green_sha = ""
+
+          pr_head = os.environ.get("PR_HEAD_REPO", "")
+          repo = os.environ.get("REPO_FULL_NAME", "")
+          can_write_cache = "true" if (event_name != "pull_request" or pr_head == repo) else "false"
+
+          print(f"run={'true' if run else 'false'}")
+          print(f"green_sha={green_sha}")
+          print(f"mutation_enabled={'true' if mutation_enabled else 'false'}")
+          print(f"mode={mode}")
+          print(f"depth={depth}")
+          print(f"profile={profile}")
+          print(f"lock_hash={lock_hash}")
+          print(f"arch_matrix={json.dumps(pr_chosen)}")
+          print(f"full_matrix={json.dumps(full_matrix)}")
+          print(f"mutation_runner={mutation['runner']}")
+          print(f"mutation_arch={mutation['arch']}")
+          print(f"mutation_all={'true' if mutation_all else 'false'}")
+          print(f"mutation_matrix={json.dumps(mutation_matrix)}")
+          print(f"can_write_cache={can_write_cache}")
+          PY
+
+  prepare:
+    name: Prepare dev image
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read # fetch repository and toolchain release assets
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.arch_matrix) }}
+    steps:
+      - name: Free runner disk space and check available space
+        shell: bash
+        run: |
+          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
+          if ((avail_kb < 20971520)); then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
+          fi
+          df -h /
+          if ((avail_kb < 12582912)); then
+            echo "ci: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Fetch archived toolchain files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/update_toolchain fetch
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build dev image into Actions cache
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: dev
+          build-contexts: |
+            toolchain=./toolchain
+          load: false
+          push: false
+          cache-from: type=gha,scope=dev-${{ matrix.arch }}-${{ needs.plan.outputs.lock_hash }}
+          cache-to: ${{ needs.plan.outputs.can_write_cache == 'true' && format('type=gha,mode=max,scope=dev-{0}-{1},ignore-error=true', matrix.arch, needs.plan.outputs.lock_hash) || '' }}
+
+  check:
+    name: Check gates
+    needs: [plan, prepare]
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'check'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90 # private repositories run on 2 vCPU (REL-10)
+    permissions:
+      contents: read # check out history for merge-base and fetch toolchain
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.arch_matrix) }}
+    steps:
+      - name: Free runner disk space and check available space
+        shell: bash
+        run: |
+          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
+          if ((avail_kb < 20971520)); then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
+          fi
+          df -h /
+          if ((avail_kb < 12582912)); then
+            echo "ci: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
+            exit 1
+          fi
+
+      - name: Check out repository with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch archived toolchain files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/update_toolchain fetch
+
+      - name: Resolve dev image name
+        id: img
+        shell: bash
+        run: |
+          dev_image=$(docker compose -f compose.dev.yaml config --images dev)
+          echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Load dev image from cache
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: dev
+          build-contexts: |
+            toolchain=./toolchain
+          tags: ${{ steps.img.outputs.dev_image }}
+          load: true
+          cache-from: |
+            type=gha,scope=dev-${{ matrix.arch }}-${{ needs.plan.outputs.lock_hash }}
+
+      - name: Record merge-base as green tree
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base=""
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
+            base=$(git merge-base "$PR_BASE_SHA" HEAD 2>/dev/null || true)
+          elif [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if git rev-parse --verify origin/main >/dev/null 2>&1; then
+              base=$(git merge-base origin/main HEAD 2>/dev/null || true)
+            elif [[ -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
+              base=$(git merge-base "$PUSH_BEFORE" HEAD 2>/dev/null || true)
+            fi
+          fi
+          if [[ -n "$base" ]]; then
+            green=$(git rev-parse --git-path aquarium/green)
+            mkdir -p "$(dirname "$green")"
+            git rev-parse "${base}^{tree}" > "$green"
+            echo "Recorded merge-base $base as green tree"
+          fi
+
+      - name: Record the last green run on main as Aquarium Core's green state
+        shell: bash
+        env:
+          GREEN_SHA: ${{ needs.plan.outputs.green_sha }}
+        run: |
+          if [[ -n "$GREEN_SHA" ]] && git merge-base --is-ancestor "$GREEN_SHA" HEAD 2>/dev/null; then
+            core_green=$(git rev-parse --git-path aquarium/core-green)
+            mkdir -p "$(dirname "$core_green")"
+            git rev-parse "${GREEN_SHA}^{tree}" > "$core_green"
+            echo "Aquarium Core's tests compare with $GREEN_SHA, the last green run on main"
+          fi
+
+      - name: Run check gates
+        env:
+          AQUARIUM_DEV_NO_BUILD: "1"
+          DEPTH: ${{ needs.plan.outputs.depth }}
+        run: scripts/gates check --depth "$DEPTH"
+
+  full:
+    name: Full gates
+    needs: [plan, prepare]
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'full'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read # check out history and fetch toolchain
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.full_matrix) }}
+    steps:
+      - name: Free runner disk space and check available space
+        shell: bash
+        run: |
+          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
+          if ((avail_kb < 20971520)); then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
+          fi
+          df -h /
+          if ((avail_kb < 12582912)); then
+            echo "ci: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
+            exit 1
+          fi
+
+      - name: Check out repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch archived toolchain files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/update_toolchain fetch
+
+      - name: Resolve dev and app image names
+        id: img
+        shell: bash
+        run: |
+          dev_image=$(docker compose -f compose.dev.yaml config --images dev)
+          app_image=$(docker compose config --images app)
+          echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
+          echo "app_image=$app_image" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Load dev image from cache
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: dev
+          build-contexts: |
+            toolchain=./toolchain
+          tags: ${{ steps.img.outputs.dev_image }}
+          load: true
+          cache-from: |
+            type=gha,scope=dev-${{ matrix.arch }}-${{ needs.plan.outputs.lock_hash }}
+
+      - name: Build runtime image from cache
+        if: matrix.part == 'image'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          build-contexts: |
+            toolchain=./toolchain
+          tags: ${{ steps.img.outputs.app_image }}
+          load: true
+          cache-from: |
+            type=gha,scope=dev-${{ matrix.arch }}-${{ needs.plan.outputs.lock_hash }}
+
+      - name: Record the last green run on main as Aquarium Core's green state
+        shell: bash
+        env:
+          GREEN_SHA: ${{ needs.plan.outputs.green_sha }}
+        run: |
+          if [[ -n "$GREEN_SHA" ]] && git merge-base --is-ancestor "$GREEN_SHA" HEAD 2>/dev/null; then
+            core_green=$(git rev-parse --git-path aquarium/core-green)
+            mkdir -p "$(dirname "$core_green")"
+            git rev-parse "${GREEN_SHA}^{tree}" > "$core_green"
+            echo "Aquarium Core's tests compare with $GREEN_SHA, the last green run on main"
+          fi
+
+      - name: Run full gate slice
+        env:
+          AQUARIUM_DEV_NO_BUILD: "1"
+          AQUARIUM_APP_NO_BUILD: "1"
+          DEPTH: ${{ needs.plan.outputs.depth }}
+          PART: ${{ matrix.part }}
+        run: scripts/gates full --depth "$DEPTH" --part "$PART"
+
+  mutation:
+    name: Mutation testing
+    needs: [plan, prepare]
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mutation_enabled == 'true'
+    runs-on: ${{ needs.plan.outputs.mutation_runner }}
+    # The template's shards of the whole suite take up to 150 minutes; a project's changed files far less (QUA-11).
+    timeout-minutes: ${{ needs.plan.outputs.mutation_all == 'true' && 150 || 60 }}
+    permissions:
+      contents: read # check out history for changed-file mutation scope
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.mutation_matrix) }}
+    steps:
+      - name: Free runner disk space and check available space
+        shell: bash
+        run: |
+          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
+          if ((avail_kb < 20971520)); then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
+          fi
+          df -h /
+          if ((avail_kb < 12582912)); then
+            echo "ci: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
+            exit 1
+          fi
+
+      - name: Check out repository with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch archived toolchain files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/update_toolchain fetch
+
+      - name: Resolve dev image name
+        id: img
+        shell: bash
+        run: |
+          dev_image=$(docker compose -f compose.dev.yaml config --images dev)
+          echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Load dev image from cache
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: dev
+          build-contexts: |
+            toolchain=./toolchain
+          tags: ${{ steps.img.outputs.dev_image }}
+          load: true
+          cache-from: |
+            type=gha,scope=dev-${{ needs.plan.outputs.mutation_arch }}-${{ needs.plan.outputs.lock_hash }}
+
+      - name: Run mutation testing
+        id: mut
+        shell: bash
+        env:
+          AQUARIUM_DEV_NO_BUILD: "1"
+          MUTATION_ALL: ${{ needs.plan.outputs.mutation_all }}
+          PART: ${{ matrix.part }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          GREEN_SHA: ${{ needs.plan.outputs.green_sha }}
+        run: |
+          if [[ "$MUTATION_ALL" == "true" ]]; then
+            echo "artifact_name=mutation-${PART//\//-}" >> "$GITHUB_OUTPUT"
+            scripts/gates mutation --all --part "$PART"
+            exit 0
+          fi
+          base=""
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
+            base=$(git merge-base "$PR_BASE_SHA" HEAD 2>/dev/null || true)
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$REF" != "refs/heads/main" ]] && git rev-parse --verify origin/main >/dev/null 2>&1; then
+              base=$(git merge-base origin/main HEAD 2>/dev/null || true)
+            fi
+          elif [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ "$REF" == "refs/heads/main" ]]; then
+              if [[ -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
+                base=$(git merge-base "$PUSH_BEFORE" HEAD 2>/dev/null || true)
+              elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                base=$(git rev-parse HEAD~1)
+              fi
+            elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+              base=$(git merge-base origin/main HEAD 2>/dev/null || true)
+            elif [[ -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
+              base=$(git merge-base "$PUSH_BEFORE" HEAD 2>/dev/null || true)
+            fi
+          fi
+          if [[ -z "$base" && -n "$GREEN_SHA" ]] && git merge-base --is-ancestor "$GREEN_SHA" HEAD 2>/dev/null; then
+            base=$GREEN_SHA
+          fi
+          # Never before the setup commit: what the setup step pruned is no change of the project (QUA-11).
+          setup=$(git log -1 --format=%H -E --grep='^chore\(setup\): set up .+ from Aquarium v' 2>/dev/null || true)
+          if [[ -n "$setup" ]] && { [[ -z "$base" ]] || git merge-base --is-ancestor "$base" "$setup" 2>/dev/null; }; then
+            base=$setup
+          fi
+          if [[ -n "$base" ]]; then
+            mut_green=$(git rev-parse --git-path aquarium/mutation-green)
+            mkdir -p "$(dirname "$mut_green")"
+            git rev-parse "${base}^{tree}" > "$mut_green"
+          fi
+          if [[ "$PART" == "all" ]]; then
+            scripts/gates mutation
+          else
+            scripts/gates mutation --part "$PART"
+          fi
+
+      - name: Upload python mutation shard report
+        if: needs.plan.outputs.mutation_all == 'true' && startsWith(matrix.part, 'python-')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.mut.outputs.artifact_name }}
+          path: mutants-shard.json
+          if-no-files-found: error
+
+      - name: Upload frontend mutation shard report
+        if: needs.plan.outputs.mutation_all == 'true' && startsWith(matrix.part, 'frontend-')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.mut.outputs.artifact_name }}
+          path: frontend/reports/mutation-shard.json
+          if-no-files-found: error
+
+  mutation-score:
+    name: Mutation scores
+    needs: [plan, mutation]
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mutation_all == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # read scripts/python_mutation.py, scripts/vue.py and frontend/stryker.config.json
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Download mutation shard reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-*
+          path: mutation-reports
+
+      - name: Verify combined Python and frontend mutation scores
+        shell: bash
+        run: |
+          python3 scripts/python_mutation.py score mutation-reports/mutation-python-*/mutants-shard.json
+          python3 scripts/vue.py mutation-score mutation-reports/mutation-frontend-*/mutation-shard.json
+
+  status:
+    name: CI status
+    needs: [plan, prepare, check, full, mutation, mutation-score]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # find out whether a newer run of the same branch replaced a canceled one
+    steps:
+      - name: Verify every required CI job passed
+        shell: bash
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PREPARE_RESULT: ${{ needs.prepare.result }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          FULL_RESULT: ${{ needs.full.result }}
+          MUTATION_RESULT: ${{ needs.mutation.result }}
+          MUTATION_SCORE_RESULT: ${{ needs.mutation-score.result }}
+          RUN: ${{ needs.plan.outputs.run }}
+          MUTATION_ENABLED: ${{ needs.plan.outputs.mutation_enabled }}
+          MUTATION_ALL: ${{ needs.plan.outputs.mutation_all }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "plan=$PLAN_RESULT prepare=$PREPARE_RESULT check=$CHECK_RESULT full=$FULL_RESULT mutation=$MUTATION_RESULT mutation_score=$MUTATION_SCORE_RESULT run=$RUN mode=$MODE mutation_enabled=$MUTATION_ENABLED mutation_all=$MUTATION_ALL"
+          if [[ "$PLAN_RESULT" == "success" && "$RUN" != "true" ]]; then
+            echo "Template repository: the CI runs only when started by hand"
+            exit 0
+          fi
+          for res in "$PLAN_RESULT" "$PREPARE_RESULT" "$CHECK_RESULT" "$FULL_RESULT" "$MUTATION_RESULT" "$MUTATION_SCORE_RESULT"; do
+            if [[ "$res" == cancel* ]]; then
+              # Only a run that a newer run of the same branch replaced counts as covered: the newer run started
+              # before the jobs were canceled. A run canceled by hand or after its time limit is red, even when a
+              # newer run came later.
+              branch_repo=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '[.head_branch, .head_repository.full_name] | @tsv')
+              branch=${branch_repo%%$'\t'*}
+              head_repo=${branch_repo#*$'\t'}
+              canceled_at=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+                --jq '[.jobs[] | select((.conclusion // "" | startswith("cancel")) and .completed_at != null) | .completed_at] | min // ""')
+              newer=$(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" -f branch="$branch" -f per_page=50 \
+                --jq "[.workflow_runs[] | select(.id > $RUN_ID and .head_repository.full_name == \"$head_repo\"
+                  and (\"$canceled_at\" == \"\" or .created_at <= \"$canceled_at\"))] | length")
+              if ((newer > 0)); then
+                echo "CI run canceled because a newer run of $branch replaced it"
+                exit 0
+              fi
+              echo "CI run canceled ($res) and not replaced by a newer run: nothing was proven" >&2
+              exit 1
+            fi
+          done
+          for res in "$PLAN_RESULT" "$PREPARE_RESULT"; do
+            if [[ "$res" != "success" ]]; then
+              echo "Required CI job did not succeed ($res)" >&2
+              exit 1
+            fi
+          done
+          if [[ "$MUTATION_ENABLED" == "true" && "$MUTATION_RESULT" != "success" ]]; then
+            echo "Mutation testing job did not succeed ($MUTATION_RESULT)" >&2
+            exit 1
+          fi
+          if [[ "$MUTATION_ALL" == "true" && "$MUTATION_SCORE_RESULT" != "success" ]]; then
+            echo "Mutation scores job did not succeed ($MUTATION_SCORE_RESULT)" >&2
+            exit 1
+          fi
+          if [[ "$MODE" == "full" && "$FULL_RESULT" != "success" ]]; then
+            echo "Full gates job did not succeed ($FULL_RESULT)" >&2
+            exit 1
+          fi
+          if [[ "$MODE" == "check" && "$CHECK_RESULT" != "success" ]]; then
+            echo "Check gates job did not succeed ($CHECK_RESULT)" >&2
+            exit 1
+          fi

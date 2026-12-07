@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import licenses as license_tool
-from blocks import ROOT, pruned, with_dependents
+from blocks import ROOT, TEMPLATE, pruned, with_dependents
 
 
 def test_classify_license_follows_lic_02_matrix() -> None:
@@ -94,6 +94,7 @@ def test_collect_image_licenses_writes_expected_collection(tmp_path: Path) -> No
 @pytest.mark.skipif(
     not (ROOT / "frontend" / "node_modules").is_dir(), reason="needs the dev container"
 )
+@pytest.mark.skipif(not TEMPLATE, reason="prunes blocks of the template; a project chose its own")
 def test_pruning_external_access_drops_jwcrypto_and_swagger_from_notices(tmp_path: Path) -> None:
     copy = pruned(tmp_path / "no-outside", with_dependents({"external-access", "example"}))
     # Link frontend/node_modules read-only so license collection sees package files.

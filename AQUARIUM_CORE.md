@@ -60,6 +60,7 @@ flowchart TB
 | **The Scribe** | the one writer of the program's documents; bundles the changes of all processes into one safe write per file | TinyDB | [`test_scribe.py`](tests/unit/platform/test_scribe.py) |
 | **Aquarium Halo** | two cache levels that are never the only copy: Halo 1 in each process, Halo 2 for the whole container; version counters in the database keep every copy current | cachetools, diskcache on a tmpfs | [`test_cache.py`](tests/structure/test_cache.py) |
 | **The Glass Wall** | internal data, what the program needs to run, stay inside; external data, what the program works on, pass only through the Aquarium Gateways. The line follows what the data are for, not whose they are | Django's ORM inside, SQLAlchemy and fsspec outside | [`test_data_worlds.py`](tests/structure/test_data_worlds.py), the contract tests of each gateway |
+| **Nothing grows unchecked** | keeps every internal table and folder within a stated bound of days or entries; external data are never touched | scheduled clean-up every ten minutes | [`test_internal_stores.py`](tests/structure/test_internal_stores.py), [`test_housekeeping.py`](tests/unit/platform/test_housekeeping.py) |
 
 ## Four things worth a closer look
 
@@ -77,8 +78,8 @@ done the same for the other packages. A package stays as it is, and where it fal
 the gap, with tests. That is what the mark Aquarium Edition in the tech stack stands for.
 
 SQLite with several writers in continuous operation is a fair thing to doubt, so the full gate runs a load test
-against the finished image: 16 users on two web workers, with reads, changes and backups mixed, for 30 seconds at the
-depth `thorough` and 10 at `standard`. It fails on any server error, on a job that ran twice and on a lost event.
+against the finished image: 16 users on two web workers, with reads, changes and backups mixed, for 30 seconds at
+`thorough` depth and 10 seconds at `standard`. It fails on any server error, on a job that ran twice and on a lost event.
 
 | Architecture | Requests per second | Slowest kind of request (95th percentile) |
 | --- | --- | --- |
@@ -97,7 +98,7 @@ The Steward gives every request an ID, and a request that changes data stores it
 its change. If a worker dies mid-request, the Steward sends the request to another worker. If the change was
 already made, the caller gets the stored answer and nothing runs twice. The caller only waits a little longer.
 
-The command line works the same way: a command that is killed half way starts again with the same ID and shows the
+The command line works the same way: a command that is killed halfway starts again with the same ID and shows the
 answer it already stored.
 
 ### It fits itself to your machine

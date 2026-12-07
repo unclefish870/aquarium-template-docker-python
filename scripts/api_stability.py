@@ -5,10 +5,12 @@
 
 Compares docs/openapi.json with the same file in the last stable version, the newest tag `vX.Y.Z`
 from `v1.0.0` on that the current commit contains (pre-releases and 0.x do not count: 0.x promises
-nothing yet, REL-08), with oasdiff. A change that oasdiff rates an error fails; one it rates a
-warning is shown and passes. Without a stable version, or when it had no OpenAPI document, there is
-nothing to promise yet. A breaking change waits for `/api/v2/`. Runs in the fast gate whenever the
-document changes.
+nothing yet, REL-08), with oasdiff. A tag on the current commit is the version being checked itself,
+so the release of `v1.1.0` compares with `v1.0.0`; once the document changed after it, the tag
+counts. A change that oasdiff rates an error fails; one it rates a warning is shown and passes.
+Without a stable version, or when it had no OpenAPI document, there is nothing to promise yet. A
+breaking change waits for `/api/v2/`. Runs in the fast gate whenever the document changes, and in
+every full gate.
 """
 
 import re
@@ -77,10 +79,30 @@ def compare(released: str, current: Path) -> int:
     return done.returncode
 
 
+def changed() -> bool:
+    """Whether the document differs from the one of the current commit (uncommitted work)."""
+    committed = _git("show", f"HEAD:{DOCUMENT}")
+    current = Path(DOCUMENT)
+    if committed.returncode != 0:
+        return current.is_file()
+    return not current.is_file() or current.read_text(encoding="utf-8") != committed.stdout
+
+
+def earlier(tags: list[str], at_head: list[str], document_changed: bool) -> list[str]:
+    """The tags to compare with: a tag on the current commit is the version itself.
+
+    A release checks its own tag against the version before it; once the document changed after a
+    tag, that tag counts.
+    """
+    if document_changed:
+        return tags
+    return [tag for tag in tags if tag not in set(at_head)]
+
+
 def main() -> int:
     """Compares the document with the last stable version."""
     tags = _git("tag", "--list", "v*", "--merged", "HEAD").stdout.split()
-    tag = last_stable(tags)
+    tag = last_stable(earlier(tags, _git("tag", "--points-at", "HEAD").stdout.split(), changed()))
     if tag is None:
         print("api stability: no version from 1.0.0 on yet, nothing to compare")  # noqa: T201 - the script's report
         return 0

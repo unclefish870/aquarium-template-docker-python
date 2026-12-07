@@ -215,8 +215,8 @@ kind of question, not on a list of exceptions:
 
 | Kind | What it is | Examples | How it is asked |
 | --- | --- | --- | --- |
-| Fact | something already given on the user's side | the NAS in use, the AI tools in use, the architecture of the user's device, the amount of data | no recommendation; the agent helps to find it out (where to look, which command) and never guesses |
-| Preference | taste, goals, time, risk appetite, life situation | working language, UI languages, scope, program name, design direction, autonomy mode, use of GitHub, report pauses | all options as equals, each with a short explanation and its consequences, in a neutral order, none marked |
+| Fact | something already given on the user's side | the NAS in use, the AI tools in use, the amount of data | no recommendation; the agent helps to find it out (where to look, which command) and never guesses |
+| Preference | taste, goals, time, risk appetite, life situation | working language, UI languages, the architectures the program is built for, scope, program name, design direction, autonomy mode, use of GitHub, report pauses | all options as equals, each with a short explanation and its consequences, in a neutral order, none marked |
 | Expert question | a better answer follows from the rules, the requirements or what is already answered | external storage, reverse proxy and HTTPS, building blocks, dependencies, edge cases | a recommendation with its reason is mandatory and comes first |
 
 **The test.** Would an expert who knows everything about the project, but nothing about the user's personal situation
@@ -226,7 +226,7 @@ user's side: a fact.
 **Follow-up rules.**
 
 - A fact the user cannot find out becomes an expert question: "what do we do while we do not know?" (for example,
-  build for both architectures).
+  plan for the larger estimate of an unknown amount of data).
 - A mixed question is split into its parts, and each part is asked by its kind.
 - The kind decides the answer type (PLN-05). Facts and preferences count only when the user states them. "Everything
   as recommended" covers expert questions only. In autonomous mode the agent decides only expert questions itself

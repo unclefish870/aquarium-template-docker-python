@@ -294,11 +294,11 @@ def test_only_usable_stored_values_apply() -> None:
     assert config.rejection(DEFINITION, "team", "ui.theme", "dark") == "setting_not_changeable"
 
 
-def test_values_are_read_and_replaced_by_dotted_key(shipped: AppConfig) -> None:
+def test_a_value_is_replaced_by_dotted_key(shipped: AppConfig) -> None:
     changed = config.with_value(shipped.defaults, "log.level", "debug")
-    assert config.get_value(changed, "log.level") == "debug"
-    assert config.get_value(changed, "ui.language") == "en"
-    assert config.get_value(shipped.defaults, "log.level") == "info"
+    assert changed.log.level == "debug"
+    assert changed.ui.language == "en"
+    assert shipped.defaults.log.level == "info"
 
 
 @given(st.lists(st.text(max_size=6) | st.integers() | st.none(), max_size=4) | st.text(max_size=4))
@@ -362,7 +362,6 @@ def test_a_module_brings_its_settings_in_its_own_section(tmp_path: Path) -> None
     loaded = _with_demo(tmp_path, {"tags": ["a"]})
     demo = loaded.defaults.modules.of(DemoSettings)
     assert demo == DemoSettings(1.0, 5.0, ("a",))
-    assert config.get_value(loaded.defaults, "demo.low") == 1.0
     changed = config.with_value(loaded.defaults, "demo.high", 7.5)
     assert changed.modules.of(DemoSettings).high == 7.5
     assert changed.log == loaded.defaults.log

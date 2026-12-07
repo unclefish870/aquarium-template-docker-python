@@ -39,16 +39,21 @@ def _write(tmp_path: Path, content: object) -> Path:
     return path
 
 
+def _colors(theme: Theme) -> list[str]:
+    """The names of the color tokens, in the order of ui.json."""
+    return [name for name in theme.tokens if name.startswith("color-")]
+
+
 def test_the_shipped_theme_loads_with_light_and_dark_colors() -> None:
     theme = load_theme(UI_JSON)
     assert theme.tokens["color-background"] == "#fafafa"
-    assert set(theme.dark) <= set(theme.colors)
-    assert theme.colors[0] == "color-text"
+    assert set(theme.dark) <= set(_colors(theme))
+    assert _colors(theme)[0] == "color-text"
 
 
 def test_the_shipped_theme_names_the_palette_in_both_schemes() -> None:
     theme = load_theme(UI_JSON)
-    assert [name for name in theme.colors if name.startswith("color-palette-")] == list(PALETTE)
+    assert [name for name in _colors(theme) if name.startswith("color-palette-")] == list(PALETTE)
     assert set(PALETTE) <= set(theme.dark)
     checked = {(pair.foreground, pair.background) for pair in contrasts(theme)}
     assert {("color-accent-text", name) for name in PALETTE} <= checked
@@ -81,7 +86,7 @@ def test_the_own_styles_have_no_values_of_their_own_and_use_only_tokens_of_ui_js
         own = {p for p in properties if not p.startswith("bs-")}
         assert own <= {*theme.tokens, *_optional()}, path.name
         variables = set(re.findall(r"\bt\.\$([a-z0-9-]+)", code))
-        known = {*theme.tokens, *(f"dark-{name}" for name in theme.colors), "light", "dark"}
+        known = {*theme.tokens, *(f"dark-{name}" for name in _colors(theme)), "light", "dark"}
         known |= {"sidebar-scheme", "dark-sidebar-scheme"}
         assert variables <= known, path.name
 

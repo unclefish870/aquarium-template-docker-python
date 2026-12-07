@@ -29,7 +29,9 @@ is answered and that the building blocks agree with the answers. `scripts/setup 
 it reads the plan by the keys of its rows, in any working language; flags win over the plan, and a choice that neither
 gives stops it (the owner, the one-line description and `--backup-working-data` always come as flags). It relocks
 `uv.lock` and `package-lock.json`, adds `[project]` to `config/build/blocks.toml` for the project's files (BLK-03),
-records the starting Aquarium Core state in `.git/aquarium/core-green` (QUA-14), and ends with exit 1 while leftovers
+removes the GitHub files that `permissions` and `ci` do not need and writes Dependabot's settings for a project on
+GitHub (REL-11, REL-02), writes the test choices of `testing` into `config/build/gates.toml`, records the starting
+Aquarium Core state in `.git/aquarium/core-green` and `mutation-green` (QUA-14), and ends with exit 1 while leftovers
 of a pruned block remain. What is left for the agent it lists: the banner, the files of the deployment targets, the
 documents of the skeleton, the commit.
 
@@ -78,7 +80,8 @@ template's own history mixes with the project's.
 answered with no, and the blocks by need that the list `building_blocks` of the plan does not name (BLK-02, BLK-04). The script reads `config/build/blocks.toml` (BLK-03) and removes everything that belongs to the
 block: files, its Python packages (out of `pyproject.toml`, then `uv lock`, so that `uv.lock` follows), tests,
 documentation sections, import-linter contracts and entries in `targets.toml`, the npm packages with their lock
-entries, and the block's workbench section (STK-03). Afterward it checks that no orphans remain. Blocks are never removed by hand. The base is
+entries, and the block's workbench section (STK-03). Afterward it checks that no orphans remain and formats the files it
+changed with the project's ruff and Biome, as the fast gate expects them. Blocks are never removed by hand. The base is
 never removed (BLK-01); blocks that turn out unused later go in the closing milestone (BLK-04).
 
 **Why.** A building block is spread across code, tests, configuration and documentation. Removing it by hand always
@@ -316,8 +319,8 @@ the work moves into another repository, and one commit there carries it (CNV-01,
 
 ## SET-13 Setup ends with the gates green and one commit
 
-**Rule.** The setup step ends with the gates of a milestone end green (`scripts/gates full`, or the levels the user
-decided for the project in `records/decisions.md`, QUA-14), including the block, orphan and pointer-file tests, the
+**Rule.** The setup step ends with the gates of a milestone end green (`scripts/gates full` at the depth and with the
+options the user chose in `config/build/gates.toml`, QUA-14), including the block, orphan and pointer-file tests, the
 build for every chosen architecture and a start with `health`. What could not run on this machine is named in the
 report and in "Current state". It is one commit: `chore(setup): set up <program_name>
 from Aquarium vX.Y.Z` with `Refs: M1-S1`.

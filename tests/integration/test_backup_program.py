@@ -6,6 +6,7 @@ import re
 import shutil
 import sqlite3
 import tarfile
+import tomllib
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -253,15 +254,20 @@ def test_a_new_version_backs_up_first_and_records_itself(
     program: AppPaths, events: pytest.LogCaptureFixture, later: NextVersion
 ) -> None:
     """DAT-04: the container never learns of an update; the version in /config tells it."""
+    initial = str(
+        tomllib.loads((program.program / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
+    )
     assert _run(program, "status").code == ExitCode.SUCCESS
-    assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"
+    assert program.program_version.read_text(encoding="utf-8") == f"{initial}\n"
     _new_version(program)
     later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS
     (archive,) = program.backups.glob("*.tar.gz")
-    assert "-1.0.0-backup-" in archive.name  # named after the version of the data it holds
+    assert f"-{initial}-backup-" in archive.name  # named after the version of the data it holds
     listing = json.loads(_run(program, "dir", "backup", "--json").stdout)
-    assert [b["version"] for b in listing["backups"]] == ["1.0.0"]
+    assert [b["version"] for b in listing["backups"]] == [initial]
     reasons = [vars(r)["reason"] for r in events.records if r.msg is Event.BACKUP_CREATED]
     assert reasons == ["update"]  # no second backup for the migration
     assert TAG in _applied(program)
@@ -272,22 +278,27 @@ def test_a_new_version_backs_up_first_and_records_itself(
 
 
 def test_a_failed_update_leaves_the_data_as_it_was(program: AppPaths, later: NextVersion) -> None:
+    initial = str(
+        tomllib.loads((program.program / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
+    )
     assert _run(program, "status").code == ExitCode.SUCCESS
     before = _applied(program)
     _new_version(program)
     later.install("fakes.broken")
     run = _run(program, "status")
     assert run.code == ExitCode.VERSION
-    assert "version 1.0.0" in run.stderr
+    assert f"version {initial}" in run.stderr
     assert _applied(program) == before
     with closing(live(program.core_db)) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert "tag" not in tables
-    assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"
+    assert program.program_version.read_text(encoding="utf-8") == f"{initial}\n"
     assert not program.update.exists()
     assert len(list(program.backups.glob("*.tar.gz"))) == 1  # the backup before the update stays
     later.remove()
-    _new_version(program, "1.0.0")  # nothing to do: the previous version again
+    _new_version(program, initial)  # nothing to do: the previous version again
     assert _run(program, "status").code == ExitCode.SUCCESS
 
 

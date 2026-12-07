@@ -1149,6 +1149,15 @@ def test_an_archive_of_another_program_is_refused_when_it_comes_in(volumes: Volu
     assert [p for p in (volumes.config / "inbox").rglob("*") if p.is_file()] == []
 
 
+def test_without_encrypted_backups_a_file_that_is_no_tar_gz_is_damaged(volumes: Volumes) -> None:
+    """BAK-07: a program without the block backup-encryption reads plain archives only; anything
+    else is no backup it can read, not a missing password."""
+    with pytest.raises(BackupDamagedError) as raised:
+        volumes.archives.receive(io.BytesIO(b"hello"), 5)
+    assert raised.value.params == {"detail": "not a tar.gz archive"}
+    assert [p for p in (volumes.config / "inbox").rglob("*") if p.is_file()] == []
+
+
 def test_a_backup_made_while_the_data_volume_is_away_waits_and_is_delivered_later(
     volumes: Volumes,
 ) -> None:

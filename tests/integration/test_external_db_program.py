@@ -8,6 +8,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -167,6 +168,7 @@ def test_a_failed_external_migration_puts_the_sqlite_files_of_the_update_back(
     before = _core_migrations(program)
     pyproject = program.program / "pyproject.toml"
     text = pyproject.read_text(encoding="utf-8")
+    initial = str(tomllib.loads(text)["project"]["version"])
     pyproject.write_text(
         re.sub(r'^version = ".*"$', 'version = "99.0.0"', text, count=1, flags=re.M),
         encoding="utf-8",
@@ -183,9 +185,9 @@ def test_a_failed_external_migration_puts_the_sqlite_files_of_the_update_back(
     monkeypatch.setattr(ExternalMigrations, "at_start", broken)
     failed = _run(program, "status")
     assert failed.code == ExitCode.VERSION, failed.stderr
-    assert "version 1.0.0" in failed.stderr
+    assert f"version {initial}" in failed.stderr
     assert _core_migrations(program) == before  # the update's Django migration was put back
-    assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"
+    assert program.program_version.read_text(encoding="utf-8") == f"{initial}\n"
     assert not program.update.exists()
     failing[0] = False
     assert _run(program, "status").code == ExitCode.SUCCESS

@@ -31,7 +31,7 @@ You never install anything for the program: no `pip install`, no system package,
 | Self-provided packages | the attachments of the release, never the registry (REL-03) | `targets.toml` (`kind = "wheel"`, `kind = "license"`) and `[tool.uv.sources]` in `pyproject.toml` | the SHA-256 in `targets.toml` and `uv.lock`; `LICENSE` (and `NOTICE`, if any) beside the wheel |
 | npm packages | the npm registry | `frontend/package.json` and `package-lock.json` | the integrity checksum of every package in the lock file |
 | Debian packages | snapshot.debian.org at the time in `[debian_packages]` | the snapshot time and the package groups in `targets.toml` | Debian's signed package index |
-| Python (python-build-standalone), Node.js, gitleaks, syft | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
+| Python (python-build-standalone), Node.js, actionlint, gitleaks, syft, zizmor | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
 | Biome | the npm registry, as the npm package `@biomejs/biome` | `package-lock.json` | as every npm package |
 | The Playwright browser (dev stage only) | the attachments of the release | `targets.toml` | the SHA-256 in `targets.toml` |
 | sqlite-multiwriter, built in the stage `native` | its source archive (GitHub's archive of the tag), kept in the attachments of the release because the vendor publishes no checksum for it | version and address in `targets.toml` | the SHA-256 in `targets.toml`; at every start, the version of the extension and of SQLite against `[sqlite_multiwriter]` |
@@ -254,8 +254,12 @@ All commands start on the host; what needs Python, uv or npm runs in the dev con
 
 A new package also goes into the list of its block in `config/build/blocks.toml` (`requirements`,
 `requirements_dev` or `npm`) and needs a license check (PRI-07, LIC-02). The dev container gets it with its next
-start, because `scripts/dev` builds the image again. Dependabot proposes updates of both lock files, with a cooldown
-of 5 days; its pull requests build as they are (REL-02).
+start, because `scripts/dev` builds the image again. In a project on GitHub, Dependabot proposes updates of the
+Python and npm packages and the pinned GitHub Actions, grouped per ecosystem with a cooldown of 5 days; `scripts/setup
+apply` writes its settings to `.github/dependabot.yml`. With the GitHub CI, its pull requests build the dev image
+from their updated lock files in the CI cache; each is merged only after a green `scripts/gates full`, in the CI or
+on the user's machine (REL-02). The base image, uv and
+PostgreSQL follow `config/build/targets.toml` through `scripts/update_toolchain` and `scripts/mirror_images`.
 
 **Skipping the 5-day wait for one package** (a security update that cannot wait, or another deliberate decision;
 record the reason in `records/decisions.md`) uses a one-time command-line switch instead of editing `pyproject.toml`
@@ -302,7 +306,7 @@ otherwise.
 
 | Command | What it does |
 | --- | --- |
-| `scripts/prune <block>… [--without-language <code>] [--pointer <tool>] [--template-only] [--dry-run] [--no-lock]`, `scripts/prune --restore <block>… [--from <path>]` | removes building blocks, an interface language, the pointer of an AI tool or the template-only files with everything that belongs to them, and relocks; `--restore` brings them back from the template version in `[standards]` (its tag, or the copy after `--from`, which must carry the same skill checksums); exit 1 while leftovers remain (SET-03, BLK-05) |
+| `scripts/prune <block>… [--without-language <code>] [--pointer <tool>] [--template-only] [--dry-run] [--no-lock]`, `scripts/prune --restore <block>… [--from <path>]` | removes building blocks, an interface language, the pointer of an AI tool or the template-only files with everything that belongs to them, formats the files it changed and relocks; `--restore` brings them back from the template version in `[standards]` (its tag, or the copy after `--from`, which must carry the same skill checksums); exit 1 while leftovers remain (SET-03, BLK-05) |
 | `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05); reads only the repository and the dev container, and stops when a source is missing or out of date (the Debian inventory, the inventory of what the binaries compile in, the npm packages, the extension's license) |
 | `scripts/setup check [--plan records/plan.md]`, `scripts/setup apply [--from-plan records/plan.md] [flags] [--dry-run]` | `check` verifies the start (SET-02) and that every mandatory item of PLN-05 that applies is answered; `apply` carries out steps 2 to 7 of M1-S1 (SET-01): pruning with relocking, program name and the version `0.0.0` (REL-08), the program's command in the examples, decoupling with the archived files in Git or the project's release (SET-07), `LICENSE` with its full text (any other license than the five shipped ones from `--license-file inbox/<file>`), project README, the documents of DOC-03, `AGENTS.md`, `records/`, the notices; the plan is read by its keys, flags win, and `--owner`, `--description` and `--backup-working-data` are always given; `--dry-run` lists every file it would write |
 | `scripts/convert prepare --from <template> --target <repo>\|check\|screens` | assists conversions (CNV-01, CNV-05, CNV-06, CNV-11): `prepare` copies template files (with `--template-owned-only` the skills, `AGENTS.md`, the pointers and `records/`) into an existing repository (Way A) without overwriting a file or writing through a link and sets `[standards]`, `check` verifies conversion preconditions and `records/conversion/`, and `screens` builds side-by-side PNG comparisons of old vs. rebuilt UI screens; the folders after `--from` and `--target` count from where the command runs, also outside the project (`scripts/dev --paths`) |

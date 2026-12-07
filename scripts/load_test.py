@@ -210,13 +210,13 @@ def _start_backup(browser: Browser, results: Results) -> None:
 
 
 def _change_setting(browser: Browser, chance: random.Random) -> None:
-    read = browser.request("GET", "/api/v1/set?key=ui.language", kind="read setting")
-    value = chance.choice(["en", "de"])
+    read = browser.request("GET", "/api/v1/set?key=ui.theme", kind="read setting")
+    value = chance.choice(["light", "dark"])  # a setting of every program, whatever its languages
     browser.request(
         "POST",
         "/api/v1/set",
         kind="change setting",
-        body={"key": "ui.language", "value": value},
+        body={"key": "ui.theme", "value": value},
         headers={"If-Match": read.headers.get("etag", "")},
     )
 

@@ -53,7 +53,8 @@ habit is no necessity. Every exception is listed with its reason in `docs/config
 - Django `settings.py` and gettext translations,
 - TinyDB files (native JSON),
 - SPDX SBOM,
-- `compose*.yaml`, GitHub workflows and issue forms, `.github/dependabot.yml`, `.pre-commit-config.yaml`,
+- `compose*.yaml`, GitHub workflows and issue forms, Dependabot's settings (`.github/dependabot.yml`, and its
+  template in `aquarium-main`), `.pre-commit-config.yaml`,
 - `biome.json`,
 - the Unraid template (XML), `devcontainer.json`,
 - `package.json`, `package-lock.json`, `tsconfig.json`, Vite and ESLint configuration,

@@ -1,5 +1,6 @@
 """scripts/vue.py: serve ends with the dev server; the npm audit with its exceptions (SEC-13)."""
 
+import argparse
 import datetime
 import json
 import subprocess
@@ -108,7 +109,7 @@ def test_a_moderate_advisory_passes_only_in_a_package_of_development_and_build()
     ]
 
 
-@pytest.mark.parametrize("package", ["workbox-precaching", "vite", "vite-plugin-pwa"])
+@pytest.mark.parametrize("package", ["workbox-precaching", *sorted(vue.BUNDLED)])
 def test_a_moderate_advisory_in_a_development_package_the_browser_gets_counts_as_shipped(
     package: str,
 ) -> None:
@@ -201,3 +202,161 @@ def test_mutation_of_named_files_keeps_every_exclusion_of_the_configuration() ->
     assert only[:2] == ["src/app/jobs.ts", "src/api/generated.ts"]
     assert only[2:] == [glob for glob in configured if glob.startswith("!")]
     assert "!src/api/generated.ts" in only
+
+
+def test_mutation_shards_partition_every_configured_file_without_overlap(tmp_path: Path) -> None:
+    """QUA-11: parallel CI frontend mutation shards cover 100 % of mutated TS files once."""
+    fe = tmp_path / "frontend"
+    fe.mkdir()
+    (fe / vue.STRYKER_CONFIG).write_text(
+        (ROOT / "frontend" / vue.STRYKER_CONFIG).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    included = [f"src/app/mod{i}.ts" for i in range(6)]
+    excluded = [
+        "src/app/main.ts",
+        "src/app/types.d.ts",
+        "src/api/generated.ts",
+        "src/workbench/demo.ts",
+    ]
+    for rel in [*included, *excluded]:
+        path = fe / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("export const x = 1;\n", encoding="utf-8")
+
+    shards = [vue.shard_files(fe, i, 4) for i in range(1, 5)]
+    assert all(shards)
+    combined = [path for shard in shards for path in shard]
+    assert len(combined) == len(set(combined))
+    assert sorted(combined) == sorted(included)
+
+
+def test_mutation_shards_balance_heavy_files_across_shards(tmp_path: Path) -> None:
+    """QUA-11: largest files are spread across different shards so no single CI runner times out."""
+    fe = tmp_path / "frontend"
+    fe.mkdir()
+    (fe / vue.STRYKER_CONFIG).write_text(
+        (ROOT / "frontend" / vue.STRYKER_CONFIG).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    sizes = {
+        "src/app/heavy_a.ts": 4000,
+        "src/app/heavy_b.ts": 3800,
+        "src/app/light_1.ts": 200,
+        "src/app/light_2.ts": 200,
+        "src/app/light_3.ts": 200,
+        "src/app/light_4.ts": 200,
+    }
+    for rel, size in sizes.items():
+        path = fe / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x" * size, encoding="utf-8")
+
+    shard1 = set(vue.shard_files(fe, 1, 2))
+    shard2 = set(vue.shard_files(fe, 2, 2))
+    assert ("src/app/heavy_a.ts" in shard1) != ("src/app/heavy_b.ts" in shard1)
+    assert shard1 | shard2 == set(sizes)
+    assert not (shard1 & shard2)
+
+
+def test_parse_shard_validates_bounds() -> None:
+    assert vue.parse_shard("1/4") == (1, 4)
+    assert vue.parse_shard("4/4") == (4, 4)
+    for bad in ("0/4", "5/4", "1", "a/b"):
+        try:
+            vue.parse_shard(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"expected ValueError for {bad!r}")
+
+
+def test_mutation_score_combines_shards_with_exact_stryker_formula(tmp_path: Path) -> None:
+    """QUA-11: Killed+Timeout count as detected, Survived+NoCoverage as undetected."""
+    r1 = tmp_path / "s1.json"
+    r2 = tmp_path / "s2.json"
+    r1.write_text(
+        json.dumps(
+            {
+                "files": {
+                    "src/a.ts": {
+                        "mutants": [
+                            {"status": "Killed"},
+                            {"status": "Killed"},
+                            {"status": "Timeout"},
+                            {"status": "Ignored"},
+                            {"status": "CompileError"},
+                        ]
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    r2.write_text(
+        json.dumps(
+            {
+                "files": {
+                    "src/b.ts": {
+                        "mutants": [
+                            {"status": "Killed"},
+                            {"status": "Survived"},
+                        ]
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    # 4 detected (3 Killed + 1 Timeout) of 5 valid (4 + 1 Survived) = 80.0 % -> passes 80 % break
+    assert vue.mutation_score([r1, r2], ROOT / "frontend") == 0
+    r2.write_text(
+        json.dumps(
+            {
+                "files": {
+                    "src/b.ts": {
+                        "mutants": [
+                            {"status": "Survived"},
+                            {"status": "NoCoverage"},
+                        ]
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    # 3 of 5 valid = 60.0 % -> fails 80 % break
+    assert vue.mutation_score([r1, r2], ROOT / "frontend") == 1
+
+
+@pytest.mark.parametrize(
+    ("gates", "kept"),
+    [
+        (None, True),
+        ('coverage = "on"\n', True),
+        ('depth = "short"\n', True),
+        ('coverage = "off"\n', False),
+    ],
+)
+def test_the_coverage_limits_hold_unless_the_project_turned_them_off(
+    tmp_path: Path, gates: str | None, kept: bool
+) -> None:
+    """QUA-10: `coverage = "off"` in gates.toml measures without a limit; all else keeps them."""
+    if gates is not None:
+        (tmp_path / "config" / "build").mkdir(parents=True)
+        (tmp_path / "config" / "build" / "gates.toml").write_text(gates, encoding="utf-8")
+    test = argparse.Namespace(command="test", frontend=tmp_path / "frontend", out=None)
+
+    assert vue.coverage_limits(tmp_path) is kept
+    assert vue._passed_on(test) == ([] if kept else ["--", *vue.NO_COVERAGE_LIMITS])
+    assert all(limit.endswith("=0") for limit in vue.NO_COVERAGE_LIMITS)
+
+
+def test_build_passes_its_folder_on_and_never_the_limits(tmp_path: Path) -> None:
+    """QUA-10: only `test` hears of the coverage limits; `build --out` passes its folder on."""
+    (tmp_path / "config" / "build").mkdir(parents=True)
+    (tmp_path / "config" / "build" / "gates.toml").write_text(
+        'coverage = "off"\n', encoding="utf-8"
+    )
+    build = argparse.Namespace(
+        command="build", frontend=tmp_path / "frontend", out=tmp_path / "dist"
+    )
+
+    assert vue._passed_on(build) == ["--", "--outDir", str((tmp_path / "dist").resolve())]

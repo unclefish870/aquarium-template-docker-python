@@ -355,12 +355,22 @@ leak.
 
 ## SEC-11 GitHub workflows pinned by commit SHA, minimal permissions
 
-**Rule.** Third-party actions are pinned by commit SHA, not by tag. Every workflow declares only the `permissions:` it
-needs.
+**Rule.** Every workflow sets top-level `permissions: {}` and grants only the minimal permissions each job needs.
+Third-party actions are pinned by full commit SHA (not by tag); every `actions/checkout` sets
+`persist-credentials: false`; pull-request workflows declare `concurrency` with cancellation of superseded runs; every
+job sets an explicit `timeout-minutes`; external or context values reach `run:` shell scripts only through `env:`,
+never interpolated directly inside the script; and the job that creates the release and moves its image tags, the one
+with `contents: write`, runs no code of the repository. The job that builds the images runs the tag's own code, the
+code that is published anyway, with `packages: write` only, and pushes each architecture's image by digest without a
+tag. Workflows and Dependabot's settings are checked locally by `actionlint`, `zizmor` and structural tests
+(QUA-14).
 
-**Why.** Tags can be moved to malicious code; SHAs cannot. Minimal permissions limit what a compromised step can do.
+**Why.** Tags can be moved to malicious code; SHAs cannot. Minimal permissions, disabled checkout credentials, `env:`
+parameter passing, timeouts and isolated publishing jobs block token leaks, script injection and runaway runners.
 
 **Rejected alternatives.** "Pin by major version tag": convenient, and exactly how compromised actions spread.
+"Workflow-wide write permissions": every step, including third-party actions and untrusted test code, would inherit
+them.
 
 **Applies when.** Every workflow.
 

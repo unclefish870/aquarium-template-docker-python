@@ -106,6 +106,9 @@ check "the start migrates the external database" 0 "External database" app statu
 check "run checksum keeps its run in the external database" 0 "/data/few" checksum_kept
 check "a backup takes the external database along" 0 "external database too: 1 table\." app backup --lang en
 check "the log names neither password nor user" 0 "" nothing_in_the_log
+# tests/browser/test_external_db_restore.py runs inside the internal network without internet access, so ensure
+# frontend/node_modules and the Vue build are ready before starting that container.
+scripts/dev python3 scripts/vue.py build
 check "the PostgreSQL tests of the suite pass against the server" 0 "[0-9]+ passed" postgres_tests
 
 if ((failures > 0)); then

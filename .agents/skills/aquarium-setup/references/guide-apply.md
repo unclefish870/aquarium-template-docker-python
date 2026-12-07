@@ -57,7 +57,9 @@ Every other value can come from the plan or from a flag; a flag wins:
 | `doc_languages` | `--doc-languages en\|en,de\|de` | the words English/Englisch, German/Deutsch, `en`, `de` |
 | `ui_languages` | `--ui-languages en\|en,de` | English always first (UI-15) |
 | `license` | `--license` | an SPDX identifier, taken as it is when it has a version (`GPL-2.0-only`, `BSD-3-Clause`); the words MIT, Apache, GPL, AGPL, proprietary mapped to the shipped texts |
-| `permissions` | `--local-only`, `--local-first`, `--repository <url>` | the variant by its words, the GitHub address from the answer |
+| `permissions` | `--local-only`, `--local-first`, `--repository <url>`, `--publish yes\|no` | the variant by its words, the GitHub address and publishing from the answer |
+| `ci` | `--ci yes\|no` | yes or no, also in German; only with GitHub (local first or full GitHub); "no" removes `.github/workflows/ci.yml` (REL-06) |
+| `testing` | `--depth short\|standard\|thorough`, `--coverage on\|off`, `--mutation changed\|off` | the words depth/Tiefe, coverage/Abdeckung and mutation with their answer, written into `config/build/gates.toml` (QUA-14); the further kinds of tests stay in the plan |
 | `ai_tools` | `--ai-tools claude,gemini` | the pointer files to keep (SET-05); "none" keeps none |
 | the asked items and `building_blocks` | `--two-factor yes\|no` …, `--keep-block <name>` | the block table of the plan (BLK-02) |
 | `working_data` | `--working-data` | copied into `AGENTS.md` section 6 |
@@ -78,15 +80,17 @@ scripts/setup apply --from-plan records/plan.md --description "Keeps the househo
 ```
 
 The dry run writes nothing. It shows the program name, the version and the license it read, and lists the blocks,
-interface languages and pointer files it would prune, the files it would update and create, and the archived files
-that would go into Git. The agent compares that against the plan line by line: every pruned block is one the plan does
-not keep, every kept pointer file belongs to a named AI tool, the archived files fit the variant (SET-07). Anything
-unexpected is a wrong answer or a wrong flag; it is cleared before the run, not after.
+interface languages and pointer files it would prune, the files it would update, create and remove, and the archived
+files that would go into Git. The agent compares that against the plan line by line: every pruned block is one the
+plan does not keep, every kept pointer file belongs to a named AI tool, every removed GitHub file follows from
+`permissions` and `ci` (REL-11), the archived files fit the variant (SET-07). Anything unexpected is a wrong answer or
+a wrong flag; it is cleared before the run, not after.
 
-Then the same command without `--dry-run`. On the host it runs in the dev container (`scripts/dev`), relocks
-`uv.lock` and `package-lock.json` after the pruned packages, regenerates `THIRD_PARTY_NOTICES.md` and the reference
-data, and for local only and local first keeps the base image and uv as files on the host
-(`scripts/mirror_images --save`). It takes minutes, mostly for the locks.
+Then the same command without `--dry-run`. On the host it runs in the dev container (`scripts/dev`), formats the
+files the pruning changed with ruff and Biome, relocks `uv.lock` and `package-lock.json` after the pruned packages and
+`uv.lock` once more for the project's name, version and architectures (the build installs it frozen), regenerates
+`THIRD_PARTY_NOTICES.md` and the reference data, and for local only and local first keeps the base image and uv as
+files on the host (`scripts/mirror_images --save`). It takes minutes, mostly for the locks.
 
 ## 5. Reading the report
 
@@ -97,12 +101,19 @@ setup (applied): myprog 0.0.0 (MIT)
   pruned pointers: aider, copilot, cursor, gemini, qwen
   updated: pyproject.toml, Dockerfile, config/build/targets.toml, LICENSE, README.md, AGENTS.md, .gitignore
   created: docs/functional-spec.md, docs/user-guide.md, …, records/standards-feedback.md
+  removed: .github/workflows/ci.yml, .github/workflows/release.yml, .github/dependabot.yml, .github/zizmor.yml
   archived files in Git: toolchain/tools/…, toolchain/wheels/…
+  Aquarium Core state: recorded (.git/aquarium/core-green and mutation-green, QUA-14)
   leftover: <path>
   next: <what the agent does now>
 ```
 
 - **`example` and `example-db` are always pruned.** They are the reference blocks; their patterns stay in the skills.
+- **`removed:`** names the GitHub files the project does not use (REL-11): the CI without `ci`, the release workflow
+  without publishing, Dependabot's settings without GitHub, zizmor's settings without any workflow. With GitHub,
+  `created:` names `.github/dependabot.yml`. The agent tells the user which files went and why.
+- **`Aquarium Core state`** is the tree of the tested template release: from now on the gates run Aquarium Core's
+  tests and mutation only where the project changes it (QUA-14).
 - **`leftover:` lines and exit 1:** parts of a pruned block are still in the repository (a file, a marked line, an
   import). Each one is removed before anything else (SET-03); then `scripts/setup apply` again with the same values,
   until it ends with exit 0. A leftover is never ignored and never kept because it "does no harm".
@@ -121,6 +132,8 @@ setup (applied): myprog 0.0.0 (MIT)
 | `no license text for …` | the license is none of the five shipped texts, and no text was given | the user puts the full text into `inbox/`; then `--license-file inbox/<file>` ([guide-finishing.md](guide-finishing.md) §4) |
 | `inbox/<file> is missing` | the path of `--license-file` is wrong | the path relative to the project root |
 | `the Git variant is unknown` | `permissions` names none of the three variants | ask; then the flag |
+| `ci: whether the project uses the GitHub CI is unknown` | a project on GitHub without an answer to `ci` | the mandatory question (PLN-05); then the plan or `--ci yes\|no` |
+| `testing: … unknown` | the plan's `testing` lacks the depth, the coverage limits or mutation testing | ask the missing option (PLN-05); then the plan or the flag |
 | `local only has no repository` | `--local-only` with `--repository` | one of the two is wrong; the plan decides |
 | `… is not a GitHub repository` | another Git host | the releases with the toolchain and the image mirrors need GitHub; with another host the project is local only (GIT-09) |
 | `a pre-release is published, and local only publishes nothing` | scope and variant contradict each other | correct the plan with the user (PLN-19) |

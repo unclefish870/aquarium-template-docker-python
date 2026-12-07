@@ -31,6 +31,8 @@ import update_standards as std
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT_PATH = Path("pyproject.toml")
 CLAUDE_SKILLS_DIR = Path(".claude/skills")
+# The main skill: its SKILL.md carries versioned blocks, as AGENTS.md does.
+MAIN_SKILL_DIR = std.SKILLS_DIR / "aquarium-main"
 _FRONTMATTER_VERSION = re.compile(r'^\s*version:\s*"([^"]+)"\s*$', re.MULTILINE)
 _BLOCK_VERSION = re.compile(r"<!-- aquarium:begin ([\w-]+) v([^\s>]+) -->")
 _CHANGELOG_HEADING = re.compile(r"^##\s+\[?(v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?")
@@ -160,7 +162,7 @@ def _check_metadata_versions(root: Path, target: std.SemVer) -> list[str]:
     problems.extend(_check_built_with(root, expected))
     skills = std.skill_dirs(root)
     if not skills:
-        problems.append(f"missing {std.MAIN_SKILL_DIR / 'SKILL.md'}")
+        problems.append(f"missing {MAIN_SKILL_DIR / 'SKILL.md'}")
     for rel in [
         *(skill / "SKILL.md" for skill in skills),
         *(CLAUDE_SKILLS_DIR / skill.name / "SKILL.md" for skill in skills),
@@ -180,7 +182,7 @@ def _check_metadata_versions(root: Path, target: std.SemVer) -> list[str]:
 def _check_block_markers(root: Path, target: std.SemVer) -> list[str]:
     problems: list[str] = []
     expected = str(target)
-    for rel in (std.AGENTS_PATH, std.MAIN_SKILL_DIR / "SKILL.md"):
+    for rel in (std.AGENTS_PATH, MAIN_SKILL_DIR / "SKILL.md"):
         path = root / rel
         if not path.is_file():
             problems.append(f"missing {rel}")
@@ -192,7 +194,7 @@ def _check_block_markers(root: Path, target: std.SemVer) -> list[str]:
             if found_ver != expected:
                 problems.append(f"{rel} block `{block_name}` is v{found_ver}, expected v{expected}")
     agents = root / std.AGENTS_PATH
-    skill = root / std.MAIN_SKILL_DIR / "SKILL.md"
+    skill = root / MAIN_SKILL_DIR / "SKILL.md"
     if (
         agents.is_file()
         and skill.is_file()

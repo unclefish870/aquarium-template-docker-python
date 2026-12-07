@@ -12,6 +12,8 @@ import prune
 ROOT = Path(__file__).resolve().parents[2]
 BLOCKS = prune.load_manifest(ROOT)
 MARKER = prune.MARKER
+# Whether this is the template itself: the setup step removes tests/template/ (SET-04).
+TEMPLATE = (ROOT / "tests" / "template").is_dir()
 
 
 def owners() -> dict[str, list[str]]:

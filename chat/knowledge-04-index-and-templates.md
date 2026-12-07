@@ -801,7 +801,7 @@ answer in the closing milestone, and what was changed because of it.>
 - Milestones: <M1 … M<n>, all merged>
 - Acceptance criteria: <x of y met; table or link>
 - Gates: <the level run (`full`, or the levels the user decided, QUA-14) per architecture: results>
-- Mutation testing: <score over all modules, or the user's decision>
+- Mutation testing: <score of the changed modules, or "off by the user's choice">
 - Independent review of the whole project: <records/reviews/…>, findings fixed or justified
 - Security gate: <docs/security.md>
 
@@ -861,7 +861,7 @@ Date: <YYYY-MM-DD> · Version: <X.Y.Z, tag `vX.Y.Z`, or "none"> · With GitHub: 
 | --- | --- | --- |
 | M<n>-S<m>-AC<k> | `<test id>` | <passed> |
 
-Gates: <fast and full, results> · Mutation testing: <score for the changed modules> · Reviews: <records/reviews/…>
+Gates: <fast and full, results> · Mutation testing: <score for the changed modules, or "off by the user's choice"> · Reviews: <records/reviews/…>
 
 ## 6. Decisions made by the agent
 
@@ -893,6 +893,8 @@ Open: <N> of <M> mandatory items.
 | --- | --- | --- | --- | --- | --- |
 | `working_language` | preference | <…> | <first message / round of questions / recommendation accepted / derived from rule> | <user / agent> | <…> |
 | `scope` | preference | <…> | <…> | user | <…> |
+| `testing` | preference | depth <short / standard / thorough>, coverage <on / off>, mutation <changed / off>; further tests: <property-based / browser / end-to-end / none> | <…> | user | <…> |
+| `ci` | preference | <yes / no> (only with GitHub: local first or full GitHub) | <…> | user | <…> |
 | <… every applicable item from PLN-05, with its kind (fact / preference / expert question / derived) …> | | | | | |
 
 ## Scope
@@ -1015,7 +1017,8 @@ second closing milestone → the release the user chooses (REL-08): a further pr
 
 <!-- Template for the project README (DOC-04). The setup step replaces the template README with this file (SET-04).
 Keep the section order. Write it in the documentation languages (DOC-06); with English and German, add the notice and
-the complete German part below the English part. Remove sections 6 and 11 if they do not apply. -->
+the complete German part below the English part. Remove sections 6 and 11 if they do not apply. The setup step keeps
+the CI badge only with the GitHub CI and the release badge only for a project that publishes (REL-11). -->
 # <program_name>
 
 <One sentence: what the program does.>

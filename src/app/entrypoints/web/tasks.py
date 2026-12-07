@@ -130,6 +130,8 @@ class QueueBackend(BaseTaskBackend):
         job = queue.store.get(int(result_id)) if result_id.isdecimal() else None
         if job is None:
             raise TaskResultDoesNotExist(result_id)
+        if job.ended and not job.settled(queue.store.running()):
+            job = job.as_running()  # its process still holds it (DAT-10)
         try:
             task = load(job.command)
         except InvalidTask as error:

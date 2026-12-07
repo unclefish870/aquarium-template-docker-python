@@ -88,3 +88,16 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: actionlint
+        name: actionlint (GitHub Actions workflows)
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+        require_serial: true
+      - id: zizmor
+        name: zizmor (GitHub Actions and Dependabot security, SEC-11)
+        entry: zizmor --offline --no-progress --color=never --persona=pedantic
+        language: system
+        # Dependabot's settings: GitHub's own or the template setup copies there.
+        files: ^(\.github/(workflows/.*|dependabot)|\.agents/skills/aquarium-main/assets/templates/dependabot)\.ya?ml$
+        require_serial: true

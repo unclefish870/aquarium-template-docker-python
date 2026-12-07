@@ -127,11 +127,11 @@ data has exactly one tool, and nothing reaches its data past that tool:
 | services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `src/app/platform/outgoing.py`, `src/app/platform/outgoing_requests.py`, `src/app/platform/outgoing_httpx.py` | <!-- aquarium:block external-connections -->
 | notifications | way out | Apprise | `src/app/platform/notify.py` |
 
-Modules reach the gateways only through ports, `FileArea` for files and their own ports for a database; their domain
-and use cases never see a path or a driver. A new target, another database or another kind of storage, comes only as
-an adapter behind its gateway, with its capabilities and the contract tests of that gateway
-(`tests/contract/test_file_area_contract.py`, `tests/contract/test_relational_gateway_contract.py`). Structural tests
-check every boundary: `tests/structure/test_data_worlds.py`, `tests/structure/test_writers.py` and
+Modules reach the gateways only through ports, `FileArea` for files and their own ports for a database; their domain and
+use cases never see a path or a driver. A new target, another database or another kind of storage, comes only as an
+adapter behind its gateway, with its capabilities and the contract tests of that gateway
+(`tests/contract/test_file_area_contract.py`, and for a database the relational gateway's in `tests/contract/`).
+Structural tests check every boundary: `tests/structure/test_data_worlds.py`, `tests/structure/test_writers.py` and
 `tests/structure/test_working_data_paths.py`.
 
 ## Processes

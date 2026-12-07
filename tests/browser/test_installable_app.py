@@ -21,6 +21,7 @@ from playwright.sync_api import Browser, Page, expect
 
 import https_proxy
 from browsing import ROOT, Running, free_port, serving, set_up, watched
+from conftest import PROGRAM_NAME
 
 pytestmark = pytest.mark.serial  # changes the built sw.js, which every serve shares, for a moment
 
@@ -239,7 +240,7 @@ def test_over_https_through_a_trusted_proxy_chrome_installs_the_app(
                 page.get_by_text("its reverse proxy is not in web.trusted_proxies")
             ).to_have_count(0)
             cookies = {cookie["name"]: cookie for cookie in context.cookies()}
-            assert cookies["aquarium_session"]["secure"] is True
+            assert cookies[f"{PROGRAM_NAME}_session"]["secure"] is True
             trusting.close()
         finally:
             front.shutdown()

@@ -268,7 +268,7 @@ def test_preferences_are_the_accounts_settings_and_inherit_from_its_role() -> No
     preferences = SettingPreferences(read, forgotten.append)
     assert preferences.get("anna") == Preferences(Theme.DARK, "en")  # from the role
     assert reads == ["anna"]  # every request asks: one read for both
-    settings.store("ui.language", "de", scope="user", subject="anna")  # `set … --user anna`
-    assert preferences.get("anna") == Preferences(Theme.DARK, "de")
+    settings.store("ui.theme", "light", scope="user", subject="anna")  # `set … --user anna`
+    assert preferences.get("anna") == Preferences(Theme.LIGHT, "en")  # her own before the role's
     preferences.forget("anna")
     assert forgotten == ["anna"]

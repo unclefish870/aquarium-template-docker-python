@@ -115,9 +115,11 @@ check "every Debian package added comes with the group runtime" 0 "added: [1-9]"
 check "healthy on a fresh volume" 0 "^healthy\$" app health
 check "health changes nothing on the volume" 1 "" exists /config/program.version
 check "the first command records the program version" 0 "" version_after_status
+# aquarium:begin language de
 check "a setting persists in the volume" 0 "Saved" app set ui.language de
 check "the next start uses it" 0 "Sprache: de" app status
 check "--lang wins for one call" 0 "Language: en" app status --lang en
+# aquarium:end language de
 check "JSON output with schema version" 0 '"schema_version": 1' app status --json
 check "an unknown command is a usage error" 2 "frobnicate" app frobnicate
 check "another user ID in group 0 can write" 0 '"changed": true' app --user 4242:0 -- set log.files true --json
@@ -149,10 +151,12 @@ check "with access from outside the labels name the API and MCP" 0 "^/api/openap
   docker image inspect \
     --format '{{index .Config.Labels "aquarium.api"}} {{index .Config.Labels "aquarium.mcp"}}' "$image"
 # aquarium:end block external-access
+check "a list exports as CSV to standard output" 0 "id[,;]command[,;]task[,;]state[,;]" app export job --lang en
+# aquarium:begin language de
 # The program's language is German since the setting above, so the list comes with semicolons, as German spreadsheets
 # read it; --lang changes the messages of one call, not the file.
-check "a list exports as CSV to standard output, in the dialect of the program's language" 0 \
-  "id;command;task;state;" app export job --lang en
+check "the CSV comes in the dialect of the program's language" 0 "id;command;task;state;" app export job --lang en
+# aquarium:end language de
 check "the system profile names the base image by its digest" 0 '"base_image": "debian:[^"]+@sha256:[0-9a-f]{64}"' \
   app status --json
 # aquarium:begin block example
@@ -185,7 +189,7 @@ as_nobody_on_bind_mounts() {  # Unraid's shares belong to nobody:users (99:100);
       --network none --cap-drop ALL \
       --security-opt no-new-privileges:true --user 99:100 -v "$base/config:/config" -v "$base/data:/data" "$image" "$@"
   }
-  { bound set ui.language de >/dev/null && bound backup >/dev/null && bound dir backup --lang en; } || code=$?
+  { bound set log.files true >/dev/null && bound backup >/dev/null && bound dir backup --lang en; } || code=$?
   docker run --rm --network none --user 0:0 -v "$base:/b" --entrypoint rm "$image" -rf /b/config /b/data
   rmdir "$base"
   return "$code"
@@ -211,13 +215,13 @@ check "mcp serves its tools over standard input and output, nothing else on stdo
 
 backup_round_trip() {  # backup, change, restore by another user ID in group 0, check
   local name
-  app set ui.language de >/dev/null
+  app set log.files false >/dev/null
   name=$(app backup --json | sed -n 's/^  "name": "\(.*\)",$/\1/p')
   [[ -n $name ]] || return 1
   app verify "$name" >/dev/null || return 1
-  app set ui.language en >/dev/null
+  app set log.files true >/dev/null
   app --user 4242:0 -- restore "$name" --yes >/dev/null || return 1
-  app status
+  app status --lang en
 }
 
 checked_without_program() {  # BAK-03: tar and sha256sum are enough
@@ -225,7 +229,7 @@ checked_without_program() {  # BAK-03: tar and sha256sum are enough
     'for f in /data/backups/*.tar.gz; do cd /check && tar -xzf "$f" && sha256sum -c SHA256SUMS && exit 0; done; exit 1'
 }
 
-check "a backup is restored with real volumes" 0 "Sprache: de" backup_round_trip
+check "a backup is restored with real volumes" 0 "Log files: off" backup_round_trip
 check "a backup checks without the program" 0 "OK" checked_without_program
 
 update_backs_up_first() {  # DAT-04, BAK-03: another version on the config volume backs up first, named after it
@@ -237,10 +241,11 @@ update_backs_up_first() {  # DAT-04, BAK-03: another version on the config volum
 
 restored_into_a_new_installation() {  # BAK-04: a fresh /config on the same /data gets its data back
   local name
+  app set log.files true >/dev/null || return 1  # not the default, so the new installation can only have it restored
   name=$(app backup --json | sed -n 's/^  "name": "\(.*\)",$/\1/p')
   [[ -n $name ]] || return 1
   fresh_app restore "$name" --yes >/dev/null || return 1
-  fresh_app status
+  fresh_app status --lang en
 }
 
 fresh_app() {  # command…: the program on a new, empty config volume with the same data volume
@@ -257,7 +262,7 @@ without_data_volume() {  # CTR-13: without /data the program would write its bac
 
 check "a new version backs up first, named after the previous one" 0 "^$version.*-0\.0\.1-backup-" \
   update_backs_up_first
-check "a new installation restores from the data volume" 0 "Sprache: de" restored_into_a_new_installation
+check "a new installation restores from the data volume" 0 "Log files: on" restored_into_a_new_installation
 check "a start without /data is refused" 3 "no volume of its own" without_data_volume
 # aquarium:begin block example
 

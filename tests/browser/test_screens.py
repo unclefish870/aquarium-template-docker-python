@@ -18,6 +18,7 @@ from PIL import Image
 from playwright.sync_api import Browser, Page, expect
 
 from browsing import ISLAND_PATHS, Running, Screenshots, watched
+from conftest import PROGRAM_NAME
 
 pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
@@ -42,10 +43,24 @@ STILL_SECTIONS = (
 )
 
 
+# The name the references show: a program of another name is drawn under it, since the width and
+# height of the name would move what lies below it by a fraction of a pixel.
+REFERENCE_NAME = "aquarium"
+_RENAMED = """([name, shown]) => {
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+    text.nodeValue = text.nodeValue.replaceAll(name, shown);
+  }
+}"""
+
+
 def _still(page: Page) -> None:
-    """Waits for the fonts and for the network, and puts the pointer where it hovers nothing."""
+    """Waits for the fonts and for the network, shows the program under the name of the
+    references, and puts the pointer where it hovers nothing."""
     page.wait_for_load_state("networkidle")
     page.evaluate("document.fonts.ready.then(() => true)")
+    if PROGRAM_NAME != REFERENCE_NAME:
+        page.evaluate(_RENAMED, [PROGRAM_NAME, REFERENCE_NAME])
     page.mouse.move(0, 0)
 
 

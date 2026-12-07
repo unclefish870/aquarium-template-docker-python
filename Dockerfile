@@ -395,8 +395,10 @@ EOF
 RUN --network=none --mount=type=bind,from=fetch,source=/fetch,target=/fetch <<'EOF'
 set -eu
 mkdir -p /opt/tools/bin
+for f in /fetch/tools/actionlint_*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin actionlint; done
 for f in /fetch/tools/gitleaks_*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin gitleaks; done
 for f in /fetch/tools/syft_*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin syft; done
+for f in /fetch/tools/zizmor-*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin zizmor; done
 # aquarium:begin block external-access
 for f in /fetch/tools/oasdiff_*.tar.gz; do
     if [ -e "$f" ]; then tar -xzf "$f" -C /opt/tools/bin oasdiff; fi

@@ -102,7 +102,8 @@ browser": a second source next to the catalog.
   `vite-plugin-checker` shows what `vue-tsc` and ESLint find while the files change.
 - Tests: Vitest for components and composables, with the API mocked only through MSW handlers typed from the
   generated types, with coverage (QUA-10), `fast-check` for the functions that read or format (QUA-12) and Stryker
-  for the TypeScript modules (QUA-11); a warning or an error on the console fails the test that caused it.
+  for the changed TypeScript modules (QUA-11), the last two by the user's choice for the project's own code; a
+  warning or an error on the console fails the test that caused it.
   Playwright for the interface: every page under the real CSP, `axe-core` through the tests' own helper
   (`tests/support/browsing.py`, UI-14), contrast and focus measured in pixels, and screenshots against reference images per
   architecture, compared with Pillow (`tests/browser/screenshots/<architecture>/`; `--update-screenshots` writes them

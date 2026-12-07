@@ -75,7 +75,8 @@ and the current step is finished first.
 1. **Translate** the acceptance criteria of the step into the smallest set of checks that proves each one. Every
    criterion has its test, named by its ID (QUA-10).
 2. **Focused first.** Run the tests of the changed code, then `scripts/gates check` for the step. Wider runs belong
-   where the rules put them: `scripts/gates full` and the mutation gate at the end of a milestone (QUA-11, GIT-05).
+   where the rules put them: `scripts/gates full`, and the mutation gate when the project keeps it, at the end of a
+   milestone (QUA-11, GIT-05).
 3. **Reuse with care.** A result counts only for the code it ran on; after a change, the check runs again.
 4. **Stop** when the criteria are proven and the gates are green. Polish, clean-up elsewhere and extra tests after that
    are new work and go to the suggestions list.

@@ -37,8 +37,9 @@ files = [
     ".agents/skills/aquarium-testing/**", ".agents/skills/aquarium-ui/**", ".agents/skills/aquarium-workflow/**",
     ".agents/hooks.json",
     ".devcontainer/**", ".dockerignore", ".editorconfig", ".gitattributes", ".gitignore",
+    ".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/zizmor.yml",
     ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "THIRD_PARTY_NOTICES.md",
-    "chat/**", "compose.yaml", "compose.dev.yaml",
+    "chat/**", "cliff.toml", "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/en.json", "config/settings/**", "reference/README.md",
     "reference/seed/reference.tinydb",
     "docs/README.md", "docs/installation.md", "docs/development.md", "docs/faq.md", "docs/troubleshooting.md", "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md",
@@ -49,7 +50,7 @@ files = [
     "scripts/update_standards.py",
     "scripts/convert", "scripts/convert.py", "scripts/current_state.py",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
-    "scripts/python_audit.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
+    "scripts/python_audit.py", "scripts/python_mutation.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
     "scripts/generate_docs.py", "scripts/data_map.py", "scripts/migrations.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
     "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
     "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/sealed.py",
@@ -250,7 +251,7 @@ requirements = [
     "fsspec", "granian", "h11", "httpcore2", "httpx2", "idna", "markdown", "markdown-it-py", "mdurl", "oauthlib",
     "orjson", "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments", "python-dateutil", "pyyaml",
     "requests", "requests-oauthlib", "rich", "sortedcontainers", "sqlparse", "stamina", "tenacity", "tinydb",
-    "tinydb-smartcache", "truststore", "typing-extensions", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
+    "tinydb-smartcache", "truststore", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
     "anyio", "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
@@ -266,8 +267,8 @@ requirements_dev = [
     "tomli", "tomli-w", "types-pyyaml", "typing-extensions", "typos", "urllib3", "virtualenv", "vulture", "werkzeug"
 ]
 toolchain = [
-    "adaptive-concurrency", "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "native", "node",
-    "procps", "python", "sqlite-multiwriter", "syft", "tinydb-smartcache"
+    "actionlint", "adaptive-concurrency", "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "native",
+    "node", "procps", "python", "sqlite-multiwriter", "syft", "tinydb-smartcache", "zizmor"
 ]
 npm = [
     "@biomejs/biome", "@codemirror/autocomplete", "@codemirror/commands", "@codemirror/lang-json",
@@ -277,9 +278,9 @@ npm = [
     "@fontsource-variable/geist-mono", "@formkit/auto-animate", "@lezer/highlight", "@lucide/vue", "@number-flow/vue",
     "@pinia/colada", "@stryker-mutator/core", "@stryker-mutator/vitest-runner", "@tabler/core", "@tanstack/vue-table",
     "@tanstack/vue-virtual", "@vitejs/plugin-vue", "@vitest/coverage-v8", "@vue/test-utils", "@vueuse/core",
-    "@vueuse/integrations", "@zxcvbn-ts/core", "@zxcvbn-ts/language-common", "ansi_up",
+    "@zxcvbn-ts/core", "@zxcvbn-ts/language-common", "ansi_up",
     "axe-core", "bootstrap-vue-next", "colorjs.io", "dependency-cruiser", "diff", "echarts", "eslint",
-    "eslint-plugin-regexp", "eslint-plugin-vue", "eslint-plugin-vuejs-accessibility", "fast-check", "focus-trap",
+    "eslint-plugin-regexp", "eslint-plugin-vue", "eslint-plugin-vuejs-accessibility", "fast-check",
     "fuse.js", "globals", "jsdom", "knip", "motion-v", "msw", "pinia", "postcss", "rollup-plugin-visualizer", "sass",
     "stylelint", "stylelint-config-standard-scss", "tus-js-client", "type-coverage", "typescript", "typescript-eslint",
     "ufo", "vite", "vite-plugin-checker", "vite-plugin-vue-devtools", "vitest", "vue", "vue-echarts", "vue-eslint-parser",
@@ -384,7 +385,7 @@ files = [
 requirements = [
     "annotated-types", "attrs", "django-oauth-toolkit", "jsonschema", "jsonschema-specifications", "jwcrypto", "mcp",
     "mcp-types", "opentelemetry-api", "pydantic", "pydantic-core", "pyjwt", "python-multipart", "referencing",
-    "rpds-py", "sse-starlette", "starlette", "typing-inspection", "uvicorn"
+    "rpds-py", "sse-starlette", "starlette", "typing-extensions", "typing-inspection", "uvicorn"
 ]
 toolchain = ["oasdiff"]
 npm = ["swagger-ui-dist"]
@@ -475,8 +476,7 @@ files = [
 npm = ["vite-plugin-pwa", "workbox-build", "workbox-window"]
 texts = [
     "vue.workbench.section.installable", "vue.workbench.sample.secure", "vue.workbench.sample.worker",
-    "vue.workbench.sample.update", "vue.workbench.sample.offer", "vue.workbench.sample.yes", "vue.workbench.sample.no",
-    "vue.workbench.sample.none",
+    "vue.workbench.sample.update", "vue.workbench.sample.offer", "vue.workbench.sample.none",
 ]
 identifiers = [
     "installableApp", "installable-app.ts", "registerServiceWorker", "app_manifest", "app_icon", "MANIFEST_ICONS",
@@ -489,7 +489,9 @@ identifiers = [
 kind = "by need"
 about = "A list whose order the user decides, by dragging or with the keyboard."
 files = ["frontend/src/sortable/**", "frontend/tests/sortable/**"]
-npm = ["sortablejs"]
+# useSortable of @vueuse/integrations on SortableJS, and focus-trap, the optional peer of @vueuse/integrations that the
+# dialogs' focus trap needs; bootstrap-vue-next depends on both itself, so without this block they stay installed
+npm = ["@vueuse/integrations", "focus-trap", "sortablejs"]
 texts = ["vue.sortable", "vue.workbench.section.sortable", "vue.workbench.sample.order"]
 identifiers = ["SortableList", "WorkbenchSortable", "sortable.scss", "vue.sortable", "useSortable"]
 
@@ -562,11 +564,11 @@ files = [
     "tests/integration/test_external_db_backup.py", "tests/e2e/database", "tests/browser/test_external_db_restore.py",
     "tests/contract/test_relational_gateway_contract.py",
 ]
-requirements = ["alembic", "mako", "markupsafe", "psycopg", "sqlalchemy"]
+requirements = ["alembic", "mako", "markupsafe", "psycopg", "sqlalchemy", "typing-extensions"]
 toolchain = ["libpq5"]
 texts = [
     "settings.group.external_db", "settings.label.external_db", "settings.help.external_db",
-    "status.connection_name.external_db", "status.database", "error.external_db_incomplete", "error.external_db_missing",
+    "status.connection_name.external_db", "error.external_db_incomplete", "error.external_db_missing",
     "error.external_db_unavailable", "error.external_db_refused", "error.external_db_outdated", "error.external_backup_failed",
     "error.external_backup_mismatch", "error.external_backup_unsupported", "error.external_restore_failed",
     "error.external_table_name", "command.restore.arguments.internal-only", "command.migrate_external", "migrate_external",
@@ -638,6 +640,7 @@ files = [
     "README.de.md",
     "AQUARIUM_CORE.md",
     ".github/readme/**",
+    "CHANGELOG.md",
     "SECURITY.md",
 ]
 requirements_dev = ["click", "python-dateutil", "skills-ref", "strictyaml", "tzdata"]

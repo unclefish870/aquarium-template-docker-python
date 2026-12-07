@@ -1,7 +1,9 @@
 """The outbox (DAT-01): made on /config, delivered and read back, waiting while /data is away."""
 
+import os
 import shutil
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -30,9 +32,17 @@ def _outbox(config: ConfigFiles, data: Path, keep_sent: int = 1) -> Outbox:
     return Outbox(config, "backups", target, keep_sent=keep_sent)
 
 
+_LAST_WRITTEN = [0]
+
+
 def _write(outbox: Outbox, name: str, content: bytes) -> None:
     with outbox.writing(name) as file:
         file.write(content)
+    # Each file newer than the one before, even when the host steps its clock back (WSL, NTP).
+    _LAST_WRITTEN[0] = max(time.time_ns(), _LAST_WRITTEN[0] + 1_000_000_000)
+    path = outbox.local(name)
+    assert path is not None
+    os.utime(path, ns=(_LAST_WRITTEN[0], _LAST_WRITTEN[0]))
 
 
 def test_a_file_is_delivered_read_back_and_kept_as_the_one_local_copy(

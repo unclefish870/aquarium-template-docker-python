@@ -2,12 +2,13 @@
 // operation and with "Try it out" in development mode.
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
+import { CSRF_COOKIE } from "../../src/api/generated";
 import { fitIntoThePage, swaggerOptions } from "../../src/api-docs/swagger";
 import { mountApp, unmountAll } from "../app/mount";
 import { answers, MEMBER, server } from "../server";
 
 afterEach(() => {
-  document.cookie = "aquarium_csrf=; max-age=0";
+  document.cookie = `${CSRF_COOKIE}=; max-age=0`;
   unmountAll();
 });
 
@@ -40,7 +41,7 @@ describe("Swagger UI", () => {
   });
 
   it("tries calls in development mode, with the CSRF token", () => {
-    document.cookie = "aquarium_csrf=token";
+    document.cookie = `${CSRF_COOKIE}=token`;
     const options = swaggerOptions(element, {}, true);
     expect(options.supportedSubmitMethods).toEqual(["get", "post", "delete"]);
     const request = options.requestInterceptor({ headers: {} });

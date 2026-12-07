@@ -5,7 +5,7 @@
 <p align="center"><a href="README.md">English</a> · <b>Deutsch</b></p>
 
 <p align="center">
-  Ein GitHub-Template für mittelgroße, selbst gehostete Python-Apps, die rund um die Uhr in einem Docker-Container
+  Ein Full-Stack-GitHub-Template für selbst gehostete Python-Apps, die rund um die Uhr in einem Docker-Container
 laufen.<br>
   Dein KI-Agent baut das Programm. Aquarium bringt einen getesteten Kern und die Regeln, um darauf zu bauen.
 </p>
@@ -83,7 +83,7 @@ Was ein Container braucht, der über Jahre läuft, und wo Aquarium es hat:
 | mehr als einen Zugang | eine Web-App, eine CLI, eine HTTP-API und auf Wunsch MCP für KI-Agenten, alles aus einem Befehlskatalog | [Die Aquarium CLI](#die-aquarium-cli) |
 | Updates, die sich zurücknehmen lassen | eine Sicherung vor jedem Update; eine fehlgeschlagene Migration stellt die Daten wieder her | [docs/installation.md](docs/installation.md#updates) |
 | einen Build, den du wiederholen kannst | jede Datei mit ihrer Prüfsumme festgelegt, neue Versionen warten 5 Tage, der Container lädt nie etwas herunter | [docs/build.md](docs/build.md) |
-| einen Weg zu wissen, dass es noch funktioniert | Gates bei jedem Commit, jedem Schritt und jedem Meilenstein, bis hin zu Mutationstests | [Gezeigt, nicht behauptet](#gezeigt-nicht-behauptet) |
+| einen Weg zu wissen, dass es noch funktioniert | Gates bei jedem Commit, jedem Schritt und jedem Meilenstein, bis hin zu Mutationstests, wenn du sie wählst | [Gezeigt, nicht behauptet](#gezeigt-nicht-behauptet) |
 
 ## Was du bekommst
 
@@ -395,7 +395,7 @@ dafür, dass sie halten:
 | Import-Verträge in [`pyproject.toml`](pyproject.toml) | Code, der über eine Schicht hinweg oder in ein anderes Modul greift |
 | Strukturtests in [`tests/structure`](tests/structure) | einen zweiten Weg zu den Daten, eine Tabelle ohne Grenze, ein Dokument, das vom Code abgewichen ist, eine Datei ohne Eigentümer |
 | die Liste gesperrter Werkzeuge in [`config/build/blocked.toml`](config/build/blocked.toml) | ein zweites Werkzeug für einen Zweck, den der Stack schon abdeckt; die Meldung nennt, was stattdessen zu nehmen ist |
-| Gates in vier Stufen | `fast` vor jedem Commit, `check` nach jedem Schritt, `full` an jedem Meilenstein, `mutation`, um die Tests zu testen |
+| Gates in vier Stufen | `fast` vor jedem Commit, `check` nach jedem Schritt, `full` an jedem Meilenstein, `mutation`, um die Tests zu testen, wenn du es wählst |
 | API-Tests aus dem OpenAPI-Dokument | einen Endpunkt, der anders antwortet, als er dokumentiert ist |
 
 **Deine Werkzeuge.** Claude Code, Gemini CLI, Qwen Code, GitHub Copilot und Aider bekommen eine kleine Zeigerdatei;
@@ -424,15 +424,19 @@ länger und braucht mehr Tokens als ohne sie. Das ist Absicht: Gebaut wird ein P
 läuft, nicht eines, das du startest, nutzt und wieder schließt. Die Gates haben feste Zeitbudgets: 3 Minuten vor jedem
 Commit, 1 bis 5 Minuten nach einem Schritt und 15 Minuten am Ende eines Meilensteins.
 
-Wie viel getestet wird, stellst du ein, in einer Zeile von `config/build/gates.toml`: `short`, `standard` oder
-`thorough`. Mehr Tests bedeuten mehr Sicherheit, mehr Zeit und mehr Tokens. Weniger Tests bedeuten einen schnelleren
-Build und mehr Risiko. `standard`, die Tiefe, mit der ein Projekt beginnt, empfehle ich für ein Programm im
-24/7-Betrieb; `thorough` nimmt die Stresstests von Aquarium Core dazu, für ein Release. Auf `short` und `standard`
-lassen die Gates die Tests von Aquarium Core weg, solange ein Schritt nur deine eigenen Module, ihre Befehle und Texte
-ändert: Diese Tests haben mit dem Release des Templates bestanden. Ein neues Modul, ein neues Paket oder eine Änderung
-an Aquarium Core selbst holt sie zurück, und das Gate am Ende des Meilensteins dauert dann deutlich länger. Du kannst
-mehr verlangen oder auf eigenes Risiko mit weniger arbeiten. Der Agent hält fest, was du entschieden hast, und senkt
-nie von sich aus eine Grenze.
+Einiges wird immer getestet: die Gates vor jedem Commit, nach jedem Schritt und an jedem Meilenstein, ein Test für
+jedes Abnahmekriterium, zuerst geschrieben, und die Tests von Aquarium Core, sobald sich Aquarium Core ändert. Alles
+andere wählst du. Zu Beginn fragt dich der Agent, nennt, was jede Option findet und was sie kostet, und empfiehlt
+keine: die Tiefe (`short`, `standard` oder `thorough`), Abdeckungsgrenzen an oder aus, Mutationstests der geänderten
+Dateien oder keine, und weitere Testarten für deinen eigenen Code (eigenschaftsbasiert, im Browser, End-to-End). Die
+ersten drei stehen in `config/build/gates.toml`. Mehr Tests bedeuten mehr Sicherheit, mehr Zeit und mehr Tokens;
+weniger Tests bedeuten einen schnelleren Build und mehr Risiko. Solange ein Schritt nur deine eigenen Module, ihre
+Befehle und Texte ändert, lassen die Gates die Tests von Aquarium Core weg, in jeder Tiefe: Diese Tests haben mit dem
+Release des Templates bestanden. Ein neues Modul, ein neues Paket oder eine Änderung an Aquarium Core selbst holt sie
+zurück, und das Gate am Ende des Meilensteins dauert dann deutlich länger. Mit GitHub fragt der Agent außerdem, ob du
+die GitHub-CI überhaupt willst; ein privates Repository bezahlt sie mit seinen Freiminuten. Kein Projekt fährt die
+Stunde Mutationstests des Templates über alle Dateien. Der Agent hält fest, was du entschieden hast, und ändert es nie
+von sich aus.
 
 ## Die Aquarium Principles
 
@@ -473,17 +477,17 @@ Code, wo keines passt, und eine kurze Notiz zur Wahl.
 | Statische Dateien | [WhiteNoise](https://github.com/evansd/whitenoise) | liefert das gebaute Frontend mit ins Image gebauten Brotli- und gzip-Kopien aus, sodass kein eigener Webserver nötig ist |
 | Interne Daten | [SQLite](https://github.com/sqlite/sqlite) mit mehreren Schreibern, über [sqlite-multiwriter](https://github.com/sqliteai/sqlite-multiwriter) (Aquarium Edition) | kein zweiter Container, der laufen muss, und jeder Prozess schreibt gleichzeitig |
 | Dokumente | [TinyDB](https://github.com/msiemens/tinydb) (Aquarium Edition) | Informationen ohne feste Struktur, die ständig gelesen und selten geändert werden: Jeder Prozess hält sie im Speicher, und ein Schreiber von Aquarium Core schreibt sie. Alles Relationale und alles, was oft geschrieben wird, bleibt in SQLite. Jedes hat seinen Zweck, und jeder Zweck hat einen Weg |
-| Caches | Aquarium Halo, auf [cachetools](https://github.com/tkem/cachetools) und [diskcache](https://github.com/grantjenks/python-diskcache) | Dateien auf einem tmpfs erledigen die Arbeit eines Cache-Servers |
-| Hintergrundarbeit | eine Job-Warteschlange in SQLite | jeder Job ist ein eigener Prozess und übersteht einen Neustart des Containers |
+| Caches | [Aquarium Halo](AQUARIUM_CORE.md#the-tank-and-its-parts), auf [cachetools](https://github.com/tkem/cachetools) und [diskcache](https://github.com/grantjenks/python-diskcache) | Dateien auf einem tmpfs erledigen die Arbeit eines Cache-Servers |
+| Hintergrundarbeit | eine Job-Warteschlange in [SQLite](https://github.com/sqlite/sqlite) (Aquarium Edition) | jeder Job ist ein eigener Prozess und übersteht einen Neustart des Containers |
 | Kryptografie | [cryptography](https://github.com/pyca/cryptography) | Ed25519-Backup-Signaturen, AES-256-GCM-Backup-Verschlüsselung und versiegelte Geheimnisse in der Datenbank |
-| Kommandozeile | die Aquarium CLI, auf argparse, [Rich](https://github.com/Textualize/rich) und [prompt_toolkit](https://github.com/prompt-toolkit/python-prompt-toolkit) | erzeugt aus dem Befehlskatalog |
+| Kommandozeile | [die Aquarium CLI](#die-aquarium-cli), auf [argparse](https://github.com/python/cpython/blob/main/Lib/argparse.py), [Rich](https://github.com/Textualize/rich) und [prompt_toolkit](https://github.com/prompt-toolkit/python-prompt-toolkit) | erzeugt aus dem Befehlskatalog |
 
 **Nach außen**
 
 | Zweck | Werkzeug | Warum dieses |
 | --- | --- | --- |
-| Arbeitsdateien | das Datei-Gateway, auf [fsspec](https://github.com/fsspec/filesystem_spec) und [boltons](https://github.com/mahmoud/boltons) | ein Weg nach `/data` und zu eingebundenen Ordnern, mit atomarem Schreiben |
-| Eine externe Datenbank | das Gateway für relationale Datenbanken, auf [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic) und [psycopg](https://github.com/psycopg/psycopg) | heute [PostgreSQL](https://github.com/postgres/postgres), weitere sind geplant; eine Datenbank, die nicht auf der Liste steht, kommt als Adapter hinter das Gateway |
+| Arbeitsdateien | [das Datei-Gateway](docs/architecture.md#the-glass-wall), auf [fsspec](https://github.com/fsspec/filesystem_spec) und [boltons](https://github.com/mahmoud/boltons) | ein Weg nach `/data` und zu eingebundenen Ordnern, mit atomarem Schreiben |
+| Eine externe Datenbank | [das Gateway für relationale Datenbanken](docs/architecture.md#the-glass-wall), auf [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic) und [psycopg](https://github.com/psycopg/psycopg) | heute [PostgreSQL](https://github.com/postgres/postgres), weitere sind geplant; eine Datenbank, die nicht auf der Liste steht, kommt als Adapter hinter das Gateway |
 | Aufrufe anderer Dienste | [httpx2](https://github.com/pydantic/httpx2) | ein Weg nach draußen, mit Zeitgrenzen und Prüfungen der Adresse |
 | Wiederholungen | [stamina](https://github.com/hynek/stamina) | begrenzte Wiederholungen mit wachsenden Pausen an Gateways, Benachrichtigungen und externen Werkzeugen |
 | Benachrichtigungen | [Apprise](https://github.com/caronc/apprise) | eine Bibliothek für viele Dienste |
@@ -495,9 +499,9 @@ Code, wo keines passt, und eine kurze Notiz zur Wahl.
 | Zweck | Werkzeug | Warum dieses |
 | --- | --- | --- |
 | Die App | [Vue](https://github.com/vuejs/core) 3 mit [TypeScript](https://github.com/microsoft/TypeScript), [Vue Router](https://github.com/vuejs/router), [Pinia](https://github.com/vuejs/pinia), [Pinia Colada](https://github.com/posva/pinia-colada) und [VueUse](https://github.com/vueuse/vueuse) | eine App über der eigenen API des Programms, jede Ansicht auf dieselbe Art gebaut |
-| Das Aussehen | [Tabler](https://github.com/tabler/tabler) auf [Bootstrap](https://github.com/twbs/bootstrap), über [Sass](https://github.com/sass/dart-sass), Design-Tokens und [Lucide](https://github.com/lucide-icons/lucide)-Icons | ein klares, ruhiges Aussehen, gemacht für Programmoberflächen; das ganze Aussehen ändert sich in einer Datei |
+| Das Aussehen | [Tabler](https://github.com/tabler/tabler) auf [Bootstrap](https://github.com/twbs/bootstrap), über [Sass](https://github.com/sass/dart-sass), [Design-Tokens](config/frontend/ui.json) und [Lucide](https://github.com/lucide-icons/lucide)-Icons | ein klares, ruhiges Aussehen, gemacht für Programmoberflächen; das ganze Aussehen ändert sich in einer Datei |
 | Bauteile | [BootstrapVueNext](https://github.com/bootstrap-vue-next/bootstrap-vue-next), [TanStack Table](https://github.com/TanStack/table) und [Virtual](https://github.com/TanStack/virtual) | Fokusführung, Positionierung und ARIA einmal gemacht und von vielen getestet |
-| Formulare, Suche und Code | [Zod](https://github.com/colinhacks/zod), [Fuse.js](https://github.com/krisk/Fuse), [CodeMirror 6](https://github.com/codemirror/dev) und [tus](https://github.com/tus/tus-js-client) | erzeugte Formular-Schemas, Sofortsuche in Befehlspalette und Auswahlfeldern, Code- und Diff-Ansichten sowie fortsetzbare Uploads |
+| Formulare, Suche und Code | [Zod](https://github.com/colinhacks/zod), [Fuse.js](https://github.com/krisk/Fuse), [CodeMirror 6](https://code.haverbeke.berlin/codemirror/dev) und [tus](https://github.com/tus/tus-js-client) | erzeugte Formular-Schemas, Sofortsuche in Befehlspalette und Auswahlfeldern, Code- und Diff-Ansichten sowie fortsetzbare Uploads |
 | Diagramme | [Apache ECharts](https://github.com/apache/echarts) | jedes Diagramm der App |
 | Build | [Vite](https://github.com/vitejs/vite) | Dateien mit Hash im Namen, einmal ins Image gebaut |
 
@@ -505,10 +509,10 @@ Code, wo keines passt, und eine kurze Notiz zur Wahl.
 
 | Zweck | Werkzeug | Warum diese |
 | --- | --- | --- |
-| Basis-Image und Pakete | Debian slim, per Digest festgelegt, [python-build-standalone](https://github.com/astral-sh/python-build-standalone), [uv](https://github.com/astral-sh/uv) und [npm](https://github.com/npm/cli) mit Lock-Dateien und Prüfsummen | derselbe Build heute und in einem Jahr |
+| Basis-Image und Pakete | [Debian slim](https://github.com/debuerreotype/docker-debian-artifacts), per [Digest](https://github.com/opencontainers/image-spec/blob/main/descriptor.md#digests) festgelegt, [python-build-standalone](https://github.com/astral-sh/python-build-standalone), [uv](https://github.com/astral-sh/uv) und [npm](https://github.com/npm/cli) mit Lock-Dateien und Prüfsummen | derselbe Build heute und in einem Jahr |
 | Tests | [pytest](https://github.com/pytest-dev/pytest), [Hypothesis](https://github.com/HypothesisWorks/hypothesis), [Schemathesis](https://github.com/schemathesis/schemathesis), [Vitest](https://github.com/vitest-dev/vitest) mit [MSW](https://github.com/mswjs/msw) und [fast-check](https://github.com/dubzzz/fast-check), [Playwright](https://github.com/microsoft/playwright) mit [axe-core](https://github.com/dequelabs/axe-core) | jede Art von Test hat ihr Werkzeug: Units, erzeugte Fälle, die API aus ihrem eigenen Dokument, die Oberfläche in einem echten Browser mit Prüfungen der Barrierefreiheit |
 | Prüfungen | [ruff](https://github.com/astral-sh/ruff), [mypy](https://github.com/python/mypy) im strengen Modus, [import-linter](https://github.com/import-linter/import-linter), [deptry](https://github.com/osprey-oss/deptry), [vulture](https://github.com/jendrikseipp/vulture), [typos](https://github.com/crate-ci/typos), [Biome](https://github.com/biomejs/biome), [ESLint](https://github.com/eslint/eslint), [stylelint](https://github.com/stylelint/stylelint), [vue-tsc](https://github.com/vuejs/language-tools), [knip](https://github.com/webpro-nl/knip), [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) | jedes prüft, was die anderen nicht können: Python-Stil, strenge Typen, Importe, ungenutzter Code und Rechtschreibung neben TypeScript, Vue, Stilen, Barrierefreiheit und Abhängigkeitsgrenzen |
-| Sicherheit und API | [gitleaks](https://github.com/gitleaks/gitleaks), [syft](https://github.com/anchore/syft), [pip-audit](https://github.com/pypa/pip-audit) und [oasdiff](https://github.com/oasdiff/oasdiff) | sucht nach durchgesickerten Geheimnissen, erzeugt die SBOM, prüft Python-Abhängigkeiten auf Schwachstellen und schützt den OpenAPI-Vertrag vor inkompatiblen Änderungen |
+| Sicherheit und API | [gitleaks](https://github.com/gitleaks/gitleaks), [syft](https://github.com/anchore/syft), [pip-audit](https://github.com/pypa/pip-audit), [oasdiff](https://github.com/oasdiff/oasdiff), [actionlint](https://github.com/rhysd/actionlint) und [zizmor](https://github.com/zizmorcore/zizmor) | sucht nach durchgesickerten Geheimnissen, erzeugt die SBOM, prüft Python-Abhängigkeiten auf Schwachstellen, schützt den OpenAPI-Vertrag vor inkompatiblen Änderungen und prüft GitHub-Workflows auf Fehler und Sicherheitslücken |
 | Mutationstests | [mutmut](https://github.com/boxed/mutmut) und [Stryker](https://github.com/stryker-mutator/stryker-js) | eines für Python und eines für TypeScript; sie testen die Tests |
 
 Die volle Liste mit der Einsatzregel für jedes Werkzeug ist die Zweck-Tabelle in
@@ -551,7 +555,8 @@ Ein README kann alles behaupten. Das hier steht hinter den Sätzen oben:
 | Abdeckung | mindestens 90 % des Kernels und der Domänen- und Anwendungsschicht |
 | Verhalten | mehr als 3.000 Testfunktionen in Python und mehr als 500 Testfälle in TypeScript, von Unit-Tests bis zu End-to-End-Läufen gegen das Image, wie es ausgeliefert wird |
 
-Die Gates laufen auf x86-64 und auf ARM64. Was jede Stufe ausführt, beschreibt
+Das Template beweist all das für Aquarium Core mit jedem Release; für deinen eigenen Code wählst du, wie viel davon
+läuft. Die Gates laufen auf x86-64 und auf ARM64. Was jede Stufe ausführt, beschreibt
 [docs/development.md](docs/development.md#the-gates).
 
 **Wo du eine Aussage nachprüfst.**

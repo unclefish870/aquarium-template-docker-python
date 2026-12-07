@@ -1,6 +1,7 @@
 <!-- Template for the project README (DOC-04). The setup step replaces the template README with this file (SET-04).
 Keep the section order. Write it in the documentation languages (DOC-06); with English and German, add the notice and
-the complete German part below the English part. Remove sections 6 and 11 if they do not apply. -->
+the complete German part below the English part. Remove sections 6 and 11 if they do not apply. The setup step keeps
+the CI badge only with the GitHub CI and the release badge only for a project that publishes (REL-11). -->
 # <program_name>
 
 <One sentence: what the program does.>

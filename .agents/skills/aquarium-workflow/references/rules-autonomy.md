@@ -101,7 +101,7 @@ item of its own (PLN-19).
 
 | Question | Options | Kind | Recommendation |
 | --- | --- | --- | --- |
-| Checks during the build (QUA-14) | the shipped levels / more than the shipped levels / fewer | expert question | the shipped levels: `fast` on every commit (enforced by the pre-commit hook), `check` after every step, `full` and `mutation` at the milestone end |
+| Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `full` at the milestone end); the options come from `testing`, not asked twice |
 | Report pauses | after every step / after every milestone / only at the end | preference | – |
 | Planned stops for usage limits | straight through / after every milestone / after every step / after every part of a step | preference | – |
 | Own acceptance | at milestones with a visible result / no | preference | – |

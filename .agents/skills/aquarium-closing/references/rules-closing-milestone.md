@@ -47,21 +47,21 @@ proof. "The collected questions at the very end": an answer can change code, and
 
 ## FIN-02 Gates at the agreed level on every architecture
 
-**Rule.** The gates run on the final state at the level agreed for a release: `scripts/gates full` and mutation testing
-across all modules (`scripts/gates mutation --all`), or the levels the user decided for the project in
-`records/decisions.md` (QUA-14). `full` carries the security gate (SEC-13), the license audit (LIC-05), the image build,
-a start with the `health` command, the end-to-end tests and the load test in the container. They run for every chosen
-architecture: on this machine for its own, on a machine of the other or in the CI, which runs the same script. Where
-the risk of the program calls for more than the agreed level, the agent recommends the further check with what it
-would find and its realistic time, and the user decides (QUA-14). Whatever could not be run is named explicitly
-(REV-03).
+**Rule.** The gates run on the final state at the level the user chose for the project (`config/build/gates.toml`,
+QUA-14): `scripts/gates full`, and `scripts/gates mutation` on the files changed since its last green run when the
+project keeps mutation testing (QUA-11). `full` carries the security gate (SEC-13), the license audit (LIC-05), the
+image build, a start with the `health` command, the end-to-end tests and the load test of the depth in the container.
+They run for every chosen architecture: on this machine for its own, on a machine of the other or in the CI, which runs
+the same script. Where the program's risk touches what an option the user left out would check, the agent asks once
+whether the user wants it, with what it would find and its realistic time, and recommends neither way (QUA-14).
+Whatever could not be run is named explicitly (REV-03).
 
-**Why.** Milestones run mutation testing only for changed files and may build one architecture locally. The release
-state must be proven for everything that will be shipped, at the depth the user chose for the project.
+**Why.** Milestones may build one architecture locally, and the clean-up changes the program after the last one. The
+release state must be proven for everything that will be shipped, at the depth the user chose for the project.
 
-**Rejected alternatives.** "The CI ran green at the last milestone": the last milestone did not run everything, and the
-clean-up changed the program since. "Every gate at full depth, whatever the user decided": how deep a project tests is
-the user's decision (QUA-14); the agent's part is an honest recommendation.
+**Rejected alternatives.** "The CI ran green at the last milestone": the clean-up changed the program since. "Every
+gate at full depth and mutation of every file, whatever the user decided": how deep a project tests is the user's
+decision (QUA-14), and an hour of mutation finds nothing in files that did not change.
 
 **Applies when.** Closing milestone.
 

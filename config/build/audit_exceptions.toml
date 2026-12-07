@@ -74,6 +74,23 @@ reason = """Array-limit bypass through bracket-key comma parsing, fixed only abo
 not use; nothing of it is in the image or the browser."""
 review = 2027-02-12
 
+[[exception]]
+id = "GHSA-3924-r96c-gp9w"
+package = "minimatch"
+reason = """Low-severity shared matcher cache weighting bypass via prototype keys in minimatch 11.0.9 (fixed in
+11.0.10, to be picked up at the next dependency update). Only in development: eslint and typescript-eslint match
+patterns of the project's own configuration; nothing of it is in the image or the browser."""
+review = 2027-03-05
+
+[[exception]]
+id = "GHSA-c6wh-w8c3-cv3g"
+package = "glob"
+reason = """Absolute ignore pattern bypassed when root or cwd contains braces, fixed only in 14.0.6, a major version
+that neither js-beautify (with glob 13.0.6) nor workbox-build (with glob 11.1.0) accepts. Only in development and
+build: @vue/test-utils → js-beautify and workbox-build search with the project's own patterns; nothing of it is in
+the image or the browser."""
+review = 2027-03-05
+
 # Advisories of Python packages the audit accepts (SEC-13): scripts/python_audit.py, part of the full gates. Only one
 # without a fixed version, in a path the program never takes, and with the test that proves it (`guard`); `id` is the
 # advisory's ID or any of its aliases. The audit fails on every other advisory, after the review date, when the test

@@ -1,7 +1,7 @@
 # Gates: running, reading, going deeper
 
 Guidance, not binding: how the agent uses `scripts/gates` in an Aquarium program, what it does with a red gate, and
-how it recommends checks beyond the shipped ones. The binding rules are QUA-10, QUA-11 and QUA-14 in
+how it offers checks beyond the minimum. The binding rules are QUA-10, QUA-11 and QUA-14 in
 [rules-testing.md](rules-testing.md); the full list of what each level runs is in `docs/development.md`, "The gates".
 
 ## 1. Which level, when
@@ -11,7 +11,7 @@ how it recommends checks beyond the shipped ones. The binding rules are QUA-10, 
 | while working on a step | the tests of the file at hand: `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>` | quick feedback; it decides nothing |
 | a step is done | `scripts/gates check` | green: the step may count as done and be committed |
 | every commit | `scripts/gates fast`, run by the pre-commit hook | never `--no-verify` |
-| a milestone ends, a release, the closing milestone | `scripts/gates full`, then `scripts/gates mutation` (`--all` before a release and when closing) | the milestone report names both results |
+| a milestone ends, a release, the closing milestone | `scripts/gates full`, then `scripts/gates mutation` when `config/build/gates.toml` says `mutation = "changed"` | the milestone report names both results, or that the project left mutation testing off |
 
 Run the gates on the host. In the dev container `check` and `full` run the code part only and end with exit code 3
 when the image gates are due; then run the same command on the host. Without Docker on the host the image gates
@@ -24,17 +24,18 @@ configuration); the browser tests after a change of the interface, the web entry
 the image and its end-to-end tests after a change of the Dockerfile, the packages or the entry points. Without a
 recorded state, after work on another machine for one, it runs everything; that takes longer and is expected.
 
-On `short` and `standard`, both `check` and `full` also compare the files of Aquarium Core (`core`, `block.*` and
-`language.*` in `config/build/blocks.toml`) with `.git/aquarium/core-green`. While Aquarium Core has not changed since
-its last green run (`scripts/setup apply` records the starting state from the tested template release), the pytest
-tests owned by Aquarium Core are left out and coverage checks only the project's own modules (`[project]`). The fast
-gate (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits, the image build and
-the end-to-end tests always run. Markdown in `docs/`, `AGENTS.md` and the registers a new command, text or file changes
-(`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`, `config/build/blocks.toml`) do not count as a change of
-Aquarium Core. Any other change runs its tests again: a new module (`src/app/bootstrap.py`), a new package
-(`pyproject.toml`, `uv.lock`), a change to the kernel, a block or a script. `full` then takes noticeably longer than
-its budget; that is expected, not a defect. Only a green `full` that ran them updates `core-green`, never `check`;
-`thorough` always runs every test.
+At every depth, both `check` and `full` also compare the files of Aquarium Core (`core`, `block.*` and `language.*` in
+`config/build/blocks.toml`) with `.git/aquarium/core-green`. While Aquarium Core has not changed since its last green
+run (`scripts/setup apply` records the starting state from the tested template release; without the record the setup
+commit counts), the pytest tests owned by Aquarium Core are left out and coverage measures only the project's own
+modules (`[project]`). The fast gate (all unit, contract and structural tests), the project's own pytest tests, Vitest,
+the audits, the image build and the end-to-end tests always run. Markdown in `docs/`, `AGENTS.md` and the registers a
+new command, text, file or test choice changes (`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
+`config/build/blocks.toml`, `config/build/gates.toml`) do not count as a change of Aquarium Core. Any other change runs
+its tests again: a new module (`src/app/bootstrap.py`), a new package (`pyproject.toml`, `uv.lock`), a change to the
+kernel, a block or a script. `full` then takes noticeably longer than its budget; that is expected, not a defect. Only
+a green `full` that ran them updates `core-green`, never `check`. With GitHub CI the jobs take Aquarium Core's green
+state from the last green run on `main`.
 
 ## 2. Reading a red gate
 
@@ -47,7 +48,7 @@ that stage or the one test, then run `check` again. Never start the whole gate a
 | pytest | the first failure, its assertion and the seed in the first lines of the run | classify (SKILL §7), repeat with `--randomly-seed=<seed>` and the one test |
 | Vitest | the test name, the expected and the received value; a console message that failed it | the same; a console warning is a real finding |
 | the browser tests | the locator and what it found, a console or CSP error | run the one test alone with `-n 0` (`guide-interface-tests.md` §7) |
-| coverage below 90 % | the table of `coverage report`: file and missing lines | §3 |
+| coverage below 90 % (with `coverage = "on"`) | the table of `coverage report`: file and missing lines | §3 |
 | the image build, ldd gate, `tests/e2e/*` | the log of the container the script prints | on the host; a missing library is a package of the stage `runtime` (`aquarium-container`) |
 | the load test | the kind of request, the status codes it got, its p95 against the limit | a 5xx or a job twice is a bug; a time over the limit is measured again once before it is called a regression |
 | pip-audit, npm audit, the license audit | the package and the finding | `aquarium-stack`, `aquarium-security`; never an exception without the user |
@@ -55,8 +56,9 @@ that stage or the one test, then run `check` again. Never start the whole gate a
 
 ## 3. Coverage
 
-The limit is 90 % of the lines and branches of the kernel and of every module's domain and application layers, and
-the limits of `vite.config.ts` for the interface (QUA-10). When it is short:
+With `coverage = "on"` in `config/build/gates.toml`, the limit is 90 % of the lines and branches of the kernel and of
+every module's domain and application layers, and the limits of `vite.config.ts` for the interface (QUA-10); with
+`off` the gate shows the coverage and sets no limit. When it is short:
 
 1. Look at the missing lines: the full gate prints them; `scripts/dev coverage report --show-missing
    --include='src/app/modules/invoices/*'` after a run with `--cov` shows one module.
@@ -68,8 +70,11 @@ the limits of `vite.config.ts` for the interface (QUA-10). When it is short:
 
 ## 4. Mutation testing
 
-`scripts/gates mutation` mutates the files changed since its last green run: mutmut the kernel and the domain and
-application layers, Stryker the TypeScript modules of the interface. It needs at least 80 % killed of each.
+When the project chose it (`mutation = "changed"` in `config/build/gates.toml`), `scripts/gates mutation` mutates the
+files changed since its last green run: mutmut the kernel and the domain and application layers, Stryker the
+TypeScript modules of the interface. It needs at least 80 % killed of each. Aquarium Core is mutated only where it was
+changed: setup records the starting tree as its green state. With `mutation = "off"` it ends at once and says so; a
+project never runs `--all`, which is the template's own test of every file, and `scripts/gates` refuses it there.
 
 When it is red:
 
@@ -102,37 +107,38 @@ the line it mutated without asking whether the line was needed.
 tests. Make them faster (less data, a fake where the real adapter proves nothing more, one program for several
 checks), run them in parallel, or merge tests that check the same thing. A test never leaves the gate for being slow.
 
-## 6. Going deeper: recommend, the user decides
+## 6. Going deeper: ask, the user decides
 
-The shipped gates are where a project starts. When a change carries more risk than they cover, the agent recommends
-a further check, in one message, with:
+The minimum (QUA-14) and the options the user chose at setup are where a project stands. When a change touches what
+an option the user left out would check, the agent asks once whether the user wants that check, in one message, with:
 
-- **what it would find** that the gates do not,
-- **its time**, measured on this machine or honestly estimated and called an estimate,
+- **what it would find** that the current gates do not,
+- **its time**, measured on this machine or honestly estimated and called an estimate, and in the CI when the project
+  has one,
 - **when it would run:** once now, before every release, on every push, on demand.
 
-The user decides: yes, no, or less than the shipped gates. The decision goes into `records/decisions.md` with its
-reason; a change of `scripts/gates`, a limit or a stage names it in its commit. Never on the agent's own, never to
-turn a gate green (AUT-08).
+The agent recommends neither way; the user decides: yes or no. The decision goes into `records/decisions.md` with its
+reason; a change of `config/build/gates.toml`, a limit or a stage names it in its commit. Never on the agent's own,
+never to turn a gate green (AUT-08).
 
-| Further check | Finds | Time | Fits when |
-| --- | --- | --- | --- |
-| `scripts/gates mutation --all` outside a release | tests across the whole code that would not notice a mistake | about an hour for a program of the template's size; more with more code | after a large rework, before handing the program over |
-| `scripts/gates full` in the middle of a milestone | what `check` did not pick: audits, every browser test, the full Hypothesis profile | up to 15 minutes, its budget | after a change across many modules, before a long pause |
-| `HYPOTHESIS_PROFILE=full scripts/dev pytest tests/unit/modules/<module>` | rare inputs of one parser or rule | seconds to minutes; measure once | a new import format, a parser of files from other programs |
-| a property-based test for a rule that has none | inputs nobody wrote down | minutes to write, seconds per run | money, dates, paths, names, anything users type |
-| a browser journey for a flow not yet covered | the view and the server out of step | some minutes to write, seconds per run, `heavy` | a flow users depend on daily |
-| the full gate on the other architecture (ARM64 or x86-64) | a package or a binary that differs there | up to 15 minutes on that machine | the program will run on both |
-| the program against a copy of the user's real data | sizes, names and contents no fixture has | depends on the data; measure once | before the first real use; only a copy, never the originals (DAT-12) |
-| a test repeated with many seeds | a test that depends on the order | the test's time times the repeats | after a flaky failure, before calling it fixed |
+| Further check | Finds | Time |
+| --- | --- | --- |
+| `scripts/gates full` in the middle of a milestone | what `check` did not pick: audits, every browser test, the full Hypothesis profile | up to 15 minutes, its budget |
+| `HYPOTHESIS_PROFILE=full scripts/dev pytest tests/unit/modules/<module>` | rare inputs of one parser or rule | seconds to minutes; measure once |
+| a property-based test for a rule that has none | inputs nobody wrote down | minutes to write, seconds per run |
+| a browser journey for a flow not yet covered | the view and the server out of step | some minutes to write, seconds per run, `heavy` |
+| the full gate on the other architecture (ARM64 or x86-64) | a package or a binary that differs there | up to 15 minutes on that machine |
+| the program against a copy of the user's real data | sizes, names and contents no fixture has | depends on the data; measure once |
+| a test repeated with many seeds | a test that depends on the order | the test's time times the repeats |
 
 A run of hours under load, a test of days, or a repeat of the whole suite belongs to no gate; it is a task of its own
 that the user plans, on demand. The shipped tests stay short (QUA-09).
 
 ### How to say it
 
-> The new CSV import reads files from your supplier's export. The shipped gates test it with the three examples from the
-> plan. I recommend a property-based test of the reader with generated rows (odd quotes, empty fields, other line
-> endings): about 15 minutes to write, a few seconds in every gate. Your call: add it, or keep the three examples.
+> The new CSV import reads files from your supplier's export. The gates test it with the three examples from the
+> plan. A property-based test of the reader with generated rows would find odd quotes, empty fields and other line
+> endings the examples miss: about 15 minutes to write, a few seconds in every gate. Your call: add it, or keep the
+> three examples.
 
-One recommendation per risk, at the moment it arises; never a list of everything that could still be tested.
+One question per risk, at the moment it arises; never a list of everything that could still be tested.

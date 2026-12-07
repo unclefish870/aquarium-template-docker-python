@@ -190,3 +190,33 @@ def test_ctrl_c_while_waiting_takes_a_waiting_job_out(cli: Cli, paths: AppPaths)
     code, outcome = run._job_outcome(app, command, job, ended, output, as_json=False)
     assert (code, outcome) == (ExitCode.ABORTED, None)
     assert "Job 1 was stopped." in stderr.getvalue()
+
+
+def test_wait_stays_until_the_job_process_releases_its_lock(cli: Cli, paths: AppPaths) -> None:
+    """A job process stores its end before exiting; `_wait` stays until its lock is free."""
+    cli("status")
+    app = _program(paths)
+    assert app.queue is not None
+    command = app.command_by_key("backup")
+    job = app.queue.submit(command, {}, requester=TERMINAL, way=Way.CLI)
+    taken = app.queue.store.take(job)
+    assert taken is not None
+    app.queue.store.complete(job, status="finished", exit_code=0, result='{"name":"x.tar.gz"}')
+    released = threading.Event()
+
+    def release_later() -> None:
+        time.sleep(0.3)
+        os.close(taken.lock)
+        released.set()
+
+    thread = threading.Thread(target=release_later)
+    thread.start()
+    try:
+        output = Output(io.StringIO(), io.StringIO(), app.translator, no_color=True)
+        ended = run._wait(app, job, lambda: False, output)
+    finally:
+        thread.join(5)
+    assert released.is_set()
+    assert ended is not None
+    assert ended.state is JobState.FINISHED
+    assert job not in app.queue.store.running()

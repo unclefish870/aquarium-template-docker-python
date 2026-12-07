@@ -131,7 +131,8 @@ If it does:
 - **At every milestone end, before the version step,** the user chooses, all options as equals: publish this version
   as a release; publish it as a pre-release `X.Y.Z-<stage>.N` (alpha, beta, rc); or not now. A version not published
   now can be published later from its tag.
-- **Ready:** `scripts/gates full` and `scripts/gates mutation --all` green, or the levels the user decided (QUA-14),
+- **Ready:** `scripts/gates full` green, and `scripts/gates mutation` when the project keeps it, at the user's
+  choices (QUA-14),
   the license audit, the documentation, `docs/installation.md` with update and rollback (REL-09), the open-source
   files (REL-11).
 - **Publish,** after the user's yes: `gh workflow run release.yml -f tag=vX.Y.Z`. The workflow checks tag against
@@ -202,7 +203,7 @@ not exist.
 | `git tag -a vX.Y.Z -m "M<n>: <title>"` | the version's tag; pushed with GitHub, publishes nothing |
 | `docker save -o dist/<program>-X.Y.Z-<arch>.tar localhost/<program>:X.Y.Z` | the archive of a version in a project that does not publish (CTR-14) |
 | `scripts/dev python3 scripts/api_stability.py` | the API against the last version from `1.0.0` on (block `external-access`) |
-| `scripts/gates full`, `scripts/gates mutation --all` | every milestone end; `--all` before publishing and in the closing milestone |
+| `scripts/gates full`, `scripts/gates mutation` | every milestone end; mutation on the changed files when the project keeps it |
 | `gh workflow run release.yml -f tag=vX.Y.Z`, `gh run watch <id>` | publishes a version (project that publishes, with the user's yes) |
 | `gh release view vX.Y.Z` | the published release |
 | `scripts/update_standards check / apply / decline` | the standards update (§7) |

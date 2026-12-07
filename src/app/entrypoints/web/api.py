@@ -161,11 +161,13 @@ def job_status(request: HttpRequest, job: int) -> HttpResponseBase:
     except AppError as error:
         text, error_id = web.failure(error)
         return error_json(status_of(error), text, error.exit_code, error_id)
+    # `type job` shows a job whose process still holds it as running (DAT-10), so does the answer.
+    ended = details.job.ended is not None
     body = {
         "schema_version": SCHEMA_VERSION,
         "job": _fields(details.job),
-        "result": parse_json(found.result) if found.result is not None else None,
-        "error": _job_error(web, found),
+        "result": parse_json(found.result) if ended and found.result is not None else None,
+        "error": _job_error(web, found) if ended else None,
     }
     return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
 

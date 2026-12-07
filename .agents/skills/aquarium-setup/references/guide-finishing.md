@@ -151,8 +151,9 @@ scripts/gates full                                 # every gate, the image per a
 ```
 
 `full` is the level of a milestone end: it proves that the pruned project still builds, starts and answers `health`,
-and that the block, orphan, owner, pointer-file and banner tests pass. When the user decided other levels for the
-project (`records/decisions.md`, QUA-14), those apply. A red gate is fixed, never weakened (AUT-08). An architecture
+and that the block, orphan, owner, pointer-file and banner tests pass. It runs at the depth and with the options the
+user chose (`config/build/gates.toml`, QUA-14); Aquarium Core's own tests stay out, since the setup recorded the state
+of the tested template release. A red gate is fixed, never weakened (AUT-08). An architecture
 this machine cannot build, or Docker missing, is said plainly with what was not checked; the step is then not "done"
 but "done except", and the user decides.
 

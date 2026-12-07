@@ -109,6 +109,36 @@ def test_block_markers_are_balanced_and_name_real_blocks() -> None:
             _check_markers(name, content)
 
 
+_SHELL_FUNCTION = re.compile(r"^([a-z_][a-z0-9_]*)\(\) \{", re.MULTILINE)
+
+
+def test_no_shell_script_calls_a_function_its_pruned_copy_lost() -> None:
+    """QUA-13: a shell function inside a block is called only inside that block (BLK-03).
+
+    The setup step removes the block's lines; a call left outside would fail in the project with
+    "command not found", where no test of the template runs the script.
+    """
+    lost: list[str] = []
+    for name in files():
+        content = text(name)
+        if content is None or not content.startswith("#!/usr/bin/env bash"):
+            continue
+        defined = set(_SHELL_FUNCTION.findall(content))
+        for found in MARKER.finditer(content):
+            if found.group(1) != "begin":
+                continue
+            tag = (found.group(2), found.group(3))
+            pruned = prune.without_markers(content, {tag})
+            kept = set(_SHELL_FUNCTION.findall(pruned))
+            code = "\n".join(line.split("#", 1)[0] for line in pruned.splitlines())
+            lost.extend(
+                f"{name}: {function} without {tag[0]} {tag[1]}"
+                for function in sorted(defined - kept)
+                if re.search(rf"(?<![\w-]){function}(?![\w-])", code)
+            )
+    assert sorted(set(lost)) == []
+
+
 def test_core_files_name_blocks_only_on_marked_lines() -> None:
     """QUA-13: removing a block leaves no orphan in the core (BLK-03).
 
@@ -126,7 +156,7 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
     }
     block_identifiers = [
         (identifier, name)
-        for name, block in BLOCKS["block"].items()
+        for name, block in BLOCKS.get("block", {}).items()
         for identifier in block.get("identifiers", [])
     ]
     for name in files():
@@ -425,7 +455,7 @@ def test_every_block_says_how_it_is_chosen_and_explains_itself_in_one_sentence()
         if len(cells) > 4 and cells[1].startswith("`")
     }
     assert set(kinds.values()) == {"asked", "by need"}
-    for name, block in BLOCKS["block"].items():
+    for name, block in BLOCKS.get("block", {}).items():
         assert block.get("kind") in BLOCK_KINDS, name
         assert block["kind"] == kinds.get(name, "reference"), name
         about = block.get("about", "")
@@ -931,8 +961,15 @@ _SECOND_WORD = re.compile(
 )
 
 
+_RUNNER_LABEL = re.compile(rf"\bubuntu-\d+\.\d+-{_SECOND}\b")
+
+
 def _second_word(lines: list[str]) -> list[int]:
-    return [number for number, line in enumerate(lines, 1) if _SECOND_WORD.search(line)]
+    return [
+        number
+        for number, line in enumerate(lines, 1)
+        if _SECOND_WORD.search(_RUNNER_LABEL.sub("", line))
+    ]
 
 
 def test_no_file_names_the_gateways_by_a_second_word() -> None:
@@ -1276,14 +1313,14 @@ def test_the_depth_of_the_gates_is_one_the_gates_know() -> None:
     assert "^(short|standard|thorough)$" in gates
 
 
-def test_gates_evaluate_core_green_only_outside_thorough() -> None:
-    """QUA-14: scripts/gates skips Aquarium Core tests only on depths other than thorough."""
+def test_gates_evaluate_core_green_at_every_depth_of_a_project() -> None:
+    """QUA-14: an unchanged Aquarium Core is skipped at every depth; not the template's thorough."""
     gates = (ROOT / "scripts/gates").read_text(encoding="utf-8")
     assert "aquarium/core-green" in gates
     assert "AQUARIUM_PROJECT_TESTS_ONLY=1" in gates
     assert "scripts/core_changed.py" in gates
     helper = gates.split("core_tests_needed() {", 1)[1].split("\n}", 1)[0]
-    assert helper.index("[[ $DEPTH == thorough ]] && return 0") < helper.index(
+    assert helper.index("[[ $DEPTH == thorough && -d tests/template ]] && return 0") < helper.index(
         'changed_since "$CORE_GREEN"'
     )
 
@@ -1387,11 +1424,14 @@ def _stem(path: PurePosixPath) -> str:
     return path.name.split(".")[0]
 
 
+_DEPENDABOT_TEMPLATE = ".agents/skills/aquarium-main/assets/templates/dependabot.yml"
+
+
 def _name_findings(names: list[str]) -> list[str]:
     """Names that break the spelling of their place: Python `snake_case`; in the frontend components
     `PascalCase`, their tests by the component, everything else `kebab-case` (a Sass partial with
     `_`); `config/` `snake_case`, its frontend part `kebab-case`; YAML `.yaml`, `.yml` only where
-    GitHub and Aider expect it."""
+    GitHub and Aider expect it and in the template setup copies to GitHub's place."""
     found = []
     for name in names:
         path = PurePosixPath(name)
@@ -1399,7 +1439,7 @@ def _name_findings(names: list[str]) -> list[str]:
         if path.name.startswith("."):
             continue
         if path.suffix == ".yml":
-            ok = name.startswith(".github/")
+            ok = name.startswith(".github/") or name == _DEPENDABOT_TEMPLATE
         elif path.suffix == ".py":
             ok = bool(_SNAKE.fullmatch(path.stem))
         elif name.startswith(_FRONTEND) and path.suffix == ".vue":
@@ -2179,3 +2219,118 @@ def test_the_self_provided_check_finds_missing_reasons_and_entries() -> None:
     assert _self_provided_problems({"file": [wheel]}, pyproject, doc)
     assert _self_provided_problems({"file": [wheel, lic]}, {"tool": {"uv": {}}}, doc)
     assert _self_provided_problems({"file": [wheel, lic]}, pyproject, "")
+
+
+# A time limit chosen by a condition between two fixed numbers of minutes:
+# `${{ <condition> && 150 || 60 }}`.
+_CHOSEN_TIMEOUT = re.compile(r"\$\{\{ [^}]+ && [1-9][0-9]* \|\| [1-9][0-9]* \}\}")
+
+
+def _job_security_problems(workflow: str, job_id: str, job: dict[str, Any]) -> list[str]:
+    """Every SEC-11 violation inside one workflow job."""
+    problems: list[str] = []
+    if not job.get("name"):
+        problems.append(f"{workflow}/{job_id}: missing job name")
+    timeout = job.get("timeout-minutes")
+    if not isinstance(timeout, int) and not _CHOSEN_TIMEOUT.fullmatch(str(timeout)):
+        problems.append(f"{workflow}/{job_id}: missing integer timeout-minutes")
+    if "permissions" not in job:
+        problems.append(f"{workflow}/{job_id}: missing explicit job permissions")
+    steps = job.get("steps", [])
+    if job.get("permissions", {}).get("contents") == "write" and any(
+        str(s.get("uses", "")).startswith("actions/checkout@") for s in steps
+    ):
+        problems.append(f"{workflow}/{job_id}: contents:write job must not check out code")
+    for step in steps:
+        if "${{" in str(step.get("run", "")):
+            problems.append(f"{workflow}/{job_id}/{step.get('name')}: expression inside run")
+        uses = str(step.get("uses") or "")
+        if uses and not re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses):
+            problems.append(f"{workflow}/{job_id}: unpinned action {uses}")
+        if (
+            uses.startswith("actions/checkout@")
+            and step.get("with", {}).get("persist-credentials") is not False
+        ):
+            problems.append(f"{workflow}/{job_id}: checkout missing persist-credentials: false")
+    return problems
+
+
+def _workflow_security_problems(path: Path) -> list[str]:
+    """Every SEC-11 baseline violation in a GitHub Actions workflow."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    problems: list[str] = []
+    if data.get("permissions") != {}:
+        problems.append(f"{path.name}: top-level permissions must be {{}}")
+    if "concurrency" not in data:
+        problems.append(f"{path.name}: missing top-level concurrency")
+    for job_id, job in data.get("jobs", {}).items():
+        problems.extend(_job_security_problems(path.name, job_id, job))
+    return problems
+
+
+def test_every_github_workflow_meets_the_security_baseline() -> None:
+    """SEC-11: permissions {}, concurrency, timeouts, SHA pins, persist-credentials, no run expr."""
+    workflows_dir = ROOT / ".github/workflows"
+    if not workflows_dir.is_dir():
+        return
+    workflows = sorted(workflows_dir.glob("*.yml"))
+    problems = [p for wf in workflows for p in _workflow_security_problems(wf)]
+    assert problems == []
+
+
+def test_ci_and_release_workflows_keep_their_contracts() -> None:
+    """REL-06, REL-07: CI has no path filters and a status job; release skips template repo."""
+    ci_path = ROOT / ".github/workflows/ci.yml"
+    if ci_path.is_file():
+        ci = yaml.safe_load(ci_path.read_text(encoding="utf-8"))
+        triggers = ci.get("on", ci.get(True))
+        assert "push" in triggers
+        assert "pull_request" in triggers
+        assert "workflow_dispatch" in triggers
+        for trigger in ("push", "pull_request"):
+            cfg = triggers[trigger] or {}
+            assert "paths" not in cfg
+            assert "paths-ignore" not in cfg
+        assert "status" in ci["jobs"]
+        assert ci["jobs"]["status"].get("if") == "always()"
+        # Template-repo guard: every job but plan and status waits for the plan's decision to run.
+        assert ".github/workflows/standards-release.yml" in ci_path.read_text(encoding="utf-8")
+        for job_id, job in ci["jobs"].items():
+            if job_id not in {"plan", "status"}:
+                assert "needs.plan.outputs.run == 'true'" in str(job.get("if", "")), job_id
+
+    rel_path = ROOT / ".github/workflows/release.yml"
+    if rel_path.is_file():
+        rel_text = rel_path.read_text(encoding="utf-8")
+        rel = yaml.safe_load(rel_text)
+        triggers = rel.get("on", rel.get(True))
+        assert set(triggers) == {"workflow_dispatch"}
+        inputs = triggers["workflow_dispatch"]["inputs"]
+        assert "tag" in inputs
+        assert "dry_run" in inputs
+        # Template-repo guard: never publishes when standards-release.yml is present.
+        assert ".github/workflows/standards-release.yml" in rel_text
+        assert "checkout" not in str(rel["jobs"]["publish"])
+        # A project's release runs no mutation testing (QUA-11): the CI mutated the changed files.
+        assert "gates mutation" not in rel_text
+
+
+def test_dependabot_covers_every_ecosystem_with_cooldown_and_groups() -> None:
+    """REL-02, CTR-05: Dependabot covers the packages and actions with >= 5-day cooldown and groups.
+
+    The template keeps the file among the setup's templates; `scripts/setup apply` writes it to
+    `.github/` of a project on GitHub. Images and PostgreSQL follow `targets.toml`, not Dependabot.
+    """
+    dep_path = ROOT / ".github/dependabot.yml"
+    if not dep_path.is_file():
+        dep_path = ROOT / ".agents/skills/aquarium-main/assets/templates/dependabot.yml"
+    data = yaml.safe_load(dep_path.read_text(encoding="utf-8"))
+    updates = data.get("updates", [])
+    by_eco = {u["package-ecosystem"]: u for u in updates}
+    expected = {"uv", "npm", "github-actions"}
+    assert set(by_eco) == expected
+    assert by_eco["npm"].get("directory") == "/frontend"
+    for eco in expected:
+        entry = by_eco[eco]
+        assert entry.get("cooldown", {}).get("default-days", 0) >= 5, eco
+        assert entry.get("groups"), eco

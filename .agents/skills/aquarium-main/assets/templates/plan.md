@@ -12,6 +12,8 @@ Open: <N> of <M> mandatory items.
 | --- | --- | --- | --- | --- | --- |
 | `working_language` | preference | <…> | <first message / round of questions / recommendation accepted / derived from rule> | <user / agent> | <…> |
 | `scope` | preference | <…> | <…> | user | <…> |
+| `testing` | preference | depth <short / standard / thorough>, coverage <on / off>, mutation <changed / off>; further tests: <property-based / browser / end-to-end / none> | <…> | user | <…> |
+| `ci` | preference | <yes / no> (only with GitHub: local first or full GitHub) | <…> | user | <…> |
 | <… every applicable item from PLN-05, with its kind (fact / preference / expert question / derived) …> | | | | | |
 
 ## Scope

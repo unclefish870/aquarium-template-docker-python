@@ -693,3 +693,27 @@ def test_many_fast_items_share_a_transaction(monkeypatch: pytest.MonkeyPatch) ->
     JobRunner(store, SequentialWorkers(), FakeInterruption(), batch_seconds=60).run(job, task, {})
     assert sum(sizes) == len(ITEMS)
     assert max(sizes) == 2
+
+
+def test_a_job_whose_process_still_holds_it_shows_running_everywhere() -> None:
+    """DAT-10: `type job`, `dir job` and every caller see no ending before the lock is free."""
+    store = InMemoryJobStore()
+    _run(store, FakeTask(ITEMS), folder="/data")
+    store._jobs[1].result = '{"schema_version": 1, "done": 3}'
+    store._jobs[1].exit_code = 0
+    store.alive.add(1)  # the job process stored the end and still holds the job
+    show = ShowJob(store, store, InMemoryJobOutput(store), json.loads)
+    held = show(1, requester=TERMINAL)
+    assert (held.job.state, held.job.ended, held.job.exit_code) == (JobState.RUNNING, None, None)
+    assert (held.result, held.error) == (None, None)
+    assert ListJobs(store)().jobs[0].state is JobState.RUNNING
+    queued = store.get(1)
+    assert queued is not None
+    assert queued.ended
+    assert not queued.settled(store.running())
+    store.alive.discard(1)
+    assert queued.settled(store.running())
+    free = show(1, requester=TERMINAL)
+    assert free.job.state is JobState.FINISHED
+    assert free.job.ended is not None
+    assert free.result == {"schema_version": 1, "done": 3}

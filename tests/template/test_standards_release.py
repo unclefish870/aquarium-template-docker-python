@@ -153,7 +153,8 @@ def test_the_workflow_pins_its_actions_and_writes_only_where_it_publishes() -> N
     """SEC-11: actions by commit SHA, least permissions, no expression inside a script."""
     text = (ROOT / ".github/workflows/standards-release.yml").read_text(encoding="utf-8")
     data = yaml.safe_load(text)
-    assert data["permissions"] == {"contents": "read"}
+    assert data["permissions"] == {}
+    assert "concurrency" in data
     jobs = data["jobs"]
     steps = [step for job in jobs.values() for step in job.get("steps", [])]
     for step in steps:
@@ -163,6 +164,8 @@ def test_the_workflow_pins_its_actions_and_writes_only_where_it_publishes() -> N
     checkout = [step for step in steps if step.get("uses", "").startswith("actions/checkout@")]
     assert all(step["with"]["persist-credentials"] is False for step in checkout)
     for name, job in jobs.items():
+        assert job.get("timeout-minutes"), name
         writes = job.get("permissions", {}).get("contents") == "write"
         assert writes == (name == "publish"), name
     assert "checkout" not in str(jobs["publish"])
+    assert "--latest" in str(jobs["publish"])

@@ -2,6 +2,7 @@
 
 import io
 import logging
+import multiprocessing.util
 import os
 import shutil
 import subprocess
@@ -26,10 +27,14 @@ from app.platform import database_owner, multiwriter
 from app.platform.config import AppConfig, load_app_config
 from app.platform.log import context_fields
 from app.platform.settings_definition import Definition, load_definition, load_schema
+from app.platform.system import read_program_info
 from next_version import NextVersion
 from web_client import WebFactory, web_factory
 
 ROOT = Path(__file__).resolve().parents[1]
+# The program's name, which names its cookies and its page "About": the template's, or after the
+# setup step the project's (SET-01).
+PROGRAM_NAME = read_program_info(ROOT / "pyproject.toml").name
 
 
 # What scripts/hooks/pre-commit hands the dev container besides Git's own variables (scripts/dev).
@@ -148,8 +153,11 @@ class Answer(io.StringIO):
 def _temporary_files(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     """Temporary files, such as the rack caches (DAT-18), in pytest's folder, which it removes.
 
-    Child processes inherit `TMPDIR`, so that they find the cache of their parent.
+    Child processes inherit `TMPDIR`, so that they find the cache of their parent. Python's
+    `multiprocessing` temp dir (used by forkserver sockets) is initialized first in the stable
+    system temp dir so pytest's session rotation never deletes it between mutmut's runs.
     """
+    multiprocessing.util.get_temp_dir()
     folder = tmp_path_factory.mktemp("tmp")
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("TMPDIR", str(folder))

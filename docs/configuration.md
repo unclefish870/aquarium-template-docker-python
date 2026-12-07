@@ -285,7 +285,7 @@ two optional caps on web workers and jobs (`WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL
 (`.env.example` shows every variable with its default; `config/build/environment.toml` explains each). It holds only
 values that may be seen: never a password, a token or a key, which are secrets (below), with one exception: the external
 database's password `DB_PASSWORD`, when you chose it as a variable
-([installation.md](installation.md#external-database); then `chmod 600 .env`). Without `.env` the defaults apply. The
+([installation.md](installation.md); then `chmod 600 .env`). Without `.env` the defaults apply. The
 tests refuse a variable that is not listed, a value of the wrong kind, and anything that looks like a secret, also in
 your own `.env`.
 

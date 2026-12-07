@@ -66,8 +66,15 @@ lock file:
 | npm | `npm install --save-exact <name>@<version>`, `npm uninstall <name>` | `frontend/package-lock.json` |
 
 Direct dependencies are pinned exactly (`==` in `pyproject.toml`, exact versions in `package.json`), and the waiting
-time applies (CTR-05). Dependabot reports new versions of Python packages (ecosystem `uv`), npm packages and actions,
-with a cooldown of 5 days like the waiting time; its pull requests change only the lock files and build as they are.
+time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`),
+npm packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting
+time; `scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
+project without GitHub has none. The base image, uv and PostgreSQL are not Dependabot's: their digests live in
+`config/build/targets.toml` and follow `scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are
+the dev image's own tools (`repo: local`). Dependabot pull requests receive a read-only token and change only the lock
+or pinning files; with the GitHub CI they build the dev image from those files in the CI cache without pushing an
+image. A Dependabot pull request is merged only after a green `scripts/gates full` (not on `check` alone), in the CI or, without GitHub CI, on
+the user's machine on its branch, and for major updates after reviewing breaking changes.
 
 Python, the tools, the browser and the Debian snapshot are versions in `config/build/targets.toml`. After one of them
 changes (a new Playwright in `uv.lock` brings a new browser), `scripts/update_toolchain update` loads the new files,
@@ -212,15 +219,54 @@ irreversible step without consent.
 
 ## REL-06 CI on every push, native runners for both architectures
 
-**Rule.** The CI runs the gates (QUA-14) on every push, with native GitHub-hosted runners for each chosen architecture
-(x86-64 and ARM64 runners are available for public and private repositories; in private repositories they count
-against the free minutes). Mutation testing runs in the CI on Linux. Without GitHub the agent runs the same gates
-locally and names any architecture it could not check (REV-03).
+**Rule.** A project on GitHub uses the GitHub CI only when the user chose it (PLN-05 `ci`); without it, `scripts/setup
+apply` removes `.github/workflows/ci.yml`. The CI runs `scripts/gates` (QUA-14) on every push, pull request and tag,
+with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64):
 
-**Why.** Native runners test what is shipped, at native speed.
+- **Feature branch pushes and pull requests** run `scripts/gates check` against the merge-base with the target branch
+  (the CI writes that tree into `.git/aquarium/green`). What runs stays decided in one place (`scripts/gates`); the
+  workflow uses no path filters, because a skipped workflow reports no status and would leave a required check pending.
+- **Pushes to `main` and version tags** run `scripts/gates full`, split across parallel jobs (`checks`, `tests`,
+  `browser`, `image`), at the depth of `config/build/gates.toml`.
+- **Aquarium Core's tests** run only when Aquarium Core changed (QUA-14): each job writes the tree of the last green
+  CI run on `main` into `.git/aquarium/core-green` when that commit is an ancestor; without one, `scripts/gates`
+  compares with the setup commit.
+- **Mutation testing**, when `config/build/gates.toml` keeps it (`mutation = "changed"`, QUA-11), runs as its own
+  parallel job on one Linux runner, on the files changed against the merge-base (pull requests and branches) or the
+  previous commit of `main`, never against a state before the setup commit, within 60 minutes; a project never runs
+  `--all`, and without any earlier state it mutates nothing. With `off`, the job does not run.
+- **Private profile brake:** the repository variable `AQUARIUM_CI_PROFILE` (`private` or `public`) keeps private
+  repositories within their free runner minutes (REL-10). When unset, private repositories default to `private` and
+  public repositories to `public`. In `private`, branch pushes and pull requests run on x86-64 only; in `public`, on
+  every chosen architecture. `main`, version tags and `release.yml` always run every chosen architecture.
+- **One status:** the job `CI status` sums up the run for a required check. Pushes to branches and pull requests
+  cancel the older run of the same branch; such a canceled run counts as replaced when the newer run started before
+  its jobs were canceled, while a run canceled by hand or after its time limit is red. Runs on `main` and tags are
+  never canceled.
+- **The template itself** (it has `.github/workflows/standards-release.yml`) runs its CI only when started by hand;
+  `full` there also runs `scripts/gates mutation --all` in 14 parallel shards, checked against the combined 80 %.
+
+The same workflow behaves differently in the two kinds of repository:
+
+| | The Aquarium template's own repository | A project made from the template |
+| --- | --- | --- |
+| when its CI runs | only when started by hand (`workflow_dispatch`) | on every push, pull request and version tag, when the user chose the GitHub CI |
+| depth | `thorough` | the user's choice in `config/build/gates.toml` |
+| Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
+| mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
+| release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
+
+Without GitHub CI the agent runs the same gates locally and names any architecture it could not check (REV-03).
+
+**Why.** Native runners test what is shipped, at native speed. Splitting `full` into parallel jobs keeps feedback fast,
+leaving selection in `scripts/gates` avoids missing status checks, and the private profile protects free-plan minutes
+without giving up full multi-arch coverage on `main` and releases. Leaving out an unchanged Aquarium Core and
+mutating only changed files keeps a run within minutes, which is what users with free minutes can pay for.
 
 **Rejected alternatives.** "One architecture in the CI, trust the other": architecture-specific wheels and binaries
-break exactly there.
+break exactly there. "Path filters on the workflow": a skipped workflow reports no status check. "The CI for every
+project on GitHub": the user pays with minutes and may prefer the local gates. "Mutation of every file on `main` or
+before a release": an hour of runners for files that did not change.
 
 **Applies when.** Repositories with GitHub CI.
 
@@ -233,20 +279,27 @@ every time only after the user's yes (GIT-10). A project that does not publish h
 no pre-releases and no published image.
 
 Pushing a tag publishes nothing. Publishing starts the release workflow for an existing tag `vX.Y.Z` (`gh workflow run
-release.yml -f tag=vX.Y.Z`); the workflow:
+release.yml -f tag=vX.Y.Z`; `-f dry_run=true` runs the same checks and builds without publishing); the workflow:
 
-1. checks that the tag equals the version in `pyproject.toml` at its commit (compared normalized for pre-releases,
-   REL-08);
-2. runs the gates of a release (QUA-14) on native runners for every chosen architecture;
+1. checks out the repository with full tag history (`fetch-depth: 0`), checks that the tag equals the version in
+   `pyproject.toml` at its commit (compared normalized for pre-releases, REL-08), and builds every later job from that
+   checked commit, never from the tag's name again;
+2. runs `scripts/gates full` (QUA-14) at the project's depth on native runners for every chosen architecture, unless
+   the CI already ran green for the tag (then it takes that run, in a dry run too); with the `external-access` block
+   the full gates include `scripts/api_stability.py` against the previous stable tag; a release runs no mutation
+   testing (QUA-11);
 3. builds the multi-arch image, pushes it to `ghcr.io`, creates the `.tar` archives (CTR-14);
 4. creates `SHA256SUMS` and the SBOM (syft);
-5. creates artifact attestations, verifiable with `gh attestation verify` (REL-10 for private repositories);
-6. creates the release as a draft with notes from the version's entry in `CHANGELOG.md`, grouped by kind with the
-   latest changes first, in the documentation languages, English first (DOC-08); a pre-release as a GitHub
-   pre-release;
+5. creates artifact attestations, verifiable with `gh attestation verify` (public repositories; skipped in private
+   repositories on Free, Pro and Team plans, REL-10);
+6. in a separate publishing job with write permissions that runs no code of the repository (SEC-11), creates the
+   release as a draft with notes from the version's entry in `CHANGELOG.md`, grouped by kind, each group in the order
+   of its commits (git-cliff, `cliff.toml`), in the documentation languages, English first (DOC-08). The image tags `X.Y`, `X` and `latest` and GitHub's
+   "Latest" go only to the highest stable version of their range: a fix of an older line moves none of the newer
+   ones. A pre-release is a GitHub pre-release with only its own image tag, never `X.Y`, `X` or `latest` (REL-08);
 7. then `scripts/update_toolchain release vX.Y.Z --confirm` attaches the toolchain, the sources of bundled GPL
-   binaries among it (REL-01, LIC-04), and checks every attachment; the draft is published, as latest, only after
-   that and the user's yes.
+   binaries among it (REL-01, LIC-04), and checks every attachment; the draft is published only after that and the
+   user's yes. GitHub sets "Latest" when the draft is published, not when it is created.
 
 **Why.** A release built only by the workflow, from a tag that matches the version, is reproducible and provable.
 Separating the tag from the release lets every milestone carry its version on GitHub without publishing each one.
@@ -360,13 +413,21 @@ understood.
   files then come from their source (REL-03). Nothing splits an archive, and `fetch` reads one archive per
   architecture.
 - Packages in `ghcr.io` have their own visibility; a public repository does not make its packages public.
-- Artifact attestations are available only for public repositories on the Free, Pro and Team plans; in private
-  repositories the release workflow skips them and the release notes say so.
+- Artifact attestations are available only for public repositories on the Free, Pro and Team plans (private
+  repositories require GitHub Enterprise Cloud); in private repositories the release workflow skips them and the release
+  notes say so.
 - Branch protection, push protection for secret scanning and private vulnerability reporting are not available for
   private repositories on the Free plan; GIT-11, SEC-12 and REL-11 apply where available, and gaps are named in the
   report.
-- In private repositories, Actions minutes are limited; the agent keeps the CI matrix within the user's plan and says
-  so.
+- Runner resources and limits: public repositories get free, unlimited standard runners (4 vCPU, 16 GB RAM, 14 GB SSD
+  for x86-64 and ARM64). Private repositories on the Free plan get 2 vCPU, 8 GB RAM, 14 GB SSD billed against the
+  included 12 USD/month allowance (roughly 2,000 min on x86-64 or 2,400 min on ARM64); `ghcr.io` storage is currently
+  free, and the Actions cache is capped at 10 GB per repository (entries unused for 7 days are evicted; the CI keeps
+  one dev image per architecture and lock state). The CI runs only when the user chose it (PLN-05 `ci`); the agent
+  uses the private profile (`AQUARIUM_CI_PROFILE`, REL-06) to stay within the plan and says so.
+- Dependabot pull requests receive a read-only `GITHUB_TOKEN` and only Dependabot secrets (never repository Actions
+  secrets), so CI jobs on Dependabot pull requests cannot push images and build the dev image into the Actions cache
+  instead (REL-02).
 
 **Why.** Each of these has cost real projects a failed release or an unintended exposure.
 
@@ -383,16 +444,21 @@ understood.
 | Files | When |
 | --- | --- |
 | `LICENSE` (the user's license, LIC-01), `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md` | always |
-| `.github/workflows/ci.yml`, `.github/dependabot.yml` | with GitHub |
+| `.github/dependabot.yml` (written by the setup step, REL-02) | with GitHub |
+| `.github/workflows/ci.yml` | with GitHub, when the user chose the GitHub CI (PLN-05 `ci`) |
 | `.github/workflows/release.yml`, `SECURITY.md` (with private vulnerability reporting enabled where GitHub offers it, which is for public repositories) | when the project publishes |
+| `.github/zizmor.yml` | while the project has a workflow (`ci.yml` or `release.yml`) |
 
-`CONTRIBUTING.md` is optional. The setup step removes what the project's `permissions` do not need.
+`CONTRIBUTING.md` is optional. The setup step removes what the project's `permissions` and `ci` do not need and names
+every removed file in its report.
 
 **Why.** These files are what users, contributors and security researchers look for first; a project that stays on
 one machine needs only the ones that describe it.
 
 **Rejected alternatives.** "Add them when the project goes public": they are part of the core and tested from the
-start. "Every file in every project": a local program would carry workflows that never run.
+start. "Every file in every project": a local program would carry workflows that never run. "Dependabot's settings
+in the template's `.github/`": the template repository itself would receive the update pull requests meant for
+projects.
 ---
 
 ## REL-12 Standards updates

@@ -24,6 +24,7 @@ A countermeasure without a code location is a gap and goes under [Known limits](
 | pip-audit | known vulnerabilities in the pinned Python packages, checked with their hashes | `scripts/gates` |
 | npm audit | known vulnerabilities in the locked npm packages; only the accepted ones below pass | `scripts/gates`, `scripts/vue.py audit`, `config/build/audit_exceptions.toml` |
 | gitleaks over the history | secrets in any commit, also on every commit (pre-commit) | `scripts/gates`, `.pre-commit-config.yaml` |
+| actionlint, zizmor | workflow syntax, unpinned actions, template injection, excessive permissions and checkout credential leaks (SEC-11) | `.pre-commit-config.yaml`, `tests/structure/test_repository.py` |
 | `git check-ignore .secrets/` | the agent's secrets folder is not ignored by Git (SEC-06) | `scripts/gates` |
 
 ### Accepted advisories
@@ -46,6 +47,8 @@ rises above that, one past its review date and one npm no longer reports stop th
 | [GHSA-6pq8-jhm2-2vcw](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw) (moderate) | `qs` 6.15.1 | `qs.stringify` with `arrayFormat: 'comma'` throws on array elements with a non-callable own `toString`, fixed only above 6.16.0, while `typed-rest-client` pins `qs` to 6.15.1. Only in development: `@stryker-mutator/core` → `typed-rest-client`, the HTTP client of Stryker's dashboard reporter, which the project does not use; nothing of it is in the image or the browser | 2027-02-12 |
 | [GHSA-q8mj-m7cp-5q26](https://github.com/advisories/GHSA-q8mj-m7cp-5q26) (moderate) | `qs` 6.15.1 | `qs.stringify` throws on null or undefined entries in comma-format arrays with `encodeValuesOnly`, fixed only above 6.16.0, while `typed-rest-client` pins `qs` to 6.15.1. Only in development: `@stryker-mutator/core` → `typed-rest-client`, the HTTP client of Stryker's dashboard reporter, which the project does not use; nothing of it is in the image or the browser | 2027-02-12 |
 | [GHSA-x5fp-wj9c-mxmx](https://github.com/advisories/GHSA-x5fp-wj9c-mxmx) (moderate) | `qs` 6.15.1 | Array-limit bypass through bracket-key comma parsing, fixed only above 6.16.0, while `typed-rest-client` pins `qs` to 6.15.1. Only in development: `@stryker-mutator/core` → `typed-rest-client`, the HTTP client of Stryker's dashboard reporter, which the project does not use; nothing of it is in the image or the browser | 2027-02-12 |
+| [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w) (low) | `minimatch` 11.0.9 | Shared matcher cache weighting bypass via prototype keys, fixed in 11.0.10 (to be picked up at the next dependency update). Only in development: ESLint and `typescript-eslint` match patterns of the project's own configuration; nothing of it is in the image or the browser | 2027-03-05 |
+| [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) (moderate) | `glob` 13.0.6, 11.1.0 | Absolute `ignore` pattern bypassed when `root`/`cwd` contains braces, fixed only in 14.0.6, which neither `js-beautify` nor `workbox-build` accepts. Only in development and build: `@vue/test-utils` → `js-beautify` and `workbox-build` search with the project's own patterns; nothing of it is in the image or the browser | 2027-03-05 |
 
 A Python package's advisory (pip-audit, `scripts/python_audit.py`) passes only as a `[[python_exception]]` in the same
 file: without a fixed version, in a path the program never takes, with the test that proves it, its reason and a
@@ -278,6 +281,7 @@ Half-written files, migrations that go wrong, a process killed in between.
 | SEC-05 | Secrets only from Docker secrets (`/run/secrets/<name>` or `<NAME>_FILE`); a plain variable is a logged fallback; secret values are masked in the log and never logged with the arguments; secrets kept in the database are encrypted only through `Sealer` (AES-256-GCM per purpose and owner), enforced by `test_encryption_stays_in_sealed_and_backup_encryption` | `src/app/platform/secrets.py`, `src/app/platform/sealed.py` (`Sealer`), `src/app/platform/log.py` (`SecretFilter`), `compose.yaml`, `tests/structure/test_repository.py` |
 | SEC-06 | `.secrets/` ignored by Git and Docker, hidden from the dev container | `.gitignore`, `.dockerignore`, `compose.dev.yaml` |
 | SEC-10 | Non-root user, any user ID in group 0, read-only root file system, all capabilities dropped, `no-new-privileges`, port published on `127.0.0.1` | `Dockerfile` (`USER`), `compose.yaml`; checked by `tests/e2e/run` |
+| SEC-11 | Workflows set `permissions: {}`, pin actions by commit SHA, disable `persist-credentials`, set `concurrency` and `timeout-minutes`, pass inputs via `env:`; the job that creates the release runs no repository code, the build job pushes images by digest with `packages: write` only | `.github/workflows/*.yml`, `.pre-commit-config.yaml`, `tests/structure/test_repository.py` |
 | SEC-12 | ruff and gitleaks on every commit | `.pre-commit-config.yaml` |
 
 ## Known limits

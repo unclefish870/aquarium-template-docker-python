@@ -133,8 +133,9 @@ test finds a difference, the fake changes; the use case tests then show what the
 
 ## 5. Property-based tests
 
-Every parser, loader, format and check of names or paths gets a Hypothesis test (QUA-12): the generated inputs find
-the case nobody wrote down.
+Every parser, loader, format and check of names or paths of Aquarium Core has a Hypothesis test, and the project's
+own get one when the user chose property-based tests at setup (QUA-12): the generated inputs find the case nobody wrote
+down.
 
 ```python
 NUMBERS = st.from_regex(r"\A[0-9]{4}-[0-9]{3}\Z")

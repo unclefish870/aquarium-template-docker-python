@@ -87,7 +87,8 @@ python3() { cat >/dev/null; return "$STATUS"; }
         ("standard", "", 0, True),  # nothing changed since Core's last green run
         ("standard", "src/app/kernel/errors.py\n", 2, False),  # core_changed.py failed
         ("standard", "src/app/kernel/errors.py\n", 127, False),  # no python3
-        ("thorough", "src/app/modules/invoices/bill.py\n", 1, False),  # thorough runs everything
+        ("thorough", "src/app/modules/invoices/bill.py\n", 1, True),  # a project's thorough too
+        ("thorough", "src/app/kernel/errors.py\n", 0, False),
     ],
 )
 def test_core_tests_are_left_out_only_when_core_changed_answers_unchanged(
@@ -106,6 +107,23 @@ def test_core_tests_are_left_out_only_when_core_changed_answers_unchanged(
 
     assert output[-1] == ("left out 1" if left_out else "run")
     assert any("core_changed.py failed" in line for line in output) == (status not in {0, 1})
+
+
+def test_the_template_itself_runs_core_s_tests_at_thorough(tmp_path: Path) -> None:
+    """QUA-14: only the template (it has tests/template/) runs them all at thorough."""
+    (tmp_path / "tests/template").mkdir(parents=True)
+    script = (
+        f"{_function('core_tests_needed')}\n{_STUBS}\n"
+        "if core_tests_needed tree; then echo run\n"
+        'else echo "left out $AQUARIUM_PROJECT_TESTS_ONLY"; fi'
+    )
+    env = {key: value for key, value in os.environ.items() if key != "AQUARIUM_PROJECT_TESTS_ONLY"}
+    env |= {"CORE_GREEN": "core-green", "CHANGED": "src/app/modules/invoices/bill.py\n"}
+    env |= {"STATUS": "1"}
+
+    thorough = _bash(script, cwd=tmp_path, env=env | {"DEPTH": "thorough"})
+    standard = _bash(script, cwd=tmp_path, env=env | {"DEPTH": "standard"})
+    assert (thorough.splitlines()[-1], standard.splitlines()[-1]) == ("run", "left out 1")
 
 
 @pytest.mark.parametrize("changed", ["", "src/app/modules/invoices/bill.py\n"])
@@ -141,3 +159,140 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
     assert recorded in _function("full_code")
     assert [name for name, body in branches.items() if "commit_core_green" in body] == ["full"]
     assert [name for name, body in branches.items() if "CORE_GREEN" in body] == ["record-core"]
+
+
+@pytest.mark.parametrize(
+    ("args", "expected_error"),
+    [
+        (["fast", "--part", "checks"], "--part is only valid with full or mutation"),
+        (["check", "--part", "tests"], "--part is only valid with full or mutation"),
+        (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
+        (
+            ["mutation", "--part", "unknown"],
+            "part unknown is not python, python-K/N, frontend or frontend-K/N",
+        ),
+    ],
+)
+def test_gates_rejects_invalid_part_options(args: list[str], expected_error: str) -> None:
+    """REL-06: `--part` is accepted only for `full` or `mutation` with their CI slices."""
+    done = subprocess.run(  # noqa: S603 - fixed bash call to scripts/gates
+        [shutil.which("bash") or "bash", str(GATES), *args],
+        cwd=blocks.ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 2
+    assert expected_error in done.stderr
+
+
+def test_full_parts_cover_every_stage_of_full_code_and_never_record_green() -> None:
+    """REL-06, QUA-14: CI slices cover `full_code` + `image_gates` without writing green state."""
+    gates = GATES.read_text(encoding="utf-8")
+    cases = gates.split("\ncase ${1:-} in\n", 1)[1]
+    branches = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))
+
+    assert "fast" in _function("full_checks")
+    assert "scripts/vue.py test" in _function("full_checks")
+    assert "scripts/python_audit.py" in _function("full_checks")
+    assert "scripts/vue.py audit" in _function("full_checks")
+    assert "scripts/licenses.py audit" in _function("full_checks")
+    assert "gitleaks git" in _function("full_checks")
+    assert "git check-ignore --quiet .secrets/" in _function("full_checks")
+    assert "full_pytest" in _function("full_code")
+    assert "tests/browser" in _function("full_browser")
+    assert "record " not in branches["full-part"]
+    assert "commit_core_green" not in branches["full-part"]
+
+
+@pytest.mark.parametrize(
+    ("cpus", "expected"),
+    [(1, "1"), (2, "1"), (3, "1"), (4, "2"), (6, "3"), (8, "4"), (16, "4")],
+)
+def test_heavy_workers_scales_with_cpu_count(tmp_path: Path, cpus: int, expected: str) -> None:
+    """QUA-09: heavy browser/process workers stay at 1 on 2-CPU runners and cap at 4 locally."""
+    script = f'{_function("heavy_workers")}\nheavy_workers "$1"'
+    assert _bash(script, str(cpus), cwd=tmp_path, env=GIT_ENV).strip() == expected
+
+
+def _project(tmp_path: Path, gates_toml: str, *, setup: bool) -> Path:
+    """A Git repository with a copy of scripts/gates and its gates.toml, with or without setup."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy2(GATES, tmp_path / "scripts" / "gates")
+    (tmp_path / "config" / "build").mkdir(parents=True)
+    (tmp_path / "config" / "build" / "gates.toml").write_text(gates_toml, encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "--all")
+    message = "chore(setup): set up demo from Aquarium v1.0.0" if setup else "Initial commit"
+    _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", message)
+    return tmp_path
+
+
+def _gates(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = {key: value for key, value in GIT_ENV.items() if not key.startswith("GIT_INDEX")}
+    return subprocess.run(  # noqa: S603 - bash with the copied scripts/gates
+        [shutil.which("bash") or "bash", str(project / "scripts" / "gates"), *args],
+        cwd=project,
+        env=env | {"AQUARIUM_DEV_CONTAINER": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_changed_since_starts_at_the_setup_commit_without_a_record(tmp_path: Path) -> None:
+    """QUA-11, QUA-14: what the setup step pruned is no change of the project."""
+    project = _project(tmp_path, 'mutation = "changed"\n', setup=True)
+    (project / "bill.py").write_text("value = 1\n", encoding="utf-8")
+    _git(project, "add", "--all")
+    tree = _git(project, "write-tree")
+    functions = f"{_function('setup_tree')}\n{_function('changed_since')}"
+    script = f'{functions}\nchanged_since "$1" "$2" "${{3:-}}"'
+
+    assert _bash(script, "never-recorded", tree, "setup", cwd=project, env=GIT_ENV) == "bill.py\n"
+    assert _bash(script, "never-recorded", tree, cwd=project, env=GIT_ENV) == "*\n"
+
+
+@pytest.mark.parametrize(
+    "gates_toml",
+    ['coverage = "maybe"\n', 'mutation = "all"\n', 'coverage = "on"\nmutation = "yes"\n'],
+)
+def test_gates_refuses_a_choice_gates_toml_does_not_know(tmp_path: Path, gates_toml: str) -> None:
+    """QUA-10, QUA-11: only on/off and changed/off; a typo never runs with a guess."""
+    done = _gates(_project(tmp_path, gates_toml, setup=True), "fast")
+
+    assert (done.returncode, done.stderr.strip()) == (
+        2,
+        'gates: config/build/gates.toml: coverage must be "on" or "off", '
+        'mutation "changed" or "off"',
+    )
+
+
+def test_mutation_off_mutates_nothing(tmp_path: Path) -> None:
+    """QUA-11: the project's choice `mutation = "off"` ends the run at once, green."""
+    done = _gates(_project(tmp_path, 'mutation = "off"\n', setup=True), "mutation")
+
+    assert done.returncode == 0, done.stderr
+    assert "Mutation testing is off for this project" in done.stdout
+
+
+def test_a_project_never_mutates_everything(tmp_path: Path) -> None:
+    """QUA-11: `--all` is the template's own run; a project has no tests/template/."""
+    done = _gates(_project(tmp_path, 'mutation = "changed"\n', setup=True), "mutation", "--all")
+
+    assert done.returncode == 2
+    assert "only the template itself" in done.stderr
+
+
+def test_a_project_without_an_earlier_state_records_it_and_mutates_nothing(tmp_path: Path) -> None:
+    """QUA-11: no green run, no setup commit: not the whole code; the next run compares with now."""
+    project = _project(tmp_path, 'mutation = "changed"\n', setup=False)
+
+    done = _gates(project, "mutation")
+
+    assert done.returncode == 0, done.stderr
+    assert "no earlier state to compare with" in done.stdout
+    recorded = (
+        (project / ".git" / "aquarium" / "mutation-green").read_text(encoding="utf-8").strip()
+    )
+    assert recorded == _git(project, "rev-parse", "HEAD^{tree}")

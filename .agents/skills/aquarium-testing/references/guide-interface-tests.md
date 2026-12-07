@@ -67,9 +67,9 @@ it("asks again after a second while the invoice is being sent", async () => {
 
 The template's own example is `frontend/tests/app/polling.test.ts`.
 
-A function that reads or formats text it did not write itself (placeholders, a tool's colors, a stored layout) gets
-a `fast-check` property (QUA-12): `fc.assert(fc.property(fc.string(), (text) => ...))`, as in
-`frontend/tests/texts.test.ts`.
+A function that reads or formats text it did not write itself (placeholders, a tool's colors, a stored layout) has a
+`fast-check` property in Aquarium Core, and in the project's own code when the user chose property-based tests
+(QUA-12): `fc.assert(fc.property(fc.string(), (text) => ...))`, as in `frontend/tests/texts.test.ts`.
 
 ## 3. A view
 
@@ -120,7 +120,9 @@ added for a test.
 
 ## 5. A browser test
 
-The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
+A journey through the project's own view is a browser test when the user chose browser tests at setup (QUA-14) or an
+acceptance criterion can only be proved in a real browser; otherwise its Vitest tests and the browser checks of
+`APP_PATHS` prove it. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
 once per run, starts `serve` with Granian and its worker on a free port, sets up the first account `admin` and hands
 out:
 

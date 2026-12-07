@@ -42,9 +42,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGETS_PATH = Path("config/build/targets.toml")
 AGENTS_PATH = Path("AGENTS.md")
 SKILLS_DIR = Path(".agents/skills")
-# Every template-owned skill is a folder `aquarium-<area>` (PRI-06); the main skill comes first.
+# Every template-owned skill is a folder `aquarium-<area>` (PRI-06).
 SKILL_PREFIX = "aquarium-"
-MAIN_SKILL_DIR = SKILLS_DIR / "aquarium-main"
 CHAT_DIR = Path("chat")
 CHANGELOG_PATH = Path("CHANGELOG.md")
 GITHUB_API = "https://api.github.com/repos"

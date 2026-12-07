@@ -41,7 +41,7 @@ from app.modules.system import StatusReport
 from app.platform import cache_store, django_setup, versions
 from app.platform.cache_backend import RackCache
 from app.platform.cache_blade import copy, model_from_row, model_row
-from conftest import Run, logged, program_with
+from conftest import PROGRAM_NAME, Run, logged, program_with
 from databases import live
 from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client, web_factory
 
@@ -92,7 +92,7 @@ def test_llms_txt_needs_no_login(web: WebFactory) -> None:
     response = web().client.get("/llms.txt")
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/plain")
-    assert "`aquarium manage [<arguments> ...]`" in response.content.decode()
+    assert f"`{PROGRAM_NAME} manage [<arguments> ...]`" in response.content.decode()
 
 
 def test_every_page_needs_the_login(web: WebFactory) -> None:
@@ -181,8 +181,8 @@ def test_the_sign_in_pages_are_vue_islands_without_htmx(web: WebFactory) -> None
     assert "This page needs JavaScript." in page
     start = _start(page)
     assert (start["csrf_cookie"], start["program"], start["language"]) == (
-        "aquarium_csrf",
-        "aquarium",
+        f"{PROGRAM_NAME}_csrf",
+        PROGRAM_NAME,
         "en",
     )
     texts = cast("dict[str, str]", start["texts"])
@@ -408,7 +408,7 @@ def test_the_session_cookie_is_http_only_and_same_site_and_the_debug_mode_off(
 
     browser = web()
     browser.sign_in()
-    cookie = browser.client.cookies["aquarium_session"]
+    cookie = browser.client.cookies[f"{PROGRAM_NAME}_session"]
     assert cookie["httponly"] is True
     assert cookie["samesite"] == "Lax"
     assert settings.DEBUG is False
@@ -421,13 +421,13 @@ def test_the_cookies_are_secure_over_https_and_only_then(web: WebFactory) -> Non
     body = {"username": "anna", "password": PASSWORD}
     answer = plain.call("/api/v1/sign-in", body)
     assert answer.status_code == 200
-    assert answer.cookies["aquarium_session"]["secure"] == ""
+    assert answer.cookies[f"{PROGRAM_NAME}_session"]["secure"] == ""
     secure = plain.browser()
     # Over HTTPS, Django's CSRF check wants the origin, which a browser always sends.
     answer = secure.call("/api/v1/sign-in", body, secure=True, HTTP_ORIGIN="https://localhost")
     assert answer.status_code == 200
-    assert answer.cookies["aquarium_session"]["secure"] is True
-    assert answer.cookies["aquarium_csrf"]["secure"] is True
+    assert answer.cookies[f"{PROGRAM_NAME}_session"]["secure"] is True
+    assert answer.cookies[f"{PROGRAM_NAME}_csrf"]["secure"] is True
 
 
 def test_the_session_tells_whether_the_program_saw_https(web: WebFactory) -> None:
@@ -447,8 +447,8 @@ def test_errors_show_only_their_id(web: WebFactory, events: pytest.LogCaptureFix
         def tokens(self) -> None:
             raise RuntimeError("secret detail")
 
-    browser.site.theme = Broken()  # type: ignore[assignment]  # the app's manifest reads it
-    response = browser.client.get("/manifest.webmanifest")
+    browser.site.theme = Broken()  # type: ignore[assignment]  # the tab's alert icon reads it
+    response = browser.client.get("/icon-alert.svg")
     page = response.content.decode()
     assert response.status_code == 500
     assert "secret detail" not in page
@@ -1049,17 +1049,19 @@ def test_the_session_tells_the_app_who_is_signed_in(web: WebFactory) -> None:
     browser.sign_in()
     session = browser.client.get("/api/v1/session")
     program = browser.site.app.program
+    account: dict[str, object] = {
+        "name": "anna",
+        "admin": True,
+        "role": "admin",
+        "commands": None,  # every one
+        "theme": "system",
+        "language": "en",
+        "two_factor": None,  # a program without the block two-factor has no second factor
+    }
+    account["two_factor"] = False  # aquarium:block two-factor
     assert session.json() == {
         "schema_version": 1,
-        "account": {
-            "name": "anna",
-            "admin": True,
-            "role": "admin",
-            "commands": None,  # every one
-            "theme": "system",
-            "language": "en",
-            "two_factor": False,
-        },
+        "account": account,
         "program": {"name": program.name, "version": program.version},
         "development": True,  # a Git checkout
         "https": False,

@@ -26,19 +26,26 @@ NEED = (
     "  needs:\n"
     '    home_assistant: {purpose: "switches the lights", auth: [bearer, none], probe: "api/"}'
 )
-NAMES = {"en": "Home Assistant", "de": "Home Assistant"}
 TOKEN = "geheim-token-4711"
+
+
+def _name_needs(paths: AppPaths, names: dict[str, str]) -> None:
+    """Names the needs on the status page in every language the program has.
+
+    A program without the external database names no need yet: the block external-db brings the
+    first name.
+    """
+    for texts in sorted((paths.program / "config" / "frontend" / "i18n").glob("*.json")):
+        data = json.loads(texts.read_text(encoding="utf-8"))
+        data["status"].setdefault("connection_name", {}).update(names)
+        texts.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
     """The program with one need and its name on the status page."""
     paths = program_with(tmp_path, "  needs: {}", NEED)
-    for language, name in NAMES.items():
-        texts = paths.program / "config" / "frontend" / "i18n" / f"{language}.json"
-        data = json.loads(texts.read_text(encoding="utf-8"))
-        data["status"]["connection_name"]["home_assistant"] = name
-        texts.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    _name_needs(paths, {"home_assistant": "Home Assistant"})
     return paths
 
 
@@ -179,12 +186,7 @@ def _multiple_program(tmp_path: Path) -> tuple[AppPaths, Cli]:
         ' probe: "", multiple: true}'
     )
     paths = program_with(tmp_path, "  needs: {}", needs)
-    for texts in sorted((paths.program / "config" / "frontend" / "i18n").glob("*.json")):
-        data = json.loads(texts.read_text(encoding="utf-8"))
-        data["status"]["connection_name"].update(
-            {"home_assistant": "Home Assistant", "weather": "Weather"}
-        )
-        texts.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    _name_needs(paths, {"home_assistant": "Home Assistant", "weather": "Weather"})
 
     def cli(*args: str, stdin: str = "") -> Run:
         stdout, stderr = io.StringIO(), io.StringIO()

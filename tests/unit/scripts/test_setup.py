@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import inspect
 import json
 import shutil
 import subprocess
@@ -14,7 +15,7 @@ import pytest
 
 import prune
 import setup as setup_tool
-from blocks import ROOT
+from blocks import ROOT, TEMPLATE
 
 
 def _copy_repo(target: Path) -> Path:
@@ -65,7 +66,8 @@ def test_a_pre_release_needs_a_project_that_publishes() -> None:
 def _plan(answers: dict[str, str], blocks: dict[str, str], *, german: bool = False) -> str:
     """A plan.md with every always-asked item of PLN-05 answered, these answers overriding."""
     always, _ = setup_tool.mandatory_items(ROOT)
-    values = dict.fromkeys(always, "answered") | answers
+    testing = {"testing": "depth standard, coverage on, mutation changed"}
+    values = dict.fromkeys(always, "answered") | testing | answers
     heads = ("Pflichtpunkte", "Bausteine") if german else ("Mandatory items", "Building blocks")
     rows = "".join(
         f"| `{key}` | preference | {value} | round | user | - |\n" for key, value in values.items()
@@ -202,10 +204,23 @@ def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path
         "ui_languages": "English only",
         "license": "MIT (recommended)",
         "permissions": "full GitHub, https://github.com/jane/ledger.app, release yes",
+        "ci": "no, local gates only",
+        "testing": "Tiefe gründlich, Abdeckung aus, Mutation geänderte Dateien",
         "two_factor": "yes",
     }
     plan.write_text(_plan(answers, {"two-factor": "asked"}), encoding="utf-8")
     config = setup_tool._config_from_args(_args(from_plan=plan), repo)
+    assert (config.ci, config.has_ci()) == (False, False)
+    assert (config.depth, config.coverage, config.mutation) == ("thorough", "off", "changed")
+    flagged = setup_tool._config_from_args(
+        _args(from_plan=plan, ci="yes", depth="short", coverage="on", mutation="off"), repo
+    )
+    assert (flagged.has_ci(), flagged.depth, flagged.coverage, flagged.mutation) == (
+        True,
+        "short",
+        "on",
+        "off",
+    )
     assert config.architectures == ("x86_64", "aarch64")
     assert (config.doc_languages, config.ui_languages) == (("en", "de"), ("en",))
     assert (config.license, config.start_kind, config.working_language) == ("MIT", "new", "de")
@@ -226,6 +241,10 @@ def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path
     )
     with pytest.raises(ValueError, match="Git variant is unknown"):
         setup_tool._config_from_args(_args(from_plan=plan), repo)
+    for item, message in (("ci", "GitHub CI is unknown"), ("testing", "testing: depth")):
+        plan.write_text(_plan(answers | {item: "-"}, {"two-factor": "asked"}), encoding="utf-8")
+        with pytest.raises(ValueError, match=message):
+            setup_tool._config_from_args(_args(from_plan=plan), repo)
 
 
 @pytest.mark.parametrize(
@@ -447,6 +466,7 @@ def _assert_project_owner_and_core_green(repo: Path, report: setup_tool.SetupRep
         "CHANGELOG.md",
         "docs/user-guide.md",
         "records/plan.md",
+        ".github/dependabot.yml",  # REL-02: written by the setup step, the project's own
     ):
         assert prune.file_owner(manifest, proj_file) == "project", proj_file
         assert prune.is_core_owned(manifest, proj_file) is False, proj_file
@@ -468,6 +488,7 @@ def _assert_project_owner_and_core_green(repo: Path, report: setup_tool.SetupRep
 @pytest.mark.skipif(
     not (ROOT / "frontend" / "node_modules").is_dir(), reason="needs the dev container"
 )
+@pytest.mark.skipif(not TEMPLATE, reason="sets up a copy of the template; a project is set up")
 def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     tmp_path: Path,
 ) -> None:
@@ -690,3 +711,221 @@ def test_complete_records_includes_conversion_templates_when_requested(tmp_path:
     assert "records/conversion/inventory.md" in created
     assert "records/conversion/deviation-report.md" in created
     assert (tmp_path / "records/conversion/screens").is_dir()
+
+
+def test_remove_unused_github_files_respects_local_only_and_non_publishing(tmp_path: Path) -> None:
+    """REL-11: local-only drops all GitHub files; non-publishing drops release.yml and links."""
+    for rel in (
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+        ".github/dependabot.yml",
+        ".github/zizmor.yml",
+    ):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("name: x\n", encoding="utf-8")
+    (tmp_path / "config/build").mkdir(parents=True)
+    (tmp_path / "config/build/blocks.toml").write_text(
+        '[core]\nfiles = [".github/dependabot.yml", ".github/workflows/ci.yml", '
+        '".github/workflows/release.yml", ".github/zizmor.yml", "LICENSE"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/README.md").write_text(
+        "repository; how to report a vulnerability is in [SECURITY.md](../SECURITY.md).\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "docs/security.md").write_text(
+        "Line.\nHow to report a vulnerability is in `SECURITY.md` in the repository root.\n"
+        "\n- [SECURITY.md](../SECURITY.md): how to report a vulnerability.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "README.md").write_text(
+        "# App\n\n## Security\n\nPlease report vulnerabilities as described in "
+        "[SECURITY.md](SECURITY.md).\n\n## License\n",
+        encoding="utf-8",
+    )
+
+    non_pub = setup_tool.SetupConfig(
+        name="app",
+        description="d",
+        owner="o",
+        git_variant="github",
+        repository="https://github.com/u/app",
+        publishes=False,
+    )
+    removed, updated = setup_tool._remove_unused_github_files(tmp_path, non_pub)
+    assert removed == [".github/workflows/release.yml"]
+    assert not (tmp_path / ".github/workflows/release.yml").exists()
+    assert (tmp_path / ".github/workflows/ci.yml").exists()
+    assert "SECURITY.md" not in (tmp_path / "docs/README.md").read_text(encoding="utf-8")
+    assert "SECURITY.md" not in (tmp_path / "docs/security.md").read_text(encoding="utf-8")
+    assert "SECURITY.md" not in (tmp_path / "README.md").read_text(encoding="utf-8")
+    assert ".github/workflows/release.yml" not in (tmp_path / "config/build/blocks.toml").read_text(
+        encoding="utf-8"
+    )
+    assert set(updated) == {"docs/README.md", "docs/security.md", "README.md"}
+
+    local = setup_tool.SetupConfig(name="app", description="d", owner="o", git_variant="local-only")
+    removed, _ = setup_tool._remove_unused_github_files(tmp_path, local)
+    assert removed == [".github/workflows/ci.yml", ".github/dependabot.yml", ".github/zizmor.yml"]
+    assert not (tmp_path / ".github").exists()
+    blocks_text = (tmp_path / "config/build/blocks.toml").read_text(encoding="utf-8")
+    assert ".github/workflows/ci.yml" not in blocks_text
+    assert ".github/dependabot.yml" not in blocks_text
+
+
+def test_without_the_ci_only_its_workflow_goes_and_dependabot_comes_from_the_template(
+    tmp_path: Path,
+) -> None:
+    """REL-06, REL-11, REL-02: `ci` no drops ci.yml; zizmor's settings stay for release.yml."""
+    for rel in (".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/zizmor.yml"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("name: x\n", encoding="utf-8")
+    template = tmp_path / setup_tool.DEPENDABOT_TEMPLATE
+    template.parent.mkdir(parents=True)
+    template.write_text("version: 2\n", encoding="utf-8")
+    config = setup_tool.SetupConfig(
+        name="app",
+        description="d",
+        owner="o",
+        git_variant="github",
+        repository="https://github.com/u/app",
+        publishes=True,
+        ci=False,
+    )
+    assert setup_tool.unused_github_files(config) == [".github/workflows/ci.yml"]
+    removed, _ = setup_tool._remove_unused_github_files(tmp_path, config)
+    assert removed == [".github/workflows/ci.yml"]
+    assert (tmp_path / ".github/zizmor.yml").is_file()
+    assert setup_tool._write_dependabot(tmp_path, config) == [".github/dependabot.yml"]
+    assert (tmp_path / ".github/dependabot.yml").read_text(encoding="utf-8") == "version: 2\n"
+    assert setup_tool._write_dependabot(tmp_path, config) == []
+    neither = dataclasses.replace(config, publishes=False)
+    assert ".github/zizmor.yml" in setup_tool.unused_github_files(neither)
+    local = dataclasses.replace(config, git_variant="local-only", repository="", ci=True)
+    assert not local.has_ci()
+    assert setup_tool._write_dependabot(tmp_path / "other", local) == []
+
+
+def test_the_answer_to_testing_goes_into_the_gates_settings(tmp_path: Path) -> None:
+    """QUA-10, QUA-11, QUA-14: depth, coverage and mutation as the user chose."""
+    (tmp_path / "config/build").mkdir(parents=True)
+    shutil.copyfile(ROOT / "config/build/gates.toml", tmp_path / "config/build/gates.toml")
+    config = setup_tool.SetupConfig(
+        name="app", description="d", owner="o", depth="short", coverage="off", mutation="off"
+    )
+    setup_tool._set_gates(tmp_path, config)
+    gates = tomllib.loads((tmp_path / "config/build/gates.toml").read_text(encoding="utf-8"))
+    assert (gates["depth"], gates["coverage"], gates["mutation"]) == ("short", "off", "off")
+    with pytest.raises(ValueError, match="mutation"):
+        dataclasses.replace(config, mutation="all").validate()
+
+
+@pytest.mark.parametrize(
+    ("answer", "read"),
+    [
+        (
+            "depth standard, coverage off, mutation changed",
+            {"depth": "standard", "coverage": "off", "mutation": "changed"},
+        ),
+        (
+            "Tiefe: gründlich; Abdeckung: an; Mutation: aus",
+            {"depth": "thorough", "coverage": "on", "mutation": "off"},
+        ),
+        ("coverage only for the core, depth: shorter", {}),
+        ("mutation online", {}),
+    ],
+)
+def test_the_testing_answer_is_read_only_from_whole_words(
+    answer: str, read: dict[str, str]
+) -> None:
+    """QUA-14: "only" is no "on", "shorter" no "short"; an unclear answer is asked, not guessed."""
+    assert setup_tool._plan_testing(answer) == read
+
+
+def test_the_dry_run_names_the_files_it_would_remove_and_removes_none(tmp_path: Path) -> None:
+    """REL-11: without the CI and a release, the dry run names ci.yml and release.yml only."""
+    for rel in (".github/workflows/ci.yml", ".github/workflows/release.yml"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("name: x\n", encoding="utf-8")
+    config = setup_tool.SetupConfig(
+        name="app",
+        description="d",
+        owner="o",
+        git_variant="github",
+        repository="https://github.com/u/app",
+        publishes=False,
+        ci=False,
+    )
+
+    report = setup_tool._fill_dry_run_report(
+        tmp_path, config, setup_tool.SetupReport(), {}, regenerate=False
+    )
+
+    assert sorted(report.removed_files) == [
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+    ]
+    assert ".github/dependabot.yml" in report.created_files
+    assert (tmp_path / ".github/workflows/ci.yml").is_file()
+    assert (tmp_path / ".github/workflows/release.yml").is_file()
+    assert not (tmp_path / ".github/dependabot.yml").exists()
+
+
+@pytest.mark.parametrize(
+    ("ci", "publishes", "badges"),
+    [
+        (True, True, ["CI", "Release"]),
+        (False, True, ["Release"]),
+        (True, False, ["CI"]),
+        (False, False, []),
+    ],
+)
+def test_the_project_readme_shows_a_badge_only_for_a_workflow_it_keeps(
+    tmp_path: Path, ci: bool, publishes: bool, badges: list[str]
+) -> None:
+    """REL-11: no CI badge without the GitHub CI, no release badge without a release."""
+    (tmp_path / setup_tool.TEMPLATES_DIR).mkdir(parents=True)
+    shutil.copy2(
+        ROOT / setup_tool.TEMPLATES_DIR / "project-README.md",
+        tmp_path / setup_tool.TEMPLATES_DIR / "project-README.md",
+    )
+    config = setup_tool.SetupConfig(
+        name="app",
+        description="An app.",
+        owner="o",
+        git_variant="github",
+        repository="https://github.com/u/app",
+        publishes=publishes,
+        ci=ci,
+    )
+
+    setup_tool._write_project_readme(tmp_path, config)
+
+    readme = (tmp_path / "README.md").read_text(encoding="utf-8")
+    shown = [name for name in ("CI", "Release", "License: MIT") if f"[![{name}]" in readme]
+    assert shown == [*badges, "License: MIT"]
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv of the dev container")
+def test_the_lock_is_made_again_for_the_project_s_name(tmp_path: Path) -> None:
+    """SET-03: the build installs with uv.lock frozen; a lock naming the template would stop it."""
+    project = (
+        '[project]\nname = "{}"\nversion = "{}"\nrequires-python = ">=3.12"\ndependencies = []\n'
+    )
+    (tmp_path / "pyproject.toml").write_text(project.format("aquarium", "1.0.0"), encoding="utf-8")
+    setup_tool._relock_python(tmp_path)
+    (tmp_path / "pyproject.toml").write_text(project.format("ledger", "0.0.0"), encoding="utf-8")
+
+    setup_tool._relock_python(tmp_path)
+
+    lock = tomllib.loads((tmp_path / "uv.lock").read_text(encoding="utf-8"))
+    assert [(p["name"], p["version"]) for p in lock["package"]] == [("ledger", "0.0.0")]
+
+
+def test_the_setup_locks_again_after_it_named_the_project() -> None:
+    """SET-03: the pruning step locks before the name changes; the setup locks once more after."""
+    source = inspect.getsource(setup_tool.apply_setup)
+
+    assert source.index("_update_pyproject(root, config)") < source.index("_relock_python(root)")

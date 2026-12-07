@@ -78,9 +78,9 @@ holds the version, `min-release-age` applies only to the next install.
 4. **The audits** of the ecosystem and the licenses once: `scripts/dev python3 scripts/python_audit.py` or
    `scripts/dev python3 scripts/vue.py audit`, `scripts/licenses audit`; `scripts/licenses generate` when the notices
    changed.
-5. **Further checks are the user's choice:** the full gates and mutation run before every release anyway (QUA-14);
-   the agent recommends one now when the update is large, says how long it takes, and the user decides
-   (`aquarium-testing`).
+5. **Further checks are the user's choice:** the full gates run at every milestone end anyway, and mutation testing
+   of the changed files when the project keeps it (QUA-14); when the update is large, the agent asks whether the user
+   wants a further check now, says what it finds and how long it takes, and the user decides (`aquarium-testing`).
 
 **Fixing what breaks:**
 
@@ -148,7 +148,7 @@ brings another SQLite therefore stops the program; there is no fallback to plain
 SQLite matches, or take the pair from a standards update that tested it. Changing `sqlite` or the extension's
 `version` in a project is a change of the data's core: only with the user's yes and the full gates.
 
-**Node.js, gitleaks, syft, oasdiff, the browser.** The version in `[tools]` (the browser follows the Playwright pin in
+**Node.js, actionlint, gitleaks, syft, zizmor, oasdiff, the browser.** The version in `[tools]` (the browser follows the Playwright pin in
 `uv.lock`), then `scripts/update_toolchain update`. A Node.js major also raises what the npm packages may require;
 read their `engines` before.
 

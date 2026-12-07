@@ -12,6 +12,7 @@ import time
 import warnings
 from pathlib import Path
 
+import diskcache.core
 import pytest
 
 from app.kernel.events import Event
@@ -24,6 +25,30 @@ from app.platform.meter import Meter
 
 def _cache(folder: Path, meter: Meter | None = None) -> RackCache:
     return RackCache(str(folder), {"TIMEOUT": None, "OPTIONS": {"meter": meter}})
+
+
+class _ForwardClock:
+    """The wall clock for diskcache, never stepping back.
+
+    diskcache culls the oldest `store_time` first; a host that resets its clock (WSL, NTP)
+    could make a later write look older than the first one.
+    """
+
+    def __init__(self) -> None:
+        self.last = 0.0
+
+    def time(self) -> float:
+        self.last = max(time.time(), self.last + 1e-6)
+        return self.last
+
+    @staticmethod
+    def sleep(seconds: float) -> None:
+        time.sleep(seconds)
+
+
+@pytest.fixture
+def forward_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(diskcache.core, "time", _ForwardClock())
 
 
 def test_django_s_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -147,6 +172,7 @@ def test_close_keeps_the_connections_and_diskcache_s_other_tools_are_not_offered
             getattr(cache, tool)("name")
 
 
+@pytest.mark.usefixtures("forward_clock")
 def test_counts_are_never_dropped_to_make_room(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -164,6 +190,7 @@ def test_counts_are_never_dropped_to_make_room(
     assert [cache.get(f"count:calls:{number}") for number in range(50)] == [1] * 50
 
 
+@pytest.mark.usefixtures("forward_clock")
 def test_the_cache_takes_the_memory_regulators_budget_and_culls_at_once(tmp_path: Path) -> None:
     """CTR-16: a smaller budget frees the tmpfs at once; the counts are never culled."""
     folder = tmp_path / "cache"

@@ -15,6 +15,7 @@ from playwright.sync_api import Browser, Page, expect
 
 import https_proxy
 from browsing import PASSWORD, Running, backup, free_port, serving
+from conftest import PROGRAM_NAME
 
 BASE = "/aquarium"
 # A certificate of one day for localhost, made by openssl of the dev container.
@@ -26,7 +27,9 @@ _FONTS = """async () => {
   await document.fonts.ready;
   return [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family);
 }"""
+# aquarium:begin block installable-app
 _SCOPE = "async () => (await navigator.serviceWorker.ready).scope"
+# aquarium:end block installable-app
 
 
 def _certificate(folder: Path) -> tuple[str, str]:
@@ -52,15 +55,17 @@ def _set_up(page: Page, config: Path) -> None:
     page.wait_for_url(f"**{BASE}/app/")
 
 
-def _the_app_below_the_path(page: Page, port: int) -> None:
+def _the_app_below_the_path(page: Page) -> None:
     """The app with its fonts, the service worker in the scope below the path, a deep reload."""
     expect(page.locator("main h1")).to_have_text("Status")
     base = page.evaluate("document.querySelector('meta[name=aquarium-base]').content")
     assert base == f"{BASE}/"
     assert "Geist Variable" in page.evaluate(_FONTS)  # relative to the stylesheet
-    assert page.evaluate(_SCOPE) == f"https://localhost:{port}{BASE}/app/"
+    # aquarium:begin block installable-app
+    assert page.evaluate(_SCOPE) == page.evaluate("location.origin") + f"{BASE}/app/"
+    # aquarium:end block installable-app
     cookies = {cookie["name"]: cookie for cookie in page.context.cookies()}
-    assert cookies["aquarium_session"]["path"] == f"{BASE}/"
+    assert cookies[f"{PROGRAM_NAME}_session"]["path"] == f"{BASE}/"
     page.get_by_role("link", name="Jobs").first.click()
     page.wait_for_url(f"**{BASE}/app/jobs")
     page.reload()  # a deep address of the app, through the proxy and the worker
@@ -129,7 +134,7 @@ def test_below_a_base_path_the_whole_interface_works_through_the_proxy(
             assert page.request.get("/login").status == 404  # another program's address
 
             _set_up(page, direct.config)
-            _the_app_below_the_path(page, port)
+            _the_app_below_the_path(page)
             _files_up_and_down(page, direct, tmp_path)
             _signed_out_and_back(page)
             assert errors == []

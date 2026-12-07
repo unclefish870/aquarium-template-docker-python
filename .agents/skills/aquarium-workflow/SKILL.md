@@ -108,8 +108,8 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 
 ## 6. The milestone end
 
-1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates full` and
-   `scripts/gates mutation`, or the levels the user decided, QUA-14); every criterion of the milestone proven by a
+1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates full`, and
+   `scripts/gates mutation` when the project keeps it, at the user's choices, QUA-14); every criterion of the milestone proven by a
    test; the image builds, starts and answers `health`; the reviews and the own acceptance of the working agreement
    (REV-01); what could not run is named.
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).

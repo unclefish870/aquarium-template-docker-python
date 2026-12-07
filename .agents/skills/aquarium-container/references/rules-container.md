@@ -176,8 +176,10 @@ source that may change or vanish; the image would no longer be complete.
 ## CTR-06 Multi-arch images
 
 **Rule.** The image is built for the architectures chosen in `architecture` (PLN-02): `linux/amd64`, `linux/arm64` or
-both, published as one multi-arch image. The CI builds each architecture on a native runner; locally the other
-architecture is built with QEMU emulation.
+both, published as one multi-arch image. The CI builds and tests each architecture on a native runner (REL-06); locally
+the other architecture is built with QEMU emulation where it works reliably. Where local emulation does not carry
+(for example x86-64 emulation on some ARM64 hosts), the CI checks the other architecture; without CI, the agent names
+that architecture as unchecked in the report (REV-03).
 
 **Why.** NAS systems and small servers run on both architectures. One image name that works everywhere is what users
 expect.

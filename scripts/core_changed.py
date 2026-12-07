@@ -28,14 +28,16 @@ import prune
 
 ROOT = Path(__file__).resolve().parents[1]
 # Files of Aquarium Core whose change alone leaves its tests out: Markdown and pure registers, which
-# a new command, text or file of a project changes. The unit, contract and structural tests of the
-# fast gate, which always run, check them against the code. bootstrap.py and the packages count.
+# a new command, text or file of a project changes, and the project's choice of how its gates test.
+# The unit, contract and structural tests of the fast gate, which always run, check them against
+# the code. bootstrap.py and the packages count.
 NOT_COUNTED = (
     "docs/*.md",
     "AGENTS.md",
     "src/app/catalog/commands.py",
     "config/frontend/i18n/*.json",
     "config/build/blocks.toml",
+    "config/build/gates.toml",
 )
 
 

@@ -22,12 +22,19 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: Validate standards release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out tags and validate release metadata
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       publish: ${{ steps.meta.outputs.publish }}
@@ -35,7 +42,7 @@ jobs:
       notes: ${{ steps.notes.outputs.notes }}
     steps:
       - name: Check out repository with full tag history
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -70,7 +77,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Set up Python for release checks
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
@@ -93,11 +100,13 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   publish:
+    name: Create draft release
     needs: check
     if: needs.check.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write # create the draft GitHub release for the verified tag
     steps:
       - name: Create the release as a draft
         env:
@@ -109,6 +118,8 @@ jobs:
         run: |
           args=(release create "$TAG" --draft --title "Aquarium $TAG" --notes "$NOTES" --verify-tag)
           if [[ "$PRERELEASE" == "true" ]]; then
-            args+=(--prerelease)
+            args+=(--prerelease --latest=false)
+          else
+            args+=(--latest)
           fi
           gh "${args[@]}"

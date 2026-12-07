@@ -146,3 +146,27 @@ def test_without_a_stable_version_or_its_document_there_is_nothing_to_compare(
     _git(tmp_path, "tag", "--delete", "v1.0.0")
     assert api_stability.main() == 0
     assert "no version from 1.0.0 on yet" in capsys.readouterr().out
+
+
+def test_a_tag_on_the_current_commit_is_the_version_itself_until_the_document_changes() -> None:
+    tags = ["v1.0.0", "v1.1.0"]
+    assert api_stability.earlier(tags, ["v1.1.0"], document_changed=False) == ["v1.0.0"]
+    assert api_stability.earlier(tags, ["v1.1.0"], document_changed=True) == tags
+    assert api_stability.earlier(tags, [], document_changed=False) == tags
+
+
+@pytest.mark.parametrize(("grows", "result"), [(True, 0), (False, 1)], ids=["grows", "breaks"])
+def test_a_release_checks_its_own_tag_against_the_version_before_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    grows: bool,
+    result: int,
+) -> None:
+    document = _project(tmp_path, monkeypatch, _document({"/api/v1/set": _operation("name")}))
+    paths = {"/api/v1/set": _operation("name"), "/api/v1/more": _operation()} if grows else {}
+    document.write_text(json.dumps(_document(paths)), encoding="utf-8")
+    _git(tmp_path, "commit", "--quiet", "--all", "-m", "second")
+    _git(tmp_path, "tag", "v1.1.0")
+    assert api_stability.main() == result
+    assert "against v1.0.0" in capsys.readouterr().out

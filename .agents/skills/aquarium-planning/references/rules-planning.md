@@ -53,14 +53,16 @@ not asked. The three-questions-per-round limit (PLN-07) does not apply to the st
 3. **Deployment targets** (`deployment_targets`, fact, multiple choice): every system the program will run on, for
    example Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, or another one. The agent writes
    the file for each in the setup step (CTR-12, SET-06); for another system it reads that system's documentation.
-4. **Architecture** (`architecture`, fact): x86-64, ARM64 or both. The assistant explains in one sentence how the user
-   can find out what their devices use. If the user cannot find out, the question becomes an expert question with the
-   recommendation "both" (PRI-09).
+4. **Architecture** (`architecture`, preference): the architectures the program is built for: x86-64 only, ARM64 only,
+   or both. The three are equal options, each with its consequences: one architecture builds faster and keeps the
+   toolchain and the lock file smaller, but the image runs only on devices of that kind; both run everywhere and cost
+   build time and a second CI runner. The assistant adds one sentence on how the user finds out what their devices use,
+   as help for the choice, not as a recommendation.
 5. **AI tools** (`ai_tools`, fact, multiple choice): every AI tool the user works with. The answer decides which
    pointer files stay (SET-05).
 
-The kinds follow PRI-09: no recommendation on the language, the kind of start, the targets or the tools; for the architecture only the
-fallback above.
+The kinds follow PRI-09: no recommendation on the language, the kind of start, the targets, the architecture or the
+tools.
 
 **Why.** These five answers shape everything after them: the language of every conversation, the way the work starts,
 the files for the deployment targets, the architectures of the lock file and the image, and the files each agent
@@ -139,7 +141,7 @@ and each part follows its own kind.
 | `working_language` | English or German (PLN-02) | preference |
 | `start_kind` | new program, conversion, or extension (PLN-02); an extension is converted first (PLN-17) | preference |
 | `deployment_targets` | Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, other (PLN-02); the files in `deploy/` follow (CTR-12) | fact |
-| `architecture` | x86-64, ARM64 or both (PLN-02) | fact; if unknown, expert question (both) |
+| `architecture` | x86-64, ARM64 or both (PLN-02) | preference: the three as equals |
 | `ai_tools` | every AI tool in use; decides the pointer files (SET-05) | fact |
 | `scope` | one of six options, five without publishing (PLN-19) | preference |
 | `purpose` | goal and constraints, as the confirmed requirements summary | preference |
@@ -165,6 +167,7 @@ and each part follows its own kind.
 | `backup_key` | whether backups hold the secret key that signs the logins: with it, whoever can read a backup could forge a login; without it, a restore keeps the current key, and after a restore on a new computer everyone signs in again | expert question (no); the user's choice sets the default in `app_config.yaml`, which the operator can change with `set` |
 | `permissions` | Git variant: local only / local first, then GitHub / full GitHub (GIT-09); for "local first", the follow-up: full history or fresh start (FIN-10), noting that archived files above 100 MiB in the history allow only the fresh start; publishing yes/no, only with GitHub: releases, pre-releases and the image in `ghcr.io` (REL-07); without it the project has versions and no releases; GitHub account and repository | preference (account and repository: fact) |
 | `dependencies` | packages and bundled tools with purpose and license class | expert question; weak copyleft, AGPL and non-open-source only explicit (W3) |
+| `testing` | how the project's own code is tested beyond the minimum every project keeps (QUA-14): the depth of the gates (`short`, `standard`, `thorough`), the coverage limits on or off (QUA-10), mutation testing of the changed files or off (QUA-11), and which further kinds of tests the agent writes: property-based tests of the project's parsers and adapters (QUA-12), browser tests of its pages, end-to-end tests of its functions in the container; for each option the agent names what it finds and what it costs in time on the user's machine and in the CI; the setup step writes the depth, the coverage limits and mutation testing into `config/build/gates.toml` | preference, per option; the agent recommends nothing and preselects nothing; "everything as recommended" does not answer it |
 | `autonomy_level` | autonomous, guided or expert for the build phase, each explained with the user's own part, the duration and how often the agent stops and asks (AUT-01); autonomous includes the deviation authority (AUT-05) | preference |
 | `workflow_agreements` | every point of the working agreement (AUT-04) | per point, as AUT-04 states; in autonomous mode four points are derived from the mode |
 | `edge_cases` | already processed, missing permissions, empty input, concurrent runs, and program-specific edge cases | expert question; every assumption confirmed |
@@ -176,6 +179,7 @@ and each part follows its own kind.
 | `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
 | `further_targets` | `working_data` names a database or a kind of storage the template does not support (DAT-01: local disks and mounted SMB or NFS shares; DAT-13: PostgreSQL) | for each such target, whether the agent adds an adapter behind its gateway (ARC-14, "Adding a target"); the agent says what the adapter takes and, when the target cannot be mapped correctly behind the gateway, that it is not built and why | fact (the user's systems), expert question (the adapter) |
 | `db_password_way` | the program keeps working data in an external database of its own (`working_data`, block `external-db`) | how the password reaches the program: as the file `db_password` or as the variable `DB_PASSWORD` (with plain Compose in `.env`); the agent names both sides (SEC-05) | preference, no recommendation; both are equal |
+| `ci` | `permissions` is "local first" or "full GitHub" | whether the project uses the GitHub CI (REL-06): on every push and pull request the check gates, on `main` and every version tag the full gates, both on GitHub's runners for each chosen architecture; the agent names what it costs: a public repository runs free, a private one draws on the account's free minutes (on GitHub Free about 2,000 a month on x86-64, REL-10); "no" removes `.github/workflows/ci.yml` in the setup step, and the gates run only on the user's machine | preference, explicit only, no recommendation |
 | `mcp_schedule_changes` | `external_access` is "yes" | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
 | `reverse_proxy` | reachable beyond this machine | yes/no, which one, and where it runs: its address or Docker network goes into `web.trusted_proxies`, never the whole home network; a host name of its own or a path of a shared one, which goes into `web.base_path` (SEC-07) | expert question (yes); an existing proxy is a fact |
 | `https` | reachable beyond this machine | yes/no | expert question (yes) |

@@ -238,6 +238,10 @@ ignore_names = [
     # the port for large intermediate data and its platform side, which the template offers but does not use itself
     # (DAT-08): the first module that wires and uses them takes these three names out
     "ScratchDatabases", "ScratchPlaces", "filled",
+    # Core's tools for a module, which the example module uses: running an external program, a module's settings as
+    # they apply now (FMT-07) and the protection of a file a job changes (DAT-12); without the example, the first own
+    # module that uses one takes its name out
+    "ToolRunner", "SettingsOf", "before_change", "after_change",
     # Django: named as a text in its settings, or looked up by a fixed name
     "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware", "RackCache",
     "allow_relation", "db_for_read", "db_for_write", "process_exception", "process_view", "csrf_failure",
@@ -471,6 +475,8 @@ modules = [
 [tool.mutmut]
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
+# Port files declare typing.Protocol stubs (`...`) whose default arguments never execute at runtime.
+do_not_mutate = ["src/app/modules/*/application/ports/*"]
 # Files the unit tests read besides the code: frontend/src/styles/ and frontend/build/tokens.ts for the check that the
 # styles use only tokens of ui.json, frontend/stryker.config.json for the files Stryker leaves out, .agents/ for the
 # verb rule tests of test_catalog.py, chat/ for the tests of the chat package (DOC-13); LICENSE, THIRD_PARTY_NOTICES.md
@@ -481,8 +487,9 @@ only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/module
 also_copy = [
     ".agents/", "chat/", "config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/",
     "frontend/package-lock.json", "frontend/stryker.config.json", ".git/", "LICENSE", "THIRD_PARTY_NOTICES.md",
-    "uv.lock", "Dockerfile", ".gitignore",
+    "uv.lock", "Dockerfile", ".gitignore", "biome.json",
 ]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]
-# Every mutant meets the tests in the same order, so that two runs give the same score.
-pytest_add_cli_args = ["-p", "no:randomly"]
+# Every mutant meets the tests in the same order, so that two runs give the same score; keep
+# enough pytest session folders that parallel mutmut children never delete a sibling's basetemp.
+pytest_add_cli_args = ["-p", "no:randomly", "-o", "tmp_path_retention_count=32"]

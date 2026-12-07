@@ -116,6 +116,14 @@ TLS = ssl.create_default_context(cafile=certifi.where())
 GITHUB_API = "https://api.github.com/repos"
 # Tool: repository, release tag and asset per architecture; {v} is the version in [tools].
 GITHUB_TOOLS = {
+    "actionlint": (
+        "rhysd/actionlint",
+        "v{v}",
+        {
+            "x86_64": "actionlint_{v}_linux_amd64.tar.gz",
+            "aarch64": "actionlint_{v}_linux_arm64.tar.gz",
+        },
+    ),
     "gitleaks": (
         "gitleaks/gitleaks",
         "v{v}",
@@ -125,6 +133,14 @@ GITHUB_TOOLS = {
         "anchore/syft",
         "v{v}",
         {"x86_64": "syft_{v}_linux_amd64.tar.gz", "aarch64": "syft_{v}_linux_arm64.tar.gz"},
+    ),
+    "zizmor": (
+        "zizmorcore/zizmor",
+        "v{v}",
+        {
+            "x86_64": "zizmor-x86_64-unknown-linux-gnu.tar.gz",
+            "aarch64": "zizmor-aarch64-unknown-linux-gnu.tar.gz",
+        },
     ),
     # aquarium:begin block external-access
     "oasdiff": (

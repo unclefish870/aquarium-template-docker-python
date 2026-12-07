@@ -230,10 +230,12 @@ source = "https://github.com/openssl/openssl/releases/tag/openssl-4.0.3"
 text_url = "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/LICENSE.txt"
 text_sha256 = "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
 
+# aquarium:begin block external-db
 [[native_wheel]]
 name = "markupsafe"
 version = "3.0.4"
 evidence = "C speedups from its own sources (src/markupsafe/_speedups.c); no third-party code."
+# aquarium:end block external-db
 
 [[native_wheel]]
 name = "psutil"
@@ -253,10 +255,12 @@ source = "https://github.com/yaml/libyaml/releases/tag/0.2.6"
 text_url = "https://raw.githubusercontent.com/yaml/libyaml/0.2.6/License"
 text_sha256 = "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29"
 
+# aquarium:begin block external-db
 [[native_wheel]]
 name = "sqlalchemy"
 version = "2.1.9"
 evidence = "Cython extensions from its own sources (lib/sqlalchemy/**/_*_cy.py); Cython's generated code carries no license of its own."
+# aquarium:end block external-db
 
 [[native_wheel]]
 name = "wcwidth"

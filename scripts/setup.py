@@ -29,6 +29,7 @@ import argparse
 import datetime
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -60,6 +61,11 @@ PYPROJECT_PATH = Path("pyproject.toml")
 DOCKERFILE_PATH = Path("Dockerfile")
 AGENTS_PATH = Path("AGENTS.md")
 GATES_PATH = Path("config/build/gates.toml")
+# The Dependabot configuration a project on GitHub gets (REL-02); the template keeps it here, so the
+# template repository itself gets no update pull requests.
+DEPENDABOT_TEMPLATE = Path(".agents/skills/aquarium-main/assets/templates/dependabot.yml")
+DEPENDABOT_PATH = Path(".github/dependabot.yml")
+DEPTHS = ("short", "standard", "thorough")
 LICENSE_PATH = Path("LICENSE")
 README_PATH = Path("README.md")
 
@@ -200,6 +206,21 @@ class SetupConfig:
     keep_blocks: frozenset[str] = frozenset()
     working_data: str = ""
     backup_working_data: bool = False
+    publishes: bool | None = None
+    ci: bool = True
+    depth: str = "standard"
+    coverage: str = "on"
+    mutation: str = "changed"
+
+    def has_ci(self) -> bool:
+        """Whether the project keeps the GitHub CI (`ci`, REL-06): never without GitHub."""
+        return self.ci and self.git_variant != "local-only"
+
+    def does_publish(self) -> bool:
+        """Returns whether the project publishes releases (REL-07, REL-11)."""
+        if self.publishes is not None:
+            return self.publishes
+        return self.git_variant != "local-only"
 
     def resolved_version(self) -> str:
         """Returns the explicit version (a conversion keeps its own) or `0.0.0` (REL-08)."""
@@ -223,6 +244,7 @@ class SetupConfig:
     def validate(self) -> None:
         """Raises `ValueError` for a choice that the setup cannot carry out correctly."""
         self._validate_choices()
+        self._validate_testing()
         self._validate_git()
         if not self.ui_languages or self.ui_languages[0] != "en":
             raise ValueError("the interface is always English, German comes second (UI-15)")
@@ -253,7 +275,22 @@ class SetupConfig:
         if self.git_variant not in GIT_VARIANTS:
             raise ValueError(f"unknown Git variant {self.git_variant!r} (GIT-09)")
 
+    def _validate_testing(self) -> None:
+        if self.depth not in DEPTHS or self.coverage not in ("on", "off"):
+            raise ValueError(
+                f"testing: depth {self.depth!r} is not short, standard or thorough, or coverage "
+                f"{self.coverage!r} is not on or off (QUA-14)"
+            )
+        if self.mutation not in ("changed", "off"):
+            raise ValueError(f"testing: mutation {self.mutation!r} is not changed or off (QUA-11)")
+
     def _validate_git(self) -> None:
+        if self.git_variant == "local-only" and self.publishes is True:
+            raise ValueError("local only cannot publish releases (REL-07, REL-11)")
+        if self.scope == "pre-release" and not self.does_publish():
+            raise ValueError(
+                "a pre-release is published, and this project does not publish (PLN-19)"
+            )
         if self.decouple_repo and not _REPO_SLUG.fullmatch(self.decouple_repo.strip("/")):
             raise ValueError(f"--decouple-repo {self.decouple_repo!r} is not <owner>/<repository>")
         if self.git_variant == "local-only":
@@ -284,6 +321,7 @@ class SetupReport:
     updated_files: list[str] = field(default_factory=list)
     created_files: list[str] = field(default_factory=list)
     next_actions: list[str] = field(default_factory=list)
+    removed_files: list[str] = field(default_factory=list)
     core_recorded: bool = False
 
 
@@ -342,6 +380,11 @@ def yes_no(value: str) -> bool | None:
     return True if words[0] in _YES else False if words[0] in _NO else None
 
 
+# The mandatory items a building block brings along when the plan names it (PLN-05).
+_BLOCK_ITEMS: dict[str, str] = {}
+_BLOCK_ITEMS["external-db"] = "db_password_way"  # aquarium:block external-db
+
+
 def _required_items(root: Path, answers: dict[str, str], blocks: set[str]) -> list[str]:
     """The mandatory items this plan must answer: every `Always` item and the applicable ones.
 
@@ -351,10 +394,7 @@ def _required_items(root: Path, answers: dict[str, str], blocks: set[str]) -> li
     """
     always, _ = mandatory_items(root)
     required = list(always)
-    # aquarium:begin block external-db
-    if "external-db" in blocks:
-        required.append("db_password_way")
-    # aquarium:end block external-db
+    required += [item for block, item in _BLOCK_ITEMS.items() if block in blocks]
     if yes_no(answers.get("external_access", "")):
         required.append("mcp_schedule_changes")
     network = answers.get("network_access", "")
@@ -362,6 +402,9 @@ def _required_items(root: Path, answers: dict[str, str], blocks: set[str]) -> li
         required += ["reverse_proxy", "https"]
     if re.search(r"(?i)convert|extend|umbau|erweiter", answers.get("start_kind", "")):
         required += ["conversion_path", "migration"]
+    variant, _ = _plan_git(answers.get("permissions", ""))
+    if variant in ("local-first", "github"):
+        required.append("ci")
     return required
 
 
@@ -504,6 +547,18 @@ def _replace_toml_list(text: str, section: str, key: str, values: list[str]) -> 
     return "".join(out)
 
 
+def _relock_python(root: Path) -> None:
+    """Locks uv.lock again for the project's name, version and environments (SET-03).
+
+    The build installs with the lock frozen; a lock that still names the template stops it.
+    """
+    uv = shutil.which("uv")
+    if uv is None:
+        raise ValueError("uv is missing: run scripts/setup apply, which works in the dev container")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    prune.run_with_offline_fallback([uv, "lock", "--offline"], [uv, "lock"], cwd=root, env=env)
+
+
 def _update_pyproject(root: Path, config: SetupConfig) -> None:
     """Updates program metadata, docs languages and uv environments in `pyproject.toml`."""
     path = root / PYPROJECT_PATH
@@ -642,14 +697,22 @@ def _decouple_targets(root: Path, config: SetupConfig) -> list[str]:
     return in_git
 
 
-def _set_depth(root: Path) -> None:
-    """The project tests at the depth `standard`; the template tests at `thorough` (QUA-14)."""
+def _set_gates(root: Path, config: SetupConfig) -> None:
+    """Writes the user's answer to `testing` into the gates' settings (QUA-10, QUA-11, QUA-14).
+
+    The template tests at `thorough` with every limit; the project as its user chose.
+    """
     path = root / GATES_PATH
     text = path.read_text(encoding="utf-8")
-    path.write_text(
-        re.sub(r'^depth = "[a-z]+"', 'depth = "standard"', text, flags=re.MULTILINE),
-        encoding="utf-8",
-    )
+    for key, value in (
+        ("depth", config.depth),
+        ("coverage", config.coverage),
+        ("mutation", config.mutation),
+    ):
+        text, found = re.subn(rf'^{key} = "[a-z]+"', f'{key} = "{value}"', text, flags=re.MULTILINE)
+        if not found:
+            text = text.rstrip("\n") + f'\n{key} = "{value}"\n'
+    path.write_text(text, encoding="utf-8")
 
 
 def _write_license(root: Path, config: SetupConfig) -> None:
@@ -711,6 +774,11 @@ def _write_project_readme(root: Path, config: SetupConfig) -> None:
     }
     for old, new in replacements.items():
         content = content.replace(old, new)
+    # A badge only for a workflow the project keeps (REL-11).
+    if not config.has_ci():
+        content = re.sub(r"^\[!\[CI\]\(.*\n", "", content, flags=re.MULTILINE)
+    if not config.does_publish():
+        content = re.sub(r"^\[!\[Release\]\(.*\n", "", content, flags=re.MULTILINE)
     if "external-access" not in config.keep_blocks:
         content = re.sub(
             r"^- (?:With an access token|MCP server:).*?\n(?:\s+.*?\n)*",
@@ -868,6 +936,8 @@ def _doc_text(config: SetupConfig, parts: tuple[str, str, str, str], rel: str = 
 def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
     """Creates the missing documents of DOC-03 in the chosen languages (SET-11, DOC-06, DOC-07)."""
     skeletons = dict(_DOC_SKELETONS)
+    if not config.does_publish():
+        skeletons.pop("SECURITY.md", None)
     if "de" in config.doc_languages:
         skeletons["docs/glossary.md"] = _GLOSSARY
     created: list[str] = []
@@ -879,6 +949,105 @@ def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
         path.write_text(_doc_text(config, parts, rel), encoding="utf-8")
         created.append(rel)
     return created
+
+
+def _remove_manifest_files(root: Path, removed: list[str]) -> None:
+    """Removes deleted REL-11 file entries from `config/build/blocks.toml` (BLK-03)."""
+    manifest_file = root / prune.MANIFEST_PATH
+    if not removed or not manifest_file.is_file():
+        return
+    text = manifest_file.read_text(encoding="utf-8")
+    for rel in removed:
+        text = re.sub(rf'"{re.escape(rel)}",?\s*', "", text)
+    manifest_file.write_text(text, encoding="utf-8")
+
+
+def _strip_security_links(root: Path) -> list[str]:
+    """Removes links to `SECURITY.md` from docs and README when the project does not publish."""
+    updated: list[str] = []
+    replacements = (
+        (
+            MAP_PATH,
+            r"; how to report a vulnerability is in \[SECURITY\.md\]\(\.\./SECURITY\.md\)\.",
+            ".",
+        ),
+        (
+            Path("docs/security.md"),
+            r"\nHow to report a vulnerability is in `SECURITY\.md` in the repository root\.",
+            "",
+        ),
+        (
+            Path("docs/security.md"),
+            r"\n- \[SECURITY\.md\]\(\.\./SECURITY\.md\):[^\n]*",
+            "",
+        ),
+        (
+            README_PATH,
+            r"\n## Security\n\nPlease report vulnerabilities as described in "
+            r"\[SECURITY\.md\]\(SECURITY\.md\)\.\n",
+            "\n",
+        ),
+    )
+    for rel, pattern, repl in replacements:
+        path = root / rel
+        if not path.is_file():
+            continue
+        before = path.read_text(encoding="utf-8")
+        after = re.sub(pattern, repl, before)
+        if after != before:
+            path.write_text(after, encoding="utf-8")
+            if str(rel) not in updated:
+                updated.append(str(rel))
+    return updated
+
+
+def unused_github_files(config: SetupConfig) -> list[str]:
+    """The GitHub files this project does not use (REL-11).
+
+    The CI without `ci`, the release workflow without publishing, Dependabot without GitHub,
+    zizmor's settings without a workflow.
+    """
+    unused = []
+    if not config.has_ci():
+        unused.append(".github/workflows/ci.yml")
+    if not config.does_publish():
+        unused.append(".github/workflows/release.yml")
+    if config.git_variant == "local-only":
+        unused.append(str(DEPENDABOT_PATH))
+    if not config.has_ci() and not config.does_publish():
+        unused.append(".github/zizmor.yml")
+    return unused
+
+
+def _remove_unused_github_files(root: Path, config: SetupConfig) -> tuple[list[str], list[str]]:
+    """Removes the GitHub files this project does not use (REL-11).
+
+    Returns the removed files and the documents whose links to `SECURITY.md` went with them.
+    """
+    removed: list[str] = []
+    for rel in unused_github_files(config):
+        path = root / rel
+        if path.is_file():
+            path.unlink()
+            removed.append(rel)
+    for folder in (root / ".github/workflows", root / ".github"):
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+    _remove_manifest_files(root, removed)
+    if not config.does_publish():
+        return removed, _strip_security_links(root)
+    return removed, []
+
+
+def _write_dependabot(root: Path, config: SetupConfig) -> list[str]:
+    """Writes Dependabot's configuration for a project on GitHub (REL-02); none without GitHub."""
+    target = root / DEPENDABOT_PATH
+    source = root / DEPENDABOT_TEMPLATE
+    if config.git_variant == "local-only" or target.is_file() or not source.is_file():
+        return []
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    return [str(DEPENDABOT_PATH)]
 
 
 def _add_to_map(root: Path, created: list[str]) -> bool:
@@ -1024,7 +1193,7 @@ def _write_project_section(root: Path, created: list[str], git_files: list[str])
         for glob in globs
     ]
     candidates: set[str] = set()
-    for name in ("README.md", "SECURITY.md"):
+    for name in ("README.md", "SECURITY.md", "CHANGELOG.md"):
         if (root / name).is_file():
             candidates.add(name)
     if (root / "records").is_dir() and any(p.is_file() for p in (root / "records").rglob("*")):
@@ -1056,7 +1225,11 @@ def _write_project_section(root: Path, created: list[str], git_files: list[str])
 
 
 def _record_core_green(root: Path) -> bool:
-    """Records the current tree as Aquarium Core's green state via `scripts/gates` (QUA-14)."""
+    """Records the current tree as Aquarium Core's and mutation testing's green state (QUA-14).
+
+    A tested template release ran every test and its whole mutation suite, so the project starts
+    from there; `scripts/gates record-core` writes both states.
+    """
     if not ((root / ".git").exists() and (root / "scripts" / "gates").is_file()):
         return False
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
@@ -1085,6 +1258,10 @@ def _fill_dry_run_report(
 ) -> SetupReport:
     """Populates `report` for `--dry-run` without writing any file."""
     report.updated_files.extend(str(path) for path in _WRITTEN)
+    unused = unused_github_files(config)
+    report.removed_files.extend(rel for rel in unused if (root / rel).is_file())
+    if config.git_variant != "local-only" and not (root / DEPENDABOT_PATH).is_file():
+        report.created_files.append(str(DEPENDABOT_PATH))
     report.git_files = _keep_in_git(root, config, targets)
     if report.git_files:
         report.updated_files.append(".gitignore")
@@ -1092,6 +1269,7 @@ def _fill_dry_run_report(
         rel
         for rel in [*_DOC_SKELETONS, "docs/glossary.md"]
         if not (root / rel).is_file()
+        and (rel != "SECURITY.md" or config.does_publish())
         and (rel != "docs/glossary.md" or "de" in config.doc_languages)
     )
     if (root / MAP_PATH).is_file() and any(rel.startswith("docs/") for rel in report.created_files):
@@ -1133,14 +1311,21 @@ def apply_setup(
         )
         report.orphans = list(pruned.orphans)
     _update_pyproject(root, config)
+    if relock:
+        _relock_python(root)
     _update_dockerfile_labels(root, config)
     report.git_files = _decouple_targets(root, config)
     _write_license(root, config)
     _write_project_readme(root, config)
     _update_agents_md(root, config)
-    _set_depth(root)
+    _set_gates(root, config)
     report.updated_files.extend(str(path) for path in _WRITTEN)
     report.updated_files.extend(_name_the_command(root, config))
+    removed, unlinked = _remove_unused_github_files(root, config)
+    report.removed_files.extend(removed)
+    report.updated_files.extend(unlinked)
+    dependabot = _write_dependabot(root, config)
+    report.created_files.extend(dependabot)
     if report.git_files:
         report.updated_files.append(".gitignore")
     created = _ensure_doc_skeleton(root, config)
@@ -1154,7 +1339,7 @@ def apply_setup(
     if regenerate:
         license_tool.generate(root)
         report.updated_files.extend(["THIRD_PARTY_NOTICES.md", "reference/seed/reference.tinydb"])
-    if _write_project_section(root, created, report.git_files):
+    if _write_project_section(root, [*created, *dependabot], report.git_files):
         report.updated_files.append(str(prune.MANIFEST_PATH))
     if not report.orphans:
         report.core_recorded = _record_core_green(root)
@@ -1301,6 +1486,22 @@ def _start_kind(raw: str) -> str:
     raise ValueError(f"start_kind {raw!r} is neither new, convert nor extend (PLN-02)")
 
 
+def _plan_publishes(value: str) -> bool | None:
+    """Whether `permissions` explicitly turns publishing on or off (REL-07, REL-11)."""
+    low = value.lower()
+    if re.search(
+        r"no publish|not publish|publishing\s*[:=]?\s*no|releases?\s*[:=]?\s*no"
+        r"|keine veröffentlichung|nicht veröffentlich",
+        low,
+    ):
+        return False
+    if re.search(
+        r"publish\w*\s*[:=]?\s*yes|releases?\s*[:=]?\s*yes|veröffentlichung\s*[:=]?\s*ja", low
+    ):
+        return True
+    return None
+
+
 def _git_choice(args: argparse.Namespace, plan: dict[str, str]) -> tuple[str, str]:
     """The Git variant and repository URL: the flags first, then `permissions` (GIT-09)."""
     variant, plan_url = _plan_git(plan.get("permissions", ""))
@@ -1386,6 +1587,13 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         raise ValueError(
             "--backup-working-data yes|no is required: the plan's answer to `backup` (BAK-08)"
         )
+    publishes = (
+        yes_no(args.publish)
+        if args.publish is not None
+        else _plan_publishes(plan.get("permissions", ""))
+    )
+    ci = _ci_choice(args.ci, plan.get("ci", "")) if variant != "local-only" else False
+    depth, coverage, mutation = _testing_choice(args, plan.get("testing", ""))
     return SetupConfig(
         name=name,
         description=description,
@@ -1407,7 +1615,65 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         keep_blocks=kept,
         working_data=args.working_data or plan.get("working_data", ""),
         backup_working_data=bool(yes_no(args.backup_working_data)),
+        publishes=publishes,
+        ci=ci,
+        depth=depth,
+        coverage=coverage,
+        mutation=mutation,
     )
+
+
+def _ci_choice(flag: str | None, plan: str) -> bool:
+    """Whether a project on GitHub uses the GitHub CI: the flag, else `ci` in the plan (REL-06)."""
+    answer = yes_no(flag if flag is not None else plan)
+    if answer is None:
+        raise ValueError(
+            "ci: whether the project uses the GitHub CI is unknown; give --ci yes|no or answer "
+            "`ci` in --from-plan (REL-06)"
+        )
+    return answer
+
+
+_TESTING_WORDS = {
+    "depth": (
+        r"(?:depth|tiefe)\W+(short|standard|thorough|kurz|gründlich)\b",
+        {"kurz": "short", "gründlich": "thorough"},
+    ),
+    "coverage": (r"(?:coverage|abdeckung)\W+(on|off|yes|no|ja|nein|an|aus)\b", {}),
+    "mutation": (r"mutation\w*\W+(changed|off|on|yes|no|ja|nein|an|aus|geänderte?)\b", {}),
+}
+
+
+def _plan_testing(value: str) -> dict[str, str]:
+    """The depth, coverage and mutation answers of `testing` in the plan (QUA-14), if given."""
+    low = value.lower()
+    found: dict[str, str] = {}
+    for key, (pattern, words) in _TESTING_WORDS.items():
+        if match := re.search(pattern, low):
+            word = words.get(match.group(1), match.group(1))
+            if key == "depth":
+                found[key] = word
+            elif key == "coverage":
+                found[key] = "on" if word in ("on", "yes", "ja", "an") else "off"
+            else:
+                found[key] = "off" if word in ("off", "no", "nein", "aus") else "changed"
+    return found
+
+
+def _testing_choice(args: argparse.Namespace, plan: str) -> tuple[str, str, str]:
+    """Depth, coverage and mutation: the flags first, then `testing` in the plan; none guessed."""
+    answers = _plan_testing(plan)
+    chosen = {
+        "depth": args.depth or answers.get("depth", ""),
+        "coverage": args.coverage or answers.get("coverage", ""),
+        "mutation": args.mutation or answers.get("mutation", ""),
+    }
+    if missing := [key for key, value in chosen.items() if not value]:
+        raise ValueError(
+            f"testing: {', '.join(missing)} unknown; give --depth, --coverage and --mutation or "
+            "answer `testing` in --from-plan (QUA-14)"
+        )
+    return chosen["depth"], chosen["coverage"], chosen["mutation"]
 
 
 def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
@@ -1441,6 +1707,19 @@ def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--keep-block", action="append", default=[], help="keep a by-need block")
     parser.add_argument("--working-data", default=None, help="summary of working data location")
     parser.add_argument("--backup-working-data", choices=("yes", "no"), default=None)
+    parser.add_argument(
+        "--ci", choices=("yes", "no"), default=None, help="project uses the GitHub CI (REL-06)"
+    )
+    parser.add_argument("--depth", choices=DEPTHS, default=None, help="gate depth (QUA-14)")
+    parser.add_argument(
+        "--coverage", choices=("on", "off"), default=None, help="coverage limits (QUA-10)"
+    )
+    parser.add_argument(
+        "--mutation", choices=("changed", "off"), default=None, help="mutation testing (QUA-11)"
+    )
+    parser.add_argument(
+        "--publish", choices=("yes", "no"), default=None, help="project publishes releases (REL-11)"
+    )
     parser.add_argument("--dry-run", action="store_true", help="show changes without writing")
     parser.add_argument(
         "--no-relock", action="store_true", help="leave uv.lock and package-lock.json (tests only)"
@@ -1485,9 +1764,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             return 2
         mode = "dry-run" if args.dry_run else "applied"
         core_state = (
-            "would record (.git/aquarium/core-green, QUA-14)"
+            "would record (.git/aquarium/core-green and mutation-green, QUA-14)"
             if args.dry_run
-            else "recorded (.git/aquarium/core-green, QUA-14)"
+            else "recorded (.git/aquarium/core-green and mutation-green, QUA-14)"
             if report.core_recorded
             else "not recorded (no Git repository or leftovers remain)"
         )
@@ -1499,6 +1778,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             f"  {'would update' if args.dry_run else 'updated'}: {', '.join(report.updated_files)}",
             f"  {'would create' if args.dry_run else 'created'}: "
             f"{', '.join(report.created_files) or 'nothing'}",
+            f"  {'would remove' if args.dry_run else 'removed'}: "
+            f"{', '.join(report.removed_files) or 'nothing'}",
             f"  archived files in Git: {', '.join(report.git_files) or 'none'}",
             f"  Aquarium Core state: {core_state}",
         ]

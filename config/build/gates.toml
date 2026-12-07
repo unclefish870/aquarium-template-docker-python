@@ -1,13 +1,26 @@
-# How deep the gates test (QUA-14). The user decides; the agent recommends a depth by the risk of the work: more depth
-# finds more, and costs time and tokens. `scripts/gates full --depth <depth>` takes another depth for one run.
+# How the gates test this project (QUA-14). The user decides every value; the agent asks, names what each choice finds
+# and what it costs in time, and never changes a value on its own. `scripts/gates full --depth <depth>` takes another
+# depth for one run.
 #
+# depth:
 #   short     every test but the stress tests (marker `deep`), properties with 50 examples, no load test
 #   standard  as short, properties with 200 examples, a load test of 10 seconds against the image
-#   thorough  as standard, properties with 1,000 examples, the stress tests of Aquarium Core and a load test of 30
-#             seconds, for a release or after a change to Aquarium Core itself
+#   thorough  as standard, properties with 1,000 examples, the stress tests of Aquarium Core when it changed and a
+#             load test of 30 seconds
 #
-# A tested template release ran every test at `thorough`; the setup step sets `standard` for the project, which the
-# user changes at any time (QUA-14). On `short` and `standard`, `check` and `full` leave out Aquarium Core's pytest
-# tests while Aquarium Core has not changed since its last green run (`.git/aquarium/core-green`); `thorough` always
-# runs all tests.
+# coverage (QUA-10):
+#   on        the full gate fails below the coverage limits
+#   off       coverage is measured and shown, without a limit
+#
+# mutation (QUA-11):
+#   changed   `scripts/gates mutation` mutates the files changed since its last green run (in the CI: since the base
+#             of the push or pull request)
+#   off       no mutation testing
+#
+# A tested template release ran every test; the setup step writes the user's answers here. At every depth, `check`
+# and `full` leave out Aquarium Core's pytest tests while Aquarium Core has not changed since its last green run
+# (`.git/aquarium/core-green`, or the setup commit when there is none); only the template itself runs them all at
+# thorough. A change of this file does not count as a change of Aquarium Core.
 depth = "thorough"
+coverage = "on"
+mutation = "changed"

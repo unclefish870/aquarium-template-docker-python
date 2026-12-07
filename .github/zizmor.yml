@@ -1,0 +1,7 @@
+# zizmor configuration (SEC-11, CTR-05, REL-02).
+# Aligns the Dependabot cooldown audit with the project's 5-day release waiting time.
+
+rules:
+  dependabot-cooldown:
+    config:
+      days: 5

@@ -783,7 +783,7 @@ def _wait(
     attempt = 1
     while True:
         found = queue.store.get(job)
-        if found is None or found.ended:
+        if found is None or found.settled(queue.store.running()):
             return found
         if found.attempt > attempt:  # it failed and waits for its next attempt
             attempt = found.attempt

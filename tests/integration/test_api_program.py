@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import tomllib
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -20,8 +21,10 @@ from django.urls import get_resolver
 
 from app.entrypoints.web.openapi import EXTRA_PATHS
 from app.kernel.events import Event
-from app.kernel.paths import AppPaths  # aquarium:block example
+from app.kernel.paths import AppPaths
+from app.platform import locks
 from app.platform.audit import AuditLog
+from conftest import ROOT
 from web_client import PASSWORD, Web, WebFactory, account_model
 
 if TYPE_CHECKING:
@@ -507,6 +510,24 @@ def test_a_long_command_answers_202_with_its_job(web: WebFactory) -> None:
     assert [(way, command) for _, way, command, _, _ in _audit()] == [("api", "backup")]
 
 
+def test_a_job_still_shows_running_until_its_process_releases_its_lock(
+    web: WebFactory, paths: AppPaths
+) -> None:
+    """BAK-04: callers polling a job never see `finished` while its process still holds the lock."""
+    browser = web()
+    browser.sign_in()
+    location = _post(browser, "/api/v1/backup")["Location"]
+    browser.wait()
+    with locks.held(paths.locks / "job-1.lock") as held:
+        assert held
+        still = _get(browser, location).json()
+        assert (still["job"]["state"], still["result"], still["error"]) == ("running", None, None)
+        assert (still["job"]["ended"], still["job"]["exit_code"]) == (None, None)
+    done = _get(browser, location).json()
+    assert done["job"]["state"] == "finished"
+    assert done["result"]["name"].endswith(".tar.gz")
+
+
 def test_an_account_continues_only_its_own_jobs_of_commands_it_may_run(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
     browser.sign_in()
@@ -777,9 +798,8 @@ def test_the_browsers_web_vitals_are_counted_for_the_metrics(web: WebFactory) ->
         ({"name": "LCP", "rating": "good"}, 1, 1800.0),
     ]
     text = browser.client.get("/metrics").content.decode()
-    assert 'myprog_web_vitals_total{name="LCP",rating="good"} 1' in text.replace(
-        browser.site.app.program.name, "myprog"
-    )
+    prefix = re.sub(r"[^a-zA-Z0-9_]", "_", browser.site.app.program.name)  # as /metrics names it
+    assert f'{prefix}_web_vitals_total{{name="LCP",rating="good"}} 1' in text
     assert re.search(r'_web_vitals_value_total\{name="LCP",rating="good"\} 1\.800000', text)
     assert re.search(r'_web_vitals_value_max\{name="CLS",rating="poor"\} 0\.250000', text)
 
@@ -817,8 +837,14 @@ def test_every_account_reads_what_the_page_about_shows(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
     browser.sign_in("ben")
     body = _get(browser, "/api/v1/about").json()
-    assert (body["schema_version"], body["name"], body["license"]) == (1, "aquarium", "MIT")
-    assert body["aquarium"]["version"] == "1.0.0"
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
+    assert (body["schema_version"], body["name"], body["license"]) == (
+        1,
+        project["name"],
+        project["license"],
+    )
+    assert body["aquarium"]["version"] == targets["standards"]["version"]
     assert body["aquarium"]["copyright"].startswith("Copyright (c) 2026 Andreas Manz")
     assert body["banner"].endswith("\n><(((o> built with Aquarium")
     names = {item["name"] for item in body["components"]}

@@ -876,7 +876,8 @@ block's files and entries from the template version recorded in `[standards]` of
 repository (its tag `v<version>`) or a local copy given with `--from <path>`. It never mixes template versions: the
 source must name the same version and carry the same `SHA256SUMS` in every `.agents/skills/aquarium-*/` as the project.
 A restore is the reverse of the prune: packages go back where they were, texts and keys in the template's order; a
-file with marks of the restored block whose own owner is still removed stays away, and the script names it. Besides
+file with marks of the restored block whose own owner is still removed stays away, and the script names it; the files
+it changed it formats like the prune (SET-03). Besides
 the blocks it takes `--without-language <code>`, `--pointer <tool>` and `--template-only` (not with `--restore`),
 `--dry-run` and `--no-lock`; it never follows a link. The restored block is then adapted to the project like any
 other code, in a planned step.
@@ -4296,7 +4297,8 @@ habit is no necessity. Every exception is listed with its reason in `docs/config
 - Django `settings.py` and gettext translations,
 - TinyDB files (native JSON),
 - SPDX SBOM,
-- `compose*.yaml`, GitHub workflows and issue forms, `.github/dependabot.yml`, `.pre-commit-config.yaml`,
+- `compose*.yaml`, GitHub workflows and issue forms, Dependabot's settings (`.github/dependabot.yml`, and its
+  template in `aquarium-main`), `.pre-commit-config.yaml`,
 - `biome.json`,
 - the Unraid template (XML), `devcontainer.json`,
 - `package.json`, `package-lock.json`, `tsconfig.json`, Vite and ESLint configuration,
@@ -6361,7 +6363,8 @@ browser": a second source next to the catalog.
   `vite-plugin-checker` shows what `vue-tsc` and ESLint find while the files change.
 - Tests: Vitest for components and composables, with the API mocked only through MSW handlers typed from the
   generated types, with coverage (QUA-10), `fast-check` for the functions that read or format (QUA-12) and Stryker
-  for the TypeScript modules (QUA-11); a warning or an error on the console fails the test that caused it.
+  for the changed TypeScript modules (QUA-11), the last two by the user's choice for the project's own code; a
+  warning or an error on the console fails the test that caused it.
   Playwright for the interface: every page under the real CSP, `axe-core` through the tests' own helper
   (`tests/support/browsing.py`, UI-14), contrast and focus measured in pixels, and screenshots against reference images per
   architecture, compared with Pillow (`tests/browser/screenshots/<architecture>/`; `--update-screenshots` writes them

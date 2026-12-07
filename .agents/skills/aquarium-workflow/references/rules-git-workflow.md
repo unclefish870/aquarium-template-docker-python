@@ -83,9 +83,9 @@ hook is slow or red": the commit then carries what the gates would have stopped.
 **Rule.** Before a milestone is closed (its version, and with GitHub its merge, GIT-07), its functional check must be
 positive:
 
-- the gates of a milestone end green: `scripts/gates full` and mutation testing of the changed files
-  (`scripts/gates mutation`, QUA-11), or the levels the user decided for the project in `records/decisions.md`
-  (QUA-14); what could not run on this machine is named in the milestone report,
+- the gates of a milestone end green: `scripts/gates full`, and mutation testing of the changed files
+  (`scripts/gates mutation`, QUA-11) when the project keeps it, at the depth and with the options the user chose in
+  `config/build/gates.toml` (QUA-14); what could not run on this machine is named in the milestone report,
 - every acceptance criterion of the milestone proven by a test,
 - the container builds, starts and answers `health` (smoke test),
 - reviews (REV-01) and own acceptance done as agreed in the working agreement (AUT-04),

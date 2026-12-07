@@ -70,6 +70,13 @@ class ListJobs:
             ended=(_moment(ended_after), _moment(ended_before)),
         )
         page, following = cut(jobs, limit, lambda job: (job.id,))
+        if any(job.ended is not None for job in page):
+            # A job whose process still holds it shows as running (DAT-10).
+            running = set(self._store.running())
+            page = tuple(
+                job.as_running() if job.ended is not None and job.id in running else job
+                for job in page
+            )
         return JobList(page, following)
 
 
@@ -122,6 +129,10 @@ class ShowJob:
         if summary is None:
             raise JobNotFoundError("job_not_found", job=job)
         queued = self._queue.get(job)
+        if summary.ended is not None and job in self._queue.running():
+            # Its process stored the end and still holds the job: no ending to show yet (DAT-10).
+            summary = summary.as_running()
+            queued = queued.as_running() if queued is not None else None
         return JobDetails(
             summary,
             self._store.arguments(job),

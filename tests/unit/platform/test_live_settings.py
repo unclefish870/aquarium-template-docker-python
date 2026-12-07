@@ -3,7 +3,7 @@
 import copy
 from dataclasses import dataclass, replace
 
-from app.kernel.settings import ModuleSettings, Settings
+from app.kernel.settings import LogLevel, ModuleSettings, Settings
 from app.platform.database import DatabaseError
 from app.platform.live_settings import LiveSettings, SettingsOf
 from conftest import shipped_config
@@ -16,7 +16,7 @@ class Stored:
 
     def __init__(self) -> None:
         self.number = 0
-        self.language = "en"
+        self.level: LogLevel = "info"
         self.reads = 0
         self.failing = False
 
@@ -27,38 +27,38 @@ class Stored:
 
     def settings(self) -> Settings:
         self.reads += 1
-        return replace(START, ui=replace(START.ui, language=self.language))  # type: ignore[arg-type]  # a language of the program as a plain `str`
+        return replace(START, log=replace(START.log, level=self.level))
 
-    def change(self, language: str) -> None:
-        self.language = language
+    def change(self, level: LogLevel) -> None:
+        self.level = level
         self.number += 1
 
 
 def test_a_change_in_another_process_applies_at_the_next_look() -> None:
     stored = Stored()
     live = LiveSettings(stored.version, stored.settings, START, 0)
-    assert live.current().ui.language == "en"
+    assert live.current().log.level == "info"
     assert stored.reads == 0  # unchanged: nothing read again
-    stored.change("de")  # as `set` in another worker
-    assert live.current().ui.language == "de"
-    assert live.current().ui.language == "de"
+    stored.change("debug")  # as `set` in another worker
+    assert live.current().log.level == "debug"
+    assert live.current().log.level == "debug"
     assert stored.reads == 1
 
 
 def test_settings_that_cannot_be_read_keep_the_last_ones() -> None:
     stored = Stored()
     live = LiveSettings(stored.version, stored.settings, START, 0)
-    stored.change("de")
-    assert live.current().ui.language == "de"
+    stored.change("debug")
+    assert live.current().log.level == "debug"
     stored.failing = True
-    assert live.current().ui.language == "de"
+    assert live.current().log.level == "debug"
 
 
 def test_a_start_before_the_settings_existed_reads_them_once_they_do() -> None:
     stored = Stored()
-    stored.change("de")
+    stored.change("debug")
     live = LiveSettings(stored.version, stored.settings, START, -1)  # read before the migration
-    assert live.current().ui.language == "de"
+    assert live.current().log.level == "debug"
 
 
 def test_settings_read_inside_a_transaction_apply_to_it_alone() -> None:
@@ -68,18 +68,18 @@ def test_settings_read_inside_a_transaction_apply_to_it_alone() -> None:
     inside = [False]
     live = LiveSettings(stored.version, stored.settings, START, 0, pending=lambda: inside[0])
     inside[0] = True
-    stored.change("de")  # the transaction's own change, not committed yet
-    assert live.current().ui.language == "de"
-    stored.language, stored.number = "en", 0  # it rolled back
+    stored.change("debug")  # the transaction's own change, not committed yet
+    assert live.current().log.level == "debug"
+    stored.level, stored.number = "info", 0  # it rolled back
     inside[0] = False
-    assert live.current().ui.language == "en"
+    assert live.current().log.level == "info"
     assert stored.reads == 1  # the version stayed: what the process kept was never replaced
 
 
 def test_inside_a_transaction_the_kept_settings_serve_while_their_version_holds() -> None:
     stored = Stored()
     live = LiveSettings(stored.version, stored.settings, START, 0, pending=lambda: True)
-    assert live.current().ui.language == "en"
+    assert live.current().log.level == "info"
     assert stored.reads == 0
 
 

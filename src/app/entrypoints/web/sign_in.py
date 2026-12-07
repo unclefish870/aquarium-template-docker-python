@@ -560,9 +560,10 @@ def setup_restored(request: HttpRequest, job: int) -> HttpResponseBase:
         return _answer({"state": "done", "error": None})
     queue = web.app.queue
     queued = queue.store.get(job) if queue is not None else None
-    if queued is None or queued.command != "restore":
+    if queue is None or queued is None or queued.command != "restore":
         raise RequestError(HTTPStatus.NOT_FOUND, "job_not_found", "job", job=job)
-    if queued.state not in _ENDED:
+    # An interrupted restore goes on; an ended one runs until its process let go of it (DAT-10).
+    if queued.state not in _ENDED or job in queue.store.running():
         return _answer({"state": "running", "error": None})
     error = queued.error or queued.state.value
     text = web.translator.text("web.django.setup.restore_failed", error=error)

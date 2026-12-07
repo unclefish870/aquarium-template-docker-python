@@ -1,6 +1,7 @@
 """Django Tasks on the program's queue: enqueue, run in a job process, read the result."""
 
 import logging
+import os
 import signal
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -44,11 +45,15 @@ def fake_tasks(app: Application) -> ModuleType:
 
 
 def _run(app: Application, job: str) -> ExitCode:
-    """The executor takes the job; its job process runs it (here in this process)."""
+    """The executor takes the job; its job process runs it (here in this process) and ends, which
+    lets go of the job's lock: only then has the job ended for its result (DAT-10)."""
     assert app.queue is not None
     taken = app.queue.store.take(int(job))
     assert taken is not None
-    return run_job(app, int(job))
+    try:
+        return run_job(app, int(job))
+    finally:
+        os.close(taken.lock)
 
 
 def test_a_task_becomes_a_job_and_its_result_comes_back(

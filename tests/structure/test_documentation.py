@@ -217,6 +217,7 @@ def test_the_template_documents_are_english() -> None:
 NOT_SHIPPED = {
     "frontend/reports/treemap.html",  # written by scripts/vue.py treemap, never committed
     "frontend/reports/screenshots/",  # written by a visual comparison that failed, never committed
+    "src/app/entrypoints/web/static/build/vue/",  # written by scripts/vue.py build, never committed
 }
 
 

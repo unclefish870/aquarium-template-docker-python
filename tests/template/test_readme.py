@@ -209,13 +209,21 @@ def test_the_badges_name_the_pinned_versions() -> None:
     assert "label=docker&amp;message=linux/amd64%20%C2%B7%20linux/arm64" in readme
 
 
-def test_every_external_stack_link_points_to_github() -> None:
-    """Every third-party stack link in the Tech stack section points to its GitHub repository."""
+# The repositories of projects that left GitHub, where they live now.
+_ELSEWHERE = {
+    # CodeMirror moved; its codemirror/dev on GitHub is archived and names this address.
+    "https://code.haverbeke.berlin/codemirror/dev",
+}
+
+
+def test_every_external_stack_link_points_to_its_repository() -> None:
+    """Every third-party stack link in the Tech stack section points to its repository: on GitHub,
+    or where a project that left GitHub lives now."""
     section = _readme().split("## Tech stack", 1)[1].split("\n## ", 1)[0]
     external = [link for link in _links(section) if link.startswith(("https://", "http://"))]
     assert external
-    non_github = [link for link in external if not link.startswith("https://github.com/")]
-    assert non_github == []
+    elsewhere = {link for link in external if not link.startswith("https://github.com/")}
+    assert elsewhere == _ELSEWHERE
 
 
 def test_the_pages_and_their_pictures_go_in_the_setup_step() -> None:
