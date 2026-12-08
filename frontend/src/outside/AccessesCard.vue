@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The way from the own profile to the own accesses from outside (UI-18, block `external-access`): what they are for,
-// and the page where they are made and revoked.
+// The way from the profile to the signed-in user's accesses from outside (UI-18, block `external-access`): what they
+// are for, and the page where they are made and revoked.
 import { Plug } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 import { useTexts } from "../texts";

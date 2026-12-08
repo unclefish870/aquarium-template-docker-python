@@ -132,7 +132,7 @@ and check:
 1. Every requirement has a function; every function has its module, its mechanism, its milestone and step, its
    acceptance criteria and its entry in the functional specification.
 2. Every acceptance criterion can be tested; every function the user sees has its four cases.
-3. The plan adds nothing the requirements do not carry; own ideas are in the suggestions list.
+3. The plan adds nothing the requirements do not carry; the agent's own ideas are in the suggestions list.
 4. The scope and its version, the building blocks table and the mandatory items agree with each other and with the
    requirements summary.
 5. Every tool beyond the package has its purpose, its license class and its ADR (STK-06).

@@ -170,7 +170,7 @@ def test_each_place_keeps_its_line_free(tmp_path: Path) -> None:
     # /tmp of 128 MiB keeps 96 MiB free: a quarter for the databases, less when others use it.
     assert room(tmp, _usage({"tmp": 128 * MIB}, total=128 * MIB)) == 32 * MIB
     assert room(tmp, _usage({"tmp": 100 * MIB}, total=128 * MIB)) == 4 * MIB
-    assert room(config, _usage({"config": 15 * GIB})) == 5 * GIB  # 10 % of 100 GiB stays free
+    assert room(config, _usage({"config": 15 * GIB})) == 5 * GIB  # 10% of 100 GiB stays free
     assert room(data, _usage({"data": 2 * GIB}, total=5 * GIB)) == 2 * GIB - KEEP_BYTES
     assert room(data, _usage({"data": GIB // 2}, total=5 * GIB)) == 0
 

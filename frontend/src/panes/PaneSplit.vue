@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Panes side by side whose sizes the user sets (block panes, STK-02): splitpanes in one wrapper, for list and detail
+// Resizable panes side by side (block panes, STK-02): splitpanes in one wrapper, for list and detail
 // or log and controls. A splitter is dragged with the pointer or moved with the arrow keys (splitpanes' own
 // `keyboardStep`); the wrapper names every splitter after the panes it divides and gives it its value, so that a
 // screen reader says where it stands (UI-14). The sizes are a comfort of the device, kept in the browser by the

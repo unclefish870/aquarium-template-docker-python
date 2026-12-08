@@ -116,12 +116,12 @@ suggestions; a new wish goes through planning as an extension cycle (PLN-18) bef
 
 The autonomy mode decides which new questions reach the user (AUT-01). Guided asks facts, preferences, forks of
 content or structure ("this way or that?", "from this source or that one?") and the important decisions (W1–W7,
-AUT-02), and decides everything technical itself and logs it (AUT-03): which package, a fix, own code. Expert asks the
-technical questions as well, bundled and each with a clear recommendation from the skills. Autonomous asks nothing,
+AUT-02), and decides everything technical itself and logs it (AUT-03): which package, a fix, custom code. Expert asks
+the technical questions as well, bundled and each with a clear recommendation from the skills. Autonomous asks nothing,
 takes the safe or easiest-to-change option, marks it provisional and asks the collected questions in the closing
-milestone (AUT-10). When the user chooses the mode, the agent explains each one with the user's own part, the
-duration and how often it stops and asks (AUT-01). Planned stops for usage limits are a separate question, asked in
-every mode (AUT-04): they stop the work, they ask nothing. The form of every question is §3.
+milestone (AUT-10). When the user chooses the mode, the agent explains each one with the user's own part, the duration
+and how often it stops and asks (AUT-01). Planned stops for usage limits are a separate question, asked in every mode
+(AUT-04): they stop the work, they ask nothing. The form of every question is §3.
 
 ## 7. Rules of this area
 

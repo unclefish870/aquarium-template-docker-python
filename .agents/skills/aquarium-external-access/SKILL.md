@@ -1,6 +1,6 @@
 ---
 name: aquarium-external-access
-description: "Block \"access from outside\": how catalog commands face other programs and AI agents (HTTP API /api/v1/ with bearer token, MCP tool) and the flags deciding it; personal tokens, OAuth clients, MCP connections with roles, expiry, revocation; MCP over stdio and on port 8081 with OAuth and consent; people-only mcp.* settings; the /mcp proxy; connecting AI clients (docs/mcp.md); no breaking API change in v1; API page; tests. Use when: the block is kept and a command is added, changed, renamed or removed; a command must stay inside; a script, service or AI agent should reach it; an access, token, consent or OAuth sign-in is in question; MCP or the API fails from outside (401, 403, 429, missing tool); docs/mcp.md or the /mcp proxy rules change; the API document changed after 1.0.0. Not for: restoring the block (aquarium-architecture); the catalog entry, the web app's API, own outgoing calls and webhooks (aquarium-backend); sign-in, roles, secrets in general (aquarium-security); versions, changelog (aquarium-release)."
+description: "Block \"access from outside\": how catalog commands face other programs and AI agents (HTTP API /api/v1/ with bearer token, MCP tool) and the flags deciding it; personal tokens, OAuth clients, MCP connections with roles, expiry, revocation; MCP over stdio and on port 8081 with OAuth and consent; people-only mcp.* settings; the /mcp proxy; connecting AI clients (docs/mcp.md); no breaking API change in v1; API page; tests. Use when: the block is kept and a command is added, changed, renamed or removed; a command must stay inside; a script, service or AI agent should reach it; an access, token, consent or OAuth sign-in is in question; MCP or the API fails from outside (401, 403, 429, missing tool); docs/mcp.md or the /mcp proxy rules change; the API document changed after 1.0.0. Not for: restoring the block (aquarium-architecture); the catalog entry, the web app's API, outgoing calls and webhooks (aquarium-backend); sign-in, roles, secrets in general (aquarium-security); versions, changelog (aquarium-release)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -102,7 +102,7 @@ with examples, the checklist and the tests: [guide-commands.md](references/guide
 | OAuth client | a service that speaks OAuth (n8n): client credentials at `POST /o/token/` | the user: `new access <name> --role operate --kind client` | client ID and secret, shown once; tokens last an hour |
 | MCP connection | an MCP client over the network that signs its user in (OAuth 2.1, PKCE) | the user, by allowing the client on the consent page | none to copy; tokens last an hour and renew |
 
-- **Role:** `read`, `operate` or an own role within the user's; never `admin`. A call runs what the access's role and
+- **Role:** `read`, `operate` or a custom role within the user's; never `admin`. A call runs what the access's role and
   its user's role both grant at that moment. Choose the least role that does the job, and one access per program, so
   that one can be revoked alone.
 - **Expiry:** 90 days preselected; `--days <n>` or `--never`, which every list then shows.

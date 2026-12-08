@@ -2,7 +2,7 @@
 
 The places, in this order: `/tmp`, a tmpfs of 128 MiB in memory that keeps three quarters of it
 free, so that its databases take at most 32 MiB together; `/config/work/`; `/data/.work/`, where
-the volume keeps 1 GiB or 10 % of its disk free, the larger. What a place keeps free is its line.
+the volume keeps 1 GiB or 10% of its disk free, the larger. What a place keeps free is its line.
 A database goes to the first place with room above the line for the estimate of the use case, and
 no file of the place grows past the line, whatever other processes write there meanwhile: a file
 measures the free space again after each MiB it grows, so files that grow at the same time may pass
@@ -254,7 +254,10 @@ def _database(place: Place, name: str) -> Iterator[sqlite3.Connection]:
 
 @contextlib.contextmanager
 def _held(lock: Path, *, wait: bool) -> Iterator[None]:
-    """Holds an exclusive lock on the file for the `with`; removes it after an own one."""
+    """Holds an exclusive lock on the file for the `with`.
+
+    Without waiting for the lock, it removes the file afterward.
+    """
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)

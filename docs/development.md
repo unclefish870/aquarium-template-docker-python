@@ -207,7 +207,7 @@ order:
 | Stage | What it checks |
 | --- | --- |
 | every test with coverage, Hypothesis with the examples of the depth | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface), one per two CPUs and at most four at a time; then the tests marked `serial` one at a time |
-| coverage | with `coverage = "on"` at least 90 % of the kernel and of the domain and application layers (QUA-10), with `"off"` shown only; while Aquarium Core's tests are left out, of the project's modules |
+| coverage | with `coverage = "on"` at least 90% of the kernel and of the domain and application layers (QUA-10), with `"off"` shown only; while Aquarium Core's tests are left out, of the project's modules |
 | Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` when coverage is on |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, [security.md](security.md)) |
 | `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, `[[native_wheel]]` entries for the locked versions, and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
@@ -219,7 +219,7 @@ order:
 | `tests/e2e/database` | the relational database gateway against a PostgreSQL server | <!-- aquarium:block external-db -->
 
 **`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
-domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80 % of
+domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80% of
 the mutants killed. It takes the files changed since its own last green run (`.git/aquarium/mutation-green`, recorded by
 `scripts/setup apply` for the starting state, so Aquarium Core is mutated only where the project changes it); with
 `mutation = "off"` in `config/build/gates.toml` it ends at once. A project without a recorded run and without a setup

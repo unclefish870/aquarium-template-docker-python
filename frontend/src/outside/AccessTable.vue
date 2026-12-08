@@ -2,8 +2,8 @@
 // The accesses as a table (UI-18, SEC-09, block `external-access`): name, kind (an MCP connection with the host its
 // client came by, the whole address in its title), role, created, last used and when it expires, each day with its time in the title, "never" as
 // plain as an expiry and an expired one marked; never a token. With the column of the user for the administration,
-// which revokes the access of whoever it belongs to. Revoking asks with the dry run and the own password first
-// (`confirm`, `reauthenticate`).
+// which revokes the access of whoever it belongs to. Revoking asks with the dry run and the signed-in user's password
+// first (`confirm`, `reauthenticate`).
 import { Plug } from "@lucide/vue";
 import { BButton } from "bootstrap-vue-next";
 import { ref } from "vue";

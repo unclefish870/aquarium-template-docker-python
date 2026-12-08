@@ -487,7 +487,7 @@ identifiers = [
 # drag and drop to reorder a list: useSortable of @vueuse/integrations on SortableJS, with keyboard operation and an
 # announcement for screen readers (UI-14)
 kind = "by need"
-about = "A list whose order the user decides, by dragging or with the keyboard."
+about = "A list the user reorders by dragging or with the keyboard."
 files = ["frontend/src/sortable/**", "frontend/tests/sortable/**"]
 # useSortable of @vueuse/integrations on SortableJS, and focus-trap, the optional peer of @vueuse/integrations that the
 # dialogs' focus trap needs; bootstrap-vue-next depends on both itself, so without this block they stay installed
@@ -523,7 +523,7 @@ identifiers = [
 # resizable panes: splitpanes in one wrapper, the splitters named and moved by keyboard (UI-14), the sizes a comfort
 # of the device; stacked on a narrow screen
 kind = "by need"
-about = "Two areas side by side whose sizes the user changes, such as a list and its details."
+about = "Two resizable panes side by side, such as a list and its details."
 files = ["frontend/src/panes/**", "frontend/tests/panes/**"]
 npm = ["splitpanes"]
 texts = ["vue.panes", "vue.workbench.section.panes", "vue.workbench.sample.detail", "vue.workbench.sample.role"]

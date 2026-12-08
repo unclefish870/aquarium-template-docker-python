@@ -43,8 +43,8 @@ license is certain:
 Record what was found and where: an entry `[[metadata_override]]` in `config/build/licenses.toml` with the license as
 SPDX expression and `evidence` naming the file and its place (§4). A component with **no license at all** belongs to
 its author with all rights reserved: it is not taken, also not from a registry. The way out is a request to the author
-for a license or a written permission (sent by the user, never by the agent), else a replacement, else own code written
-from the function, never from the foreign code. Only on the user's explicit wish, when no open-source way is
+for a license or a written permission (sent by the user, never by the agent), else a replacement, else custom code
+written from the function, never from the foreign code. Only on the user's explicit wish, when no open-source way is
 reasonable, does such a component go in, and then the program is never published (PRI-08).
 
 A dual license ("MIT OR Apache-2.0") is read as the user may choose; the more permissive branch decides the class. An
@@ -120,7 +120,7 @@ LIC-04):
 2. its copyright notices unchanged;
 3. the complete source of exactly the shipped version in the sources attachment of every program release
    (a Debian package's source comes with the Debian sources automatically);
-4. own changes to it published as source (better: no changes, only a wrapper);
+4. any changes made to it published as source (better: no changes, only a wrapper);
 5. the licenses of every library it links statically.
 
 A link to the upstream source is not enough: upstream may remove that version. How the file and its license reach the

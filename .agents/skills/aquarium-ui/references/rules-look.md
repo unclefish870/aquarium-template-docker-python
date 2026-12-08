@@ -28,7 +28,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   with `card-table` inside `table-responsive`. Utility classes only for spacing, alignment and the grid; the build
   keeps no others but Tabler's color classes, which belong to the components, so any other utility does nothing.
 - **Only existing classes:** every class comes from Tabler, from Bootstrap as Tabler ships it, or from the project's
-  own partials. Class names of own components describe the component, not its look; a component's root class may be
+  own partials. Class names of custom components describe the component, not its look; a component's root class may be
   its name alone (`theme-switch`). Before it uses a part, the agent reads its page in `docs/reference/tabler/`
   (Tabler's documentation for the version in the lock file, with a note on how it applies here) instead of guessing
   classes. A test checks that every class of the Vue components and the Django pages exists in the stylesheet, and
@@ -41,12 +41,12 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   without a prefix; the build adds Bootstrap's, which BootstrapVueNext reads too.
 - Dart Sass deprecation warnings are silenced for Tabler's sources only; the project's Sass uses `@use` and builds
   without warnings.
-- Own styles live in Sass partials, one per component, using only tokens (UI-11); Vue components have no `<style>`
+- Custom styles live in Sass partials, one per component, using only tokens (UI-11); Vue components have no `<style>`
   block. Plain CSS for layouts that Tabler does not cover: container queries and CSS grid, with tokens.
 
 Typical mistakes from plain Bootstrap, never made: a view with a `.container` of its own instead of the app's frame
 and `PageHeader`;
-`me-2` between buttons instead of `btn-list`; `bg-*` instead of `bg-*-lt` on badges; own shadows or borders on cards;
+`me-2` between buttons instead of `btn-list`; `bg-*` instead of `bg-*-lt` on badges; custom shadows or borders on cards;
 color, size, text or border utilities (`text-muted`, `fw-bold`, `w-100`, `float-end`, `border-top`); a link to a
 CDN; Tabler's icon classes (`ti ti-*`).
 
@@ -65,7 +65,7 @@ classes in every view": the look would spread over the markup instead of living 
 ## UI-07 Components: BootstrapVueNext
 
 **Rule.** Every interactive element (modal, dropdown, tooltip, popover, toast, offcanvas, tabs, form fields) comes from
-BootstrapVueNext. Own components exist only where BootstrapVueNext has none, built on its parts and Tabler's classes:
+BootstrapVueNext. Custom components exist only where BootstrapVueNext has none, built on its parts and Tabler's classes:
 the app's frame (`frontend/src/app/frame/`) and the components of STK-02, each with its rule of use. A choice from many
 is `ComboBox`, a thin wrapper of BootstrapVueNext's `BAutocomplete`. Two functions are used for feedback: `notify()`
 shows a toast with an `aria-live` region; `confirm()` shows a dialog that, for a changing or deleting command, first
@@ -78,7 +78,7 @@ shows its error ID (LOG-05). No other toast, dialog or component library is used
 and ARIA done once and tested by many projects. The dry run in `confirm()` shows the user what will happen before it
 happens.
 
-**Rejected alternatives.** "Own components for everything": much code for what a maintained library already does
+**Rejected alternatives.** "Custom components for everything": much code for what a maintained library already does
 well. "Bootstrap's own JavaScript next to Vue": two owners of the same DOM.
 
 ---

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The QR code of a second factor's key (block two-factor, SEC-09), for the own account and the sign-in alike: drawn
-// from the server's numbers and path, dark on light in either scheme, so that no markup of the server reaches the
-// page (SEC-08).
+// The QR code of a second factor's key (block two-factor, SEC-09), for the signed-in user's account and the sign-in
+// alike: drawn from the server's numbers and path, dark on light in either scheme, so that no markup of the server
+// reaches the page (SEC-08).
 import { useTexts } from "../texts";
 
 defineProps<{ side: number; path: string }>();

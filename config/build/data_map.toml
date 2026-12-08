@@ -13,7 +13,7 @@
 #   kept     how long, or what bounds it (DAT-17); for a folder of /data and a table of the external database what
 #            the user decided in planning: without end, or removed after a time or beyond a number by a scheduled
 #            command of the module that owns the data
-#   backup   whether a backup holds it, with the default settings (only /config and the own external database)
+#   backup   whether a backup holds it, with the default settings (only /config and the program's own external database)
 #
 # A module keeps files on /config only in its own folder program/<module>/, or as its group of documents
 # documents/<module>.tinydb (DAT-07), each with its own entry here. A building block's places stand between
@@ -102,7 +102,7 @@ name = "work/"
 kind = "config-folder"
 where = "/config"
 module = "kernel"
-purpose = "large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, when `/tmp` has no room; 1 GiB or 10 % of the volume stay free (DAT-08)"
+purpose = "large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, when `/tmp` has no room; 1 GiB or 10% of the volume stays free (DAT-08)"
 kept = "while the command runs; the upkeep of the worker removes what an ended process left"
 backup = false
 
@@ -239,7 +239,7 @@ name = ".work/"
 kind = "data-folder"
 where = "/data"
 module = "kernel"
-purpose = "large intermediate data of a running command when neither `/tmp` nor `/config` has room, one process at a time; 1 GiB or 10 % of the volume stay free (DAT-08)"
+purpose = "large intermediate data of a running command when neither `/tmp` nor `/config` has room, one process at a time; 1 GiB or 10% of the volume stays free (DAT-08)"
 kept = "while the command runs; the upkeep of the worker removes what an ended process left"
 backup = false
 

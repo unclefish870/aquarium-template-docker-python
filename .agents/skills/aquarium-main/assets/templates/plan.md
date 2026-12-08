@@ -80,7 +80,7 @@ the same ID (DOC-05).
 | Checks during the build | <…> |
 | Report pauses | <…> |
 | Planned stops for usage limits | <straight through / after every milestone / after every step / after every part of a step> |
-| Own acceptance | <…> |
+| User acceptance | <…> |
 | Independent review | <…> |
 | New session per milestone | <…> |
 | Step commits | <…> |

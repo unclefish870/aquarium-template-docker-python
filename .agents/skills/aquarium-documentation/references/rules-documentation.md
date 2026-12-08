@@ -401,11 +401,15 @@ messages and release notes.
 - American spelling: `-ize` and `-ization` (organize, normalization), `-yze` (analyze), `-or` (color, behavior),
   `-er` (center), `-og` (catalog), `-ense` (license, defense), a single `l` (canceled, labeled, modeling), judgment,
   artifact, gray, toward, afterward, percent.
+- American usage: the percent sign follows the number without a space (`80%`, `75–80%`); never `own` right after an
+  article: write `custom`, or a possessive (`its own`, `their own`, `the user's own`). German texts keep the space
+  before the percent sign.
 - Unchanged: the text of others quoted word for word (license texts, notices), the names and interfaces of other
   software (the error and the method of `asyncio` for a canceled task), file names that others ship, and every
   German text.
 - A structural test (`test_every_english_text_is_american`) checks every file of the repository against a list of
-  British forms and fails on each one it finds. A word it does not know yet goes into its list.
+  British forms and the two habits of German writing above, and fails on each one it finds. A word it does not know
+  yet goes into its list.
 
 **Why.** One spelling reads as one voice. Mixed spellings (one form on a page, the other in the code next to it) look
 careless and make searching unreliable: whoever searches for one form misses the other. American English is the

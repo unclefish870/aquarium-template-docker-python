@@ -47,7 +47,7 @@ def test_the_fixed_roles_exist_with_their_accounts(stores: tuple[AccountStore, R
     assert roles.get("nobody") is None
 
 
-def test_an_own_role_is_created_changed_renamed_and_deleted(
+def test_a_custom_role_is_created_changed_renamed_and_deleted(
     stores: tuple[AccountStore, RoleStore],
 ) -> None:
     accounts, roles = stores

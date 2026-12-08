@@ -64,22 +64,22 @@ series type), and the standard library. Take at least two candidates into the we
 | Overlap | none with the package, also not through its dependencies: a candidate that brings its own HTTP client, chart, toast, date or motion library is dropped, or bound in so that it uses ours |
 | Data | where it keeps anything follows DAT-01 and the data map; nothing in `localStorage` or IndexedDB that is program data |
 
-**Packages before own code** (STK-08). The best candidate is taken and made to fit: a wrapper, glue code, a
+**Packages before custom code** (STK-08). The best candidate is taken and made to fit: a wrapper, glue code, a
 translation of names and values, configuration, also when that costs more code and time than writing the function
 would. A finished package with a weakness is taken, and the weakness closed with code around it first: the program's
 own `Disk` for diskcache, a lock around cachetools. A change inside
 the package only as the controlled exception of STK-08: no wrapper can solve it, the license allows it, one patch file
 in `config/build/patches/` built into a self-provided package (REL-03), an ADR, and a pull request upstream if the
 project is maintained; never a copy of the package's code in the program. A detour that keeps a package beats a
-shortcut with own code, and a tie goes to the package.
+shortcut with custom code, and a tie goes to the package.
 
-**Own code** only under a proven limit, each with its evidence in the ADR:
+**Custom code** only under a proven limit, each with its evidence in the ADR:
 
 | Limit | Holds when | Not enough |
 | --- | --- | --- |
 | none exists | the wide search (registries, code hosts, distributions, authors' pages) finds nothing for the task | one search on PyPI or npm |
 | unsuitable | every candidate misses the core of the task, and nothing around it can add the missing part | "its interface is awkward", "it does more than we need" |
-| out of proportion | (1) the glue is larger or more complex than own code with tests **and** already does the core, the package an empty shell; (2) it needs private internals that updates break, and no isolated patch is possible; (3) a tiny part would pull in a foreign heavyweight (another framework or runtime, a native build chain, hundreds of MB), or the dependencies break a rule | "the glue is longer than the function" while the package still does the core; "many dependencies"; "own code would be just as good" |
+| out of proportion | (1) the glue is larger or more complex than custom code with tests **and** already does the core, the package an empty shell; (2) it needs private internals that updates break, and no isolated patch is possible; (3) a tiny part would pull in a foreign heavyweight (another framework or runtime, a native build chain, hundreds of MB), or the dependencies break a rule | "the glue is longer than the function" while the package still does the core; "many dependencies"; "custom code would be just as good" |
 | harm elsewhere | a security finding, a second tool for a purpose (STK-05), a blocked tool, the CSP, a data world, no wheel for an architecture, memory or start time beyond the limits | "one more dependency", "it is large" without a measured limit |
 | excluded by license or rule | the class is not allowed or not chosen (LIC-02, PRI-08), or a rule excludes it | – |
 
@@ -120,7 +120,8 @@ agent reads the row and uses the tool the same way, or not at all where the row 
 **The question to the user.** The tool is the agent's choice. In autonomous and guided mode it is logged and
 reported, not asked; a license question is W3 and a package that changes the plan or the image significantly is W5 in
 every mode. In expert mode the user gets one short decision: purpose, tool, license class, weight, the alternative of
-own code with its size and the limit of STK-08 it would need, and the recommendation (AUT-01). In planning it stands in `dependencies`.
+custom code with its size and the limit of STK-08 it would need, and the recommendation (AUT-01). In planning it stands
+in `dependencies`.
 
 ## 6. When the user names a tool
 
@@ -142,7 +143,7 @@ against one or two other candidates and say why it was chosen or not.
 | Need | Path |
 | --- | --- |
 | read EXIF data of photos | no package tool; candidates: a pure Python reader under a permissive license, or Debian's Exiv2 (GPL-2.0) as a separate program through the tool runner (LIC-03, LIC-04); `py3exiv2`, which links libexiv2 into the process, never |
-| a calendar view of schedules | no package tool for a month grid; weigh calendar components first; own code on Tabler's parts and the tokens only under a limit of STK-08 ("unsuitable" when no candidate can be made to fit the tokens and the CSP); ECharts' calendar for a heatmap of runs |
+| a calendar view of schedules | no package tool for a month grid; weigh calendar components first; custom code on Tabler's parts and the tokens only under a limit of STK-08 ("unsuitable" when no candidate can be made to fit the tokens and the CSP); ECharts' calendar for a heatmap of runs |
 | a protocol library with its own `requests.Session` | the library behind an adapter; its session gets `RequestsAdapter`, so `outgoing` checks the host, times and secrets |
 | a confetti moment when an import ends | no package tool; a small canvas library loaded with `import()` in one component, off with `prefers-reduced-motion` |
 | PDF reports | no package tool; weigh a pure Python generator against an external program; the license decides as much as the output |

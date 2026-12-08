@@ -1,5 +1,5 @@
 // notify() and confirm() (UI-07): a command with confirmation shows its dry run first; one marked `reauthenticate`
-// asks for the own password, which goes to POST /api/v1/confirmation (SEC-09).
+// asks for the signed-in user's password, which goes to POST /api/v1/confirmation (SEC-09).
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -81,7 +81,7 @@ describe("runConfirmed", () => {
     expect((await button("Delete")).disabled).toBe(true);
   });
 
-  it("asks for the own password first, and runs only when it is right", async () => {
+  it("asks for the signed-in user's password first, and runs only when it is right", async () => {
     const sent: unknown[] = [];
     server.use(
       http.post("/api/v1/confirmation", async ({ request }) => {

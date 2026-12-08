@@ -1,7 +1,7 @@
 // What the account's role grants (UI-04), as the session names it: the commands of the catalog it may run, `null` for
 // every one (the role admin). The app offers only what is granted: the views, their buttons and the palette's
 // entries; the server checks every call again (UI-18). Accounts, roles and the program's settings stay with
-// administrators, whatever an own role grants.
+// administrators, whatever a custom role grants.
 import type { RouteMeta } from "vue-router";
 import { type CommandInfo, commands } from "../api/generated";
 

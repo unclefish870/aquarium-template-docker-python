@@ -278,7 +278,7 @@ class DjangoAccessStore:
             return sum(_delete(model, rows) for model, rows in ended)
 
     def holding(self, role: str) -> int:
-        """How many accesses have an own role (`del role` refuses while any do)."""
+        """How many accesses have a custom role (`del role` refuses while any do)."""
         self._ready()
         with translated():
             return int(_rows().filter(role=role).count())

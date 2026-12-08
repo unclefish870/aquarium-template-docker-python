@@ -1,7 +1,7 @@
 """Roles as the role commands show and change them (UI-04, SEC-09).
 
 Every account has exactly one role. The fixed roles `read`, `operate` and `admin` always exist
-and never change; an own role grants the commands its administrator chose, of any level, but
+and never change; a custom role grants the commands its administrator chose, of any level, but
 never the management of accounts and roles, which stays with `admin`.
 """
 
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from app.kernel.errors import DomainError
 from app.kernel.requester import FIXED_ROLES
 
-# An own role's name: a lowercase letter, then lowercase letters, digits and hyphens, at most 40.
+# A custom role's name: a lowercase letter, then lowercase letters, digits and hyphens, at most 40.
 _NAME = re.compile(r"[a-z][a-z0-9-]{0,39}")
 
 
@@ -22,7 +22,7 @@ class RoleSummary:
     Attributes:
         name: The role's name.
         fixed: Whether it is one of the fixed roles, which follow the commands' levels.
-        commands: The keys of the commands an own role grants, sorted; empty for a fixed role.
+        commands: The keys of the commands a custom role grants, sorted; empty for a fixed role.
         accounts: How many accounts have it.
     """
 
@@ -34,7 +34,7 @@ class RoleSummary:
 
 @dataclass(frozen=True, slots=True)
 class RoleList:
-    """The result of `dir role`: the fixed roles first, then the own roles by name.
+    """The result of `dir role`: the fixed roles first, then the custom roles by name.
 
     Attributes:
         roles: The roles of this page.
@@ -52,7 +52,7 @@ class RoleReport:
     Attributes:
         name: The role, under its new name after a renaming.
         fixed: Whether it is a fixed role.
-        commands: The keys of the commands it grants as an own role, sorted.
+        commands: The keys of the commands it grants as a custom role, sorted.
         accounts: How many accounts have it.
         changed: Whether something was changed; `False` after `--dry-run` and for `type role`.
     """
@@ -70,7 +70,7 @@ class RoleReport:
 
 
 def checked_role_name(name: str) -> str:
-    """Returns a new own role's name without surrounding spaces.
+    """Returns a new custom role's name without surrounding spaces.
 
     Raises:
         DomainError: The name breaks the pattern (`role_name_invalid`) or is a fixed role's
@@ -114,7 +114,7 @@ def check_unused(role: RoleSummary, held: int = 0) -> None:
 
 
 def checked_commands(wanted: tuple[str, ...], grantable: frozenset[str]) -> tuple[str, ...]:
-    """Returns the keys of the commands an own role is given, each named as typed or by its key.
+    """Returns the keys of the commands a custom role is given, each named as typed or by its key.
 
     `dir job` and `dir_job` name the same command.
 

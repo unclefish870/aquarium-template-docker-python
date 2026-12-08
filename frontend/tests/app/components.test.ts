@@ -222,10 +222,10 @@ describe("the stat card", () => {
     const wrapper = await mountPart(StatCard, {
       label: "Memory",
       value: 2284,
-      hint: ["2,284 MB of 13,803 MB in use", "pressure 0 %"],
+      hint: ["2,284 MB of 13,803 MB in use", "pressure 0%"],
     });
     const lines = wrapper.findAll(".text-secondary > div").map((line) => line.text());
-    expect(lines).toEqual(["2,284 MB of 13,803 MB in use", "pressure 0 %"]);
+    expect(lines).toEqual(["2,284 MB of 13,803 MB in use", "pressure 0%"]);
   });
 
   it("takes a chart and actions through slots", async () => {

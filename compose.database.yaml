@@ -10,8 +10,8 @@
 # gets `DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` in `environment:`, `db` gets
 # `POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` instead of POSTGRES_PASSWORD_FILE and loses `secrets:`,
 # and the `secrets:` at the end goes; .env is never handed to the container as a whole. The server has no published
-# port and sits in a network of its own without a way out; its data stay in the volume `database`, and the program's
-# backups export them (BAK-02).
+# port and sits in a network of its own without a way out; its data stays in the volume `database`, and the program's
+# backups export it (BAK-02).
 
 services:
   app:

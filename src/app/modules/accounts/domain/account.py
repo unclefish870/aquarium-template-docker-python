@@ -19,7 +19,7 @@ class AccountSummary:
 
     Attributes:
         name: The name it signs in with.
-        role: Its one role (UI-04): `read`, `operate`, `admin` or an own role.
+        role: Its one role (UI-04): `read`, `operate`, `admin` or a custom role.
         two_factor: Whether its second factor is switched on (block `two-factor`).
         joined: When it was created.
         last_login: When it last signed in; `None` if never.

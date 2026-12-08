@@ -115,7 +115,7 @@
     fill: var(--color-text);
   }
 
-  // The open lock of a call without authorization: Swagger UI fades it to 40 %, below the 3:1 of a control (UI-14);
+  // The open lock of a call without authorization: Swagger UI fades it to 40%, below the 3:1 of a control (UI-14);
   // its shape tells it from the closed one.
   svg.unlocked {
     color: var(--color-control);

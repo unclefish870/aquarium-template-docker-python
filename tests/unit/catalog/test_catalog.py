@@ -135,7 +135,7 @@ def test_the_programs_own_verbs_follow_the_rule() -> None:
     assert _own_verb_findings(OWN, COMMANDS, TEXTS) == []
 
 
-def test_the_check_of_own_verbs_finds_each_kind() -> None:
+def test_the_check_of_the_programs_own_verbs_finds_each_kind() -> None:
     difference = {"import": "import takes files the user gives; harvest collects pages itself"}
     own = (
         OwnVerb("harvest", difference),

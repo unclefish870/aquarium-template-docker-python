@@ -15,8 +15,8 @@ whatever the mode (PLN-01).
 | Mode | The agent decides itself (by the skills, recorded) | The agent asks |
 | --- | --- | --- |
 | Autonomous | everything within the approved plan, with the deviation authority under fixed criteria (AUT-05) | nothing during the build; what cannot wait for an answer gets a provisional choice and is asked in the closing milestone (AUT-10) |
-| Guided (half autonomous) | everything technical: which package, a fix, a change inside a package, own code, the structure of the code, by the rules and with an ADR (STK-08) | facts and preferences (PRI-09); questions of content and structure where several ways lead to the goal ("this way or that?", "from this source or that one?", which flow, what comes when); the important decisions W1–W7 as AUT-02 defines them; and whenever it is in real doubt. It reports more often: a short report after every step, without stopping. |
-| Expert | only what the rules fix unambiguously | in addition to guided: the technical questions, such as a package or own code, a change inside a package, the choice of a library, the cut of the modules and the shape of an interface; coarser than a code review, bundled in rounds of at most three (PLN-07), each with a clear recommendation based on the skills |
+| Guided (half autonomous) | everything technical: which package, a fix, a change inside a package, custom code, the structure of the code, by the rules and with an ADR (STK-08) | facts and preferences (PRI-09); questions of content and structure where several ways lead to the goal ("this way or that?", "from this source or that one?", which flow, what comes when); the important decisions W1–W7 as AUT-02 defines them; and whenever it is in real doubt. It reports more often: a short report after every step, without stopping. |
+| Expert | only what the rules fix unambiguously | in addition to guided: the technical questions, such as a package or custom code, a change inside a package, the choice of a library, the cut of the modules and the shape of an interface; coarser than a code review, bundled in rounds of at most three (PLN-07), each with a clear recommendation based on the skills |
 
 **Explaining the choice.** `autonomy_level` is a preference (PRI-09): the agent presents the three modes as equals and
 marks none. For each it says, in the user's working language and without jargon, what the mode means for the user:
@@ -56,10 +56,10 @@ chooses without knowing how often the build will stop and how long it takes.
 | W3 | legal consequences (licenses) | weak copyleft, AGPL, non-open-source components |
 | W4 | publishes something | push, release, registry, repository settings |
 | W5 | changes the content or size of the plan significantly | a function the plan does not have, a much larger image, a Python version that a dependency does not support yet; a new package only when it changes the plan or the image this much |
-| W6 | choice between fundamentally different solutions of content or structure | a different source of data, a different storage concept, a different process model, a different order of the flow; never the choice of a package, a fix or own code, which is technical (STK-08) |
+| W6 | choice between fundamentally different solutions of content or structure | a different source of data, a different storage concept, a different process model, a different order of the flow; never the choice of a package, a fix or custom code, which is technical (STK-08) |
 | W7 | contradictory requirements | two acceptance criteria that cannot both be met |
 
-Technical choices (a package, a fix, a change inside a package, own code, the structure of the code) are no important
+Technical choices (a package, a fix, a change inside a package, custom code, the structure of the code) are no important
 decision by themselves; the agent decides them by the rules and records them, and asks them only in expert mode
 (AUT-01). A license question stays W3 in every mode.
 
@@ -104,7 +104,7 @@ item of its own (PLN-19).
 | Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `full` at the milestone end); the options come from `testing`, not asked twice |
 | Report pauses | after every step / after every milestone / only at the end | preference | – |
 | Planned stops for usage limits | straight through / after every milestone / after every step / after every part of a step | preference | – |
-| Own acceptance | at milestones with a visible result / no | preference | – |
+| User acceptance | at milestones with a visible result / no | preference | – |
 | Independent review | per step / per milestone / only at the end | expert question | per milestone |
 | New session per milestone | yes / no | expert question | yes |
 | Step commits | agent autonomously / agent prepares, user commits | preference | – |
@@ -113,7 +113,7 @@ item of its own (PLN-19).
 | Installations in the development environment and the playground (PRI-15, AUT-09) | ask every time / allowed in advance for this project | preference | – |
 | Push | decided through `permissions`, nowhere else | – | – |
 
-**Autonomous mode:** report pauses, own acceptance, step commits and milestone merge are derived from the mode and
+**Autonomous mode:** report pauses, user acceptance, step commits and milestone merge are derived from the mode and
 not asked: reports only at the end, no acceptance pauses, commits and milestone merges by the agent. The user may set
 hold points instead during planning. The agent uses a new
 session per milestone where its tool allows it (for example, subagents). In every mode, the "Current state" section of

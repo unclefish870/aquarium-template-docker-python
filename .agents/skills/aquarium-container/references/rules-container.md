@@ -345,13 +345,13 @@ The table is the reference. If a system on the user's machine shows another menu
 the agent adapts the file, the start test below proves it, and `docs/installation.md` notes the difference.
 
 **Memory limit.** The agent asks whether the user wants a memory limit for the container (a preference, PRI-09) and
-explains both sides: with a limit, the emergency mode (CTR-16) steps down at 85 % of the container's own share, and if
+explains both sides: with a limit, the emergency mode (CTR-16) steps down at 85% of the container's own share, and if
 memory still runs out the kernel ends a process of this container, which `serve` restarts, while the other containers
 of the host notice nothing; without a limit, the emergency mode measures against the free memory of the whole
 machine and steps down late, and the kernel may end the largest process of the host, which can be another container
 or a service of the system; a limit that is too low keeps the program in the emergency mode or ends large jobs. Only
 on a yes does a limit go into the files (`mem_limit` in Compose, `--memory` in Unraid's `ExtraParams`), with the value
-the agent measured (the peak of `docker stats` in the start test below and in the load test, plus 50 %) and the user
+the agent measured (the peak of `docker stats` in the start test below and in the load test, plus 50%) and the user
 confirmed. `docs/installation.md` explains the limit and where to set it in either case.
 
 **Testing.** For every new or changed file the agent runs three steps and fixes the file until they pass:

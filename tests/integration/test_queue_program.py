@@ -93,7 +93,7 @@ def test_a_job_that_fails_keeps_its_error_and_the_cli_shows_it(cli: Cli) -> None
     assert "Job 1: verify" in shown.stdout
     assert "Error: " in shown.stdout
     # What its process used, from the kernel once it ended (UI-13).
-    assert re.search(r"Used: \d+ % of a core on average, at most \d+\.\d MB", shown.stdout)
+    assert re.search(r"Used: \d+% of a core on average, at most \d+\.\d MB", shown.stdout)
     assert (
         json.loads(cli("type", "job", "1", "--json").stdout)["error"]["key"] == "backup_not_found"
     )

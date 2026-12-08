@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The own accesses from outside (UI-18, SEC-09, block `external-access`), a page of the own profile and back to it:
-// the list, a new access with its role and expiry, the token once in a dialog, revoking. Every user has only their
-// own here, administrators too; the administration lists those of every user. Without HTTPS the page warns first.
+// The signed-in user's accesses from outside (UI-18, SEC-09, block `external-access`), a page of the profile and back
+// to it: the list, a new access with its role and expiry, the token once in a dialog, revoking. Every user has only
+// their own here, administrators too; the administration lists those of every user. Without HTTPS the page warns first.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton } from "bootstrap-vue-next";
 import { computed, ref } from "vue";

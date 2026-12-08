@@ -66,16 +66,18 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
    deviation with consequences and the user's explicit decision. Another tool for a purpose of the package is the one
    exception: it is declined. (PRI-04, PRI-05, STK-05)
 4. The package: for every purpose exactly one tool from `aquarium-stack`, used by its rule of use; never a second tool for
-   the same purpose; what the package does not cover is added with an ADR; blocked tools never. Packages before own
-   code: a finished package is made to fit even at effort; own code only under a proven limit. (STK-01–STK-08)
+   the same purpose; what the package does not cover is added with an ADR; blocked tools never. Packages before custom
+   code: a finished package is made to fit even at effort; custom code only under a proven limit. (STK-01–STK-08)
 5. Ask by the kind of question: recommend on expert questions, present preferences as equal options, help find out
-   facts; never ask twice. At most three questions per round, own answer always possible. (PRI-09, PLN-07)
+   facts; never ask twice. At most three questions per round, an answer in the user's own words always possible.
+   (PRI-09, PLN-07)
 6. Start round: working language, kind of start (new, conversion, extension), deployment targets, architecture, AI
    tools. Then listen, confirm summaries, ask the transition question before targeted questions. (PLN-02–PLN-04)
 7. Completion gate: no plan approval and no project code while an applicable mandatory item is open; before every
    approval a fresh context reviews the plan from the documents alone. (PLN-05, PLN-06, PLN-21)
-8. No project code before plan approval; build only what the approved plan and its scope contain; own ideas go to the
-   suggestions list; experiments only in `playground/`, never moved into the program. (PLN-13, PLN-14, PLN-19, PLN-20)
+8. No project code before plan approval; build only what the approved plan and its scope contain; the agent's own ideas
+   go to the suggestions list; experiments only in `playground/`, never moved into the program.
+   (PLN-13, PLN-14, PLN-19, PLN-20)
 9. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
 10. Git always. Without GitHub the work happens on `main`; with GitHub one branch per milestone, merged through a
@@ -190,7 +192,7 @@ items of §2; every area skill lists the traps of its own tools.
 | --- | --- | --- |
 | start coding once the idea is clear | plan approval first, then the setup step M1-S1 | PLN-14, SET-01 |
 | suggest a better-known tool (FastAPI, Celery, React, Tailwind …) | the package tool for that purpose; another one is declined | STK-01, STK-05 |
-| write a small helper for a solved problem (a parser, a retry loop, a date format) | a finished package, made to fit; own code only under a proven limit | STK-08 |
+| write a small helper for a solved problem (a parser, a retry loop, a date format) | a finished package, made to fit; custom code only under a proven limit | STK-08 |
 | one route or view per feature | one use case and one catalog command; CLI, API and MCP come from the catalog | ARC-13, CLI-01 |
 | install with `pip`, `npm` or `npx` wherever it is needed | pinned in the lock files and `targets.toml`, added in the dev container | PRI-15, AUT-09 |
 | keep state in a module global or in process memory | the database is the shared state of all processes | ARC-01 |
@@ -344,8 +346,8 @@ is confident": confidence is not evidence; a provable defect is.
 2. a solution without deviating from the rule is provably impossible.
 
 Then it proposes the alternative (guided and expert modes) or applies it under the deviation authority with its
-escalation ladder, six criteria, ADR, own commit and block list (autonomous mode, AUT-05 to AUT-08). Otherwise neither
-the agent nor the assistant ever proposes a rule deviation on its own initiative.
+escalation ladder, six criteria, ADR, a separate commit and block list (autonomous mode, AUT-05 to AUT-08). Otherwise
+neither the agent nor the assistant ever proposes a rule deviation on its own initiative.
 
 **Why.** A deviation costs more than its own diff: it breaks the guarantee that every Aquarium project behaves alike,
 and it complicates every later standards update. That cost is only justified when the rule demonstrably cannot work.
@@ -590,7 +592,7 @@ unused code still has to be tested, understood and updated.
 
 ## PRI-12 Dependency quality
 
-**Rule.** Packages come before own code (STK-08); the standard library, Django and Vue come first among them and
+**Rule.** Packages come before custom code (STK-08); the standard library, Django and Vue come first among them and
 count as prescribed means. Every dependency must fit the license
 matrix (LIC-02), be actively maintained and have few transitive dependencies. Every dependency appears in the plan
 with purpose, license class and reason; a new one during the build is asked as W3 (license) or W5 (changes the plan
@@ -771,8 +773,8 @@ fits without bending the architecture:
    (STK-01) already offers it: use it as its rule of use says.
 4. **A finished package does it.** For a general task (a format, a protocol, an algorithm, a widget) search widely
    and take a finished package, made to fit with a wrapper, glue and translation, also at considerable effort
-   (STK-08). A detour that keeps a package beats a shortcut with own code.
-5. **A small new piece.** The program's own business rule, or own code under a proven limit of STK-08: write it where
+   (STK-08). A detour that keeps a package beats a shortcut with custom code.
+5. **A small new piece.** The program's own business rule, or custom code under a proven limit of STK-08: write it where
    its invariant belongs, as a use case with its catalog command (ARC-13).
 6. **The structure hides the owner.** Refactor first, as a step of its own that changes no behavior (QUA-15), then
    build on it.
@@ -973,12 +975,12 @@ suggestions; a new wish goes through planning as an extension cycle (PLN-18) bef
 
 The autonomy mode decides which new questions reach the user (AUT-01). Guided asks facts, preferences, forks of
 content or structure ("this way or that?", "from this source or that one?") and the important decisions (W1–W7,
-AUT-02), and decides everything technical itself and logs it (AUT-03): which package, a fix, own code. Expert asks the
-technical questions as well, bundled and each with a clear recommendation from the skills. Autonomous asks nothing,
+AUT-02), and decides everything technical itself and logs it (AUT-03): which package, a fix, custom code. Expert asks
+the technical questions as well, bundled and each with a clear recommendation from the skills. Autonomous asks nothing,
 takes the safe or easiest-to-change option, marks it provisional and asks the collected questions in the closing
-milestone (AUT-10). When the user chooses the mode, the agent explains each one with the user's own part, the
-duration and how often it stops and asks (AUT-01). Planned stops for usage limits are a separate question, asked in
-every mode (AUT-04): they stop the work, they ask nothing. The form of every question is §3.
+milestone (AUT-10). When the user chooses the mode, the agent explains each one with the user's own part, the duration
+and how often it stops and asks (AUT-01). Planned stops for usage limits are a separate question, asked in every mode
+(AUT-04): they stop the work, they ask nothing. The form of every question is §3.
 
 ## 7. Rules of this area
 
@@ -1281,7 +1283,7 @@ equals, the pre-release only when the project publishes; for a pre-release the s
 
 - **Recommend actively** on the expert questions: where working data lives (DAT-02), reverse proxy and HTTPS beyond
   "this machine" (SEC-07), backup schedule, place and encryption (BAK), the license (LIC-01), how long working data
-  stay (`data_retention`, DAT-17; a rule that removes data counts only when the user states or confirms it), the
+  stays (`data_retention`, DAT-17; a rule that removes data counts only when the user states or confirms it), the
   accessibility level, the first password, the backup key, the dependencies and the edge cases.
 - **Building blocks** (BLK-02). An asked block follows the answer to its item; a block by need is never asked on its
   own: list those the functions call for under `building_blocks`, each with its function (BLK-04).
@@ -1344,7 +1346,7 @@ Write `records/plan.md` from the template (PLN-10), in this order, each part che
     `records/decisions.md`. The short form in `AGENTS.md` "Project decisions" follows in the setup step, after
     `scripts/setup apply` (PLN-05, DOC-11).
 
-Own ideas go to the "Suggestions" list with one sentence of reason, never into the plan (PLN-13).
+The agent's own ideas go to the "Suggestions" list with one sentence of reason, never into the plan (PLN-13).
 
 ## 7. Design phase
 
@@ -1393,7 +1395,7 @@ program.
 | PLN-10 | The plan's contents, approved explicitly |
 | PLN-11 | No silent assumptions: every edge case decided or marked for confirmation |
 | PLN-12 | Brainstorming only for open project questions |
-| PLN-13 | No scope drift; own ideas go to the suggestions list |
+| PLN-13 | No scope drift; the agent's own ideas go to the suggestions list |
 | PLN-14 | Template code is the base; no project code before approval; experiments in the playground |
 | PLN-15 | Inbox: collect, incorporate, clean up |
 | PLN-16 | Design phase before the first screen |
@@ -1592,8 +1594,8 @@ and each part follows its own kind.
 | `doc_languages` | languages of the program's documents (DOC-06): English only, English and German, or German only; the agent recommends English and German to a German-speaking user and advises against German only | expert question (the recommendation follows from the user's language) |
 | `ui_languages` | languages of the program's interface (UI-15): English always, German as a second language if wanted | preference |
 | `building_blocks` | the blocks by need (`sortable`, `dashboard`, `panes`; BLK-02) the program's functions call for, each with the function that needs it; never asked block by block: the agent lists them from the confirmed requirements and the interface concept (BLK-04); the base is always there (STK-03), the asked blocks have their own items, and blocks that turn out unused go in the closing milestone | expert question (the agent's list, confirmed with the plan) |
-| `working_data` | which working data the program processes and where they live (DAT-01, DAT-02): files under `/data` (local volume or NAS share), folders another program owns as external paths (each with its purpose and whether the program may write there, DAT-01), or an external database (recommended PostgreSQL, block `external-db`, DAT-13; a database another system owns only read); the answers decide what the setup step prunes (`external-db`, `example-db`); the internal data stay on the local `/config` volume | fact (where the data live today), expert question (where they are kept) |
-| `data_retention` | how long working data stay (DAT-01, DAT-17): for every folder of the program under `/data` and every table of its own external database, whether the data may grow without end or are removed after a time or beyond a number; the user decides for their program. Removing is a scheduled job of the program (DAT-16), never the clean-up; the answer is the `kept` of the entry in the data map | expert question by the kind of data (what cannot be replaced stays, what can be made again may go); a rule that removes data explicit only: "everything as recommended" never accepts one |
+| `working_data` | which working data the program processes and where it lives (DAT-01, DAT-02): files under `/data` (local volume or NAS share), folders another program owns as external paths (each with its purpose and whether the program may write there, DAT-01), or an external database (recommended PostgreSQL, block `external-db`, DAT-13; a database another system owns only read); the answers decide what the setup step prunes (`external-db`, `example-db`); the internal data stays on the local `/config` volume | fact (where the data lives today), expert question (where it is kept) |
+| `data_retention` | how long working data stays (DAT-01, DAT-17): for every folder of the program under `/data` and every table of its own external database, whether the data may grow without end or is removed after a time or beyond a number; the user decides for their program. Removing is a scheduled job of the program (DAT-16), never the clean-up; the answer is the `kept` of the entry in the data map | expert question by the kind of data (what cannot be replaced stays, what can be made again may go); a rule that removes data explicit only: "everything as recommended" never accepts one |
 | `backup` | schedule, encryption, location of `/data` (it holds the backups, BAK-05), how strictly a backup another key signed is treated (`backup.signature`: `soft` restores it with a warning, `strict` asks for its fingerprint, BAK-03), that an external database of the program's own is the second part of every backup and needs room on `/config` (BAK-02), and whether the program also backs up the other working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |
 | `accessibility` | baseline (always) or WCAG 2.2 AA | expert question (baseline, unless the requirements name users who need more) |
 | `network_access` | this machine only / home network / internet | preference |
@@ -1844,7 +1846,7 @@ a sample design, only the starting value (UI-11); every program gets its own.
    - **a finished design** of the user (drafts, a style guide): one prototype that rebuilds it as faithfully as
      possible; a conversion keeps the old look this way (CNV-03).
 3. **Only with the package's means:** the tokens of `ui.json`, Tabler's approved parts, the template's components, the
-   tools of the package and own partials on tokens (UI-06, UI-11); never another library or a second way for
+   tools of the package and custom partials on tokens (UI-06, UI-11); never another library or a second way for
    something the package covers (STK-05). What the package does not cover, an effect for instance, is added by STK-06:
    built on tokens in a partial of the program's own, else the smallest maintained tool (UI-11).
 4. **Where a rule stands in the way** of an exact rebuild (contrast of 4.5:1 and 3:1, the CSP, accessibility, Lucide
@@ -2211,7 +2213,7 @@ and check:
 1. Every requirement has a function; every function has its module, its mechanism, its milestone and step, its
    acceptance criteria and its entry in the functional specification.
 2. Every acceptance criterion can be tested; every function the user sees has its four cases.
-3. The plan adds nothing the requirements do not carry; own ideas are in the suggestions list.
+3. The plan adds nothing the requirements do not carry; the agent's own ideas are in the suggestions list.
 4. The scope and its version, the building blocks table and the mandatory items agree with each other and with the
    requirements summary.
 5. Every tool beyond the package has its purpose, its license class and its ADR (STK-06).
@@ -3343,7 +3345,7 @@ What the old program does stays; how it does it becomes Aquarium's way. The area
 | `fetch`, axios, React Query, Redux, Zustand, Vuex | Pinia Colada over the generated client; Pinia only for interface state | `aquarium-frontend` |
 | WebSockets, Server-Sent Events | polling with `after` and ETag | `aquarium-frontend` |
 | i18next, vue-i18n, texts in the code | i18n JSON and `t()` | `aquarium-frontend` |
-| Tailwind, MUI, Bootstrap's JavaScript, own CSS, an icon font | Tabler's Sass with tokens from `ui.json`, BootstrapVueNext, the template's components, Lucide | `aquarium-ui` |
+| Tailwind, MUI, Bootstrap's JavaScript, custom CSS, an icon font | Tabler's Sass with tokens from `ui.json`, BootstrapVueNext, the template's components, Lucide | `aquarium-ui` |
 | Chart.js, Recharts, D3 charts | Apache ECharts | `aquarium-ui` |
 | pip, Poetry, Pipenv, yarn, pnpm, bun | uv and npm with their lock files | `aquarium-stack` |
 
@@ -3375,9 +3377,9 @@ The planning of a new program with these additions:
   criteria, written from the user's view, not copied from the old code.
 - `conversion_path` and `migration` are among the mandatory items; `migration` is answered by the approved report
   and the migration path.
-- The milestones, in this order: the setup step (CNV-06); then the modules, in the order their data depends on each
-  other, each one rebuilding its functions with their characterization tests green; the data migration once the
-  modules that own the data exist (CNV-10); the closing milestone (FIN-01).
+- The milestones, in this order: the setup step (CNV-06); then the modules, in the order in which the modules depend on
+  each other's data, each one rebuilding its functions with their characterization tests green; the data migration once
+  the modules that own the data exist (CNV-10); the closing milestone (FIN-01).
 - **Scope "single modules"** (PLN-19): each converted module takes over its functions and their data completely; the
   old program stops offering them when the user switches; a piece of data is written by only one of the two programs
   at a time.
@@ -4557,7 +4559,7 @@ the map of all skills are there. Tests and gates are in `aquarium-testing`; the 
   **guided** (questions of content and structure, W1–W7 and real doubt; a short report after every step), **expert**
   (also the technical questions, bundled with recommendations; clearly the longest). Rules and quality are the same in
   every mode. Autonomous mode carries the deviation authority, named when the user picks it (AUT-05).
-- **The working agreement** (AUT-04): checks during the build, report pauses, own acceptance, independent review, a
+- **The working agreement** (AUT-04): checks during the build, report pauses, user acceptance, independent review, a
   new session per milestone, who commits, who merges, the playground on the agent's initiative, installations in the
   dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
   report pauses, the acceptance, the commits and the merges.
@@ -4593,7 +4595,7 @@ Every part in detail: [guide-step.md](references/guide-step.md).
 | Kind | Autonomous | Guided | Expert |
 | --- | --- | --- | --- |
 | fixed by the rules | agent | agent | agent |
-| technical and open: package, patch or own code, module cut, interface | agent, recorded | agent, recorded | user, bundled, with a recommendation |
+| technical and open: package, patch or custom code, module cut, interface | agent, recorded | agent, recorded | user, bundled, with a recommendation |
 | content, structure, facts, preferences | provisional, asked at the end (AUT-10) | user | user |
 | important, W1–W7 (AUT-02) | never crossed: block list, collected (AUT-08, AUT-10) | user | user |
 
@@ -4615,13 +4617,13 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 
 1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates full`, and
    `scripts/gates mutation` when the project keeps it, at the user's choices, QUA-14); every criterion of the milestone proven by a
-   test; the image builds, starts and answers `health`; the reviews and the own acceptance of the working agreement
+   test; the image builds, starts and answers `health`; the reviews and the user acceptance of the working agreement
    (REV-01); what could not run is named.
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).
 3. **The version step** as the last commit: `chore(version): set version X.Y.Z` (GIT-07, `aquarium-release` §3).
 4. **Without GitHub:** the annotated tag on `main`. **With GitHub:** push, pull request, CI green, "Create a merge
    commit", the tag on the merge commit, the branch deleted; within `permissions` (GIT-07, GIT-10).
-5. **Stop** where the report pauses, the own acceptance or the planned stops say; a new session for the next
+5. **Stop** where the report pauses, the user acceptance or the planned stops say; a new session for the next
    milestone when the agreement says so.
 
 Commands: [guide-git.md](references/guide-git.md) §3.
@@ -4778,8 +4780,8 @@ whatever the mode (PLN-01).
 | Mode | The agent decides itself (by the skills, recorded) | The agent asks |
 | --- | --- | --- |
 | Autonomous | everything within the approved plan, with the deviation authority under fixed criteria (AUT-05) | nothing during the build; what cannot wait for an answer gets a provisional choice and is asked in the closing milestone (AUT-10) |
-| Guided (half autonomous) | everything technical: which package, a fix, a change inside a package, own code, the structure of the code, by the rules and with an ADR (STK-08) | facts and preferences (PRI-09); questions of content and structure where several ways lead to the goal ("this way or that?", "from this source or that one?", which flow, what comes when); the important decisions W1–W7 as AUT-02 defines them; and whenever it is in real doubt. It reports more often: a short report after every step, without stopping. |
-| Expert | only what the rules fix unambiguously | in addition to guided: the technical questions, such as a package or own code, a change inside a package, the choice of a library, the cut of the modules and the shape of an interface; coarser than a code review, bundled in rounds of at most three (PLN-07), each with a clear recommendation based on the skills |
+| Guided (half autonomous) | everything technical: which package, a fix, a change inside a package, custom code, the structure of the code, by the rules and with an ADR (STK-08) | facts and preferences (PRI-09); questions of content and structure where several ways lead to the goal ("this way or that?", "from this source or that one?", which flow, what comes when); the important decisions W1–W7 as AUT-02 defines them; and whenever it is in real doubt. It reports more often: a short report after every step, without stopping. |
+| Expert | only what the rules fix unambiguously | in addition to guided: the technical questions, such as a package or custom code, a change inside a package, the choice of a library, the cut of the modules and the shape of an interface; coarser than a code review, bundled in rounds of at most three (PLN-07), each with a clear recommendation based on the skills |
 
 **Explaining the choice.** `autonomy_level` is a preference (PRI-09): the agent presents the three modes as equals and
 marks none. For each it says, in the user's working language and without jargon, what the mode means for the user:
@@ -4819,10 +4821,10 @@ chooses without knowing how often the build will stop and how long it takes.
 | W3 | legal consequences (licenses) | weak copyleft, AGPL, non-open-source components |
 | W4 | publishes something | push, release, registry, repository settings |
 | W5 | changes the content or size of the plan significantly | a function the plan does not have, a much larger image, a Python version that a dependency does not support yet; a new package only when it changes the plan or the image this much |
-| W6 | choice between fundamentally different solutions of content or structure | a different source of data, a different storage concept, a different process model, a different order of the flow; never the choice of a package, a fix or own code, which is technical (STK-08) |
+| W6 | choice between fundamentally different solutions of content or structure | a different source of data, a different storage concept, a different process model, a different order of the flow; never the choice of a package, a fix or custom code, which is technical (STK-08) |
 | W7 | contradictory requirements | two acceptance criteria that cannot both be met |
 
-Technical choices (a package, a fix, a change inside a package, own code, the structure of the code) are no important
+Technical choices (a package, a fix, a change inside a package, custom code, the structure of the code) are no important
 decision by themselves; the agent decides them by the rules and records them, and asks them only in expert mode
 (AUT-01). A license question stays W3 in every mode.
 
@@ -4867,7 +4869,7 @@ item of its own (PLN-19).
 | Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `full` at the milestone end); the options come from `testing`, not asked twice |
 | Report pauses | after every step / after every milestone / only at the end | preference | – |
 | Planned stops for usage limits | straight through / after every milestone / after every step / after every part of a step | preference | – |
-| Own acceptance | at milestones with a visible result / no | preference | – |
+| User acceptance | at milestones with a visible result / no | preference | – |
 | Independent review | per step / per milestone / only at the end | expert question | per milestone |
 | New session per milestone | yes / no | expert question | yes |
 | Step commits | agent autonomously / agent prepares, user commits | preference | – |
@@ -4876,7 +4878,7 @@ item of its own (PLN-19).
 | Installations in the development environment and the playground (PRI-15, AUT-09) | ask every time / allowed in advance for this project | preference | – |
 | Push | decided through `permissions`, nowhere else | – | – |
 
-**Autonomous mode:** report pauses, own acceptance, step commits and milestone merge are derived from the mode and
+**Autonomous mode:** report pauses, user acceptance, step commits and milestone merge are derived from the mode and
 not asked: reports only at the end, no acceptance pauses, commits and milestone merges by the agent. The user may set
 hold points instead during planning. The agent uses a new
 session per milestone where its tool allows it (for example, subagents). In every mode, the "Current state" section of
@@ -5160,7 +5162,7 @@ positive:
   `config/build/gates.toml` (QUA-14); what could not run on this machine is named in the milestone report,
 - every acceptance criterion of the milestone proven by a test,
 - the container builds, starts and answers `health` (smoke test),
-- reviews (REV-01) and own acceptance done as agreed in the working agreement (AUT-04),
+- reviews (REV-01) and user acceptance done as agreed in the working agreement (AUT-04),
 - milestone report written and the resumable state reached (GIT-12).
 
 **Why.** The end of a milestone is the moment it is accepted. Everything that "done" means for a milestone is checked
@@ -5321,7 +5323,7 @@ subject says what, the body why, the footer where it belongs.
 "Messages in the working language": the history is read by agents and contributors of any language; English is the
 common ground. "A body on every commit": small commits get filler that repeats the subject. "The how in the body": it
 duplicates the diff and goes stale. "A package such as commitlint": a Node tool and its configuration for a check of a
-few lines; the own script needs nothing.
+few lines; the project's own script needs nothing.
 
 **Applies when.** Every commit.
 
@@ -5588,7 +5590,7 @@ quality; only who decides and how often I stop differ. You can switch at any tim
 1b Guided – I decide the technical things myself and record them; I ask you when the content or the structure
    could go more than one way, at important decisions and when I am in real doubt. After every step a short note
    from me. Somewhat longer: the build waits at each question.
-1c Expert – like guided, and you also decide the technical questions (packages, own code, the cut of the modules),
+1c Expert – like guided, and you also decide the technical questions (packages, custom code, the cut of the modules),
    in rounds of up to three, each with my recommendation. Clearly the longest: I stop often and ask a lot.
 ```
 
@@ -5606,7 +5608,7 @@ recommendation, and "everything as recommended" covers them; preferences come as
 | checks during the build | preference, from the plan | the minimum always holds: `fast` on every commit, `check` per step, `full` at the milestone; the depth, coverage limits, mutation testing and further tests are the user's answer to `testing` (PLN-05), not asked twice and not recommended (QUA-14) |
 | report pauses | preference | after every step / every milestone / only at the end; not asked in autonomous mode |
 | planned stops for usage limits | preference | §3; asked in every mode |
-| own acceptance | preference | the user looks at milestones with a visible result before the version |
+| user acceptance | preference | the user looks at milestones with a visible result before the version |
 | independent review | expert question | per milestone (recommended) |
 | new session per milestone | expert question | yes (recommended): a fresh context reads the records, not the memory |
 | step commits | preference | agent / agent prepares, user commits; autonomous: the agent |
@@ -5693,7 +5695,7 @@ can be reverted on its own.
   editable with a history?"), at W1–W7, and in real doubt. After every step the short step report, without stopping
   (AUT-01); it waits only at the agreed report pauses and at questions it cannot work around.
 - **Expert:** in addition the technical questions, bundled at most three per round, each with the recommendation
-  from the skills and its reason in one line. Coarser than a code review: which package, own code or a patch, the cut
+  from the skills and its reason in one line. Coarser than a code review: which package, custom code or a patch, the cut
   of the modules, the shape of a port; never the name of a variable.
 - **In both,** independent work goes on while a question waits; the step that needs the answer waits.
 
@@ -5891,7 +5893,7 @@ Every decision the step needs is one of three kinds, and the mode says who takes
 | Kind | Examples | Autonomous | Guided | Expert |
 | --- | --- | --- | --- | --- |
 | technical, the rules fix it | the canonical pattern, the package's tool for the purpose, a test level | agent | agent | agent |
-| technical, open | which package for a general task, a fix inside a package or own code, the cut of a module, the shape of an interface | agent | agent | user, bundled, with a recommendation |
+| technical, open | which package for a general task, a fix inside a package or custom code, the cut of a module, the shape of an interface | agent | agent | user, bundled, with a recommendation |
 | content, structure, facts, preferences | another source of data, the order of a flow, a wording the user will read, a look | provisional choice, asked at the end (AUT-10) | user | user |
 | important (W1–W7) | deleting data, a license, publishing, a much larger plan | the block list and the collected questions (AUT-08, AUT-10) | user | user |
 
@@ -6549,7 +6551,7 @@ The binding text is in [rules-review.md](references/rules-review.md). Cite the I
 | REV-01 | A rule review and an acceptance review in a fresh context, at the frequency of the working agreement and over the whole project in the closing milestone; results in `records/reviews/`, every finding fixed or justified |
 | REV-02 | The most independent method the tool offers: a subagent, else a new session with the prompt, else a self-review marked "not independent" |
 | REV-03 | "Done" only with green gates at the agreed level, and everything not run named |
-| REV-04 | Reports in a fixed order: deviations, unmet criteria, not run, collected questions, results, own decisions, suggestions, next steps |
+| REV-04 | Reports in a fixed order: deviations, unmet criteria, not run, collected questions, results, the agent's own decisions, suggestions, next steps |
 | REV-05 | Rule gaps collected quietly, shown after the done message, sent to Aquarium only with consent |
 
 Applied here as well: AUT-04 (the frequency), AUT-06, AUT-08 (in `aquarium-workflow`); GIT-05, GIT-06, GIT-08 (in
@@ -7794,7 +7796,7 @@ language. The order is fixed, and the uncomfortable parts come first, so they ar
 | 2. Criteria not met | each with the reason and the user's decision | "M4-S2-AC3 a backup to the NAS share: not met, the share was not reachable from the dev container; the user decided to test it on the NAS (2026-12-14)" |
 | 3. Not run or not checked | each gate, architecture, device or pass, and why | "ARM64: image, end-to-end and load test not run, no ARM64 machine" |
 | 4. Questions collected | each question, the default applied, the answer, what changed | "Which exports are deleted? Default: none. Answer: older than 12 months. Built in M5-S1." |
-| 5. Results | milestones, the criteria table (step 6), gates per architecture and level, mutation score, review records, `docs/security.md` | "Gates: `full` and `mutation` on x86-64, green, 13 min and 6 min; mutation 84 %" |
+| 5. Results | milestones, the criteria table (step 6), gates per architecture and level, mutation score, review records, `docs/security.md` | "Gates: `full` and `mutation` on x86-64, green, 13 min and 6 min; mutation 84%" |
 | 6. The agent's decisions | the list with links to `records/decisions.md` | – |
 | 7. Open suggestions | what the plan suggested and the user kept for later | – |
 | 8. Next steps | what the user can do now | "Install on the NAS with `docs/installation.md`; first extension ideas: …" |

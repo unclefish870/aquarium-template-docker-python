@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The bar above every view (UI-05): on a narrow screen the menu button for the views and the program's name; the
 // field that opens the command palette (Ctrl+K, ⌘K), on a phone without its words; the theme switch; the account's
-// menu with its initials, the own account's page, the page "About" and sign-out, a form to Django's POST /logout with
+// menu with its initials, the profile page, the page "About" and sign-out, a form to Django's POST /logout with
 // the CSRF token it has when the form leaves.
 import { Info, LogOut, Menu, Search, UserRound } from "@lucide/vue";
 import { BDropdownItem, BDropdownText, BNavItemDropdown } from "bootstrap-vue-next";

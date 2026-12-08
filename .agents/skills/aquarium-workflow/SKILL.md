@@ -52,7 +52,7 @@ the map of all skills are there. Tests and gates are in `aquarium-testing`; the 
   **guided** (questions of content and structure, W1–W7 and real doubt; a short report after every step), **expert**
   (also the technical questions, bundled with recommendations; clearly the longest). Rules and quality are the same in
   every mode. Autonomous mode carries the deviation authority, named when the user picks it (AUT-05).
-- **The working agreement** (AUT-04): checks during the build, report pauses, own acceptance, independent review, a
+- **The working agreement** (AUT-04): checks during the build, report pauses, user acceptance, independent review, a
   new session per milestone, who commits, who merges, the playground on the agent's initiative, installations in the
   dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
   report pauses, the acceptance, the commits and the merges.
@@ -88,7 +88,7 @@ Every part in detail: [guide-step.md](references/guide-step.md).
 | Kind | Autonomous | Guided | Expert |
 | --- | --- | --- | --- |
 | fixed by the rules | agent | agent | agent |
-| technical and open: package, patch or own code, module cut, interface | agent, recorded | agent, recorded | user, bundled, with a recommendation |
+| technical and open: package, patch or custom code, module cut, interface | agent, recorded | agent, recorded | user, bundled, with a recommendation |
 | content, structure, facts, preferences | provisional, asked at the end (AUT-10) | user | user |
 | important, W1–W7 (AUT-02) | never crossed: block list, collected (AUT-08, AUT-10) | user | user |
 
@@ -110,13 +110,13 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 
 1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates full`, and
    `scripts/gates mutation` when the project keeps it, at the user's choices, QUA-14); every criterion of the milestone proven by a
-   test; the image builds, starts and answers `health`; the reviews and the own acceptance of the working agreement
+   test; the image builds, starts and answers `health`; the reviews and the user acceptance of the working agreement
    (REV-01); what could not run is named.
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).
 3. **The version step** as the last commit: `chore(version): set version X.Y.Z` (GIT-07, `aquarium-release` §3).
 4. **Without GitHub:** the annotated tag on `main`. **With GitHub:** push, pull request, CI green, "Create a merge
    commit", the tag on the merge commit, the branch deleted; within `permissions` (GIT-07, GIT-10).
-5. **Stop** where the report pauses, the own acceptance or the planned stops say; a new session for the next
+5. **Stop** where the report pauses, the user acceptance or the planned stops say; a new session for the next
    milestone when the agreement says so.
 
 Commands: [guide-git.md](references/guide-git.md) §3.

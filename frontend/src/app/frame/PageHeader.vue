@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The head of a view (UI-05): an optional line above the title, the title as the page's one <h1>, and the view's
 // actions on the right, grouped as Tabler's button list. Every view starts with it. A view of the administration or of
-// the own profile (`meta.area` of its route) gets a button back there above the title.
+// the signed-in user's profile (`meta.area` of its route) gets a button back there above the title.
 import { ArrowLeft } from "@lucide/vue";
 import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";

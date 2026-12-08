@@ -16,7 +16,7 @@ from app.kernel.errors import AdapterError
 
 
 class ScratchFullError(AdapterError):
-    """No place has room for the intermediate data, or they ran full in their place."""
+    """No place has room for the intermediate data, or it ran full in its place."""
 
 
 class ScratchDatabases(Protocol):

@@ -135,7 +135,7 @@ class EditInvoice:
   `requester` and `version` come when the catalog's flags say so. A parameter not given is `None`, never `""`.
 - **The order inside:** check the input, read, check the rules (existence, ownership, state), then the dry run
   returns what would happen, then the one write. The dry run walks the same checks as the real call, so a dry run
-  that passes means the call passes unless the data change in between.
+  that passes means the call passes unless the data changes in between.
 - **Ownership:** records that belong to an account are changed by that account and by administrators; the terminal
   counts as an administrator (`Requester`). The role's right to the command itself is checked before the use case
   runs; the use case checks only what depends on the record.
@@ -203,7 +203,7 @@ DEL_INVOICE = Command(
   then the rest; shared arguments and exit codes as private constants above them. `COMMANDS` lists them in that
   order, which is the order of the help.
 - **Choosing the level:** `read` for what only shows, `operate` for the daily work on the program's data, `admin` for
-  what manages the program, its users or its connections. An own role can grant any command later; the level is the
+  what manages the program, its users or its connections. A custom role can grant any command later; the level is the
   default of the fixed roles.
 - **A `CHOICE`** holds its values from an `Enum` of the domain (`choices=tuple(s.value for s in SortKey)`), so the
   domain and the catalog cannot drift.

@@ -6,7 +6,7 @@ from app.modules.accounts.domain.role import RoleSummary
 
 
 class RoleStore(Protocol):
-    """The roles: the fixed ones and the own ones, each with the commands it grants."""
+    """The roles: the fixed ones and the custom ones, each with the commands it grants."""
 
     def roles(self) -> tuple[RoleSummary, ...]:
         """Returns every role, in no particular order."""
@@ -17,7 +17,7 @@ class RoleStore(Protocol):
         ...
 
     def create(self, name: str, commands: tuple[str, ...]) -> RoleSummary:
-        """Creates an own role that grants these commands.
+        """Creates a custom role that grants these commands.
 
         Raises:
             DomainError: The name is taken (`role_exists`).
@@ -27,7 +27,7 @@ class RoleStore(Protocol):
     def change(
         self, name: str, *, commands: tuple[str, ...], new_name: str | None = None
     ) -> RoleSummary:
-        """Gives an own role these commands instead of its own, under a new name if one is given.
+        """Gives a custom role these commands instead of its own, under a new name if one is given.
 
         Raises:
             DomainError: The new name is taken (`role_exists`).
@@ -35,7 +35,7 @@ class RoleStore(Protocol):
         ...
 
     def delete(self, name: str) -> None:
-        """Deletes an own role that no account has."""
+        """Deletes a custom role that no account has."""
         ...
 
     def assign(self, account: str, role: str) -> None:
@@ -44,7 +44,7 @@ class RoleStore(Protocol):
 
 
 class RoleValues(Protocol):
-    """The settings values of scope `role` (FMT-07), which follow an own role's name."""
+    """The settings values of scope `role` (FMT-07), which follow a custom role's name."""
 
     def forget_role(self, role: str) -> None:
         """Removes the values of a deleted role."""
@@ -56,7 +56,7 @@ class RoleValues(Protocol):
 
 
 class RoleHolders(Protocol):
-    """What holds an own role by its name besides the accounts: the accesses from outside."""
+    """What holds a custom role by its name besides the accounts: the accesses from outside."""
 
     def holding(self, role: str) -> int:
         """How many hold the role."""

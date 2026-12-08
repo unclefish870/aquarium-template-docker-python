@@ -1840,7 +1840,7 @@ export function checkFile(
   return api.call("POST", "/api/v1/check/file", input, options);
 }
 
-/** confirm the own password (`confirmation`) */
+/** confirm the signed-in user's password (`confirmation`) */
 export function confirmation(
   input: ConfirmationInput,
   options?: CallOptions,
@@ -1888,7 +1888,7 @@ export function delLayout(
   return api.call("DELETE", "/api/v1/del/layout", input, options);
 }
 
-/** delete an own role (`del role`) */
+/** delete a custom role (`del role`) */
 export function delRole(
   input: DelRoleInput,
   options?: CallOptions,
@@ -2072,7 +2072,7 @@ export function editPassword(
   return api.call("POST", "/api/v1/edit/password", input, options);
 }
 
-/** change what an own role grants (`edit role`) */
+/** change what a custom role grants (`edit role`) */
 export function editRole(
   input: EditRoleInput,
   options?: CallOptions,
@@ -2327,7 +2327,7 @@ export function newExclusion(
   return api.call("POST", "/api/v1/new/exclusion", input, options);
 }
 
-/** create an own role (`new role`) */
+/** create a custom role (`new role`) */
 export function newRole(
   input: NewRoleInput,
   options?: CallOptions,
@@ -2367,7 +2367,7 @@ export function newWebhook(
   return api.call("POST", "/api/v1/new/webhook", input, options);
 }
 
-/** rename an own role (`ren role`) */
+/** rename a custom role (`ren role`) */
 export function renRole(
   input: RenRoleInput,
   options?: CallOptions,
@@ -2724,7 +2724,7 @@ export interface CommandInfo {
   grant: "role" | "own" | "manage";
   /** Changing or deleting: the interface shows the dry run first (UI-07). */
   confirm: boolean;
-  /** Runs only after a fresh confirmation of the own password (SEC-09). */
+  /** Runs only after a fresh confirmation of the signed-in user's password (SEC-09). */
   reauthenticate: boolean;
   /** Sends `If-Match` with the version of the record (UI-08). */
   versioned: boolean;

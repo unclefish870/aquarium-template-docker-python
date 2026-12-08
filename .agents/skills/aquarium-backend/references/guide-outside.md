@@ -70,7 +70,7 @@ connections:
 `auth` lists the ways it may sign in (`none`, `bearer`, `header`, `basic`), `probe` the path that tells whether it
 answers, `multiple: true` that an installation connects several of its kind. Each need has its text
 `status.connection_name.<need>` in every UI language; the start refuses a need without it. The administrator sets it
-up on the page "Connections" or with `edit connection` and `edit connection-secret` (`new connection <name> --need
+up on the "Connections" page or with `edit connection` and `edit connection-secret` (`new connection <name> --need
 printer` for each instance of a `multiple` need); the status page, `status` and `/metrics` ask it every half minute.
 
 **The adapter** of the business module builds the other API's request and reads its answer; `app.platform.outgoing`

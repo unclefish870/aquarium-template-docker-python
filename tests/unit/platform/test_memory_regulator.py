@@ -25,7 +25,7 @@ from app.platform.memory_regulator import (
 
 MIB = 1024 * 1024
 GIB = 1024 * MIB
-LIMIT = GIB  # the least step down, 2.5 % of it, then takes some caches, not all
+LIMIT = GIB  # the least step down, 2.5% of it, then takes some caches, not all
 
 
 def _full(budget: dict[str, int] | None = None, units: int = 2) -> dict[str, CacheReading]:

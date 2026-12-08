@@ -177,7 +177,7 @@ def test_each_operation_says_whether_an_access_from_outside_may_call_it(
     ("address", "used", "outside"),
     [
         ("/api/v1/dir/job", "get", True),
-        ("/api/v1/backup", "post", True),  # level admin: an own role may grant it
+        ("/api/v1/backup", "post", True),  # level admin: a custom role may grant it
         ("/api/v1/jobs/{job}", "get", True),
         ("/api/v1/downloads/{purpose}/{key}", "get", True),
         ("/api/openapi.json", "get", True),

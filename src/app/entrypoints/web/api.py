@@ -378,11 +378,11 @@ def texts(request: HttpRequest) -> HttpResponseBase:
 def settings_definition(request: HttpRequest) -> HttpResponseBase:
     """The settings definition for the settings and account pages (FMT-10), made from the XML.
 
-    Its roles are the fixed ones of the XML and the own roles of now (UI-04).
+    Its roles are the fixed ones of the XML and the custom roles of now (UI-04).
     """
     web = site(request)
     form = web.app.definition.form()
-    form = replace(form, roles=(*form.roles, *web.parts.own_roles()))
+    form = replace(form, roles=(*form.roles, *web.parts.custom_roles()))
     body = to_json(form, SCHEMA_VERSION)
     return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
 
@@ -559,7 +559,8 @@ def _throttle(request: HttpRequest, web: Site, entry: Command) -> None:
 def _after(request: HttpRequest, entry: Command, outcome: object) -> None:
     """What the web interface does after a command, besides the command itself.
 
-    A new own password keeps this session signed in; a new language every worker reads itself.
+    A new password for one's own account keeps this session signed in; a new language every worker
+    reads itself.
     """
     if entry.key == "edit_password" and isinstance(outcome, AccountReport) and outcome.changed:
         account = request.user

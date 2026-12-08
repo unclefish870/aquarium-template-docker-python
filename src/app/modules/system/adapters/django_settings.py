@@ -73,7 +73,8 @@ class DjangoSettingsRepository:
         arguments: Values from CLI arguments of the running call; they apply to scope `system`.
         role_of: The role of an account; raises `NotFoundError` for an unknown account.
         accounts: The names of every account, for `export setting`.
-        own_roles: The names of the own roles (UI-04); the fixed ones come from the definition.
+        custom_roles: The names of the custom roles (UI-04); the fixed ones come from the
+            definition.
     """
 
     def __init__(  # noqa: PLR0913 - the definition, its sources, and who the subjects are
@@ -84,7 +85,7 @@ class DjangoSettingsRepository:
         *,
         role_of: Callable[[str], str],
         accounts: Callable[[], Sequence[str]] = tuple,
-        own_roles: Callable[[], Sequence[str]] = tuple,
+        custom_roles: Callable[[], Sequence[str]] = tuple,
     ) -> None:
         self._config = config
         self._definition = config.definition
@@ -92,7 +93,7 @@ class DjangoSettingsRepository:
         self._arguments = arguments
         self._role_of = role_of
         self._accounts = accounts
-        self._own_roles = own_roles
+        self._custom_roles = custom_roles
 
     def entries(self, scope: Scope = "system", subject: str = "") -> tuple[SettingEntry, ...]:
         """Returns every setting that may be stored in the scope, in the order of the definition.
@@ -231,7 +232,7 @@ class DjangoSettingsRepository:
         self._change(forget)
 
     def forget_role(self, role: str) -> None:
-        """Removes the values of an own role that was deleted, so that a new one starts afresh."""
+        """Removes the values of a custom role that was deleted, so that a new one starts afresh."""
 
         def forget(rows: Any) -> None:  # Any (QUA-02): Django's manager
             rows.filter(scope="role", subject=role).delete()
@@ -240,7 +241,7 @@ class DjangoSettingsRepository:
         self._change(forget)
 
     def rename_role(self, role: str, name: str) -> None:
-        """Moves the values of an own role to its new name."""
+        """Moves the values of a custom role to its new name."""
 
         def rename(rows: Any) -> None:  # Any (QUA-02): Django's manager
             rows.filter(scope="role", subject=role).update(subject=name)
@@ -466,8 +467,8 @@ class DjangoSettingsRepository:
             raise SettingsError(reason, scope=scope, subject=subject)
 
     def _roles(self) -> tuple[str, ...]:
-        """Every role a value of scope `role` may name: the fixed ones, then the own ones."""
-        return (*self._definition.roles, *self._own_roles())
+        """Every role a value of scope `role` may name: the fixed ones, then the custom ones."""
+        return (*self._definition.roles, *self._custom_roles())
 
     def _subject_problem(self, scope: str, subject: str) -> str | None:
         if scope not in self._definition.scopes:

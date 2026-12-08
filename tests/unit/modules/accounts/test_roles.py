@@ -70,7 +70,7 @@ def test_the_fixed_roles_grant_by_level_and_every_role_what_an_account_does_for_
     assert not {c.key for c in COMMANDS if c.level is Level.ADMIN} & operate
 
 
-def test_an_own_role_grants_its_commands_of_any_level_but_never_the_management() -> None:
+def test_a_custom_role_grants_its_commands_of_any_level_but_never_the_management() -> None:
     rights = granted("auditor", ("dir_audit", "backup", "new_user", "del_role", "nothing"))
     assert rights is not None
     assert {"dir_audit", "backup", "edit_password"} <= rights
@@ -144,7 +144,7 @@ def test_a_new_role_is_checked(
     assert roles.get("new") is None
 
 
-def test_an_own_role_gets_and_loses_commands(
+def test_a_custom_role_gets_and_loses_commands(
     roles: InMemoryRoleStore, events: pytest.LogCaptureFixture
 ) -> None:
     edit = EditRole(roles, GRANTABLE)
@@ -164,7 +164,7 @@ def test_an_own_role_gets_and_loses_commands(
     assert fixed.value.message_key == "role_fixed"
 
 
-def test_an_own_role_is_renamed_with_its_accounts_and_values(
+def test_a_custom_role_is_renamed_with_its_accounts_and_values(
     accounts: InMemoryAccountStore, roles: InMemoryRoleStore, events: pytest.LogCaptureFixture
 ) -> None:
     roles.assign("ben", "auditor")
@@ -188,7 +188,7 @@ def test_an_own_role_is_renamed_with_its_accounts_and_values(
     assert taken.value.message_key == "role_exists"
 
 
-def test_only_an_unused_own_role_is_deleted_with_its_values(
+def test_only_an_unused_custom_role_is_deleted_with_its_values(
     roles: InMemoryRoleStore, events: pytest.LogCaptureFixture
 ) -> None:
     values = Values()
@@ -221,7 +221,7 @@ class Holders:
         self.held[name] = self.held.pop(role, 0)
 
 
-def test_the_accesses_with_an_own_role_follow_its_new_name(roles: InMemoryRoleStore) -> None:
+def test_the_accesses_with_a_custom_role_follow_its_new_name(roles: InMemoryRoleStore) -> None:
     holders = Holders(auditor=2)
     RenameRole(roles, Values(), holders)("auditor", "reviewer", requester=ANNA, dry_run=True)
     assert holders.held == {"auditor": 2}
@@ -229,7 +229,7 @@ def test_the_accesses_with_an_own_role_follow_its_new_name(roles: InMemoryRoleSt
     assert holders.held == {"reviewer": 2}
 
 
-def test_an_own_role_that_accesses_hold_is_not_deleted(roles: InMemoryRoleStore) -> None:
+def test_a_custom_role_that_accesses_hold_is_not_deleted(roles: InMemoryRoleStore) -> None:
     """Its accesses would lose their rights, or gain those of a later role of the same name."""
     delete = DeleteRole(roles, Values(), Holders(auditor=2))
     with pytest.raises(DomainError) as held:

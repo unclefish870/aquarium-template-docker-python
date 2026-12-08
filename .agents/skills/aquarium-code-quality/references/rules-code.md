@@ -219,7 +219,7 @@ findings.
 | spelling in every text file, except German texts, lock files and the files of others | typos | the word list in `pyproject.toml` |
 | no unused file, export or npm package in the interface | knip | `frontend/knip.json` |
 | the imports of the interface: no cycle, nothing that cannot be resolved, no development package outside the workbench, no building block that imports another, the islands and the Django pages without the app, the sources without tests and build steps | dependency-cruiser | `frontend/.dependency-cruiser.mjs`, each rule with its reason |
-| at least 99 % of the interface's TypeScript has a type other than `any` | type-coverage | – |
+| at least 99% of the interface's TypeScript has a type other than `any` | type-coverage | – |
 | the Sass partials follow the standard rules and name no color besides the tokens (UI-06) | stylelint | a `stylelint-disable` comment with the reason |
 | accessible templates and sound regular expressions | ESLint with `eslint-plugin-vuejs-accessibility` and `eslint-plugin-regexp` (UI-09) | an `eslint-disable` comment with the reason, or the rule's option in `eslint.config.js` |
 

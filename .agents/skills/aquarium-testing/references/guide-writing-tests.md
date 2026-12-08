@@ -75,11 +75,11 @@ def test_another_account_may_not_change_it(store: InMemoryInvoiceStore) -> None:
         EditInvoice(store)("2026-001", amount=900, requester=BEN)
 ```
 
-For every use case: the result, each error it raises, the dry run that changes nothing, ownership (own account,
-another account, an administrator, the terminal as `TERMINAL` from `app.kernel.requester`), and the version (a stale
-`version=` raises `ChangedMeanwhileError`). Set up the state through the fake's constructor or the port's own methods,
-and read the outcome back through the port (`store.get`), never by looking into the fake's dictionary or by a helper
-the adapter does not have.
+For every use case: the result, each error it raises, the dry run that changes nothing, ownership (the requester's own
+account, another account, an administrator, the terminal as `TERMINAL` from `app.kernel.requester`), and the version (a
+stale `version=` raises `ChangedMeanwhileError`). Set up the state through the fake's constructor or the port's own
+methods, and read the outcome back through the port (`store.get`), never by looking into the fake's dictionary or by a
+helper the adapter does not have.
 
 **Time** is a parameter: a use case that needs "now" takes `now: Callable[[], datetime]`; the test passes
 `lambda: MOMENT` and moves it by passing another. Monotonic waits use `Clock` from `tests/fakes/jobs.py`, which moves

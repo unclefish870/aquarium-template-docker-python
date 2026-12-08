@@ -1236,6 +1236,26 @@ def _british(lines: list[str]) -> list[str]:
     return found
 
 
+# DOC-15: two habits of German writing in English: a space before the percent sign, and "own" right
+# after an article instead of "custom" or a possessive. A remainder (`60 % 60`, `{n} % 2`) is not a
+# percent sign. Translations keep their own rules: German and French put the space before it.
+_GERMAN_HABIT = re.compile(
+    r"[\d}][ \u00a0\u202f]%(?![}\w])(?![ ]+[\d($({])|\b(?:[Aa]n|[Tt]he)[ ]own\b"
+)
+_TRANSLATION = re.compile(
+    r"config/frontend/i18n/(?!en\.json$)[\w-]+\.json$|(?:^|/)README\.[\w-]+\.md$"
+)
+
+
+def _german_habits(lines: list[str]) -> list[str]:
+    """The places where an English text follows a German habit, as `<line>: <text>`."""
+    return [
+        f"{number}: {match[0]}"
+        for number, line in enumerate(lines, 1)
+        for match in _GERMAN_HABIT.finditer(line)
+    ]
+
+
 def test_every_english_text_is_american() -> None:
     """DOC-15: American English in the code, its names and every English text."""
     found = []
@@ -1254,7 +1274,9 @@ def test_every_english_text_is_american() -> None:
             continue
         content = text(name)
         if content is not None:
-            found += [f"{name}:{place}" for place in _british(content.splitlines())]
+            lines = content.splitlines()
+            habits = [] if _TRANSLATION.search(name) else _german_habits(lines)
+            found += [f"{name}:{place}" for place in (*_british(lines), *habits)]
     assert found == []
 
 
@@ -1276,6 +1298,31 @@ def test_the_check_for_british_spelling_finds_each_kind() -> None:
         "4: Sign" + "alling",
         "5: CANC" + "ELLED",
     ]
+
+
+def test_the_check_for_german_habits_finds_each_kind() -> None:
+    lines = [
+        "at least 80" + " % of the changes",
+        "pressure {pressure}" + " %",
+        "an" + " own role, An" + " own modal",
+        "the" + " own password",
+        "at least 80% of them, {value}%, n % 7, {% if a %}, its own role, the program's own data",
+        "seconds // 60" + " % 60, x = 7" + " % 3, $(( ${n}" + " % 2 ))",
+        "`${a}" + " % ${b}`, {a}" + " % {b}",
+        "at least 80" + "\u00a0% of the changes",
+    ]
+    assert _german_habits(lines) == [
+        "1: 0" + " %",
+        "2: }" + " %",
+        "3: an" + " own",
+        "3: An" + " own",
+        "4: the" + " own",
+        "8: 0" + "\u00a0%",
+    ]
+    assert _TRANSLATION.search("config/frontend/i18n/fr.json")
+    assert _TRANSLATION.search("README.fr.md")
+    assert not _TRANSLATION.search("config/frontend/i18n/en.json")
+    assert not _TRANSLATION.search("README.md")
 
 
 # QUA-03: a shell script or C source is read in a terminal and a diff; lines past 120 wrap.

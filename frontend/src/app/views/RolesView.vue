@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // The roles (UI-04), for administrators: the fixed roles read, operate and admin, which follow the commands' levels,
-// and the own roles, each with what it grants. An own role is made empty or like another role, gets its commands in
-// a table with a box per command, is renamed or deleted once no account has it; the management of accounts and roles
-// is never among its commands. Each change asks for the own password first (`reauthenticate`), the dialog does that.
-// An own role with commands of the level `admin` may be an access's role: its table then says what stays closed from
-// outside all the same (block external-access).
+// and the custom roles, each with what it grants. A custom role is made empty or like another role, gets its commands
+// in a table with a box per command, is renamed or deleted once no account has it; the management of accounts and roles
+// is never among its commands. Each change asks for the signed-in user's password first (`reauthenticate`), the dialog
+// does that. A custom role with commands of the level `admin` may be an access's role: its table then says what stays
+// closed from outside all the same (block external-access).
 import { KeyRound } from "@lucide/vue";
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton, BFormCheckbox, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
@@ -45,7 +45,7 @@ const cache = useQueryCache();
 const list = useQuery({ key: keys.dirRole({}), query: ({ signal }) => dirRole({}, { signal }) });
 const roles = computed(() => list.data.value?.roles ?? []);
 
-/** Every command an own role can grant, by its name as the CLI writes it. */
+/** Every command a custom role can grant, by its name as the CLI writes it. */
 const grantable: readonly CommandInfo[] = Object.values(commands)
   .filter((info) => info.grant === "role")
   .sort((a, b) => a.command.localeCompare(b.command));
@@ -132,7 +132,7 @@ function grants(info: CommandInfo): boolean {
 }
 
 // aquarium:begin block external-access
-/** Whether the own role being edited would grant a command of the level `admin`. */
+/** Whether the custom role being edited would grant a command of the level `admin`. */
 const adminLevel = computed(
   () =>
     editing.value?.kind === "rights" &&

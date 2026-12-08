@@ -408,7 +408,7 @@ def test_an_administrator_downloads_the_settings_and_imports_an_uploaded_documen
 def test_an_account_takes_its_preferences_along_and_brings_them_back(
     web: WebFactory, paths: AppPaths
 ) -> None:
-    """FMT-07: own preferences download once, never to /data; an upload of them imports."""
+    """FMT-07: a user's preferences download once, never to /data; an upload of them imports."""
     browser = web(accounts=("anna", "ben"))
     ben = browser.browser()
     ben.sign_in("ben")

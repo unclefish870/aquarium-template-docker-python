@@ -223,7 +223,7 @@ emergency mode (CTR-16). Each process counts in its memory and adds its counts t
 seconds, so that the numbers are the sum over all processes (ARC-01); the last seconds of a killed process may be lost.
 What the processes without a database count, `serve`, the Stewards by their way in (label `door`: what they held, sent
 again, continued, gave up), the Watcher (what it ended and why) and the Scribe, comes from their state and count files
-(CTR-15). It is own code, without a metrics library. The load test (QUA-14) reads it and checks that it counted every
+(CTR-15). It is custom code, without a metrics library. The load test (QUA-14) reads it and checks that it counted every
 request. The Vue app measures its Core Web Vitals with `web-vitals` and reports them when its page hides (`POST
 /api/v1/vitals`, any account, fixed names and ratings, so that no client adds series); they count like the requests.
 `dir metric` lists the counted series, and the metrics view of the administration shows them.

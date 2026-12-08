@@ -124,7 +124,7 @@ def test_busy_threads_add_a_worker_as_well() -> None:
 
 
 def test_busy_short_places_add_a_worker_though_the_threads_have_room() -> None:
-    """Two workers take 8 short requests at once: 7 of them busy are more than 80 %."""
+    """Two workers take 8 short requests at once: 7 of them busy are more than 80%."""
     _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=7, short=6)
     assert not _changes(steps)
     _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=7, short=7)
@@ -401,7 +401,7 @@ def test_no_worker_ends_while_the_others_could_not_take_its_cpu() -> None:
 
 
 def test_the_places_are_at_most_what_the_steward_holds() -> None:
-    """CTR-16: 30 of the steward's 32 open are over 80 %, though two workers have 64 threads."""
+    """CTR-16: 30 of the steward's 32 open are over 80%, though two workers have 64 threads."""
     _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=30, steward_requests=32)
     assert _changes(steps)[0][:2] == ("up", "threads")
     _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=30)
@@ -433,7 +433,7 @@ def test_the_cpu_is_full_only_after_a_while_without_a_free_core() -> None:
 
 
 def test_some_pressure_on_the_cpu_is_no_brake_but_much_is() -> None:
-    """The pressure is the emergency brake only: 30 % lets a worker start, 61 % does not."""
+    """The pressure is the emergency brake only: 30% lets a worker start, 61% does not."""
     _, steps = _run(Regulator(most=8, cores=8), Serve(), 20, queue_seconds=9.0, cpu_pressure=30.0)
     assert _changes(steps)[0][0] == "up"
     _, steps = _run(Regulator(most=8, cores=8), Serve(), 20, queue_seconds=9.0, cpu_pressure=61.0)

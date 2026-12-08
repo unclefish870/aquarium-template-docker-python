@@ -59,7 +59,7 @@ answer of a service in pieces (DAT-08). What must be collected, sorted or joined
 never into a list of everything: the use case gets `ScratchDatabases` (`app.kernel.scratch`, wired with
 `ScratchPlaces(places(paths))` of `app.platform.scratch`) and calls `filled(estimate, fill)` with the size it
 expects, then reads the database inside the `with`. The platform picks `/tmp` (three quarters of its 128 MiB stay
-free), `/config/work/` or `/data/.work/` (1 GiB or 10 % of the volume stay free) before the work starts, and no file
+free), `/config/work/` or `/data/.work/` (1 GiB or 10% of the volume stays free) before the work starts, and no file
 of the place grows past that line, give or take a MiB for each file that grows at the same time; the database's sort
 files and temporary tables lie beside it. A database that runs full while it is filled is built once more in the next
 place with room. The work ends with `scratch_full` when no place has room for the estimate, and with
@@ -71,7 +71,7 @@ runs them in parallel only after a measurement (DAT-11).
 
 ## 4. The program's own external database
 
-With the block `external-db`, working data that need a database live in PostgreSQL, reached only through the
+With the block `external-db`, working data that needs a database lives in PostgreSQL, reached only through the
 relational database gateway (DAT-13). The user installed the server (DAT-02, AUT-09); the connection comes from
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password`. Without `DB_HOST` the gateway is silent and
 nothing loads SQLAlchemy.
@@ -81,7 +81,7 @@ nothing loads SQLAlchemy.
 1. The model in `adapters/sql_models.py` on the gateway's `Base`, typed with `Mapped[...]`; the file named in
    `EXTERNAL_MODELS` of `bootstrap.py` (between the block's markers when a block owns the module).
 2. Its entry in the data map: `name` = the table, `kind = "external-db"`, `where = "external-db"`, `kept` as the user
-   decided for these data, `backup = true` (a structural test compares the entries with the models).
+   decided for this data, `backup = true` (a structural test compares the entries with the models).
 3. The revision: `scripts/dev scripts/external_migration.py new "<what it changes>"` writes it into
    `platform/gateways/relational_gateway/migrations/versions/` from the difference between the models and the
    revisions; read it before keeping it.
@@ -91,7 +91,7 @@ nothing loads SQLAlchemy.
 5. A fake and the contract test (against SQLite in memory in the fast gate); the e2e test against a real PostgreSQL in
    the full gate.
 6. A clean-up command of the module (`schedulable`, a dry run, its limit as a setting) when the user decided the data
-   go after a time or beyond a number (DAT-17).
+   goes after a time or beyond a number (DAT-17).
 
 **Schema for PostgreSQL:**
 

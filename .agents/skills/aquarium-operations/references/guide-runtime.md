@@ -93,7 +93,7 @@ processes, and the command line is a process of its own. Every one of them may r
 ## 6. Memory
 
 What counts is what the container cannot give back: the processes' own memory, the tmpfs `/run/aquarium` (Halo 2,
-sockets, marks, state files), `/dev/shm` (the databases' shared files) and `/tmp`. The memory regulator aims at 75–80 %
+sockets, marks, state files), `/dev/shm` (the databases' shared files) and `/tmp`. The memory regulator aims at 75–80%
 of the limit and takes from the caches first.
 
 | Cause | What it does | Instead |

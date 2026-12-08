@@ -4,9 +4,9 @@
 //   pkg:@tabler/core  Tabler's Sass, with its own Bootstrap 5.3, as Sass modules (src/styles/_tabler.scss)
 //
 // and one step on the CSS that Sass writes, for every stylesheet of the build (cssProperties). Dart Sass's
-// deprecation warnings stay silent for Tabler's sources only (quietDeps: they are dependencies); the own Sass builds
-// without any. The canonical URL of the tokens is ui.json itself, so that the dev server builds the stylesheet again
-// when the file changes.
+// deprecation warnings stay silent for Tabler's sources only (quietDeps: they are dependencies); the program's own Sass
+// builds without any. The canonical URL of the tokens is ui.json itself, so that the dev server builds the stylesheet
+// again when the file changes.
 import { pathToFileURL } from "node:url";
 import type { AtRule, Plugin, Root, Rule } from "postcss";
 import { type Importer, NodePackageImporter } from "sass";

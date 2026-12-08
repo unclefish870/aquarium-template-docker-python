@@ -320,7 +320,7 @@ def test_every_account_gets_the_texts_and_messages_in_its_own_language(web: WebF
 def test_an_account_that_is_no_administrator_changes_only_its_own_preferences(
     web: WebFactory,
 ) -> None:
-    """UI-08: `set` is everyone's, for the own theme and language (`change="owner"`)."""
+    """UI-08: `set` is everyone's, for one's own theme and language (`change="owner"`)."""
     browser = web(accounts=("anna", "ben"))
     browser.sign_in("ben")
     shown = _get(browser, "/api/v1/set", user="ben")
@@ -354,7 +354,7 @@ def test_deleting_needs_a_dry_run_or_confirm_and_a_fresh_password(web: WebFactor
     preview = _delete(browser, "/api/v1/del/user", name="ben", dry_run="true")
     assert (preview.status_code, preview.json()["changed"]) == (200, False)
     stale = _delete(browser, "/api/v1/del/user", name="ben", confirm="true")
-    assert stale.status_code == 403  # no confirmation of the own password yet
+    assert stale.status_code == 403  # no confirmation of the signed-in user's password yet
     wrong = browser.client.post(
         "/api/v1/confirmation",
         data=json.dumps({"password": "wrong password"}),

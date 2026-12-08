@@ -1,6 +1,7 @@
 // The page "Connections" (UI-20, block `external-connections`): the services with their state, setting one after the
-// own password with a plain warning without TLS, its secret on its own, checking and forgetting it; the webhooks with
-// a new one whose secret the dialog shows once until the box, a test event, and deleting after the dry run.
+// signed-in user's password with a plain warning without TLS, its secret on its own, checking and forgetting it; the
+// webhooks with a new one whose secret the dialog shows once until the box, a test event, and deleting after the dry
+// run.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -152,7 +153,7 @@ describe("the services", () => {
     await vi.waitFor(() => expect(failed.wrapper.find(".alert-danger").text()).toContain("No."));
   });
 
-  it("are set after the own password, with a warning without TLS and a header only for its way", async () => {
+  it("are set after the signed-in user's password, with a warning without TLS and a header only for its way", async () => {
     listing([HOME]);
     const sent: unknown[] = [];
     server.use(
@@ -260,7 +261,7 @@ describe("the services", () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain("Down."));
   });
 
-  it("are forgotten after the dry run and the own password", async () => {
+  it("are forgotten after the dry run and the signed-in user's password", async () => {
     listing([HOME]);
     const calls: string[] = [];
     server.use(
@@ -346,7 +347,7 @@ describe("the webhooks", () => {
     expect(row).toContain("1 waiting");
   });
 
-  it("are created after the own password, and the dialog shows the secret once until the box", async () => {
+  it("are created after the signed-in user's password, and the dialog shows the secret once until the box", async () => {
     listing([]);
     const sent: unknown[] = [];
     const created: WebhookReport = {

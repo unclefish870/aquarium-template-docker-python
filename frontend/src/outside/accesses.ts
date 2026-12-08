@@ -29,7 +29,7 @@ export function emptyForm(offer: Offer | undefined): AccessForm {
   return { name: "", kind: "token", role: offer?.roles[0]?.name ?? "", expiry: days };
 }
 
-/** What `new access` gets from the form; always for the own user, which the server takes without `--user`. */
+/** What `new access` gets from the form; always for the signed-in user, which the server takes without `--user`. */
 export function newAccessInput(form: AccessForm): NewAccessInput {
   return {
     name: form.name.trim(),

@@ -328,7 +328,7 @@ print(cache.get_or_compute("value", build, wait=60))
 
 def _computing(folder: Path, marks: Path, seconds: float) -> subprocess.Popen[str]:
     command = [sys.executable, "-c", _COMPUTE, str(folder), str(marks), str(seconds)]
-    return subprocess.Popen(command, stdout=subprocess.PIPE, text=True)  # noqa: S603 - own code
+    return subprocess.Popen(command, stdout=subprocess.PIPE, text=True)  # noqa: S603 - test code
 
 
 def test_many_processes_build_one_value_once(tmp_path: Path) -> None:

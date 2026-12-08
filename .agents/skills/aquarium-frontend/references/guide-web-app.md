@@ -128,7 +128,7 @@ its input.
 **Share a query** that several components read as a `defineQueryOptions` next to its composable, as `session.ts` does
 for the session and the texts; every user then reads the same entry of the cache.
 
-**Polling.** `usePolling(query)` only where the data change by themselves while the view is open: jobs, a status, a
+**Polling.** `usePolling(query)` only where the data changes by itself while the view is open: jobs, a status, a
 list others change. A detail that changes only through this view needs no polling, only `readAgain` after its own
 change. `usePolling(query, { fastest, slowest })` takes other limits in milliseconds where the default of 2 to 30 s does
 not fit. Polling stops with the component; never start it outside `setup`.
@@ -142,7 +142,7 @@ by raising `limit`, as `JobsView` does, or by reading the next page with `after`
 A list that may grow large is searched and sorted on the server (guide-tables.md §3).
 
 **Errors of a reading call** stay in `query.error` and show as an alert with `problem(error, t)`; the last good data
-stay visible. The connection notice of the frame covers an unreachable program; a view never says it again.
+stays visible. The connection notice of the frame covers an unreachable program; a view never says it again.
 
 ## 3. Changing server data
 
@@ -276,7 +276,7 @@ write it with `router.replace({ query: { ...route.query, status } })` (replace, 
 through every filter), and remove a value by setting it to `undefined`. Check a value from the address before use: it
 is user input (`JobsView` accepts a state only from `STATES`).
 
-**Never** an own guard, a redirect loop through the status page, `next()` in a guard, `router.push` with a written
+**Never** a custom guard, a redirect loop through the status page, `next()` in a guard, `router.push` with a written
 path, or `window.location` for a view of the app (only the sign-out leaves the app, through `signedOutAddress`).
 
 ## 6. Components and composables
@@ -372,7 +372,7 @@ given.
 **Events and DOM.** A handler of a native event names its type (`(event: KeyboardEvent) => …`) and checks its target
 (`event.target instanceof HTMLElement`).
 
-**Type coverage** counts every `any` that slips in through a library; keep it at 99 % and above with explicit types at
+**Type coverage** counts every `any` that slips in through a library; keep it at 99% and above with explicit types at
 the edge of such a library.
 
 ## 9. Performance

@@ -128,7 +128,7 @@ OUTSIDE_PATHS = (
     DOWNLOAD_PATH,
     DOCUMENT_PATH,
 )
-# The fixed roles an access may have, its OAuth scope; an own role is its name (UI-18).
+# The fixed roles an access may have, its OAuth scope; a custom role is its name (UI-18).
 _SCOPES = {
     "read": "The commands of the level `read`.",
     "operate": "The commands of the levels `read` and `operate`.",
@@ -772,7 +772,7 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
         CONFIRMATION_PATH: {
             "post": {
                 "operationId": "confirmation",
-                "summary": "confirm the own password",
+                "summary": "confirm the signed-in user's password",
                 "description": "Confirms the signed-in account's own password; commands marked "
                 "`reauthenticate` then run for five minutes in this session. Wrong "
                 "passwords count in the sign-in throttle.",

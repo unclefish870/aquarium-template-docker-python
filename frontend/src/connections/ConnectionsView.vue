@@ -2,7 +2,8 @@
 // The page "Connections" of the administration (UI-20, block `external-connections`): every service the program
 // calls, with where it is, how a call signs in, where its secret comes from and whether it answers now, and the
 // webhooks below. Needs marked `multiple` accept named connections created here (`new connection`). Setting an
-// address or a secret asks for the own password first (`reauthenticate`); a secret is only ever sent, never shown.
+// address or a secret asks for the signed-in user's password first (`reauthenticate`); a secret is only ever sent,
+// never shown.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { Cable } from "@lucide/vue";
 import { BAlert, BButton } from "bootstrap-vue-next";

@@ -108,7 +108,7 @@ def test_the_output_of_jobs_that_ended_long_ago_goes_and_says_so(tmp_path: Path)
     assert [line.text for line in output.output(recent).lines] == [f"line of {recent}"]
     assert [line.text for line in output.output(running).lines] == [f"line of {running}"]
     assert output.prune(NOW - timedelta(days=14)) == 0  # marked once
-    # The job itself stays for `jobs.keep_days`; its lines go with it at the latest.
+    # The job itself stays for `jobs.keep_days`; its lines go no later than the job.
     assert store.summary(old) is not None
     store.prune(NOW)
     with closing(live(database.path)) as connection:

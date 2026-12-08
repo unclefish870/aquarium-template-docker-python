@@ -59,14 +59,14 @@ flowchart TB
 | **The Regulator** | fits web workers, jobs and caches to the cores and the memory the container has now | the container's own cgroup | [`test_regulator.py`](tests/unit/platform/test_regulator.py), [`test_memory_regulator.py`](tests/unit/platform/test_memory_regulator.py) |
 | **The Scribe** | the one writer of the program's documents; bundles the changes of all processes into one safe write per file | TinyDB | [`test_scribe.py`](tests/unit/platform/test_scribe.py) |
 | **Aquarium Halo** | two cache levels that are never the only copy: Halo 1 in each process, Halo 2 for the whole container; version counters in the database keep every copy current | cachetools, diskcache on a tmpfs | [`test_cache.py`](tests/structure/test_cache.py) |
-| **The Glass Wall** | internal data, what the program needs to run, stay inside; external data, what the program works on, pass only through the Aquarium Gateways. The line follows what the data are for, not whose they are | Django's ORM inside, SQLAlchemy and fsspec outside | [`test_data_worlds.py`](tests/structure/test_data_worlds.py), the contract tests of each gateway |
-| **Nothing grows unchecked** | keeps every internal table and folder within a stated bound of days or entries; external data are never touched | scheduled clean-up every ten minutes | [`test_internal_stores.py`](tests/structure/test_internal_stores.py), [`test_housekeeping.py`](tests/unit/platform/test_housekeeping.py) |
+| **The Glass Wall** | internal data, what the program needs to run, stays inside; external data, what the program works on, passes only through the Aquarium Gateways. The line follows what the data is for, not whose it is | Django's ORM inside, SQLAlchemy and fsspec outside | [`test_data_worlds.py`](tests/structure/test_data_worlds.py), the contract tests of each gateway |
+| **Nothing grows unchecked** | keeps every internal table and folder within a stated bound of days or entries; external data is never touched | scheduled clean-up every ten minutes | [`test_internal_stores.py`](tests/structure/test_internal_stores.py), [`test_housekeeping.py`](tests/unit/platform/test_housekeeping.py) |
 
 ## Four things worth a closer look
 
 ### Many writers, one SQLite file
 
-The internal data live in SQLite, and every process writes at the same time: the web workers, the jobs and the
+The internal data lives in SQLite, and every process writes at the same time: the web workers, the jobs and the
 command line. That works through [sqlite-multiwriter](https://github.com/sqliteai/sqlite-multiwriter), an extension
 for SQLite. Each transaction works on a snapshot of its own. If two of them touch the same page, the one that commits
 later fails and simply runs again as a whole.
@@ -75,7 +75,7 @@ The extension itself is used as its authors publish it. Where it had a limit or 
 solved that with code of my own around it and tested the result: a database backend that runs a whole transaction
 again after a conflict, a check of the versions at every start, and the Steward and the Watcher around it. I have
 done the same for the other packages. A package stays as it is, and where it falls short, Aquarium's own code closes
-the gap, with tests. That is what the mark Aquarium Edition in the tech stack stands for.
+the gap, with tests. That is what the label Aquarium Edition in the tech stack stands for.
 
 SQLite with several writers in continuous operation is a fair thing to doubt, so the full gate runs a load test
 against the finished image: 16 users on two web workers, with reads, changes and backups mixed, for 30 seconds at
@@ -103,10 +103,10 @@ answer it already stored.
 
 ### It fits itself to your machine
 
-A small NAS shares little memory among many containers, a server has cores to spare, and the same machine is busy at
-one hour and idle at the next. A fixed number of workers is wrong for all of them. So the Regulator measures every
+A small NAS shares little memory among many containers, a server has cores to spare, and the same machine is busy
+one hour and idle the next. A fixed number of workers is wrong for all of them. So the Regulator measures every
 second: it runs from two web workers up to one per core as the load asks for them, gives the jobs the cores the web
-does not need, and gives every cache a budget so that memory use stays between 75 and 80 % of the limit.
+does not need, and gives every cache a budget so that memory use stays between 75% and 80% of the limit.
 
 If memory still runs short, the program steps down in three stages instead of being ended by the kernel at some
 arbitrary moment. Without a memory limit it yields to the other services of the host first. There is nothing to
@@ -116,7 +116,7 @@ tune. Docker's own limits and two optional caps are all there is.
 
 Every internal table and folder has a stated bound: a number of days, a number of entries, or both. A clean-up every
 ten minutes enforces it, and a structural test refuses a new table that has none. External data, the data your
-program works on, are never touched by it. The idea is simple: the program after a year should run as it did on its
+program works on, is never touched by it. The idea is simple: the program after a year should run as it did on its
 first day.
 
 More on all of this: [docs/architecture.md](docs/architecture.md), [docs/data.md](docs/data.md) and

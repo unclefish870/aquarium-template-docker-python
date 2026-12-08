@@ -82,10 +82,10 @@ message explains what to change, without an ID.
 | `account_deleted` | info | a user was deleted with `del user`: `user`, `signed_out` | |
 | `account_cleanup_failed` | error | a module's cleanup hook failed after `del user` deleted an account and retired its name; the remaining cleanups still ran, and this one stays due: the worker's upkeep runs it again until it ran (logged once per process), and `status` shows it until then; notifies by default: `user`, `cleanup`, `detail` | |
 | `account_role_changed` | info | a user got another role with `edit user`: `user`, the old role `before`, the new `role`; it runs what the new role grants from its next request on | |
-| `role_created` | info | an own role was created with `new role`: `role`, the number of its `commands` | |
-| `role_changed` | info | `edit role` changed what an own role grants: `role`, the commands `allowed` and `denied`, each separated by commas | |
-| `role_renamed` | info | an own role got a new name with `ren role`: the old `role`, the new one `renamed_to`; its users keep it | |
-| `role_deleted` | info | an own role that no user had was deleted with `del role`: `role` | |
+| `role_created` | info | a custom role was created with `new role`: `role`, the number of its `commands` | |
+| `role_changed` | info | `edit role` changed what a custom role grants: `role`, the commands `allowed` and `denied`, each separated by commas | |
+| `role_renamed` | info | a custom role got a new name with `ren role`: the old `role`, the new one `renamed_to`; its users keep it | |
+| `role_deleted` | info | a custom role that no user had was deleted with `del role`: `role` | |
 | `two_factor_enabled` | info | a user switched their second factor on: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the user sets it up again: `user` | <!-- aquarium:block two-factor --> |
@@ -114,7 +114,7 @@ message explains what to change, without an ID.
 | `metrics_failed` | warning | a process could not write its counters for `/metrics`; it keeps them and writes them with the next ones, five seconds later. Logged once, until a write succeeds again: `detail` | |
 | `call_counts_failed` | warning | a process could not write the counts of the API calls into the core database; it tries again in five seconds, and the counts stay in Halo 2, the rack cache, meanwhile. Logged once, until a write succeeds again: `detail` | |
 | `cache_failed` | error | the cache the processes share (`/run/aquarium/cache`) could not be read or written; the request or command fails, the program never works without it: `file`, `detail` | |
-| `cache_nearly_full` | warning | the rack cache holds `used` bytes, at least 80 % of the `most` it may hold (half its tmpfs `tmpfs`); once full, it drops the entries used least long ago. Logged once, again after it fell below 70 %. Give `/run/aquarium` more room if it stays there (`size=33%` is a third of the host's memory) | |
+| `cache_nearly_full` | warning | the rack cache holds `used` bytes, at least 80% of the `most` it may hold (half its tmpfs `tmpfs`); once full, it drops the entries used least long ago. Logged once, again after it fell below 70%. Give `/run/aquarium` more room if it stays there (`size=33%` is a third of the host's memory) | |
 | `cache_entry_refused` | warning | the rack cache held an entry the program never writes, such as a pickled one; it was removed without being read, and the value is built anew from the database. Someone with write access to the cache folder put it there: `file`, `detail` | |
 | `reference_built` | info | the reference database was built from its seeds: `rows` | |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `scripts/reference.py dump` saves the changes | |
@@ -374,7 +374,7 @@ dir event --event job_finished --since 7d --json
 type error E-3F9A
 ```
 
-The roles `operate` and `admin` may read the events, an own role if it allows `dir event` and `type error`; so may an
+The roles `operate` and `admin` may read the events, a custom role if it allows `dir event` and `type error`; so may an
 access from outside with such a role (UI-18).
 
 <!-- aquarium:begin block external-access -->
@@ -395,8 +395,8 @@ hosts with cgroup v1, older NAS systems, it reads the files of v1.
 
 **Web workers.** The program starts with two web workers and runs between two and one per usable core, each with up to
 32 threads. The capacity regulator adds one, one at a time, when requests waited for a free worker longer than two
-seconds, when more than 80 % of the places are busy, or when the web workers kept 0.9 cores each busy for 30 seconds;
-only while the CPU has room and the memory stays below 70 % with one more worker. After a step it waits until the new
+seconds, when more than 80% of the places are busy, or when the web workers kept 0.9 cores each busy for 30 seconds;
+only while the CPU has room and the memory stays below 70% with one more worker. After a step it waits until the new
 worker answers and ten seconds more; only the first step after the start needs no such pause. It removes one when the
 load fits into one fewer for 15 seconds: the Steward sends the oldest worker nothing new, `serve` ends it once its
 requests are done, and an answer that still flows continues on another worker. A worker that ran a day, or whose memory
@@ -406,7 +406,7 @@ grew beyond 768 MiB, is renewed: a new one first, the old one drained once the n
 **Jobs.** The jobs get the cores the web does not use now, at most 8 at a time (Jobs, above). The web comes first: no
 job starts beside the running ones while the web wants more workers and the CPU is full.
 
-**Memory.** The memory regulator gives every cache a budget, so that the memory in use stays between 75 and 80 % of the
+**Memory.** The memory regulator gives every cache a budget, so that the memory in use stays between 75% and 80% of the
 limit, less what the Stewards may hold at once. Above that it frees at once what lies above, Halo 1, the blade cache,
 first, then the documents' caches, SQLite's page cache and Halo 2, the rack cache, last, each down to its least
 (`memory_budget`); below it, it slowly grows the caches that are full. What the caches hold above their least counts as
@@ -434,9 +434,9 @@ ceilings and reserve nothing:
 
 The program keeps running when something runs short, with less, and says so; it never loses data for it.
 
-**Memory.** When every cache holds its least (Capacity and memory, above) and more than 85 % of the limit is still in
-use, or tasks waited for memory more than 10 % of the last minute, for 60 seconds, the Watcher steps down one stage,
-at most every ten minutes; after ten minutes below 70 % without that pressure it steps up again:
+**Memory.** When every cache holds its least (Capacity and memory, above) and more than 85% of the limit is still in
+use, or tasks waited for memory more than 10% of the last minute, for 60 seconds, the Watcher steps down one stage,
+at most every ten minutes; after ten minutes below 70% without that pressure it steps up again:
 
 | Stage | What changes |
 | --- | --- |
@@ -527,19 +527,19 @@ button that copies it; over plain HTTP, where browsers allow no copying, the but
 
 The interface has users, each with exactly one role. The first one has `admin`: administrators change the settings, make
 and restore backups, continue and stop every job, see the recent events and manage users and roles. `operate`, a new
-user's role, runs and stops their own jobs, imports and schedules; `read` only looks. An own role, made on the page
-"Roles" of the administration or with `new role`, grants the commands an administrator ticks, of any level, for example
+user's role, runs and stops their own jobs, imports and schedules; `read` only looks. A custom role, created on the
+administration's "Roles" page or with `new role`, grants the commands an administrator ticks, of any level, for example
 only reading the audit log or only making backups; managing users and roles always stays with `admin`. Every user sees
-only what their role grants and changes their own password, theme and language on the page "My user" (from the user's
+only what their role grants and changes their own password, theme and language on the "My profile" page (from the user's
 menu), the password after typing the current one. Users are managed with the program's commands, in the terminal as an
 administrator: `docker exec -i <container> aquarium new user <name> --role admin` creates a user (the password is asked
 twice, or read from one line of standard input), `dir user` lists them, `edit user <name> --role <role>` gives one
 another role from its next request on, `edit password <name>` replaces a forgotten password and signs the user out
 everywhere, `del user <name>` deletes one, never the last administrator. `dir role`, `type role <role>`,
 `new role <role> --like <role> --allow '<command>,…'`, `edit role <role> --allow … --deny …`, `ren role` and `del role`
-manage the own roles; a role that users still have stays. With `terminal` this is how the first user is created. In the
-web interface and the API these commands need the user's own password again, which counts for five minutes; wrong
-attempts wait like failed sign-ins, and the waits are kept in the database, across restarts and for every process.
+manage the custom roles; a role that users still have stays. With `terminal` this is how the first user is created. In
+the web interface and the API these commands need the signed-in user's password again, which counts for five minutes;
+wrong attempts wait like failed sign-ins, and the waits are kept in the database, across restarts and for every process.
 `manage` runs only Django's maintenance commands `migrate`, `showmigrations`, `check` and `clearsessions`; every other
 one, `createsuperuser` and `changepassword` too, is refused with the command to use instead. Users, sessions and the
 sign-in throttle are kept in the core database, whose migrations run at the start, after a backup.

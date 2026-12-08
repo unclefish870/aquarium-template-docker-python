@@ -60,7 +60,7 @@ class Access:
         name: Its name, unique per user, which the audit log and the events name.
         user: The user it belongs to and acts as.
         kind: A personal token, an OAuth client or an MCP connection.
-        role: Its role and OAuth scope: `read`, `operate` or an own role.
+        role: Its role and OAuth scope: `read`, `operate` or a custom role.
         created: When it was created.
         expires: When it stops working; `None` for never.
         last_used: When it was used last, `None` before its first call; written every few

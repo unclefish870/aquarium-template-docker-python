@@ -91,7 +91,7 @@ A second styling system alongside it would mean two ways to build every screen
 
 Internal data, such as accounts, settings, jobs and the audit log, are what the program needs to run. They are
 bounded and belong to the container. Keeping them in SQLite means there is no second container to run, to back up
-and to keep in step. External data, the data your program works on, are another matter: they can live in files on
+and to keep in step. External data, the data your program works on, is another matter: it can live in files on
 `/data` or in an external database such as PostgreSQL, reached through a gateway. What is supported today is listed
 in [data.md](data.md#inside-and-outside).
 
@@ -162,9 +162,9 @@ carries them out in your project as a step of its own ([build.md](build.md#stand
 
 ## Running it
 
-### Where do my data live, and what does a backup hold?
+### Where does my data live, and what does a backup hold?
 
-`/config` holds the program's own data, the databases among them, and must be a local disk; `/data` holds the backups
+`/config` holds the program's own data, including the databases, and must be a local disk; `/data` holds the backups
 and the external data the program works on and may be a share ([data.md](data.md)). A backup holds `/config`, not the external data on
 `/data` ([backup.md](backup.md#what-a-backup-contains)).
 

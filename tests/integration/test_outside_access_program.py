@@ -648,7 +648,7 @@ def test_a_backup_downloads_from_outside_when_the_role_lists_backups(web: WebFac
     assert _get(browser, address, "wrong").status_code == 401
 
 
-def test_the_accesses_of_an_own_role_follow_its_name_and_keep_it_from_going(
+def test_the_accesses_of_a_custom_role_follow_its_name_and_keep_it_from_going(
     web: WebFactory,
 ) -> None:
     browser = web(accounts=("anna", "ben"))

@@ -33,16 +33,18 @@ round in the skill `aquarium-planning`.
    deviation with consequences and the user's explicit decision. Another tool for a purpose of the package is the one
    exception: it is declined. (PRI-04, PRI-05, STK-05)
 4. The package: for every purpose exactly one tool from `aquarium-stack`, used by its rule of use; never a second tool for
-   the same purpose; what the package does not cover is added with an ADR; blocked tools never. Packages before own
-   code: a finished package is made to fit even at effort; own code only under a proven limit. (STK-01–STK-08)
+   the same purpose; what the package does not cover is added with an ADR; blocked tools never. Packages before custom
+   code: a finished package is made to fit even at effort; custom code only under a proven limit. (STK-01–STK-08)
 5. Ask by the kind of question: recommend on expert questions, present preferences as equal options, help find out
-   facts; never ask twice. At most three questions per round, own answer always possible. (PRI-09, PLN-07)
+   facts; never ask twice. At most three questions per round, an answer in the user's own words always possible.
+   (PRI-09, PLN-07)
 6. Start round: working language, kind of start (new, conversion, extension), deployment targets, architecture, AI
    tools. Then listen, confirm summaries, ask the transition question before targeted questions. (PLN-02–PLN-04)
 7. Completion gate: no plan approval and no project code while an applicable mandatory item is open; before every
    approval a fresh context reviews the plan from the documents alone. (PLN-05, PLN-06, PLN-21)
-8. No project code before plan approval; build only what the approved plan and its scope contain; own ideas go to the
-   suggestions list; experiments only in `playground/`, never moved into the program. (PLN-13, PLN-14, PLN-19, PLN-20)
+8. No project code before plan approval; build only what the approved plan and its scope contain; the agent's own ideas
+   go to the suggestions list; experiments only in `playground/`, never moved into the program.
+   (PLN-13, PLN-14, PLN-19, PLN-20)
 9. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
 10. Git always. Without GitHub the work happens on `main`; with GitHub one branch per milestone, merged through a

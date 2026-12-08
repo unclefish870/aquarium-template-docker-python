@@ -108,7 +108,7 @@ export const MEMBER: Session = {
   },
 };
 
-/** The roles: the fixed ones and one own role. */
+/** The roles: the fixed ones and one custom role. */
 const ROLES: RoleList = {
   schema_version: 1,
   roles: [

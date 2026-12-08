@@ -244,7 +244,7 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   its jobs were canceled, while a run canceled by hand or after its time limit is red. Runs on `main` and tags are
   never canceled.
 - **The template itself** (it has `.github/workflows/standards-release.yml`) runs its CI only when started by hand;
-  `full` there also runs `scripts/gates mutation --all` in 14 parallel shards, checked against the combined 80 %.
+  `full` there also runs `scripts/gates mutation --all` in 14 parallel shards, checked against the combined 80%.
 
 The same workflow behaves differently in the two kinds of repository:
 

@@ -1249,7 +1249,7 @@ def _write_project_section(root: Path, created: list[str], git_files: list[str])
     base = prune.without_sections(manifest_file.read_text(encoding="utf-8"), {"[project]"})
     block_lines = [
         "[project]",
-        "# Files owned by this project, not Aquarium Core (BLK-03, QUA-14): own business modules,",
+        "# Files owned by this project, not Aquarium Core (BLK-03, QUA-14): its business modules,",
         "# their tests and frontend folders, project docs, records/ and deploy/.",
         "files = [",
         *(f'    "{entry}",' for entry in project_files),

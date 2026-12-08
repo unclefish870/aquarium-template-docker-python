@@ -160,7 +160,7 @@ Guide: [guide-outside.md](references/guide-outside.md).
   `DIRECTORY` of `tests/structure/test_cache.py`; a module's own tables need none (SQLite's page cache), and a new
   kind gets its row there first. No `lru_cache` over data, no dictionary at module level that keeps records.
 - **Everything internal is bounded** (DAT-17): a time, a number, "with its parent" or bounded by content, and a
-  clean-up in the worker's upkeep. Working data are bounded only as the user decided, by a `schedulable` command of
+  clean-up in the worker's upkeep. Working data is bounded only as the user decided, by a `schedulable` command of
   the module with a dry run.
 
 ## 8. Formats, exports, backup
@@ -197,7 +197,7 @@ All in the dev container through `scripts/dev`:
 | Rule | In one sentence |
 | --- | --- |
 | DAT-01 | Program data inside on `/config`, working data outside; every place in the data map; data only through the Sanctum and the gateways |
-| DAT-02 | In planning, ask which working data there are and recommend where they live |
+| DAT-02 | In planning, ask which working data there is and recommend where it lives |
 | DAT-03 | Reference data apart from user data; `core.sqlite` and `program.sqlite` with no relation and no transaction across |
 | DAT-04 | Django's migrations, automatic at start after a backup; an update that fails is rolled back |
 | DAT-05 | All program data on the local `/config`; every other file through `ConfigFiles` |
@@ -207,7 +207,7 @@ All in the dev container through `scripts/dev`:
 | DAT-09 | Reference data as CSV seeds in Git; the reference database is built |
 | DAT-11 | Many writers through sqlite-multiwriter; every write transaction can run again; parallel work measured |
 | DAT-12 | Every operation that changes user data gets the safeguard the user chose |
-| DAT-13 | Working data in a database live in an external one, through SQLAlchemy and Alembic |
+| DAT-13 | Working data in a database lives in an external one, through SQLAlchemy and Alembic |
 | DAT-14 | SQLite used to the full: settings, constraints, warm connections, short transactions |
 | DAT-15 | Every piece of information the code needs at runtime lives in the internal databases |
 | DAT-17 | Nothing internal grows without bound; working data only as the user decided |

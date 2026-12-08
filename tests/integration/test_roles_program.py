@@ -9,7 +9,7 @@ from web_client import WebFactory
 type Cli = Callable[..., Run]
 
 
-def test_the_terminal_creates_shows_changes_and_deletes_an_own_role(cli: Cli) -> None:
+def test_the_terminal_creates_shows_changes_and_deletes_a_custom_role(cli: Cli) -> None:
     listed = cli("dir", "role")
     assert [line.split()[0] for line in listed.stdout.splitlines()] == ["read", "operate", "admin"]
     made = cli("new", "role", "auditor", "--like", "read", "--allow", "dir audit,dir_metric")

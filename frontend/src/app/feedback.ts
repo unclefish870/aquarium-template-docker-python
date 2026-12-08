@@ -1,6 +1,6 @@
 // Feedback and confirmation (UI-07): `notify()` shows a toast, `confirm()` a dialog that first shows what a dry
-// run found and, for a command marked `reauthenticate`, asks for the own password (SEC-09). A toast of a change that
-// can be taken back carries its undo: AppFeedback.vue shows the button and runs it. Both are interface
+// run found and, for a command marked `reauthenticate`, asks for the signed-in user's password (SEC-09). A toast of a
+// change that can be taken back carries its undo: AppFeedback.vue shows the button and runs it. Both are interface
 // state, so they live in a Pinia store (UI-08); AppFeedback.vue shows them. A command is run through them by
 // `runConfirmed()`.
 import { defineStore } from "pinia";
@@ -40,7 +40,7 @@ export interface ConfirmRequest {
   danger?: boolean;
   /** Runs the dry run and says in lines what the command would do; the dialog shows them before it asks. */
   preview?: () => Promise<readonly PreviewLine[]>;
-  /** The command needs a fresh confirmation of the own password, which the dialog asks for. */
+  /** The command needs a fresh confirmation of the signed-in user's password, which the dialog asks for. */
   password?: boolean;
   option?: ConfirmOption;
 }
@@ -104,8 +104,8 @@ export interface Confirmation {
 /**
  * Runs a command as the catalog asks (UI-07): a command with `confirm` first as a dry run, whose result
  * `describe` turns into the dialog's lines, then, once confirmed, with `confirm`; a command marked
- * `reauthenticate` after the own password. An option of the request comes back as `chosen` in the flags of the
- * confirmed call. Returns the result, or `null` when the user canceled.
+ * `reauthenticate` after the signed-in user's password. An option of the request comes back as `chosen` in the flags of
+ * the confirmed call. Returns the result, or `null` when the user canceled.
  */
 export async function runConfirmed<T>(
   info: CommandInfo,

@@ -85,7 +85,7 @@ would exclude many essential tools.
 2. keep the copyright notices unchanged,
 3. provide the complete source code of exactly the shipped version (in the sources attachment of the release, REL-04, and attached to
    every program release),
-4. publish own changes to the tool as source code,
+4. publish any changes made to the tool as source code,
 5. include the licenses of all statically linked libraries.
 
 A program from Debian's packages (the group `runtime`) meets the third point: its source package goes into the sources

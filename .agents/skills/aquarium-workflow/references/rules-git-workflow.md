@@ -88,7 +88,7 @@ positive:
   `config/build/gates.toml` (QUA-14); what could not run on this machine is named in the milestone report,
 - every acceptance criterion of the milestone proven by a test,
 - the container builds, starts and answers `health` (smoke test),
-- reviews (REV-01) and own acceptance done as agreed in the working agreement (AUT-04),
+- reviews (REV-01) and user acceptance done as agreed in the working agreement (AUT-04),
 - milestone report written and the resumable state reached (GIT-12).
 
 **Why.** The end of a milestone is the moment it is accepted. Everything that "done" means for a milestone is checked
@@ -249,7 +249,7 @@ subject says what, the body why, the footer where it belongs.
 "Messages in the working language": the history is read by agents and contributors of any language; English is the
 common ground. "A body on every commit": small commits get filler that repeats the subject. "The how in the body": it
 duplicates the diff and goes stale. "A package such as commitlint": a Node tool and its configuration for a check of a
-few lines; the own script needs nothing.
+few lines; the project's own script needs nothing.
 
 **Applies when.** Every commit.
 

@@ -13,8 +13,8 @@ never goes there: it lives on the volume `/data` (a local volume or a NAS share)
 list in `external_paths`, or in an external database. The program writes working data only below `/data` and the
 external folders that are not read-only.
 
-The two never mix ([architecture.md](architecture.md#the-glass-wall)): the program's own data stay inside, and the
-working data pass only through the Aquarium Gateways, the file gateway for `/data` and the external folders and the
+The two never mix ([architecture.md](architecture.md#the-glass-wall)): the program's own data stays inside, and the
+working data passes only through the Aquarium Gateways, the file gateway for `/data` and the external folders and the
 relational database gateway for an external database.
 
 Every place the program keeps something is an entry of the data map, `config/build/data_map.toml`: its kind, its
@@ -32,7 +32,7 @@ restore replaces everything in its schema. How to set it up: [installation.md](i
 
 - **Tables and revisions.** The modules' tables are SQLAlchemy models; each change of them is an Alembic revision in
   `src/app/platform/gateways/relational_gateway/migrations/versions/` (`scripts/external_migration.py` writes one from
-  the models, in the dev container). A revision only goes forward and widens first: a new column comes, the data move,
+  the models, in the dev container). A revision only goes forward and widens first: a new column comes, the data moves,
   and the old column goes in a later version, so that the previous version still runs on the data until the update.
 - **Migrations.** At every start, after the program's own databases, the program brings the external database to the
   revisions of its version (`external_db.migrate: start`, PostgreSQL migrates in one transaction); with `command`
@@ -71,7 +71,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
 | `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
 | `update/` | copies of the databases while an update migrates them, with the list of the databases that were there; removed when it is done, put back when it fails | during an update | no |
-| `work/` | large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, when `/tmp` has no room; 1 GiB or 10 % of the volume stay free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left | no |
+| `work/` | large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, when `/tmp` has no room; 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left | no |
 | `update.partial/` | the copies while they are made; renamed to `update/` once complete, removed at the next start if a stop cut it off | while copying | no |
 | `update.failed` | the two versions and the backup of a failed update, so that trying it again does not back up again | until an update succeeds | no |
 | `data.id` | the identity of the data volume the config volume belongs to (`/data/.aquarium`); a restore keeps the current one | one file | no |
@@ -93,7 +93,7 @@ they are an hour old.
 
 `/data` must be mounted. Its folders are those of `data.folders` ([configuration.md](configuration.md)), and always
 `backups/` for the backups ([backup.md](backup.md)); each folder of `external_paths` and each table of the program's own
-external database have their entry here as well. How long working data stay is decided when the program is planned, per
+external database have their entry here as well. How long working data stays is decided when the program is planned, per
 folder and per table: without end, or removed after a time or beyond a number by a scheduled command of the program; the
 clean-up never does it. The first start sets up an empty data volume: a marker file `.aquarium` in it and in each
 folder. From then on the program refuses to start when the data volume is missing, unwritable, or another one than the
@@ -108,7 +108,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `files/` | `/data` | the working data: what you enter or upload and what the program produces from it | until you or a command removes it |
 | `exports/` | `/data` | settings documents (JSON) that administrators exported or uploaded to import, delivered from the outbox | until you remove them |
 | `originals/` | `/data` | copies of files before a job changes them, for `undo job` (`protection.originals`) | with their job: `jobs.keep_days` (90) days after it ended |
-| `.work/` | `/data` | large intermediate data of a running command when neither `/tmp` nor `/config` has room, one process at a time; 1 GiB or 10 % of the volume stay free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left |
+| `.work/` | `/data` | large intermediate data of a running command when neither `/tmp` nor `/config` has room, one process at a time; 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left |
 | `backups/` | `/data` | the backups of `/config` as signed archives; the one fixed folder of the data volume | the newest `backup.keep` (5) |
 | `checksum_run` | `external-db` | the runs of `run checksum`: folder, numbers of files, times and account of each (`dir checksum-run`) | without end: every run stays, the example removes none | <!-- aquarium:block example-db -->
 <!-- end generated -->
@@ -149,7 +149,7 @@ for pending migrations.
 | `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, user, way (and the access from outside that queued it) and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change, and at most `jobs.keep_max` (10 000) ended ones; waiting, running and the newest always | |
 | `job_attempt` | core | an attempt of a job that failed with exit code 4 and was tried again, with its error and error ID | with its job | |
 | `job_item` | core | an item of a job with its state and, if it failed, its error | with its job | |
-| `job_output` | core | what a job's process wrote to stdout and stderr, line by line with its stream; a job keeps its newest 10 000 lines and counts the older ones in `job.output_dropped` | `jobs.output_keep_days` (14) days after the job ended, then `job.output_removed` says so; with its job at the latest | |
+| `job_output` | core | what a job's process wrote to stdout and stderr, line by line with its stream; a job keeps its newest 10 000 lines and counts the older ones in `job.output_dropped` | `jobs.output_keep_days` (14) days after the job ended, then `job.output_removed` says so; no later than its job | |
 | `schedule` | core | a schedule: its name, cron string, command line with its command and arguments, owner, whether it runs, its version, its next time and its last run | until `del schedule` | |
 | `shipped` | core | which shipped information was loaded from the files, with its checksum | one row per kind of shipped information | |
 | `command` | core | the command catalog, mirrored from the code at start; commands that left it stay marked | one row per command the program ever had | |
@@ -165,7 +165,7 @@ for pending migrations.
 | `version` | core | one counter per kind of what the processes keep in memory, `settings`, `accounts` and `sessions`; every change raises its counter in the same transaction, and a process reads anew when it moved; a restore makes them jump | one row per kind | |
 | `activity` | core | the program's last day, one row per minute: memory in use and its limit, memory pressure, the stage of the emergency mode, jobs running and waiting, requests; the status page draws it (UI-13) | 24 hours; each minute removes the older rows | |
 | `metric` | core | the counters of `/metrics`: requests per URL pattern, method and status, SQLite's write transactions with their lost tries and the Core Web Vitals the browsers reported, summed over every process (LOG-13) | one row per series; only its counts grow | |
-| `web_account` | core | a user: name, password hash (scrypt), its one role (a group of Django: `read`, `operate`, `admin` or an own role, whose commands are permissions of Django; `is_staff` follows `admin`), when it joined and last signed in (UI-04) | until `del user` | |
+| `web_account` | core | a user: name, password hash (scrypt), its one role (a group of Django: `read`, `operate`, `admin` or a custom role, whose commands are permissions of Django; `is_staff` follows `admin`), when it joined and last signed in (UI-04) | until `del user` | |
 | `web_retired_account` | core | user names of deleted accounts, retired in the same transaction as `del user` so that no new account ever receives a name previously tied to another person (SEC-09) | without end | |
 | `web_account_cleanup` | core | the module cleanups still due for a deleted account, written in the same transaction as `del user`; a row goes once its cleanup ran, and the worker's upkeep runs the rest again (DAT-03); `status` shows the rows still there | until the cleanup ran | |
 | `web_signinthrottle` | core | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |

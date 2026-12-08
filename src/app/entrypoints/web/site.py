@@ -128,9 +128,9 @@ class WebParts:
             pages lead to the first setup (PLN-05).
         tidy_exports: Removes exported files nobody fetched in time (DAT-17); the worker
             process calls it every minute.
-        role: An account's role and, for an own role, the keys of the commands it grants (UI-04),
+        role: An account's role and, for a custom role, the keys of the commands it grants (UI-04),
             from the process's cache per version of the accounts; `None` for an unknown account.
-        own_roles: The names of the own roles, for the values of scope `role` (FMT-07).
+        custom_roles: The names of the custom roles, for the values of scope `role` (FMT-07).
         store_events: Stores entries in the event table; `serve` stores those the steward spooled
             (LOG-09, entrypoints/web/steward.py).
         server: The status of the web server and the container, as `status` shows it, for
@@ -157,13 +157,13 @@ class WebParts:
     accounts_exist: Callable[[], bool] = lambda: True
     tidy_exports: Callable[[], None] = lambda: None
     role: Callable[[str], tuple[str, tuple[str, ...]] | None] = lambda _name: None
-    own_roles: Callable[[], tuple[str, ...]] = lambda: ()
+    custom_roles: Callable[[], tuple[str, ...]] = lambda: ()
     store_events: Callable[[Sequence[StoredEvent]], None] = lambda _entries: None
     server: Callable[[], ServerStatus] | None = None
     # aquarium:begin block external-access
     # The accesses from outside (UI-18); `None` in tests.
     accesses: AccessStore | None = None
-    # The keys of the commands an own role grants, from the process's cache per version of the
+    # The keys of the commands a custom role grants, from the process's cache per version of the
     # accounts; none for a fixed role or an unknown one.
     role_rights: Callable[[str], tuple[str, ...]] = lambda _role: ()
     # The consent page's "Allow": a user connects an MCP client (UI-03, MCP-05); `None` in tests.

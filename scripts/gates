@@ -363,7 +363,7 @@ full_pytest() {  # $1 = tree, $2 = core_ran (1 or 0), remaining args passed to p
     --cov --cov-append --cov-report=
   echo "== the tests that need the machine or a shared file for themselves, one at a time"
   HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q "$@" -m "$(deep serial)" --cov --cov-append --cov-report=term
-  local limit=(--fail-under=90) wording="at least 90 %"
+  local limit=(--fail-under=90) wording="at least 90%"
   if [[ $COVERAGE == off ]]; then limit=(); wording="shown, no limit (config/build/gates.toml)"; fi
   if ((core_ran)); then
     echo "== coverage of kernel, domain and application, $wording (QUA-10)"
@@ -418,7 +418,7 @@ full_code() {  # $1 = tree
   if ((core_ran)); then record "$CORE_GREEN.pending" "$tree"; fi
 }
 
-# Mutation testing (QUA-11) of the changed paths in $1 (`*` for all), each tool at least $MUTATION_MINIMUM % killed.
+# Mutation testing (QUA-11) of the changed paths in $1 (`*` for all), each tool at least $MUTATION_MINIMUM% killed.
 mutation() {
   local changed=$1 python='' typescript='' path
   if [[ $changed == '*' ]]; then
@@ -502,7 +502,7 @@ mutmut_score() {  # [--report path] then mutant names (globs) to run; none for a
   if [[ -n $report ]]; then
     label="${PART} (${#} modules)"
   fi
-  echo "== mutation testing of the Python code (mutmut, QUA-11): $label, at least $MUTATION_MINIMUM % killed"
+  echo "== mutation testing of the Python code (mutmut, QUA-11): $label, at least $MUTATION_MINIMUM% killed"
   chmod -R u+w mutants 2>/dev/null || true
   rm -rf mutants  # always from scratch: earlier results would hide tests that changed
   # Leftovers of earlier mutants fill /dev/shm; only what no process holds open or mapped goes, so a program or a test

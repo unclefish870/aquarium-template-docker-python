@@ -53,8 +53,8 @@ criterion has at least one test that names its ID (for example in the test name 
 project.
 
 Coverage limits are the user's choice (`coverage` in `config/build/gates.toml`, asked at setup, PLN-05 `testing`). With
-`on`, the full gate fails below 90 % for the kernel and for the domain and application layers of every module, and
-Vitest fails below 90 % of the lines and statements, 85 % of the functions and 75 % of the branches of
+`on`, the full gate fails below 90% for the kernel and for the domain and application layers of every module, and
+Vitest fails below 90% of the lines and statements, 85% of the functions and 75% of the branches of
 `frontend/src/` (`@vitest/coverage-v8`); the generated client and the entry files, which only start the app, are left
 out. With `off`, both still measure and show the coverage, without a limit. While Aquarium Core is unchanged, the full
 gate measures the project's modules only (QUA-14).
@@ -62,7 +62,7 @@ gate measures the project's modules only (QUA-14).
 **Why.** Test first proves that the test can fail. The ID connects plan, test and proof (FIN-03). A limit makes the
 gaps visible at once, but it costs tests the user may not want to pay for; the measurement stays either way.
 
-**Rejected alternatives.** "100 % coverage": the last percent costs more than it finds. "Coverage of adapters":
+**Rejected alternatives.** "100% coverage": the last percent costs more than it finds. "Coverage of adapters":
 adapters are covered by contract and integration tests, where line coverage says little. "A limit every project must
 keep": the template would decide what is the user's to weigh.
 
@@ -75,7 +75,7 @@ TypeScript modules of the interface. Whether a project uses it is the user's cho
 `config/build/gates.toml`, asked at setup, PLN-05 `testing`): `changed` or `off`. With `changed`, `scripts/gates
 mutation` runs at every milestone end on the files changed since its last green run, never on all of them: Aquarium
 Core is mutated only where the user changed it, since setup records the starting tree as its green state. At least
-80 % of mutants are killed, for mutmut in the kernel and the domain and application layers; every surviving mutant is
+80% of mutants are killed, for mutmut in the kernel and the domain and application layers; every surviving mutant is
 killed by a new test or justified in the report. With GitHub CI it runs there as its own job on the changed files, not
 in the agent's session: the agent does not wait for it and evaluates the result before the merge. Without GitHub CI the
 agent starts it locally in the dev container as a separate run. With `off`, no gate and no CI job runs it. Stryker
@@ -143,7 +143,7 @@ the project's own ones when the user chose it.
   except caches with a reason recorded in the test (ARC-01),
 - **data:** every place the program keeps something is in the data map, and after writing example data `/config`
   holds nothing the map does not name (DAT-01); files are written, moved and removed only by the writer of `/config`
-  and the file gateway, working data are read only through the file gateway, and each tool of the gateways stays in its
+  and the file gateway, working data is read only through the file gateway, and each tool of the gateways stays in its
   gateway (ARC-14); a module's settings live in its own section with its own dataclass, never in the kernel's `Settings`
   (FMT-07); every Debian package the image adds to the base image belongs to the group `runtime` or its dependencies
   (CTR-05),

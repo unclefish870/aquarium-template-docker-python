@@ -124,7 +124,9 @@ def _problems(place: Place) -> list[str]:
             f" or as documents/{place.module}.tinydb"
         )
     if place.where != "/config" and place.backup and place.kind != "external-db":
-        found.append(f"{label}: a backup holds only /config and the own external database")
+        found.append(
+            f"{label}: a backup holds only /config and the program's own external database"
+        )
     return found
 
 

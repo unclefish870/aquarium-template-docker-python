@@ -1,7 +1,7 @@
 """Use cases of the roles: `dir`, `type`, `new`, `edit`, `ren` and `del role`, `edit user` (UI-04).
 
 Only the fixed role `admin` and the terminal manage roles and give accounts their role; the
-catalog keeps these commands out of every own role. An own role grants commands of any level,
+catalog keeps these commands out of every custom role. A custom role grants commands of any level,
 never the management of accounts and roles.
 """
 
@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 
 def _order(role: RoleSummary) -> tuple[int, str]:
-    """The fixed roles first, from the least to the most, then the own roles by name."""
+    """The fixed roles first, from the least to the most, then the custom roles by name."""
     rank = FIXED_ROLES.index(role.name) if role.fixed else len(FIXED_ROLES)
     return rank, role.name
 
@@ -51,7 +51,7 @@ class ListRoles:
         self._store = store
 
     def __call__(self, *, limit: int | None = None, after: str | None = None) -> RoleList:
-        """Returns one page of the roles: the fixed ones first, then the own ones by name.
+        """Returns one page of the roles: the fixed ones first, then the custom ones by name.
 
         Raises:
             InvocationError: The cursor is not valid.
@@ -87,12 +87,12 @@ class ShowRole:
 
 
 class CreateRole:
-    """`new role <name>`: an own role, empty or granting what another role grants.
+    """`new role <name>`: a custom role, empty or granting what another role grants.
 
     Args:
         store: The roles.
-        grantable: The keys of the commands an own role can grant.
-        fixed: The commands each fixed role grants, to start an own role from one.
+        grantable: The keys of the commands a custom role can grant.
+        fixed: The commands each fixed role grants, to start a custom role from one.
     """
 
     def __init__(
@@ -153,13 +153,13 @@ class CreateRole:
 
 
 class EditRole:
-    """`edit role <name> --allow … --deny …`: changes what an own role grants.
+    """`edit role <name> --allow … --deny …`: changes what a custom role grants.
 
     Accounts with the role get the change with their next request.
 
     Args:
         store: The roles.
-        grantable: The keys of the commands an own role can grant.
+        grantable: The keys of the commands a custom role can grant.
     """
 
     def __init__(self, store: RoleStore, grantable: frozenset[str]) -> None:
@@ -200,7 +200,7 @@ class EditRole:
 
 
 class RenameRole:
-    """`ren role <name> <new name>`: an own role under a new name; whatever had it keeps it.
+    """`ren role <name> <new name>`: a custom role under a new name; whatever had it keeps it.
 
     Its accounts, its settings values and the accesses from outside with it follow the name.
 
@@ -245,7 +245,7 @@ class RenameRole:
 
 
 class DeleteRole:
-    """`del role <name>`: removes an own role that no account and no access has, with its values.
+    """`del role <name>`: removes a custom role that no account and no access has, with its values.
 
     Args:
         store: The roles.

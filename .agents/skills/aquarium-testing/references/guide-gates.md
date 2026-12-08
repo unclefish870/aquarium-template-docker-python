@@ -48,7 +48,7 @@ that stage or the one test, then run `check` again. Never start the whole gate a
 | pytest | the first failure, its assertion and the seed in the first lines of the run | classify (SKILL §7), repeat with `--randomly-seed=<seed>` and the one test |
 | Vitest | the test name, the expected and the received value; a console message that failed it | the same; a console warning is a real finding |
 | the browser tests | the locator and what it found, a console or CSP error | run the one test alone with `-n 0` (`guide-interface-tests.md` §7) |
-| coverage below 90 % (with `coverage = "on"`) | the table of `coverage report`: file and missing lines | §3 |
+| coverage below 90% (with `coverage = "on"`) | the table of `coverage report`: file and missing lines | §3 |
 | the image build, ldd gate, `tests/e2e/*` | the log of the container the script prints | on the host; a missing library is a package of the stage `runtime` (`aquarium-container`) |
 | the load test | the kind of request, the status codes it got, its p95 against the limit | a 5xx or a job twice is a bug; a time over the limit is measured again once before it is called a regression |
 | pip-audit, npm audit, the license audit | the package and the finding | `aquarium-stack`, `aquarium-security`; never an exception without the user |
@@ -56,7 +56,7 @@ that stage or the one test, then run `check` again. Never start the whole gate a
 
 ## 3. Coverage
 
-With `coverage = "on"` in `config/build/gates.toml`, the limit is 90 % of the lines and branches of the kernel and of
+With `coverage = "on"` in `config/build/gates.toml`, the limit is 90% of the lines and branches of the kernel and of
 every module's domain and application layers, and the limits of `vite.config.ts` for the interface (QUA-10); with
 `off` the gate shows the coverage and sets no limit. When it is short:
 
@@ -72,7 +72,7 @@ every module's domain and application layers, and the limits of `vite.config.ts`
 
 When the project chose it (`mutation = "changed"` in `config/build/gates.toml`), `scripts/gates mutation` mutates the
 files changed since its last green run: mutmut the kernel and the domain and application layers, Stryker the
-TypeScript modules of the interface. It needs at least 80 % killed of each. Aquarium Core is mutated only where it was
+TypeScript modules of the interface. It needs at least 80% killed of each. Aquarium Core is mutated only where it was
 changed: setup records the starting tree as its green state. With `mutation = "off"` it ends at once and says so; a
 project never runs `--all`, which is the template's own test of every file, and `scripts/gates` refuses it there.
 

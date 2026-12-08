@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One shipped third-party component on the page "About" (LIC-01, LIC-05): name, version, ecosystem and license, how
+// One shipped third-party component on the "About" page (LIC-01, LIC-05): name, version, ecosystem and license, how
 // it is included in the user's language, its source, its notice and the license texts it ships with (a Rust crate or
 // library compiled into a binary), which the page holds once for all components.
 import type { ComponentNotice } from "../../api/generated";

@@ -108,8 +108,8 @@ Every section of `docs/security.md` is a kind of input with its dangers, and a t
 - **Where:** the file and the function or class, so the walk at the next milestone finds it.
 - **Proven by:** the test file and the test's name; a test whose name says the claim. A claim without a test is a gap.
 - **The section:** the kind of input (file names, file contents, settings, tool outputs, web requests, HTTP API and
-  users, calls to other services, exhaustion, supply chain, own errors). A new kind gets a section of its own with its
-  dangers in one line.
+  users, calls to other services, exhaustion, supply chain, the program's own errors). A new kind gets a section of its
+  own with its dangers in one line.
 - **A row of a building block** ends with `<!-- aquarium:block <name> -->`, a section of one with `begin`/`end` markers,
   so that removing the block removes the row (`aquarium-architecture`).
 - **What stays** goes under "Known limits": what an attacker can still do, under which condition, and why it is

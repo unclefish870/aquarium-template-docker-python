@@ -82,7 +82,7 @@ aquarium set [<key>] [<value>] [--reset] [--user <text>] [--role <text>]
 | `<value>` | the new value |
 | `--reset` | remove the stored value, so that the value below applies: the default, or the value of the program or the role |
 | `--user` | the values of this user instead of the program's; a user who is no administrator names themselves |
-| `--role` | the values of every user of this role: read, operate, admin or an own role |
+| `--role` | the values of every user of this role: read, operate, admin or a custom role |
 
 Examples:
 
@@ -455,7 +455,7 @@ Output with `--json`: schema version 1; `aquarium export metric --help --json` s
 
 List the event table.
 
-Lists what the program recorded about itself, newest first: its warnings and errors, each error with its error ID, and the events it keeps at any level, such as those of jobs. Secret values are masked before anything is stored. The table keeps an entry for log.events_keep_days days. For the roles operate and admin, and own roles that grant it; through the CLI, the API and MCP alike.
+Lists what the program recorded about itself, newest first: its warnings and errors, each error with its error ID, and the events it keeps at any level, such as those of jobs. Secret values are masked before anything is stored. The table keeps an entry for log.events_keep_days days. For the roles operate and admin, and custom roles that grant it; through the CLI, the API and MCP alike.
 
 ```text
 aquarium dir event [--level info|warning|error|critical] [--event <text>] [--error-id <text>] [--since <text>] [--until <text>] [--limit <integer>] [--after <text>]
@@ -521,7 +521,7 @@ Output with `--json`: schema version 1; `aquarium export event --help --json` sh
 
 Show one error with its traceback.
 
-Shows the error that a message or the log named by its error ID: when it happened, its event, its fields and the traceback of its exception, with secret values masked. The case of the ID does not matter. The event table keeps an error for log.events_keep_days days; an older one is unknown. For the roles operate and admin, and own roles that grant it.
+Shows the error that a message or the log named by its error ID: when it happened, its event, its fields and the traceback of its exception, with secret values masked. The case of the ID does not matter. The event table keeps an error for log.events_keep_days days; an older one is unknown. For the roles operate and admin, and custom roles that grant it.
 
 ```text
 aquarium type error <error-id>
@@ -1271,7 +1271,7 @@ aquarium new user <name> [--role <text>]
 | --- | --- |
 | `<name>` | the name the user signs in with: letters, digits and @ . + - _ |
 | `(password)` | the user's password, asked, never on the command line |
-| `--role` | the user's role: read, operate, admin or an own role (dir role) |
+| `--role` | the user's role: read, operate, admin or a custom role (dir role) |
 
 Examples:
 
@@ -1354,7 +1354,7 @@ aquarium edit user <name> --role <text>
 | Argument | Meaning |
 | --- | --- |
 | `<name>` | the user |
-| `--role` | the new role: read, operate, admin or an own role |
+| `--role` | the new role: read, operate, admin or a custom role |
 
 Examples:
 
@@ -1373,7 +1373,7 @@ Output with `--json`: schema version 1; `aquarium edit user --help --json` shows
 
 List the roles.
 
-Lists the fixed roles read, operate and admin, then the own roles by name, each with the number of its users and of the commands an own role grants.
+Lists the fixed roles read, operate and admin, then the custom roles by name, each with the number of its users and of the commands a custom role grants.
 
 ```text
 aquarium dir role [--limit <integer>] [--after <text>]
@@ -1445,9 +1445,9 @@ Output with `--json`: schema version 1; `aquarium type role --help --json` shows
 
 ### `new role`
 
-Create an own role.
+Create a custom role.
 
-Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.
+Creates a custom role, empty, or granting what the role of --like grants, plus the commands of --allow. A custom role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.
 
 ```text
 aquarium new role <name> [--like <text>] [--allow <text>]
@@ -1474,9 +1474,9 @@ Output with `--json`: schema version 1; `aquarium new role --help --json` shows 
 
 ### `edit role`
 
-Change what an own role grants.
+Change what a custom role grants.
 
-Adds the commands of --allow to an own role and takes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.
+Adds the commands of --allow to a custom role and removes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.
 
 ```text
 aquarium edit role <name> [--allow <text>] [--deny <text>]
@@ -1484,7 +1484,7 @@ aquarium edit role <name> [--allow <text>] [--deny <text>]
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the own role |
+| `<name>` | the custom role |
 | `--allow` | commands to grant, separated by commas |
 | `--deny` | commands to take, separated by commas |
 
@@ -1503,9 +1503,9 @@ Output with `--json`: schema version 1; `aquarium edit role --help --json` shows
 
 ### `ren role`
 
-Rename an own role.
+Rename a custom role.
 
-Gives an own role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.
+Gives a custom role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.
 
 ```text
 aquarium ren role <name> <new-name>
@@ -1513,7 +1513,7 @@ aquarium ren role <name> <new-name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the own role |
+| `<name>` | the custom role |
 | `<new-name>` | its new name |
 
 Examples:
@@ -1530,9 +1530,9 @@ Output with `--json`: schema version 1; `aquarium ren role --help --json` shows 
 
 ### `del role`
 
-Delete an own role.
+Delete a custom role.
 
-Deletes an own role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.
+Deletes a custom role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.
 
 ```text
 aquarium del role <name>
@@ -1540,7 +1540,7 @@ aquarium del role <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the own role |
+| `<name>` | the custom role |
 
 Examples:
 
@@ -1687,7 +1687,7 @@ Output with `--json`: schema version 1; `aquarium export access --help --json` s
 
 Create an access from outside.
 
-Creates an access for another program: a personal access token for scripts, curl or a home automation, or an OAuth client with client credentials for a service such as n8n, which gets its tokens from /o/token/. Its role is read, operate or an own role within your own, never admin; whatever its role, users, roles, accesses, passwords and two-factor sign-in stay closed from outside. The token, or the client ID and secret, are shown once, now, and never again. It expires after 90 days unless --days or --never says otherwise. Every user creates their own; only the terminal names another user with --user. In the web interface you confirm your own password first.
+Creates an access for another program: a personal access token for scripts, curl or a home automation, or an OAuth client with client credentials for a service such as n8n, which gets its tokens from /o/token/. Its role is read, operate or a custom role within your own, never admin; whatever its role, users, roles, accesses, passwords and two-factor sign-in stay closed from outside. The token, or the client ID and secret, are shown once, now, and never again. It expires after 90 days unless --days or --never says otherwise. Every user creates their own; only the terminal names another user with --user. In the web interface you confirm your own password first.
 
 ```text
 aquarium new access <name> [--kind token|client] --role <text> [--days <integer>] [--never] [--user <text>]
@@ -1697,7 +1697,7 @@ aquarium new access <name> [--kind token|client] --role <text> [--days <integer>
 | --- | --- |
 | `<name>` | the access's name, unique per user: a lowercase letter, then lowercase letters, digits and -, at most 40 |
 | `--kind` | token for a personal access token, client for an OAuth client |
-| `--role` | its role: read, operate or an own role within your own |
+| `--role` | its role: read, operate or a custom role within your own |
 | `--days` | days until it expires, 1 to 3650; 90 without it |
 | `--never` | it never expires |
 | `--user` | the user it is for; only in the terminal, which has no user of its own |

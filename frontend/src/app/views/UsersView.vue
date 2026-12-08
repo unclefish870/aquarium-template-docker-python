@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // The accounts (SEC-09), for administrators: who signs in, with which role (UI-04), who has a second factor and when
-// each last signed in. A new account gets its role at once, another account a new one later, never the own account;
-// a new account and another account's password take the strength hint of the own account's page; deleting asks with
-// the dry run; for a lost device the second factor is switched off (block two-factor). Each of these commands asks
-// for the own password first (`reauthenticate`), the dialog does that.
+// each last signed in. A new account gets its role at once, another account a new one later, never the signed-in user's
+// own account; a new account and another account's password take the strength hint of the profile page; deleting asks
+// with the dry run; for a lost device the second factor is switched off (block two-factor). Each of these commands asks
+// for the signed-in user's password first (`reauthenticate`), the dialog does that.
 import { Users } from "@lucide/vue";
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";

@@ -1,7 +1,7 @@
-// The accesses from outside in the app (UI-18, SEC-09, block external-access): the own page of the profile with the
-// list, a new access after the own password and its token once in a dialog that closes only after the box; revoking
-// with the dry run; the administration's page of every user with the user filter and without creating; the warning
-// of what stays closed from outside, beside the form and on the roles page.
+// The accesses from outside in the app (UI-18, SEC-09, block external-access): the profile page with the
+// list, a new access after the signed-in user's password and its token once in a dialog that closes only after the box;
+// revoking with the dry run; the administration's page of every user with the user filter and without creating; the
+// warning of what stays closed from outside, beside the form and on the roles page.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -75,7 +75,7 @@ function listing(accesses: Access[]): string[] {
   return asked;
 }
 
-/** Answers the confirmation of the own password. */
+/** Answers the confirmation of the signed-in user's password. */
 function confirming(): void {
   server.use(http.post("/api/v1/confirmation", () => new HttpResponse(null, { status: 204 })));
 }
@@ -134,7 +134,7 @@ describe("the form's values", () => {
   });
 });
 
-describe("the own accesses", () => {
+describe("the signed-in user's accesses", () => {
   it("are reached from the profile and lead back to it", async () => {
     listing([]);
     const { wrapper, router } = await mountApp("/account");
@@ -161,7 +161,7 @@ describe("the own accesses", () => {
     expect(wrapper.find("thead").text()).not.toContain("User");
   });
 
-  it("are made after the own password, and the dialog shows the client once until the box", async () => {
+  it("are made after the signed-in user's password, and the dialog shows the client once until the box", async () => {
     listing([]);
     confirming();
     const sent: unknown[] = [];
@@ -289,7 +289,7 @@ describe("the own accesses", () => {
     expect(document.querySelector(".modal input[readonly]")).toBeNull();
   });
 
-  it("are revoked after the dry run and the own password, without naming the user", async () => {
+  it("are revoked after the dry run and the signed-in user's password, without naming the user", async () => {
     listing([TOKEN]);
     confirming();
     const calls: string[] = [];
@@ -374,7 +374,7 @@ describe("the accesses of every user", () => {
 });
 
 describe("the roles page", () => {
-  it("warns once an own role gets a command of the level admin", async () => {
+  it("warns once a custom role gets a command of the level admin", async () => {
     server.use(
       http.get("/api/v1/type/role", () =>
         HttpResponse.json({

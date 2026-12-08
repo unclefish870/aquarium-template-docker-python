@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The webhooks on the page "Connections" (UI-20, block `external-connections`): each with its address, its events and
+// The webhooks on the "Connections" page (UI-20, block `external-connections`): each with its address, its events and
 // how its deliveries went, its export in the slot `actions` of the page; a new one with the events the program offers, whose secret the dialog shows once; a test
 // event at once; and deleting. A webhook only sends; it opens no door into the program.
 import { useQuery, useQueryCache } from "@pinia/colada";

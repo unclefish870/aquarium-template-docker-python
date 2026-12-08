@@ -25,7 +25,7 @@ Ask what the agent cannot read in the code, one question at a time, with a recom
 3. **For how long?** A test for a day, a service for a year, or until revoked.
 
 Then recommend: the kind of §1, the least role of §3, an expiry, and one access per program. The user creates it,
-in the app on the page "Accesses" of their profile (after confirming the password), or in a terminal of the
+in the app on the "Accesses" page of their profile (after confirming the password), or in a terminal of the
 container, which has no user of its own and so names the user:
 
 ```bash
@@ -45,12 +45,12 @@ right after, and never does this in a user's running program.
 | --- | --- | --- |
 | `read` | the commands of level `read`: lists, `status`, reading settings | a dashboard, a monitor, an agent that answers questions |
 | `operate` | also level `operate`: run, stop and continue jobs, schedules, the event table | an automation that starts work |
-| an own role | exactly the commands an administrator ticked, of any level | "only backups", "only imports" |
+| a custom role | exactly the commands an administrator ticked, of any level | "only backups", "only imports" |
 | `admin` | never for an access | — |
 
 - An access runs what its role **and** its user's role grant at each call: a user who loses a right loses it for their
   accesses at once, and an access of an administrator is still never `admin`.
-- An own role for one job is often the best answer: `new role backup-runner --like read --allow 'backup,type job'`
+- A custom role for one job is often the best answer: `new role backup-runner --like read --allow 'backup,type job'`
   gives an automation the nightly backup and nothing else. `dir access --json` names under `offer.roles` the roles the
   user may give, each with whether it holds commands of level `admin`; the program says plainly what stays closed from
   outside all the same.

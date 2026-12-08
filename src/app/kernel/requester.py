@@ -17,7 +17,7 @@ class Requester:
 
     Attributes:
         account: The signed-in account; `None` in the terminal, which has no account.
-        role: The account's one role (UI-04): `read`, `operate`, `admin` or an own role.
+        role: The account's one role (UI-04): `read`, `operate`, `admin` or a custom role.
         commands: The keys of the catalog commands it may run, as its role grants them; `None` for
             every command, which only the role `admin` has.
         session: The web session the request came with, which a new password keeps signed in.

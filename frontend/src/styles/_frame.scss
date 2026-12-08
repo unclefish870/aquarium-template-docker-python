@@ -3,8 +3,8 @@
 
 // The sidebar of a wide screen takes its colors from the tokens `color-sidebar-*` in each scheme (UI-11), never from a
 // color mode of its own. Without them in ui.json the sidebar stays dark, as Tabler draws it in its dark mode: the dark
-// surface, white text at 70 %, white for the active view and the name. Hovering moves the text toward the active color
-// as far as Tabler does (70 % to 75 % white). Its focus ring has its own color, since the page's might not stand out on
+// surface, white text at 70%, white for the active view and the name. Hovering moves the text toward the active color
+// as far as Tabler does (70% to 75% white). Its focus ring has its own color, since the page's might not stand out on
 // the sidebar (3:1, UI-14). The color scheme (scroll bar) follows the background.
 $sidebar-background: var(--color-sidebar-background, #{t.$dark-color-surface});
 $sidebar-border: var(--color-sidebar-border, #{t.$dark-color-border});
@@ -23,7 +23,7 @@ $sidebar-border: var(--color-sidebar-border, #{t.$dark-color-border});
 
   color-scheme: t.$sidebar-scheme;
 
-  // The icons of the entries and the titles of groups, muted (Tabler: 70 % of the text).
+  // The icons of the entries and the titles of groups, muted (Tabler: 70% of the text).
   &[class*="navbar-expand"] .navbar-nav {
     --bs-nav-link-icon-color: var(--color-sidebar-muted, color-mix(in oklab, var(--bs-navbar-color) 70%, transparent));
 

@@ -14,8 +14,8 @@ and the API; no tool is written by hand. `tools/list` names them all, with hints
 something (MCP-03).
 
 Never a tool: the sessions (`serve`, `shell`, `mcp`, `manage`), commands with a secret argument such as a password,
-commands that ask for the own password again, and the commands that manage accesses. Every call is logged as
-`mcp_call` with its tool, its arguments without secrets and its result, and a changing call is in the audit log
+commands that ask for the signed-in user's password again, and the commands that manage accesses. Every call is logged
+as `mcp_call` with its tool, its arguments without secrets and its result, and a changing call is in the audit log
 ([operations.md](operations.md)).
 
 ## Two ways to connect

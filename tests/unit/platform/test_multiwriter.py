@@ -182,7 +182,7 @@ def test_a_process_that_opens_during_the_switch_reads_the_file_now_in_place(
     command = [sys.executable, "-c", code, uri_of(path)]
     with multiwriter.exclusive([path], wait=1):
         switched.replace(path)  # before the opener begins: it opens the new file
-        opener = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE)  # noqa: S603 - own
+        opener = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE)  # noqa: S603 - fixed
         time.sleep(0.5)
         assert opener.poll() is None  # it waits for the lock
     out, _ = opener.communicate(timeout=30)

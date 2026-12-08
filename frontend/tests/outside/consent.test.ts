@@ -1,6 +1,6 @@
 // The consent page of an MCP client (UI-03, MCP-05, SEC-09, block `external-access`): who asks and where it sends the
-// user back, the role and the expiry; "Allow" asks for the own password unless it was confirmed a few minutes ago,
-// then sends the real form to `/o/authorize/`, which Django answers with the way back to the client.
+// user back, the role and the expiry; "Allow" asks for the signed-in user's password unless it was confirmed a few
+// minutes ago, then sends the real form to `/o/authorize/`, which Django answers with the way back to the client.
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConsentIsland from "../../src/outside/ConsentIsland.vue";

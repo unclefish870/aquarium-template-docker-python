@@ -183,8 +183,8 @@ A test is never deleted, skipped, marked `xfail` or loosened to reach green (AUT
 | Rule | In one sentence |
 | --- | --- |
 | QUA-09 | Unit, contract, integration, end-to-end and structural tests; random order, time limit, no network; tests stay short |
-| QUA-10 | Test first; every criterion has a test with its ID; coverage limits (90 % for kernel, domain and application, the interface's limits in Vitest) when the user chose them |
-| QUA-11 | Mutation testing of the changed files with mutmut and Stryker when the user chose it, at least 80 % killed, every survivor killed or justified; every file only in the template |
+| QUA-10 | Test first; every criterion has a test with its ID; coverage limits (90% for kernel, domain and application, the interface's limits in Vitest) when the user chose them |
+| QUA-11 | Mutation testing of the changed files with mutmut and Stryker when the user chose it, at least 80% killed, every survivor killed or justified; every file only in the template |
 | QUA-12 | Hypothesis for every parser and adapter of Aquarium Core, fast-check for its interface's reading and formatting functions; for the project's own ones when the user chose it |
 | QUA-13 | Structural tests check the repository's own rules |
 | QUA-14 | The gates `fast`, `check`, `full`, `mutation`; the script picks the tests; the minimum every project keeps, the rest is the user's choice |
@@ -288,8 +288,8 @@ criterion has at least one test that names its ID (for example in the test name 
 project.
 
 Coverage limits are the user's choice (`coverage` in `config/build/gates.toml`, asked at setup, PLN-05 `testing`). With
-`on`, the full gate fails below 90 % for the kernel and for the domain and application layers of every module, and
-Vitest fails below 90 % of the lines and statements, 85 % of the functions and 75 % of the branches of
+`on`, the full gate fails below 90% for the kernel and for the domain and application layers of every module, and
+Vitest fails below 90% of the lines and statements, 85% of the functions and 75% of the branches of
 `frontend/src/` (`@vitest/coverage-v8`); the generated client and the entry files, which only start the app, are left
 out. With `off`, both still measure and show the coverage, without a limit. While Aquarium Core is unchanged, the full
 gate measures the project's modules only (QUA-14).
@@ -297,7 +297,7 @@ gate measures the project's modules only (QUA-14).
 **Why.** Test first proves that the test can fail. The ID connects plan, test and proof (FIN-03). A limit makes the
 gaps visible at once, but it costs tests the user may not want to pay for; the measurement stays either way.
 
-**Rejected alternatives.** "100 % coverage": the last percent costs more than it finds. "Coverage of adapters":
+**Rejected alternatives.** "100% coverage": the last percent costs more than it finds. "Coverage of adapters":
 adapters are covered by contract and integration tests, where line coverage says little. "A limit every project must
 keep": the template would decide what is the user's to weigh.
 
@@ -310,7 +310,7 @@ TypeScript modules of the interface. Whether a project uses it is the user's cho
 `config/build/gates.toml`, asked at setup, PLN-05 `testing`): `changed` or `off`. With `changed`, `scripts/gates
 mutation` runs at every milestone end on the files changed since its last green run, never on all of them: Aquarium
 Core is mutated only where the user changed it, since setup records the starting tree as its green state. At least
-80 % of mutants are killed, for mutmut in the kernel and the domain and application layers; every surviving mutant is
+80% of mutants are killed, for mutmut in the kernel and the domain and application layers; every surviving mutant is
 killed by a new test or justified in the report. With GitHub CI it runs there as its own job on the changed files, not
 in the agent's session: the agent does not wait for it and evaluates the result before the merge. Without GitHub CI the
 agent starts it locally in the dev container as a separate run. With `off`, no gate and no CI job runs it. Stryker
@@ -378,7 +378,7 @@ the project's own ones when the user chose it.
   except caches with a reason recorded in the test (ARC-01),
 - **data:** every place the program keeps something is in the data map, and after writing example data `/config`
   holds nothing the map does not name (DAT-01); files are written, moved and removed only by the writer of `/config`
-  and the file gateway, working data are read only through the file gateway, and each tool of the gateways stays in its
+  and the file gateway, working data is read only through the file gateway, and each tool of the gateways stays in its
   gateway (ARC-14); a module's settings live in its own section with its own dataclass, never in the kernel's `Settings`
   (FMT-07); every Debian package the image adds to the base image belongs to the group `runtime` or its dependencies
   (CTR-05),
@@ -547,7 +547,7 @@ that stage or the one test, then run `check` again. Never start the whole gate a
 | pytest | the first failure, its assertion and the seed in the first lines of the run | classify (SKILL §7), repeat with `--randomly-seed=<seed>` and the one test |
 | Vitest | the test name, the expected and the received value; a console message that failed it | the same; a console warning is a real finding |
 | the browser tests | the locator and what it found, a console or CSP error | run the one test alone with `-n 0` (`guide-interface-tests.md` §7) |
-| coverage below 90 % (with `coverage = "on"`) | the table of `coverage report`: file and missing lines | §3 |
+| coverage below 90% (with `coverage = "on"`) | the table of `coverage report`: file and missing lines | §3 |
 | the image build, ldd gate, `tests/e2e/*` | the log of the container the script prints | on the host; a missing library is a package of the stage `runtime` (`aquarium-container`) |
 | the load test | the kind of request, the status codes it got, its p95 against the limit | a 5xx or a job twice is a bug; a time over the limit is measured again once before it is called a regression |
 | pip-audit, npm audit, the license audit | the package and the finding | `aquarium-stack`, `aquarium-security`; never an exception without the user |
@@ -555,7 +555,7 @@ that stage or the one test, then run `check` again. Never start the whole gate a
 
 ## 3. Coverage
 
-With `coverage = "on"` in `config/build/gates.toml`, the limit is 90 % of the lines and branches of the kernel and of
+With `coverage = "on"` in `config/build/gates.toml`, the limit is 90% of the lines and branches of the kernel and of
 every module's domain and application layers, and the limits of `vite.config.ts` for the interface (QUA-10); with
 `off` the gate shows the coverage and sets no limit. When it is short:
 
@@ -571,7 +571,7 @@ every module's domain and application layers, and the limits of `vite.config.ts`
 
 When the project chose it (`mutation = "changed"` in `config/build/gates.toml`), `scripts/gates mutation` mutates the
 files changed since its last green run: mutmut the kernel and the domain and application layers, Stryker the
-TypeScript modules of the interface. It needs at least 80 % killed of each. Aquarium Core is mutated only where it was
+TypeScript modules of the interface. It needs at least 80% killed of each. Aquarium Core is mutated only where it was
 changed: setup records the starting tree as its green state. With `mutation = "off"` it ends at once and says so; a
 project never runs `--all`, which is the template's own test of every file, and `scripts/gates` refuses it there.
 
@@ -909,11 +909,11 @@ def test_another_account_may_not_change_it(store: InMemoryInvoiceStore) -> None:
         EditInvoice(store)("2026-001", amount=900, requester=BEN)
 ```
 
-For every use case: the result, each error it raises, the dry run that changes nothing, ownership (own account,
-another account, an administrator, the terminal as `TERMINAL` from `app.kernel.requester`), and the version (a stale
-`version=` raises `ChangedMeanwhileError`). Set up the state through the fake's constructor or the port's own methods,
-and read the outcome back through the port (`store.get`), never by looking into the fake's dictionary or by a helper
-the adapter does not have.
+For every use case: the result, each error it raises, the dry run that changes nothing, ownership (the requester's own
+account, another account, an administrator, the terminal as `TERMINAL` from `app.kernel.requester`), and the version (a
+stale `version=` raises `ChangedMeanwhileError`). Set up the state through the fake's constructor or the port's own
+methods, and read the outcome back through the port (`store.get`), never by looking into the fake's dictionary or by a
+helper the adapter does not have.
 
 **Time** is a parameter: a use case that needs "now" takes `now: Callable[[], datetime]`; the test passes
 `lambda: MOMENT` and moves it by passing another. Monotonic waits use `Clock` from `tests/fakes/jobs.py`, which moves
@@ -1309,7 +1309,7 @@ ARC-09 (in `aquarium-architecture`); PRI-11, PRI-13 (in `aquarium-main`); PLN-13
 | `# type: ignore` on a line mypy complains about | a precise type, then `cast`, then `# type: ignore[code]  # reason` |
 | `constants.py`, `utils.py`, `helpers.py` for everything | the constant in the module that owns it; the function in its business area |
 | `MEDIA_TYPES = {"jpg": "image/jpeg", …}` or a short `Enum` of categories at the top of a module | a table, shipped as a seed; the code asks the store (PRI-14, DAT-15) |
-| a small helper written for a solved problem (slugs, date parsing, retries) | a finished package behind a wrapper; own code only under a limit of STK-08 |
+| a small helper written for a solved problem (slugs, date parsing, retries) | a finished package behind a wrapper; custom code only under a limit of STK-08 |
 | `os.path`, `open()` with a string path | `pathlib.Path` (ruff `PTH`), and files through their port |
 | `print()` or `breakpoint()` to see a value | an assertion in a test or a tagged log line (`aquarium-debugging`); output only through the CLI's output module (CLI-06); ruff refuses `print` (`T20`) and `breakpoint()` (`T10`) |
 | getters and setters around fields | a frozen dataclass; plain data stays plain |
@@ -1321,7 +1321,7 @@ ARC-09 (in `aquarium-architecture`); PRI-11, PRI-13 (in `aquarium-main`); PLN-13
 ## 15. Never
 
 - A diff that does more than the task without saying so; a public name changed without listing its callers.
-- A second implementation of something the program has; own code for a general task without a proven limit of
+- A second implementation of something the program has; custom code for a general task without a proven limit of
   STK-08.
 - A list, mapping or table of facts in a `.py` file, however small (DAT-15).
 - `except: pass`, a swallowed or downgraded error, a default returned on failure.
@@ -1562,7 +1562,7 @@ findings.
 | spelling in every text file, except German texts, lock files and the files of others | typos | the word list in `pyproject.toml` |
 | no unused file, export or npm package in the interface | knip | `frontend/knip.json` |
 | the imports of the interface: no cycle, nothing that cannot be resolved, no development package outside the workbench, no building block that imports another, the islands and the Django pages without the app, the sources without tests and build steps | dependency-cruiser | `frontend/.dependency-cruiser.mjs`, each rule with its reason |
-| at least 99 % of the interface's TypeScript has a type other than `any` | type-coverage | – |
+| at least 99% of the interface's TypeScript has a type other than `any` | type-coverage | – |
 | the Sass partials follow the standard rules and name no color besides the tokens (UI-06) | stylelint | a `stylelint-disable` comment with the reason |
 | accessible templates and sound regular expressions | ESLint with `eslint-plugin-vuejs-accessibility` and `eslint-plugin-regexp` (UI-09) | an `eslint-disable` comment with the reason, or the rule's option in `eslint.config.js` |
 
@@ -1679,7 +1679,7 @@ ignore_names = ["AccessMiddleware", …]
 
 ## 4. What agents typically get wrong
 
-Check the own diff for these before reporting; they are what reviews most often find in code an agent wrote.
+Check your own diff for these before reporting; they are what reviews most often find in code an agent wrote.
 
 | Mistake | Looks like | Instead |
 | --- | --- | --- |
@@ -2226,7 +2226,7 @@ Authentication is the template's: the middleware lets nothing but `PUBLIC` throu
 is authorization, for every command it adds, on the server.
 
 1. **Level:** `read` shows, `operate` runs the program's work, `admin` changes the program and other people's things.
-   Choose the lowest that fits; a fixed role grants by level, an own role by its list of commands.
+   Choose the lowest that fits; a fixed role grants by level, a custom role by its list of commands.
 2. **Grant:** `ROLE` (the role decides), `OWN` (every account for itself; the use case lets only administrators reach
    other accounts), `MANAGE` (accounts and roles, the fixed role `admin` only).
 3. **Owner:** a command on records that belong to someone takes `requester=True`, and the use case checks before it
@@ -2423,7 +2423,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | Programs from outside (block `external-access`) | a stolen or guessed token, an access with more rights than it needs, a token read on a plain connection, a forgotten access that still works | a bearer token only below `/api/v1/`, one role per access within its user's and never `admin`, never `reauthenticate` or managing accesses, hashes only, an expiry and revocation, the throttle, HTTPS or a plain warning, every access and call in the audit (UI-18, SEC-07, SEC-09) |
 | Services the program calls (block `external-connections`) | an address that leads into the home network's router or a cloud's metadata, a redirect elsewhere, a token in a log line, a command sent twice, a huge or hostile answer | one way with only the connection's host, no redirect to another host, no loopback or link-local address, time limits, a limited answer read as foreign input, retries only of what does no harm twice, the secret masked and encrypted, administrators only (UI-20) |
 | Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions, only `fetch` with network, pip-audit and npm audit |
-| Own errors | half-written files | atomic writes, backup before migrations |
+| The program's own errors | half-written files | atomic writes, backup before migrations |
 
 **Why.** A threat model lets agents reason about cases no rule lists. Every countermeasure in this file traces back to
 a row here.
@@ -2652,7 +2652,7 @@ without certificates would lose the access the user chose; the warning keeps the
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
 | Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/config`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
-| Large and slow uploads | the Steward takes at most 8 MiB of a body in memory and answers a larger one `413` at once (CTR-15); an own WSGI middleware refuses a body above `web.max_request_bytes` with `413` and one without a length (`chunked`) with `411` before Django reads it, both at most 8 MiB; Django's limits on top; files come only through the module `transfer` (STK-02), in pieces of at most `transfer.chunk_mb` (at most 8 MiB), each for a purpose with its own rights, size limit (`transfer.max_upload_gb`) and a check of the free space; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
+| Large and slow uploads | the Steward takes at most 8 MiB of a body in memory and answers a larger one `413` at once (CTR-15); a custom WSGI middleware refuses a body above `web.max_request_bytes` with `413` and one without a length (`chunked`) with `411` before Django reads it, both at most 8 MiB; Django's limits on top; files come only through the module `transfer` (STK-02), in pieces of at most `transfer.chunk_mb` (at most 8 MiB), each for a purpose with its own rights, size limit (`transfer.max_upload_gb`) and a check of the free space; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
 | Server information | no response header names a version (Granian's own error responses say `server: granian`, without version) |
 | Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` for pages and API answers (hashed static files: `immutable`, UI-10; the icon, the service worker and the manifest: `no-cache` with `ETag`) |
 | Offline copies | the service worker of `installable-app` keeps only the app's shell; API answers, the sign-in and the error pages never go into a cache, so signing out leaves no data in the browser (UI-05) |
@@ -2693,15 +2693,14 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
   Password and two-factor commands are never MCP tools (MCP-02).
 - **Accesses from outside** (block `external-access`, UI-18): personal access tokens and OAuth clients, created with
   catalog commands in the CLI, the Vue app and the API, never through an access from outside or MCP; an MCP
-  connection only by its user's consent on the consent island (UI-03), which asks for the own password like creating. Every user
-  creates, lists and revokes their own, each with a role within their own; administrators list and revoke those of
-  every user; only the terminal, which has no user of its own, creates one for a user it names. Creating and deleting
-  an access is marked `reauthenticate`. A token, a client secret and a refresh token are stored only as their hash,
-  the token shown once at creation and never again, also not to administrators; a list shows name, role, user,
-  created, last used and expiry. Deleting a user revokes their accesses; an access never
-  outlives its user. An MCP client comes over the network only as an administrator allows with `mcp.client_ids` and
-  `mcp.open_registration`, which no agent changes (MCP-05); a code or refresh token gives a token only while its
-  user's connection works.
+  connection only by its user's consent on the consent island (UI-03), which asks for the signed-in user's password like
+  creating. Every user creates, lists and revokes their own, each with a role within their own; administrators list and
+  revoke those of every user; only the terminal, which has no user of its own, creates one for a user it names. Creating
+  and deleting an access is marked `reauthenticate`. A token, a client secret and a refresh token are stored only as
+  their hash, the token shown once at creation and never again, also not to administrators; a list shows name, role,
+  user, created, last used and expiry. Deleting a user revokes their accesses; an access never outlives its user. An MCP
+  client comes over the network only as an administrator allows with `mcp.client_ids` and `mcp.open_registration`, which
+  no agent changes (MCP-05); a code or refresh token gives a token only while its user's connection works.
 - **Sessions:** Django's sessions in the core database, read from the container's rack cache (`cached_db`,
   DAT-18): signing out counts at once in every worker, and a session the program ends in the database (a new password,
   also from the command line) raises the counter `sessions`, so that no cached copy outlives it. The cache gets a
@@ -2852,8 +2851,8 @@ requester's role must grant it. Answer these questions for each new command, and
 | Is it expensive to answer? | `calls_per_minute=<n>` per account |
 | Must an access from outside or MCP never reach it? (block `external-access`) | `inside_only=True` |
 
-Choose the lowest level that fits. The fixed roles grant by level (`read` ⊂ `operate` ⊂ `admin`); an own role grants
-the commands an administrator lists for it, so a new command is in no own role until someone adds it.
+Choose the lowest level that fits. The fixed roles grant by level (`read` ⊂ `operate` ⊂ `admin`); a custom role grants
+the commands an administrator lists for it, so a new command is in no custom role until someone adds it.
 
 ## 2. The owner check in the use case
 
@@ -3344,8 +3343,8 @@ Every section of `docs/security.md` is a kind of input with its dangers, and a t
 - **Where:** the file and the function or class, so the walk at the next milestone finds it.
 - **Proven by:** the test file and the test's name; a test whose name says the claim. A claim without a test is a gap.
 - **The section:** the kind of input (file names, file contents, settings, tool outputs, web requests, HTTP API and
-  users, calls to other services, exhaustion, supply chain, own errors). A new kind gets a section of its own with its
-  dangers in one line.
+  users, calls to other services, exhaustion, supply chain, the program's own errors). A new kind gets a section of its
+  own with its dangers in one line.
 - **A row of a building block** ends with `<!-- aquarium:block <name> -->`, a section of one with `begin`/`end` markers,
   so that removing the block removes the row (`aquarium-architecture`).
 - **What stays** goes under "Known limits": what an attacker can still do, under which condition, and why it is
@@ -3971,13 +3970,13 @@ The table is the reference. If a system on the user's machine shows another menu
 the agent adapts the file, the start test below proves it, and `docs/installation.md` notes the difference.
 
 **Memory limit.** The agent asks whether the user wants a memory limit for the container (a preference, PRI-09) and
-explains both sides: with a limit, the emergency mode (CTR-16) steps down at 85 % of the container's own share, and if
+explains both sides: with a limit, the emergency mode (CTR-16) steps down at 85% of the container's own share, and if
 memory still runs out the kernel ends a process of this container, which `serve` restarts, while the other containers
 of the host notice nothing; without a limit, the emergency mode measures against the free memory of the whole
 machine and steps down late, and the kernel may end the largest process of the host, which can be another container
 or a service of the system; a limit that is too low keeps the program in the emergency mode or ends large jobs. Only
 on a yes does a limit go into the files (`mem_limit` in Compose, `--memory` in Unraid's `ExtraParams`), with the value
-the agent measured (the peak of `docker stats` in the start test below and in the load test, plus 50 %) and the user
+the agent measured (the peak of `docker stats` in the start test below and in the load test, plus 50%) and the user
 confirmed. `docs/installation.md` explains the limit and where to set it in either case.
 
 **Testing.** For every new or changed file the agent runs three steps and fixes the file until they pass:
@@ -4228,7 +4227,7 @@ container name. The start test runs both together.
 Ask before writing, as a preference (PRI-09), with both sides:
 
 > Should the container get a memory limit? **With one**, the program keeps itself within that share and steps down at
-> 85 % of it; if memory still runs out, only a process of this container ends and the program restarts it, and other
+> 85% of it; if memory still runs out, only a process of this container ends and the program restarts it, and other
 > containers notice nothing. **Without one**, the program measures against the whole machine's free memory and yields
 > late; when the machine runs out, the system may end the largest process, possibly another container or a service of
 > the NAS. A limit that is too low keeps the program in its emergency mode or ends large jobs.
@@ -5084,7 +5083,7 @@ The checklists for hot paths, memory, leaks, concurrency and outside calls, the 
 ## 8. Capacity, memory limits and the emergency mode
 
 The program measures cores, quota, memory and pressure every second and fits itself (CTR-16): web workers between two
-and one per core, jobs on the cores the web leaves, caches within budgets aimed at 75–80 % of the limit, and only then
+and one per core, jobs on the cores the web leaves, caches within budgets aimed at 75–80% of the limit, and only then
 the emergency mode (stage 1: jobs one at a time; 2: one web worker fewer per step; 3: no new jobs). What the user
 can set, and the agent may suggest:
 
@@ -5141,7 +5140,7 @@ computer".
 | LOG-10 | Per request method, path, status and duration, without query strings; `/health` not logged |
 | LOG-11 | No secret in any log; addresses with scheme, host and port only; logs stay local |
 | LOG-12 | Tests check the mandatory events, the error ID and the absence of secrets with `caplog` |
-| LOG-13 | `/metrics` in Prometheus' text format, own code, summed over every process; web vitals |
+| LOG-13 | `/metrics` in Prometheus' text format, custom code, summed over every process; web vitals |
 | LOG-14 | Every change recorded in the audit table: who, when, what, which way, before and after, never lost in silence |
 | CTR-15 | `serve` supervises every process; the Stewards hold and resend requests; exactly once; the Watcher |
 | CTR-16 | The Regulator fits web workers, jobs and memory to the machine; two optional caps; the emergency mode |
@@ -5161,7 +5160,7 @@ DAT-10, UI-02, UI-16, UI-19, UI-20 (in `aquarium-backend`); QUA-08 (in `aquarium
 | `extra={"name": …}`, `extra={"msg": …}` | names `LogRecord` keeps raise `KeyError`; a field name of its own (`user`, `file`) |
 | structlog, loguru, JSON logs | the standard library and logfmt (LOG-02, LOG-03) |
 | Sentry or another error service, sending logs out | logs stay local; the error ID connects the user's message to the record (LOG-05, LOG-11) |
-| `prometheus_client`, a counter per user or per path | own counters with a few fixed label values (LOG-13) |
+| `prometheus_client`, a counter per user or per path | custom counters with a few fixed label values (LOG-13) |
 | Granian's `--workers`, `--workers-lifetime`, `--access-log`, `--metrics`, TLS options | `serve` starts Granian with fixed options; the Regulator, the Watcher, `web_request` and `/metrics` do that work |
 | `gunicorn -w $((2*CPU+1))`, `WEB_CONCURRENCY` | the Regulator, between two and one worker per core |
 | a view that waits 30 seconds for a service, `time.sleep` in a request | a job; inside a request only a call the service answers within seconds, through `outgoing` |
@@ -5425,7 +5424,7 @@ emergency mode (CTR-16). Each process counts in its memory and adds its counts t
 seconds, so that the numbers are the sum over all processes (ARC-01); the last seconds of a killed process may be lost.
 What the processes without a database count, `serve`, the Stewards by their way in (label `door`: what they held, sent
 again, continued, gave up), the Watcher (what it ended and why) and the Scribe, comes from their state and count files
-(CTR-15). It is own code, without a metrics library. The load test (QUA-14) reads it and checks that it counted every
+(CTR-15). It is custom code, without a metrics library. The load test (QUA-14) reads it and checks that it counted every
 request. The Vue app measures its Core Web Vitals with `web-vitals` and reports them when its page hides (`POST
 /api/v1/vitals`, any account, fixed names and ratings, so that no client adds series); they count like the requests.
 `dir metric` lists the counted series, and the metrics view of the administration shows them.
@@ -5551,7 +5550,7 @@ workers, MCP's on its port, sending to MCP's Granian. It never opens a database:
   passed on as it comes and no longer continued.
 
 The Steward holds as many requests at once as their bodies fit into a share of the container's memory: the web's
-10 %, between 32 and 256, MCP's 2.5 %, between 8 and 64, the most of each without a limit; the memory regulator keeps
+10%, between 32 and 256, MCP's 2.5%, between 8 and 64, the most of each without a limit; the memory regulator keeps
 that much free (CTR-16), and further requests wait in the kernel.
 
 **Exactly once.** Every request that may change data (`POST`, `PUT`, `PATCH`, `DELETE`) and every tool call of MCP over
@@ -5629,13 +5628,13 @@ does it work with the machine's memory and cores.
 two:
 
 - **Up**, one worker at a time, for one of two reasons. The places: requests waited for a free worker longer than two
-  seconds, or more than 80 % of the places are busy, of the short ones (four per worker, CTR-15) or of all of them
+  seconds, or more than 80% of the places are busy, of the short ones (four per worker, CTR-15) or of all of them
   (its threads less one), either way at most as many as the Steward holds. Or the CPU, slow to rise: the web workers
   used 0.9 cores each for 30 seconds, and the next step for the CPU waits a minute. Either way only while the CPU has
-  room and the memory stays below 70 % with one more worker. Then it waits until the new worker answers and ten seconds
+  room and the memory stays below 70% with one more worker. Then it waits until the new worker answers and ten seconds
   more; only the first step after the start needs no such pause.
-- **A full CPU** gets no further worker: less than one core free for 15 seconds, the quota throttling more than 10 %
-  of the time, or, as an emergency brake, a pressure on the CPU above 60 %.
+- **A full CPU** gets no further worker: less than one core free for 15 seconds, the quota throttling more than 10%
+  of the time, or, as an emergency brake, a pressure on the CPU above 60%.
 - **Down**, one worker at a time and quickly: when the load fits into one worker fewer by every measure (half of the
   others' places of each kind, none waiting, the CPU of the web below 0.6 cores per worker on one fewer) for
   15 seconds, and 15 seconds after the last step. The oldest worker is drained: the Steward sends it nothing new,
@@ -5652,15 +5651,15 @@ nothing, and the regulator goes on up and down within the cap. The first choice 
 Docker's own limit (`cpus:`, `mem_limit:`), which the program measures. The deployment files of every target carry
 both as optional fields, empty (CTR-12).
 
-**The memory regulator** gives every cache its budget (DAT-18): the aim lies between 75 and 80 % of the limit, less
+**The memory regulator** gives every cache its budget (DAT-18): the aim lies between 75% and 80% of the limit, less
 what the Stewards may hold at once (CTR-15). Above it, or while tasks wait for memory, it frees at once what lies above
 the aim, from the caches in their order (Halo 1, the documents' caches, SQLite's page cache, Halo 2), each down to its
-least, and steps again only after five seconds, by when the processes applied it. Below 75 % it grows the caches that
-are full, by at most 1 % of the limit every ten seconds, shared by their hits per byte. What the caches hold above
+least, and steps again only after five seconds, by when the processes applied it. Below 75% it grows the caches that
+are full, by at most 1% of the limit every ten seconds, shared by their hits per byte. What the caches hold above
 their least counts as room for one more web worker or job, since they give it back.
 
-**The emergency mode** follows only when every cache holds its least and the memory is still short: above 85 % of the
-limit, or 10 % of the time tasks waited for memory, for a minute:
+**The emergency mode** follows only when every cache holds its least and the memory is still short: above 85% of the
+limit, or 10% of the time tasks waited for memory, for a minute:
 
 | Stage | Measure |
 | --- | --- |
@@ -5670,9 +5669,10 @@ limit, or 10 % of the time tasks waited for memory, for a minute:
 | 3 | no new jobs start; a clear warning |
 
 It changes one stage at a time and at most once every ten minutes, and returns only after ten minutes of relief (below
-70 %); while only two web workers run, stage 2 has none to take, and stage 1 steps down to 3 at once. It never stops running jobs itself; if memory still runs out, the kernel ends a process and `serve` or Granian
-starts it again (CTR-15), whose requests the Steward sends again. Every change is an event, a log entry, visible on the
-status page and in `/metrics`, and a notification when the event is among `notifications.events` (UI-16).
+70%); while only two web workers run, stage 2 has none to take, and stage 1 steps down to 3 at once. It never stops
+running jobs itself; if memory still runs out, the kernel ends a process and `serve` or Granian starts it again
+(CTR-15), whose requests the Steward sends again. Every change is an event, a log entry, visible on the status page and
+in `/metrics`, and a notification when the event is among `notifications.events` (UI-16).
 
 Thresholds and waiting times are constants in the code, backed by the load test and the measurements (QUA-14), never
 settings beyond the two caps.
@@ -6207,7 +6207,7 @@ processes, and the command line is a process of its own. Every one of them may r
 ## 6. Memory
 
 What counts is what the container cannot give back: the processes' own memory, the tmpfs `/run/aquarium` (Halo 2,
-sockets, marks, state files), `/dev/shm` (the databases' shared files) and `/tmp`. The memory regulator aims at 75–80 %
+sockets, marks, state files), `/dev/shm` (the databases' shared files) and `/tmp`. The memory regulator aims at 75–80%
 of the limit and takes from the caches first.
 
 | Cause | What it does | Instead |
@@ -6273,7 +6273,7 @@ changed options (Granian has renamed some before: `--threads` became `--runtime-
 ---
 
 # Skill: aquarium-stack
-> **When to use:** The Aquarium package and what enters or leaves it: one tool per purpose (STK-02), building on what exists, no second tool even on request, packages before own code (STK-08), going beyond with wrapper and ADR, blocked tools, adding, removing, updating Python and npm packages, the 5-day wait and its one-time switch, block lists in blocks.toml, the program's license, classes, audit, THIRD_PARTY_NOTICES.md, licenses.toml, updating Python, TypeScript, Node.js, toolchain. Use when: a library, package, framework or external program is needed, considered, added, removed or updated; a general task is about to be solved with own code; the user asks for a specific tool; a Dependabot pull request, a pip-audit, npm audit, license audit or deptry finding; choosing or checking a license; the newest Python version. Not for: how an area uses its tools (area skills), files or programs in the image (aquarium-container), releases and standards updates (aquarium-release), security findings in own code (aquarium-security).
+> **When to use:** The Aquarium package and what enters or leaves it: one tool per purpose (STK-02), building on what exists, no second tool even on request, packages before custom code (STK-08), going beyond with wrapper and ADR, blocked tools, adding, removing, updating Python and npm packages, the 5-day wait and its one-time switch, block lists in blocks.toml, the program's license, classes, audit, THIRD_PARTY_NOTICES.md, licenses.toml, updating Python, TypeScript, Node.js, toolchain. Use when: a library, package, framework or external program is needed, considered, added, removed or updated; a general task is about to be solved with custom code; the user asks for a specific tool; a Dependabot pull request, a pip-audit, npm audit, license audit or deptry finding; choosing or checking a license; the newest Python. Not for: how an area uses its tools (area skills), files or programs in the image (aquarium-container), releases and standards updates (aquarium-release), security findings in custom code (aquarium-security).
 > **Files:** `SKILL.md`, `references/rules-licensing.md`, `references/rules-stack.md`, `references/guide-choosing.md`, `references/guide-licenses.md`, `references/guide-packages.md`, `references/guide-updates.md`
 
 > **File:** `.agents/skills/aquarium-stack/SKILL.md`
@@ -6286,8 +6286,8 @@ Which tool serves which purpose, and how anything enters, changes or leaves the 
    package covers, with its rule of use and what it is not for. A need is built with what the program already has,
    never beside it; a second tool for a purpose of the package is never added, not even when the user asks (STK-01,
    STK-05).
-2. **Packages before own code, beyond the package by fixed rules.** A solved problem is solved with a package, made
-   to fit with a wrapper, glue and translation even at considerable effort; own code only where a limit of STK-08 is
+2. **Packages before custom code, beyond the package by fixed rules.** A solved problem is solved with a package, made
+   to fit with a wrapper, glue and translation even at considerable effort; custom code only where a limit of STK-08 is
    proven. Base first, search widely, weigh several candidates, nothing twice, exactly one wrapper, an ADR and a row
    in the project's purpose table (STK-06). The template recommends no tools; it gives the rules to choose them.
 3. **Every package is pinned, waited for, licensed and owned.** Added with uv or npm in the dev container, exactly
@@ -6343,12 +6343,12 @@ table "Purpose table" of `docs/architecture.md`, each with its ADR.
    architectures and the image's Python, CSP, offline, size, accessibility, overlap, data). The best one is taken and
    made to fit with a wrapper, glue and translation, even at considerable effort; a weakness is closed around it
    first, a change inside it only as a controlled exception (isolated patch, licensed, recorded, offered upstream). A
-   detour that keeps a package beats a shortcut with own code, and a tie goes to the package. Own code only where a
-   limit is proven: none exists; unsuitable (misses the core even with a change inside); out of proportion (the glue
-   does the core and leaves an empty shell, fragile private internals, or an extreme dependency weight); harm
-   elsewhere (security, architecture, a second tool, a blocked one); or excluded by license or rule. The ADR holds the
-   evidence; the agent decides and records it, and asks only in expert mode (AUT-01).
-   Existing own code is examined again only when it must change anyway, causes problems, or a major upgrade is due.
+   detour that keeps a package beats a shortcut with custom code, and a tie goes to the package. Custom code only where
+   a limit is proven: none exists; unsuitable (misses the core even with a change inside); out of proportion (the glue
+   does the core and leaves an empty shell, fragile private internals, or an extreme dependency weight); harm elsewhere
+   (security, architecture, a second tool, a blocked one); or excluded by license or rule. The ADR holds the evidence;
+   the agent decides and records it, and asks only in expert mode (AUT-01). Existing custom code is examined again only
+   when it must change anyway, causes problems, or a major upgrade is due.
 6. **Integrate once:** one component or composable in the interface, one adapter behind a port in the backend, one
    wrapper of the tool runner for an external program; tokens, i18n texts, a workbench section for a visible part,
    tests.
@@ -6357,7 +6357,7 @@ table "Purpose table" of `docs/architecture.md`, each with its ADR.
    of `docs/architecture.md`.
 
 The agent chooses the tool; that is an expert question with a rule. In autonomous and guided mode the agent decides
-packages, fixes, changes inside a package and own code itself and records them (ADR, `records/decisions.md`, the
+packages, fixes, changes inside a package and custom code itself and records them (ADR, `records/decisions.md`, the
 report); only in expert mode it asks, with purpose, tool, license class, weight and its recommendation (AUT-01). A
 license question is W3 in every mode; a package that changes the plan or the image significantly is W5. In planning, every dependency is in the
 plan's `dependencies` with purpose and license class (PRI-12). Details, how to check each point and the ADR:
@@ -6462,7 +6462,7 @@ The procedure with the checks before and after, TypeScript and Python updates, D
 | STK-05 | No alternative to a package tool, not even on request; the rule cannot be loosened |
 | STK-06 | Extending beyond the package: base first, search, nothing twice, one wrapper, an ADR; the selection rules |
 | STK-07 | The blocked tools in `config/build/blocked.toml`, checked by a structural test |
-| STK-08 | Packages before own code: made to fit even at effort, a tie goes to the package; own code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a change inside a package as a controlled exception; existing own code left alone unless an occasion comes |
+| STK-08 | Packages before custom code: made to fit even at effort, a tie goes to the package; custom code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a change inside a package as a controlled exception; existing custom code left alone unless an occasion comes |
 | LIC-01 | The program's license is the user's choice; the Aquarium notice stays visible |
 | LIC-02 | The class matrix decides what may be imported, linked or called |
 | LIC-03 | Calling a program is aggregation; its license does not reach the program's code |
@@ -6496,7 +6496,7 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
 | TypeScript 7 installed plainly | vue-tsc and typescript-eslint load the TypeScript API, which 7.0 does not ship: TypeScript 7 only with the 6.0 API beside it ([guide-updates.md](references/guide-updates.md) §5) |
 | bumping `@vueuse/core` or `@vueuse/integrations` to 15.x | stay on 14.x while `bootstrap-vue-next` pins VueUse 14; mixing 14 and 15 puts two copies of VueUse into the bundle |
 | a blocked package "only as a dependency, so fine to import" | a dependency may bring it; the program never imports it (STK-07) |
-| "it is only a few lines, I will write it myself" (a date parser, a retry loop, a CSV dialect, a slug function) | the package that does it, made to fit; own code only under a proven limit (STK-08) |
+| "it is only a few lines, I will write it myself" (a date parser, a retry loop, a CSV dialect, a slug function) | the package that does it, made to fit; custom code only under a proven limit (STK-08) |
 | dropping a package because its interface is awkward or needs translating | a wrapper that translates; the detour beats the shortcut (STK-08) |
 
 ## 10. Never
@@ -6505,8 +6505,8 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
   program imports.
 - A blocked tool; a tool chosen without weighing candidates; an addition without its wrapper, its ADR and its row in
   the purpose table.
-- Own code for a general task without a proven limit of STK-08 and its ADR; "fewer lines", "fewer dependencies" or
-  "own code would be just as good" as the reason.
+- Custom code for a general task without a proven limit of STK-08 and its ADR; "fewer lines", "fewer dependencies" or
+  "custom code would be just as good" as the reason.
 - A change inside a package outside the controlled exception of STK-08: edits in an installed package, a copy of its
   code in the program, a patch without its ADR.
 - Replacing an Aquarium part (base, building block, Aquarium Core) with another package (STK-05).
@@ -6619,7 +6619,7 @@ would exclude many essential tools.
 2. keep the copyright notices unchanged,
 3. provide the complete source code of exactly the shipped version (in the sources attachment of the release, REL-04, and attached to
    every program release),
-4. publish own changes to the tool as source code,
+4. publish any changes made to the tool as source code,
 5. include the licenses of all statically linked libraries.
 
 A program from Debian's packages (the group `runtime`) meets the third point: its source package goes into the sources
@@ -6736,17 +6736,17 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Commands | the command catalog (CLI-02) | single source for CLI, API, MCP, schedules and the command palette | base |
 | HTTP API | generated from the catalog, `/api/v1/`, OpenAPI (UI-18) | long-running commands are jobs; signed in by the session of the Vue app, from outside only with `external-access` | base |
 | Sign-in from outside | `django-oauth-toolkit` with `jwcrypto` (UI-18): personal access tokens, OAuth clients with client credentials, the MCP authorization with PKCE, its tables in `core.sqlite` | only to sign in other programs; the API, the catalog, the roles, the audit and the limits stay the program's; no Django admin, no DRF | building block `external-access` |
-| Generated code | own generator from the catalog: OpenAPI, TypeScript types, client, Zod schemas, query keys (UI-18) | not for hand-written endpoints without schema | base |
+| Generated code | the program's own generator from the catalog: OpenAPI, TypeScript types, client, Zod schemas, query keys (UI-18) | not for hand-written endpoints without schema | base |
 | Live updates | polling with `after` and ETag/304 through Pinia Colada (UI-02, UI-08) | no Server-Sent Events, no WebSockets | base |
 | AI agents | MCP from the catalog with the official SDK (MCP-01), stdio locally, Streamable HTTP in a second Granian process over the network (MCP-05) | never password, two-factor or access commands; never Uvicorn | building block `external-access` |
-| Background work | own job system, queue in SQLite, every job a child process (DAT-10); Django Tasks (`@task`) on the same queue for code that speaks Django's task API | fair slots by the container's offer, retries, time limit; no setting for how many | base |
+| Background work | the program's own job system, queue in SQLite, every job a child process (DAT-10); Django Tasks (`@task`) on the same queue for code that speaks Django's task API | fair slots by the container's offer, retries, time limit; no setting for how many | base |
 | Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | base |
-| Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
+| Schedules | the program's own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
 | Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM and sqlite-multiwriter, migrations per app (DAT-04, DAT-11, DAT-14) | the program's own information first in the database; every process writes at once, every write transaction runs again after a conflict; never plain SQLite as a fallback | base |
 | Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
 | Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
-| External database | SQLAlchemy 2 (ORM for the own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
+| External database | SQLAlchemy 2 (ORM for the program's own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
 | Retries on the way out | `stamina` (file gateway, relational database gateway, notifications, tool runner) | growing waits with a limit, then an error after ARC-09 | base |
 | External programs | the tool runner `platform/tools.py`, one wrapper per tool behind a port, the tool directory (SEC-02) | never `subprocess` anywhere else; a job starts only while its tools are there and fit | base |
 | Notifications to the outside | Apprise in `platform/notify.py` (UI-16) | chosen log events; the service is the user's, its URLs a Docker secret; never a client per service | base |
@@ -6779,19 +6779,19 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Modern finish | the modern layer `frontend/src/styles/_modern.scss` on tokens (UI-11): glass, lifting and pressing, gradient frame, shimmer, dot grid, stacked toasts | an effect it lacks comes in by STK-06: built on tokens in a partial of the program's own, else the smallest maintained tool | base |
 | Layout | Tabler's vertical sidebar, header, page header and body and footer as the app's frame (`frontend/src/app/frame/`); every view starts with `PageHeader` | no other of Tabler's layouts | base |
 | Fonts | Geist and Geist Mono through `@fontsource-variable`, Latin only, built into the stylesheet | the template's default: the agent asks in the design phase (PLN-16), and another font replaces it self-hosted, with a free license, only the needed character sets, named in the tokens and shown in the workbench; never a font service | base |
-| Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | own components only where neither has one | base |
+| Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | custom components only where neither has one | base |
 | Upload and download | the module `transfer` on the server: uploads in pieces after the tus protocol, downloads as streams with `Range`, each for a purpose a module registers (DAT-01); `tus-js-client` only in `frontend/src/transfer/upload.ts`, with `UploadZone`, `DownloadButton` and `ExportButton` (every list as CSV, DAT-06) | every file the browser sends or receives, also a small one; never `request.FILES`, `FileResponse` or `StreamingHttpResponse` outside `entrypoints/web/transfer.py` (structural tests) | base |
 | Server state | Pinia Colada over the generated client (UI-08) | no hand-written `fetch`, no axios | base |
-| Forms | own `useForm` with Zod 4, schemas generated from the catalog (UI-08) | the server stays authoritative | base |
+| Forms | the program's own `useForm` with Zod 4, schemas generated from the catalog (UI-08) | the server stays authoritative | base |
 | Data tables | TanStack Table | every interactive table; plain display stays `<table>` | base |
 | Long lists | TanStack Virtual | from about 200 rows, and log views | base |
 | Search in the browser | Fuse.js | only small lists already loaded (command palette, `ComboBox`, navigation, settings); data search on the server | base |
 | Behavior | VueUse 14 `core`; `integrations` only for `useSortable` and what BootstrapVueNext needs (UI-09) | `useFetch`, `useAxios`, `useEventSource` never; `useStorage` only for device comfort | base |
-| Code and longer text | CodeMirror 6 in the own `CodeEditor` (JSON, YAML, Markdown, Python, SQL, TOML, Shell, each loaded on use), `DiffView` with `@codemirror/merge`, `WordDiff` with jsdiff | only for reading where a value is code (arguments, answers, configuration) or for a value that is code; Tab leaves the editor; no other editor or diff package | base |
+| Code and longer text | CodeMirror 6 in the program's own `CodeEditor` (JSON, YAML, Markdown, Python, SQL, TOML, Shell, each loaded on use), `DiffView` with `@codemirror/merge`, `WordDiff` with jsdiff | only for reading where a value is code (arguments, answers, configuration) or for a value that is code; Tab leaves the editor; no other editor or diff package | base |
 | Password strength | zxcvbn-ts with the common and German dictionaries, loaded on use (`PasswordStrength`) | a hint while one types; the server's password rules decide | base |
 | Motion | AutoAnimate for lists; CSS for a single element (Vue `<Transition>` to fade in and out, a change of color or opacity, lifting and pressing on `ease-spring`); motion-v (`frontend/src/components/motion.ts`) only for motion on the spring: an element that comes and goes moving (`AnimatePresence` with `exit`), or is pulled and springs back; Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter); the browser's View Transitions API for the change of view (`frontend/src/app/transitions.ts`: the router cross-fades two views, `transition()` two states of one view) | off with `prefers-reduced-motion` (`MotionConfig` around the app; no view transition then, nor without the API); never motion-v's `mode="popLayout"` or `AnimateView`, which write a `<style>` element | base |
 | Icons | `@lucide/vue`; `icons.svg` and `{% icon %}` on the error and maintenance pages | the only icon set | base |
-| Texts | i18n JSON, `GET /api/v1/texts`, own `t()` with `Intl` (UI-15) | no second translation system | base |
+| Texts | i18n JSON, `GET /api/v1/texts`, the program's own `t()` with `Intl` (UI-15) | no second translation system | base |
 | Feedback and confirmation | `notify()` on BootstrapVueNext toasts, `confirm()` with the dry-run preview (UI-07) | no toast or dialog library | base |
 | Keyboard navigation | command palette (Ctrl+K) from the views of the router, the catalog's commands they offer and the frame's actions, filtered by permission; shortcuts registered in one place, help with `?` | a command with arguments opens its view, the palette never runs it | base |
 | Theme | light, dark or system per account, stored on the server (`set ui.theme … --user`), `data-bs-theme` on `<html>` | without a choice the device's setting | base |
@@ -6921,8 +6921,8 @@ Five things hold for every addition:
 1. **The base first.** Whatever the base can do is built with it (tokens, texts, components, the generated client,
    jobs, charts, `transfer`, the workbench), never beside it and never a second time. The agent checks the purpose
    table (STK-02): is the purpose covered, possibly by a pruned building block (then it is restored, BLK-05)?
-2. **Packages before own code (STK-08).** Before writing code of its own the agent searches widely for finished
-   tools and packages and weighs several candidates by the selection rules below. Own code is written only where a
+2. **Packages before custom code (STK-08).** Before writing code of its own the agent searches widely for finished
+   tools and packages and weighs several candidates by the selection rules below. Custom code is written only where a
    limit of STK-08 is proven and recorded. A finished package that does the task with a
    weakness is still taken, and the weakness is closed with code around it rather than written again: the program's
    own `Disk` for diskcache (SEC-04), a lock around cachetools. It is built around; a change inside a package only as the controlled exception of STK-08 (ARC-14).
@@ -6989,7 +6989,7 @@ package without its guarantees. "Let the user pick among the candidates": the us
 judge; the rules and the ADR make the agent's choice reviewable; only a user who chose expert mode is asked, with a
 recommendation (AUT-01). "Take the first tool that works": only weighing several
 shows the overlap, the license and the weight before the tool is in the lock file. "Write everything by hand": a
-maintained tool is tested by many, own code for a solved problem by this program alone. "Import a protocol library's
+maintained tool is tested by many, custom code for a solved problem by this program alone. "Import a protocol library's
 bundled HTTP client (such as `requests`) in other adapters": that introduces a second HTTP client and bypasses
 `outgoing` (STK-07, UI-20).
 
@@ -7031,17 +7031,17 @@ foresees. "No list of blocked tools, rely on review": one overlooked dependency 
 
 ---
 
-## STK-08 Packages before own code, with fixed limits
+## STK-08 Packages before custom code, with fixed limits
 
-**Rule.** A problem that others have solved is solved with their package, not with own code. Own code is written only
-where a fixed limit below is proven. This holds for every general task: formats, parsers, protocols, algorithms,
+**Rule.** A problem that others have solved is solved with their package, not with custom code. Custom code is written
+only where a fixed limit below is proven. This holds for every general task: formats, parsers, protocols, algorithms,
 dates, retries, caching, validation, file handling, a widget, a chart. The program's own business rules are no such
-task: only the program can have them. Aquarium's own parts (the base, its building blocks, Aquarium Core) are a
-package for the program: delivered and tested, used as their rules say, never replaced (STK-01, STK-05) and not
-examined again by this rule.
+task: only the program can have them. Aquarium's own parts (the base, its building blocks, Aquarium Core) are a package
+for the program: delivered and tested, used as their rules say, never replaced (STK-01, STK-05) and not examined again
+by this rule.
 
-**A tie goes to the package.** That own code would be "just as good", or that the package gives no more than own code
-would, is never a reason for own code.
+**A tie goes to the package.** That custom code would be "just as good", or that the package gives no more than custom
+code would, is never a reason for custom code.
 
 The order, always:
 
@@ -7054,7 +7054,7 @@ The order, always:
    considerably more code and time than writing the function would. A weakness is closed around the package first;
    a change inside it only as the controlled exception below. A package that is only on a code host enters as an
    archive with its checksum (REL-03).
-4. **Own code,** only when one of these limits is proven:
+4. **Custom code,** only when one of these limits is proven:
 
 | Limit | When it holds | Evidence in the ADR |
 | --- | --- | --- |
@@ -7067,9 +7067,9 @@ The order, always:
 **Out of proportion** holds only when at least one of these criteria is proven; a vague "fitting costs far more" is
 never enough:
 
-1. **Code and complexity.** The wrapper, glue and workaround code is demonstrably larger or more complex than own code
-   with its tests for the same task, **and** the glue already does the core of the task, so that the package is left
-   an empty shell. Larger glue alone is not enough while the package still does the core.
+1. **Code and complexity.** The wrapper, glue and workaround code is demonstrably larger or more complex than custom
+   code with its tests for the same task, **and** the glue already does the core of the task, so that the package is
+   left an empty shell. Larger glue alone is not enough while the package still does the core.
 2. **Fragile interventions.** Fitting it needs private internals of the package (monkey patching, undocumented
    interfaces, private attributes), so that later updates easily break the behavior, **and** a clean, isolated change
    inside the package (below) is not possible.
@@ -7079,12 +7079,12 @@ never enough:
    transitive dependencies break the project's rules (a license not allowed, known vulnerabilities, the memory or start
    time limits of the processes).
 
-Never a reason for own code: fewer lines, fewer dependencies as such, habit, taste, popularity, "I can write it
-quickly", "own code would be just as good", speed assumed without a measurement, and the age of a package alone (a
+Never a reason for custom code: fewer lines, fewer dependencies as such, habit, taste, popularity, "I can write it
+quickly", "custom code would be just as good", speed assumed without a measurement, and the age of a package alone (a
 finished package that still does its task is finished, not dead).
 
 **A detour beats a shortcut.** If the choice is between a detour that keeps a package (a translation layer, a wrapper
-around an awkward interface, a format converted before and after) and a shortcut with own code, the detour is taken.
+around an awkward interface, a format converted before and after) and a shortcut with custom code, the detour is taken.
 The glue stays in the wrapper; the rest of the program sees the program's own interface (ARC-06).
 
 **A change inside a package: the controlled exception.** The standard is to close a weakness around the package
@@ -7103,42 +7103,42 @@ when all of these hold:
 5. If the upstream project is still maintained, the agent checks whether the change can be offered upstream as a pull
    request; the user sends it (GIT-10). Once upstream has it, the program returns to the unchanged package.
 
-Before own code is chosen because a gap could only be closed inside the package, such a controlled change is weighed
-against the own code; the change inside wins unless it fails a condition above.
+Before custom code is chosen because a gap could only be closed inside the package, such a controlled change is weighed
+against the custom code; the change inside wins unless it fails a condition above.
 
-**Existing own code.** Own code that was written because no package existed is not examined again at routine updates.
-It is examined for a finished package only on one of these occasions: it must be extended or rebuilt for a business
-reason anyway; maintenance, stability or security problems appear in it; or a planned major upgrade of the program is
-due. Even then working own code is replaced only when the new package is demonstrably mature, meets every rule of the
-project and noticeably lowers the long-term maintenance load.
+**Existing custom code.** Custom code that was written because no package existed is not examined again at routine
+updates. It is examined for a finished package only on one of these occasions: it must be extended or rebuilt for a
+business reason anyway; maintenance, stability or security problems appear in it; or a planned major upgrade of the
+program is due. Even then working custom code is replaced only when the new package is demonstrably mature, meets every
+rule of the project and noticeably lowers the long-term maintenance load.
 
 **Who decides.** The agent searches, weighs, chooses and builds; that is an expert question with this rule (PRI-09).
 In autonomous and guided mode it decides itself which package it takes, how it fits or fixes it, whether it changes
-it inside and whether it writes own code, and records each case. Only in expert mode it asks the user these technical
+it inside and whether it writes custom code, and records each case. Only in expert mode it asks the user these technical
 questions, bundled and with its recommendation (AUT-01). In every mode a license question is W3, and a package that
-changes the plan or the image significantly is W5 (AUT-02). Every case of own code and every change inside a package
+changes the plan or the image significantly is W5 (AUT-02). Every case of custom code and every change inside a package
 gets its ADR with the evidence.
 
 **Why.** A maintained package is tested by many users, knows the edge cases of its format or protocol, and is kept
-current by others; own code for a solved problem is tested by this program alone and maintained by nobody else. Glue
+current by others; custom code for a solved problem is tested by this program alone and maintained by nobody else. Glue
 around a good package is cheaper over the program's life than a second implementation of the package, and a small,
-isolated patch to a package that does 95 % of the work is cheaper than rebuilding it. The limits keep the rule honest
+isolated patch to a package that does 95% of the work is cheaper than rebuilding it. The limits keep the rule honest
 and give later agents hard criteria: a package that cannot do the task, empties into a shell of glue, hangs on private
-internals, drags in a heavyweight or breaks something more important is not forced in. Stable own code is left alone,
+internals, drags in a heavyweight or breaks something more important is not forced in. Stable custom code is left alone,
 because replacing working code is a risk of its own.
 
-**Rejected alternatives.** "Own code when a few lines do it": a few lines become a module with its own bugs, and the
-package that handles the edge cases is never looked at again. "The standard library or own code first, packages only
+**Rejected alternatives.** "Custom code when a few lines do it": a few lines become a module with its own bugs, and the
+package that handles the edge cases is never looked at again. "The standard library or custom code first, packages only
 for large tasks": that is how programs grow their own date parsers, retry loops and CSV dialects. "Packages always,
-whatever it costs": a package that breaks security, the architecture or a license is worse than own code, so the limits
-"harm elsewhere" and "excluded" are fixed. "Never change a package inside": a bug in one place of an otherwise good
-package would force a whole rebuild. "Patch packages freely": scattered edits break silently at the next update, so a
-change inside is isolated, licensed, recorded and offered upstream. "Examine own code at every update": it unsettles
-stable code for no gain. "Let the agent judge without evidence": "unsuitable" and "out of proportion" are then just
-preferences; the criteria and the ADR make them checkable.
+whatever it costs": a package that breaks security, the architecture or a license is worse than custom code, so the
+limits "harm elsewhere" and "excluded" are fixed. "Never change a package inside": a bug in one place of an otherwise
+good package would force a whole rebuild. "Patch packages freely": scattered edits break silently at the next update, so
+a change inside is isolated, licensed, recorded and offered upstream. "Examine custom code at every update": it
+unsettles stable code for no gain. "Let the agent judge without evidence": "unsuitable" and "out of proportion" are then
+just preferences; the criteria and the ADR make them checkable.
 
 **Applies when.** Planning and the build, before writing any code for a general task or changing a package; when
-existing own code is extended, causes problems or a major upgrade is planned.
+existing custom code is extended, causes problems or a major upgrade is planned.
 
 > **File:** `.agents/skills/aquarium-stack/references/guide-choosing.md`
 
@@ -7208,22 +7208,22 @@ series type), and the standard library. Take at least two candidates into the we
 | Overlap | none with the package, also not through its dependencies: a candidate that brings its own HTTP client, chart, toast, date or motion library is dropped, or bound in so that it uses ours |
 | Data | where it keeps anything follows DAT-01 and the data map; nothing in `localStorage` or IndexedDB that is program data |
 
-**Packages before own code** (STK-08). The best candidate is taken and made to fit: a wrapper, glue code, a
+**Packages before custom code** (STK-08). The best candidate is taken and made to fit: a wrapper, glue code, a
 translation of names and values, configuration, also when that costs more code and time than writing the function
 would. A finished package with a weakness is taken, and the weakness closed with code around it first: the program's
 own `Disk` for diskcache, a lock around cachetools. A change inside
 the package only as the controlled exception of STK-08: no wrapper can solve it, the license allows it, one patch file
 in `config/build/patches/` built into a self-provided package (REL-03), an ADR, and a pull request upstream if the
 project is maintained; never a copy of the package's code in the program. A detour that keeps a package beats a
-shortcut with own code, and a tie goes to the package.
+shortcut with custom code, and a tie goes to the package.
 
-**Own code** only under a proven limit, each with its evidence in the ADR:
+**Custom code** only under a proven limit, each with its evidence in the ADR:
 
 | Limit | Holds when | Not enough |
 | --- | --- | --- |
 | none exists | the wide search (registries, code hosts, distributions, authors' pages) finds nothing for the task | one search on PyPI or npm |
 | unsuitable | every candidate misses the core of the task, and nothing around it can add the missing part | "its interface is awkward", "it does more than we need" |
-| out of proportion | (1) the glue is larger or more complex than own code with tests **and** already does the core, the package an empty shell; (2) it needs private internals that updates break, and no isolated patch is possible; (3) a tiny part would pull in a foreign heavyweight (another framework or runtime, a native build chain, hundreds of MB), or the dependencies break a rule | "the glue is longer than the function" while the package still does the core; "many dependencies"; "own code would be just as good" |
+| out of proportion | (1) the glue is larger or more complex than custom code with tests **and** already does the core, the package an empty shell; (2) it needs private internals that updates break, and no isolated patch is possible; (3) a tiny part would pull in a foreign heavyweight (another framework or runtime, a native build chain, hundreds of MB), or the dependencies break a rule | "the glue is longer than the function" while the package still does the core; "many dependencies"; "custom code would be just as good" |
 | harm elsewhere | a security finding, a second tool for a purpose (STK-05), a blocked tool, the CSP, a data world, no wheel for an architecture, memory or start time beyond the limits | "one more dependency", "it is large" without a measured limit |
 | excluded by license or rule | the class is not allowed or not chosen (LIC-02, PRI-08), or a rule excludes it | – |
 
@@ -7264,7 +7264,8 @@ agent reads the row and uses the tool the same way, or not at all where the row 
 **The question to the user.** The tool is the agent's choice. In autonomous and guided mode it is logged and
 reported, not asked; a license question is W3 and a package that changes the plan or the image significantly is W5 in
 every mode. In expert mode the user gets one short decision: purpose, tool, license class, weight, the alternative of
-own code with its size and the limit of STK-08 it would need, and the recommendation (AUT-01). In planning it stands in `dependencies`.
+custom code with its size and the limit of STK-08 it would need, and the recommendation (AUT-01). In planning it stands
+in `dependencies`.
 
 ## 6. When the user names a tool
 
@@ -7286,7 +7287,7 @@ against one or two other candidates and say why it was chosen or not.
 | Need | Path |
 | --- | --- |
 | read EXIF data of photos | no package tool; candidates: a pure Python reader under a permissive license, or Debian's Exiv2 (GPL-2.0) as a separate program through the tool runner (LIC-03, LIC-04); `py3exiv2`, which links libexiv2 into the process, never |
-| a calendar view of schedules | no package tool for a month grid; weigh calendar components first; own code on Tabler's parts and the tokens only under a limit of STK-08 ("unsuitable" when no candidate can be made to fit the tokens and the CSP); ECharts' calendar for a heatmap of runs |
+| a calendar view of schedules | no package tool for a month grid; weigh calendar components first; custom code on Tabler's parts and the tokens only under a limit of STK-08 ("unsuitable" when no candidate can be made to fit the tokens and the CSP); ECharts' calendar for a heatmap of runs |
 | a protocol library with its own `requests.Session` | the library behind an adapter; its session gets `RequestsAdapter`, so `outgoing` checks the host, times and secrets |
 | a confetti moment when an import ends | no package tool; a small canvas library loaded with `import()` in one component, off with `prefers-reduced-motion` |
 | PDF reports | no package tool; weigh a pure Python generator against an external program; the license decides as much as the output |
@@ -7341,8 +7342,8 @@ license is certain:
 Record what was found and where: an entry `[[metadata_override]]` in `config/build/licenses.toml` with the license as
 SPDX expression and `evidence` naming the file and its place (§4). A component with **no license at all** belongs to
 its author with all rights reserved: it is not taken, also not from a registry. The way out is a request to the author
-for a license or a written permission (sent by the user, never by the agent), else a replacement, else own code written
-from the function, never from the foreign code. Only on the user's explicit wish, when no open-source way is
+for a license or a written permission (sent by the user, never by the agent), else a replacement, else custom code
+written from the function, never from the foreign code. Only on the user's explicit wish, when no open-source way is
 reasonable, does such a component go in, and then the program is never published (PRI-08).
 
 A dual license ("MIT OR Apache-2.0") is read as the user may choose; the more permissive branch decides the class. An
@@ -7418,7 +7419,7 @@ LIC-04):
 2. its copyright notices unchanged;
 3. the complete source of exactly the shipped version in the sources attachment of every program release
    (a Debian package's source comes with the Debian sources automatically);
-4. own changes to it published as source (better: no changes, only a wrapper);
+4. any changes made to it published as source (better: no changes, only a wrapper);
 5. the licenses of every library it links statically.
 
 A link to the upstream source is not enough: upstream may remove that version. How the file and its license reach the
@@ -7576,7 +7577,7 @@ and without loosening a check. The binding rules are REL-02 and REL-03 (in `aqua
 
 | Trigger | What the agent does |
 | --- | --- |
-| a Dependabot pull request | checks it like an own update (§4) and reports; the pull request builds as it is |
+| a Dependabot pull request | checks it like an update it makes itself (§4) and reports; the pull request builds as it is |
 | pip-audit or `npm audit` reports an advisory | §7, at once |
 | the user asks for updates | lists what is newer (`uv tree --outdated --depth 1`, `npm outdated`), proposes an order, updates package by package |
 | before a release | the newest Python patch (QUA-01); the advisories; the self-provided packages reviewed (§6) |
@@ -8419,11 +8420,15 @@ messages and release notes.
 - American spelling: `-ize` and `-ization` (organize, normalization), `-yze` (analyze), `-or` (color, behavior),
   `-er` (center), `-og` (catalog), `-ense` (license, defense), a single `l` (canceled, labeled, modeling), judgment,
   artifact, gray, toward, afterward, percent.
+- American usage: the percent sign follows the number without a space (`80%`, `75–80%`); never `own` right after an
+  article: write `custom`, or a possessive (`its own`, `their own`, `the user's own`). German texts keep the space
+  before the percent sign.
 - Unchanged: the text of others quoted word for word (license texts, notices), the names and interfaces of other
   software (the error and the method of `asyncio` for a canceled task), file names that others ship, and every
   German text.
 - A structural test (`test_every_english_text_is_american`) checks every file of the repository against a list of
-  British forms and fails on each one it finds. A word it does not know yet goes into its list.
+  British forms and the two habits of German writing above, and fails on each one it finds. A word it does not know
+  yet goes into its list.
 
 **Why.** One spelling reads as one voice. Mixed spellings (one form on a page, the other in the code next to it) look
 careless and make searching unreliable: whoever searches for one form misses the other. American English is the
@@ -9504,7 +9509,7 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   its jobs were canceled, while a run canceled by hand or after its time limit is red. Runs on `main` and tags are
   never canceled.
 - **The template itself** (it has `.github/workflows/standards-release.yml`) runs its CI only when started by hand;
-  `full` there also runs `scripts/gates mutation --all` in 14 parallel shards, checked against the combined 80 %.
+  `full` there also runs `scripts/gates mutation --all` in 14 parallel shards, checked against the combined 80%.
 
 The same workflow behaves differently in the two kinds of repository:
 
@@ -10421,7 +10426,7 @@ later is fixed in the next milestone and its version.
 ---
 
 # Skill: aquarium-external-access
-> **When to use:** Block "access from outside": how catalog commands face other programs and AI agents (HTTP API /api/v1/ with bearer token, MCP tool) and the flags deciding it; personal tokens, OAuth clients, MCP connections with roles, expiry, revocation; MCP over stdio and on port 8081 with OAuth and consent; people-only mcp.* settings; the /mcp proxy; connecting AI clients (docs/mcp.md); no breaking API change in v1; API page; tests. Use when: the block is kept and a command is added, changed, renamed or removed; a command must stay inside; a script, service or AI agent should reach it; an access, token, consent or OAuth sign-in is in question; MCP or the API fails from outside (401, 403, 429, missing tool); docs/mcp.md or the /mcp proxy rules change; the API document changed after 1.0.0. Not for: restoring the block (aquarium-architecture); the catalog entry, the web app's API, own outgoing calls and webhooks (aquarium-backend); sign-in, roles, secrets in general (aquarium-security); versions, changelog (aquarium-release).
+> **When to use:** Block "access from outside": how catalog commands face other programs and AI agents (HTTP API /api/v1/ with bearer token, MCP tool) and the flags deciding it; personal tokens, OAuth clients, MCP connections with roles, expiry, revocation; MCP over stdio and on port 8081 with OAuth and consent; people-only mcp.* settings; the /mcp proxy; connecting AI clients (docs/mcp.md); no breaking API change in v1; API page; tests. Use when: the block is kept and a command is added, changed, renamed or removed; a command must stay inside; a script, service or AI agent should reach it; an access, token, consent or OAuth sign-in is in question; MCP or the API fails from outside (401, 403, 429, missing tool); docs/mcp.md or the /mcp proxy rules change; the API document changed after 1.0.0. Not for: restoring the block (aquarium-architecture); the catalog entry, the web app's API, outgoing calls and webhooks (aquarium-backend); sign-in, roles, secrets in general (aquarium-security); versions, changelog (aquarium-release).
 > **Files:** `SKILL.md`, `references/rules-mcp.md`, `references/guide-accesses.md`, `references/guide-commands.md`, `references/guide-mcp.md`
 
 > **File:** `.agents/skills/aquarium-external-access/SKILL.md`
@@ -10521,7 +10526,7 @@ with examples, the checklist and the tests: [guide-commands.md](references/guide
 | OAuth client | a service that speaks OAuth (n8n): client credentials at `POST /o/token/` | the user: `new access <name> --role operate --kind client` | client ID and secret, shown once; tokens last an hour |
 | MCP connection | an MCP client over the network that signs its user in (OAuth 2.1, PKCE) | the user, by allowing the client on the consent page | none to copy; tokens last an hour and renew |
 
-- **Role:** `read`, `operate` or an own role within the user's; never `admin`. A call runs what the access's role and
+- **Role:** `read`, `operate` or a custom role within the user's; never `admin`. A call runs what the access's role and
   its user's role both grant at that moment. Choose the least role that does the job, and one access per program, so
   that one can be revoked alone.
 - **Expiry:** 90 days preselected; `--days <n>` or `--never`, which every list then shows.
@@ -10728,7 +10733,7 @@ never damage data by accident. Over the network the agent acts for a user, so it
 and an access can be revoked without touching the user.
 
 **Rejected alternatives.** "All tools always, rely on the client's approval prompt": users click through prompts.
-"Per-tool configuration by the user": too fine-grained to get right; three levels and the own roles cover the real
+"Per-tool configuration by the user": too fine-grained to get right; three levels and the custom roles cover the real
 cases. "A profile over the network too": a profile is chosen by whoever starts the server, over the network that would
 be the caller.
 
@@ -10778,7 +10783,7 @@ Over the network `serve` starts, only with the block, a Granian with `--interfac
 MCP's Steward on port 8081 in front of it, children it supervises and restarts like the others (UI-02, CTR-15); every
 Granian names its interface (`wsgi` for the web), never Granian's default. MCP's Steward does for MCP what the web's
 does: it holds the requests, sends each again with the same request ID until an answer comes, and holds as many at once
-as their bodies fit into 2.5 % of the container's memory, between 8 and 64; a tool call that changes data runs once,
+as their bodies fit into 2.5% of the container's memory, between 8 and 64; a tool call that changes data runs once,
 with its answer in the commit of its change (CTR-15). The Granian serves the Streamable HTTP app of the MCP SDK at
 `/mcp`, stateless and with JSON answers: no session per client in memory, no stream held open through a proxy, and a
 long command answers with its job (MCP-01). Django stays WSGI on port 8080, unchanged. The tools call the same use cases
@@ -10871,7 +10876,7 @@ Ask what the agent cannot read in the code, one question at a time, with a recom
 3. **For how long?** A test for a day, a service for a year, or until revoked.
 
 Then recommend: the kind of §1, the least role of §3, an expiry, and one access per program. The user creates it,
-in the app on the page "Accesses" of their profile (after confirming the password), or in a terminal of the
+in the app on the "Accesses" page of their profile (after confirming the password), or in a terminal of the
 container, which has no user of its own and so names the user:
 
 ```bash
@@ -10891,12 +10896,12 @@ right after, and never does this in a user's running program.
 | --- | --- | --- |
 | `read` | the commands of level `read`: lists, `status`, reading settings | a dashboard, a monitor, an agent that answers questions |
 | `operate` | also level `operate`: run, stop and continue jobs, schedules, the event table | an automation that starts work |
-| an own role | exactly the commands an administrator ticked, of any level | "only backups", "only imports" |
+| a custom role | exactly the commands an administrator ticked, of any level | "only backups", "only imports" |
 | `admin` | never for an access | — |
 
 - An access runs what its role **and** its user's role grant at each call: a user who loses a right loses it for their
   accesses at once, and an access of an administrator is still never `admin`.
-- An own role for one job is often the best answer: `new role backup-runner --like read --allow 'backup,type job'`
+- A custom role for one job is often the best answer: `new role backup-runner --like read --allow 'backup,type job'`
   gives an automation the nightly backup and nothing else. `dir access --json` names under `offer.roles` the roles the
   user may give, each with whether it holds commands of level `admin`; the program says plainly what stays closed from
   outside all the same.

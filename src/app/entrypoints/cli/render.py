@@ -413,7 +413,7 @@ def _last_day_lines(day: LastDay, t: Translator) -> list[str]:
     if day.minutes:
         parts = [t.text("status.last_day_minutes", minutes=day.minutes)]
         if day.memory_peak is not None:
-            parts.append(t.text("status.last_day_memory", memory=f"{day.memory_peak:.1f} %"))
+            parts.append(t.text("status.last_day_memory", memory=f"{day.memory_peak:.1f}"))
         if day.stage_peak is not None:
             parts.append(t.text("status.last_day_stage", stage=day.stage_peak))
         parts.append(t.text("status.last_day_jobs", jobs=day.jobs_peak))

@@ -80,7 +80,7 @@ On the computer only Docker (with Compose and buildx) and Git are needed; everyt
 
 | Computer | Linux environment | Good to know |
 | --- | --- | --- |
-| Linux (Debian, Ubuntu, Fedora, Arch and their relatives) | none more | Docker Engine from Docker's repository, or on Arch `sudo pacman -S docker docker-buildx docker-compose` and `sudo systemctl enable --now docker`; a kernel from 5.3 on |
+| Linux (Debian, Ubuntu, Fedora, Arch and their relatives) | none more | Docker Engine from Docker's repository, or on Arch `sudo pacman -S docker docker-buildx docker-compose` and `sudo systemctl enable --now docker`; kernel 5.3 or later |
 | Windows (x86-64 and ARM64) | WSL2 with a Linux distribution, Docker Engine inside it | the project in the Linux file system of WSL; WSL1 does not work. Instead of Docker Engine, Docker Desktop with its WSL integration (license below) |
 | macOS (Apple Silicon and Intel) | a Linux VM that runs Docker | the options below; Apple Silicon is ARM64 and runs x86-64 images only emulated |
 

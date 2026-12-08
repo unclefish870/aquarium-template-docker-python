@@ -623,17 +623,17 @@ check "below a base path the OAuth metadata at the root name it, MCP answers the
   oauth_below_the_base_path
 # aquarium:end block external-access
 
-memory_short() {  # CTR-16: above 85 % of the limit the caches give first, then a minute later stage 1
+memory_short() {  # CTR-16: above 85% of the limit the caches give first, then a minute later stage 1
   local container=$1 limit program parts
   limit=$(docker exec "$container" cat /sys/fs/cgroup/memory.max)
   # The program counts what the container cannot give back, `anon` and `shmem` (CTR-16), not the page cache and not
-  # what the kernel holds. The ballast takes exactly that share to 90 %, well above the 85 % of the stage whatever the
+  # what the kernel holds. The ballast takes exactly that share to 90%, well above the 85% of the stage whatever the
   # page cache holds at that moment (it differs from run to run); the kernel gives the page cache back before it
   # ends a process, and its own memory of a few percent still leaves room below the limit.
   mapfile -t parts < <(docker exec "$container" sed -n 's/^\(anon\|shmem\) //p' /sys/fs/cgroup/memory.stat)
   program=$((parts[0] + parts[1]))
   # Touched pages count. The program grows while it waits for the stage, so the ballast follows it: it holds `anon`
-  # and `shmem` of the whole container at 90 %, in chunks of 8 MiB it maps and gives back, until it is ended (else the
+  # and `shmem` of the whole container at 90%, in chunks of 8 MiB it maps and gives back, until it is ended (else the
   # kernel would end the ballast itself once the program and the ballast reach the limit together).
   docker exec -d "$container" python3 -c "
 import mmap, time
@@ -663,7 +663,7 @@ while time.monotonic() < end:
   for _ in $(seq 120); do
     if log_has "$container" 'event=memory_stage.*stage=1'; then
       # The ballast ends first: each command in the container is a parent and a child of its own, room that 1 GiB
-      # at 93 % lacks; the stage stays (back up only after ten minutes of relief).
+      # at 93% lacks; the stage stays (back up only after ten minutes of relief).
       end_ballast "$container"
       in_container "$container" status --lang en
       return 0

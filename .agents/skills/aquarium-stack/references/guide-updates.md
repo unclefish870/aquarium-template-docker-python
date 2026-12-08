@@ -9,7 +9,7 @@ and without loosening a check. The binding rules are REL-02 and REL-03 (in `aqua
 
 | Trigger | What the agent does |
 | --- | --- |
-| a Dependabot pull request | checks it like an own update (§4) and reports; the pull request builds as it is |
+| a Dependabot pull request | checks it like an update it makes itself (§4) and reports; the pull request builds as it is |
 | pip-audit or `npm audit` reports an advisory | §7, at once |
 | the user asks for updates | lists what is newer (`uv tree --outdated --depth 1`, `npm outdated`), proposes an order, updates package by package |
 | before a release | the newest Python patch (QUA-01); the advisories; the self-provided packages reviewed (§6) |

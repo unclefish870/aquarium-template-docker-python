@@ -80,7 +80,7 @@ equals, the pre-release only when the project publishes; for a pre-release the s
 
 - **Recommend actively** on the expert questions: where working data lives (DAT-02), reverse proxy and HTTPS beyond
   "this machine" (SEC-07), backup schedule, place and encryption (BAK), the license (LIC-01), how long working data
-  stay (`data_retention`, DAT-17; a rule that removes data counts only when the user states or confirms it), the
+  stays (`data_retention`, DAT-17; a rule that removes data counts only when the user states or confirms it), the
   accessibility level, the first password, the backup key, the dependencies and the edge cases.
 - **Building blocks** (BLK-02). An asked block follows the answer to its item; a block by need is never asked on its
   own: list those the functions call for under `building_blocks`, each with its function (BLK-04).
@@ -143,7 +143,7 @@ Write `records/plan.md` from the template (PLN-10), in this order, each part che
     `records/decisions.md`. The short form in `AGENTS.md` "Project decisions" follows in the setup step, after
     `scripts/setup apply` (PLN-05, DOC-11).
 
-Own ideas go to the "Suggestions" list with one sentence of reason, never into the plan (PLN-13).
+The agent's own ideas go to the "Suggestions" list with one sentence of reason, never into the plan (PLN-13).
 
 ## 7. Design phase
 
@@ -192,7 +192,7 @@ program.
 | PLN-10 | The plan's contents, approved explicitly |
 | PLN-11 | No silent assumptions: every edge case decided or marked for confirmation |
 | PLN-12 | Brainstorming only for open project questions |
-| PLN-13 | No scope drift; own ideas go to the suggestions list |
+| PLN-13 | No scope drift; the agent's own ideas go to the suggestions list |
 | PLN-14 | Template code is the base; no project code before approval; experiments in the playground |
 | PLN-15 | Inbox: collect, incorporate, clean up |
 | PLN-16 | Design phase before the first screen |

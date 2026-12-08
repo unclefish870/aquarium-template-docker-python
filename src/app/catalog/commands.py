@@ -490,7 +490,7 @@ RESTORE = Command(
     time_limit=_ARCHIVE_MINUTES,
     replaces_data=True,
     exclusive=True,
-    # It brings back the accounts, roles and accesses of the backup: never an own role's.
+    # It brings back the accounts, roles and accesses of the backup: never a custom role's.
     grant=Grant.MANAGE,
 )
 
@@ -792,7 +792,7 @@ DEL_USER = Command(
 )
 
 # Roles (UI-04): every account has exactly one; the fixed roles `read`, `operate` and `admin` follow
-# the commands' levels, an own role grants the commands an administrator chose. Only the fixed
+# the commands' levels, a custom role grants the commands an administrator chose. Only the fixed
 # role `admin` and the terminal manage roles and give accounts theirs (`Grant.MANAGE`).
 EDIT_USER = Command(
     verb="edit",
@@ -952,7 +952,7 @@ DEL_TWO_FACTOR = Command(
 # Accesses from outside (UI-18, SEC-09): every user creates, lists and revokes their own, with a
 # role within their own; administrators and the terminal list and revoke every user's, and only
 # the terminal creates one for a user it names, since it has none of its own. Never through an
-# access or MCP; creating and revoking confirm the own password first.
+# access or MCP; creating and revoking confirm the signed-in user's password first.
 _ACCESS = Argument("name", Kind.TEXT, positional=True, required=True)
 _ACCESS_USER = Argument("user", Kind.TEXT)
 

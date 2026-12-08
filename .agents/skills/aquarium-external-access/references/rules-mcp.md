@@ -68,7 +68,7 @@ never damage data by accident. Over the network the agent acts for a user, so it
 and an access can be revoked without touching the user.
 
 **Rejected alternatives.** "All tools always, rely on the client's approval prompt": users click through prompts.
-"Per-tool configuration by the user": too fine-grained to get right; three levels and the own roles cover the real
+"Per-tool configuration by the user": too fine-grained to get right; three levels and the custom roles cover the real
 cases. "A profile over the network too": a profile is chosen by whoever starts the server, over the network that would
 be the caller.
 
@@ -118,7 +118,7 @@ Over the network `serve` starts, only with the block, a Granian with `--interfac
 MCP's Steward on port 8081 in front of it, children it supervises and restarts like the others (UI-02, CTR-15); every
 Granian names its interface (`wsgi` for the web), never Granian's default. MCP's Steward does for MCP what the web's
 does: it holds the requests, sends each again with the same request ID until an answer comes, and holds as many at once
-as their bodies fit into 2.5 % of the container's memory, between 8 and 64; a tool call that changes data runs once,
+as their bodies fit into 2.5% of the container's memory, between 8 and 64; a tool call that changes data runs once,
 with its answer in the commit of its change (CTR-15). The Granian serves the Streamable HTTP app of the MCP SDK at
 `/mcp`, stateless and with JSON answers: no session per client in memory, no stream held open through a proxy, and a
 long command answers with its job (MCP-01). Django stays WSGI on port 8080, unchanged. The tools call the same use cases

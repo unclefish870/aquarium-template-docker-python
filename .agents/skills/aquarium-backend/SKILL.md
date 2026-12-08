@@ -1,6 +1,6 @@
 ---
 name: aquarium-backend
-description: "The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in bootstrap.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files or data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing)."
+description: "The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in bootstrap.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files and data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -59,8 +59,8 @@ The plan names the function with its ID and acceptance criteria (`aquarium-plann
 7. **Output:** a renderer `render_invoice(report, t) -> list[str]` in `RENDERERS` under the command's key, and for a
    `dir` a line in `FOOTERS`. No `print`, no `rich` outside the output module (CLI-12).
 8. **Texts** in every UI language: `command.<key>` with `summary`, `description` and `arguments.<name>`; each error
-   message `error.<message_key>`; the renderer's lines below the module's own prefix (`invoices.created`); a new
-   own verb `verb.<name>` (UI-15).
+   message `error.<message_key>`; the renderer's lines below the module's own prefix (`invoices.created`); a verb
+   the program adds itself: `verb.<name>` (UI-15).
 9. **Generate:** `scripts/dev scripts/generate_docs.py` writes `docs/cli.md`, `docs/openapi.json` and the browser's
    client. A drift test fails without it.
 10. **Tests first,** with the criterion IDs: the use case against the fake, the contract test of a new store, the
@@ -101,7 +101,7 @@ CLI-04 and CLI-10.
 | Flag | Set when | What follows |
 | --- | --- | --- |
 | `level` | `read` shows, `operate` changes, `admin` manages the program | the fixed roles and MCP profiles (UI-04, MCP-02) |
-| `grant=Grant.OWN` | every account does it for itself (own password, own preferences) | the use case lets only administrators reach others |
+| `grant=Grant.OWN` | every account does it for itself (its own password, its own preferences) | the use case lets only administrators reach others |
 | `requester=True` | the use case needs who asks: an owner, a check on records of others | it gets `requester: Requester` |
 | `changes_data` | it changes anything | `--dry-run`, the audit log (LOG-14), `POST` |
 | `deletes_data`, `confirm` | it deletes or overwrites | the question or `--yes`, the dry run before `confirm: true` (CLI-07) |

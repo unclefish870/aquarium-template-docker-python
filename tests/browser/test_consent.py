@@ -141,7 +141,7 @@ def test_the_consent_page_looks_like_the_islands_and_passes_axe_on_a_phone(
 def test_by_keyboard_the_user_confirms_the_password_and_returns_to_the_client(
     browser: Browser, server: Running, signed_in: Any, client_id: str, callback: str
 ) -> None:
-    """SEC-09: allowing asks for the own password first; then the browser goes back with a code."""
+    """SEC-09: allowing asks for the password first; then the browser goes back with a code."""
     pages = _page(browser, server, signed_in)
     page = next(pages)
     page.goto(_consent(client_id, callback))

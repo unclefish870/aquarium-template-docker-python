@@ -1,6 +1,6 @@
 ---
 name: aquarium-ui
-description: "How an Aquarium program looks and is used: Tabler's parts through Sass, the template's components and BootstrapVueNext, which part shows what, the frame and the page header, own styles in Sass partials on tokens, the theme in ui.json with both color schemes, the modern layer, motion, icons, texts on screen, the workbench, the status page, accessibility with measured contrast and focus, and the design phase with its directions. Use when: a screen, a card, a list's look, a dialog's look, a form's layout, an icon, a color, a font, an effect or a text on screen is designed, built or changed, a component is added, the workbench or a screenshot test fails, or the design phase runs. Not for: state, data, routing, form logic and the code of views (aquarium-frontend), the commands behind a button (aquarium-backend)."
+description: "How an Aquarium program looks and is used: Tabler's parts through Sass, the template's components and BootstrapVueNext, which part shows what, the frame and the page header, custom styles in Sass partials on tokens, the theme in ui.json with both color schemes, the modern layer, motion, icons, texts on screen, the workbench, the status page, accessibility with measured contrast and focus, and the design phase with its directions. Use when: a screen, a card, a list's look, a dialog's look, a form's layout, an icon, a color, a font, an effect or a text on screen is designed, built or changed, a component is added, the workbench or a screenshot test fails, or the design phase runs. Not for: state, data, routing, form logic and the code of views (aquarium-frontend), the commands behind a button (aquarium-backend)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -29,7 +29,7 @@ rules of use in `aquarium-stack` (STK-02, STK-04); the design phase as a step of
 | behavior of interactive parts | BootstrapVueNext | – |
 | the template's components | `src/components/`, `src/app/frame/` | a variant by a prop, never a copy (§5) |
 | the modern layer: glass, lifting, pressing, shimmer, dot grid, stacked toasts | `src/styles/_modern.scss` | only through its tokens |
-| own styles | one Sass partial per component (§4) | tokens only |
+| custom styles | one Sass partial per component (§4) | tokens only |
 | icons | `@lucide/vue`; `{% icon %}` on Django pages | – |
 | the program's icon | `config/frontend/icon.svg` (and `config/frontend/app-icons/` with `installable-app`) | in the design phase |
 
@@ -62,7 +62,7 @@ Patterns for the common kinds of view (list, detail, form, overview, settings, a
 
 | To show | Use | Not |
 | --- | --- | --- |
-| the head of a view | `PageHeader` | an own `<h1>` or `page-header` markup |
+| the head of a view | `PageHeader` | a custom `<h1>` or `page-header` markup |
 | a figure (count, size, rate) | `StatCard`, a sparkline in its slot `chart` | a card with a big `<span>` |
 | a state (job, connection, role, tag) | `StatusBadge`; a changing state beside text `StatusDot` | `badge bg-*`, a colored word |
 | nothing there yet | `EmptyState` with icon, title, a line and the action | a blank card, "No data" |
@@ -70,12 +70,12 @@ Patterns for the common kinds of view (list, detail, form, overview, settings, a
 | facts as name and value | `KeyValueGrid` | a two-column table, a `<dl>` styled by hand |
 | what happened, newest first | `TimelineList` | a list with dates |
 | a process in order | `StepsBar` | numbered headings |
-| a card that needs attention, is new or leads somewhere | `TileCard` | an own border color, a ribbon by hand |
+| a card that needs attention, is new or leads somewhere | `TileCard` | a custom border color, a ribbon by hand |
 | accounts | `InitialsAvatar`, `AvatarStack` | pictures |
-| a choice from many, or several as chips | `ComboBox` | a long `<select>`, own chips |
-| a value that is code or long text; a diff | `CodeEditor`; `DiffView`, `WordDiff` | `<textarea>`, an own diff |
+| a choice from many, or several as chips | `ComboBox` | a long `<select>`, custom chips |
+| a value that is code or long text; a diff | `CodeEditor`; `DiffView`, `WordDiff` | `<textarea>`, a custom diff |
 | a figure that changes while one watches | `RollingText`, `StatCard` | a jumping number |
-| feedback after an action; a question before one | `notify()`; `confirm()` / `runConfirmed` | an alert in the view, an own modal |
+| feedback after an action; a question before one | `notify()`; `confirm()` / `runConfirmed` | an alert in the view, a custom modal |
 | a modal, dropdown, tooltip, popover, tabs, offcanvas, accordion, progress, pagination | BootstrapVueNext's component | Bootstrap's or Tabler's JavaScript, `data-bs-*` |
 | a list or table | `aquarium-frontend` guide-tables | – |
 | a chart | `ChartFrame` with ECharts (`src/charts/`) | another chart library |
@@ -86,7 +86,7 @@ Patterns for the common kinds of view (list, detail, form, overview, settings, a
 
 Every component's rule of use: STK-02. A pattern none of them covers: §5.
 
-## 4. Classes and own styles
+## 4. Classes and custom styles
 
 - **Open to every view:** the grid (`row`, `col-*`, `row-cards`, `row-deck`, `g-*`), `card` and its parts, the
   groups `btn-list`, `badge-list`, `avatar-list`, `tag-list`, tables (`table`, `card-table`, `table-vcenter` in
@@ -99,7 +99,7 @@ Every component's rule of use: STK-02. A pattern none of them covers: §5.
 - **Not in the stylesheet, so they do nothing:** color, size, weight, border, width and float utilities
   (`text-muted`, `text-secondary`, `fw-bold`, `w-100`, `border-top`, `float-end`, `shadow`), Tabler's named colors
   (`bg-blue`), `ti ti-*`. The class test fails on every class the stylesheet lacks.
-- **Own styles** go into one Sass partial per component, with tokens only (`var(--…)`, never a color, size or
+- **Custom styles** go into one Sass partial per component, with tokens only (`var(--…)`, never a color, size or
   duration written out), class names that say what the thing is (`invoice-total`, not `big-green`), and plain CSS
   grid and container queries where Tabler has no layout. Never a `<style>` block, a `style` attribute, `:style` for
   the look, or `!important` unless Tabler's own rule has it.
@@ -117,7 +117,7 @@ Every component's rule of use: STK-02. A pattern none of them covers: §5.
    `docs/reference/tabler/` (Tabler's `.md` page of the installed version, unchanged, with the head line and the "In
    Aquarium" note the other pages have, and its row in the README), a component of its own that wraps it, its
    classes added to `WRAPPED` in `tests/build/classes.test.ts`.
-3. **Then the modern layer or an own partial** on tokens; only last the smallest maintained tool by STK-06, with an
+3. **Then the modern layer or a custom partial** on tokens; only last the smallest maintained tool by STK-06, with an
    ADR. Never a second library for a purpose of the package (STK-05).
 4. **Every new component or visible tool** gets a workbench section in the same step (UI-12): its example in both
    schemes, registered in `src/workbench/sections.ts` (a block's in its own folder, between its markers), its texts
@@ -193,7 +193,7 @@ when the interface changed (`aquarium-testing`).
 | Rule | In one sentence |
 | --- | --- |
 | UI-06 | Tabler's Sass with its Bootstrap 5.3, only the approved parts, their classes only in components, never their JavaScript |
-| UI-07 | Interactive parts from BootstrapVueNext; own components only where it has none; `notify()` and `confirm()` |
+| UI-07 | Interactive parts from BootstrapVueNext; custom components only where it has none; `notify()` and `confirm()` |
 | UI-11 | `ui.json` is the only source of the look, in both schemes, checked at build and start; the modern layer on tokens |
 | UI-12 | The design phase ends in tokens; the workbench shows every token and every visible tool, in development only |
 | UI-13 | Every program has the status page with jobs, events, system, backup and the last day |

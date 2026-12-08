@@ -330,7 +330,7 @@ def test_allowing_a_client_again_replaces_its_connection(web: WebFactory) -> Non
 
 
 def test_without_a_fresh_confirmation_the_page_asks_and_nothing_is_allowed(web: WebFactory) -> None:
-    """SEC-09: allowing creates an access, which needs the own password a few minutes before."""
+    """SEC-09: allowing creates an access, which needs the user's password a few minutes before."""
     browser = web(accounts=("anna", "ben"))
     client_id = _registered(browser)
     _verifier, challenge = _pkce()

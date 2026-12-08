@@ -86,7 +86,7 @@ function classesOfAPage(source: string): string[] {
   );
 }
 
-// The root class of an own component may be its name alone, without a style (UI-06): `theme-switch` in
+// The root class of a custom component may be its name alone, without a style (UI-06): `theme-switch` in
 // ThemeSwitch.vue. Tests and the browser checks find the component by it.
 function isTheName(found: string, component: string): boolean {
   const base =

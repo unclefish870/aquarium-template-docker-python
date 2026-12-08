@@ -292,7 +292,7 @@ def test_the_timeline_and_the_week_hold_many_jobs_and_schedules(
 def test_the_facts_and_tools_of_the_program_fit_their_cards(
     browser: Browser, server: Running, signed_in: Any, scheme: str, viewport: ViewportSize
 ) -> None:
-    """UI-05: "System" and "Tools" on the page "About", "Tools" on the status page; a long word,
+    """UI-05: "System" and "Tools" on the "About" page, "Tools" on the status page; a long word,
     such as a checksum, breaks inside its card."""
     pages = _looking(browser, server, signed_in, scheme, viewport)
     page = next(pages)

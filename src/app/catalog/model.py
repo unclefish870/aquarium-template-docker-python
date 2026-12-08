@@ -21,11 +21,11 @@ class Level(StrEnum):
 class Grant(StrEnum):
     """Who may run a command: the account's role decides, every account may, or `admin` alone."""
 
-    # The account's role grants it: a fixed role by its level, an own role by its rights.
+    # The account's role grants it: a fixed role by its level, a custom role by its rights.
     ROLE = "role"
     # Every account, for itself; the use case lets only administrators reach other accounts.
     OWN = "own"
-    # The management of accounts and roles: the fixed role `admin` only, never an own role.
+    # The management of accounts and roles: the fixed role `admin` only, never a custom role.
     MANAGE = "manage"
 
 

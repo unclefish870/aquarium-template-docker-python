@@ -22,7 +22,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | Programs from outside (block `external-access`) | a stolen or guessed token, an access with more rights than it needs, a token read on a plain connection, a forgotten access that still works | a bearer token only below `/api/v1/`, one role per access within its user's and never `admin`, never `reauthenticate` or managing accesses, hashes only, an expiry and revocation, the throttle, HTTPS or a plain warning, every access and call in the audit (UI-18, SEC-07, SEC-09) |
 | Services the program calls (block `external-connections`) | an address that leads into the home network's router or a cloud's metadata, a redirect elsewhere, a token in a log line, a command sent twice, a huge or hostile answer | one way with only the connection's host, no redirect to another host, no loopback or link-local address, time limits, a limited answer read as foreign input, retries only of what does no harm twice, the secret masked and encrypted, administrators only (UI-20) |
 | Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions, only `fetch` with network, pip-audit and npm audit |
-| Own errors | half-written files | atomic writes, backup before migrations |
+| The program's own errors | half-written files | atomic writes, backup before migrations |
 
 **Why.** A threat model lets agents reason about cases no rule lists. Every countermeasure in this file traces back to
 a row here.
@@ -251,7 +251,7 @@ without certificates would lose the access the user chose; the warning keeps the
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
 | Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/config`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
-| Large and slow uploads | the Steward takes at most 8 MiB of a body in memory and answers a larger one `413` at once (CTR-15); an own WSGI middleware refuses a body above `web.max_request_bytes` with `413` and one without a length (`chunked`) with `411` before Django reads it, both at most 8 MiB; Django's limits on top; files come only through the module `transfer` (STK-02), in pieces of at most `transfer.chunk_mb` (at most 8 MiB), each for a purpose with its own rights, size limit (`transfer.max_upload_gb`) and a check of the free space; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
+| Large and slow uploads | the Steward takes at most 8 MiB of a body in memory and answers a larger one `413` at once (CTR-15); a custom WSGI middleware refuses a body above `web.max_request_bytes` with `413` and one without a length (`chunked`) with `411` before Django reads it, both at most 8 MiB; Django's limits on top; files come only through the module `transfer` (STK-02), in pieces of at most `transfer.chunk_mb` (at most 8 MiB), each for a purpose with its own rights, size limit (`transfer.max_upload_gb`) and a check of the free space; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
 | Server information | no response header names a version (Granian's own error responses say `server: granian`, without version) |
 | Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` for pages and API answers (hashed static files: `immutable`, UI-10; the icon, the service worker and the manifest: `no-cache` with `ETag`) |
 | Offline copies | the service worker of `installable-app` keeps only the app's shell; API answers, the sign-in and the error pages never go into a cache, so signing out leaves no data in the browser (UI-05) |
@@ -292,15 +292,14 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
   Password and two-factor commands are never MCP tools (MCP-02).
 - **Accesses from outside** (block `external-access`, UI-18): personal access tokens and OAuth clients, created with
   catalog commands in the CLI, the Vue app and the API, never through an access from outside or MCP; an MCP
-  connection only by its user's consent on the consent island (UI-03), which asks for the own password like creating. Every user
-  creates, lists and revokes their own, each with a role within their own; administrators list and revoke those of
-  every user; only the terminal, which has no user of its own, creates one for a user it names. Creating and deleting
-  an access is marked `reauthenticate`. A token, a client secret and a refresh token are stored only as their hash,
-  the token shown once at creation and never again, also not to administrators; a list shows name, role, user,
-  created, last used and expiry. Deleting a user revokes their accesses; an access never
-  outlives its user. An MCP client comes over the network only as an administrator allows with `mcp.client_ids` and
-  `mcp.open_registration`, which no agent changes (MCP-05); a code or refresh token gives a token only while its
-  user's connection works.
+  connection only by its user's consent on the consent island (UI-03), which asks for the signed-in user's password like
+  creating. Every user creates, lists and revokes their own, each with a role within their own; administrators list and
+  revoke those of every user; only the terminal, which has no user of its own, creates one for a user it names. Creating
+  and deleting an access is marked `reauthenticate`. A token, a client secret and a refresh token are stored only as
+  their hash, the token shown once at creation and never again, also not to administrators; a list shows name, role,
+  user, created, last used and expiry. Deleting a user revokes their accesses; an access never outlives its user. An MCP
+  client comes over the network only as an administrator allows with `mcp.client_ids` and `mcp.open_registration`, which
+  no agent changes (MCP-05); a code or refresh token gives a token only while its user's connection works.
 - **Sessions:** Django's sessions in the core database, read from the container's rack cache (`cached_db`,
   DAT-18): signing out counts at once in every worker, and a session the program ends in the database (a new password,
   also from the command line) raises the counter `sessions`, so that no cached copy outlives it. The cache gets a

@@ -80,18 +80,18 @@ pre.command {
 
 // The banner that heads the page "About" (CLI-05): Geist Mono in the accent; AboutView.vue sets its size from the
 // width of the card and of the widest line. Never a break or a scroll.
-// The filter above the components on the page "About", set off from the list below it.
+// The filter above the components on the "About" page, set off from the list below it.
 .about-filter {
   border-bottom: var(--bs-border-width) solid var(--color-border);
 }
 
-// A notice or license text on the page "About": its own line breaks kept, a long line wrapped instead of scrolling.
+// A notice or license text on the "About" page: its own line breaks kept, a long line wrapped instead of scrolling.
 .about-notice {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-// The virtual list of components on the page "About" (STK-02): a scroll box of its own, rows measured.
+// The virtual list of components on the "About" page (STK-02): a scroll box of its own, rows measured.
 .about-components {
   max-height: 32rem;
   overflow-y: auto;

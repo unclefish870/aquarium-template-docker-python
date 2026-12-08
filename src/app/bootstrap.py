@@ -1115,7 +1115,7 @@ class Bootstrap:
             arguments,
             role_of=lambda name: _role(wired, name),
             accounts=lambda: _account_names(wired),
-            own_roles=lambda: _own_roles(wired),
+            custom_roles=lambda: _custom_roles(wired),
         )
         documents = settings_files.JsonSettingsDocuments(
             working.exports, self._paths.data / "exports"
@@ -1540,7 +1540,7 @@ _CLIENTS = "app.entrypoints.web.outside.clients"
 # (CIMD) only as far as the settings `mcp.open_registration` and `mcp.client_ids` allow, which the
 # permission classes read at each request.
 OAUTH2_PROVIDER: dict[str, object] = {
-    # The fixed roles below `admin`; an own role is the scope of its accesses as well, which the
+    # The fixed roles below `admin`; a custom role is the scope of its accesses as well, which the
     # validator allows (entrypoints/web/outside/validator.py).
     "SCOPES": {role: role for role in FIXED_ROLES if role != ADMIN},
     "DEFAULT_SCOPES": [READ],
@@ -1954,8 +1954,8 @@ def _preferences(
     )
 
 
-def _own_roles(wired: _Wired) -> tuple[str, ...]:
-    """The names of the own roles (UI-04), for the settings of scope `role` (FMT-07)."""
+def _custom_roles(wired: _Wired) -> tuple[str, ...]:
+    """The names of the custom roles (UI-04), for the settings of scope `role` (FMT-07)."""
     if wired.roles is None:
         return ()
     return tuple(sorted(r.name for r in wired.roles.roles() if not r.fixed))
@@ -1997,7 +1997,7 @@ def _owner(wired: _Wired, name: str) -> Requester | None:
 
 # aquarium:begin block external-access
 def _rights_of(wired: _Wired, role: str) -> tuple[str, ...]:
-    """The commands an own role grants, by key; none for a fixed role (UI-04).
+    """The commands a custom role grants, by key; none for a fixed role (UI-04).
 
     From the process's cache per version of the accounts (DAT-18), like `_role_and_rights`.
     """
@@ -2056,7 +2056,7 @@ def _access_offer(wired: _Wired, user: str | None) -> tuple[AccessRole, ...]:
 
 # aquarium:end block external-access
 def _role_and_rights(wired: _Wired, name: str) -> tuple[str, tuple[str, ...]] | None:
-    """An account's role and the commands an own role grants (UI-04); `None` for no such account.
+    """An account's role and the commands a custom role grants (UI-04); `None` for no such account.
 
     Every request asks; the answer comes from the process's cache, per version of the accounts,
     which every change of an account or a role raises (DAT-18).
@@ -2501,7 +2501,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         lambda: bool(accounts.accounts(limit=1)),
         _unless(restoring, tidy_exports),
         lambda name: _role_and_rights(parts.wired, name),
-        lambda: _own_roles(parts.wired),
+        lambda: _custom_roles(parts.wired),
         store_events=_event_store(parts).add,
         server=_server(parts.paths, parts.settings).server,
         # aquarium:begin block external-connections

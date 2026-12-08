@@ -101,7 +101,7 @@ def test_a_new_password_signs_out_every_other_session(
     report = ChangePassword(store)("a new long phrase", requester=BEN)
     assert (report.name, report.signed_out) == ("ben", 2)
     assert store.passwords["ben"] == "a new long phrase"
-    assert store.sessions["ben"] == {"s-ben"}  # the own session stays
+    assert store.sessions["ben"] == {"s-ben"}  # the signed-in user's session stays
     assert logged(events, Event.PASSWORD_CHANGED) == {"user": "ben", "signed_out": 2}
 
 

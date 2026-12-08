@@ -253,7 +253,7 @@ def _failures(results: Iterable[ItemResult]) -> list[ItemFailure]:
 class _Batches:
     """Stores a job's results in batches, from the job's thread and from a thread of its own.
 
-    The own thread stores what came in every few seconds, so that a finished item is saved even
+    That thread stores what came in every few seconds, so that a finished item is saved even
     while the next one runs for hours; a full batch is stored by the job's thread. At the end,
     also after an error, the rest is stored in the job's thread, which hears of a failure.
     """

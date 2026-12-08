@@ -53,7 +53,7 @@ for programs that run as one container on a NAS. "A plugin system": a speculativ
 
 ---
 
-## ARC-03 Cutting modules: one business area, own use cases and data
+## ARC-03 Cutting modules: one business area, its own use cases and data
 
 **Rule.** A module is a business area with its own use cases and its own data, for example `import`, `library`,
 `backup`, `jobs`. It is never a technical category such as `utils`, `models`, `database` or `services`. The module cut
@@ -340,7 +340,7 @@ puts the parser where the request arrives.
 **Rule.** Every piece of data the program keeps or reads is internal or external, and The Glass Wall between the two
 is never crossed. Internal data (the program's state, accounts, settings, jobs, caches, sessions, locks, coordination)
 live in the **Sanctum**; external data (the working data on `/data`, the external paths, an external database) pass
-only through the **Aquarium Gateways**. Internal data never go through a gateway, and external data never into the
+only through the **Aquarium Gateways**. Internal data never goes through a gateway, and external data never into the
 Sanctum (DAT-01). Each world of data has exactly one tool, and nothing reaches its data past that tool:
 
 | World | Side | Tool | Place |
@@ -390,7 +390,7 @@ reading (`test_working_data_paths.py`); Django never enters a gateway (`test_rep
 
 **Why.** The two sides need different things. The Sanctum holds what the program needs to run, small and its own:
 many processes write it at once, every process reads it at every request, and it moves with every backup and update.
-External data are the user's: often large, valuable without the program, and read by other tools. So each side has
+External data is the user's: often large, valuable without the program, and read by other tools. So each side has
 the tool made for it, Django's ORM inside and SQLAlchemy outside, and the wall keeps either from becoming the other.
 One tool per world gets each world's guarantees right once; a writer of its own makes its own mistakes (a missing
 `fsync`, a followed symbolic link, a full disk that breaks the databases), and the tests keep every agent on the one
@@ -415,11 +415,11 @@ every one is checked, not just stated:
 
 | Principle | What follows | How it is checked |
 | --- | --- | --- |
-| **The Glass Wall.** Internal data live in the Sanctum, external data pass only through the gateways; no way crosses. | Django's ORM inside, SQLAlchemy outside, each made for its side; a new target is an adapter behind its gateway. | ARC-14, DAT-01, DAT-13; `test_data_worlds.py`, `test_writers.py`, the contract tests |
+| **The Glass Wall.** Internal data lives in the Sanctum, external data passes only through the gateways; no way crosses. | Django's ORM inside, SQLAlchemy outside, each made for its side; a new target is an adapter behind its gateway. | ARC-14, DAT-01, DAT-13; `test_data_worlds.py`, `test_writers.py`, the contract tests |
 | **One way.** One tool per purpose and per world of data, used by its rule of use. | The purpose table; never a second client, cache or writer beside the first. | STK-01, STK-02, STK-05, ARC-08; the structural tests of each tool |
 | **Build on what is there.** A new need extends the mechanism the program has. | An external backup copies the built-in backup through the file gateway; schedules are jobs; messages go through `notify`. | STK-01, PLN-10, ARC-14; the review |
-| **Proven before new.** A solved problem is solved with a finished package, made to fit with wrappers and glue even at considerable effort; own parts exist only where a package is missing, unsuitable, out of all proportion or harmful elsewhere, and they carry a name. | Django, SQLite, TinyDB, diskcache and the like beside the parts of Aquarium Core: Steward, Watcher, Regulator, Scribe, Halo, the gateways and the CLI. | STK-06, STK-08, PRI-12; the ADRs of own code, the tests of every own part |
-| **Nothing grows unchecked.** Every internal store has a bound and a clean-up; the regulators fit workers, jobs and caches to the machine. | The program after a year runs as on its first day; external data grow as the user decides. | DAT-17, DAT-18, UI-02, CTR-16; `test_internal_stores.py`, the data map tests |
+| **Proven before new.** A solved problem is solved with a finished package, made to fit with wrappers and glue even at considerable effort; custom parts exist only where a package is missing, unsuitable, out of all proportion or harmful elsewhere, and they carry a name. | Django, SQLite, TinyDB, diskcache and the like beside the parts of Aquarium Core: Steward, Watcher, Regulator, Scribe, Halo, the gateways and the CLI. | STK-06, STK-08, PRI-12; the ADRs of custom code, the tests of every custom part |
+| **Nothing grows unchecked.** Every internal store has a bound and a clean-up; the regulators fit workers, jobs and caches to the machine. | The program after a year runs as on its first day; external data grows as the user decides. | DAT-17, DAT-18, UI-02, CTR-16; `test_internal_stores.py`, the data map tests |
 | **Everything in the image.** The image brings all it runs; nothing is installed or fetched while it runs. | Pinned packages, a bundled toolchain, no download at start. | PRI-15, CTR-04, CTR-05; the build gates |
 | **Data is not code.** Every fact the program works with lives in its databases, never in the code; and data the program reads never runs as code. | Lookup tables, mappings, texts and allowed transitions are rows, shipped as seeds in Git; the code keeps only logic. No `pickle`, `eval` or YAML tags on anything the program reads. | PRI-14, DAT-15, DAT-09, SEC-04; the review's check for facts in code, `test_cache.py`, the security gate |
 | **Shown, not claimed.** Every promise rests on a test, a gate or a measurement. | `docs/security.md` names the test of every protection; a figure names its measurement. | QUA-13, QUA-14, SEC-13 |

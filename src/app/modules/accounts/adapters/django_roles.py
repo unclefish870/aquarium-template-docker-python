@@ -1,6 +1,6 @@
 """Adapter: the roles as Django's groups, their commands as Django's permissions (UI-04).
 
-A role is a group; each account points at exactly one (`Account.role`). An own role holds one
+A role is a group; each account points at exactly one (`Account.role`). A custom role holds one
 permission `run_<command key>` per command it grants, all of the content type of `CommandRight`;
 the fixed roles hold none, their commands follow the levels. `sync` keeps one permission per
 command a role can grant, so that the catalog stays the one source.
@@ -26,7 +26,7 @@ class DjangoRoleStore:
 
     Args:
         ready: Sets Django up and migrates its database, once per process.
-        grantable: The keys of the commands an own role can grant, for `sync`.
+        grantable: The keys of the commands a custom role can grant, for `sync`.
     """
 
     def __init__(self, ready: Callable[[], None], grantable: Iterable[str] = ()) -> None:
@@ -78,7 +78,7 @@ class DjangoRoleStore:
         return None if group is None else self._summary(group)
 
     def commands(self, name: str) -> tuple[str, ...]:
-        """The keys of the commands an own role grants; empty for a fixed or unknown role."""
+        """The keys of the commands a custom role grants; empty for a fixed or unknown role."""
         self._prepared()
         if name in FIXED_ROLES:
             return ()
@@ -90,7 +90,7 @@ class DjangoRoleStore:
         return tuple(sorted(code.removeprefix(_PREFIX) for code in codes))
 
     def create(self, name: str, commands: tuple[str, ...]) -> RoleSummary:
-        """Creates an own role.
+        """Creates a custom role.
 
         Raises:
             DomainError: The name was taken in the meantime (`role_exists`).
@@ -111,7 +111,7 @@ class DjangoRoleStore:
     def change(
         self, name: str, *, commands: tuple[str, ...], new_name: str | None = None
     ) -> RoleSummary:
-        """Gives an own role these commands, under a new name if one is given.
+        """Gives a custom role these commands, under a new name if one is given.
 
         Raises:
             DomainError: The new name was taken in the meantime (`role_exists`).
@@ -135,7 +135,7 @@ class DjangoRoleStore:
         return self._summary(_counted().get(pk=group.pk))
 
     def delete(self, name: str) -> None:
-        """Deletes an own role; its permissions stay for the other roles."""
+        """Deletes a custom role; its permissions stay for the other roles."""
         self._prepared()
         from django.contrib.auth.models import Group
 

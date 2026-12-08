@@ -23,8 +23,8 @@ requester's role must grant it. Answer these questions for each new command, and
 | Is it expensive to answer? | `calls_per_minute=<n>` per account |
 | Must an access from outside or MCP never reach it? (block `external-access`) | `inside_only=True` |
 
-Choose the lowest level that fits. The fixed roles grant by level (`read` ⊂ `operate` ⊂ `admin`); an own role grants
-the commands an administrator lists for it, so a new command is in no own role until someone adds it.
+Choose the lowest level that fits. The fixed roles grant by level (`read` ⊂ `operate` ⊂ `admin`); a custom role grants
+the commands an administrator lists for it, so a new command is in no custom role until someone adds it.
 
 ## 2. The owner check in the use case
 

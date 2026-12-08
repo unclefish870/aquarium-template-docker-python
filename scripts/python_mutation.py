@@ -226,7 +226,7 @@ def summarize(
             sys.stderr.write("".join(lines[-40:]))
         return 2
     score = 100.0 * summary.caught / summary.checked
-    sys.stdout.write(f"{summary.caught} of {summary.checked} mutants killed ({score:.1f} %)\n")
+    sys.stdout.write(f"{summary.caught} of {summary.checked} mutants killed ({score:.1f}%)\n")
     _print_breakdown(summary)
     if report is not None:
         report.parent.mkdir(parents=True, exist_ok=True)
@@ -258,7 +258,7 @@ def combine_reports(reports: Collection[Path], minimum: float) -> int:
     score = 100.0 * caught / checked
     sys.stdout.write(
         f"Python mutation score: {caught} of {checked} mutants killed "
-        f"({score:.2f} %, minimum {minimum:.1f} %)\n"
+        f"({score:.2f}%, minimum {minimum:.1f}%)\n"
     )
     _print_breakdown(Summary(checked, caught, counts, suspicious_codes))
     return 0 if score >= minimum else 1

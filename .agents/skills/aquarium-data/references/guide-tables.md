@@ -71,10 +71,10 @@ scripts/dev scripts/migrations.py new invoices "The numbering rules of the invoi
 ```
 
 writes `adapters/migrations/0002_the_numbering_rules_of_the_invoice_series.py` (the next number), with the message as
-its docstring, formatted by ruff. Django sets up on empty databases in a temporary folder; the dev container's data stay
-untouched. Read the file: Django does not see a rename (it drops and adds), and every `db_table`, index and constraint
-must be there. `scripts/dev pytest tests/integration/test_django_program.py -k migrations` compares the models with the
-migrations and fails on any difference; run it after every change of a model.
+its docstring, formatted by ruff. Django sets up on empty databases in a temporary folder; the dev container's data
+stays untouched. Read the file: Django does not see a rename (it drops and adds), and every `db_table`, index and
+constraint must be there. `scripts/dev pytest tests/integration/test_django_program.py -k migrations` compares the
+models with the migrations and fails on any difference; run it after every change of a model.
 
 - **A migration that ran is never changed.** It may have run on a user's machine; a correction is a new migration.
 - **A data migration:** `scripts/dev scripts/migrations.py new invoices "Default series" --empty`, then a

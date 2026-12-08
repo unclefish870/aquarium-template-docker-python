@@ -93,7 +93,7 @@ ignore_names = ["AccessMiddleware", …]
 
 ## 4. What agents typically get wrong
 
-Check the own diff for these before reporting; they are what reviews most often find in code an agent wrote.
+Check your own diff for these before reporting; they are what reviews most often find in code an agent wrote.
 
 | Mistake | Looks like | Instead |
 | --- | --- | --- |

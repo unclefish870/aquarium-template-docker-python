@@ -1,5 +1,5 @@
-"""Job processes for real: own process group, the lock handed over, grandchildren ended, the
-output passed on and kept (DAT-10)."""
+"""Job processes for real: a process group of their own, the lock handed over, grandchildren
+ended, the output passed on and kept (DAT-10)."""
 
 import io
 import os

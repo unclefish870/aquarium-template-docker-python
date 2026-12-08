@@ -1,7 +1,7 @@
-"""What a role grants (UI-04): the fixed roles by the commands' levels, an own role by its rights.
+"""What a role grants (UI-04): the fixed roles by the commands' levels, a custom role by its rights.
 
 Every account has exactly one role. The fixed roles are `read` (commands of level `read`),
-`operate` (also level `operate`) and `admin` (every command). An own role grants the commands its
+`operate` (also level `operate`) and `admin` (every command). A custom role grants the commands its
 rights name, of any level, but never one that manages accounts or roles (`Grant.MANAGE`); every
 role grants what each account does for itself (`Grant.OWN`), such as changing its own password.
 """
@@ -16,7 +16,7 @@ _LEVELS = {READ: {Level.READ}, OPERATE: {Level.READ, Level.OPERATE}}
 
 
 def grantable(commands: Sequence[Command] = COMMANDS) -> tuple[Command, ...]:
-    """The commands an own role can grant: every one that its role decides on."""
+    """The commands a custom role can grant: every one that its role decides on."""
     return tuple(c for c in commands if c.grant is Grant.ROLE)
 
 
@@ -26,8 +26,8 @@ def granted(
     """The keys of the commands a role grants; `None` for every command (`admin`).
 
     Args:
-        role: A fixed role or an own one.
-        rights: An own role's commands, by key; a fixed role has none, and a key of a command that
+        role: A fixed role or a custom one.
+        rights: A custom role's commands, by key; a fixed role has none, and a key of a command that
             manages accounts or roles, or of none at all, grants nothing.
         commands: The catalog.
     """
@@ -106,7 +106,7 @@ def access_roles(
     Args:
         user_role: The user's role; `None` for the terminal, whose user is not known yet.
         user_rights: The commands of the user's own role, by key.
-        roles: Every role with the commands of an own role, by key; none for a fixed one.
+        roles: Every role with the commands of a custom role, by key; none for a fixed one.
         commands: The catalog.
 
     Returns:

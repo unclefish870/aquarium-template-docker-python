@@ -225,7 +225,7 @@ SHA = "4f2ad01a0f0e1a8cd3c0e1b0c2b5f0a1c1d3f2a6b7f0e9d8c7b6a5f4e3d2c1b0"
 
 @pytest.fixture
 def adding(monkeypatch: pytest.MonkeyPatch, targets: Path, tmp_path: Path) -> list[str]:
-    """A project with one own tool entry; downloads answer with CONTENT."""
+    """A project with one tool entry of its own; downloads answer with CONTENT."""
     targets.write_text(HEAD + _block(**_tool("ffmpeg-7", "ffmpeg")), encoding="utf-8")
     monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path / "toolchain")
     monkeypatch.setattr(toolchain, "open_url", lambda _: io.BytesIO(CONTENT))

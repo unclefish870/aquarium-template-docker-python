@@ -30,7 +30,7 @@ over the API are the same access from outside, signed in the same way.
 ## UI-05 The program interface is one Vue app
 
 **Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, the
-administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The sidebar holds
+administration, the signed-in user's account, "About" and, in development mode, the workbench (UI-12). The sidebar holds
 the program's own views first and below them one entry "System", which unfolds to the views of the frame: status,
 jobs, schedules, backups, the settings and the administration; it unfolds by itself while one of them is shown. The
 administration is one entry there: its view shows a tile per view below `/app/admin/` (users, roles, audit log,
@@ -38,21 +38,22 @@ events, metrics, and with the block `external-access` the accesses of all users 
 them leads back to the tiles. The app offers only what the account's role grants (UI-04): the session names the
 granted commands, a view opens when the role grants the command it needs (the backups `dir backup`, the audit log `dir
 audit`), the management of accounts, roles and settings only to administrators, and the administration's entry appears
-once one of its tiles opens. The own account and "About" are in the account's menu; with the block `external-access`
-the own profile has the page "Accesses" with the user's own accesses. "About" has the banner as its head (CLI-05), for
-the eyes only. It talks to the server only through the HTTP API (UI-18). Django serves the same `index.html` for every
-address below `/app/`; Vue Router with typed routes takes over. The page carries no data: the app reads the account,
-the program and the mode first (`GET /api/v1/session`) and the texts (UI-15), and shows placeholders until both are
-there. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call sends the CSRF token as a header;
-`401` leads to the page signed out with its reason and `next` (UI-03), `412` shows "changed in the meantime, reload",
-`429` shows the waiting time. While a call cannot reach the program, the app says "no connection, reconnecting", asks
-`/health` until it answers and then loads its data again, without reloading the page; when the polled session reports
-another program version, it offers "new version, reload" and never reloads by itself. The tabs of one browser keep
-step over a `BroadcastChannel`: signing out in one signs out the others at once, and a changed preference makes them
-read the session and the texts again; without the channel the polling does it. The icon (`config/frontend/icon.svg`),
-the same with a red dot (`/icon-alert.svg`, the tab's icon after a failed job of the account), and with the block
-`installable-app` the manifest, its icons and the service worker at `/app/sw.js`, are public like `/health`: they hold
-nothing but the program's name and look. The base and the building blocks of the interface are in STK-02.
+once one of its tiles opens. The profile and "About" are in the account menu; with the block `external-access` the
+profile has the page "Accesses" with the user's accesses. "About" has the banner as
+its head (CLI-05), for the eyes only. It talks to the server only through the HTTP API (UI-18). Django serves the same
+`index.html` for every address below `/app/`; Vue Router with typed routes takes over. The page carries no data: the app
+reads the account, the program and the mode first (`GET /api/v1/session`) and the texts (UI-15), and shows placeholders
+until both are there. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call sends the CSRF token
+as a header; `401` leads to the page signed out with its reason and `next` (UI-03), `412` shows "changed in the
+meantime, reload", `429` shows the waiting time. While a call cannot reach the program, the app says "no connection,
+reconnecting", asks `/health` until it answers and then loads its data again, without reloading the page; when the
+polled session reports another program version, it offers "new version, reload" and never reloads by itself. The tabs of
+one browser keep step over a `BroadcastChannel`: signing out in one signs out the others at once, and a changed
+preference makes them read the session and the texts again; without the channel the polling does it. The icon
+(`config/frontend/icon.svg`), the same with a red dot (`/icon-alert.svg`, the tab's icon after a failed job of the
+account), and with the block `installable-app` the manifest, its icons and the service worker at `/app/sw.js`, are
+public like `/health`: they hold nothing but the program's name and look. The base and the building blocks of the
+interface are in STK-02.
 
 **Why.** One interface technique for the whole program: every screen is built the same way, with the same state
 rules, the same components and the same tests.
@@ -73,9 +74,9 @@ line between them moves with every requirement. "A second app for administration
   server through the API: settings of scope `user` (FMT-07), changed with `set … --user`; the layout of a dashboard is
   a document of the account (`edit layout`, DAT-07), which travels with its preferences.
   The server answers each signed-in account in its own language: pages, messages and texts.
-- **Forms** use the own composable `useForm` on BootstrapVueNext fields: values, validation with the Zod schemas the
-  generator writes from the catalog, field errors, and server errors mapped from `ErrorReport` to their fields. The
-  server stays authoritative.
+- **Forms** use the program's own composable `useForm` on BootstrapVueNext fields: values, validation with the Zod
+  schemas the generator writes from the catalog, field errors, and server errors mapped from `ErrorReport` to their
+  fields. The server stays authoritative.
 - Changing calls send `If-Match` with the version of the record; on `412` the form keeps the user's input and offers
   to reload.
 

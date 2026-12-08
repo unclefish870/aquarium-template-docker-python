@@ -239,7 +239,7 @@ ARC-09 (in `aquarium-architecture`); PRI-11, PRI-13 (in `aquarium-main`); PLN-13
 | `# type: ignore` on a line mypy complains about | a precise type, then `cast`, then `# type: ignore[code]  # reason` |
 | `constants.py`, `utils.py`, `helpers.py` for everything | the constant in the module that owns it; the function in its business area |
 | `MEDIA_TYPES = {"jpg": "image/jpeg", …}` or a short `Enum` of categories at the top of a module | a table, shipped as a seed; the code asks the store (PRI-14, DAT-15) |
-| a small helper written for a solved problem (slugs, date parsing, retries) | a finished package behind a wrapper; own code only under a limit of STK-08 |
+| a small helper written for a solved problem (slugs, date parsing, retries) | a finished package behind a wrapper; custom code only under a limit of STK-08 |
 | `os.path`, `open()` with a string path | `pathlib.Path` (ruff `PTH`), and files through their port |
 | `print()` or `breakpoint()` to see a value | an assertion in a test or a tagged log line (`aquarium-debugging`); output only through the CLI's output module (CLI-06); ruff refuses `print` (`T20`) and `breakpoint()` (`T10`) |
 | getters and setters around fields | a frozen dataclass; plain data stays plain |
@@ -251,7 +251,7 @@ ARC-09 (in `aquarium-architecture`); PRI-11, PRI-13 (in `aquarium-main`); PLN-13
 ## 15. Never
 
 - A diff that does more than the task without saying so; a public name changed without listing its callers.
-- A second implementation of something the program has; own code for a general task without a proven limit of
+- A second implementation of something the program has; custom code for a general task without a proven limit of
   STK-08.
 - A list, mapping or table of facts in a `.py` file, however small (DAT-15).
 - `except: pass`, a swallowed or downgraded error, a default returned on failure.

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- The program's icon (UI-11): the tab of every page, and with the block installable-app the installed app.
        The design phase replaces it (PLN-16), and the PNG icons of the installed app are drawn from it again. The whole square
-       is filled and the picture stays in the inner 80 %, so that platforms may cut it to any shape. -->
+       is filled and the picture stays in the inner 80%, so that platforms may cut it to any shape. -->
   <rect width="512" height="512" fill="#0067c8"/>
   <g transform="translate(4 -26)">
     <path fill="#ffffff" d="M160 256c38-58 102-82 166-60 26 9 48 27 66 60-18 33-40 51-66 60-64 22-128-2-166-60z"/>

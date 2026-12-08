@@ -108,7 +108,7 @@ this table in agreement.
 | --- | --- |
 | Archive every package in releases of the repository | A release holds at most 1000 files, so a growing project needs ever more releases, and every update needs a new release before it builds; projects would update less often. |
 | Install the newest versions during the build, without lock files | The result depends on the day of the build, and a replaced or confused package goes unnoticed. |
-| An own package mirror or proxy | One more service to run and secure. |
+| A custom package mirror or proxy | One more service to run and secure. |
 | Git LFS | Not available for GitHub template repositories, and its quotas limit downloads. |
 | Everything in the repository | GitHub's file size limits, and every clone becomes slow. |
 

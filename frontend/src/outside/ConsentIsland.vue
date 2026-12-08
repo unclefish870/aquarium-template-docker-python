@@ -2,9 +2,9 @@
 // The consent page of an MCP client (UI-03, MCP-05, SEC-09, block `external-access`): which client asks to work in
 // the user's name, the host it sends the user back to, large, and where the client came from; the role it gets
 // (within the user's own, never admin, with what stays closed from outside) and when it expires, 90 days
-// preselected. "Allow" creates an access in the user's name, so it asks for the own password first unless the user
-// confirmed it a few minutes ago; then the page sends a real form to `/o/authorize/`, and Django sends the browser
-// back to the client with a code. "Deny" sends the client `access_denied`. Django decides every step.
+// preselected. "Allow" creates an access in the user's name, so it asks for the signed-in user's password first unless
+// the user confirmed it a few minutes ago; then the page sends a real form to `/o/authorize/`, and Django sends the
+// browser back to the client with a code. "Deny" sends the client `access_denied`. Django decides every step.
 import { Bot, Check, X } from "@lucide/vue";
 import { BButton, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, nextTick, ref, useId } from "vue";

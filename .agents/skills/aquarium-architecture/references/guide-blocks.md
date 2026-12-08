@@ -19,7 +19,7 @@ else is the base, always there (BLK-01).
 | `feedback` | asked | accounts should hear or be notified when their jobs end |
 | `external-access` | asked, always | other programs reach the program from outside (API with tokens, MCP); requires `external-connections` |
 | `external-connections` | asked, unless `external-access` is kept | the program calls other services or sends webhooks |
-| `sortable` | by need | a list whose order the user decides |
+| `sortable` | by need | a list the user reorders |
 | `dashboard` | by need | a view whose tiles the user arranges |
 | `panes` | by need | list and detail side by side, resizable |
 | `example`, `example-db` | reference | never: they show the patterns and go in the setup step |

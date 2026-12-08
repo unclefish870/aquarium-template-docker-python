@@ -1,4 +1,4 @@
-"""The start check of ui.json, the contrasts, and the own styles on its tokens (UI-11, UI-14)."""
+"""The start check of ui.json, the contrasts, and the custom styles on its tokens (UI-11, UI-14)."""
 
 import json
 import re
@@ -71,7 +71,7 @@ def _code(path: Path) -> str:
     return re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.DOTALL)
 
 
-def test_the_own_styles_have_no_values_of_their_own_and_use_only_tokens_of_ui_json() -> None:
+def test_the_custom_styles_have_no_values_of_their_own_and_use_only_tokens_of_ui_json() -> None:
     """UI-11: ui.json is the only source of the look; the partials name its tokens."""
     theme = load_theme(UI_JSON)
     partials = sorted(STYLES.glob("_*.scss"))
@@ -237,6 +237,6 @@ def test_a_light_shade_counts_the_weaker_of_background_and_surface() -> None:
         pair.background: pair.ratio for pair in contrasts(theme) if pair.foreground == "color-ok"
     }
     assert shaded["color-ok-lt"] < shaded["color-background"] < shaded["color-surface"]
-    assert shaded["color-ok-lt"] == contrast("#00791b", "#e1ede4")  # 10 % on #fafafa
+    assert shaded["color-ok-lt"] == contrast("#00791b", "#e1ede4")  # 10% on #fafafa
     (badge,) = (pair for pair in contrasts(theme) if pair.background == "color-ok-lt")
     assert (badge.front, badge.back) == ("#00791b", "#e1ede4")  # the colors of the weaker blend

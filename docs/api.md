@@ -21,8 +21,8 @@ below `/api/` answers `401`, whose header `X-Aquarium-Signed-Out` says why (`sig
 
 Every user has exactly one role and calls only what that role grants; anything else answers `403`. The
 fixed roles are `read` (the commands of level `read`), `operate` (also those of level `operate`) and `admin` (every
-command); an own role grants the commands an administrator chose. Every role allows what a user does for themselves,
-such as changing its own password, and only `admin` manages users and roles. `GET /api/v1/session` names the role
+command); a custom role grants the commands an administrator chose. Every role allows what a user does for themselves,
+such as changing their own password, and only `admin` manages users and roles. `GET /api/v1/session` names the role
 and its commands (`commands`, `null` for every one).
 
 <!-- aquarium:begin block external-access -->
@@ -59,13 +59,13 @@ The scope of a token is the role of its access, chosen when the access is create
 | --- | --- |
 | `read` | the commands of level `read`: lists, `status`, reading settings |
 | `operate` | also those of level `operate`: run, stop and continue jobs, schedules, the event table |
-| an own role | the commands an administrator gave that role |
+| a custom role | the commands an administrator gave that role |
 
 `admin` is never a scope. A call runs what the access's role **and** its user's role both grant now: a user who lost
 a right loses it for their accesses at once. A token never manages users, roles or accesses, never runs a command that
-asks for the own password, and never one that the program keeps for the inside, such as the connections to other
-services. `/o/token/` takes `scope` only as the access's own role, or without it (`invalid_scope` otherwise). In the
-OpenAPI document the security of each operation names `bearer` and `oauth2` where an access may call it, and
+asks for the signed-in user's password, and never one that the program keeps for the inside, such as the connections to
+other services. `/o/token/` takes `scope` only as the access's own role, or without it (`invalid_scope` otherwise). In
+the OpenAPI document the security of each operation names `bearer` and `oauth2` where an access may call it, and
 `x-aquarium.outside` says it for every operation.
 
 ### Examples
@@ -179,23 +179,23 @@ computer (`localhost`) need no HTTPS.
 
 ### Managing accesses
 
-Every user creates, lists and revokes their own accesses: in the web interface on the page "Accesses" of their
+Every user creates, lists and revokes their own accesses: in the web interface on the "Accesses" page of their
 profile, in the CLI and the API with `new access`, `dir access` and `del access`. An access is never managed
 through an access from outside or MCP: these commands answer `403` to a bearer token.
 
 - **Creating.** `new access <name> --role <role>` makes a personal access token; `--kind client` makes an OAuth client
-  for a service such as n8n, which gets its tokens itself from `POST /o/token/`. The role is `read`, `operate` or an
-  own role whose commands are all in the user's own role, never `admin`; `dir access` names the roles possible
+  for a service such as n8n, which gets its tokens itself from `POST /o/token/`. The role is `read`, `operate` or a
+  custom role whose commands are all in the user's own role, never `admin`; `dir access` names the roles possible
   (`offer.roles`, each with whether it holds commands of the level `admin`). In the web interface and the API,
-  creating asks for the own password first (`reauthenticate`).
+  creating asks for the signed-in user's password first (`reauthenticate`).
 - **Shown once.** The answer carries the token, or the client ID and secret, this once; the program keeps only their
   hash and never shows them again, not to administrators either. The web interface shows them in a dialog with a copy
   button that closes only after one ticked that they were kept, for a client with the token address beside them.
 - **Expiry.** An access expires after 90 days unless `--days <n>` (1 to 3650) or `--never` says otherwise; the web
   interface offers 30, 90 and 365 days or never, 90 preselected. An expired access answers `401` and stays listed,
   marked, until it is revoked; one that never expires says so in every list.
-- **Revoking.** `del access <name>` asks first, with its dry run, and in the web interface and the API after the own
-  password; then the token stops at once, a client gets no new token, and the tokens it has stop too. Changing an
+- **Revoking.** `del access <name>` asks first, with its dry run, and in the web interface and the API after the user's
+  own password; then the token stops at once, a client gets no new token, and the tokens it has stop too. Changing an
   access's role or expiry means revoking it and creating a new one. Deleting a user revokes their accesses.
 - **MCP connections.** An MCP client that signs its user in over the network gets the third kind of access, "MCP
   connection" (`kind` `connection`), when the user allows it on the consent page: named after the client
@@ -281,7 +281,7 @@ A command that changes data takes `dry_run: true` and then only shows what would
 CLI before it changes anything (`restore`, `del user`) needs either `dry_run` or `confirm: true`; without them it
 answers `400`. The usual way: call it with `dry_run`, show the preview, then call it with `confirm`.
 
-Commands on users and second factors also need a fresh confirmation of the user's own password, valid for
+Commands on users and second factors also need a fresh confirmation of the signed-in user's password, valid for
 five minutes in the session: `POST /api/v1/confirmation` with `{"password": "..."}` answers `204`, a wrong password
 `403`, and too many wrong ones `429`. A dry run needs no confirmation.
 
@@ -448,10 +448,11 @@ the others get `null` and one warning `browser_errors_dropped`.
 
 The Vue app calls the API only through its client, generated from the OpenAPI document: types of every result,
 Zod schemas that check every input as the server does, one function per endpoint, the query keys of Pinia
-Colada, and per command whether it asks for a confirmation, the own password or a version
+Colada, and per command whether it asks for a confirmation, the signed-in user's password or a version
 (`frontend/src/api/generated.ts`, written by `scripts/generate_docs.py`; a test compares it). A reading call sends
 the `ETag` of its last answer, so polling an unchanged address costs a `304`.
-Administrators find the reference on the page "API" of the app, read-only; in development mode they can try the calls there. <!-- aquarium:block external-access -->
+Administrators find the reference on the "API" page of the app, read-only; in development mode they can try the calls
+there. <!-- aquarium:block external-access -->
 
 ## See also
 

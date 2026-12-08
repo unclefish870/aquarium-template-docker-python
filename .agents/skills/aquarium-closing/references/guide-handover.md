@@ -15,7 +15,7 @@ language. The order is fixed, and the uncomfortable parts come first, so they ar
 | 2. Criteria not met | each with the reason and the user's decision | "M4-S2-AC3 a backup to the NAS share: not met, the share was not reachable from the dev container; the user decided to test it on the NAS (2026-12-14)" |
 | 3. Not run or not checked | each gate, architecture, device or pass, and why | "ARM64: image, end-to-end and load test not run, no ARM64 machine" |
 | 4. Questions collected | each question, the default applied, the answer, what changed | "Which exports are deleted? Default: none. Answer: older than 12 months. Built in M5-S1." |
-| 5. Results | milestones, the criteria table (step 6), gates per architecture and level, mutation score, review records, `docs/security.md` | "Gates: `full` and `mutation` on x86-64, green, 13 min and 6 min; mutation 84 %" |
+| 5. Results | milestones, the criteria table (step 6), gates per architecture and level, mutation score, review records, `docs/security.md` | "Gates: `full` and `mutation` on x86-64, green, 13 min and 6 min; mutation 84%" |
 | 6. The agent's decisions | the list with links to `records/decisions.md` | – |
 | 7. Open suggestions | what the plan suggested and the user kept for later | – |
 | 8. Next steps | what the user can do now | "Install on the NAS with `docs/installation.md`; first extension ideas: …" |

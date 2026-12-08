@@ -48,7 +48,7 @@ its result type, its query key and its catalog facts. What stays (`docs/architec
 2. **Route** in `src/app/router.ts`: name and path in `RouteNamedMap`, `meta.title` (a text key), `meta.needs` (the
    command the role must grant) or `meta.admin`, `meta.area` below `/admin/` or `/account/`, and `meta.commands` with
    every command the view offers, so that the command palette leads there (UI-05).
-3. **Reading** with `useQuery` over the generated call and its key, polled where the data change (§3).
+3. **Reading** with `useQuery` over the generated call and its key, polled where the data changes (§3).
 4. **Changing** through the generated call with confirmation, version and feedback (§3), a form with `useForm` (§4).
 5. **States:** loading (`SkeletonLines`), empty (`EmptyState`), failed (`BAlert` with `problem()`), and the view's
    head `PageHeader` with its actions (STK-02). No view without all four.
@@ -61,14 +61,14 @@ its result type, its query key and its catalog facts. What stays (`docs/architec
 
 ## 3. Server state: read, poll, change
 
-Server data live only in Pinia Colada; the view never copies them into a `ref` (UI-08, STK-04).
+Server data lives only in Pinia Colada; the view never copies it into a `ref` (UI-08, STK-04).
 
 ```ts
 const list = useQuery({
   key: computed(() => keys.dirInvoice(filter.value)),  // the generated key, with every input
   query: ({ signal }) => dirInvoice(filter.value, { signal }),
 });
-usePolling(list);                                       // only where the data change while the view is open
+usePolling(list);                                       // only where the data changes while the view is open
 const invoices = computed(() => list.data.value?.invoices ?? []);
 ```
 
@@ -77,13 +77,13 @@ const invoices = computed(() => list.data.value?.invoices ?? []);
   composable (`sessionQuery`, `definitionQuery`).
 - **Polling** with `usePolling(query)` (UI-02): it slows down while nothing changes, pauses in a hidden tab and asks at
   once when the tab comes back; the `ETag` makes an unchanged answer a `304` and the same object. Never `setInterval`,
-  never an own loop.
+  never a custom loop.
 - **Changing:** call the generated function, then `readAgain(cache, ["api", "dir_invoice"], …)` for every reading call
   the change makes old (`useJobActions` names them in `AFFECTED`). The message goes through `useFeedback().notify()`,
   an error through `notify(problem(error, t), "danger")`; a change that can be taken back passes its `undo`.
 - **Confirmation:** a command marked `confirm` or `reauthenticate` in the catalog runs through `runConfirmed(commands.x,
   {title, question, action, danger}, (flags) => x({...input, ...flags}), describe)`: dry run, preview, password, then
-  the real call. Never an own dialog, never `window.confirm`.
+  the real call. Never a custom dialog, never `window.confirm`.
 - **Versions:** a record the catalog marks `versioned` is changed with `{ ifMatch: record.version }`; `412` means it
   changed meanwhile: keep the input, offer to reload (`useForm` does it, `form.changed`). `429` carries `retryAfter`.
 - **Jobs:** a `queued` command answers with `{ job }` (`JobQueued`); say that it started, link the job view
@@ -159,7 +159,7 @@ passed as a number. The names of Aquarium's parts are never translated (UI-15).
 
 ## 10. TypeScript
 
-Strict, with `noUncheckedIndexedAccess`; type coverage at least 99 % (`npm run types`). Types come from
+Strict, with `noUncheckedIndexedAccess`; type coverage at least 99% (`npm run types`). Types come from
 `generated.ts` (`type Invoice = InvoiceList["invoices"][number]`), never written again by hand. Narrow with checks,
 `in`, `instanceof` and discriminated unions; `unknown` at the edges. No `any`, no `as unknown as`, no `@ts-ignore`, no
 `!` without a comment that names the invariant; an exception names its reason and is the narrowest possible. Guide §8.
@@ -206,7 +206,7 @@ CSP (in `aquarium-security`).
 | TanStack Query names: `queryKey`, `queryFn`, `useQueryClient` | Pinia Colada: `key`, `query`, `useQueryCache`, `invalidateQueries({ key })`, keys from `keys` |
 | a written address `"/api/v1/…"`, `"/app/…"` | the generated call, `router.push({ name })`, `address()`; ESLint refuses written addresses (SEC-07) |
 | `setInterval` that reloads, WebSockets, Server-Sent Events | `usePolling` (UI-02) |
-| `window.confirm`, an own modal before deleting | `runConfirmed` with the dry run (UI-07) |
+| `window.confirm`, a custom modal before deleting | `runConfirmed` with the dry run (UI-07) |
 | vee-validate, FormKit, a Zod schema written by hand | `useForm` with the generated schema (UI-08) |
 | vue-i18n `$t`, a word in the template | `useTexts().t` and a key in every language (UI-15) |
 | Vuex, an option store, `createGlobalState` | a Pinia setup store, only for interface state |

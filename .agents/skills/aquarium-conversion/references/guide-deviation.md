@@ -56,7 +56,7 @@ What the old program does stays; how it does it becomes Aquarium's way. The area
 | `fetch`, axios, React Query, Redux, Zustand, Vuex | Pinia Colada over the generated client; Pinia only for interface state | `aquarium-frontend` |
 | WebSockets, Server-Sent Events | polling with `after` and ETag | `aquarium-frontend` |
 | i18next, vue-i18n, texts in the code | i18n JSON and `t()` | `aquarium-frontend` |
-| Tailwind, MUI, Bootstrap's JavaScript, own CSS, an icon font | Tabler's Sass with tokens from `ui.json`, BootstrapVueNext, the template's components, Lucide | `aquarium-ui` |
+| Tailwind, MUI, Bootstrap's JavaScript, custom CSS, an icon font | Tabler's Sass with tokens from `ui.json`, BootstrapVueNext, the template's components, Lucide | `aquarium-ui` |
 | Chart.js, Recharts, D3 charts | Apache ECharts | `aquarium-ui` |
 | pip, Poetry, Pipenv, yarn, pnpm, bun | uv and npm with their lock files | `aquarium-stack` |
 
@@ -88,9 +88,9 @@ The planning of a new program with these additions:
   criteria, written from the user's view, not copied from the old code.
 - `conversion_path` and `migration` are among the mandatory items; `migration` is answered by the approved report
   and the migration path.
-- The milestones, in this order: the setup step (CNV-06); then the modules, in the order their data depends on each
-  other, each one rebuilding its functions with their characterization tests green; the data migration once the
-  modules that own the data exist (CNV-10); the closing milestone (FIN-01).
+- The milestones, in this order: the setup step (CNV-06); then the modules, in the order in which the modules depend on
+  each other's data, each one rebuilding its functions with their characterization tests green; the data migration once
+  the modules that own the data exist (CNV-10); the closing milestone (FIN-01).
 - **Scope "single modules"** (PLN-19): each converted module takes over its functions and their data completely; the
   old program stops offering them when the user switches; a piece of data is written by only one of the two programs
   at a time.

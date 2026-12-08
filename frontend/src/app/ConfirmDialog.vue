@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The dialog of confirm() (UI-07): what the dry run found, then the question; for a command marked
-// `reauthenticate` with the own password, which goes to POST /api/v1/confirmation first (SEC-09). Wrong
+// `reauthenticate` with the signed-in user's password, which goes to POST /api/v1/confirmation first (SEC-09). Wrong
 // passwords count in the sign-in throttle; the server's message says how long to wait. A value the command changes
 // shows before and after, word by word. An option of the request shows as a checkbox once the dry run offers it.
 import { BAlert, BButton, BFormCheckbox, BFormGroup, BFormInput, BModal, BPlaceholder } from "bootstrap-vue-next";

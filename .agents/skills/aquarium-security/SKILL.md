@@ -103,7 +103,7 @@ Authentication is the template's: the middleware lets nothing but `PUBLIC` throu
 is authorization, for every command it adds, on the server.
 
 1. **Level:** `read` shows, `operate` runs the program's work, `admin` changes the program and other people's things.
-   Choose the lowest that fits; a fixed role grants by level, an own role by its list of commands.
+   Choose the lowest that fits; a fixed role grants by level, a custom role by its list of commands.
 2. **Grant:** `ROLE` (the role decides), `OWN` (every account for itself; the use case lets only administrators reach
    other accounts), `MANAGE` (accounts and roles, the fixed role `admin` only).
 3. **Owner:** a command on records that belong to someone takes `requester=True`, and the use case checks before it

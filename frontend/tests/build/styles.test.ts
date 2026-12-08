@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The stylesheet (UI-06, UI-11, STK-06): Tabler with its Bootstrap on the tokens of ui.json, its parts and
-// utilities, one prefix for the custom properties, the dark mode of the user and of the device, the own Sass
+// utilities, one prefix for the custom properties, the dark mode of the user and of the device, the program's own Sass
 // without warnings.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ describe("styles", () => {
   const { css, warnings } = build();
   const tokens = readTokens(UI_JSON);
 
-  it("builds the own Sass without a single warning", () => {
+  it("builds the program's own Sass without a single warning", () => {
     expect(warnings).toEqual([]);
   });
 
@@ -89,7 +89,7 @@ describe("styles", () => {
     expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*\.table\.b-table/);
   });
 
-  it("writes the tokens as custom properties for the own partials", () => {
+  it("writes the tokens as custom properties for the custom partials", () => {
     expect(css).toContain(`--color-text: ${tokens.light["color-text"]};`);
     expect(css).toContain(`--radius-sm: ${tokens.light["radius-sm"]};`);
   });

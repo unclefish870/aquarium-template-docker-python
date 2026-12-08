@@ -293,7 +293,7 @@ def mutation_score(reports: Collection[Path], frontend: Path = FRONTEND) -> int:
     score = 100.0 * detected / valid
     sys.stdout.write(
         f"Frontend mutation score: {detected} of {valid} mutants killed "
-        f"({score:.1f} %, minimum {minimum:.0f} %)\n"
+        f"({score:.1f}%, minimum {minimum:.0f}%)\n"
     )
     return 0 if score >= minimum else 1
 

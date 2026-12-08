@@ -142,7 +142,7 @@ FRAMED = [path for path in DOCS if path.name != "README.md"]
 
 @pytest.mark.parametrize("path", FRAMED, ids=lambda path: path.name)
 def test_every_document_has_the_frame(path: Path) -> None:
-    """DOC-03: `Overview` first, `See also` last, the five frame sections after the own topics."""
+    """DOC-03: `Overview` first, `See also` last, the five frame sections after its own topics."""
     for language, part in parts(path).items():
         frame = FRAME[language]
         names = top_sections(part)

@@ -1,4 +1,4 @@
-"""The layouts of the dashboards: own account, versions, checks, the preference document (UI-14)."""
+"""Dashboard layouts: per account, versions, checks, the preference document (UI-14)."""
 
 import json
 

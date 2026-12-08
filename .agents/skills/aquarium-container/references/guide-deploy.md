@@ -157,7 +157,7 @@ container name. The start test runs both together.
 Ask before writing, as a preference (PRI-09), with both sides:
 
 > Should the container get a memory limit? **With one**, the program keeps itself within that share and steps down at
-> 85 % of it; if memory still runs out, only a process of this container ends and the program restarts it, and other
+> 85% of it; if memory still runs out, only a process of this container ends and the program restarts it, and other
 > containers notice nothing. **Without one**, the program measures against the whole machine's free memory and yields
 > late; when the machine runs out, the system may end the largest process, possibly another container or a service of
 > the NAS. A limit that is too low keeps the program in its emergency mode or ends large jobs.

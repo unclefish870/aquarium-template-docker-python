@@ -3,7 +3,7 @@
 The accounts are a model of the program's own from the start, as Django recommends: fields a
 program needs per account (FMT-13) are added here with a migration. A role is one of Django's
 groups; each account has exactly one. The fixed roles `read`, `operate` and `admin` are groups
-too, whose commands follow from the catalog's levels; an own role holds one of Django's
+too, whose commands follow from the catalog's levels; a custom role holds one of Django's
 permissions per command it grants.
 """
 
@@ -51,7 +51,7 @@ class Account(AbstractUser):
 
 
 class CommandRight(models.Model):
-    """No table: the owner of the permissions `run_<command key>` that an own role holds.
+    """No table: the owner of the permissions `run_<command key>` that a custom role holds.
 
     Django ties every permission to a model; this one only gives them their content type. The
     store writes one permission per command a role can grant and removes those of commands that

@@ -72,7 +72,7 @@ def test_an_access_with_the_role_admin_grants_nothing() -> None:
     assert (asking.role, asking.commands, asking.admin) == (READ, frozenset(), False)
 
 
-def test_an_own_role_of_an_access_grants_its_commands_within_the_user_s() -> None:
+def test_a_custom_role_of_an_access_grants_its_commands_within_the_user_s() -> None:
     asking = outside_requester(
         "ben",
         user_role=OPERATE,

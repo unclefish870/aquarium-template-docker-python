@@ -161,7 +161,7 @@ pattern in the project, recorded in `docs/patterns.md` (DOC-03), and every later
 
 ## 7. The Glass Wall and the Principles
 
-Internal data live in the Sanctum, external data pass only through the gateways, and each world of data has
+Internal data lives in the Sanctum, external data passes only through the gateways, and each world of data has
 exactly one tool (ARC-14). For the architecture this means: a module never holds a path, a driver or a connection; it
 gets a port, and the adapter behind it uses the world's tool. The worlds, their tools and how to use them are in
 `aquarium-data`.
@@ -349,7 +349,7 @@ for programs that run as one container on a NAS. "A plugin system": a speculativ
 
 ---
 
-## ARC-03 Cutting modules: one business area, own use cases and data
+## ARC-03 Cutting modules: one business area, its own use cases and data
 
 **Rule.** A module is a business area with its own use cases and its own data, for example `import`, `library`,
 `backup`, `jobs`. It is never a technical category such as `utils`, `models`, `database` or `services`. The module cut
@@ -636,7 +636,7 @@ puts the parser where the request arrives.
 **Rule.** Every piece of data the program keeps or reads is internal or external, and The Glass Wall between the two
 is never crossed. Internal data (the program's state, accounts, settings, jobs, caches, sessions, locks, coordination)
 live in the **Sanctum**; external data (the working data on `/data`, the external paths, an external database) pass
-only through the **Aquarium Gateways**. Internal data never go through a gateway, and external data never into the
+only through the **Aquarium Gateways**. Internal data never goes through a gateway, and external data never into the
 Sanctum (DAT-01). Each world of data has exactly one tool, and nothing reaches its data past that tool:
 
 | World | Side | Tool | Place |
@@ -686,7 +686,7 @@ reading (`test_working_data_paths.py`); Django never enters a gateway (`test_rep
 
 **Why.** The two sides need different things. The Sanctum holds what the program needs to run, small and its own:
 many processes write it at once, every process reads it at every request, and it moves with every backup and update.
-External data are the user's: often large, valuable without the program, and read by other tools. So each side has
+External data is the user's: often large, valuable without the program, and read by other tools. So each side has
 the tool made for it, Django's ORM inside and SQLAlchemy outside, and the wall keeps either from becoming the other.
 One tool per world gets each world's guarantees right once; a writer of its own makes its own mistakes (a missing
 `fsync`, a followed symbolic link, a full disk that breaks the databases), and the tests keep every agent on the one
@@ -711,11 +711,11 @@ every one is checked, not just stated:
 
 | Principle | What follows | How it is checked |
 | --- | --- | --- |
-| **The Glass Wall.** Internal data live in the Sanctum, external data pass only through the gateways; no way crosses. | Django's ORM inside, SQLAlchemy outside, each made for its side; a new target is an adapter behind its gateway. | ARC-14, DAT-01, DAT-13; `test_data_worlds.py`, `test_writers.py`, the contract tests |
+| **The Glass Wall.** Internal data lives in the Sanctum, external data passes only through the gateways; no way crosses. | Django's ORM inside, SQLAlchemy outside, each made for its side; a new target is an adapter behind its gateway. | ARC-14, DAT-01, DAT-13; `test_data_worlds.py`, `test_writers.py`, the contract tests |
 | **One way.** One tool per purpose and per world of data, used by its rule of use. | The purpose table; never a second client, cache or writer beside the first. | STK-01, STK-02, STK-05, ARC-08; the structural tests of each tool |
 | **Build on what is there.** A new need extends the mechanism the program has. | An external backup copies the built-in backup through the file gateway; schedules are jobs; messages go through `notify`. | STK-01, PLN-10, ARC-14; the review |
-| **Proven before new.** A solved problem is solved with a finished package, made to fit with wrappers and glue even at considerable effort; own parts exist only where a package is missing, unsuitable, out of all proportion or harmful elsewhere, and they carry a name. | Django, SQLite, TinyDB, diskcache and the like beside the parts of Aquarium Core: Steward, Watcher, Regulator, Scribe, Halo, the gateways and the CLI. | STK-06, STK-08, PRI-12; the ADRs of own code, the tests of every own part |
-| **Nothing grows unchecked.** Every internal store has a bound and a clean-up; the regulators fit workers, jobs and caches to the machine. | The program after a year runs as on its first day; external data grow as the user decides. | DAT-17, DAT-18, UI-02, CTR-16; `test_internal_stores.py`, the data map tests |
+| **Proven before new.** A solved problem is solved with a finished package, made to fit with wrappers and glue even at considerable effort; custom parts exist only where a package is missing, unsuitable, out of all proportion or harmful elsewhere, and they carry a name. | Django, SQLite, TinyDB, diskcache and the like beside the parts of Aquarium Core: Steward, Watcher, Regulator, Scribe, Halo, the gateways and the CLI. | STK-06, STK-08, PRI-12; the ADRs of custom code, the tests of every custom part |
+| **Nothing grows unchecked.** Every internal store has a bound and a clean-up; the regulators fit workers, jobs and caches to the machine. | The program after a year runs as on its first day; external data grows as the user decides. | DAT-17, DAT-18, UI-02, CTR-16; `test_internal_stores.py`, the data map tests |
 | **Everything in the image.** The image brings all it runs; nothing is installed or fetched while it runs. | Pinned packages, a bundled toolchain, no download at start. | PRI-15, CTR-04, CTR-05; the build gates |
 | **Data is not code.** Every fact the program works with lives in its databases, never in the code; and data the program reads never runs as code. | Lookup tables, mappings, texts and allowed transitions are rows, shipped as seeds in Git; the code keeps only logic. No `pickle`, `eval` or YAML tags on anything the program reads. | PRI-14, DAT-15, DAT-09, SEC-04; the review's check for facts in code, `test_cache.py`, the security gate |
 | **Shown, not claimed.** Every promise rests on a test, a gate or a measurement. | `docs/security.md` names the test of every protection; a figure names its measurement. | QUA-13, QUA-14, SEC-13 |
@@ -800,7 +800,7 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 | `external-db` | the relational database gateway (DAT-13): SQLAlchemy, Alembic, `psycopg` (LGPL, LIC-02) on Debian's `libpq5`, its revisions, `migrate external`, the second part of the backup, `compose.database.yaml` with PostgreSQL in the profile `postgres`, the e2e test against PostgreSQL | asked | the program keeps working data in an external database (`working_data`); keeping it is the user's decision for the LGPL driver |
 | `installable-app` | the Vue app as an installable app: the web app manifest (name, description, colors of `ui.json`, icons drawn from `icon.svg`, shortcuts), and the service worker from vite-plugin-pwa, which keeps only the app's shell, never the API, the sign-in or the error pages, and takes a new version only when the user reloads; it works only over HTTPS or on `localhost`; without the block `/app/sw.js` is a service worker that removes itself | asked | the user wants the program as an app (`installable_app`) |
 | `feedback` | tones, speech and notifications of the system through native browser APIs when one of the account's jobs ended, each opt-in per account (`ui.sounds`, `ui.speech`, `ui.notifications`) on the account's page; they follow the signals of the base (STK-02) | asked | the user wants accounts to hear or be notified when their jobs end (`feedback`) |
-| `external-access` | access from outside as one: `django-oauth-toolkit` with `jwcrypto` (LGPL, LIC-02) and its tables in the core database, the second door with `Authorization: Bearer` below `/api/v1/`, personal access tokens and OAuth clients with their catalog commands and the pages "Accesses" in the own profile and the administration (UI-18, SEC-09), the consent island (UI-03); the MCP server, locally over stdio and over the network in a second Granian process (MCP); the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18); and the promise of no breaking change inside `v1`, held by oasdiff in the fast gate (UI-18) | asked | other programs are to reach the program from outside (`external_access`); without it the API answers only the Vue app's session, and nothing of the three is left |
+| `external-access` | access from outside as one: `django-oauth-toolkit` with `jwcrypto` (LGPL, LIC-02) and its tables in the core database, the second door with `Authorization: Bearer` below `/api/v1/`, personal access tokens and OAuth clients with their catalog commands and the pages "Accesses" in the signed-in user's profile and the administration (UI-18, SEC-09), the consent island (UI-03); the MCP server, locally over stdio and over the network in a second Granian process (MCP); the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18); and the promise of no breaking change inside `v1`, held by oasdiff in the fast gate (UI-18) | asked | other programs are to reach the program from outside (`external_access`); without it the API answers only the Vue app's session, and nothing of the three is left |
 | `external-connections` | calls to other services (UI-20): the one way of `app.platform.outgoing` with `httpx2` (buffered up to 10 MiB, streamed above in jobs/CLI) and its library bridges `outgoing_requests.py` (`requests`) and `outgoing_httpx.py` (classic `httpx`, STK-06), the needs of `connections.needs` with their addresses and secrets set in the app (encrypted) or as Docker secrets, their state on the status page, webhooks signed after Standard Webhooks with their deliveries, and the page "Connections" in the administration; `external-access` requires it | asked | the program calls other services or sends webhooks (`external_connections`); kept with `external-access` |
 | `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | by need | the interface has a list whose order the user decides |
 | `dashboard` | `DashboardGrid`: an arrangeable dashboard with GridStack in one wrapper component, by pointer and by keyboard, every step announced; the layout per account as a document of the module `dashboard` (`type`, `edit`, `del layout`, DAT-07) | by need | the interface has a view whose tiles the user arranges |
@@ -912,7 +912,7 @@ else is the base, always there (BLK-01).
 | `feedback` | asked | accounts should hear or be notified when their jobs end |
 | `external-access` | asked, always | other programs reach the program from outside (API with tokens, MCP); requires `external-connections` |
 | `external-connections` | asked, unless `external-access` is kept | the program calls other services or sends webhooks |
-| `sortable` | by need | a list whose order the user decides |
+| `sortable` | by need | a list the user reorders |
 | `dashboard` | by need | a view whose tiles the user arranges |
 | `panes` | by need | list and detail side by side, resizable |
 | `example`, `example-db` | reference | never: they show the patterns and go in the setup step |
@@ -1516,7 +1516,7 @@ in the rule form (DOC-14, PRI-10). A gap that is not specific to the program goe
 ---
 
 # Skill: aquarium-backend
-> **When to use:** The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in bootstrap.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files or data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing).
+> **When to use:** The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in bootstrap.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files and data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing).
 > **Files:** `SKILL.md`, `references/rules-cli.md`, `references/rules-jobs.md`, `references/rules-server.md`, `references/guide-commands.md`, `references/guide-jobs.md`, `references/guide-outside.md`
 
 > **File:** `.agents/skills/aquarium-backend/SKILL.md`
@@ -1573,8 +1573,8 @@ The plan names the function with its ID and acceptance criteria (`aquarium-plann
 7. **Output:** a renderer `render_invoice(report, t) -> list[str]` in `RENDERERS` under the command's key, and for a
    `dir` a line in `FOOTERS`. No `print`, no `rich` outside the output module (CLI-12).
 8. **Texts** in every UI language: `command.<key>` with `summary`, `description` and `arguments.<name>`; each error
-   message `error.<message_key>`; the renderer's lines below the module's own prefix (`invoices.created`); a new
-   own verb `verb.<name>` (UI-15).
+   message `error.<message_key>`; the renderer's lines below the module's own prefix (`invoices.created`); a verb
+   the program adds itself: `verb.<name>` (UI-15).
 9. **Generate:** `scripts/dev scripts/generate_docs.py` writes `docs/cli.md`, `docs/openapi.json` and the browser's
    client. A drift test fails without it.
 10. **Tests first,** with the criterion IDs: the use case against the fake, the contract test of a new store, the
@@ -1615,7 +1615,7 @@ CLI-04 and CLI-10.
 | Flag | Set when | What follows |
 | --- | --- | --- |
 | `level` | `read` shows, `operate` changes, `admin` manages the program | the fixed roles and MCP profiles (UI-04, MCP-02) |
-| `grant=Grant.OWN` | every account does it for itself (own password, own preferences) | the use case lets only administrators reach others |
+| `grant=Grant.OWN` | every account does it for itself (its own password, its own preferences) | the use case lets only administrators reach others |
 | `requester=True` | the use case needs who asks: an owner, a check on records of others | it gets `requester: Requester` |
 | `changes_data` | it changes anything | `--dry-run`, the audit log (LOG-14), `POST` |
 | `deletes_data`, `confirm` | it deletes or overwrites | the question or `--yes`, the dry run before `confirm: true` (CLI-07) |
@@ -2676,12 +2676,12 @@ and Vue never change the same page.
 **Consent.** The consent island shows which client asks, for which user, the host it sends the user back to, large,
 and where the client came from (the address of its metadata document an administrator allowed, or that it registered
 itself); then the roles the user may give it (UI-18, never `admin`) and the expiry, 90 days preselected. Allowing
-creates an access, so the island asks for the own password first unless the user confirmed it a few minutes before
-(`/api/v1/confirmation`, SEC-09). It then sends a real form with the CSRF token to the authorization endpoint of
+creates an access, so the island asks for the signed-in user's password first unless the user confirmed it a few minutes
+before (`/api/v1/confirmation`, SEC-09). It then sends a real form with the CSRF token to the authorization endpoint of
 `django-oauth-toolkit`, which keeps the code, PKCE and the redirect to the client's registered address; the page's
 policy lets the form's answer lead only to that address (`form-action`). "Deny" sends the client `access_denied`. No
-client skips the page. Without a session it leads to the sign-in first and back with `next`. It is a sign-in page
-like the others: the same frame, the same components, otherwise the same CSP.
+client skips the page. Without a session it leads to the sign-in first and back with `next`. It is a sign-in page like
+the others: the same frame, the same components, otherwise the same CSP.
 
 **Signed out.** Signing out (`POST /logout`, from the app) ends the session, answers `Clear-Site-Data: "cache"` and
 leads to `/logged-out`. Every `401` of the API says why in `X-Aquarium-Signed-Out`: `signed-out` (no session),
@@ -2719,7 +2719,7 @@ cause the log already names.
 
 | Topic | Django |
 | --- | --- |
-| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles, restores a backup and imports settings, which bring back or change both; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a customer account; code and API fields keep `account` |
+| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and custom roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles, restores a backup and imports settings, which bring back or change both; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); a custom role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the user's own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a customer account; code and API fields keep `account` |
 | ORM | every table of the program, with Django migrations per app (DAT-04): accounts, sessions and sign-in protection, the tables of the frame, of the blocks and of the platform in `/config/core.sqlite`, those of the program's own modules in `/config/program.sqlite` (DAT-03); the adapters use it below the ports, raw SQL only where the ORM cannot (DAT-14) |
 | Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area; the tables of `django-oauth-toolkit` too are managed only through catalog commands |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
@@ -2732,10 +2732,10 @@ security middleware) and nothing else keeps the program's logic in its use cases
 
 **Rejected alternatives.** "Django's admin": it writes past the use cases (no checks, events or undo) and is a second
 interface the CLI, API and MCP know nothing about. "Several roles per account, their rights added up": nobody sees at
-a glance what an account may do, and an access from outside could not be held to "at most what its account may". "Own
+a glance what an account may do, and an access from outside could not be held to "at most what its account may". "Custom
 roles that manage accounts or roles": a role could grant itself everything. "A separate `manage.py`": a second entry point next to the CLI. "`manage` passes everything on": `createsuperuser`
 and `changepassword` would manage accounts past the use cases and the audit (LOG-14).
-"Own values in `settings.py`": they would bypass the value precedence (FMT-11).
+"Custom values in `settings.py`": they would bypass the value precedence (FMT-11).
 
 ---
 
@@ -2784,10 +2784,10 @@ the block `external-access` also open to an access from outside (below):
 | verb `del` | `DELETE`, arguments in the query |
 | every other command that changes data, also one that deletes or overwrites on the way (`backup`, `restore`), and every long-running command, also a reading one (`verify`): it creates a job | `POST`, arguments as one JSON object |
 | `reads_without` (`set` without `value`) | additionally `GET` for the reading form |
-| `Level` and role | the account's one role decides (UI-04): `read` the commands of level `read`, `operate` also those of level `operate`, `admin` every command, an own role the commands it grants; an access from outside its own role, within its user's (below); checked for every call in one place, also for a job continued or a schedule's run, else 403 |
+| `Level` and role | the account's one role decides (UI-04): `read` the commands of level `read`, `operate` also those of level `operate`, `admin` every command, a custom role the commands it grants; an access from outside its own role, within its user's (below); checked for every call in one place, also for a job continued or a schedule's run, else 403 |
 | exit code | HTTP status: 2 → 400, 3 → 500 (400 when the call's input is at fault), 4 → 502, 5 → 422, 6, 7 and 130 → 409, 1 → 500; a missing object → 404, not allowed → 403, an old version → 412 |
 | confirmation (CLI-07) | `dry_run` returns the preview, `confirm: true` carries it out; without either, 400 |
-| `reauthenticate` | a fresh confirmation of the own password (`POST /api/v1/confirmation`), else 403 (SEC-09); never through an access from outside |
+| `reauthenticate` | a fresh confirmation of the signed-in user's password (`POST /api/v1/confirmation`), else 403 (SEC-09); never through an access from outside |
 | secret argument | only in the body of a `POST`, `writeOnly` and `format: password` in OpenAPI, never in a response, masked in the log |
 
 Arguments carry the use case's parameter names (`dry_run`); an argument not given is left out: `null` in the body
@@ -2811,7 +2811,7 @@ browser reports, the OpenAPI document, and in development mode the workbench's d
 the same generator; a structural test checks that no JSON
 endpoint is without a schema.
 
-The own generator writes from the catalog: the OpenAPI document (`/api/openapi.json` behind the login, and
+The program's own generator writes from the catalog: the OpenAPI document (`/api/openapi.json` behind the login, and
 `docs/openapi.json` with a drift test), with `x-aquarium` for what the catalog knows beyond OpenAPI (level,
 confirmation, version, pages), the TypeScript types, the client, the Zod schemas, the query keys of Pinia Colada,
 and per command what the interface must know before calling it (confirmation, password, version, job), which
@@ -2842,9 +2842,9 @@ stay the program's.
   role and expiry chosen there; allowing it again replaces it. Every kind is listed and revoked the same way; revoking
   a connection ends its tokens and refresh tokens at once, and `new access` makes none. A token or a secret is shown
   once, at creation, and stored only as its hash (SEC-09).
-- **Role.** Every access has exactly one role, chosen at creation: `read`, `operate` or an own role, **never
+- **Role.** Every access has exactly one role, chosen at creation: `read`, `operate` or a custom role, **never
   `admin`**. It is the access's OAuth scope. At every call the access may run what its role grants and its user's
-  role grants at that moment, never more; a user whose role shrinks takes their accesses with them. An own role with
+  role grants at that moment, never more; a user whose role shrinks takes their accesses with them. A custom role with
   commands of the level `admin` may be given; on creating and assigning, the program says plainly what stays closed
   from outside all the same. Never through an access, whatever its role: a command marked `reauthenticate`, and
   managing users, roles and accesses.
@@ -2867,7 +2867,7 @@ Swagger UI in one wrapper component, reading `/api/openapi.json`; there is no ot
 read-only ("Try it out" off), in development mode "Try it out" is on. This is the only place where three exceptions
 apply, and only here: Swagger UI brings React and manages its own DOM (STK-04); its own labels stay English, with a
 short note in the UI languages from i18n at the top ("the API is code, its reference is in English"); its look is
-brought as close to Bootstrap as possible by an own stylesheet that maps Swagger UI's classes to the tokens of
+brought as close to Bootstrap as possible by a custom stylesheet that maps Swagger UI's classes to the tokens of
 `ui.json`, in light and dark. Everything else applies in full: administrators only, CSP without loosening, a workbench
 section, keyboard operation, and the contrast measurement, whose findings are fixed in that stylesheet.
 
@@ -2877,7 +2877,7 @@ with no second description; each access is one thing with one role that its user
 keeps the OAuth details right.
 
 **Rejected alternatives.** "Django REST Framework or Django Ninja": a second description of every command next to the
-catalog (STK-07). "API keys of our own or `djangorestframework-api-key`": an own store of secrets with its hashing,
+catalog (STK-07). "API keys of our own or `djangorestframework-api-key`": a custom store of secrets with its hashing,
 expiry and revocation, or a package that needs DRF; and MCP over the network needs OAuth anyway. "JSON Web Tokens":
 they cannot be revoked before they expire. "A bearer token on every address": a stolen token would open the pages and
 the password confirmation. "`admin` for an access": one leaked token would be the whole program. "CORS for scripts in
@@ -2948,7 +2948,7 @@ below the connection's base address, its parameters and body) and reads the answ
   `basic`), the path that tells whether it answers, an optional `multiple: true` when an installation connects to
   several endpoints of the same kind (for example several weather stations or printers), and a text
   `status.connection_name.<need>` in every UI language. Where a service is and its secret belong to the installation:
-  an administrator sets a single need on the page "Connections" or with `edit connection` and
+  an administrator sets a single need on the "Connections" page or with `edit connection` and
   `edit connection-secret`, and adds named instances of a `multiple` need with `new connection <name> --need <need>`
   (globally unique `<name>`, never ending in `_ca`, the end of a connection's CA secret `connection_<name>_ca`); a
   named connection whose need an update no longer has as `multiple` is never called, `dir connection` lists it, and
@@ -3164,7 +3164,7 @@ class EditInvoice:
   `requester` and `version` come when the catalog's flags say so. A parameter not given is `None`, never `""`.
 - **The order inside:** check the input, read, check the rules (existence, ownership, state), then the dry run
   returns what would happen, then the one write. The dry run walks the same checks as the real call, so a dry run
-  that passes means the call passes unless the data change in between.
+  that passes means the call passes unless the data changes in between.
 - **Ownership:** records that belong to an account are changed by that account and by administrators; the terminal
   counts as an administrator (`Requester`). The role's right to the command itself is checked before the use case
   runs; the use case checks only what depends on the record.
@@ -3232,7 +3232,7 @@ DEL_INVOICE = Command(
   then the rest; shared arguments and exit codes as private constants above them. `COMMANDS` lists them in that
   order, which is the order of the help.
 - **Choosing the level:** `read` for what only shows, `operate` for the daily work on the program's data, `admin` for
-  what manages the program, its users or its connections. An own role can grant any command later; the level is the
+  what manages the program, its users or its connections. A custom role can grant any command later; the level is the
   default of the fixed roles.
 - **A `CHOICE`** holds its values from an `Enum` of the domain (`choices=tuple(s.value for s in SortKey)`), so the
   domain and the catalog cannot drift.
@@ -3633,7 +3633,7 @@ connections:
 `auth` lists the ways it may sign in (`none`, `bearer`, `header`, `basic`), `probe` the path that tells whether it
 answers, `multiple: true` that an installation connects several of its kind. Each need has its text
 `status.connection_name.<need>` in every UI language; the start refuses a need without it. The administrator sets it
-up on the page "Connections" or with `edit connection` and `edit connection-secret` (`new connection <name> --need
+up on the "Connections" page or with `edit connection` and `edit connection-secret` (`new connection <name> --need
 printer` for each instance of a `multiple` need); the status page, `status` and `/metrics` ask it every half minute.
 
 **The adapter** of the business module builds the other API's request and reads its answer; `app.platform.outgoing`
@@ -3865,7 +3865,7 @@ Guide: [guide-outside.md](references/guide-outside.md).
   `DIRECTORY` of `tests/structure/test_cache.py`; a module's own tables need none (SQLite's page cache), and a new
   kind gets its row there first. No `lru_cache` over data, no dictionary at module level that keeps records.
 - **Everything internal is bounded** (DAT-17): a time, a number, "with its parent" or bounded by content, and a
-  clean-up in the worker's upkeep. Working data are bounded only as the user decided, by a `schedulable` command of
+  clean-up in the worker's upkeep. Working data is bounded only as the user decided, by a `schedulable` command of
   the module with a dry run.
 
 ## 8. Formats, exports, backup
@@ -3902,7 +3902,7 @@ All in the dev container through `scripts/dev`:
 | Rule | In one sentence |
 | --- | --- |
 | DAT-01 | Program data inside on `/config`, working data outside; every place in the data map; data only through the Sanctum and the gateways |
-| DAT-02 | In planning, ask which working data there are and recommend where they live |
+| DAT-02 | In planning, ask which working data there is and recommend where it lives |
 | DAT-03 | Reference data apart from user data; `core.sqlite` and `program.sqlite` with no relation and no transaction across |
 | DAT-04 | Django's migrations, automatic at start after a backup; an update that fails is rolled back |
 | DAT-05 | All program data on the local `/config`; every other file through `ConfigFiles` |
@@ -3912,7 +3912,7 @@ All in the dev container through `scripts/dev`:
 | DAT-09 | Reference data as CSV seeds in Git; the reference database is built |
 | DAT-11 | Many writers through sqlite-multiwriter; every write transaction can run again; parallel work measured |
 | DAT-12 | Every operation that changes user data gets the safeguard the user chose |
-| DAT-13 | Working data in a database live in an external one, through SQLAlchemy and Alembic |
+| DAT-13 | Working data in a database lives in an external one, through SQLAlchemy and Alembic |
 | DAT-14 | SQLite used to the full: settings, constraints, warm connections, short transactions |
 | DAT-15 | Every piece of information the code needs at runtime lives in the internal databases |
 | DAT-17 | Nothing internal grows without bound; working data only as the user decided |
@@ -4108,7 +4108,7 @@ halves (`platform/restore_handover.py`):
   The Watcher ends every other registered process after five seconds (reason `restoring`, no fault of a request); a
   command line's parent starts its child again once the switch is over, with the same request ID. Without `serve`, the
   process that started the job and waits for it switches, the command line's. When the processes with a database have
-  not ended after two minutes, `serve` gives the switch up, starts them again, and the data stay as they were. The log
+  not ended after two minutes, `serve` gives the switch up, starts them again, and the data stays as it was. The log
   says `restore_switch` at each step.
 - **The switch itself** takes multiwriter's lock of every database exclusively, so that it runs only while no process,
   no other thread of its own either, has one open; one that opens meanwhile waits and starts on fresh shared files.
@@ -4494,11 +4494,11 @@ All files are read and written explicitly as UTF-8.
 
 **Rule.** Setting values are changed only through the program, checked against the definition (FMT-07):
 administrators with `set` (CLI-04; `--role <role>` or `--user <name>` for the value of one role or account), every
-account its own preferences with `set … --user <own name>` where the definition allows it (`change="owner"`; `--reset`
-goes back to the role's or the program's value), on the settings page, the page "My account" or through the API, and
-a whole document with `import setting`. A change through the API names the version it
-read; a change after another one is refused (UI-18). An environment variable overrides the stored value (FMT-11), and
-`set` shows where the value in effect comes from.
+account its own preferences with `set … --user <its name>` where the definition allows it (`change="owner"`;
+`--reset` goes back to the role's or the program's value), on the settings page, the "My profile" page or through the
+API, and a whole document with `import setting`. A change through the API names the version it read; a change after
+another one is refused (UI-18). An environment variable overrides the stored value (FMT-11), and `set` shows where the
+value in effect comes from.
 
 **Why.** Changes through the program are validated, recorded in the audit log (LOG-14) and seen by every process at
 once.
@@ -4590,7 +4590,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 | Inside (`/config`, local, only the program itself) | Always outside |
 | --- | --- |
-| accounts, sessions, sign-in protection, settings of the program and of its users, the queue, schedules, job history (status, duration, exit code), events, audit, migration state, shipped reference data, every piece of information the code needs at runtime (DAT-15), and what is derived from these internal data (the caches of DAT-18, a search index over them) | everything the user enters (records, texts, notes), uploads or loads from elsewhere, everything the program produces (reports, exports, result files of jobs), and everything derived from working data (thumbnails, previews, caches and search indexes of them) |
+| accounts, sessions, sign-in protection, settings of the program and of its users, the queue, schedules, job history (status, duration, exit code), events, audit, migration state, shipped reference data, every piece of information the code needs at runtime (DAT-15), and what is derived from this internal data (the caches of DAT-18, a search index over it) | everything the user enters (records, texts, notes), uploads or loads from elsewhere, everything the program produces (reports, exports, result files of jobs), and everything derived from working data (thumbnails, previews, caches and search indexes of them) |
 
 Job status is inside, the job's result outside. What is derived follows its source: thumbnails and caches of working
 data lie under `/data` in a folder of their own, a search index of working data in the external database (for example
@@ -4599,8 +4599,8 @@ never on a network share (`platform/volumes.py` tells which it is), since SQLite
 (DAT-05). "Outside" means outside the container and outside `/config`, not
 necessarily a NAS or a database server: the default is `/data` (CTR-13), a local named volume or a NAS share the
 user chooses; a program that needs a database for its working data uses an external one (DAT-13). A program without a
-database for its working data keeps them as files under `/data`, written atomically. On `/data` they have
-folders of their own, listed with their purpose under `data.folders` in `app_config.yaml`: the template brings
+database for its working data keeps it as files under `/data`, written atomically. On `/data` it has
+folders of its own, listed with their purpose under `data.folders` in `app_config.yaml`: the template brings
 `files/` (the working data), `exports/` (exported settings and data) and `originals/` (DAT-12); a program adds the
 folders it needs or renames `files/`. Only `backups/` is fixed and not listed (BAK-05). Folders another program owns
 (a photo library, a share of scans) are external paths: the agent adds each one under `external_paths` in
@@ -4640,8 +4640,8 @@ update, whether it needs it or not.
 ## DAT-02 Recommending where working data lives
 
 **Rule.** For the mandatory item `working_data` (PLN-05) the assistant asks which working data the program processes and
-recommends where they live: files under `/data` (a local volume or a NAS share), or, when the program needs a
-database for them, an external database, recommended PostgreSQL. The user decides. The template brings the relational
+recommends where it lives: files under `/data` (a local volume or a NAS share), or, when the program needs a
+database for it, an external database, recommended PostgreSQL. The user decides. The template brings the relational
 database gateway for PostgreSQL as the block `external-db` (DAT-13); without an external database it is pruned. If the
 user chooses an external service, the assistant helps install and
 configure it; installations on the user's systems follow AUT-09. Whether the program also backs up the working data is
@@ -4900,7 +4900,7 @@ documents when it keeps document-like, mostly read information.
 **Rule.** Data that grows with the input is streamed. If it must be collected or queried, it goes into a temporary
 SQLite database instead of a list, through `ScratchDatabases` (`app.kernel.scratch`): the platform puts it in the
 first place with room for the estimate (`/tmp`, which keeps three quarters of its 128 MiB free; `/config/work/` and
-`/data/.work/`, which keep 1 GiB or 10 % of their volume free), and no file of a place grows past that line, give or
+`/data/.work/`, which keep 1 GiB or 10% of their volume free), and no file of a place grows past that line, give or
 take a MiB for each file that grows at the same time. It sets the database for speed (no journal, `synchronous=OFF`,
 an exclusive lock), keeps its sort files and temporary tables beside it (Aquarium's SQLite extension scratchvfs, a VFS
 per place), builds it once more in the next place with room when it runs full while it is filled, and ends the work
@@ -5047,7 +5047,7 @@ user's own backups": many users have none.
 
 ## DAT-13 External databases: the relational database gateway with SQLAlchemy
 
-**Rule.** Working data in a database live in an external one, never in Django's: Django keeps `core.sqlite` and
+**Rule.** Working data in a database lives in an external one, never in Django's: Django keeps `core.sqlite` and
 `program.sqlite` (UI-04). The template brings the relational database gateway as the block `external-db` (ARC-14):
 SQLAlchemy 2 with the driver `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5`, and Alembic for migrations; PostgreSQL is
 the supported database (`docs/data.md` lists it). Every supported database meets the contract in
@@ -5070,16 +5070,16 @@ gateway (ARC-14, `further_targets` in PLN-05).
   whether a later attempt may pass (a lost connection, a serialization failure or deadlock, a lock, a statement
   timeout, the server short of resources or shutting down). Any other refusal, such as an unknown table or a missing
   permission, is a `RefusedError`, and a job is not tried again.
-- **Own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's declarative base, each
-  module's models listed in `EXTERNAL_MODELS` in `bootstrap.py`, so that a prune removes them cleanly. Every table
-  has its entry in the data map with what it holds and how long (`kept`, the user's answer to `data_retention`;
-  DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without a table. Alembic keeps one
-  chain of revisions; a revision is written as "expand first, remove later" (add a column, move the data, drop the old
-  one in a later version) and has no way back: a failed migration is rolled back by the database. At the start, after
-  the SQLite files and inside the same update guard (DAT-04), the program migrates with `external_db.migrate: start`
-  (only on PostgreSQL, under an advisory lock); with `command`, `migrate external` does it, and until then the commands
-  that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config` lets a start without
-  changes skip the connection.
+- **The program's own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's
+  declarative base, each module's models listed in `EXTERNAL_MODELS` in `bootstrap.py`, so that a prune removes them
+  cleanly. Every table has its entry in the data map with what it holds and how long (`kept`, the user's answer to
+  `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without a table.
+  Alembic keeps one chain of revisions; a revision is written as "expand first, remove later" (add a column, move the
+  data, drop the old one in a later version) and has no way back: a failed migration is rolled back by the database. At
+  the start, after the SQLite files and inside the same update guard (DAT-04), the program migrates with
+  `external_db.migrate: start` (only on PostgreSQL, under an advisory lock); with `command`, `migrate external` does it,
+  and until then the commands that need the database fail with `external_db_outdated` (exit code 6). A stamp in
+  `/config` lets a start without changes skip the connection.
 - **Foreign database:** a database another system owns is read with SQLAlchemy Core and reflection behind a port
   (reference: `sql_foreign_catalog.py` of the example module). The agent adds its connection as a second
   `ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, without the check of
@@ -5089,7 +5089,7 @@ gateway (ARC-14, `further_targets` in PLN-05).
   adapters named `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its
   business data first, then the core: there is no transaction across both. Contract tests run against SQLite in memory
   in the fast gate, the e2e test `tests/e2e/database` against a real PostgreSQL in the full gate.
-- **Backup:** the own database is the second part of every backup (BAK-02); a foreign one never.
+- **Backup:** the program's own database is the second part of every backup (BAK-02); a foreign one never.
 
 **Why.** External databases start in their own time, especially after a NAS reboot; a program that fails on the first
 attempt fails every morning. One gateway with one tool keeps connections, migrations and backups the same in every
@@ -5180,7 +5180,7 @@ Where each kind of data goes:
 | --- | --- | --- |
 | relational information several processes write: accounts, sessions, rights, settings, the queue and the jobs, schedules, events, audit, metrics, the program's own lookup tables | `core.sqlite` for the base and its blocks, `program.sqlite` for the program's modules (DAT-03) | Django's ORM (DAT-11, DAT-14) |
 | document-like information of the program, read often and written seldom, one document per subject, such as the record of a start with its tool directory, or the layouts of an account's dashboards (block `dashboard`) | the program's documents, `/config/documents/<group>.tinydb` | TinyDB through the Scribe (DAT-07) |
-| shipped lookup data that never change while the program runs | the reference database, built from the seeds (DAT-09) | Django's ORM, read only |
+| shipped lookup data that never changes while the program runs | the reference database, built from the seeds (DAT-09) | Django's ORM, read only |
 | what a process reads often and can make again | Halo 1, the blade cache, in each process; Halo 2, the rack cache, for what all processes share, such as the sessions and the counts of calls | Aquarium Halo (DAT-18) |
 | keys, configuration files and the program's other files | `/config`, at the place the data map names (DAT-01) | `ConfigFiles` |
 | working data: what the user enters, uploads or loads, and what the program produces | `/data`, an external path, or the external database | the gateways (DAT-01, DAT-13) |
@@ -5193,7 +5193,7 @@ changed without a release, and every process sees the same.
 "Small tables are fine in code": they grow, they are copied, and then they are hard to move. "Transitions in the code,
 next to the states": the rules of a process change more often than its states, and a table can be shown, exported and
 checked by people who do not read code. "The database as the only source": changes would bypass review and Git
-history; shipped data keep their seeds in Git (DAT-09).
+history; shipped data keeps its seeds in Git (DAT-09).
 
 ---
 
@@ -5206,7 +5206,7 @@ items, attempts, lock file and copies of the originals for `undo job`), "with th
 (one row per command, text or schedule). A table that a flood could fill within its days has a second bound, its number:
 events, audit entries and ended jobs (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`); beyond it the
 oldest go, and the warning `data_capped` says so, which for the audit log, the security trail, never goes unnoticed. A
-job's output goes after `jobs.output_keep_days` and with its job at the latest, and at most its newest 10 000 lines
+job's output goes after `jobs.output_keep_days` and no later than its job, and at most its newest 10 000 lines
 stay; the answers of requests by their ID (CTR-15) go once their time to be sent again is over; with the block
 `external-access`, expired tokens and codes of `django-oauth-toolkit` go, and a rotated refresh token seven days after
 its rotation (until then, a client that sends it again loses every token of its sign-in; the toolkit's own `cleartokens`
@@ -5234,12 +5234,12 @@ holds as much as on its first day. Every internal store has its bound and a clea
 of the program's own data is added to `STORES` in `tests/structure/test_internal_stores.py` with its bound, its
 clean-up and the test that covers it, or to `FIXED` when its size is fixed by design, or the structural test fails.
 
-Working data are the user's, so their bound is the user's decision, never the clean-up's: for every folder of the
+Working data is the user's, so its bound is the user's decision, never the clean-up's: for every folder of the
 program under `/data` and every table of its own external database the plan holds whether the data may grow without
-end or are removed after a time or beyond a number (`data_retention`, PLN-05), and the entry of the data map says so
+end or is removed after a time or beyond a number (`data_retention`, PLN-05), and the entry of the data map says so
 in `kept`. The agent recommends by the kind of data: what cannot be replaced stays, what can be made again may go; a
-rule that removes data counts only when the user stated or confirmed it. Where data are removed, the module that owns
-them brings a command of the catalog for it, marked `schedulable`, with a dry run and the limit as a setting, and a
+rule that removes data counts only when the user stated or confirmed it. Where data is removed, the module that owns
+it brings a command of the catalog for it, marked `schedulable`, with a dry run and the limit as a setting, and a
 schedule runs it (DAT-16, DAT-12); the base brings no such command. An external path and a foreign database are never
 cleaned up (DAT-01, DAT-13).
 
@@ -5339,7 +5339,7 @@ signing out counts at once in every process.
   | `rack`, Halo 2 | container | 4 MiB | 32 MiB | half its tmpfs |
 
   The need is what the container cannot give back: `anon` and `shmem` of its cgroup, so the tmpfs of Halo 2 and
-  multiwriter's files in `/dev/shm` count in full, the page cache of files does not. The aim lies between 75 and 80 %
+  multiwriter's files in `/dev/shm` count in full, the page cache of files does not. The aim lies between 75% and 80%
   of the limit, the container's or, without one, what it needs and what the host has free. Above it the regulator
   frees at once, Halo 1 first and Halo 2 last, each down to its least; below it, it grows slowly the caches that are
   full, by their hits per byte. Only when every cache holds its least do the stages of the emergency mode follow
@@ -5542,7 +5542,7 @@ answer of a service in pieces (DAT-08). What must be collected, sorted or joined
 never into a list of everything: the use case gets `ScratchDatabases` (`app.kernel.scratch`, wired with
 `ScratchPlaces(places(paths))` of `app.platform.scratch`) and calls `filled(estimate, fill)` with the size it
 expects, then reads the database inside the `with`. The platform picks `/tmp` (three quarters of its 128 MiB stay
-free), `/config/work/` or `/data/.work/` (1 GiB or 10 % of the volume stay free) before the work starts, and no file
+free), `/config/work/` or `/data/.work/` (1 GiB or 10% of the volume stays free) before the work starts, and no file
 of the place grows past that line, give or take a MiB for each file that grows at the same time; the database's sort
 files and temporary tables lie beside it. A database that runs full while it is filled is built once more in the next
 place with room. The work ends with `scratch_full` when no place has room for the estimate, and with
@@ -5554,7 +5554,7 @@ runs them in parallel only after a measurement (DAT-11).
 
 ## 4. The program's own external database
 
-With the block `external-db`, working data that need a database live in PostgreSQL, reached only through the
+With the block `external-db`, working data that needs a database lives in PostgreSQL, reached only through the
 relational database gateway (DAT-13). The user installed the server (DAT-02, AUT-09); the connection comes from
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password`. Without `DB_HOST` the gateway is silent and
 nothing loads SQLAlchemy.
@@ -5564,7 +5564,7 @@ nothing loads SQLAlchemy.
 1. The model in `adapters/sql_models.py` on the gateway's `Base`, typed with `Mapped[...]`; the file named in
    `EXTERNAL_MODELS` of `bootstrap.py` (between the block's markers when a block owns the module).
 2. Its entry in the data map: `name` = the table, `kind = "external-db"`, `where = "external-db"`, `kept` as the user
-   decided for these data, `backup = true` (a structural test compares the entries with the models).
+   decided for this data, `backup = true` (a structural test compares the entries with the models).
 3. The revision: `scripts/dev scripts/external_migration.py new "<what it changes>"` writes it into
    `platform/gateways/relational_gateway/migrations/versions/` from the difference between the models and the
    revisions; read it before keeping it.
@@ -5574,7 +5574,7 @@ nothing loads SQLAlchemy.
 5. A fake and the contract test (against SQLite in memory in the fast gate); the e2e test against a real PostgreSQL in
    the full gate.
 6. A clean-up command of the module (`schedulable`, a dry run, its limit as a setting) when the user decided the data
-   go after a time or beyond a number (DAT-17).
+   goes after a time or beyond a number (DAT-17).
 
 **Schema for PostgreSQL:**
 
@@ -5646,7 +5646,7 @@ FMT-01 in `rules-persistence.md` and `rules-data-formats.md`. Decide before the 
 | Where | `/config`: `core.sqlite`, `program.sqlite`, `documents/`, `program/<module>/`, keys | `/data/<folder>/`, external paths, the program's own external database |
 | Size | small, bounded by rules (DAT-17) | as large as the user's work; bounded only as the user decided |
 | Belongs to | the program, this installation | the user |
-| Backup | always, in every archive (BAK-02) | the own external database always; files as the user decided (BAK-08) |
+| Backup | always, in every archive (BAK-02) | the program's own external database always; files as the user decided (BAK-08) |
 | On update | migrated after a backup (DAT-04) | never touched by an update |
 | Who reaches it | the Sanctum: Django's ORM, the Scribe, `ConfigFiles` | the gateways: the file gateway, the relational database gateway |
 | Without the program | worthless; it describes this program's state | still valuable; other tools open it |
@@ -5886,10 +5886,10 @@ scripts/dev scripts/migrations.py new invoices "The numbering rules of the invoi
 ```
 
 writes `adapters/migrations/0002_the_numbering_rules_of_the_invoice_series.py` (the next number), with the message as
-its docstring, formatted by ruff. Django sets up on empty databases in a temporary folder; the dev container's data stay
-untouched. Read the file: Django does not see a rename (it drops and adds), and every `db_table`, index and constraint
-must be there. `scripts/dev pytest tests/integration/test_django_program.py -k migrations` compares the models with the
-migrations and fails on any difference; run it after every change of a model.
+its docstring, formatted by ruff. Django sets up on empty databases in a temporary folder; the dev container's data
+stays untouched. Read the file: Django does not see a rename (it drops and adds), and every `db_table`, index and
+constraint must be there. `scripts/dev pytest tests/integration/test_django_program.py -k migrations` compares the
+models with the migrations and fails on any difference; run it after every change of a model.
 
 - **A migration that ran is never changed.** It may have run on a user's machine; a correction is a new migration.
 - **A data migration:** `scripts/dev scripts/migrations.py new invoices "Default series" --empty`, then a
@@ -6064,7 +6064,7 @@ its result type, its query key and its catalog facts. What stays (`docs/architec
 2. **Route** in `src/app/router.ts`: name and path in `RouteNamedMap`, `meta.title` (a text key), `meta.needs` (the
    command the role must grant) or `meta.admin`, `meta.area` below `/admin/` or `/account/`, and `meta.commands` with
    every command the view offers, so that the command palette leads there (UI-05).
-3. **Reading** with `useQuery` over the generated call and its key, polled where the data change (§3).
+3. **Reading** with `useQuery` over the generated call and its key, polled where the data changes (§3).
 4. **Changing** through the generated call with confirmation, version and feedback (§3), a form with `useForm` (§4).
 5. **States:** loading (`SkeletonLines`), empty (`EmptyState`), failed (`BAlert` with `problem()`), and the view's
    head `PageHeader` with its actions (STK-02). No view without all four.
@@ -6077,14 +6077,14 @@ its result type, its query key and its catalog facts. What stays (`docs/architec
 
 ## 3. Server state: read, poll, change
 
-Server data live only in Pinia Colada; the view never copies them into a `ref` (UI-08, STK-04).
+Server data lives only in Pinia Colada; the view never copies it into a `ref` (UI-08, STK-04).
 
 ```ts
 const list = useQuery({
   key: computed(() => keys.dirInvoice(filter.value)),  // the generated key, with every input
   query: ({ signal }) => dirInvoice(filter.value, { signal }),
 });
-usePolling(list);                                       // only where the data change while the view is open
+usePolling(list);                                       // only where the data changes while the view is open
 const invoices = computed(() => list.data.value?.invoices ?? []);
 ```
 
@@ -6093,13 +6093,13 @@ const invoices = computed(() => list.data.value?.invoices ?? []);
   composable (`sessionQuery`, `definitionQuery`).
 - **Polling** with `usePolling(query)` (UI-02): it slows down while nothing changes, pauses in a hidden tab and asks at
   once when the tab comes back; the `ETag` makes an unchanged answer a `304` and the same object. Never `setInterval`,
-  never an own loop.
+  never a custom loop.
 - **Changing:** call the generated function, then `readAgain(cache, ["api", "dir_invoice"], …)` for every reading call
   the change makes old (`useJobActions` names them in `AFFECTED`). The message goes through `useFeedback().notify()`,
   an error through `notify(problem(error, t), "danger")`; a change that can be taken back passes its `undo`.
 - **Confirmation:** a command marked `confirm` or `reauthenticate` in the catalog runs through `runConfirmed(commands.x,
   {title, question, action, danger}, (flags) => x({...input, ...flags}), describe)`: dry run, preview, password, then
-  the real call. Never an own dialog, never `window.confirm`.
+  the real call. Never a custom dialog, never `window.confirm`.
 - **Versions:** a record the catalog marks `versioned` is changed with `{ ifMatch: record.version }`; `412` means it
   changed meanwhile: keep the input, offer to reload (`useForm` does it, `form.changed`). `429` carries `retryAfter`.
 - **Jobs:** a `queued` command answers with `{ job }` (`JobQueued`); say that it started, link the job view
@@ -6175,7 +6175,7 @@ passed as a number. The names of Aquarium's parts are never translated (UI-15).
 
 ## 10. TypeScript
 
-Strict, with `noUncheckedIndexedAccess`; type coverage at least 99 % (`npm run types`). Types come from
+Strict, with `noUncheckedIndexedAccess`; type coverage at least 99% (`npm run types`). Types come from
 `generated.ts` (`type Invoice = InvoiceList["invoices"][number]`), never written again by hand. Narrow with checks,
 `in`, `instanceof` and discriminated unions; `unknown` at the edges. No `any`, no `as unknown as`, no `@ts-ignore`, no
 `!` without a comment that names the invariant; an exception names its reason and is the narrowest possible. Guide §8.
@@ -6222,7 +6222,7 @@ CSP (in `aquarium-security`).
 | TanStack Query names: `queryKey`, `queryFn`, `useQueryClient` | Pinia Colada: `key`, `query`, `useQueryCache`, `invalidateQueries({ key })`, keys from `keys` |
 | a written address `"/api/v1/…"`, `"/app/…"` | the generated call, `router.push({ name })`, `address()`; ESLint refuses written addresses (SEC-07) |
 | `setInterval` that reloads, WebSockets, Server-Sent Events | `usePolling` (UI-02) |
-| `window.confirm`, an own modal before deleting | `runConfirmed` with the dry run (UI-07) |
+| `window.confirm`, a custom modal before deleting | `runConfirmed` with the dry run (UI-07) |
 | vee-validate, FormKit, a Zod schema written by hand | `useForm` with the generated schema (UI-08) |
 | vue-i18n `$t`, a word in the template | `useTexts().t` and a key in every language (UI-15) |
 | Vuex, an option store, `createGlobalState` | a Pinia setup store, only for interface state |
@@ -6291,7 +6291,7 @@ over the API are the same access from outside, signed in the same way.
 ## UI-05 The program interface is one Vue app
 
 **Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, the
-administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The sidebar holds
+administration, the signed-in user's account, "About" and, in development mode, the workbench (UI-12). The sidebar holds
 the program's own views first and below them one entry "System", which unfolds to the views of the frame: status,
 jobs, schedules, backups, the settings and the administration; it unfolds by itself while one of them is shown. The
 administration is one entry there: its view shows a tile per view below `/app/admin/` (users, roles, audit log,
@@ -6299,21 +6299,22 @@ events, metrics, and with the block `external-access` the accesses of all users 
 them leads back to the tiles. The app offers only what the account's role grants (UI-04): the session names the
 granted commands, a view opens when the role grants the command it needs (the backups `dir backup`, the audit log `dir
 audit`), the management of accounts, roles and settings only to administrators, and the administration's entry appears
-once one of its tiles opens. The own account and "About" are in the account's menu; with the block `external-access`
-the own profile has the page "Accesses" with the user's own accesses. "About" has the banner as its head (CLI-05), for
-the eyes only. It talks to the server only through the HTTP API (UI-18). Django serves the same `index.html` for every
-address below `/app/`; Vue Router with typed routes takes over. The page carries no data: the app reads the account,
-the program and the mode first (`GET /api/v1/session`) and the texts (UI-15), and shows placeholders until both are
-there. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call sends the CSRF token as a header;
-`401` leads to the page signed out with its reason and `next` (UI-03), `412` shows "changed in the meantime, reload",
-`429` shows the waiting time. While a call cannot reach the program, the app says "no connection, reconnecting", asks
-`/health` until it answers and then loads its data again, without reloading the page; when the polled session reports
-another program version, it offers "new version, reload" and never reloads by itself. The tabs of one browser keep
-step over a `BroadcastChannel`: signing out in one signs out the others at once, and a changed preference makes them
-read the session and the texts again; without the channel the polling does it. The icon (`config/frontend/icon.svg`),
-the same with a red dot (`/icon-alert.svg`, the tab's icon after a failed job of the account), and with the block
-`installable-app` the manifest, its icons and the service worker at `/app/sw.js`, are public like `/health`: they hold
-nothing but the program's name and look. The base and the building blocks of the interface are in STK-02.
+once one of its tiles opens. The profile and "About" are in the account menu; with the block `external-access` the
+profile has the page "Accesses" with the user's accesses. "About" has the banner as
+its head (CLI-05), for the eyes only. It talks to the server only through the HTTP API (UI-18). Django serves the same
+`index.html` for every address below `/app/`; Vue Router with typed routes takes over. The page carries no data: the app
+reads the account, the program and the mode first (`GET /api/v1/session`) and the texts (UI-15), and shows placeholders
+until both are there. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call sends the CSRF token
+as a header; `401` leads to the page signed out with its reason and `next` (UI-03), `412` shows "changed in the
+meantime, reload", `429` shows the waiting time. While a call cannot reach the program, the app says "no connection,
+reconnecting", asks `/health` until it answers and then loads its data again, without reloading the page; when the
+polled session reports another program version, it offers "new version, reload" and never reloads by itself. The tabs of
+one browser keep step over a `BroadcastChannel`: signing out in one signs out the others at once, and a changed
+preference makes them read the session and the texts again; without the channel the polling does it. The icon
+(`config/frontend/icon.svg`), the same with a red dot (`/icon-alert.svg`, the tab's icon after a failed job of the
+account), and with the block `installable-app` the manifest, its icons and the service worker at `/app/sw.js`, are
+public like `/health`: they hold nothing but the program's name and look. The base and the building blocks of the
+interface are in STK-02.
 
 **Why.** One interface technique for the whole program: every screen is built the same way, with the same state
 rules, the same components and the same tests.
@@ -6334,9 +6335,9 @@ line between them moves with every requirement. "A second app for administration
   server through the API: settings of scope `user` (FMT-07), changed with `set … --user`; the layout of a dashboard is
   a document of the account (`edit layout`, DAT-07), which travels with its preferences.
   The server answers each signed-in account in its own language: pages, messages and texts.
-- **Forms** use the own composable `useForm` on BootstrapVueNext fields: values, validation with the Zod schemas the
-  generator writes from the catalog, field errors, and server errors mapped from `ErrorReport` to their fields. The
-  server stays authoritative.
+- **Forms** use the program's own composable `useForm` on BootstrapVueNext fields: values, validation with the Zod
+  schemas the generator writes from the catalog, field errors, and server errors mapped from `ErrorReport` to their
+  fields. The server stays authoritative.
 - Changing calls send `If-Match` with the version of the record; on `412` the form keeps the user's input and offers
   to reload.
 
@@ -6731,7 +6732,7 @@ its input.
 **Share a query** that several components read as a `defineQueryOptions` next to its composable, as `session.ts` does
 for the session and the texts; every user then reads the same entry of the cache.
 
-**Polling.** `usePolling(query)` only where the data change by themselves while the view is open: jobs, a status, a
+**Polling.** `usePolling(query)` only where the data changes by itself while the view is open: jobs, a status, a
 list others change. A detail that changes only through this view needs no polling, only `readAgain` after its own
 change. `usePolling(query, { fastest, slowest })` takes other limits in milliseconds where the default of 2 to 30 s does
 not fit. Polling stops with the component; never start it outside `setup`.
@@ -6745,7 +6746,7 @@ by raising `limit`, as `JobsView` does, or by reading the next page with `after`
 A list that may grow large is searched and sorted on the server (guide-tables.md §3).
 
 **Errors of a reading call** stay in `query.error` and show as an alert with `problem(error, t)`; the last good data
-stay visible. The connection notice of the frame covers an unreachable program; a view never says it again.
+stays visible. The connection notice of the frame covers an unreachable program; a view never says it again.
 
 ## 3. Changing server data
 
@@ -6879,7 +6880,7 @@ write it with `router.replace({ query: { ...route.query, status } })` (replace, 
 through every filter), and remove a value by setting it to `undefined`. Check a value from the address before use: it
 is user input (`JobsView` accepts a state only from `STATES`).
 
-**Never** an own guard, a redirect loop through the status page, `next()` in a guard, `router.push` with a written
+**Never** a custom guard, a redirect loop through the status page, `next()` in a guard, `router.push` with a written
 path, or `window.location` for a view of the app (only the sign-out leaves the app, through `signedOutAddress`).
 
 ## 6. Components and composables
@@ -6975,7 +6976,7 @@ given.
 **Events and DOM.** A handler of a native event names its type (`(event: KeyboardEvent) => …`) and checks its target
 (`event.target instanceof HTMLElement`).
 
-**Type coverage** counts every `any` that slips in through a library; keep it at 99 % and above with explicit types at
+**Type coverage** counts every `any` that slips in through a library; keep it at 99% and above with explicit types at
 the edge of such a library.
 
 ## 9. Performance
@@ -7015,7 +7016,7 @@ islands are a fixed set (a structural test checks them, UI-03).
 ---
 
 # Skill: aquarium-ui
-> **When to use:** How an Aquarium program looks and is used: Tabler's parts through Sass, the template's components and BootstrapVueNext, which part shows what, the frame and the page header, own styles in Sass partials on tokens, the theme in ui.json with both color schemes, the modern layer, motion, icons, texts on screen, the workbench, the status page, accessibility with measured contrast and focus, and the design phase with its directions. Use when: a screen, a card, a list's look, a dialog's look, a form's layout, an icon, a color, a font, an effect or a text on screen is designed, built or changed, a component is added, the workbench or a screenshot test fails, or the design phase runs. Not for: state, data, routing, form logic and the code of views (aquarium-frontend), the commands behind a button (aquarium-backend).
+> **When to use:** How an Aquarium program looks and is used: Tabler's parts through Sass, the template's components and BootstrapVueNext, which part shows what, the frame and the page header, custom styles in Sass partials on tokens, the theme in ui.json with both color schemes, the modern layer, motion, icons, texts on screen, the workbench, the status page, accessibility with measured contrast and focus, and the design phase with its directions. Use when: a screen, a card, a list's look, a dialog's look, a form's layout, an icon, a color, a font, an effect or a text on screen is designed, built or changed, a component is added, the workbench or a screenshot test fails, or the design phase runs. Not for: state, data, routing, form logic and the code of views (aquarium-frontend), the commands behind a button (aquarium-backend).
 > **Files:** `SKILL.md`, `references/rules-look.md`, `references/guide-design.md`, `references/guide-screens.md`
 
 > **File:** `.agents/skills/aquarium-ui/SKILL.md`
@@ -7042,7 +7043,7 @@ rules of use in `aquarium-stack` (STK-02, STK-04); the design phase as a step of
 | behavior of interactive parts | BootstrapVueNext | – |
 | the template's components | `src/components/`, `src/app/frame/` | a variant by a prop, never a copy (§5) |
 | the modern layer: glass, lifting, pressing, shimmer, dot grid, stacked toasts | `src/styles/_modern.scss` | only through its tokens |
-| own styles | one Sass partial per component (§4) | tokens only |
+| custom styles | one Sass partial per component (§4) | tokens only |
 | icons | `@lucide/vue`; `{% icon %}` on Django pages | – |
 | the program's icon | `config/frontend/icon.svg` (and `config/frontend/app-icons/` with `installable-app`) | in the design phase |
 
@@ -7075,7 +7076,7 @@ Patterns for the common kinds of view (list, detail, form, overview, settings, a
 
 | To show | Use | Not |
 | --- | --- | --- |
-| the head of a view | `PageHeader` | an own `<h1>` or `page-header` markup |
+| the head of a view | `PageHeader` | a custom `<h1>` or `page-header` markup |
 | a figure (count, size, rate) | `StatCard`, a sparkline in its slot `chart` | a card with a big `<span>` |
 | a state (job, connection, role, tag) | `StatusBadge`; a changing state beside text `StatusDot` | `badge bg-*`, a colored word |
 | nothing there yet | `EmptyState` with icon, title, a line and the action | a blank card, "No data" |
@@ -7083,12 +7084,12 @@ Patterns for the common kinds of view (list, detail, form, overview, settings, a
 | facts as name and value | `KeyValueGrid` | a two-column table, a `<dl>` styled by hand |
 | what happened, newest first | `TimelineList` | a list with dates |
 | a process in order | `StepsBar` | numbered headings |
-| a card that needs attention, is new or leads somewhere | `TileCard` | an own border color, a ribbon by hand |
+| a card that needs attention, is new or leads somewhere | `TileCard` | a custom border color, a ribbon by hand |
 | accounts | `InitialsAvatar`, `AvatarStack` | pictures |
-| a choice from many, or several as chips | `ComboBox` | a long `<select>`, own chips |
-| a value that is code or long text; a diff | `CodeEditor`; `DiffView`, `WordDiff` | `<textarea>`, an own diff |
+| a choice from many, or several as chips | `ComboBox` | a long `<select>`, custom chips |
+| a value that is code or long text; a diff | `CodeEditor`; `DiffView`, `WordDiff` | `<textarea>`, a custom diff |
 | a figure that changes while one watches | `RollingText`, `StatCard` | a jumping number |
-| feedback after an action; a question before one | `notify()`; `confirm()` / `runConfirmed` | an alert in the view, an own modal |
+| feedback after an action; a question before one | `notify()`; `confirm()` / `runConfirmed` | an alert in the view, a custom modal |
 | a modal, dropdown, tooltip, popover, tabs, offcanvas, accordion, progress, pagination | BootstrapVueNext's component | Bootstrap's or Tabler's JavaScript, `data-bs-*` |
 | a list or table | `aquarium-frontend` guide-tables | – |
 | a chart | `ChartFrame` with ECharts (`src/charts/`) | another chart library |
@@ -7099,7 +7100,7 @@ Patterns for the common kinds of view (list, detail, form, overview, settings, a
 
 Every component's rule of use: STK-02. A pattern none of them covers: §5.
 
-## 4. Classes and own styles
+## 4. Classes and custom styles
 
 - **Open to every view:** the grid (`row`, `col-*`, `row-cards`, `row-deck`, `g-*`), `card` and its parts, the
   groups `btn-list`, `badge-list`, `avatar-list`, `tag-list`, tables (`table`, `card-table`, `table-vcenter` in
@@ -7112,7 +7113,7 @@ Every component's rule of use: STK-02. A pattern none of them covers: §5.
 - **Not in the stylesheet, so they do nothing:** color, size, weight, border, width and float utilities
   (`text-muted`, `text-secondary`, `fw-bold`, `w-100`, `border-top`, `float-end`, `shadow`), Tabler's named colors
   (`bg-blue`), `ti ti-*`. The class test fails on every class the stylesheet lacks.
-- **Own styles** go into one Sass partial per component, with tokens only (`var(--…)`, never a color, size or
+- **Custom styles** go into one Sass partial per component, with tokens only (`var(--…)`, never a color, size or
   duration written out), class names that say what the thing is (`invoice-total`, not `big-green`), and plain CSS
   grid and container queries where Tabler has no layout. Never a `<style>` block, a `style` attribute, `:style` for
   the look, or `!important` unless Tabler's own rule has it.
@@ -7130,7 +7131,7 @@ Every component's rule of use: STK-02. A pattern none of them covers: §5.
    `docs/reference/tabler/` (Tabler's `.md` page of the installed version, unchanged, with the head line and the "In
    Aquarium" note the other pages have, and its row in the README), a component of its own that wraps it, its
    classes added to `WRAPPED` in `tests/build/classes.test.ts`.
-3. **Then the modern layer or an own partial** on tokens; only last the smallest maintained tool by STK-06, with an
+3. **Then the modern layer or a custom partial** on tokens; only last the smallest maintained tool by STK-06, with an
    ADR. Never a second library for a purpose of the package (STK-05).
 4. **Every new component or visible tool** gets a workbench section in the same step (UI-12): its example in both
    schemes, registered in `src/workbench/sections.ts` (a block's in its own folder, between its markers), its texts
@@ -7206,7 +7207,7 @@ when the interface changed (`aquarium-testing`).
 | Rule | In one sentence |
 | --- | --- |
 | UI-06 | Tabler's Sass with its Bootstrap 5.3, only the approved parts, their classes only in components, never their JavaScript |
-| UI-07 | Interactive parts from BootstrapVueNext; own components only where it has none; `notify()` and `confirm()` |
+| UI-07 | Interactive parts from BootstrapVueNext; custom components only where it has none; `notify()` and `confirm()` |
 | UI-11 | `ui.json` is the only source of the look, in both schemes, checked at build and start; the modern layer on tokens |
 | UI-12 | The design phase ends in tokens; the workbench shows every token and every visible tool, in development only |
 | UI-13 | Every program has the status page with jobs, events, system, backup and the last day |
@@ -7288,7 +7289,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   with `card-table` inside `table-responsive`. Utility classes only for spacing, alignment and the grid; the build
   keeps no others but Tabler's color classes, which belong to the components, so any other utility does nothing.
 - **Only existing classes:** every class comes from Tabler, from Bootstrap as Tabler ships it, or from the project's
-  own partials. Class names of own components describe the component, not its look; a component's root class may be
+  own partials. Class names of custom components describe the component, not its look; a component's root class may be
   its name alone (`theme-switch`). Before it uses a part, the agent reads its page in `docs/reference/tabler/`
   (Tabler's documentation for the version in the lock file, with a note on how it applies here) instead of guessing
   classes. A test checks that every class of the Vue components and the Django pages exists in the stylesheet, and
@@ -7301,12 +7302,12 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   without a prefix; the build adds Bootstrap's, which BootstrapVueNext reads too.
 - Dart Sass deprecation warnings are silenced for Tabler's sources only; the project's Sass uses `@use` and builds
   without warnings.
-- Own styles live in Sass partials, one per component, using only tokens (UI-11); Vue components have no `<style>`
+- Custom styles live in Sass partials, one per component, using only tokens (UI-11); Vue components have no `<style>`
   block. Plain CSS for layouts that Tabler does not cover: container queries and CSS grid, with tokens.
 
 Typical mistakes from plain Bootstrap, never made: a view with a `.container` of its own instead of the app's frame
 and `PageHeader`;
-`me-2` between buttons instead of `btn-list`; `bg-*` instead of `bg-*-lt` on badges; own shadows or borders on cards;
+`me-2` between buttons instead of `btn-list`; `bg-*` instead of `bg-*-lt` on badges; custom shadows or borders on cards;
 color, size, text or border utilities (`text-muted`, `fw-bold`, `w-100`, `float-end`, `border-top`); a link to a
 CDN; Tabler's icon classes (`ti ti-*`).
 
@@ -7325,7 +7326,7 @@ classes in every view": the look would spread over the markup instead of living 
 ## UI-07 Components: BootstrapVueNext
 
 **Rule.** Every interactive element (modal, dropdown, tooltip, popover, toast, offcanvas, tabs, form fields) comes from
-BootstrapVueNext. Own components exist only where BootstrapVueNext has none, built on its parts and Tabler's classes:
+BootstrapVueNext. Custom components exist only where BootstrapVueNext has none, built on its parts and Tabler's classes:
 the app's frame (`frontend/src/app/frame/`) and the components of STK-02, each with its rule of use. A choice from many
 is `ComboBox`, a thin wrapper of BootstrapVueNext's `BAutocomplete`. Two functions are used for feedback: `notify()`
 shows a toast with an `aria-live` region; `confirm()` shows a dialog that, for a changing or deleting command, first
@@ -7338,7 +7339,7 @@ shows its error ID (LOG-05). No other toast, dialog or component library is used
 and ARIA done once and tested by many projects. The dry run in `confirm()` shows the user what will happen before it
 happens.
 
-**Rejected alternatives.** "Own components for everything": much code for what a maintained library already does
+**Rejected alternatives.** "Custom components for everything": much code for what a maintained library already does
 well. "Bootstrap's own JavaScript next to Vue": two owners of the same DOM.
 
 ---
@@ -7739,10 +7740,10 @@ take the whole width.
   partial, not a breakpoint of the window.
 - Check every view at 390 × 844 (the phone of the browser tests) and at 1280 wide, in both schemes.
 
-## 3. Own styles
+## 3. Custom styles
 
 **When.** Only when the parts and the kept utilities cannot say it: a layout of its own (a calendar grid, a board),
-the size of a measured area, a detail of an own component. Not for color, size or shadow on existing parts.
+the size of a measured area, a detail of a custom component. Not for color, size or shadow on existing parts.
 
 **How a partial looks:**
 

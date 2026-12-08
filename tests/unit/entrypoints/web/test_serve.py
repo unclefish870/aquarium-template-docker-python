@@ -194,13 +194,13 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
         "workers": 2,
         "most_workers": 3,
         "threads": 32,
-        "steward_requests": 51,  # 10 % of 4 GiB, a whole body of 8 MiB each
+        "steward_requests": 51,  # 10% of 4 GiB, a whole body of 8 MiB each
         "mcp_steward_requests": 12,  # aquarium:block external-access
     }
     assert logged(events, Event.WEB_STOPPED) == {}
     # The watcher first, started before the migrations, then the command line's steward: the
     # worker process announces its jobs there.
-    watcher, cli_steward, _scribe, *children = supervisor.children  # the scribe: own test
+    watcher, cli_steward, _scribe, *children = supervisor.children  # the scribe: a test of its own
     assert watcher.name == "watcher"
     assert list(watcher.command()) == [sys.executable, "-m", "app.watching"]
     ((started, environ),) = STARTED
@@ -239,7 +239,7 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     mcp_steward = list(children[4].command())
     assert mcp_steward[mcp_steward.index("--port") + 1] == "9124"
     assert mcp_steward[-1] == "app.stewards:steward_mcp"
-    assert mcp_steward[mcp_steward.index("--backpressure") + 1] == "12"  # 2.5 % of 4 GiB
+    assert mcp_steward[mcp_steward.index("--backpressure") + 1] == "12"  # 2.5% of 4 GiB
     # aquarium:end block external-access
     # The steward's settings: the threads of a worker, its short requests and the log.
     settings = json.loads(supervisor.environ[STEWARD_VARIABLE])
@@ -485,7 +485,7 @@ def test_the_web_steward_holds_as_many_requests_as_fit_a_tenth_of_the_memory() -
 
 # aquarium:begin block external-access
 def test_mcp_s_steward_holds_as_many_requests_as_fit_a_fortieth_of_the_memory() -> None:
-    """2.5 % of the memory, between 8 and 64, the most without a reading."""
+    """2.5% of the memory, between 8 and 64, the most without a reading."""
     gib = 1024**3
 
     def mcp(limit: int | None) -> int:

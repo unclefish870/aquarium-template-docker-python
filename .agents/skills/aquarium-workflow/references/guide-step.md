@@ -86,7 +86,7 @@ Every decision the step needs is one of three kinds, and the mode says who takes
 | Kind | Examples | Autonomous | Guided | Expert |
 | --- | --- | --- | --- | --- |
 | technical, the rules fix it | the canonical pattern, the package's tool for the purpose, a test level | agent | agent | agent |
-| technical, open | which package for a general task, a fix inside a package or own code, the cut of a module, the shape of an interface | agent | agent | user, bundled, with a recommendation |
+| technical, open | which package for a general task, a fix inside a package or custom code, the cut of a module, the shape of an interface | agent | agent | user, bundled, with a recommendation |
 | content, structure, facts, preferences | another source of data, the order of a flow, a wording the user will read, a look | provisional choice, asked at the end (AUT-10) | user | user |
 | important (W1–W7) | deleting data, a license, publishing, a much larger plan | the block list and the collected questions (AUT-08, AUT-10) | user | user |
 

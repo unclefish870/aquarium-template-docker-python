@@ -19,7 +19,7 @@ quality; only who decides and how often I stop differ. You can switch at any tim
 1b Guided – I decide the technical things myself and record them; I ask you when the content or the structure
    could go more than one way, at important decisions and when I am in real doubt. After every step a short note
    from me. Somewhat longer: the build waits at each question.
-1c Expert – like guided, and you also decide the technical questions (packages, own code, the cut of the modules),
+1c Expert – like guided, and you also decide the technical questions (packages, custom code, the cut of the modules),
    in rounds of up to three, each with my recommendation. Clearly the longest: I stop often and ask a lot.
 ```
 
@@ -37,7 +37,7 @@ recommendation, and "everything as recommended" covers them; preferences come as
 | checks during the build | preference, from the plan | the minimum always holds: `fast` on every commit, `check` per step, `full` at the milestone; the depth, coverage limits, mutation testing and further tests are the user's answer to `testing` (PLN-05), not asked twice and not recommended (QUA-14) |
 | report pauses | preference | after every step / every milestone / only at the end; not asked in autonomous mode |
 | planned stops for usage limits | preference | §3; asked in every mode |
-| own acceptance | preference | the user looks at milestones with a visible result before the version |
+| user acceptance | preference | the user looks at milestones with a visible result before the version |
 | independent review | expert question | per milestone (recommended) |
 | new session per milestone | expert question | yes (recommended): a fresh context reads the records, not the memory |
 | step commits | preference | agent / agent prepares, user commits; autonomous: the agent |
@@ -124,6 +124,6 @@ can be reverted on its own.
   editable with a history?"), at W1–W7, and in real doubt. After every step the short step report, without stopping
   (AUT-01); it waits only at the agreed report pauses and at questions it cannot work around.
 - **Expert:** in addition the technical questions, bundled at most three per round, each with the recommendation
-  from the skills and its reason in one line. Coarser than a code review: which package, own code or a patch, the cut
+  from the skills and its reason in one line. Coarser than a code review: which package, custom code or a patch, the cut
   of the modules, the shape of a port; never the name of a variable.
 - **In both,** independent work goes on while a question waits; the step that needs the answer waits.

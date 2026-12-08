@@ -163,7 +163,7 @@ The checklists for hot paths, memory, leaks, concurrency and outside calls, the 
 ## 8. Capacity, memory limits and the emergency mode
 
 The program measures cores, quota, memory and pressure every second and fits itself (CTR-16): web workers between two
-and one per core, jobs on the cores the web leaves, caches within budgets aimed at 75–80 % of the limit, and only then
+and one per core, jobs on the cores the web leaves, caches within budgets aimed at 75–80% of the limit, and only then
 the emergency mode (stage 1: jobs one at a time; 2: one web worker fewer per step; 3: no new jobs). What the user
 can set, and the agent may suggest:
 
@@ -220,7 +220,7 @@ computer".
 | LOG-10 | Per request method, path, status and duration, without query strings; `/health` not logged |
 | LOG-11 | No secret in any log; addresses with scheme, host and port only; logs stay local |
 | LOG-12 | Tests check the mandatory events, the error ID and the absence of secrets with `caplog` |
-| LOG-13 | `/metrics` in Prometheus' text format, own code, summed over every process; web vitals |
+| LOG-13 | `/metrics` in Prometheus' text format, custom code, summed over every process; web vitals |
 | LOG-14 | Every change recorded in the audit table: who, when, what, which way, before and after, never lost in silence |
 | CTR-15 | `serve` supervises every process; the Stewards hold and resend requests; exactly once; the Watcher |
 | CTR-16 | The Regulator fits web workers, jobs and memory to the machine; two optional caps; the emergency mode |
@@ -240,7 +240,7 @@ DAT-10, UI-02, UI-16, UI-19, UI-20 (in `aquarium-backend`); QUA-08 (in `aquarium
 | `extra={"name": …}`, `extra={"msg": …}` | names `LogRecord` keeps raise `KeyError`; a field name of its own (`user`, `file`) |
 | structlog, loguru, JSON logs | the standard library and logfmt (LOG-02, LOG-03) |
 | Sentry or another error service, sending logs out | logs stay local; the error ID connects the user's message to the record (LOG-05, LOG-11) |
-| `prometheus_client`, a counter per user or per path | own counters with a few fixed label values (LOG-13) |
+| `prometheus_client`, a counter per user or per path | custom counters with a few fixed label values (LOG-13) |
 | Granian's `--workers`, `--workers-lifetime`, `--access-log`, `--metrics`, TLS options | `serve` starts Granian with fixed options; the Regulator, the Watcher, `web_request` and `/metrics` do that work |
 | `gunicorn -w $((2*CPU+1))`, `WEB_CONCURRENCY` | the Regulator, between two and one worker per core |
 | a view that waits 30 seconds for a service, `time.sleep` in a request | a job; inside a request only a call the service answers within seconds, through `outgoing` |

@@ -65,7 +65,7 @@
         "value": "the new value",
         "reset": "remove the stored value, so that the value below applies: the default, or the value of the program or the role",
         "user": "the values of this user instead of the program's; a user who is no administrator names themselves",
-        "role": "the values of every user of this role: read, operate, admin or an own role"
+        "role": "the values of every user of this role: read, operate, admin or a custom role"
       }
     },
     "export_setting": {
@@ -122,7 +122,7 @@
     },
     "dir_event": {
       "summary": "list the event table",
-      "description": "Lists what the program recorded about itself, newest first: its warnings and errors, each error with its error ID, and the events it keeps at any level, such as those of jobs. Secret values are masked before anything is stored. The table keeps an entry for log.events_keep_days days. For the roles operate and admin, and own roles that grant it; through the CLI, the API and MCP alike.",
+      "description": "Lists what the program recorded about itself, newest first: its warnings and errors, each error with its error ID, and the events it keeps at any level, such as those of jobs. Secret values are masked before anything is stored. The table keeps an entry for log.events_keep_days days. For the roles operate and admin, and custom roles that grant it; through the CLI, the API and MCP alike.",
       "arguments": {
         "level": "only entries of this level and above",
         "event": "only this event, by its name, such as job_finished",
@@ -139,7 +139,7 @@
     },
     "type_error": {
       "summary": "show one error with its traceback",
-      "description": "Shows the error that a message or the log named by its error ID: when it happened, its event, its fields and the traceback of its exception, with secret values masked. The case of the ID does not matter. The event table keeps an error for log.events_keep_days days; an older one is unknown. For the roles operate and admin, and own roles that grant it.",
+      "description": "Shows the error that a message or the log named by its error ID: when it happened, its event, its fields and the traceback of its exception, with secret values masked. The case of the ID does not matter. The event table keeps an error for log.events_keep_days days; an older one is unknown. For the roles operate and admin, and custom roles that grant it.",
       "arguments": {
         "error-id": "the error ID, such as E-3F9A"
       }
@@ -343,7 +343,7 @@
       "arguments": {
         "name": "the name the user signs in with: letters, digits and @ . + - _",
         "password": "the user's password, asked, never on the command line",
-        "role": "the user's role: read, operate, admin or an own role (dir role)"
+        "role": "the user's role: read, operate, admin or a custom role (dir role)"
       }
     },
     "edit_password": {
@@ -366,12 +366,12 @@
       "description": "Gives a user another role; they run what the new role grants from their next request on, their sessions stay. Only administrators and the terminal do it, never for themselves, and the last administrator keeps admin. In the web interface you confirm your own password first.",
       "arguments": {
         "name": "the user",
-        "role": "the new role: read, operate, admin or an own role"
+        "role": "the new role: read, operate, admin or a custom role"
       }
     },
     "dir_role": {
       "summary": "list the roles",
-      "description": "Lists the fixed roles read, operate and admin, then the own roles by name, each with the number of its users and of the commands an own role grants.",
+      "description": "Lists the fixed roles read, operate and admin, then the custom roles by name, each with the number of its users and of the commands a custom role grants.",
       "arguments": {
         "limit": "show only this many roles",
         "after": "continue after this cursor: next of the page before"
@@ -389,8 +389,8 @@
       }
     },
     "new_role": {
-      "summary": "create an own role",
-      "description": "Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
+      "summary": "create a custom role",
+      "description": "Creates a custom role, empty, or granting what the role of --like grants, plus the commands of --allow. A custom role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
       "arguments": {
         "name": "the role's name: a lowercase letter, then lowercase letters, digits and -, at most 40",
         "like": "a role whose commands it starts with",
@@ -398,27 +398,27 @@
       }
     },
     "edit_role": {
-      "summary": "change what an own role grants",
-      "description": "Adds the commands of --allow to an own role and takes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.",
+      "summary": "change what a custom role grants",
+      "description": "Adds the commands of --allow to a custom role and removes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.",
       "arguments": {
-        "name": "the own role",
+        "name": "the custom role",
         "allow": "commands to grant, separated by commas",
         "deny": "commands to take, separated by commas"
       }
     },
     "ren_role": {
-      "summary": "rename an own role",
-      "description": "Gives an own role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
+      "summary": "rename a custom role",
+      "description": "Gives a custom role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
       "arguments": {
-        "name": "the own role",
+        "name": "the custom role",
         "new-name": "its new name"
       }
     },
     "del_role": {
-      "summary": "delete an own role",
-      "description": "Deletes an own role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
+      "summary": "delete a custom role",
+      "description": "Deletes a custom role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
       "arguments": {
-        "name": "the own role"
+        "name": "the custom role"
       }
     },
     "new_two-factor": {
@@ -555,11 +555,11 @@
     },
     "new_access": {
       "summary": "create an access from outside",
-      "description": "Creates an access for another program: a personal access token for scripts, curl or a home automation, or an OAuth client with client credentials for a service such as n8n, which gets its tokens from /o/token/. Its role is read, operate or an own role within your own, never admin; whatever its role, users, roles, accesses, passwords and two-factor sign-in stay closed from outside. The token, or the client ID and secret, are shown once, now, and never again. It expires after 90 days unless --days or --never says otherwise. Every user creates their own; only the terminal names another user with --user. In the web interface you confirm your own password first.",
+      "description": "Creates an access for another program: a personal access token for scripts, curl or a home automation, or an OAuth client with client credentials for a service such as n8n, which gets its tokens from /o/token/. Its role is read, operate or a custom role within your own, never admin; whatever its role, users, roles, accesses, passwords and two-factor sign-in stay closed from outside. The token, or the client ID and secret, are shown once, now, and never again. It expires after 90 days unless --days or --never says otherwise. Every user creates their own; only the terminal names another user with --user. In the web interface you confirm your own password first.",
       "arguments": {
         "name": "the access's name, unique per user: a lowercase letter, then lowercase letters, digits and -, at most 40",
         "kind": "token for a personal access token, client for an OAuth client",
-        "role": "its role: read, operate or an own role within your own",
+        "role": "its role: read, operate or a custom role within your own",
         "days": "days until it expires, 1 to 3650; 90 without it",
         "never": "it never expires",
         "user": "the user it is for; only in the terminal, which has no user of its own"
@@ -824,7 +824,7 @@
     "cores": "Cores: {cores} (CPU quota: {quota})",
     "no_quota": "none",
     "quota_cores": "{cores, plural, one {# core} other {# cores}}",
-    "memory": "Memory: {used} of {limit} in use, pressure {pressure} %",
+    "memory": "Memory: {used} of {limit} in use, pressure {pressure}%",
     "stage_normal": "Memory emergency mode: off",
     "stage": "Memory emergency mode: stage {stage}",
     "regulator": "Capacity regulator: {state}",
@@ -873,7 +873,7 @@
     },
     "last_day": "Last 24 hours: {parts}",
     "last_day_minutes": "{minutes, plural, one {# minute} other {# minutes}} measured",
-    "last_day_memory": "memory at most {memory}",
+    "last_day_memory": "memory at most {memory}%",
     "last_day_stage": "emergency mode at most stage {stage}",
     "last_day_jobs": "at most {jobs, plural, one {# job} other {# jobs}} at once",
     "last_day_requests": "{requests, plural, one {# request} other {# requests}}",
@@ -1002,8 +1002,8 @@
       "finished": "finished"
     },
     "counts": "{done} done, {skipped} skipped, {failed} failed, {pending} pending",
-    "load_now": "Uses now: {cpu} % of a core, {memory} MB",
-    "load_ended": "Used: {cpu} % of a core on average, at most {memory} MB",
+    "load_now": "Uses now: {cpu}% of a core, {memory} MB",
+    "load_ended": "Used: {cpu}% of a core on average, at most {memory} MB",
     "title": "Job {job}: {task}",
     "state_line": "State: {state}",
     "created": "Started: {time}",
@@ -1347,8 +1347,8 @@
     "outgoing_busy": "The service of {connection} is busy or away for now (HTTP {status}); try again later.",
     "outgoing_unreachable": "The service of {connection} cannot be reached ({reason}).",
     "outgoing_request_too_long": "The service of {connection} takes too long for a request; run it as a job.",
-    "scratch_full": "The intermediate data need about {needed}; the most room in /tmp, /config or /data is {free}.",
-    "scratch_ran_full": "The intermediate data needed more than the {room} that {folder} had for them; the most room in /tmp, /config or /data is now {free}.",
+    "scratch_full": "The intermediate data needs about {needed}; the most room in /tmp, /config or /data is {free}.",
+    "scratch_ran_full": "The intermediate data needed more than the {room} that {folder} had for it; the most room in /tmp, /config or /data is now {free}.",
     "outgoing_answer": "The service of {connection} answered with HTTP {status}.",
     "outgoing_too_large": "The service's answer is larger than {most, plural, one {# byte} other {# bytes}} and was broken off.",
     "outgoing_packed": "The service answered packed ({encoding}) although the program asked for an answer as it is; it reads none it would have to unpack first.",
@@ -1649,14 +1649,14 @@
       "two_factor_question": "Switch off two-factor sign-in for {user}, for example after a lost device? They sign in with the password alone until they set it up again.",
       "more": "Show more",
       "failed": "The users could not be loaded.",
-      "role_help": "read only reads; operate also runs jobs, imports and schedules; admin may everything. Own roles are made on the page Roles.",
+      "role_help": "read only reads; operate also runs jobs, imports and schedules; admin may do everything. Custom roles are created on the Roles page.",
       "role_title": "Role of {user}",
       "role_question": "Give {user} the role {role}? It applies from their next request on.",
       "role_change": "Change role"
     },
     "roles": {
       "title": "Roles",
-      "about": "Every user has exactly one role. The fixed roles follow the levels of the commands; an own role grants the commands you tick, of any level. Managing users and roles, a restore and an import of settings always stay with admin, and every user changes their own password and preferences.",
+      "about": "Every user has exactly one role. The fixed roles follow the levels of the commands; a custom role grants the commands you tick, of any level. Managing users and roles, a restore and an import of settings always stay with admin, and every user changes their own password and preferences.",
       "new": "New role",
       "name": "Name",
       "name_rule": "A lowercase letter, then lowercase letters, digits and -, at most 40.",
@@ -1806,7 +1806,7 @@
       "web_stopped": "serve does not run ({by_cores, plural, one {# worker} other {# workers}} by the cores)",
       "memory": "Memory",
       "memory_used": "{used} of {limit} in use",
-      "memory_pressure": "pressure {pressure} %",
+      "memory_pressure": "pressure {pressure}%",
       "emergency": "Emergency mode",
       "emergency_off": "off",
       "emergency_stage": "stage {stage}",
@@ -2001,6 +2001,7 @@
       "memory": "Memory in use",
       "pressure": "Waiting for memory",
       "stage": "Emergency stage {stage}",
+      "percent": "{value}%",
       "load_title": "Jobs and requests",
       "jobs_axis": "Jobs",
       "requests_axis": "Requests",
@@ -2594,7 +2595,7 @@
         "date": "Date",
         "time": "Time",
         "color": "Color",
-        "share": "Share: {share} %",
+        "share": "Share: {share}%",
         "message": "A neutral message.",
         "message_ok": "A message that something worked.",
         "message_warning": "A message that asks for care.",
@@ -2865,7 +2866,7 @@
     "auth": {
       "none": "no sign-in",
       "bearer": "bearer token",
-      "header": "own header",
+      "header": "custom header",
       "basic": "user and password"
     },
     "secret": {

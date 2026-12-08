@@ -189,7 +189,7 @@ Total: 299 rules in 30 files of 23 skills.
 | --- | --- |
 | ARC-01 | Hexagonal architecture with a composition root |
 | ARC-02 | Modular monolith: business modules with their own layers |
-| ARC-03 | Cutting modules: one business area, own use cases and data |
+| ARC-03 | Cutting modules: one business area, its own use cases and data |
 | ARC-04 | Module boundaries: public interface only, acyclic dependencies |
 | ARC-05 | Dependency rules enforced by import-linter |
 | ARC-06 | Ports as `Protocol`, only at system boundaries; the program's standard language, translated in the adapter |
@@ -436,7 +436,7 @@ Total: 299 rules in 30 files of 23 skills.
 | STK-05 | No alternative to a package tool, not even on request |
 | STK-06 | Extending beyond the package |
 | STK-07 | Blocked tools and their test |
-| STK-08 | Packages before own code, with fixed limits |
+| STK-08 | Packages before custom code, with fixed limits |
 
 ## Documentation (DOC) – `aquarium-documentation`, [rules-documentation.md](../../aquarium-documentation/references/rules-documentation.md)
 

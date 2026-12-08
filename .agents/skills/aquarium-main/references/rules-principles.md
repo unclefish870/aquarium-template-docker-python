@@ -59,8 +59,8 @@ is confident": confidence is not evidence; a provable defect is.
 2. a solution without deviating from the rule is provably impossible.
 
 Then it proposes the alternative (guided and expert modes) or applies it under the deviation authority with its
-escalation ladder, six criteria, ADR, own commit and block list (autonomous mode, AUT-05 to AUT-08). Otherwise neither
-the agent nor the assistant ever proposes a rule deviation on its own initiative.
+escalation ladder, six criteria, ADR, a separate commit and block list (autonomous mode, AUT-05 to AUT-08). Otherwise
+neither the agent nor the assistant ever proposes a rule deviation on its own initiative.
 
 **Why.** A deviation costs more than its own diff: it breaks the guarantee that every Aquarium project behaves alike,
 and it complicates every later standards update. That cost is only justified when the rule demonstrably cannot work.
@@ -305,7 +305,7 @@ unused code still has to be tested, understood and updated.
 
 ## PRI-12 Dependency quality
 
-**Rule.** Packages come before own code (STK-08); the standard library, Django and Vue come first among them and
+**Rule.** Packages come before custom code (STK-08); the standard library, Django and Vue come first among them and
 count as prescribed means. Every dependency must fit the license
 matrix (LIC-02), be actively maintained and have few transitive dependencies. Every dependency appears in the plan
 with purpose, license class and reason; a new one during the build is asked as W3 (license) or W5 (changes the plan

@@ -12,7 +12,7 @@ FMT-01 in `rules-persistence.md` and `rules-data-formats.md`. Decide before the 
 | Where | `/config`: `core.sqlite`, `program.sqlite`, `documents/`, `program/<module>/`, keys | `/data/<folder>/`, external paths, the program's own external database |
 | Size | small, bounded by rules (DAT-17) | as large as the user's work; bounded only as the user decided |
 | Belongs to | the program, this installation | the user |
-| Backup | always, in every archive (BAK-02) | the own external database always; files as the user decided (BAK-08) |
+| Backup | always, in every archive (BAK-02) | the program's own external database always; files as the user decided (BAK-08) |
 | On update | migrated after a backup (DAT-04) | never touched by an update |
 | Who reaches it | the Sanctum: Django's ORM, the Scribe, `ConfigFiles` | the gateways: the file gateway, the relational database gateway |
 | Without the program | worthless; it describes this program's state | still valuable; other tools open it |

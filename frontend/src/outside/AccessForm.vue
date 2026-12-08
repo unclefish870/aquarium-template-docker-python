@@ -2,7 +2,8 @@
 // The form of a new access (UI-18, SEC-09, block `external-access`): its name, a token or an OAuth client, a role of
 // those the server offers (never `admin`, never more than one's own), and when it expires, 90 days preselected or
 // never. What stays closed from outside stands beside it, plainly a warning for a role with commands of the level
-// `admin`. Creating asks for the own password first (`reauthenticate`); the page then shows the token once.
+// `admin`. Creating asks for the signed-in user's password first (`reauthenticate`); the page then shows the token
+// once.
 import { BButton, BFormGroup, BFormInput, BFormRadioGroup, BFormSelect } from "bootstrap-vue-next";
 import { computed, reactive, ref, useId, watch } from "vue";
 import { type AccessReport, commands, newAccess } from "../api/generated";

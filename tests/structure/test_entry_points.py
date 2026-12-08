@@ -365,12 +365,12 @@ WEB_PARTS = {
     "server",
     "accounts_exist",
     "tidy_exports",
-    # The sign-in's role of an account (UI-04), for the requester of every request, and the own
+    # The sign-in's role of an account (UI-04), for the requester of every request, and the custom
     # roles the settings of scope `role` may name.
     "role",
-    "own_roles",
+    "custom_roles",
     # aquarium:begin block external-access
-    # The accesses from outside, for the bearer door of every API call, and what an own role
+    # The accesses from outside, for the bearer door of every API call, and what a custom role
     # grants, for the requester of such a call (UI-18); the consent page of an MCP client, which is
     # the sign-in of a client in a user's name (UI-03, MCP-05).
     "accesses",

@@ -1342,7 +1342,7 @@ class Watcher:
                 self.state.ended.pop(str(pid), None)
                 self._dirty = True
 
-    # -- serve's state and the own state file -------------------------------------------------
+    # -- serve's state and the Watcher's own state file -------------------------------------------
 
     def _read_serve(self) -> None:
         """Which Granian instances `serve` runs now; none in the deputy."""

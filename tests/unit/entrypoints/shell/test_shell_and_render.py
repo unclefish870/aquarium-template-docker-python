@@ -292,14 +292,14 @@ def test_status_lists_the_volumes() -> None:
         "/config holds 2.5 MB: core.sqlite 2.0 MB, logs 500.0 KB",
         "Tool directory: nothing recorded yet; the next start of the program records it",
         "Cores: 3 (CPU quota: 2.5 cores)",
-        "Memory: 900.0 MB of 1.0 GB in use, pressure 12.5 %",
+        "Memory: 900.0 MB of 1.0 GB in use, pressure 12.5%",
         "Memory emergency mode: stage 2",
         "Capacity regulator: CPU full, no further web worker helps",
         "Last step of the capacity regulator: one more web worker (the web workers kept the CPU "
         "busy)",
         "Caches: 40.0 MB of 60.0 MB the memory regulator allows",
         "Cache ceiling: 5.0 GB (tmpfs), rack cache at most 2.5 GB",
-        "Last 24 hours: 812 minutes measured, memory at most 63.2 %, emergency mode at most "
+        "Last 24 hours: 812 minutes measured, memory at most 63.2%, emergency mode at most "
         "stage 1, at most 3 jobs at once, 12400 requests",
         "Jobs ended in the last 24 hours: 40 finished, 2 failed, 1 stopped",
     ]

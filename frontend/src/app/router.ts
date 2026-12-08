@@ -3,8 +3,8 @@
 // with the same page, so a reload keeps the view. A view opens only for an account whose role grants it (UI-04,
 // rights.ts): the management of accounts, roles and settings for administrators, the others with the command they
 // need; the server checks every call again (UI-18). The administration's views live below /admin/, reached through
-// the tiles of the administration view, and lead back to it (`meta.area`); a view of the own profile below /account/
-// leads back to the profile likewise. A change of view cross-fades where the browser can (transitions.ts).
+// the tiles of the administration view, and lead back to it (`meta.area`); a view of the signed-in user's profile below
+// /account/ leads back to the profile likewise. A change of view cross-fades where the browser can (transitions.ts).
 import { useQueryCache } from "@pinia/colada";
 import {
   createRouter,
@@ -74,7 +74,7 @@ declare module "vue-router" {
     admin?: boolean;
     /** The command the account's role must grant to open it. */
     needs?: CommandName;
-    /** The view belongs to the administration or to the own profile; its head leads back there. */
+    /** The view belongs to the administration or to the signed-in user's profile; its head leads back there. */
     area?: "admin" | "account";
     /** The catalog's commands the view offers; the command palette leads to the view for them. */
     commands?: readonly CommandName[];

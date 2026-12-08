@@ -14,7 +14,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 | Inside (`/config`, local, only the program itself) | Always outside |
 | --- | --- |
-| accounts, sessions, sign-in protection, settings of the program and of its users, the queue, schedules, job history (status, duration, exit code), events, audit, migration state, shipped reference data, every piece of information the code needs at runtime (DAT-15), and what is derived from these internal data (the caches of DAT-18, a search index over them) | everything the user enters (records, texts, notes), uploads or loads from elsewhere, everything the program produces (reports, exports, result files of jobs), and everything derived from working data (thumbnails, previews, caches and search indexes of them) |
+| accounts, sessions, sign-in protection, settings of the program and of its users, the queue, schedules, job history (status, duration, exit code), events, audit, migration state, shipped reference data, every piece of information the code needs at runtime (DAT-15), and what is derived from this internal data (the caches of DAT-18, a search index over it) | everything the user enters (records, texts, notes), uploads or loads from elsewhere, everything the program produces (reports, exports, result files of jobs), and everything derived from working data (thumbnails, previews, caches and search indexes of them) |
 
 Job status is inside, the job's result outside. What is derived follows its source: thumbnails and caches of working
 data lie under `/data` in a folder of their own, a search index of working data in the external database (for example
@@ -23,8 +23,8 @@ never on a network share (`platform/volumes.py` tells which it is), since SQLite
 (DAT-05). "Outside" means outside the container and outside `/config`, not
 necessarily a NAS or a database server: the default is `/data` (CTR-13), a local named volume or a NAS share the
 user chooses; a program that needs a database for its working data uses an external one (DAT-13). A program without a
-database for its working data keeps them as files under `/data`, written atomically. On `/data` they have
-folders of their own, listed with their purpose under `data.folders` in `app_config.yaml`: the template brings
+database for its working data keeps it as files under `/data`, written atomically. On `/data` it has
+folders of its own, listed with their purpose under `data.folders` in `app_config.yaml`: the template brings
 `files/` (the working data), `exports/` (exported settings and data) and `originals/` (DAT-12); a program adds the
 folders it needs or renames `files/`. Only `backups/` is fixed and not listed (BAK-05). Folders another program owns
 (a photo library, a share of scans) are external paths: the agent adds each one under `external_paths` in
@@ -64,8 +64,8 @@ update, whether it needs it or not.
 ## DAT-02 Recommending where working data lives
 
 **Rule.** For the mandatory item `working_data` (PLN-05) the assistant asks which working data the program processes and
-recommends where they live: files under `/data` (a local volume or a NAS share), or, when the program needs a
-database for them, an external database, recommended PostgreSQL. The user decides. The template brings the relational
+recommends where it lives: files under `/data` (a local volume or a NAS share), or, when the program needs a
+database for it, an external database, recommended PostgreSQL. The user decides. The template brings the relational
 database gateway for PostgreSQL as the block `external-db` (DAT-13); without an external database it is pruned. If the
 user chooses an external service, the assistant helps install and
 configure it; installations on the user's systems follow AUT-09. Whether the program also backs up the working data is
@@ -324,7 +324,7 @@ documents when it keeps document-like, mostly read information.
 **Rule.** Data that grows with the input is streamed. If it must be collected or queried, it goes into a temporary
 SQLite database instead of a list, through `ScratchDatabases` (`app.kernel.scratch`): the platform puts it in the
 first place with room for the estimate (`/tmp`, which keeps three quarters of its 128 MiB free; `/config/work/` and
-`/data/.work/`, which keep 1 GiB or 10 % of their volume free), and no file of a place grows past that line, give or
+`/data/.work/`, which keep 1 GiB or 10% of their volume free), and no file of a place grows past that line, give or
 take a MiB for each file that grows at the same time. It sets the database for speed (no journal, `synchronous=OFF`,
 an exclusive lock), keeps its sort files and temporary tables beside it (Aquarium's SQLite extension scratchvfs, a VFS
 per place), builds it once more in the next place with room when it runs full while it is filled, and ends the work
@@ -471,7 +471,7 @@ user's own backups": many users have none.
 
 ## DAT-13 External databases: the relational database gateway with SQLAlchemy
 
-**Rule.** Working data in a database live in an external one, never in Django's: Django keeps `core.sqlite` and
+**Rule.** Working data in a database lives in an external one, never in Django's: Django keeps `core.sqlite` and
 `program.sqlite` (UI-04). The template brings the relational database gateway as the block `external-db` (ARC-14):
 SQLAlchemy 2 with the driver `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5`, and Alembic for migrations; PostgreSQL is
 the supported database (`docs/data.md` lists it). Every supported database meets the contract in
@@ -494,16 +494,16 @@ gateway (ARC-14, `further_targets` in PLN-05).
   whether a later attempt may pass (a lost connection, a serialization failure or deadlock, a lock, a statement
   timeout, the server short of resources or shutting down). Any other refusal, such as an unknown table or a missing
   permission, is a `RefusedError`, and a job is not tried again.
-- **Own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's declarative base, each
-  module's models listed in `EXTERNAL_MODELS` in `bootstrap.py`, so that a prune removes them cleanly. Every table
-  has its entry in the data map with what it holds and how long (`kept`, the user's answer to `data_retention`;
-  DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without a table. Alembic keeps one
-  chain of revisions; a revision is written as "expand first, remove later" (add a column, move the data, drop the old
-  one in a later version) and has no way back: a failed migration is rolled back by the database. At the start, after
-  the SQLite files and inside the same update guard (DAT-04), the program migrates with `external_db.migrate: start`
-  (only on PostgreSQL, under an advisory lock); with `command`, `migrate external` does it, and until then the commands
-  that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config` lets a start without
-  changes skip the connection.
+- **The program's own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's
+  declarative base, each module's models listed in `EXTERNAL_MODELS` in `bootstrap.py`, so that a prune removes them
+  cleanly. Every table has its entry in the data map with what it holds and how long (`kept`, the user's answer to
+  `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without a table.
+  Alembic keeps one chain of revisions; a revision is written as "expand first, remove later" (add a column, move the
+  data, drop the old one in a later version) and has no way back: a failed migration is rolled back by the database. At
+  the start, after the SQLite files and inside the same update guard (DAT-04), the program migrates with
+  `external_db.migrate: start` (only on PostgreSQL, under an advisory lock); with `command`, `migrate external` does it,
+  and until then the commands that need the database fail with `external_db_outdated` (exit code 6). A stamp in
+  `/config` lets a start without changes skip the connection.
 - **Foreign database:** a database another system owns is read with SQLAlchemy Core and reflection behind a port
   (reference: `sql_foreign_catalog.py` of the example module). The agent adds its connection as a second
   `ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, without the check of
@@ -513,7 +513,7 @@ gateway (ARC-14, `further_targets` in PLN-05).
   adapters named `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its
   business data first, then the core: there is no transaction across both. Contract tests run against SQLite in memory
   in the fast gate, the e2e test `tests/e2e/database` against a real PostgreSQL in the full gate.
-- **Backup:** the own database is the second part of every backup (BAK-02); a foreign one never.
+- **Backup:** the program's own database is the second part of every backup (BAK-02); a foreign one never.
 
 **Why.** External databases start in their own time, especially after a NAS reboot; a program that fails on the first
 attempt fails every morning. One gateway with one tool keeps connections, migrations and backups the same in every
@@ -604,7 +604,7 @@ Where each kind of data goes:
 | --- | --- | --- |
 | relational information several processes write: accounts, sessions, rights, settings, the queue and the jobs, schedules, events, audit, metrics, the program's own lookup tables | `core.sqlite` for the base and its blocks, `program.sqlite` for the program's modules (DAT-03) | Django's ORM (DAT-11, DAT-14) |
 | document-like information of the program, read often and written seldom, one document per subject, such as the record of a start with its tool directory, or the layouts of an account's dashboards (block `dashboard`) | the program's documents, `/config/documents/<group>.tinydb` | TinyDB through the Scribe (DAT-07) |
-| shipped lookup data that never change while the program runs | the reference database, built from the seeds (DAT-09) | Django's ORM, read only |
+| shipped lookup data that never changes while the program runs | the reference database, built from the seeds (DAT-09) | Django's ORM, read only |
 | what a process reads often and can make again | Halo 1, the blade cache, in each process; Halo 2, the rack cache, for what all processes share, such as the sessions and the counts of calls | Aquarium Halo (DAT-18) |
 | keys, configuration files and the program's other files | `/config`, at the place the data map names (DAT-01) | `ConfigFiles` |
 | working data: what the user enters, uploads or loads, and what the program produces | `/data`, an external path, or the external database | the gateways (DAT-01, DAT-13) |
@@ -617,7 +617,7 @@ changed without a release, and every process sees the same.
 "Small tables are fine in code": they grow, they are copied, and then they are hard to move. "Transitions in the code,
 next to the states": the rules of a process change more often than its states, and a table can be shown, exported and
 checked by people who do not read code. "The database as the only source": changes would bypass review and Git
-history; shipped data keep their seeds in Git (DAT-09).
+history; shipped data keeps its seeds in Git (DAT-09).
 
 ---
 
@@ -630,7 +630,7 @@ items, attempts, lock file and copies of the originals for `undo job`), "with th
 (one row per command, text or schedule). A table that a flood could fill within its days has a second bound, its number:
 events, audit entries and ended jobs (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`); beyond it the
 oldest go, and the warning `data_capped` says so, which for the audit log, the security trail, never goes unnoticed. A
-job's output goes after `jobs.output_keep_days` and with its job at the latest, and at most its newest 10 000 lines
+job's output goes after `jobs.output_keep_days` and no later than its job, and at most its newest 10 000 lines
 stay; the answers of requests by their ID (CTR-15) go once their time to be sent again is over; with the block
 `external-access`, expired tokens and codes of `django-oauth-toolkit` go, and a rotated refresh token seven days after
 its rotation (until then, a client that sends it again loses every token of its sign-in; the toolkit's own `cleartokens`
@@ -658,12 +658,12 @@ holds as much as on its first day. Every internal store has its bound and a clea
 of the program's own data is added to `STORES` in `tests/structure/test_internal_stores.py` with its bound, its
 clean-up and the test that covers it, or to `FIXED` when its size is fixed by design, or the structural test fails.
 
-Working data are the user's, so their bound is the user's decision, never the clean-up's: for every folder of the
+Working data is the user's, so its bound is the user's decision, never the clean-up's: for every folder of the
 program under `/data` and every table of its own external database the plan holds whether the data may grow without
-end or are removed after a time or beyond a number (`data_retention`, PLN-05), and the entry of the data map says so
+end or is removed after a time or beyond a number (`data_retention`, PLN-05), and the entry of the data map says so
 in `kept`. The agent recommends by the kind of data: what cannot be replaced stays, what can be made again may go; a
-rule that removes data counts only when the user stated or confirmed it. Where data are removed, the module that owns
-them brings a command of the catalog for it, marked `schedulable`, with a dry run and the limit as a setting, and a
+rule that removes data counts only when the user stated or confirmed it. Where data is removed, the module that owns
+it brings a command of the catalog for it, marked `schedulable`, with a dry run and the limit as a setting, and a
 schedule runs it (DAT-16, DAT-12); the base brings no such command. An external path and a foreign database are never
 cleaned up (DAT-01, DAT-13).
 
@@ -763,7 +763,7 @@ signing out counts at once in every process.
   | `rack`, Halo 2 | container | 4 MiB | 32 MiB | half its tmpfs |
 
   The need is what the container cannot give back: `anon` and `shmem` of its cgroup, so the tmpfs of Halo 2 and
-  multiwriter's files in `/dev/shm` count in full, the page cache of files does not. The aim lies between 75 and 80 %
+  multiwriter's files in `/dev/shm` count in full, the page cache of files does not. The aim lies between 75% and 80%
   of the limit, the container's or, without one, what it needs and what the host has free. Above it the regulator
   frees at once, Halo 1 first and Halo 2 last, each down to its least; below it, it grows slowly the caches that are
   full, by their hits per byte. Only when every cache holds its least do the stages of the emergency mode follow

@@ -250,11 +250,11 @@ All files are read and written explicitly as UTF-8.
 
 **Rule.** Setting values are changed only through the program, checked against the definition (FMT-07):
 administrators with `set` (CLI-04; `--role <role>` or `--user <name>` for the value of one role or account), every
-account its own preferences with `set … --user <own name>` where the definition allows it (`change="owner"`; `--reset`
-goes back to the role's or the program's value), on the settings page, the page "My account" or through the API, and
-a whole document with `import setting`. A change through the API names the version it
-read; a change after another one is refused (UI-18). An environment variable overrides the stored value (FMT-11), and
-`set` shows where the value in effect comes from.
+account its own preferences with `set … --user <its name>` where the definition allows it (`change="owner"`;
+`--reset` goes back to the role's or the program's value), on the settings page, the "My profile" page or through the
+API, and a whole document with `import setting`. A change through the API names the version it read; a change after
+another one is refused (UI-18). An environment variable overrides the stored value (FMT-11), and `set` shows where the
+value in effect comes from.
 
 **Why.** Changes through the program are validated, recorded in the audit log (LOG-14) and seen by every process at
 once.

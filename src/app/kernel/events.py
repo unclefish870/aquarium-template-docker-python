@@ -50,7 +50,7 @@ class Event(StrEnum):
     METRICS_FAILED = "metrics_failed"
     CACHE_FAILED = "cache_failed"
     CACHE_ENTRY_REFUSED = "cache_entry_refused"
-    CACHE_NEARLY_FULL = "cache_nearly_full"  # the rack cache reached 80 % of its ceiling
+    CACHE_NEARLY_FULL = "cache_nearly_full"  # the rack cache reached 80% of its ceiling
     CALL_COUNTS_FAILED = "call_counts_failed"
     REFERENCE_BUILT = "reference_built"
     REFERENCE_KEPT = "reference_kept"

@@ -57,17 +57,17 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Commands | the command catalog (CLI-02) | single source for CLI, API, MCP, schedules and the command palette | base |
 | HTTP API | generated from the catalog, `/api/v1/`, OpenAPI (UI-18) | long-running commands are jobs; signed in by the session of the Vue app, from outside only with `external-access` | base |
 | Sign-in from outside | `django-oauth-toolkit` with `jwcrypto` (UI-18): personal access tokens, OAuth clients with client credentials, the MCP authorization with PKCE, its tables in `core.sqlite` | only to sign in other programs; the API, the catalog, the roles, the audit and the limits stay the program's; no Django admin, no DRF | building block `external-access` |
-| Generated code | own generator from the catalog: OpenAPI, TypeScript types, client, Zod schemas, query keys (UI-18) | not for hand-written endpoints without schema | base |
+| Generated code | the program's own generator from the catalog: OpenAPI, TypeScript types, client, Zod schemas, query keys (UI-18) | not for hand-written endpoints without schema | base |
 | Live updates | polling with `after` and ETag/304 through Pinia Colada (UI-02, UI-08) | no Server-Sent Events, no WebSockets | base |
 | AI agents | MCP from the catalog with the official SDK (MCP-01), stdio locally, Streamable HTTP in a second Granian process over the network (MCP-05) | never password, two-factor or access commands; never Uvicorn | building block `external-access` |
-| Background work | own job system, queue in SQLite, every job a child process (DAT-10); Django Tasks (`@task`) on the same queue for code that speaks Django's task API | fair slots by the container's offer, retries, time limit; no setting for how many | base |
+| Background work | the program's own job system, queue in SQLite, every job a child process (DAT-10); Django Tasks (`@task`) on the same queue for code that speaks Django's task API | fair slots by the container's offer, retries, time limit; no setting for how many | base |
 | Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | base |
-| Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
+| Schedules | the program's own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
 | Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM and sqlite-multiwriter, migrations per app (DAT-04, DAT-11, DAT-14) | the program's own information first in the database; every process writes at once, every write transaction runs again after a conflict; never plain SQLite as a fallback | base |
 | Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
 | Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
-| External database | SQLAlchemy 2 (ORM for the own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
+| External database | SQLAlchemy 2 (ORM for the program's own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
 | Retries on the way out | `stamina` (file gateway, relational database gateway, notifications, tool runner) | growing waits with a limit, then an error after ARC-09 | base |
 | External programs | the tool runner `platform/tools.py`, one wrapper per tool behind a port, the tool directory (SEC-02) | never `subprocess` anywhere else; a job starts only while its tools are there and fit | base |
 | Notifications to the outside | Apprise in `platform/notify.py` (UI-16) | chosen log events; the service is the user's, its URLs a Docker secret; never a client per service | base |
@@ -100,19 +100,19 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Modern finish | the modern layer `frontend/src/styles/_modern.scss` on tokens (UI-11): glass, lifting and pressing, gradient frame, shimmer, dot grid, stacked toasts | an effect it lacks comes in by STK-06: built on tokens in a partial of the program's own, else the smallest maintained tool | base |
 | Layout | Tabler's vertical sidebar, header, page header and body and footer as the app's frame (`frontend/src/app/frame/`); every view starts with `PageHeader` | no other of Tabler's layouts | base |
 | Fonts | Geist and Geist Mono through `@fontsource-variable`, Latin only, built into the stylesheet | the template's default: the agent asks in the design phase (PLN-16), and another font replaces it self-hosted, with a free license, only the needed character sets, named in the tokens and shown in the workbench; never a font service | base |
-| Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | own components only where neither has one | base |
+| Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | custom components only where neither has one | base |
 | Upload and download | the module `transfer` on the server: uploads in pieces after the tus protocol, downloads as streams with `Range`, each for a purpose a module registers (DAT-01); `tus-js-client` only in `frontend/src/transfer/upload.ts`, with `UploadZone`, `DownloadButton` and `ExportButton` (every list as CSV, DAT-06) | every file the browser sends or receives, also a small one; never `request.FILES`, `FileResponse` or `StreamingHttpResponse` outside `entrypoints/web/transfer.py` (structural tests) | base |
 | Server state | Pinia Colada over the generated client (UI-08) | no hand-written `fetch`, no axios | base |
-| Forms | own `useForm` with Zod 4, schemas generated from the catalog (UI-08) | the server stays authoritative | base |
+| Forms | the program's own `useForm` with Zod 4, schemas generated from the catalog (UI-08) | the server stays authoritative | base |
 | Data tables | TanStack Table | every interactive table; plain display stays `<table>` | base |
 | Long lists | TanStack Virtual | from about 200 rows, and log views | base |
 | Search in the browser | Fuse.js | only small lists already loaded (command palette, `ComboBox`, navigation, settings); data search on the server | base |
 | Behavior | VueUse 14 `core`; `integrations` only for `useSortable` and what BootstrapVueNext needs (UI-09) | `useFetch`, `useAxios`, `useEventSource` never; `useStorage` only for device comfort | base |
-| Code and longer text | CodeMirror 6 in the own `CodeEditor` (JSON, YAML, Markdown, Python, SQL, TOML, Shell, each loaded on use), `DiffView` with `@codemirror/merge`, `WordDiff` with jsdiff | only for reading where a value is code (arguments, answers, configuration) or for a value that is code; Tab leaves the editor; no other editor or diff package | base |
+| Code and longer text | CodeMirror 6 in the program's own `CodeEditor` (JSON, YAML, Markdown, Python, SQL, TOML, Shell, each loaded on use), `DiffView` with `@codemirror/merge`, `WordDiff` with jsdiff | only for reading where a value is code (arguments, answers, configuration) or for a value that is code; Tab leaves the editor; no other editor or diff package | base |
 | Password strength | zxcvbn-ts with the common and German dictionaries, loaded on use (`PasswordStrength`) | a hint while one types; the server's password rules decide | base |
 | Motion | AutoAnimate for lists; CSS for a single element (Vue `<Transition>` to fade in and out, a change of color or opacity, lifting and pressing on `ease-spring`); motion-v (`frontend/src/components/motion.ts`) only for motion on the spring: an element that comes and goes moving (`AnimatePresence` with `exit`), or is pulled and springs back; Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter); the browser's View Transitions API for the change of view (`frontend/src/app/transitions.ts`: the router cross-fades two views, `transition()` two states of one view) | off with `prefers-reduced-motion` (`MotionConfig` around the app; no view transition then, nor without the API); never motion-v's `mode="popLayout"` or `AnimateView`, which write a `<style>` element | base |
 | Icons | `@lucide/vue`; `icons.svg` and `{% icon %}` on the error and maintenance pages | the only icon set | base |
-| Texts | i18n JSON, `GET /api/v1/texts`, own `t()` with `Intl` (UI-15) | no second translation system | base |
+| Texts | i18n JSON, `GET /api/v1/texts`, the program's own `t()` with `Intl` (UI-15) | no second translation system | base |
 | Feedback and confirmation | `notify()` on BootstrapVueNext toasts, `confirm()` with the dry-run preview (UI-07) | no toast or dialog library | base |
 | Keyboard navigation | command palette (Ctrl+K) from the views of the router, the catalog's commands they offer and the frame's actions, filtered by permission; shortcuts registered in one place, help with `?` | a command with arguments opens its view, the palette never runs it | base |
 | Theme | light, dark or system per account, stored on the server (`set ui.theme … --user`), `data-bs-theme` on `<html>` | without a choice the device's setting | base |
@@ -242,8 +242,8 @@ Five things hold for every addition:
 1. **The base first.** Whatever the base can do is built with it (tokens, texts, components, the generated client,
    jobs, charts, `transfer`, the workbench), never beside it and never a second time. The agent checks the purpose
    table (STK-02): is the purpose covered, possibly by a pruned building block (then it is restored, BLK-05)?
-2. **Packages before own code (STK-08).** Before writing code of its own the agent searches widely for finished
-   tools and packages and weighs several candidates by the selection rules below. Own code is written only where a
+2. **Packages before custom code (STK-08).** Before writing code of its own the agent searches widely for finished
+   tools and packages and weighs several candidates by the selection rules below. Custom code is written only where a
    limit of STK-08 is proven and recorded. A finished package that does the task with a
    weakness is still taken, and the weakness is closed with code around it rather than written again: the program's
    own `Disk` for diskcache (SEC-04), a lock around cachetools. It is built around; a change inside a package only as the controlled exception of STK-08 (ARC-14).
@@ -310,7 +310,7 @@ package without its guarantees. "Let the user pick among the candidates": the us
 judge; the rules and the ADR make the agent's choice reviewable; only a user who chose expert mode is asked, with a
 recommendation (AUT-01). "Take the first tool that works": only weighing several
 shows the overlap, the license and the weight before the tool is in the lock file. "Write everything by hand": a
-maintained tool is tested by many, own code for a solved problem by this program alone. "Import a protocol library's
+maintained tool is tested by many, custom code for a solved problem by this program alone. "Import a protocol library's
 bundled HTTP client (such as `requests`) in other adapters": that introduces a second HTTP client and bypasses
 `outgoing` (STK-07, UI-20).
 
@@ -352,17 +352,17 @@ foresees. "No list of blocked tools, rely on review": one overlooked dependency 
 
 ---
 
-## STK-08 Packages before own code, with fixed limits
+## STK-08 Packages before custom code, with fixed limits
 
-**Rule.** A problem that others have solved is solved with their package, not with own code. Own code is written only
-where a fixed limit below is proven. This holds for every general task: formats, parsers, protocols, algorithms,
+**Rule.** A problem that others have solved is solved with their package, not with custom code. Custom code is written
+only where a fixed limit below is proven. This holds for every general task: formats, parsers, protocols, algorithms,
 dates, retries, caching, validation, file handling, a widget, a chart. The program's own business rules are no such
-task: only the program can have them. Aquarium's own parts (the base, its building blocks, Aquarium Core) are a
-package for the program: delivered and tested, used as their rules say, never replaced (STK-01, STK-05) and not
-examined again by this rule.
+task: only the program can have them. Aquarium's own parts (the base, its building blocks, Aquarium Core) are a package
+for the program: delivered and tested, used as their rules say, never replaced (STK-01, STK-05) and not examined again
+by this rule.
 
-**A tie goes to the package.** That own code would be "just as good", or that the package gives no more than own code
-would, is never a reason for own code.
+**A tie goes to the package.** That custom code would be "just as good", or that the package gives no more than custom
+code would, is never a reason for custom code.
 
 The order, always:
 
@@ -375,7 +375,7 @@ The order, always:
    considerably more code and time than writing the function would. A weakness is closed around the package first;
    a change inside it only as the controlled exception below. A package that is only on a code host enters as an
    archive with its checksum (REL-03).
-4. **Own code,** only when one of these limits is proven:
+4. **Custom code,** only when one of these limits is proven:
 
 | Limit | When it holds | Evidence in the ADR |
 | --- | --- | --- |
@@ -388,9 +388,9 @@ The order, always:
 **Out of proportion** holds only when at least one of these criteria is proven; a vague "fitting costs far more" is
 never enough:
 
-1. **Code and complexity.** The wrapper, glue and workaround code is demonstrably larger or more complex than own code
-   with its tests for the same task, **and** the glue already does the core of the task, so that the package is left
-   an empty shell. Larger glue alone is not enough while the package still does the core.
+1. **Code and complexity.** The wrapper, glue and workaround code is demonstrably larger or more complex than custom
+   code with its tests for the same task, **and** the glue already does the core of the task, so that the package is
+   left an empty shell. Larger glue alone is not enough while the package still does the core.
 2. **Fragile interventions.** Fitting it needs private internals of the package (monkey patching, undocumented
    interfaces, private attributes), so that later updates easily break the behavior, **and** a clean, isolated change
    inside the package (below) is not possible.
@@ -400,12 +400,12 @@ never enough:
    transitive dependencies break the project's rules (a license not allowed, known vulnerabilities, the memory or start
    time limits of the processes).
 
-Never a reason for own code: fewer lines, fewer dependencies as such, habit, taste, popularity, "I can write it
-quickly", "own code would be just as good", speed assumed without a measurement, and the age of a package alone (a
+Never a reason for custom code: fewer lines, fewer dependencies as such, habit, taste, popularity, "I can write it
+quickly", "custom code would be just as good", speed assumed without a measurement, and the age of a package alone (a
 finished package that still does its task is finished, not dead).
 
 **A detour beats a shortcut.** If the choice is between a detour that keeps a package (a translation layer, a wrapper
-around an awkward interface, a format converted before and after) and a shortcut with own code, the detour is taken.
+around an awkward interface, a format converted before and after) and a shortcut with custom code, the detour is taken.
 The glue stays in the wrapper; the rest of the program sees the program's own interface (ARC-06).
 
 **A change inside a package: the controlled exception.** The standard is to close a weakness around the package
@@ -424,39 +424,39 @@ when all of these hold:
 5. If the upstream project is still maintained, the agent checks whether the change can be offered upstream as a pull
    request; the user sends it (GIT-10). Once upstream has it, the program returns to the unchanged package.
 
-Before own code is chosen because a gap could only be closed inside the package, such a controlled change is weighed
-against the own code; the change inside wins unless it fails a condition above.
+Before custom code is chosen because a gap could only be closed inside the package, such a controlled change is weighed
+against the custom code; the change inside wins unless it fails a condition above.
 
-**Existing own code.** Own code that was written because no package existed is not examined again at routine updates.
-It is examined for a finished package only on one of these occasions: it must be extended or rebuilt for a business
-reason anyway; maintenance, stability or security problems appear in it; or a planned major upgrade of the program is
-due. Even then working own code is replaced only when the new package is demonstrably mature, meets every rule of the
-project and noticeably lowers the long-term maintenance load.
+**Existing custom code.** Custom code that was written because no package existed is not examined again at routine
+updates. It is examined for a finished package only on one of these occasions: it must be extended or rebuilt for a
+business reason anyway; maintenance, stability or security problems appear in it; or a planned major upgrade of the
+program is due. Even then working custom code is replaced only when the new package is demonstrably mature, meets every
+rule of the project and noticeably lowers the long-term maintenance load.
 
 **Who decides.** The agent searches, weighs, chooses and builds; that is an expert question with this rule (PRI-09).
 In autonomous and guided mode it decides itself which package it takes, how it fits or fixes it, whether it changes
-it inside and whether it writes own code, and records each case. Only in expert mode it asks the user these technical
+it inside and whether it writes custom code, and records each case. Only in expert mode it asks the user these technical
 questions, bundled and with its recommendation (AUT-01). In every mode a license question is W3, and a package that
-changes the plan or the image significantly is W5 (AUT-02). Every case of own code and every change inside a package
+changes the plan or the image significantly is W5 (AUT-02). Every case of custom code and every change inside a package
 gets its ADR with the evidence.
 
 **Why.** A maintained package is tested by many users, knows the edge cases of its format or protocol, and is kept
-current by others; own code for a solved problem is tested by this program alone and maintained by nobody else. Glue
+current by others; custom code for a solved problem is tested by this program alone and maintained by nobody else. Glue
 around a good package is cheaper over the program's life than a second implementation of the package, and a small,
-isolated patch to a package that does 95 % of the work is cheaper than rebuilding it. The limits keep the rule honest
+isolated patch to a package that does 95% of the work is cheaper than rebuilding it. The limits keep the rule honest
 and give later agents hard criteria: a package that cannot do the task, empties into a shell of glue, hangs on private
-internals, drags in a heavyweight or breaks something more important is not forced in. Stable own code is left alone,
+internals, drags in a heavyweight or breaks something more important is not forced in. Stable custom code is left alone,
 because replacing working code is a risk of its own.
 
-**Rejected alternatives.** "Own code when a few lines do it": a few lines become a module with its own bugs, and the
-package that handles the edge cases is never looked at again. "The standard library or own code first, packages only
+**Rejected alternatives.** "Custom code when a few lines do it": a few lines become a module with its own bugs, and the
+package that handles the edge cases is never looked at again. "The standard library or custom code first, packages only
 for large tasks": that is how programs grow their own date parsers, retry loops and CSV dialects. "Packages always,
-whatever it costs": a package that breaks security, the architecture or a license is worse than own code, so the limits
-"harm elsewhere" and "excluded" are fixed. "Never change a package inside": a bug in one place of an otherwise good
-package would force a whole rebuild. "Patch packages freely": scattered edits break silently at the next update, so a
-change inside is isolated, licensed, recorded and offered upstream. "Examine own code at every update": it unsettles
-stable code for no gain. "Let the agent judge without evidence": "unsuitable" and "out of proportion" are then just
-preferences; the criteria and the ADR make them checkable.
+whatever it costs": a package that breaks security, the architecture or a license is worse than custom code, so the
+limits "harm elsewhere" and "excluded" are fixed. "Never change a package inside": a bug in one place of an otherwise
+good package would force a whole rebuild. "Patch packages freely": scattered edits break silently at the next update, so
+a change inside is isolated, licensed, recorded and offered upstream. "Examine custom code at every update": it
+unsettles stable code for no gain. "Let the agent judge without evidence": "unsuitable" and "out of proportion" are then
+just preferences; the criteria and the ADR make them checkable.
 
 **Applies when.** Planning and the build, before writing any code for a general task or changing a package; when
-existing own code is extended, causes problems or a major upgrade is planned.
+existing custom code is extended, causes problems or a major upgrade is planned.

@@ -680,7 +680,7 @@
     "/api/v1/confirmation": {
       "post": {
         "operationId": "confirmation",
-        "summary": "confirm the own password",
+        "summary": "confirm the signed-in user's password",
         "description": "Confirms the signed-in account's own password; commands marked `reauthenticate` then run for five minutes in this session. Wrong passwords count in the sign-in throttle.",
         "tags": [
           "session"
@@ -1844,8 +1844,8 @@
     "/api/v1/del/role": {
       "delete": {
         "operationId": "del_role",
-        "summary": "delete an own role",
-        "description": "Deletes an own role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
+        "summary": "delete a custom role",
+        "description": "Deletes a custom role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
         "tags": [
           "role"
         ],
@@ -1854,7 +1854,7 @@
             "name": "name",
             "in": "query",
             "required": true,
-            "description": "the own role",
+            "description": "the custom role",
             "schema": {
               "type": "string"
             }
@@ -3855,7 +3855,7 @@
       "get": {
         "operationId": "dir_event",
         "summary": "list the event table",
-        "description": "Lists what the program recorded about itself, newest first: its warnings and errors, each error with its error ID, and the events it keeps at any level, such as those of jobs. Secret values are masked before anything is stored. The table keeps an entry for log.events_keep_days days. For the roles operate and admin, and own roles that grant it; through the CLI, the API and MCP alike.",
+        "description": "Lists what the program recorded about itself, newest first: its warnings and errors, each error with its error ID, and the events it keeps at any level, such as those of jobs. Secret values are masked before anything is stored. The table keeps an entry for log.events_keep_days days. For the roles operate and admin, and custom roles that grant it; through the CLI, the API and MCP alike.",
         "tags": [
           "event"
         ],
@@ -4999,7 +4999,7 @@
       "get": {
         "operationId": "dir_role",
         "summary": "list the roles",
-        "description": "Lists the fixed roles read, operate and admin, then the own roles by name, each with the number of its users and of the commands an own role grants.",
+        "description": "Lists the fixed roles read, operate and admin, then the custom roles by name, each with the number of its users and of the commands a custom role grants.",
         "tags": [
           "role"
         ],
@@ -6695,8 +6695,8 @@
     "/api/v1/edit/role": {
       "post": {
         "operationId": "edit_role",
-        "summary": "change what an own role grants",
-        "description": "Adds the commands of --allow to an own role and takes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.",
+        "summary": "change what a custom role grants",
+        "description": "Adds the commands of --allow to a custom role and removes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.",
         "tags": [
           "role"
         ],
@@ -6709,7 +6709,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the own role"
+                    "description": "the custom role"
                   },
                   "allow": {
                     "type": "string",
@@ -7346,7 +7346,7 @@
                   },
                   "role": {
                     "type": "string",
-                    "description": "the new role: read, operate, admin or an own role"
+                    "description": "the new role: read, operate, admin or a custom role"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -12363,7 +12363,7 @@
       "post": {
         "operationId": "new_access",
         "summary": "create an access from outside",
-        "description": "Creates an access for another program: a personal access token for scripts, curl or a home automation, or an OAuth client with client credentials for a service such as n8n, which gets its tokens from /o/token/. Its role is read, operate or an own role within your own, never admin; whatever its role, users, roles, accesses, passwords and two-factor sign-in stay closed from outside. The token, or the client ID and secret, are shown once, now, and never again. It expires after 90 days unless --days or --never says otherwise. Every user creates their own; only the terminal names another user with --user. In the web interface you confirm your own password first.",
+        "description": "Creates an access for another program: a personal access token for scripts, curl or a home automation, or an OAuth client with client credentials for a service such as n8n, which gets its tokens from /o/token/. Its role is read, operate or a custom role within your own, never admin; whatever its role, users, roles, accesses, passwords and two-factor sign-in stay closed from outside. The token, or the client ID and secret, are shown once, now, and never again. It expires after 90 days unless --days or --never says otherwise. Every user creates their own; only the terminal names another user with --user. In the web interface you confirm your own password first.",
         "tags": [
           "access"
         ],
@@ -12389,7 +12389,7 @@
                   },
                   "role": {
                     "type": "string",
-                    "description": "its role: read, operate or an own role within your own"
+                    "description": "its role: read, operate or a custom role within your own"
                   },
                   "days": {
                     "type": "integer",
@@ -13024,8 +13024,8 @@
     "/api/v1/new/role": {
       "post": {
         "operationId": "new_role",
-        "summary": "create an own role",
-        "description": "Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
+        "summary": "create a custom role",
+        "description": "Creates a custom role, empty, or granting what the role of --like grants, plus the commands of --allow. A custom role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
         "tags": [
           "role"
         ],
@@ -13629,7 +13629,7 @@
                   "role": {
                     "type": "string",
                     "default": "operate",
-                    "description": "the user's role: read, operate, admin or an own role (dir role)"
+                    "description": "the user's role: read, operate, admin or a custom role (dir role)"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -13996,8 +13996,8 @@
     "/api/v1/ren/role": {
       "post": {
         "operationId": "ren_role",
-        "summary": "rename an own role",
-        "description": "Gives an own role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
+        "summary": "rename a custom role",
+        "description": "Gives a custom role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
         "tags": [
           "role"
         ],
@@ -14010,7 +14010,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the own role"
+                    "description": "the custom role"
                   },
                   "new_name": {
                     "type": "string",
@@ -15374,7 +15374,7 @@
                   },
                   "role": {
                     "type": "string",
-                    "description": "the values of every user of this role: read, operate, admin or an own role"
+                    "description": "the values of every user of this role: read, operate, admin or a custom role"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -15629,7 +15629,7 @@
             "name": "role",
             "in": "query",
             "required": false,
-            "description": "the values of every user of this role: read, operate, admin or an own role",
+            "description": "the values of every user of this role: read, operate, admin or a custom role",
             "schema": {
               "type": "string"
             }
@@ -18110,7 +18110,7 @@
       "get": {
         "operationId": "type_error",
         "summary": "show one error with its traceback",
-        "description": "Shows the error that a message or the log named by its error ID: when it happened, its event, its fields and the traceback of its exception, with secret values masked. The case of the ID does not matter. The event table keeps an error for log.events_keep_days days; an older one is unknown. For the roles operate and admin, and own roles that grant it.",
+        "description": "Shows the error that a message or the log named by its error ID: when it happened, its event, its fields and the traceback of its exception, with secret values masked. The case of the ID does not matter. The event table keeps an error for log.events_keep_days days; an older one is unknown. For the roles operate and admin, and custom roles that grant it.",
         "tags": [
           "error"
         ],

@@ -423,7 +423,7 @@ def test_cli_returns_expected_exit_codes(tmp_path: Path) -> None:
     assert prune.main(["--root", str(repo), "--dry-run", "--no-lock", "beta"]) == 0
 
 
-def test_restore_leaves_away_a_file_whose_own_block_is_still_removed(tmp_path: Path) -> None:
+def test_restore_leaves_out_a_file_whose_own_block_is_still_removed(tmp_path: Path) -> None:
     """BLK-05: a file of gamma with a marker of alpha stays away while gamma is removed."""
     template = _make_repo(tmp_path / "template")
     _write(template, "src/gamma_alpha.py", f"GAMMA = 1\nA = 1  # {_M}block alpha\n")

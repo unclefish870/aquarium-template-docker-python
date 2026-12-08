@@ -149,7 +149,7 @@ pattern in the project, recorded in `docs/patterns.md` (DOC-03), and every later
 
 ## 7. The Glass Wall and the Principles
 
-Internal data live in the Sanctum, external data pass only through the gateways, and each world of data has
+Internal data lives in the Sanctum, external data passes only through the gateways, and each world of data has
 exactly one tool (ARC-14). For the architecture this means: a module never holds a path, a driver or a connection; it
 gets a port, and the adapter behind it uses the world's tool. The worlds, their tools and how to use them are in
 `aquarium-data`.

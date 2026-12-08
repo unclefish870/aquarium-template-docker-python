@@ -149,7 +149,7 @@ def test_summarize_writes_shard_report_and_records_suspicious_codes(
         encoding="utf-8",
     )
     report = tmp_path / "shard.json"
-    # Even below 80 %, shard mode returns 0 so the global score job decides across all shards.
+    # Even below 80%, shard mode returns 0 so the global score job decides across all shards.
     assert python_mutation.summarize(mutants, 80.0, report=report) == 0
     saved = json.loads(report.read_text(encoding="utf-8"))
     assert saved["checked"] == 4
@@ -169,9 +169,9 @@ def test_combine_reports_enforces_exact_global_threshold(tmp_path: Path) -> None
         json.dumps({"checked": 10, "caught": 7, "counts": {"killed": 7, "survived": 3}}),
         encoding="utf-8",
     )
-    # 16 / 20 = 80.0 % -> passes
+    # 16 / 20 = 80.0% -> passes
     assert python_mutation.combine_reports([r1, r2], 80.0) == 0
-    # 16 / 20 < 81.0 % -> fails
+    # 16 / 20 < 81.0% -> fails
     assert python_mutation.combine_reports([r1, r2], 81.0) == 1
 
 

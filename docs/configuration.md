@@ -23,7 +23,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `/config/core.sqlite` | the program's own data: users, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.sqlite` | the data of the program's own modules, such as parameters, lists, rules and states | the program, through its modules' commands, and `manage migrate --database program` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile ([data.md](data.md#documents)), and the program's own | the program, through its Scribe | the start replaces the tool directory when the tools or the system changed | |
-| `/data` | the backups in `backups/`, the external data the program works on and what it produces from them, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
+| `/data` | the backups in `backups/`, the external data the program works on and what it produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
 | `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to ([operations.md](operations.md)) | the program | written by the program | |
 | `/config/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
 | `/config/inbox/uploads` | uploads in pieces (module `transfer`), until their purpose takes the file | the program | removed when the upload is complete or canceled, or after `transfer.unfinished_hours` without a piece; never in a backup | |
@@ -32,7 +32,7 @@ The format of a file tells who owns it and whether an update replaces it.
 Every other file the program keeps on `/config` is listed in [data.md](data.md), with how long it is kept.
 
 Your settings are stored in the core database; change them with `set`, on the settings page of the app
-(administrators) or on the page "My profile" (theme and language). Every user changes their own theme and language
+(administrators) or on the "My profile" page (theme and language). Every user changes their own theme and language
 with `set ui.theme dark --user <itself>` and `set ui.theme --reset --user <itself>`; everything else is for
 administrators.
 Only values that differ from what applies anyway are stored. A stored value that the definition no longer allows is
@@ -170,7 +170,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `jobs.shutdown_grace` | whole number, at least 1, below 50 | `45` | seconds a job may take to end after a stop or at the shutdown; then it is killed | |
 | `jobs.keep_days` | whole number, at least 1 | `90` | days an ended job stays in the job list, and an interrupted one after its last change, with its items, attempts, output and lock file; its copies of the originals for `undo job` go with it | |
 | `jobs.keep_max` | whole number, at least 1 | `10000` | ended jobs the job list keeps at most; the oldest go first, with the warning `data_capped`; waiting and running jobs never count | |
-| `jobs.output_keep_days` | whole number, at least 1 | `14` | days an ended job keeps the output of its process; then the job page says it is gone; it goes with the job at the latest | |
+| `jobs.output_keep_days` | whole number, at least 1 | `14` | days an ended job keeps the output of its process; then the job page says it is gone; it goes no later than the job | |
 | `config.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/config`, so that the databases never run out of space; a write that would eat into them stops with a message | |
 | `data.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/data` and on each external folder the program writes to; a write that would eat into them stops with a message | |
 | `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the file cache in `/config/cache` holds; the clean-up removes the oldest entries first | |
@@ -204,7 +204,7 @@ secret no notification is sent, and nothing else changes.
 
 The program calls the services it was built for, for example Home Assistant or Paperless (UI-20). Each is a need in
 `connections.needs`, which the program brings; where a service is and how a call signs in belong to your
-installation, and an administrator sets a single need on the page "Connections" or with `edit connection` and
+installation, and an administrator sets a single need on the "Connections" page or with `edit connection` and
 `edit connection-secret`. A need marked `multiple: true` accepts several named connections created with
 `new connection <name> --need <need>` (globally unique `<name>`), for example several weather stations of the same
 protocol. The secret can also be the Docker secret `connection_<name>`, which wins. Every call goes
@@ -230,7 +230,7 @@ The needs are written when the program is built, not by the person who installs 
 | Key | Meaning |
 | --- | --- |
 | the need's name | lowercase letters, digits and `_`, at most 40, starting with a letter; for a single need also the secret's name `connection_<name>`; the status page shows the text `status.connection_name.<name>`, which the start requires |
-| `purpose` | what the program does with the service, in one sentence; shown on the page "Connections" |
+| `purpose` | what the program does with the service, in one sentence; shown on the "Connections" page |
 | `auth` | the ways a call may sign in, the first preselected: `none`, `bearer` (`Authorization: Bearer <secret>`), `header` (a header of your own, such as `X-Api-Key`), `basic` (`user:password`); never a secret in the query |
 | `probe` | the path below the address whose answer tells that the service is there, empty for the address itself; no other host, no `..`, no query |
 | `multiple` | optional (`false` without it); `true` lets administrators create several named connections for this need (`new connection <name> --need <need>`), each with its own Docker secret `connection_<name>` and `connection_<name>_ca` |

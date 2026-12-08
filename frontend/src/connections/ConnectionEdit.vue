@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The dialog that creates or edits a connection (UI-20, block `external-connections`): its address, the way a call
 // signs in of those its need offers, the header of the way `header`, and the time limit; or, on its own, its secret,
-// which is sent once and never shown again. Every change asks for the own password first (`reauthenticate`). An
-// address without TLS works, and the dialog says plainly that calls and their secret then travel readable.
+// which is sent once and never shown again. Every change asks for the signed-in user's password first
+// (`reauthenticate`). An address without TLS works, and the dialog says plainly that calls and their secret then travel
+// readable.
 import { BAlert, BButton, BFormGroup, BFormInput, BFormSelect, BModal } from "bootstrap-vue-next";
 import { computed, reactive, ref, useId, watch } from "vue";
 import { commands, editConnection, editConnectionSecret, newConnection } from "../api/generated";

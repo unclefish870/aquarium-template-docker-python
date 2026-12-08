@@ -81,7 +81,7 @@ workers, MCP's on its port, sending to MCP's Granian. It never opens a database:
   passed on as it comes and no longer continued.
 
 The Steward holds as many requests at once as their bodies fit into a share of the container's memory: the web's
-10 %, between 32 and 256, MCP's 2.5 %, between 8 and 64, the most of each without a limit; the memory regulator keeps
+10%, between 32 and 256, MCP's 2.5%, between 8 and 64, the most of each without a limit; the memory regulator keeps
 that much free (CTR-16), and further requests wait in the kernel.
 
 **Exactly once.** Every request that may change data (`POST`, `PUT`, `PATCH`, `DELETE`) and every tool call of MCP over
@@ -159,13 +159,13 @@ does it work with the machine's memory and cores.
 two:
 
 - **Up**, one worker at a time, for one of two reasons. The places: requests waited for a free worker longer than two
-  seconds, or more than 80 % of the places are busy, of the short ones (four per worker, CTR-15) or of all of them
+  seconds, or more than 80% of the places are busy, of the short ones (four per worker, CTR-15) or of all of them
   (its threads less one), either way at most as many as the Steward holds. Or the CPU, slow to rise: the web workers
   used 0.9 cores each for 30 seconds, and the next step for the CPU waits a minute. Either way only while the CPU has
-  room and the memory stays below 70 % with one more worker. Then it waits until the new worker answers and ten seconds
+  room and the memory stays below 70% with one more worker. Then it waits until the new worker answers and ten seconds
   more; only the first step after the start needs no such pause.
-- **A full CPU** gets no further worker: less than one core free for 15 seconds, the quota throttling more than 10 %
-  of the time, or, as an emergency brake, a pressure on the CPU above 60 %.
+- **A full CPU** gets no further worker: less than one core free for 15 seconds, the quota throttling more than 10%
+  of the time, or, as an emergency brake, a pressure on the CPU above 60%.
 - **Down**, one worker at a time and quickly: when the load fits into one worker fewer by every measure (half of the
   others' places of each kind, none waiting, the CPU of the web below 0.6 cores per worker on one fewer) for
   15 seconds, and 15 seconds after the last step. The oldest worker is drained: the Steward sends it nothing new,
@@ -182,15 +182,15 @@ nothing, and the regulator goes on up and down within the cap. The first choice 
 Docker's own limit (`cpus:`, `mem_limit:`), which the program measures. The deployment files of every target carry
 both as optional fields, empty (CTR-12).
 
-**The memory regulator** gives every cache its budget (DAT-18): the aim lies between 75 and 80 % of the limit, less
+**The memory regulator** gives every cache its budget (DAT-18): the aim lies between 75% and 80% of the limit, less
 what the Stewards may hold at once (CTR-15). Above it, or while tasks wait for memory, it frees at once what lies above
 the aim, from the caches in their order (Halo 1, the documents' caches, SQLite's page cache, Halo 2), each down to its
-least, and steps again only after five seconds, by when the processes applied it. Below 75 % it grows the caches that
-are full, by at most 1 % of the limit every ten seconds, shared by their hits per byte. What the caches hold above
+least, and steps again only after five seconds, by when the processes applied it. Below 75% it grows the caches that
+are full, by at most 1% of the limit every ten seconds, shared by their hits per byte. What the caches hold above
 their least counts as room for one more web worker or job, since they give it back.
 
-**The emergency mode** follows only when every cache holds its least and the memory is still short: above 85 % of the
-limit, or 10 % of the time tasks waited for memory, for a minute:
+**The emergency mode** follows only when every cache holds its least and the memory is still short: above 85% of the
+limit, or 10% of the time tasks waited for memory, for a minute:
 
 | Stage | Measure |
 | --- | --- |
@@ -200,9 +200,10 @@ limit, or 10 % of the time tasks waited for memory, for a minute:
 | 3 | no new jobs start; a clear warning |
 
 It changes one stage at a time and at most once every ten minutes, and returns only after ten minutes of relief (below
-70 %); while only two web workers run, stage 2 has none to take, and stage 1 steps down to 3 at once. It never stops running jobs itself; if memory still runs out, the kernel ends a process and `serve` or Granian
-starts it again (CTR-15), whose requests the Steward sends again. Every change is an event, a log entry, visible on the
-status page and in `/metrics`, and a notification when the event is among `notifications.events` (UI-16).
+70%); while only two web workers run, stage 2 has none to take, and stage 1 steps down to 3 at once. It never stops
+running jobs itself; if memory still runs out, the kernel ends a process and `serve` or Granian starts it again
+(CTR-15), whose requests the Steward sends again. Every change is an event, a log entry, visible on the status page and
+in `/metrics`, and a notification when the event is among `notifications.events` (UI-16).
 
 Thresholds and waiting times are constants in the code, backed by the load test and the measurements (QUA-14), never
 settings beyond the two caps.

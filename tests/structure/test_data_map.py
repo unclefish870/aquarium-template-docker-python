@@ -122,7 +122,7 @@ def test_a_wrong_backup_entry_is_found() -> None:
         (_place(kept=" "), "/data/files/ lacks kept"),
         (
             _place(backup=True),
-            "/data/files/: a backup holds only /config and the own external database",
+            "/data/files/: a backup holds only /config and the program's own external database",
         ),
         (
             _place(kind="config-folder", where="/config", module="example", name="example/"),

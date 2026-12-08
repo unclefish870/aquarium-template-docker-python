@@ -1,5 +1,6 @@
-// The own account (UI-08, SEC-09): a new password after the current one, with its strength; the preferences, own
-// or inherited, with the way back to the inherited one; the preferences as a file to download and to import.
+// The signed-in user's account (UI-08, SEC-09): a new password after the current one, with its strength; the
+// preferences, own or inherited, with the way back to the inherited one; the preferences as a file to download and to
+// import.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -174,7 +175,7 @@ describe("the user page", () => {
 });
 
 describe("the preferences as a file", () => {
-  it("exports the own preferences and hands them to the browser's download", async () => {
+  it("exports the signed-in user's preferences and hands them to the browser's download", async () => {
     preferences();
     const asked: Record<string, unknown>[] = [];
     server.use(
@@ -204,7 +205,7 @@ describe("the preferences as a file", () => {
     click.mockRestore();
   });
 
-  it("imports an uploaded document for the own account after a dry run", async () => {
+  it("imports an uploaded document for the signed-in user's account after a dry run", async () => {
     preferences();
     const calls: Record<string, unknown>[] = [];
     server.use(

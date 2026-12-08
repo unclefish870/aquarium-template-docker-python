@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Two-factor sign-in of the own account (block two-factor, SEC-09): set it up with the QR code for an authenticator
-// app and the first code, see the recovery codes once, switch it off again. Each step asks for the own password
-// first, as the commands demand. The QR code is the same as at the sign-in (QrCode.vue).
+// Two-factor sign-in of the signed-in user's account (block two-factor, SEC-09): set it up with the QR code for an
+// authenticator app and the first code, see the recovery codes once, switch it off again. Each step asks for the
+// signed-in user's password first, as the commands demand. The QR code is the same as at the sign-in (QrCode.vue).
 import { ShieldCheck } from "@lucide/vue";
 import { BAlert, BButton, BFormGroup, BFormInput } from "bootstrap-vue-next";
 import { ref, useId } from "vue";

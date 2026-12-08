@@ -383,7 +383,7 @@ def test_the_docker_secret_wins() -> None:
     assert connections.summary("home_assistant").secret == "docker"
 
 
-def test_the_own_certificate_authority_comes_from_its_docker_secret() -> None:
+def test_a_custom_certificate_authority_comes_from_its_docker_secret() -> None:
     connections = _connections({"connection_docs_ca": "PEM"})
     _edit(connections)("docs", url="https://docs.lan/", header="X-Api-Key")
     EditConnectionSecret(connections)("docs", secret="k")

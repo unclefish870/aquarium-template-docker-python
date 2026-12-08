@@ -76,12 +76,12 @@ and Vue never change the same page.
 **Consent.** The consent island shows which client asks, for which user, the host it sends the user back to, large,
 and where the client came from (the address of its metadata document an administrator allowed, or that it registered
 itself); then the roles the user may give it (UI-18, never `admin`) and the expiry, 90 days preselected. Allowing
-creates an access, so the island asks for the own password first unless the user confirmed it a few minutes before
-(`/api/v1/confirmation`, SEC-09). It then sends a real form with the CSRF token to the authorization endpoint of
+creates an access, so the island asks for the signed-in user's password first unless the user confirmed it a few minutes
+before (`/api/v1/confirmation`, SEC-09). It then sends a real form with the CSRF token to the authorization endpoint of
 `django-oauth-toolkit`, which keeps the code, PKCE and the redirect to the client's registered address; the page's
 policy lets the form's answer lead only to that address (`form-action`). "Deny" sends the client `access_denied`. No
-client skips the page. Without a session it leads to the sign-in first and back with `next`. It is a sign-in page
-like the others: the same frame, the same components, otherwise the same CSP.
+client skips the page. Without a session it leads to the sign-in first and back with `next`. It is a sign-in page like
+the others: the same frame, the same components, otherwise the same CSP.
 
 **Signed out.** Signing out (`POST /logout`, from the app) ends the session, answers `Clear-Site-Data: "cache"` and
 leads to `/logged-out`. Every `401` of the API says why in `X-Aquarium-Signed-Out`: `signed-out` (no session),
@@ -119,7 +119,7 @@ cause the log already names.
 
 | Topic | Django |
 | --- | --- |
-| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles, restores a backup and imports settings, which bring back or change both; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a customer account; code and API fields keep `account` |
+| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and custom roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles, restores a backup and imports settings, which bring back or change both; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); a custom role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the user's own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a customer account; code and API fields keep `account` |
 | ORM | every table of the program, with Django migrations per app (DAT-04): accounts, sessions and sign-in protection, the tables of the frame, of the blocks and of the platform in `/config/core.sqlite`, those of the program's own modules in `/config/program.sqlite` (DAT-03); the adapters use it below the ports, raw SQL only where the ORM cannot (DAT-14) |
 | Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area; the tables of `django-oauth-toolkit` too are managed only through catalog commands |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
@@ -132,10 +132,10 @@ security middleware) and nothing else keeps the program's logic in its use cases
 
 **Rejected alternatives.** "Django's admin": it writes past the use cases (no checks, events or undo) and is a second
 interface the CLI, API and MCP know nothing about. "Several roles per account, their rights added up": nobody sees at
-a glance what an account may do, and an access from outside could not be held to "at most what its account may". "Own
+a glance what an account may do, and an access from outside could not be held to "at most what its account may". "Custom
 roles that manage accounts or roles": a role could grant itself everything. "A separate `manage.py`": a second entry point next to the CLI. "`manage` passes everything on": `createsuperuser`
 and `changepassword` would manage accounts past the use cases and the audit (LOG-14).
-"Own values in `settings.py`": they would bypass the value precedence (FMT-11).
+"Custom values in `settings.py`": they would bypass the value precedence (FMT-11).
 
 ---
 
@@ -184,10 +184,10 @@ the block `external-access` also open to an access from outside (below):
 | verb `del` | `DELETE`, arguments in the query |
 | every other command that changes data, also one that deletes or overwrites on the way (`backup`, `restore`), and every long-running command, also a reading one (`verify`): it creates a job | `POST`, arguments as one JSON object |
 | `reads_without` (`set` without `value`) | additionally `GET` for the reading form |
-| `Level` and role | the account's one role decides (UI-04): `read` the commands of level `read`, `operate` also those of level `operate`, `admin` every command, an own role the commands it grants; an access from outside its own role, within its user's (below); checked for every call in one place, also for a job continued or a schedule's run, else 403 |
+| `Level` and role | the account's one role decides (UI-04): `read` the commands of level `read`, `operate` also those of level `operate`, `admin` every command, a custom role the commands it grants; an access from outside its own role, within its user's (below); checked for every call in one place, also for a job continued or a schedule's run, else 403 |
 | exit code | HTTP status: 2 → 400, 3 → 500 (400 when the call's input is at fault), 4 → 502, 5 → 422, 6, 7 and 130 → 409, 1 → 500; a missing object → 404, not allowed → 403, an old version → 412 |
 | confirmation (CLI-07) | `dry_run` returns the preview, `confirm: true` carries it out; without either, 400 |
-| `reauthenticate` | a fresh confirmation of the own password (`POST /api/v1/confirmation`), else 403 (SEC-09); never through an access from outside |
+| `reauthenticate` | a fresh confirmation of the signed-in user's password (`POST /api/v1/confirmation`), else 403 (SEC-09); never through an access from outside |
 | secret argument | only in the body of a `POST`, `writeOnly` and `format: password` in OpenAPI, never in a response, masked in the log |
 
 Arguments carry the use case's parameter names (`dry_run`); an argument not given is left out: `null` in the body
@@ -211,7 +211,7 @@ browser reports, the OpenAPI document, and in development mode the workbench's d
 the same generator; a structural test checks that no JSON
 endpoint is without a schema.
 
-The own generator writes from the catalog: the OpenAPI document (`/api/openapi.json` behind the login, and
+The program's own generator writes from the catalog: the OpenAPI document (`/api/openapi.json` behind the login, and
 `docs/openapi.json` with a drift test), with `x-aquarium` for what the catalog knows beyond OpenAPI (level,
 confirmation, version, pages), the TypeScript types, the client, the Zod schemas, the query keys of Pinia Colada,
 and per command what the interface must know before calling it (confirmation, password, version, job), which
@@ -242,9 +242,9 @@ stay the program's.
   role and expiry chosen there; allowing it again replaces it. Every kind is listed and revoked the same way; revoking
   a connection ends its tokens and refresh tokens at once, and `new access` makes none. A token or a secret is shown
   once, at creation, and stored only as its hash (SEC-09).
-- **Role.** Every access has exactly one role, chosen at creation: `read`, `operate` or an own role, **never
+- **Role.** Every access has exactly one role, chosen at creation: `read`, `operate` or a custom role, **never
   `admin`**. It is the access's OAuth scope. At every call the access may run what its role grants and its user's
-  role grants at that moment, never more; a user whose role shrinks takes their accesses with them. An own role with
+  role grants at that moment, never more; a user whose role shrinks takes their accesses with them. A custom role with
   commands of the level `admin` may be given; on creating and assigning, the program says plainly what stays closed
   from outside all the same. Never through an access, whatever its role: a command marked `reauthenticate`, and
   managing users, roles and accesses.
@@ -267,7 +267,7 @@ Swagger UI in one wrapper component, reading `/api/openapi.json`; there is no ot
 read-only ("Try it out" off), in development mode "Try it out" is on. This is the only place where three exceptions
 apply, and only here: Swagger UI brings React and manages its own DOM (STK-04); its own labels stay English, with a
 short note in the UI languages from i18n at the top ("the API is code, its reference is in English"); its look is
-brought as close to Bootstrap as possible by an own stylesheet that maps Swagger UI's classes to the tokens of
+brought as close to Bootstrap as possible by a custom stylesheet that maps Swagger UI's classes to the tokens of
 `ui.json`, in light and dark. Everything else applies in full: administrators only, CSP without loosening, a workbench
 section, keyboard operation, and the contrast measurement, whose findings are fixed in that stylesheet.
 
@@ -277,7 +277,7 @@ with no second description; each access is one thing with one role that its user
 keeps the OAuth details right.
 
 **Rejected alternatives.** "Django REST Framework or Django Ninja": a second description of every command next to the
-catalog (STK-07). "API keys of our own or `djangorestframework-api-key`": an own store of secrets with its hashing,
+catalog (STK-07). "API keys of our own or `djangorestframework-api-key`": a custom store of secrets with its hashing,
 expiry and revocation, or a package that needs DRF; and MCP over the network needs OAuth anyway. "JSON Web Tokens":
 they cannot be revoked before they expire. "A bearer token on every address": a stolen token would open the pages and
 the password confirmation. "`admin` for an access": one leaked token would be the whole program. "CORS for scripts in
@@ -348,7 +348,7 @@ below the connection's base address, its parameters and body) and reads the answ
   `basic`), the path that tells whether it answers, an optional `multiple: true` when an installation connects to
   several endpoints of the same kind (for example several weather stations or printers), and a text
   `status.connection_name.<need>` in every UI language. Where a service is and its secret belong to the installation:
-  an administrator sets a single need on the page "Connections" or with `edit connection` and
+  an administrator sets a single need on the "Connections" page or with `edit connection` and
   `edit connection-secret`, and adds named instances of a `multiple` need with `new connection <name> --need <need>`
   (globally unique `<name>`, never ending in `_ca`, the end of a connection's CA secret `connection_<name>_ca`); a
   named connection whose need an update no longer has as `multiple` is never called, `dir connection` lists it, and

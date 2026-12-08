@@ -101,7 +101,7 @@ class InMemoryPreferences:
 
 @dataclass
 class InMemoryRoleStore:
-    """The fixed roles and own roles by name, over the roles of an account store's accounts."""
+    """The fixed roles and custom roles by name, over the roles of an account store's accounts."""
 
     accounts: InMemoryAccountStore
     own: dict[str, tuple[str, ...]] = field(default_factory=dict)

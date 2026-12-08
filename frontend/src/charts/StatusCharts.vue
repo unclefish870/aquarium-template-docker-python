@@ -29,7 +29,7 @@ const clock = computed(
 );
 const time = (at: number) => clock.value.format(at);
 const percent = (value: number | null) =>
-  value === null ? "–" : `${format(Math.round(value * 10) / 10)} %`;
+  value === null ? "–" : t("vue.charts.percent", { value: format(Math.round(value * 10) / 10) });
 const count = (value: number | null) => (value === null ? "–" : format(value));
 
 function timeAxis() {
@@ -51,7 +51,7 @@ function memory(tokens: ChartTokens) {
     legend: { top: 0, type: "scroll" },
     grid: { top: 40, left: 56, right: 56, bottom: 32 },
     xAxis: timeAxis(),
-    yAxis: { type: "value" as const, min: 0, max: 100, axisLabel: { formatter: "{value} %" } },
+    yAxis: { type: "value" as const, min: 0, max: 100, axisLabel: { formatter: (value: number) => percent(value) } },
     tooltip: { trigger: "axis" as const, formatter: tooltipText(time, (_id, value) => percent(value)) },
     series: [
       {

@@ -131,7 +131,7 @@ halves (`platform/restore_handover.py`):
   The Watcher ends every other registered process after five seconds (reason `restoring`, no fault of a request); a
   command line's parent starts its child again once the switch is over, with the same request ID. Without `serve`, the
   process that started the job and waits for it switches, the command line's. When the processes with a database have
-  not ended after two minutes, `serve` gives the switch up, starts them again, and the data stay as they were. The log
+  not ended after two minutes, `serve` gives the switch up, starts them again, and the data stays as it was. The log
   says `restore_switch` at each step.
 - **The switch itself** takes multiwriter's lock of every database exclusively, so that it runs only while no process,
   no other thread of its own either, has one open; one that opens meanwhile waits and starts on fresh shared files.

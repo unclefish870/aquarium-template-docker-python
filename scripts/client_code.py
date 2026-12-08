@@ -92,7 +92,7 @@ def render(document: Schema, program: str) -> str:
         '  grant: "role" | "own" | "manage";',
         "  /** Changing or deleting: the interface shows the dry run first (UI-07). */",
         "  confirm: boolean;",
-        "  /** Runs only after a fresh confirmation of the own password (SEC-09). */",
+        "  /** Runs only after a fresh confirmation of the signed-in user's password (SEC-09). */",
         "  reauthenticate: boolean;",
         "  /** Sends `If-Match` with the version of the record (UI-08). */",
         "  versioned: boolean;",

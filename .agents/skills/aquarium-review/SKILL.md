@@ -143,7 +143,7 @@ The binding text is in [rules-review.md](references/rules-review.md). Cite the I
 | REV-01 | A rule review and an acceptance review in a fresh context, at the frequency of the working agreement and over the whole project in the closing milestone; results in `records/reviews/`, every finding fixed or justified |
 | REV-02 | The most independent method the tool offers: a subagent, else a new session with the prompt, else a self-review marked "not independent" |
 | REV-03 | "Done" only with green gates at the agreed level, and everything not run named |
-| REV-04 | Reports in a fixed order: deviations, unmet criteria, not run, collected questions, results, own decisions, suggestions, next steps |
+| REV-04 | Reports in a fixed order: deviations, unmet criteria, not run, collected questions, results, the agent's own decisions, suggestions, next steps |
 | REV-05 | Rule gaps collected quietly, shown after the done message, sent to Aquarium only with consent |
 
 Applied here as well: AUT-04 (the frequency), AUT-06, AUT-08 (in `aquarium-workflow`); GIT-05, GIT-06, GIT-08 (in

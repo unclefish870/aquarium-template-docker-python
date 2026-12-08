@@ -167,8 +167,8 @@ A test is never deleted, skipped, marked `xfail` or loosened to reach green (AUT
 | Rule | In one sentence |
 | --- | --- |
 | QUA-09 | Unit, contract, integration, end-to-end and structural tests; random order, time limit, no network; tests stay short |
-| QUA-10 | Test first; every criterion has a test with its ID; coverage limits (90 % for kernel, domain and application, the interface's limits in Vitest) when the user chose them |
-| QUA-11 | Mutation testing of the changed files with mutmut and Stryker when the user chose it, at least 80 % killed, every survivor killed or justified; every file only in the template |
+| QUA-10 | Test first; every criterion has a test with its ID; coverage limits (90% for kernel, domain and application, the interface's limits in Vitest) when the user chose them |
+| QUA-11 | Mutation testing of the changed files with mutmut and Stryker when the user chose it, at least 80% killed, every survivor killed or justified; every file only in the template |
 | QUA-12 | Hypothesis for every parser and adapter of Aquarium Core, fast-check for its interface's reading and formatting functions; for the project's own ones when the user chose it |
 | QUA-13 | Structural tests check the repository's own rules |
 | QUA-14 | The gates `fast`, `check`, `full`, `mutation`; the script picks the tests; the minimum every project keeps, the rest is the user's choice |

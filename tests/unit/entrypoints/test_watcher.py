@@ -1428,7 +1428,7 @@ def test_the_regulator_reads_the_cores_of_the_container_and_the_places_of_the_st
     _answered(watcher, clock, 1, 2)
     clock.advance(15.0)
     meter.pressure = Cpu(0.0, used=101.5)
-    # 30 of the steward's 32 places: more than 80 %, though two workers have 64 threads.
+    # 30 of the steward's 32 places: more than 80%, though two workers have 64 threads.
     _steward_counted(places, busy=30)
     watcher.round(0)
     decided = watcher.state.capacity
@@ -1498,7 +1498,7 @@ def test_the_memory_regulator_reads_the_reports_and_writes_the_budget(
         _register(places, kernel, pid)
         _reported(places, pid, 16 << 20, 10)
     _serving(places, 1, 2)
-    meter.reading = Memory(int(0.9 * (8 << 30)), 8 << 30)  # above 80 %: the caches give
+    meter.reading = Memory(int(0.9 * (8 << 30)), 8 << 30)  # above 80%: the caches give
     watcher.round(0)
     state = read_watcher_state(places.state)
     assert state is not None
@@ -1538,7 +1538,7 @@ def test_a_rack_cache_near_its_ceiling_is_reported_once_until_it_fell_again(
     tmp_path: Path,
     events: pytest.LogCaptureFixture,
 ) -> None:
-    """DAT-18: 80 % of half the tmpfs (1 GiB here, so 512 MiB), again only after 70 %."""
+    """DAT-18: 80% of half the tmpfs (1 GiB here, so 512 MiB), again only after 70%."""
     meter = Meter()
     meter.reading = Memory(1 << 30, 8 << 30)  # plenty of memory: no step of the budget
     watcher = _watcher(replace(places, rack_cache=tmp_path / "cache"), kernel, clock, gauges=meter)
@@ -1558,8 +1558,8 @@ def test_a_rack_cache_near_its_ceiling_is_reported_once_until_it_fell_again(
         "tmpfs": 1 << 30,
     }
     assert warned_after(500 << 20) == 1  # once while it lasts
-    assert warned_after(380 << 20) == 1  # above 70 %: still the same fill
-    assert warned_after(300 << 20) == 1  # below 70 %: the next fill is reported again
+    assert warned_after(380 << 20) == 1  # above 70%: still the same fill
+    assert warned_after(300 << 20) == 1  # below 70%: the next fill is reported again
     assert warned_after(450 << 20) == 2
 
 

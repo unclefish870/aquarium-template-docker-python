@@ -44,10 +44,10 @@ take the whole width.
   partial, not a breakpoint of the window.
 - Check every view at 390 × 844 (the phone of the browser tests) and at 1280 wide, in both schemes.
 
-## 3. Own styles
+## 3. Custom styles
 
 **When.** Only when the parts and the kept utilities cannot say it: a layout of its own (a calendar grid, a board),
-the size of a measured area, a detail of an own component. Not for color, size or shadow on existing parts.
+the size of a measured area, a detail of a custom component. Not for color, size or shadow on existing parts.
 
 **How a partial looks:**
 

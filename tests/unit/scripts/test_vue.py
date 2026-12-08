@@ -205,7 +205,7 @@ def test_mutation_of_named_files_keeps_every_exclusion_of_the_configuration() ->
 
 
 def test_mutation_shards_partition_every_configured_file_without_overlap(tmp_path: Path) -> None:
-    """QUA-11: parallel CI frontend mutation shards cover 100 % of mutated TS files once."""
+    """QUA-11: parallel CI frontend mutation shards cover 100% of mutated TS files once."""
     fe = tmp_path / "frontend"
     fe.mkdir()
     (fe / vue.STRYKER_CONFIG).write_text(
@@ -305,7 +305,7 @@ def test_mutation_score_combines_shards_with_exact_stryker_formula(tmp_path: Pat
         ),
         encoding="utf-8",
     )
-    # 4 detected (3 Killed + 1 Timeout) of 5 valid (4 + 1 Survived) = 80.0 % -> passes 80 % break
+    # 4 detected (3 Killed + 1 Timeout) of 5 valid (4 + 1 Survived) = 80.0% -> passes 80% break
     assert vue.mutation_score([r1, r2], ROOT / "frontend") == 0
     r2.write_text(
         json.dumps(
@@ -322,7 +322,7 @@ def test_mutation_score_combines_shards_with_exact_stryker_formula(tmp_path: Pat
         ),
         encoding="utf-8",
     )
-    # 3 of 5 valid = 60.0 % -> fails 80 % break
+    # 3 of 5 valid = 60.0% -> fails 80% break
     assert vue.mutation_score([r1, r2], ROOT / "frontend") == 1
 
 

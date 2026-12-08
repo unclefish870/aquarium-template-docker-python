@@ -65,7 +65,7 @@ APP = "/app/"
 MANIFEST_TYPE = "application/manifest+json"
 APP_ICONS = Path("frontend") / "app-icons"
 # The icons of the manifest: file, size, purpose. A maskable icon keeps its picture in the inner
-# 80 %, the platform cuts the rest to its shape; icon.svg is drawn so that one picture serves both.
+# 80%, the platform cuts the rest to its shape; icon.svg is drawn so that one picture serves both.
 MANIFEST_ICONS = (
     ("icon-192.png", "192x192", "any"),
     ("icon-512.png", "512x512", "any"),

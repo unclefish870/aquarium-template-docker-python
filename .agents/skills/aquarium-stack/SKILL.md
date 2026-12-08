@@ -1,6 +1,6 @@
 ---
 name: aquarium-stack
-description: "The Aquarium package and what enters or leaves it: one tool per purpose (STK-02), building on what exists, no second tool even on request, packages before own code (STK-08), going beyond with wrapper and ADR, blocked tools, adding, removing, updating Python and npm packages, the 5-day wait and its one-time switch, block lists in blocks.toml, the program's license, classes, audit, THIRD_PARTY_NOTICES.md, licenses.toml, updating Python, TypeScript, Node.js, toolchain. Use when: a library, package, framework or external program is needed, considered, added, removed or updated; a general task is about to be solved with own code; the user asks for a specific tool; a Dependabot pull request, a pip-audit, npm audit, license audit or deptry finding; choosing or checking a license; the newest Python version. Not for: how an area uses its tools (area skills), files or programs in the image (aquarium-container), releases and standards updates (aquarium-release), security findings in own code (aquarium-security)."
+description: "The Aquarium package and what enters or leaves it: one tool per purpose (STK-02), building on what exists, no second tool even on request, packages before custom code (STK-08), going beyond with wrapper and ADR, blocked tools, adding, removing, updating Python and npm packages, the 5-day wait and its one-time switch, block lists in blocks.toml, the program's license, classes, audit, THIRD_PARTY_NOTICES.md, licenses.toml, updating Python, TypeScript, Node.js, toolchain. Use when: a library, package, framework or external program is needed, considered, added, removed or updated; a general task is about to be solved with custom code; the user asks for a specific tool; a Dependabot pull request, a pip-audit, npm audit, license audit or deptry finding; choosing or checking a license; the newest Python. Not for: how an area uses its tools (area skills), files or programs in the image (aquarium-container), releases and standards updates (aquarium-release), security findings in custom code (aquarium-security)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -15,8 +15,8 @@ Which tool serves which purpose, and how anything enters, changes or leaves the 
    package covers, with its rule of use and what it is not for. A need is built with what the program already has,
    never beside it; a second tool for a purpose of the package is never added, not even when the user asks (STK-01,
    STK-05).
-2. **Packages before own code, beyond the package by fixed rules.** A solved problem is solved with a package, made
-   to fit with a wrapper, glue and translation even at considerable effort; own code only where a limit of STK-08 is
+2. **Packages before custom code, beyond the package by fixed rules.** A solved problem is solved with a package, made
+   to fit with a wrapper, glue and translation even at considerable effort; custom code only where a limit of STK-08 is
    proven. Base first, search widely, weigh several candidates, nothing twice, exactly one wrapper, an ADR and a row
    in the project's purpose table (STK-06). The template recommends no tools; it gives the rules to choose them.
 3. **Every package is pinned, waited for, licensed and owned.** Added with uv or npm in the dev container, exactly
@@ -72,12 +72,12 @@ table "Purpose table" of `docs/architecture.md`, each with its ADR.
    architectures and the image's Python, CSP, offline, size, accessibility, overlap, data). The best one is taken and
    made to fit with a wrapper, glue and translation, even at considerable effort; a weakness is closed around it
    first, a change inside it only as a controlled exception (isolated patch, licensed, recorded, offered upstream). A
-   detour that keeps a package beats a shortcut with own code, and a tie goes to the package. Own code only where a
-   limit is proven: none exists; unsuitable (misses the core even with a change inside); out of proportion (the glue
-   does the core and leaves an empty shell, fragile private internals, or an extreme dependency weight); harm
-   elsewhere (security, architecture, a second tool, a blocked one); or excluded by license or rule. The ADR holds the
-   evidence; the agent decides and records it, and asks only in expert mode (AUT-01).
-   Existing own code is examined again only when it must change anyway, causes problems, or a major upgrade is due.
+   detour that keeps a package beats a shortcut with custom code, and a tie goes to the package. Custom code only where
+   a limit is proven: none exists; unsuitable (misses the core even with a change inside); out of proportion (the glue
+   does the core and leaves an empty shell, fragile private internals, or an extreme dependency weight); harm elsewhere
+   (security, architecture, a second tool, a blocked one); or excluded by license or rule. The ADR holds the evidence;
+   the agent decides and records it, and asks only in expert mode (AUT-01). Existing custom code is examined again only
+   when it must change anyway, causes problems, or a major upgrade is due.
 6. **Integrate once:** one component or composable in the interface, one adapter behind a port in the backend, one
    wrapper of the tool runner for an external program; tokens, i18n texts, a workbench section for a visible part,
    tests.
@@ -86,7 +86,7 @@ table "Purpose table" of `docs/architecture.md`, each with its ADR.
    of `docs/architecture.md`.
 
 The agent chooses the tool; that is an expert question with a rule. In autonomous and guided mode the agent decides
-packages, fixes, changes inside a package and own code itself and records them (ADR, `records/decisions.md`, the
+packages, fixes, changes inside a package and custom code itself and records them (ADR, `records/decisions.md`, the
 report); only in expert mode it asks, with purpose, tool, license class, weight and its recommendation (AUT-01). A
 license question is W3 in every mode; a package that changes the plan or the image significantly is W5. In planning, every dependency is in the
 plan's `dependencies` with purpose and license class (PRI-12). Details, how to check each point and the ADR:
@@ -191,7 +191,7 @@ The procedure with the checks before and after, TypeScript and Python updates, D
 | STK-05 | No alternative to a package tool, not even on request; the rule cannot be loosened |
 | STK-06 | Extending beyond the package: base first, search, nothing twice, one wrapper, an ADR; the selection rules |
 | STK-07 | The blocked tools in `config/build/blocked.toml`, checked by a structural test |
-| STK-08 | Packages before own code: made to fit even at effort, a tie goes to the package; own code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a change inside a package as a controlled exception; existing own code left alone unless an occasion comes |
+| STK-08 | Packages before custom code: made to fit even at effort, a tie goes to the package; custom code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a change inside a package as a controlled exception; existing custom code left alone unless an occasion comes |
 | LIC-01 | The program's license is the user's choice; the Aquarium notice stays visible |
 | LIC-02 | The class matrix decides what may be imported, linked or called |
 | LIC-03 | Calling a program is aggregation; its license does not reach the program's code |
@@ -225,7 +225,7 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
 | TypeScript 7 installed plainly | vue-tsc and typescript-eslint load the TypeScript API, which 7.0 does not ship: TypeScript 7 only with the 6.0 API beside it ([guide-updates.md](references/guide-updates.md) §5) |
 | bumping `@vueuse/core` or `@vueuse/integrations` to 15.x | stay on 14.x while `bootstrap-vue-next` pins VueUse 14; mixing 14 and 15 puts two copies of VueUse into the bundle |
 | a blocked package "only as a dependency, so fine to import" | a dependency may bring it; the program never imports it (STK-07) |
-| "it is only a few lines, I will write it myself" (a date parser, a retry loop, a CSV dialect, a slug function) | the package that does it, made to fit; own code only under a proven limit (STK-08) |
+| "it is only a few lines, I will write it myself" (a date parser, a retry loop, a CSV dialect, a slug function) | the package that does it, made to fit; custom code only under a proven limit (STK-08) |
 | dropping a package because its interface is awkward or needs translating | a wrapper that translates; the detour beats the shortcut (STK-08) |
 
 ## 10. Never
@@ -234,8 +234,8 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
   program imports.
 - A blocked tool; a tool chosen without weighing candidates; an addition without its wrapper, its ADR and its row in
   the purpose table.
-- Own code for a general task without a proven limit of STK-08 and its ADR; "fewer lines", "fewer dependencies" or
-  "own code would be just as good" as the reason.
+- Custom code for a general task without a proven limit of STK-08 and its ADR; "fewer lines", "fewer dependencies" or
+  "custom code would be just as good" as the reason.
 - A change inside a package outside the controlled exception of STK-08: edits in an installed package, a copy of its
   code in the program, a patch without its ADR.
 - Replacing an Aquarium part (base, building block, Aquarium Core) with another package (STK-05).

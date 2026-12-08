@@ -18,9 +18,9 @@ and per world of data), **Build on what is there**, **Proven before new**, **Not
 store has a bound, the Regulator fits the program to the machine), **Everything in the image**, **Data is not code**
 and **Shown, not claimed**. ARC-15 states each with what follows from it and how it is checked.
 
-The own parts of Aquarium Core carry names, used the same way in the code, the logs, `status` and this document: the
+Aquarium Core's own parts carry names, used the same way in the code, the logs, `status` and this document: the
 **Steward**, the **Watcher**, the **Regulator**, the **Scribe**, **Aquarium Halo**, the **Aquarium Gateways** and the
-**Aquarium CLI**. Everything else is a well-tried package used by its rule of use.
+**Aquarium CLI**. Everything else is a proven package used by its rule of use.
 
 ## Layers
 
@@ -84,7 +84,7 @@ entry points (DAT-14), and each tool of a gateway in that gateway (ARC-14).
 | `backup` | backup, verify, list, restore and clean-up (BAK) | base |
 | `transfer` | every upload and download over HTTP, in pieces and as streams, each for a registered purpose (DAT-01) | base |
 | `protection` | originals kept before a job changes files, the undo log, `undo job` (DAT-12) | base |
-| `example` | the reference for a business module: domain, use case, port, adapter, fake, contract test, a job, a tool, own tables | reference, removed in the setup step | <!-- aquarium:block example -->
+| `example` | the reference for a business module: domain, use case, port, adapter, fake, contract test, a job, a tool, its own tables | reference, removed in the setup step | <!-- aquarium:block example -->
 | `dashboard` | where each account put the tiles of the dashboards, kept with the documents and with the account's preferences | building block | <!-- aquarium:block dashboard -->
 
 A program adds its own business modules beside these, each with its own domain, use cases and data (ARC-03). Until
@@ -101,7 +101,7 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 | `accounts` | user store, preference store | Django's users and sessions, preferences as settings of the user |
 | `jobs` | queue and job store, output store, processes, capacity, workers, task | Django models, child processes, the container's cgroup |
 | `schedules` | schedule store, command lines, cron, owners, runs | Django models; the catalog and the queue through the entry points |
-| `backup` | archive store, data source, own key, running jobs, maintenance | tar archives with a signed manifest, the files of `/config`, the maintenance flag |
+| `backup` | archive store, data source, its own key, running jobs, maintenance | tar archives with a signed manifest, the files of `/config`, the maintenance flag |
 | `backup` with `external-db` | external data | the external database's export | <!-- aquarium:block external-db -->
 | `transfer` | upload store, exports, the purposes modules register | files on `/config` (unfinished uploads, `outbox/downloads/`) |
 | `protection` | undo log, originals | Django models, copies below `/data/originals` |
@@ -112,7 +112,7 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 
 Every piece of data the program keeps or reads is internal or external, and the wall between the two is never crossed
 (ARC-14). The program's own data, its state, accounts, settings, jobs, caches, sessions and locks, live in the
-**Sanctum** on `/config` and in memory; external data pass only through the **Aquarium Gateways**. Each world of
+**Sanctum** on `/config` and in memory; external data passes only through the **Aquarium Gateways**. Each world of
 data has exactly one tool, and nothing reaches its data past that tool:
 
 | World | Side | Tool | Place |
@@ -193,7 +193,7 @@ caller gets 503 with `Retry-After`; a request that ended a worker twice is a poi
 (`src/app/platform/regulator.py`) adds a web worker when requests wait or the places fill, removes one when the load
 fits into one fewer, and gives the jobs the cores the web does not use; the memory regulator
 (`src/app/platform/memory_regulator.py`) gives every cache its budget, so that the memory used stays between 75 and
-80 % of the limit. Only when every cache holds its least does the emergency mode follow, in three stages. Two optional
+80% of the limit. Only when every cache holds its least does the emergency mode follow, in three stages. Two optional
 caps, `WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, only lower the most.
 
 **A command in a terminal** (`docker exec … aquarium <command>`) is a parent and its child: the parent announces the
@@ -333,9 +333,9 @@ all of that (SET-03), and a structural test assigns every file of the repository
 | `installable-app` | asked | the program can be installed from the browser like an app, with its own icon and window | <!-- aquarium:block installable-app -->
 | `feedback` | asked | a tone, a spoken sentence or a notification of the system when one of the user's jobs has ended | <!-- aquarium:block feedback -->
 | `external-db` | asked (question `working_data`) | the program keeps working data in an external database (PostgreSQL) | <!-- aquarium:block external-db -->
-| `sortable` | by need | a list whose order the user decides, by dragging or with the keyboard | <!-- aquarium:block sortable -->
+| `sortable` | by need | a list the user reorders by dragging or with the keyboard | <!-- aquarium:block sortable -->
 | `dashboard` | by need | a view whose tiles the user arranges and resizes | <!-- aquarium:block dashboard -->
-| `panes` | by need | two areas side by side whose sizes the user changes, such as a list and its details | <!-- aquarium:block panes -->
+| `panes` | by need | two resizable panes side by side, such as a list and its details | <!-- aquarium:block panes -->
 | `example`, `example-db` | reference | the reference business module and its table in the external database; no choice, removed in the setup step | <!-- aquarium:block example -->
 
 <!-- aquarium:begin block external-connections -->

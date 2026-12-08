@@ -18,7 +18,7 @@ processes, so that its rules are tested with readings alone.
   the CPU, slow to rise: the web workers used `CPU_HIGH` cores each for `CPU_HIGH_SECONDS` without
   a pause; then the next step for the CPU waits `CPU_UP_PAUSE_SECONDS`. A worker runs Python one
   thread at a time, so it is full long before its threads are. Either way only while the CPU has
-  room **and** the memory stays below `WEB_MEMORY_SHARE` (70 %) with one more worker, the mark of
+  room **and** the memory stays below `WEB_MEMORY_SHARE` (70%) with one more worker, the mark of
   the job slots too, so that the jobs and the caches keep room; there is no fixed number beyond
   one per core. Then it waits until the new worker answers and `UP_PAUSE_SECONDS` more; only the
   first step after the start needs no such pause, since no worker is new then.
@@ -92,7 +92,7 @@ LIFETIME_SECONDS = 24 * 3600.0
 RENEW_BYTES = 768 * 1024 * 1024
 RENEW_GAP_SECONDS = 300.0
 # One more web worker only while the memory stays below this share of the limit with it: the mark
-# at which the job slots admit (CTR-16), below the 85 % of the emergency mode.
+# at which the job slots admit (CTR-16), below the 85% of the emergency mode.
 WEB_MEMORY_SHARE = 0.70
 # What one more worker takes as long as none was measured: about 150 MB under load in the image.
 WORKER_BYTES = 160 * 1024 * 1024

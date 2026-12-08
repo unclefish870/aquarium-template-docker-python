@@ -10,7 +10,7 @@ import { initialsOf } from "../../src/components/InitialsAvatar.vue";
 
 const View = defineComponent({ template: "<p />" });
 const t = (key: string) => `<${key}>`;
-/** An account of the role `operate`, an administrator, and one of an own role with `backup` alone. */
+/** An account of the role `operate`, an administrator, and one of a custom role with `backup` alone. */
 const MEMBER: Grants = { admin: false, commands: ["dir_job", "stop_job"] };
 const ADMIN: Grants = { admin: true, commands: null };
 const BACKUPS: Grants = { admin: false, commands: ["backup"] };
@@ -94,7 +94,7 @@ describe("the command palette's entries", () => {
     expect(search(entries, "zzzz")).toEqual([]);
   });
 
-  it("offers the three themes as the command line set for the own account", () => {
+  it("offers the three themes as the command line set for the signed-in user's account", () => {
     const choose = vi.fn();
     const entries = themeEntries(t, "ada", choose);
     expect(entries.map((entry) => entry.detail)).toEqual([

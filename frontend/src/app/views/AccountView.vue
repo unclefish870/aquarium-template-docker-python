@@ -1,15 +1,13 @@
 <script setup lang="ts">
-// The own account (UI-08, SEC-09), for everyone: a new password after the current one, with its strength while one
-// types; the preferences theme and language, each the account's own choice or inherited from its role or the
+// The signed-in user's account (UI-08, SEC-09), for everyone: a new password after the current one, with its strength
+// while one types; the preferences theme and language, each the account's own choice or inherited from its role or the
 // program, with the way back to the inherited one, and the message of a change offers to undo it; they are the
 // account's settings, shown and changed with `set <key> --user <itself>` at the version they were read at (UI-08,
-// FMT-07); two-factor sign-in
-// (block two-factor); the way to the own accesses from outside (block external-access); the tones, speech and
-// notifications for the account's jobs (block feedback); the preferences as
-// a JSON document to take elsewhere, downloaded and never kept, and one uploaded to import after a dry run (FMT-07,
-// module `transfer`). A change of
-// preferences reaches the other tabs at once (tabs.ts). Other browsers signed in to the account are signed out by a new
-// password, this one stays.
+// FMT-07); two-factor sign-in (block two-factor); the way to the signed-in user's accesses from outside (block
+// external-access); the tones, speech and notifications for the account's jobs (block feedback); the preferences as a
+// JSON document to take elsewhere, downloaded and never kept, and one uploaded to import after a dry run (FMT-07,
+// module `transfer`). A change of preferences reaches the other tabs at once (tabs.ts). Other browsers signed in to the
+// account are signed out by a new password, this one stays.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BButton, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, reactive, ref, useId } from "vue";
@@ -134,7 +132,7 @@ async function prefer(key: Preference, value: string | null): Promise<void> {
   }
 }
 
-/** Undoes a change at the version it left: the own value before comes back, or none, so that it inherits again. */
+/** Undoes a change at the version it left: the previous value comes back, or none, so that it inherits again. */
 async function takeBack(key: Preference, before: Entry, version: number): Promise<string> {
   try {
     const value = storedHere(before, "user") ? { value: before.value } : { reset: true };

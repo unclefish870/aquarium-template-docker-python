@@ -21,7 +21,7 @@ afterEach(unmountAll);
 const button = (wrapper: Awaited<ReturnType<typeof mountApp>>["wrapper"], text: string) =>
   wrapper.findAll("button").find((found) => found.text() === text);
 
-/** Answers the confirmation of the own password, and records the passwords sent. */
+/** Answers the confirmation of the signed-in user's password, and records the passwords sent. */
 function confirming(): string[] {
   const sent: string[] = [];
   server.use(
@@ -33,7 +33,7 @@ function confirming(): string[] {
   return sent;
 }
 
-/** Types the own password into the dialog once it is open and confirms with `label`. */
+/** Types the signed-in user's password into the dialog once it is open and confirms with `label`. */
 async function confirmWith(label: string): Promise<void> {
   typeInto(await shown<HTMLInputElement>(".modal input[type=password]"), "mine");
   (await enabled(".modal button", label)).click();
@@ -112,7 +112,7 @@ describe("the users", () => {
     expect(rows[2]).toContain("never");
   });
 
-  it("get a new one after the own password, with the strength of its password", async () => {
+  it("get a new one after the signed-in user's password, with the strength of its password", async () => {
     const passwords = confirming();
     const made: Record<string, unknown>[] = [];
     server.use(
@@ -157,7 +157,7 @@ describe("the users", () => {
     expect(asked).toEqual([]);
   });
 
-  it("are deleted after the dry run and the own password", async () => {
+  it("are deleted after the dry run and the signed-in user's password", async () => {
     confirming();
     const calls: string[] = [];
     server.use(
@@ -239,7 +239,7 @@ describe("the roles", () => {
     expect(button(wrapper, "Rename")).toBeDefined();
   });
 
-  it("get a new one like another after the own password", async () => {
+  it("get a new one like another after the signed-in user's password", async () => {
     confirming();
     const made = recording("/api/v1/new/role", {
       name: "viewer",
@@ -327,7 +327,7 @@ describe("the roles", () => {
     expect(button(wrapper, "Save")).toBeUndefined();
   });
 
-  it("are given to an account after the own password, never to the own one", async () => {
+  it("are given to an account after the signed-in user's password, never to the signed-in user's own account", async () => {
     confirming();
     const changed = recording("/api/v1/edit/user", {
       name: "ben",

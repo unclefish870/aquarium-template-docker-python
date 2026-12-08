@@ -95,8 +95,8 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | `cache_failed` | the rack cache failed while the program ran; the request or command failed | the event names the cause; restart the container, which empties the cache |
 | a job does not start: a tool is `missing` or `unfit` | an external program the job needs is not there or of another version | `status` names it; the start that found it logged `tool_unusable` |
 | `config_volume_full` | too little room on `/config` for a backup or an upload | free space, or give the volume more; `status` shows what `/config` holds |
-| `scratch_full` | a command's large intermediate data find no place with room for their estimate: `/tmp` keeps three quarters of its 128 MiB free, `/config` and `/data` keep 1 GiB or 10 % of their disk free ([data.md](data.md#what-config-holds)) | free space on `/config` or `/data`, or give the volume more; the message names the room needed and the most a place has |
-| `scratch_ran_full` | the intermediate data grew past the room of their place, while they were filled (in at most two places with room) or while the command read them; a sort needs up to as much room again | free space on the volume the message names; if another place has more room, the command's estimate is too low: report it |
+| `scratch_full` | a command's large intermediate data finds no place with room for its estimate: `/tmp` keeps three quarters of its 128 MiB free, `/config` and `/data` keep 1 GiB or 10% of their disk free ([data.md](data.md#what-config-holds)) | free space on `/config` or `/data`, or give the volume more; the message names the room needed and the most a place has |
+| `scratch_ran_full` | the intermediate data grew past the room of its place, while it was filled (in at most two places with room) or while the command read it; a sort needs up to as much room again | free space on the volume the message names; if another place has more room, the command's estimate is too low: report it |
 | any other error with an ID such as `E-3F9A` | an unexpected failure | search the ID in the container's log or `/config/logs/error.log`, or `type error <ID>`, and report it with that record ([operations.md](operations.md#error-ids)) |
 
 ## Backup and restore
@@ -128,7 +128,7 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | What you see | Why | What to do |
 | --- | --- | --- |
 | a connection is "not reachable" on the status page | the service is down, or the address or the secret is wrong | `type connection <name>` checks it now and names the answer |
-| `outgoing_host_refused`, `outgoing_redirect_refused` | the connection's address leads to the container itself, a cloud's metadata or a reserved address, or the service redirected elsewhere or away from HTTPS | correct the address on the page "Connections"; a service in the home network is allowed |
+| `outgoing_host_refused`, `outgoing_redirect_refused` | the connection's address leads to the container itself, a cloud's metadata or a reserved address, or the service redirected elsewhere or away from HTTPS | correct the address on the "Connections" page; a service in the home network is allowed |
 | `outgoing_unreachable` with `ConnectError`, the service has HTTPS | the service may have a self-signed certificate | give its certificate authority as the Docker secret `connection_<name>_ca` ([configuration.md](configuration.md#connections)) |
 | `outgoing_too_slow` | a streamed transfer fell below the minimum average rate (default 64 KiB/s over 60 s) | check the network or the remote service; an adapter for a legitimately slow link can pass a lower `min_rate` |
 | `outgoing_stream_in_request` | a transfer larger than 10 MiB ran inside a web or MCP worker | run large transfers in a queued job or from the command line |
