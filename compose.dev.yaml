@@ -20,8 +20,10 @@ services:
     volumes:
       - .:/app
     # The agent's secrets stay out of reach of development packages (SEC-06, CTR-11); scripts/dev creates the folder.
+    # The rack cache of the program's own `serve` (scripts/vue.py dev) on its tmpfs, as in compose.yaml (DAT-18).
     tmpfs:
       - /app/.secrets:mode=0700
+      - /run/aquarium:size=33%,mode=1777
     # The shared memory the database engine of the tests maps its files into (2g for parallel tests and mutmut).
     shm_size: 2g
     working_dir: /app

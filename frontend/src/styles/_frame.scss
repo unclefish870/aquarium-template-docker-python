@@ -1,11 +1,11 @@
 // The app's frame (UI-05).
 @use "aquarium:tokens" as t;
 
-// The sidebar of a wide screen takes its colors from the tokens `color-sidebar-*` in each scheme (UI-11), never from
-// a color mode of its own. A token ui.json leaves out keeps the sample design's dark sidebar, as Tabler draws it in
-// its dark mode: the dark surface, white text at 70 %, white for the active view and the name. Hovering moves the text
-// toward the active color as far as Tabler does (70 % to 75 % white). Its focus ring has its own color, since the
-// page's might not stand out on the sidebar (3:1, UI-14). The color scheme (scroll bar) follows the background.
+// The sidebar of a wide screen takes its colors from the tokens `color-sidebar-*` in each scheme (UI-11), never from a
+// color mode of its own. Without them in ui.json the sidebar stays dark, as Tabler draws it in its dark mode: the dark
+// surface, white text at 70 %, white for the active view and the name. Hovering moves the text toward the active color
+// as far as Tabler does (70 % to 75 % white). Its focus ring has its own color, since the page's might not stand out on
+// the sidebar (3:1, UI-14). The color scheme (scroll bar) follows the background.
 $sidebar-background: var(--color-sidebar-background, #{t.$dark-color-surface});
 $sidebar-border: var(--color-sidebar-border, #{t.$dark-color-border});
 
@@ -36,6 +36,27 @@ $sidebar-border: var(--color-sidebar-border, #{t.$dark-color-border});
   .nav-link.active {
     background: var(--bs-navbar-active-bg);
   }
+}
+
+// The entry "System" folds the views of the frame (UI-05): a button over the whole width with a chevron at its end,
+// which turns while the views are unfolded. The list below it stands in by one space, without the inset of the
+// sidebar's own list, in the sidebar and in the side panel alike.
+.app-nav-group {
+  width: 100%;
+}
+
+.app-nav-chevron {
+  margin-inline-start: auto;
+  transition: transform var(--duration) ease-in-out;
+
+  [aria-expanded="true"] > & {
+    transform: rotate(180deg);
+  }
+}
+
+.navbar-nav > .nav-item > .navbar-nav.app-nav-views {
+  padding-inline: 0;
+  margin-inline-start: var(--space);
 }
 
 [data-bs-theme="dark"] .navbar-vertical {

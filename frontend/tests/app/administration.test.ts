@@ -44,7 +44,7 @@ describe("the administration", () => {
   it("leads with a tile to each of its views", async () => {
     const { wrapper } = await mountApp("/admin");
     const tiles = wrapper.findAll("a.card").map((tile) => tile.attributes("href"));
-    const expected = ["users", "roles", "audit", "events", "metrics", "settings"];
+    const expected = ["users", "roles", "audit", "events", "metrics"];
     expected.push("accesses", "api"); // aquarium:block external-access
     expected.push("connections"); // aquarium:block external-connections
     expect(tiles).toEqual(expected.map((name) => `/app/admin/${name}`));

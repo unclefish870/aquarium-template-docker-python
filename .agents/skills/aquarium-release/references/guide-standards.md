@@ -38,8 +38,11 @@ The agent recommends the update and asks; the user decides (REL-12). In the work
 > My recommendation: load it now, between two steps; it changes only the Aquarium files.
 > Load the update? yes / no
 
-- **The kind in the user's terms:** PATCH = clarifications and fixes of the rules; MINOR = new rules, options or
-  building blocks, the code stays; MAJOR = the code needs a migration, planned as a milestone of its own.
+- **The kind in the user's terms:** PATCH = clarifications and fixes; MINOR = new rules, options or building blocks;
+  MAJOR = the code needs a migration, planned as a milestone of its own. A PATCH or MINOR that fixes the code of
+  Aquarium Core brings steps for the project (§5), named in the proposal.
+- **A security fix** under `### Code changes` comes first in the proposal, with what it closes for this program; the
+  recommendation is to load it now and carry out its step next.
 - **Only what concerns this project:** a new option for a pruned block, or for an AI tool the project does not use,
   is left out or named as such.
 - **The moment:** never in the middle of a step. The update is a step of its own in the current milestone, or the
@@ -73,6 +76,7 @@ Read its report:
 | `links left alone` | a template-owned file is a link in the project | replace the link by the file, then apply again |
 | `new template-owned AGENTS.md block(s) to review` | a block the project did not have | read it; it applies from now |
 | `action: major standards update …` | the code needs a migration | plan the migration milestone (§5) |
+| `### Code changes` in an entry of the changelog | steps for the code of Aquarium Core in this project | carry them out (§5) |
 | `--- Standards changelog ---` | the entries of every version between the old one and the new one | the source of §4 |
 
 Then:
@@ -95,19 +99,31 @@ in the working language and in plain words:
   and that is planned like any other.
 - **New rules:** what the agent will now do differently ("From now on every milestone end checks the API against the
   last version.").
-- **Your code:** whether the existing code meets every new or changed rule. Where it does not, the agent names the
-  places and proposes a step; nothing is changed without the user. A MAJOR version's migration notes become their own
-  milestone (§5).
+- **Your code:** the steps under `### Code changes` (§5), and whether the existing code meets every new or changed
+  rule. Where it does not, the agent names the places and proposes a step; nothing is changed without the user. A
+  MAJOR version's migration notes become their own milestone (§5).
 - **Deviations:** every entry under "Deviations from the standard" in `AGENTS.md` (PRI-06) is checked against the new
   version: a deviation the new version makes unnecessary is proposed for removal; one whose rule changed is named.
 
 Five to ten short lines in total; the full changelog stays one command away. The agent does not repeat it in later
 sessions.
 
-## 5. A MAJOR version: the migration milestone
+## 5. Code changes and the migration milestone
 
-A MAJOR Aquarium version needs code changes in the project, for example a new major version of a tool of the package.
-The changelog's `### Migration` section lists them.
+The update never touches code, so a fix to the code of Aquarium Core reaches the project as steps (REL-12): every
+version that fixes or changes it, a PATCH or MINOR one too, lists them under `### Code changes` in its changelog
+entry, each with the files, the change and how to check it.
+
+- Right after the update, the agent carries them out as a step of its own in the current milestone, or as the first
+  step of the next one: test first where the step fixes a behavior, then the change, the gates and one commit
+  `fix(core): apply the code changes of Aquarium 1.3.1`.
+- **Security fixes** are marked in the entry and come before anything else, also before the current step's work.
+- A file of Aquarium Core that the project changed itself: the agent shows both sides and asks; it never overwrites the
+  project's change.
+- Several versions at once: the steps of every version in order, oldest first.
+
+A MAJOR Aquarium version needs code changes that break the project, for example a new major version of a tool of the
+package. The changelog's `### Migration` section lists them.
 
 1. The skills are updated first (§3); they describe the new version.
 2. The agent turns every migration item into a step of a milestone of its own in `records/plan.md`, with acceptance

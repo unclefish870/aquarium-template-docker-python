@@ -47,6 +47,9 @@ questions per round does not apply here.
 5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05).
 
 Working language and kind of start are preferences, targets and tools are facts: no recommendation on them (PRI-09).
+With a question tool that shows four questions of four options, for example: the language alone first; then kind of
+start, architecture and the targets as two groups (NAS systems; container managers and plain Docker/Compose); then the
+AI tools as two groups. Each group has "none of these"; nothing is left out (PLN-07).
 For a conversion or an extension, load `aquarium-conversion` now: the suitability check comes first (CNV-11).
 
 ## 3. Discovery

@@ -30,9 +30,11 @@ over the API are the same access from outside, signed in the same way.
 ## UI-05 The program interface is one Vue app
 
 **Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, the
-administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The administration is
-one entry of the sidebar: its view shows a tile per view below `/app/admin/` (users, roles, audit log, events,
-metrics, settings, and with the block `external-access` the accesses of all users and the API reference), and each of
+administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The sidebar holds
+the program's own views first and below them one entry "System", which unfolds to the views of the frame: status,
+jobs, schedules, backups, the settings and the administration; it unfolds by itself while one of them is shown. The
+administration is one entry there: its view shows a tile per view below `/app/admin/` (users, roles, audit log,
+events, metrics, and with the block `external-access` the accesses of all users and the API reference), and each of
 them leads back to the tiles. The app offers only what the account's role grants (UI-04): the session names the
 granted commands, a view opens when the role grants the command it needs (the backups `dir backup`, the audit log `dir
 audit`), the management of accounts, roles and settings only to administrators, and the administration's entry appears

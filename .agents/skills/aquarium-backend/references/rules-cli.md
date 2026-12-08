@@ -279,8 +279,8 @@ program's own options stand before it.
 `--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.15.2)`, the Aquarium version from
 `[standards]` (REL-12). In a terminal the program's banner `src/app/banner.txt` stands above it, and the line speaks
 in the Aquarium tone (`myprog Version 1.4.2 (…)`, CLI-12); never with `--json` or `-q`, in a pipe or in a log. The banner is printable ASCII, LF, no tabs or trailing spaces, at most 60 columns and
-10 lines; its last line is always `><(((o> built with Aquarium`, above it only a picture or the program's name, no
-other words (SET-10). It is the one `.txt` of the program (FMT-03); a structural test keeps its form.
+10 lines: a picture or the program's name, no other words, and below it the line `><(((o> built with Aquarium`,
+which the template brings and the user may remove; kept, it stays the last line, unchanged (SET-10). It is the one `.txt` of the program (FMT-03); a structural test keeps its form.
 
 **Why.** Users and scripts expect `--help` and `--version`. A small, fixed set of global options works the same in
 every Aquarium program.

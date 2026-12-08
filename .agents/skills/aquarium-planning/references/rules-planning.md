@@ -40,7 +40,9 @@ way to say when the program is done.
 ## PLN-02 Start round: language, kind of start, deployment targets, architecture, AI tools
 
 **Rule.** The start round has five fixed questions, asked in this order. Anything the first message already answers is
-not asked. The three-questions-per-round limit (PLN-07) does not apply to the start round.
+not asked. The three-questions-per-round limit (PLN-07) does not apply to the start round. With a native question
+tool the working language comes alone, in both languages; the other four follow in the chosen language, split as
+PLN-07 says when the tool shows fewer questions or options than they need.
 
 1. **Working language** (`working_language`, preference): English or German. This question is asked in both languages
    because the user's language is not yet known. From then on the assistant talks to the user in the chosen language.

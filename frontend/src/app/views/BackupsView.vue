@@ -162,7 +162,7 @@ function uploaded(result: Record<string, string>): void {
   <SkeletonLines v-if="list.isPending.value" :widths="[6, 8, 7]" />
   <template v-else-if="list.data.value">
     <BAlert v-if="list.data.value.same_device" :model-value="true" variant="warning">
-      {{ t("vue.status.same_device") }}
+      {{ t("vue.backups.same_device") }}
     </BAlert>
     <UploadZone
       class="mb-3"

@@ -182,7 +182,7 @@ waiting backups are bounded as well: only the newest `backup.keep` of them stay,
 warning in the log (`backup_dropped`), so that `/config` never fills up with backups that cannot leave. Only the
 backup function writes to `backups/`; no other command may (SEC-03). The assistant recommends placing `/data` on another
 disk or a NAS share, and warns if it is on the same disk as `/config`. Where the program can detect that both volumes
-are on the same device, it shows the warning on the status page and in `status`.
+are on the same device, it shows the warning on the backups page, in `status` and in `dir backup`.
 
 **Why.** A backup on the same disk as the data dies with that disk. Writing a single archive is safe on a network
 share, unlike the locks of a running database. The data volume is mounted anyway, so the backups need no volume of their

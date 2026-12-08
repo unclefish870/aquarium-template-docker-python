@@ -61,7 +61,8 @@ The form, checked by `tests/structure/test_banner.py`:
 
 - printable ASCII, LF line ends, no tabs, no trailing spaces, at most 60 columns and 10 lines, ending with a newline;
 - the first line is part of the picture, not empty;
-- the last line is exactly `><(((o> built with Aquarium`; above it only the name or a picture, no other words.
+- only the name or a picture, no other words; below it the template's line `><(((o> built with Aquarium`, exactly so
+  and last, unless the user removes it.
 
 An example for a program called `myprog`, five rows of `#`, one letter five columns wide, two spaces between letters:
 
@@ -75,8 +76,8 @@ An example for a program called `myprog`, five rows of `#`, one letter five colu
 ```
 
 A long name needs fewer columns per letter (three or four) or two lines of letters; a name of more than about eight
-letters in five-column letters does not fit into 60 columns. Show the banner to the user once; it greets them in the
-shell and above `--version` (CLI-05). Run `scripts/dev pytest tests/structure/test_banner.py` after drawing it.
+letters in five-column letters does not fit into 60 columns. Show the banner to the user once and ask whether the
+line `built with Aquarium` stays; the banner greets them in the shell and above `--version` (CLI-05). Run `scripts/dev pytest tests/structure/test_banner.py` after drawing it.
 
 ## 4. The license (SET-09, LIC-01)
 

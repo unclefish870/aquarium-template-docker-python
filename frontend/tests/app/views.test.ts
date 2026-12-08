@@ -14,6 +14,7 @@ import { commandCompletion, completionFrom, cronOf, timingText } from "../../src
 import {
   ACTIVITY,
   answers,
+  BACKUPS,
   DETAILS,
   job,
   MEMBER,
@@ -81,15 +82,20 @@ describe("the status page", () => {
     expect(text).not.toContain("5,000 MB free, writable ·");
   });
 
-  it("warns when the backups share the disk of /config, and names the stage of the emergency mode", async () => {
+  it("names the stage of the emergency mode, and leaves the shared disk of the backups to their page", async () => {
     server.use(
       answers.status({ ...STATUS, same_device: true, server: { ...STATUS.server, stage: 2 } }),
+      answers.backups({ ...BACKUPS, same_device: true }),
     );
-    const { wrapper } = await mountApp("/");
-    expect(wrapper.text()).toContain(
-      "/data, which holds the backups, is on the same disk as /config",
-    );
+    const { wrapper, router } = await mountApp("/");
     expect(wrapper.find(".badge.bg-warning-lt").text()).toBe("stage 2");
+    expect(wrapper.text()).not.toContain("on the same disk as /config");
+    await router.push({ name: "backups" });
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain(
+        "/data, which holds the backups, is on the same disk as /config",
+      ),
+    );
   });
 
   it("names a deleted user's cleanups still due, and leaves the name out for who is no administrator", async () => {

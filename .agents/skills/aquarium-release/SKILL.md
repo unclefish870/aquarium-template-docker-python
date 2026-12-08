@@ -161,8 +161,9 @@ scripts/update_standards decline X.Y.Z              # after the user's no
   and the chat package; pruned blocks and unused tools stay away; project code is never touched. Afterward
   `scripts/gates fast`, and a commit of its own.
 - **What is new:** the agent tells the user once, in plain words and in the working language, what the new version
-  brings for this project, from the changelog the command prints; a MAJOR version's migration notes become a
-  milestone of their own in the plan.
+  brings for this project, from the changelog the command prints; the steps under `### Code changes` (also in a
+  PATCH or MINOR, security fixes first) become a step of their own, a MAJOR version's migration notes a milestone of
+  their own in the plan.
 - **Decline:** recorded for exactly that version; a newer one is offered again.
 
 The conversation, the dry run, the report, links, new `AGENTS.md` blocks and the migration milestone:

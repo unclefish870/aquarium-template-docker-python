@@ -202,7 +202,7 @@ function uploaded(result: Record<string, string>): void {
 </script>
 
 <template>
-  <PageHeader :title="t('vue.settings.title')" :pretitle="t('vue.settings.pretitle')" />
+  <PageHeader :title="t('vue.settings.title')" />
   <div class="row row-cards">
     <div class="col-lg-8 vstack gap-3">
       <div class="card">

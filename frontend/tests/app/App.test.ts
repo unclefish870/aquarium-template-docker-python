@@ -45,11 +45,26 @@ describe("the app", () => {
       "Jobs",
       "Schedules",
       "Backups",
+      "Settings",
       "Administration",
       ...(__WORKBENCH__ ? ["Workbench"] : []),
       "My profile",
       "About",
     ]);
+  });
+
+  it("folds the frame's views under System, unfolded while one of them is shown", async () => {
+    const { wrapper, router } = await mountApp("/about");
+    const system = wrapper.find(".navbar-nav button.app-nav-group");
+    expect(system.text()).toBe("System");
+    expect(system.attributes("aria-expanded")).toBe("false");
+    await system.trigger("click");
+    expect(system.attributes("aria-expanded")).toBe("true");
+    await system.trigger("click");
+    expect(system.attributes("aria-expanded")).toBe("false");
+    await router.push({ name: "schedules" });
+    await vi.waitFor(() => expect(system.attributes("aria-expanded")).toBe("true"));
+    expect(wrapper.find(`#${system.attributes("aria-controls")}`).exists()).toBe(true);
   });
 
   it("names the tab after the view and the program, in the texts' language", async () => {

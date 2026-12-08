@@ -2119,8 +2119,8 @@ program's own options stand before it.
 `--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.15.2)`, the Aquarium version from
 `[standards]` (REL-12). In a terminal the program's banner `src/app/banner.txt` stands above it, and the line speaks
 in the Aquarium tone (`myprog Version 1.4.2 (…)`, CLI-12); never with `--json` or `-q`, in a pipe or in a log. The banner is printable ASCII, LF, no tabs or trailing spaces, at most 60 columns and
-10 lines; its last line is always `><(((o> built with Aquarium`, above it only a picture or the program's name, no
-other words (SET-10). It is the one `.txt` of the program (FMT-03); a structural test keeps its form.
+10 lines: a picture or the program's name, no other words, and below it the line `><(((o> built with Aquarium`,
+which the template brings and the user may remove; kept, it stays the last line, unchanged (SET-10). It is the one `.txt` of the program (FMT-03); a structural test keeps its form.
 
 **Why.** Users and scripts expect `--help` and `--version`. A small, fixed set of global options works the same in
 every Aquarium program.
@@ -4159,7 +4159,7 @@ waiting backups are bounded as well: only the newest `backup.keep` of them stay,
 warning in the log (`backup_dropped`), so that `/config` never fills up with backups that cannot leave. Only the
 backup function writes to `backups/`; no other command may (SEC-03). The assistant recommends placing `/data` on another
 disk or a NAS share, and warns if it is on the same disk as `/config`. Where the program can detect that both volumes
-are on the same device, it shows the warning on the status page and in `status`.
+are on the same device, it shows the warning on the backups page, in `status` and in `dir backup`.
 
 **Why.** A backup on the same disk as the data dies with that disk. Writing a single archive is safe on a network
 share, unlike the locks of a running database. The data volume is mounted anyway, so the backups need no volume of their
@@ -6291,9 +6291,11 @@ over the API are the same access from outside, signed in the same way.
 ## UI-05 The program interface is one Vue app
 
 **Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, the
-administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The administration is
-one entry of the sidebar: its view shows a tile per view below `/app/admin/` (users, roles, audit log, events,
-metrics, settings, and with the block `external-access` the accesses of all users and the API reference), and each of
+administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The sidebar holds
+the program's own views first and below them one entry "System", which unfolds to the views of the frame: status,
+jobs, schedules, backups, the settings and the administration; it unfolds by itself while one of them is shown. The
+administration is one entry there: its view shows a tile per view below `/app/admin/` (users, roles, audit log,
+events, metrics, and with the block `external-access` the accesses of all users and the API reference), and each of
 them leads back to the tiles. The app offers only what the account's role grants (UI-04): the session names the
 granted commands, a view opens when the role grants the command it needs (the backups `dir backup`, the audit log `dir
 audit`), the management of accounts, roles and settings only to administrators, and the administration's entry appears
@@ -6857,7 +6859,8 @@ invoice: RouteRecordInfo<"invoice", "/invoices/:invoice", { invoice: string }, {
 
 `meta.title` is the key of the heading and of the browser tab; `meta.needs` hides the view from a role without the
 command (the guard sends such an account to the status page); `meta.commands` lets the command palette lead to the
-view for each of them. The entry in the sidebar is in `frame/AppNav.vue`; a view below `/admin/` gets a tile in
+view for each of them. The entry in the sidebar is in `frame/AppNav.vue`, above the entry "System" that holds the
+frame's views; a view below `/admin/` gets a tile in
 `AdminView.vue` instead and `meta.area: "admin"`, so that its head leads back (`aquarium-ui`).
 
 **Parameters.** A route with a parameter reuses its component when only the parameter changes: `onMounted` runs once.
@@ -7360,8 +7363,8 @@ tokens, in both schemes: the sidebar `color-sidebar-background`, `-text`, `-mute
 `-active` (the view shown, the program's name), `-active-background`, `-border` and `-focus` (its focus ring); the
 bar `color-header-background`; headings `color-heading` and `font-heading` (the title of a view keeps the text
 color, as Tabler draws it); `color-icon` colors the icons that take the color of their text, never those in a
-button, a badge, an alert, a status or the sidebar. These tokens are optional: one that `ui.json` leaves out keeps
-the sample design (the dark sidebar, the page's surface for the bar, Tabler's heading color, the text's font, icons
+button, a badge, an alert, a status or the sidebar. These tokens are optional: one that `ui.json` leaves out falls
+back to Tabler's look (the dark sidebar, the page's surface for the bar, Tabler's heading color, the text's font, icons
 in their text's color); the sidebar's seven colors come all or none, since a light background of its own with the
 dark sidebar's text would be a pair no check sees. The sidebar's color scheme (its scroll bar) follows its background. Their pairs: the
 sidebar's text, muted text and active view on its background, and the active view on the active background, 4.5:1;

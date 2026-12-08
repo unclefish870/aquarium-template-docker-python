@@ -56,7 +56,7 @@ declare module "vue-router" {
       audit: RouteRecordInfo<"audit", "/admin/audit", NoParams, NoParams>;
       events: RouteRecordInfo<"events", "/admin/events", NoParams, NoParams>;
       metrics: RouteRecordInfo<"metrics", "/admin/metrics", NoParams, NoParams>;
-      settings: RouteRecordInfo<"settings", "/admin/settings", NoParams, NoParams>;
+      settings: RouteRecordInfo<"settings", "/settings", NoParams, NoParams>;
       // aquarium:begin block external-access
       accesses: RouteRecordInfo<"accesses", "/account/accesses", NoParams, NoParams>;
       allAccesses: RouteRecordInfo<"allAccesses", "/admin/accesses", NoParams, NoParams>;
@@ -230,13 +230,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory(addres
         },
       },
       {
-        path: "/admin/settings",
+        path: "/settings",
         name: "settings",
         component: SettingsView,
         meta: {
           title: "vue.settings.title",
           admin: true,
-          area: "admin",
           commands: ["set", "exportSetting", "importSetting"],
         },
       },

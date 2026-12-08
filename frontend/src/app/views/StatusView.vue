@@ -295,13 +295,13 @@ const operation = computed(() => {
           :label="t('vue.status.memory')"
           :value="Math.round(server.memory_used / 1_000_000)"
           :format="MEGABYTES"
-          :hint="
+          :hint="[
             t('vue.status.memory_used', {
               used: size(server.memory_used),
               limit: size(server.memory_limit),
-              pressure: format(server.memory_pressure ?? 0),
-            })
-          "
+            }),
+            t('vue.status.memory_pressure', { pressure: format(server.memory_pressure ?? 0) }),
+          ]"
         />
       </div>
       <div v-if="emergency" class="col-sm-6 col-xl-3">
@@ -323,9 +323,6 @@ const operation = computed(() => {
   <BAlert v-if="untrustedProxy" :model-value="true" variant="warning">
     {{ t("vue.status.proxy_not_trusted") }}
   </BAlert>
-  <BAlert v-if="report.data.value?.same_device" :model-value="true" variant="warning">
-    {{ t("vue.status.same_device") }}
-  </BAlert>
   <BAlert v-if="report.data.value?.waiting_backups" :model-value="true" variant="warning">
     {{ t("vue.status.backups_waiting", { count: report.data.value.waiting_backups }) }}
   </BAlert>
@@ -342,9 +339,9 @@ const operation = computed(() => {
     }}
   </BAlert>
 
-  <div class="row row-cards mb-4">
-    <section aria-labelledby="jobs-title" class="col-lg-8">
-      <div class="card">
+  <div class="overview mb-4">
+    <section aria-labelledby="jobs-title" class="overview-jobs d-flex flex-column">
+      <div class="card flex-grow-1">
         <div class="card-header">
           <h2 id="jobs-title" class="card-title">
             {{ t("vue.status.jobs") }}
@@ -416,23 +413,23 @@ const operation = computed(() => {
       </div>
     </section>
 
-    <div class="col-lg-4 vstack gap-3">
-      <section v-if="volumes.length > 0" aria-labelledby="volumes-title" class="card">
-        <div class="card-header">
-          <h2 id="volumes-title" class="card-title">
-            {{ t("vue.status.volumes") }}
-          </h2>
-        </div>
-        <div class="card-body">
-          <KeyValueGrid :items="volumes">
-            <template #value="{ item }">
-              <code class="d-block">{{ item.key }}</code>
-              {{ item.value }}
-            </template>
-          </KeyValueGrid>
-        </div>
-      </section>
+    <section v-if="volumes.length > 0" aria-labelledby="volumes-title" class="card overview-volumes">
+      <div class="card-header">
+        <h2 id="volumes-title" class="card-title">
+          {{ t("vue.status.volumes") }}
+        </h2>
+      </div>
+      <div class="card-body">
+        <KeyValueGrid :items="volumes">
+          <template #value="{ item }">
+            <code class="d-block">{{ item.key }}</code>
+            {{ item.value }}
+          </template>
+        </KeyValueGrid>
+      </div>
+    </section>
 
+    <div class="overview-side vstack gap-3">
       <section v-if="operation.length > 0" aria-labelledby="operation-title" class="card">
         <div class="card-header">
           <h2 id="operation-title" class="card-title">
@@ -525,13 +522,13 @@ const operation = computed(() => {
         </div>
       </section>
     </div>
-  </div>
 
-  <div v-if="report.data.value" class="card mb-4">
-    <div class="card-body">
-      <StatusCharts :jobs="report.data.value.last_day.jobs" />
+    <div v-if="report.data.value" class="card overview-charts">
+      <div class="card-body">
+        <StatusCharts :jobs="report.data.value.last_day.jobs" />
+      </div>
     </div>
-  </div>
 
-  <EventSummary v-if="admin" />
+    <EventSummary v-if="admin" class="overview-events" />
+  </div>
 </template>

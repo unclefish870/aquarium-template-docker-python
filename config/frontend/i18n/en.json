@@ -1574,6 +1574,7 @@
       "title": "App",
       "not_built": "The app is not built yet: run scripts/dev scripts/vue.py build.",
       "nav": "Views",
+      "system": "System",
       "events": "Events",
       "by_level": "Events by level",
       "count": "{level}: {count}",
@@ -1611,10 +1612,6 @@
         "metrics": {
           "title": "Metrics",
           "text": "Core Web Vitals of the interface, requests and database waits."
-        },
-        "settings": {
-          "title": "Settings",
-          "text": "The program's settings, for everyone or a role."
         },
         "accesses": {
           "title": "Accesses",
@@ -1808,7 +1805,8 @@
       "workers_uncounted": "{workers} of {by_cores, plural, one {# worker} other {# workers}}, up to {limit, plural, one {# thread} other {# threads}} each",
       "web_stopped": "serve does not run ({by_cores, plural, one {# worker} other {# workers}} by the cores)",
       "memory": "Memory",
-      "memory_used": "{used} of {limit} in use, pressure {pressure} %",
+      "memory_used": "{used} of {limit} in use",
+      "memory_pressure": "pressure {pressure} %",
       "emergency": "Emergency mode",
       "emergency_off": "off",
       "emergency_stage": "stage {stage}",
@@ -1818,7 +1816,6 @@
       "writable": "writable",
       "not_writable": "NOT writable",
       "proxy_not_trusted": "This page came over HTTPS, but the program saw plain HTTP: its reverse proxy is not in web.trusted_proxies, or does not send X-Forwarded-For and X-Forwarded-Proto. Until then the login cookie is not marked secure, and the sign-in throttle counts every client as the proxy.",
-      "same_device": "/data, which holds the backups, is on the same disk as /config; a failing disk takes the backups with it.",
       "without_https": "This page was reached without HTTPS. Accesses from outside send their token or client secret with every call, readable by anyone on the network: set up HTTPS, for example with a reverse proxy.",
       "backups_waiting": "{count, plural, one {# backup waits} other {# backups wait}} on /config for /data, which cannot be reached now; {count, plural, one {it is} other {they are}} delivered as soon as /data is back.",
       "cleanup_due": "Cleanup still due for the deleted user {user}: {cleanups}. The worker runs it again until it ran; the event account_cleanup_failed in the log names why it failed.",
@@ -1992,7 +1989,8 @@
       "unchecked": "not checked yet",
       "upload": "Drop a backup here to restore it, for example one from another computer",
       "upload_hint": "A file ending in .tar.gz or .tar.gz.enc; the restore shows what it replaces first.",
-      "download": "Download"
+      "download": "Download",
+      "same_device": "/data, which holds the backups, is on the same disk as /config; a failing disk takes the backups with it."
     },
     "charts": {
       "title": "The last 24 hours",
@@ -2084,7 +2082,6 @@
     },
     "settings": {
       "title": "Settings",
-      "pretitle": "Administration",
       "subject": "Settings of",
       "subject_help": "The program's values apply to everyone; a role's or a user's win over them.",
       "program": "The program",

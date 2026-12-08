@@ -11,7 +11,6 @@ import {
   KeyRound,
   Plug, // aquarium:block external-access
   ScrollText,
-  Settings,
   Users,
 } from "@lucide/vue";
 import { type Component, computed } from "vue";
@@ -36,7 +35,6 @@ const all: Tile[] = [
   { name: "audit", to: { name: "audit" }, icon: History },
   { name: "events", to: { name: "events" }, icon: ScrollText },
   { name: "metrics", to: { name: "metrics" }, icon: Gauge },
-  { name: "settings", to: { name: "settings" }, icon: Settings },
   // aquarium:begin block external-access
   { name: "accesses", to: { name: "allAccesses" }, icon: Plug },
   { name: "api", to: { name: "api" }, icon: BookOpen },

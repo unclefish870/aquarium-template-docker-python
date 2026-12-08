@@ -413,7 +413,10 @@ building blocks, languages and unused AI tool pointers stay removed, and project
 
 Standards releases follow SemVer: **major** = code migration needed in existing projects (planned as a milestone of its
 own following the migration notes in the release), **minor** = new rules, options or building blocks, **patch** =
-clarifications and fixes. The agent recommends an update when one is available; the owner decides.
+clarifications and fixes. The update never changes code: every release that fixes or changes the code of Aquarium
+Core, a patch or a minor one too, lists the steps for existing projects under `### Code changes` in its changelog
+entry, security fixes marked and first, and the agent carries them out as a step of its own. The agent recommends an
+update when one is available; the owner decides.
 
 ## See also
 

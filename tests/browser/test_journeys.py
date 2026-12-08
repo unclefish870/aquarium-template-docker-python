@@ -54,7 +54,7 @@ def test_a_settings_document_goes_up_shows_its_changes_and_is_taken_over(
     page: Page, tmp_path: Path
 ) -> None:
     """FMT-07, module `transfer`: exported, changed, dropped on the page, previewed, imported."""
-    page.goto("/app/admin/settings")
+    page.goto("/app/settings")
     card = _card(page, "Settings document")
     with page.expect_download() as waiting:
         card.get_by_role("button", name="Export").click()

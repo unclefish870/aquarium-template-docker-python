@@ -141,3 +141,58 @@ pre.command {
     background-color: var(--color-border);
   }
 }
+
+// The status page (StatusView.vue): the jobs, the volumes, the side column (operation, connections, tools, the last
+// backup), the charts of the last day and, for administrators, the events by level. On a narrow screen one below the
+// other in that order. On a wide one the jobs and the volumes share the first row at one height; the charts and the
+// events stand below the jobs, two thirds wide, beside the side column, so that no gap opens beside it; both columns
+// end level: the last card of the shorter one grows.
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space);
+}
+
+@media (width >= 992px) {
+  .overview {
+    grid-template-rows: auto auto 1fr;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+
+    // The jobs and the volumes as high as the higher of the two, so that their ends form one line.
+    > .overview-jobs,
+    > .overview-volumes {
+      align-self: stretch;
+    }
+
+    > .overview-volumes {
+      grid-row: 1;
+      grid-column: 2;
+    }
+
+    // Each card of the left column in its own row, so that a missing one (the events of who is no administrator)
+    // leaves no gap; the last one reaches down to the end, as far as the side column goes.
+    > .overview-charts {
+      grid-row-start: 2;
+    }
+
+    > .overview-events {
+      grid-row-start: 3;
+    }
+
+    > :last-child:not(.overview-side) {
+      grid-row-end: -1;
+      align-self: stretch;
+    }
+  }
+
+  .overview-side {
+    grid-row: 2 / -1;
+    grid-column: 2;
+    align-self: stretch;
+
+    > :last-child {
+      flex-grow: 1;
+    }
+  }
+}

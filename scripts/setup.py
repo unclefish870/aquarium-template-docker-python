@@ -11,8 +11,8 @@ Supports two subcommands:
   - prunes unselected building blocks, `example`/`example-db`, unused AI pointer files, optional
     UI languages and template-only files via `scripts/prune.py` (SET-03, SET-04, SET-05, SET-11),
   - sets program name, the version `0.0.0` (REL-08), description, license, owner,
-    repository URL and architectures across `pyproject.toml`, `Dockerfile` and `targets.toml`
-    (SET-09, SET-10),
+    repository URL and architectures across `pyproject.toml`, `Dockerfile` and `targets.toml`,
+    and the description as `program.description` in the English texts (SET-09, SET-10),
   - decouples `[toolchain]` and image mirrors in `config/build/targets.toml` (SET-07, SET-08),
   - writes the user's `LICENSE` while keeping the Aquarium template in `[standards]` and
     `THIRD_PARTY_NOTICES.md` (LIC-01, SET-09): one of the shipped texts, or any other license
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import os
 import re
 import shutil
@@ -61,6 +62,9 @@ PYPROJECT_PATH = Path("pyproject.toml")
 DOCKERFILE_PATH = Path("Dockerfile")
 AGENTS_PATH = Path("AGENTS.md")
 GATES_PATH = Path("config/build/gates.toml")
+# The texts of the program, one file per interface language; English is always there (UI-15).
+I18N_DIR = Path("config/frontend/i18n")
+I18N_EN_PATH = I18N_DIR / "en.json"
 # The Dependabot configuration a project on GitHub gets (REL-02); the template keeps it here, so the
 # template repository itself gets no update pull requests.
 DEPENDABOT_TEMPLATE = Path(".agents/skills/aquarium-main/assets/templates/dependabot.yml")
@@ -715,6 +719,37 @@ def _set_gates(root: Path, config: SetupConfig) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+# The value of `program.description`, the first key of every texts file.
+_PROGRAM_DESCRIPTION = re.compile(
+    r'\A(\{\s*"program":\s*\{\s*"description":\s*)'  # the keys before the value
+    r'"(?:[^"\\]|\\.)*"'  # the value, a JSON string
+)
+
+
+def _write_program_description(root: Path, config: SetupConfig) -> None:
+    """Writes the one-line description into the English texts as `program.description` (SET-10).
+
+    The program shows it beside its name at the start of the command line and in the web app's
+    manifest (DOC-08). The other languages' files the agent translates (`_next_actions`).
+    """
+    path = root / I18N_EN_PATH
+    text = path.read_text(encoding="utf-8")
+    value = json.dumps(config.description, ensure_ascii=False)
+    text, found = _PROGRAM_DESCRIPTION.subn(lambda match: match.group(1) + value, text, count=1)
+    if not found:
+        raise ValueError(f"{I18N_EN_PATH} does not start with program.description")
+    path.write_text(text, encoding="utf-8")
+
+
+def _texts_to_translate(root: Path) -> list[str]:
+    """The texts files besides English, whose `program.description` the agent translates."""
+    return sorted(
+        str(path.relative_to(root))
+        for path in (root / I18N_DIR).glob("*.json")
+        if path.name != I18N_EN_PATH.name
+    )
+
+
 def _write_license(root: Path, config: SetupConfig) -> None:
     """Writes the full text of the chosen license with the owner's copyright line (LIC-01, SET-09).
 
@@ -1244,7 +1279,7 @@ def _record_core_green(root: Path) -> bool:
 
 _WRITTEN = (
     PYPROJECT_PATH, DOCKERFILE_PATH, TARGETS_PATH, LICENSE_PATH, README_PATH, AGENTS_PATH,
-    GATES_PATH,
+    GATES_PATH, I18N_EN_PATH,
 )  # fmt: skip
 
 
@@ -1315,10 +1350,11 @@ def apply_setup(
         _relock_python(root)
     _update_dockerfile_labels(root, config)
     report.git_files = _decouple_targets(root, config)
-    _write_license(root, config)
-    _write_project_readme(root, config)
-    _update_agents_md(root, config)
-    _set_gates(root, config)
+    for write in (
+        _write_license, _write_project_readme, _update_agents_md, _set_gates,
+        _write_program_description,
+    ):  # fmt: skip
+        write(root, config)
     report.updated_files.extend(str(path) for path in _WRITTEN)
     report.updated_files.extend(_name_the_command(root, config))
     removed, unlinked = _remove_unused_github_files(root, config)
@@ -1366,6 +1402,11 @@ def _next_actions(
         actions.append(
             f"Bring {len(translate)} documents into the form of the documentation languages "
             f"(DOC-06): {', '.join(translate)}."
+        )
+    if texts := _texts_to_translate(root):
+        actions.append(
+            f"Translate program.description, the one-line description, in {', '.join(texts)} "
+            "(SET-10)."
         )
     actions += [
         "Draw the program name as ASCII art in src/app/banner.txt (SET-10).",

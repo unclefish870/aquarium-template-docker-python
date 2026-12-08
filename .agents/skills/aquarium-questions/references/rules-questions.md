@@ -27,6 +27,10 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 - **Answer path.** If the tool has a native question tool (multiple choice), use it; mark an option as recommended only
   in an expert question. Otherwise options carry a number and a letter, and the answer reads, for example, `1a 2b 3c`.
   Every question offers the user's own input as an option.
+- **Split, never cut.** When the question tool shows fewer questions per dialog or fewer options per question than a
+  round needs (some show four of each), the questions go into several dialogs in their order; a multiple-choice
+  question with too many options becomes groups of related options, each with "none of these"; a single-choice
+  question that does not fit is asked as numbered text. No option is left out or hidden.
 - **Language.** Questions and help texts in the working language, understandable without expert knowledge. The skill
   contains no fixed text blocks.
 
@@ -34,6 +38,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 a clear recommendation where a better answer exists, a fair comparison where only the user's taste can decide.
 
 **Rejected alternatives.** Markdown checkboxes as click targets (not clickable in chat interfaces); a counter
-"question X of Y" (Y changes with every branch); fixed text blocks in one language (the user may speak another).
+"question X of Y" (Y changes with every branch); fixed text blocks in one language (the user may speak another);
+shortening a list of options to what the dialog shows (a hidden ranking, PRI-09, and the user's system may be missing).
 
 **Applies when.** Every round of questions, in any phase.

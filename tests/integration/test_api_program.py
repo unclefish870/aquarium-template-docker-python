@@ -846,7 +846,8 @@ def test_every_account_reads_what_the_page_about_shows(web: WebFactory) -> None:
     )
     assert body["aquarium"]["version"] == targets["standards"]["version"]
     assert body["aquarium"]["copyright"].startswith("Copyright (c) 2026 Andreas Manz")
-    assert body["banner"].endswith("\n><(((o> built with Aquarium")
+    banner = (ROOT / "src/app/banner.txt").read_text(encoding="ascii")
+    assert body["banner"] == banner.rstrip("\n")
     names = {item["name"] for item in body["components"]}
     assert {"Aquarium template", "django", "vue", "sqlite-multiwriter"} <= names
     # LIC-05: a compiled-in crate names its license texts, which the answer holds once.

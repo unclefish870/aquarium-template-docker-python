@@ -50,7 +50,7 @@ const dialogButton = (label: string) => enabled(".modal button", label);
 
 describe("the settings page", () => {
   it("shows every group and setting of the program with where its value comes from", async () => {
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     expect(wrapper.find("h1").text()).toBe("Settings");
     expect(wrapper.findAll(".card-title").map((title) => title.text())).toEqual([
       "Interface",
@@ -71,7 +71,7 @@ describe("the settings page", () => {
 
   it("stores a value with the version it read, and says when it needs a restart", async () => {
     const calls = recordedSets();
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     const files = field(wrapper, "log.files");
     expect(files?.find("button[type=submit]").attributes("disabled")).toBeDefined();
     await files?.find("input[type=checkbox]").setValue(true);
@@ -103,7 +103,7 @@ describe("the settings page", () => {
         });
       }),
     );
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     await field(wrapper, "log.files")?.find("input[type=checkbox]").setValue(true);
     await field(wrapper, "log.files")?.trigger("submit");
     (await undoButton()).click();
@@ -125,7 +125,7 @@ describe("the settings page", () => {
 
   it("goes back to the default from a value stored for the program", async () => {
     const calls = recordedSets();
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     const reset = field(wrapper, "ui.theme")
       ?.findAll("button")
       .find((button) => button.text() === "Back to the default");
@@ -136,7 +136,7 @@ describe("the settings page", () => {
 
   it("checks a value as the definition says before it sends it", async () => {
     const calls = recordedSets();
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     const hosts = field(wrapper, "web.allowed_hosts");
     await hosts?.find("input").setValue("nas.local; other");
     await hosts?.trigger("submit");
@@ -153,7 +153,7 @@ describe("the settings page", () => {
         return HttpResponse.json({ ...SETTINGS, entries: SETTINGS.entries.slice(0, 2) });
       }),
     );
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     const subject = wrapper.find("input[role=combobox]");
     await subject.setValue("Role user");
     (await shown("[role=option]", "Role user")).click();
@@ -194,7 +194,7 @@ describe("the settings page", () => {
         return HttpResponse.json({ ...preview, changed: body.confirm === true });
       }),
     );
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     await wrapper.find("input.code-input").setValue("nas.json");
     await (wrapper.find("input.code-input").element as HTMLInputElement).form?.dispatchEvent(
       new Event("submit"),
@@ -233,7 +233,7 @@ describe("the settings page", () => {
     ) {
       clicked.push(this.getAttribute("href") ?? "");
     });
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     const button = wrapper.findAll("button").find((one) => one.text() === "Export");
     await button?.trigger("click");
     await vi.waitFor(() => expect(clicked).toEqual(["/api/v1/downloads/setting/settings-1.json"]));
@@ -256,7 +256,7 @@ describe("the settings page", () => {
         });
       }),
     );
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     const zone = wrapper.findComponent({ name: "UploadZone" });
     expect(zone.props("purpose")).toBe("setting");
     zone.vm.$emit("done", { setting: "nas-2.json" }, "1", new File([], "nas.json"));
@@ -266,7 +266,7 @@ describe("the settings page", () => {
 
   it("is for administrators only", async () => {
     server.use(answers.session(MEMBER));
-    const { router } = await mountApp("/admin/settings");
+    const { router } = await mountApp("/settings");
     expect(router.currentRoute.value.name).toBe("status");
   });
 });
@@ -498,7 +498,7 @@ describe("a setting with the widget code", () => {
         HttpResponse.json({ schema_version: 1, error: refusal }, { status: 400 }),
       ),
     );
-    const { wrapper } = await mountApp("/admin/settings");
+    const { wrapper } = await mountApp("/settings");
     const hosts = field(wrapper, "web.allowed_hosts");
     await hosts?.find("input").setValue("nas.local");
     await hosts?.trigger("submit");

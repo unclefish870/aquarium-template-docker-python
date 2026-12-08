@@ -424,6 +424,9 @@ def _assert_metadata_and_notices(repo: Path) -> None:
     assert pp["project"]["license"] == "Apache-2.0"
     assert pp["tool"]["app"]["docs"]["languages"] == ["en", "de"]
     assert len(pp["tool"]["uv"]["environments"]) == 1
+    # SET-10: the program's description, not the template's, beside its name.
+    texts = json.loads((repo / "config/frontend/i18n/en.json").read_text(encoding="utf-8"))
+    assert texts["program"]["description"] == pp["project"]["description"]
 
     dockerfile = (repo / "Dockerfile").read_text(encoding="utf-8")
     assert 'org.opencontainers.image.title="ledger-box"' in dockerfile
@@ -526,7 +529,6 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     assert not (repo / "GEMINI.md").exists()
     assert not (repo / "tests" / "template").exists()
     assert not (repo / "config" / "frontend" / "i18n" / "de.json").exists()
-
     _assert_metadata_and_notices(repo)
 
     readme = (repo / "README.md").read_text(encoding="utf-8")
@@ -806,6 +808,32 @@ def test_without_the_ci_only_its_workflow_goes_and_dependabot_comes_from_the_tem
     local = dataclasses.replace(config, git_variant="local-only", repository="", ci=True)
     assert not local.has_ci()
     assert setup_tool._write_dependabot(tmp_path / "other", local) == []
+
+
+def test_the_description_goes_into_the_english_texts_and_the_others_wait_for_the_agent(
+    tmp_path: Path,
+) -> None:
+    """SET-10: the line beside the program's name is its own; the agent translates the rest."""
+    (tmp_path / "config/frontend").mkdir(parents=True)
+    i18n = tmp_path / "config/frontend/i18n"
+    shutil.copytree(ROOT / "config/frontend/i18n", i18n)
+    before = (i18n / "en.json").read_text(encoding="utf-8")
+    # A second language of its own: an English-only project has none (its pruned copy too).
+    (i18n / "de.json").write_text(before, encoding="utf-8")
+    config = setup_tool.SetupConfig(name="app", description='Notes, "quoted" \\ and ü.', owner="o")
+    setup_tool._write_program_description(tmp_path, config)
+    after = (tmp_path / "config/frontend/i18n/en.json").read_text(encoding="utf-8")
+    assert json.loads(after)["program"]["description"] == config.description
+    assert after.splitlines()[3:] == before.splitlines()[3:]  # nothing else changes
+    steps = setup_tool._next_actions(tmp_path, config, setup_tool.SetupReport(), [])
+    assert any(
+        "program.description" in step and "config/frontend/i18n/de.json" in step for step in steps
+    )
+    for other in i18n.glob("*.json"):
+        if other.name != "en.json":
+            other.unlink()
+    steps = setup_tool._next_actions(tmp_path, config, setup_tool.SetupReport(), [])
+    assert not any("program.description" in step for step in steps)  # English only: nothing waits
 
 
 def test_the_answer_to_testing_goes_into_the_gates_settings(tmp_path: Path) -> None:

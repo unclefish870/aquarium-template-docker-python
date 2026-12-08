@@ -1574,6 +1574,7 @@
       "title": "App",
       "not_built": "Die App ist noch nicht gebaut: Führen Sie scripts/dev scripts/vue.py build aus.",
       "nav": "Ansichten",
+      "system": "System",
       "events": "Ereignisse",
       "by_level": "Ereignisse nach Stufe",
       "count": "{level}: {count}",
@@ -1611,10 +1612,6 @@
         "metrics": {
           "title": "Metriken",
           "text": "Core Web Vitals der Oberfläche, Anfragen und Wartezeiten der Datenbank."
-        },
-        "settings": {
-          "title": "Einstellungen",
-          "text": "Die Einstellungen des Programms, für alle Benutzer oder eine Rolle."
         },
         "accesses": {
           "title": "Zugänge",
@@ -1808,7 +1805,8 @@
       "workers_uncounted": "{workers} von {by_cores, plural, one {# Worker} other {# Workern}}, je bis zu {limit, plural, one {# Thread} other {# Threads}}",
       "web_stopped": "serve läuft nicht ({by_cores} Worker nach den Kernen)",
       "memory": "Speicher",
-      "memory_used": "{used} von {limit} belegt, Druck {pressure} %",
+      "memory_used": "{used} von {limit} belegt",
+      "memory_pressure": "Druck {pressure} %",
       "emergency": "Notbetrieb",
       "emergency_off": "aus",
       "emergency_stage": "Stufe {stage}",
@@ -1818,7 +1816,6 @@
       "writable": "beschreibbar",
       "not_writable": "NICHT beschreibbar",
       "proxy_not_trusted": "Diese Seite kam über HTTPS, das Programm sah aber einfaches HTTP: Sein Reverse-Proxy steht nicht in web.trusted_proxies oder sendet kein X-Forwarded-For und X-Forwarded-Proto. Bis dahin ist das Anmelde-Cookie nicht als sicher markiert, und die Anmeldebremse zählt jeden Client als den Proxy.",
-      "same_device": "/data mit den Sicherungen liegt auf demselben Datenträger wie /config; fällt er aus, sind auch die Sicherungen weg.",
       "without_https": "Diese Seite wurde ohne HTTPS aufgerufen. Zugänge von außen senden ihr Token oder Client-Geheimnis mit jedem Aufruf, lesbar für jeden im Netz: Richten Sie HTTPS ein, etwa mit einem Reverse-Proxy.",
       "backups_waiting": "{count, plural, one {# Sicherung wartet} other {# Sicherungen warten}} auf /config auf /data, das gerade nicht erreichbar ist; {count, plural, one {sie wird} other {sie werden}} ausgeliefert, sobald es wieder da ist.",
       "cleanup_due": "Aufräumen offen für den gelöschten Benutzer {user}: {cleanups}. Der Worker wiederholt es, bis es gelaufen ist; das Ereignis account_cleanup_failed im Log nennt den Grund.",
@@ -1992,7 +1989,8 @@
       "unchecked": "noch nicht geprüft",
       "upload": "Legen Sie hier eine Sicherung ab, um sie wiederherzustellen, zum Beispiel eine von einem anderen Rechner",
       "upload_hint": "Eine Datei mit der Endung .tar.gz oder .tar.gz.enc; die Wiederherstellung zeigt zuerst, was sie ersetzt.",
-      "download": "Herunterladen"
+      "download": "Herunterladen",
+      "same_device": "/data mit den Sicherungen liegt auf demselben Datenträger wie /config; fällt er aus, sind auch die Sicherungen weg."
     },
     "charts": {
       "title": "Die letzten 24 Stunden",
@@ -2084,7 +2082,6 @@
     },
     "settings": {
       "title": "Einstellungen",
-      "pretitle": "Verwaltung",
       "subject": "Einstellungen für",
       "subject_help": "Die Werte des Programms gelten für alle; die einer Rolle oder eines Benutzers gehen ihnen vor.",
       "program": "Das Programm",

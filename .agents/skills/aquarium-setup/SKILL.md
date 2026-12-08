@@ -110,9 +110,11 @@ command: [guide-decoupling.md](references/guide-decoupling.md).
   not the program,
   stays: the paths `/opt/aquarium`, `/run/aquarium`, `/dev/shm/aquarium`, the labels `aquarium.*`, the variables
   `AQUARIUM_*`, the stored prefix `aquarium sealed 1:`, the markers, the skills, `[standards]`, the template's notice.
+  `apply` writes the one-line description as `program.description` into `config/frontend/i18n/en.json`; the agent
+  translates it in the other languages' files, as `apply` lists them.
 - **Banner (SET-10, CLI-05).** The agent draws the program's name in `src/app/banner.txt` itself: printable ASCII, at
-  most 60 columns and 10 lines, no trailing spaces, the last line `><(((o> built with Aquarium` unchanged. A structural
-  test fails while the template's picture remains. Example and fitting a long name:
+  most 60 columns and 10 lines, no trailing spaces; the last line `><(((o> built with Aquarium` stays unchanged or
+  goes, as the user decides. A structural test fails while the template's picture remains. Example and fitting a long name:
   [guide-finishing.md](references/guide-finishing.md) §3.
 - **License (SET-09, LIC-01).** `LICENSE` holds the full text of the user's license with `Copyright (c) <year>
   <owner>`, the owner as the user wrote it; the template's MIT notice stays in `THIRD_PARTY_NOTICES.md` and the README.

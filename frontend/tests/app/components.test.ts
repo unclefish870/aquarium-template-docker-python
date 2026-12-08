@@ -218,6 +218,16 @@ describe("the stat card", () => {
     expect(figure.html()).toContain('aria-label="1,234.5"');
   });
 
+  it("writes each part of a hint of several parts on a line of its own", async () => {
+    const wrapper = await mountPart(StatCard, {
+      label: "Memory",
+      value: 2284,
+      hint: ["2,284 MB of 13,803 MB in use", "pressure 0 %"],
+    });
+    const lines = wrapper.findAll(".text-secondary > div").map((line) => line.text());
+    expect(lines).toEqual(["2,284 MB of 13,803 MB in use", "pressure 0 %"]);
+  });
+
   it("takes a chart and actions through slots", async () => {
     const wrapper = await mountPart(
       StatCard,

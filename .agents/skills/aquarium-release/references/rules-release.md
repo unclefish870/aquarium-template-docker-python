@@ -469,15 +469,20 @@ license and copyright line, which `--version` and the page "About" name (LIC-01)
 read-only from the template repository, checks the
 skill's `SHA256SUMS` and replaces only template-owned files: the skill, the pointer files of the AI tools in use, the
 template-owned blocks of `AGENTS.md` and the chat package. It respects pruned blocks and unused AI tools and does not
-restore them; a template-owned file that is a link in the project is left alone and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. Code changes
-that a new version requires run as a milestone of their own, following the migration notes in the standards changelog.
+restore them; a template-owned file that is a link in the project is left alone and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. The update
+never changes code, so every version that fixes or changes the code of Aquarium Core, a patch or a minor one too,
+lists the steps for existing projects under `### Code changes` in its changelog entry, security fixes marked and
+first. The agent carries them out after the update as a step of its own, security fixes before anything else. Code
+changes that a major version requires run as a milestone of their own, following the `### Migration` section.
 Standards versions follow SemVer: major = code migration needed, minor = new rules, options or blocks, patch =
-clarifications.
+clarifications and fixes.
 
-**Why.** The rules improve over time; projects should benefit without losing their own decisions or code.
+**Why.** The rules and Aquarium Core improve over time; projects should benefit, a security fix within days, without
+losing their own decisions or code.
 
 **Rejected alternatives.** "Merge the whole template": project code would be overwritten. "Never update": projects
-keep rules whose defects are already fixed.
+keep rules whose defects are already fixed. "Code steps only with a major version": a security fix in Aquarium Core
+would wait for the next major version.
 
 **Applies when.** A newer Aquarium version exists.
 

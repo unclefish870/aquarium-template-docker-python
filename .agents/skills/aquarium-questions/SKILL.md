@@ -75,7 +75,9 @@ Open: 9 of 24 mandatory items
 - **Fact:** how to find the answer (where to look, which command); options only where the answers are known. Names,
   IDs, addresses and paths are taken exactly as the user gives them, never guessed or completed.
 - **Answer path:** the tool's own question tool when it has one (a recommended mark only on expert questions);
-  otherwise numbers and letters, answered like `1a 2b`. The user's own answer is always an option.
+  otherwise numbers and letters, answered like `1a 2b`. The user's own answer is always an option. When the dialog
+  holds fewer questions or options than the round needs, split it, never cut it: more dialogs in order, groups of
+  related options each with "none of these", numbered text for a single choice that does not fit (PLN-07).
 - **Language:** the working language, understandable without expert knowledge; technical names in code format. A
   technical term (MCP, webhook, reverse proxy, signature of a backup) is never the question itself: one sentence first
   says what it does in the user's own program ("another program, such as n8n, fetches your monthly totals"), and the
@@ -125,7 +127,7 @@ every mode (AUT-04): they stop the work, they ask nothing. The form of every que
 
 | Rule | In one sentence | File |
 | --- | --- | --- |
-| PLN-07 | Evaluate first; only the next level; at most three questions per round; progress above every round; form by kind; native question tool or `1a 2b`; working language | [rules-questions.md](references/rules-questions.md) |
+| PLN-07 | Evaluate first; only the next level; at most three questions per round; progress above every round; form by kind; native question tool or `1a 2b`, split, never cut; working language | [rules-questions.md](references/rules-questions.md) |
 
 Rules this skill applies from other skills: PRI-09 (kind of question) in `aquarium-main`; PLN-02 (start round),
 PLN-04 (transition question), PLN-05 (mandatory items, answer types), PLN-06 (completion gate), PLN-08 (review depth),

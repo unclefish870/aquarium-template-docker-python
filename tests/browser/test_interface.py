@@ -196,7 +196,7 @@ def test_a_wrong_password_shows_its_error_and_the_wait_without_a_page_load(
     """UI-03, SEC-09: the island shows the refusal in place and counts the wait down."""
     pages = watched(browser, server, expected=r"status of 40[19]|status of 429")
     page = next(pages)
-    page.goto("/login?next=/app/admin/settings")
+    page.goto("/login?next=/app/settings")
     loads = page.evaluate("performance.getEntriesByType('navigation').length")
     password = page.get_by_label("Password", exact=True)
     page.get_by_label("User name").fill("admin")
@@ -212,12 +212,12 @@ def test_a_wrong_password_shows_its_error_and_the_wait_without_a_page_load(
     expect(page.locator("button[type=submit]")).to_be_enabled()
     assert page.evaluate("performance.getEntriesByType('navigation').length") == loads
     password.press("Enter")
-    page.wait_for_url("**/app/admin/settings")
+    page.wait_for_url("**/app/settings")
     next(pages, None)  # no other console error, no CSP violation
 
 
 @pytest.mark.parametrize(
-    "path", ["/app/admin/settings", "/app/admin/audit", "/app/account", "/app/styleguide", "/login"]
+    "path", ["/app/settings", "/app/admin/audit", "/app/account", "/app/styleguide", "/login"]
 )
 def test_every_field_has_a_label(page: Page, visitor: Page, path: str) -> None:
     page = visitor if path == "/login" else page
@@ -1392,7 +1392,7 @@ def test_a_schedule_is_made_with_the_selection_fields(page: Page) -> None:
 # aquarium:begin block example
 def test_a_list_of_a_module_is_changed_one_entry_per_line(page: Page) -> None:
     """FMT-10: `example.extensions` on the settings page, checked per entry, saved as for `set`."""
-    page.goto("/app/admin/settings")
+    page.goto("/app/settings")
     form = page.locator(".setting-field", has=page.locator("code", has_text="example.extensions"))
     entries = form.get_by_label("File extensions")
     expect(entries).to_be_editable()
@@ -1490,7 +1490,8 @@ def test_the_banner_heads_the_page_about_whole_on_every_width(
     page.goto("/app/about")
     banner = page.locator(".about-banner pre")
     expect(banner).to_have_attribute("aria-hidden", "true")
-    expect(banner).to_contain_text("><(((o> built with Aquarium")
+    last = (ROOT / "src/app/banner.txt").read_text(encoding="ascii").rstrip("\n").split("\n")[-1]
+    expect(banner).to_contain_text(last)
     expect(page.locator("main h2").first).to_have_text(PROGRAM_NAME)
     fits = banner.evaluate("element => element.scrollWidth <= element.clientWidth")
     assert fits, "the widest line is cut off"

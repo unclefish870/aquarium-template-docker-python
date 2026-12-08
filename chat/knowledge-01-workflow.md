@@ -932,7 +932,9 @@ Open: 9 of 24 mandatory items
 - **Fact:** how to find the answer (where to look, which command); options only where the answers are known. Names,
   IDs, addresses and paths are taken exactly as the user gives them, never guessed or completed.
 - **Answer path:** the tool's own question tool when it has one (a recommended mark only on expert questions);
-  otherwise numbers and letters, answered like `1a 2b`. The user's own answer is always an option.
+  otherwise numbers and letters, answered like `1a 2b`. The user's own answer is always an option. When the dialog
+  holds fewer questions or options than the round needs, split it, never cut it: more dialogs in order, groups of
+  related options each with "none of these", numbered text for a single choice that does not fit (PLN-07).
 - **Language:** the working language, understandable without expert knowledge; technical names in code format. A
   technical term (MCP, webhook, reverse proxy, signature of a backup) is never the question itself: one sentence first
   says what it does in the user's own program ("another program, such as n8n, fetches your monthly totals"), and the
@@ -982,7 +984,7 @@ every mode (AUT-04): they stop the work, they ask nothing. The form of every que
 
 | Rule | In one sentence | File |
 | --- | --- | --- |
-| PLN-07 | Evaluate first; only the next level; at most three questions per round; progress above every round; form by kind; native question tool or `1a 2b`; working language | [rules-questions.md](references/rules-questions.md) |
+| PLN-07 | Evaluate first; only the next level; at most three questions per round; progress above every round; form by kind; native question tool or `1a 2b`, split, never cut; working language | [rules-questions.md](references/rules-questions.md) |
 
 Rules this skill applies from other skills: PRI-09 (kind of question) in `aquarium-main`; PLN-02 (start round),
 PLN-04 (transition question), PLN-05 (mandatory items, answer types), PLN-06 (completion gate), PLN-08 (review depth),
@@ -1041,6 +1043,10 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 - **Answer path.** If the tool has a native question tool (multiple choice), use it; mark an option as recommended only
   in an expert question. Otherwise options carry a number and a letter, and the answer reads, for example, `1a 2b 3c`.
   Every question offers the user's own input as an option.
+- **Split, never cut.** When the question tool shows fewer questions per dialog or fewer options per question than a
+  round needs (some show four of each), the questions go into several dialogs in their order; a multiple-choice
+  question with too many options becomes groups of related options, each with "none of these"; a single-choice
+  question that does not fit is asked as numbered text. No option is left out or hidden.
 - **Language.** Questions and help texts in the working language, understandable without expert knowledge. The skill
   contains no fixed text blocks.
 
@@ -1048,7 +1054,8 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 a clear recommendation where a better answer exists, a fair comparison where only the user's taste can decide.
 
 **Rejected alternatives.** Markdown checkboxes as click targets (not clickable in chat interfaces); a counter
-"question X of Y" (Y changes with every branch); fixed text blocks in one language (the user may speak another).
+"question X of Y" (Y changes with every branch); fixed text blocks in one language (the user may speak another);
+shortening a list of options to what the dialog shows (a hidden ranking, PRI-09, and the user's system may be missing).
 
 **Applies when.** Every round of questions, in any phase.
 
@@ -1241,6 +1248,9 @@ questions per round does not apply here.
 5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05).
 
 Working language and kind of start are preferences, targets and tools are facts: no recommendation on them (PRI-09).
+With a question tool that shows four questions of four options, for example: the language alone first; then kind of
+start, architecture and the targets as two groups (NAS systems; container managers and plain Docker/Compose); then the
+AI tools as two groups. Each group has "none of these"; nothing is left out (PLN-07).
 For a conversion or an extension, load `aquarium-conversion` now: the suitability check comes first (CNV-11).
 
 ## 3. Discovery
@@ -1462,7 +1472,9 @@ way to say when the program is done.
 ## PLN-02 Start round: language, kind of start, deployment targets, architecture, AI tools
 
 **Rule.** The start round has five fixed questions, asked in this order. Anything the first message already answers is
-not asked. The three-questions-per-round limit (PLN-07) does not apply to the start round.
+not asked. The three-questions-per-round limit (PLN-07) does not apply to the start round. With a native question
+tool the working language comes alone, in both languages; the other four follow in the chosen language, split as
+PLN-07 says when the tool shows fewer questions or options than they need.
 
 1. **Working language** (`working_language`, preference): English or German. This question is asked in both languages
    because the user's language is not yet known. From then on the assistant talks to the user in the chosen language.
@@ -3623,9 +3635,11 @@ command: [guide-decoupling.md](references/guide-decoupling.md).
   not the program,
   stays: the paths `/opt/aquarium`, `/run/aquarium`, `/dev/shm/aquarium`, the labels `aquarium.*`, the variables
   `AQUARIUM_*`, the stored prefix `aquarium sealed 1:`, the markers, the skills, `[standards]`, the template's notice.
+  `apply` writes the one-line description as `program.description` into `config/frontend/i18n/en.json`; the agent
+  translates it in the other languages' files, as `apply` lists them.
 - **Banner (SET-10, CLI-05).** The agent draws the program's name in `src/app/banner.txt` itself: printable ASCII, at
-  most 60 columns and 10 lines, no trailing spaces, the last line `><(((o> built with Aquarium` unchanged. A structural
-  test fails while the template's picture remains. Example and fitting a long name:
+  most 60 columns and 10 lines, no trailing spaces; the last line `><(((o> built with Aquarium` stays unchanged or
+  goes, as the user decides. A structural test fails while the template's picture remains. Example and fitting a long name:
   [guide-finishing.md](references/guide-finishing.md) §3.
 - **License (SET-09, LIC-01).** `LICENSE` holds the full text of the user's license with `Copyright (c) <year>
   <owner>`, the owner as the user wrote it; the template's MIT notice stays in `THIRD_PARTY_NOTICES.md` and the README.
@@ -3980,9 +3994,12 @@ the OCI image labels and the repository description in `pyproject.toml` (DOC-08)
 names no repository there, and the labels that point to one stay empty. `scripts/setup apply` also writes the
 program's command into the examples of `compose.yaml` and `docs/` that show the template's `aquarium <command>`; what
 names the template, not the program (paths such as `/opt/aquarium`, the labels `aquarium.*`, the variables
-`AQUARIUM_*`, the stored prefix `aquarium sealed 1:`), stays. The internal Python package stays `app`. Setting the description on GitHub (`gh repo edit`) needs permission. The agent replaces the template's picture
+`AQUARIUM_*`, the stored prefix `aquarium sealed 1:`), stays. The internal Python package stays `app`. Setting the description on GitHub (`gh repo edit`) needs permission. `scripts/setup apply` also writes the one-line
+description as `program.description` into the English texts, beside the name at the start of the command line and in
+the web app's manifest; the agent translates it in the other interface languages. The agent replaces the template's picture
 in `src/app/banner.txt` with the program's name in ASCII letters, drawn by itself without a tool such as `figlet`,
-within the banner's form (CLI-05); the last line `><(((o> built with Aquarium` stays. A structural test fails while a
+within the banner's form (CLI-05). The last line `><(((o> built with Aquarium` comes with the template; the user
+decides whether it stays, and kept, it stays last and unchanged. A structural test fails while a
 program of another name still shows the template's picture.
 
 **Why.** One internal package name keeps every import, contract, test and pattern identical across all Aquarium
@@ -4365,7 +4382,8 @@ The form, checked by `tests/structure/test_banner.py`:
 
 - printable ASCII, LF line ends, no tabs, no trailing spaces, at most 60 columns and 10 lines, ending with a newline;
 - the first line is part of the picture, not empty;
-- the last line is exactly `><(((o> built with Aquarium`; above it only the name or a picture, no other words.
+- only the name or a picture, no other words; below it the template's line `><(((o> built with Aquarium`, exactly so
+  and last, unless the user removes it.
 
 An example for a program called `myprog`, five rows of `#`, one letter five columns wide, two spaces between letters:
 
@@ -4379,8 +4397,8 @@ An example for a program called `myprog`, five rows of `#`, one letter five colu
 ```
 
 A long name needs fewer columns per letter (three or four) or two lines of letters; a name of more than about eight
-letters in five-column letters does not fit into 60 columns. Show the banner to the user once; it greets them in the
-shell and above `--version` (CLI-05). Run `scripts/dev pytest tests/structure/test_banner.py` after drawing it.
+letters in five-column letters does not fit into 60 columns. Show the banner to the user once and ask whether the
+line `built with Aquarium` stays; the banner greets them in the shell and above `--version` (CLI-05). Run `scripts/dev pytest tests/structure/test_banner.py` after drawing it.
 
 ## 4. The license (SET-09, LIC-01)
 

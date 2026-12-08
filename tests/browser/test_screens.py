@@ -174,7 +174,7 @@ def test_the_sidebar_reaches_the_end_of_a_page_longer_than_the_window(
     top, end = DESKTOP["height"] - 20, drawn.height - 2
     assert drawn.getpixel((width // 2, end)) == drawn.getpixel((width // 2, top))
     assert drawn.getpixel((width - 1, end)) == drawn.getpixel((width - 1, top))  # its border
-    if scheme == "light":  # the sample design's dark sidebar beside the light page
+    if scheme == "light":  # the sample design's sidebar in a gray of its own beside the light page
         assert drawn.getpixel((width + 40, end)) != drawn.getpixel((width // 2, end))
 
 

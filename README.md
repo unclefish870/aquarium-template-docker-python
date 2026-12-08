@@ -36,14 +36,15 @@ Aquarium is a starting point for programs that are meant to stay: a complete web
 running in one container on your home server or NAS. It supplies the part underneath: processes that are supervised,
 data that is backed up, caches and logs that stay within bounds, and a build you can repeat.
 
-It is made for mid-sized programs that run in one container, with a database container alongside it if you want one.
-An archive for invoices and receipts, a tool for a photo or media collection, an inventory for your home or your
-network, a collector that fetches readings on a schedule and shows them as charts: these are only examples, and
-there is room for many more ideas.
+It is made for mid-sized programs. Your program is one container, and other containers can run beside it. Today that
+is a database if you want one: a PostgreSQL from `compose.database.yaml`, for working data in an external database. An
+archive for invoices and receipts, a tool for a photo or media collection, an inventory for your home or your network,
+a collector that fetches readings on a schedule and shows them as charts: these are only examples, and there is room
+for many more ideas.
 
 For a small app, such as a simple notebook or a calendar, this stack can be more than it needs. For those a small
 version named Cove is planned. And where this stack could be too small, because the work needs a GPU, a cache server
-or database servers in containers of their own, or other specialists, a larger one named Atoll is planned.
+of its own, several database servers or other specialists, a larger one named Atoll is planned.
 
 <p align="center">
   <picture>
@@ -156,6 +157,11 @@ around your program. What the program does, and how it looks, is up to you.
   tokens. The components underneath stay the same, Tabler's on Bootstrap, and they can be shaped in many places. A
   workbench in the development build shows every design token and every component with a live example and its rule
   of use.
+- **Your name.** After the setup your program carries its own name everywhere: in the web app, on the command line,
+  in the API and on the image. The banner of the command line shows your program's name in the colors of your design,
+  not the aquarium. Aquarium itself appears only in small print, like the other packages your program is built from:
+  with its version in `--version` and on the page About, and with its license in `THIRD_PARTY_NOTICES.md`. The line
+  `built with Aquarium` under the banner is yours to keep or remove.
 - **Where the working data live.** In files on a volume or a NAS share, in an external database, or in both.
 - **More than the stack.** What the stack does not cover can be added: a library, a tool, a function nobody foresaw.
   The rules say how, not whether. Extensions are welcome.
@@ -172,7 +178,7 @@ session to the next.
 | --- | --- |
 | a complete self-hosted app with its own logic and a web interface | a small command line tool or a single script |
 | a program that should run for years on a home server or a NAS | a small program for which all of this is too heavy |
-| building with an AI agent | several containers, a cluster or work on a GPU |
+| building with an AI agent | a program spread over several containers of its own, a cluster or work on a GPU |
 | converting an existing program into something you can maintain | a program without a web interface: every Aquarium program has one |
 | wanting the foundation decided, so that your attention goes into the program | wanting to pick each part of the stack yourself |
 
@@ -234,7 +240,7 @@ scripts/update_toolchain fetch
 docker compose up --build
 ```
 
-The first build downloads and checks everything once and takes about 15 minutes. Later builds come from Docker's
+The first build downloads and checks everything once and takes about 5 minutes. Later builds come from Docker's
 cache. Then open `http://localhost:8080`. The setup page asks for a one-time code, which you find in the log as
 `web_setup_code` (`docker compose logs app`).
 
@@ -293,6 +299,7 @@ makes the program easy to script and easy for an agent to operate.
 <p align="center">
   <img src=".github/readme/aquarium-cli.png" alt="The Aquarium CLI in a terminal: the banner with the version, a backup, the lists of jobs and schedules, and a mistyped command with its hints" width="86%">
 </p>
+<p align="center"><sub>The template's own banner. In your program it shows your program's name.</sub></p>
 
 A command that changes something shows first what it would do, and every command speaks JSON:
 
@@ -678,9 +685,9 @@ themselves.
   `scripts/update_standards apply` takes it. It replaces only the files that belong to the template and never touches
   your code. That works because the template's files are a fixed list: the skills, the pointer files of your AI tools,
   the marked blocks of `AGENTS.md` and the chat package in `chat/`. The update verifies the checksums of the skills and
-  replaces nothing else. Changes to the code of the foundation come with the same release, as migration notes, and your
-  agent carries them out in your project as a step of its own. So a project that already exists keeps getting fixes and
-  improvements, and you decide when.
+  replaces nothing else. Fixes and changes to the code of the foundation come with every release that has them, a
+  small one too, as steps for existing projects, security fixes first, and your agent carries them out in your project
+  as a step of its own. So a project that already exists keeps getting fixes and improvements, and you decide when.
 - **A running program:** start the new image on the same volumes. The program backs up first and migrates then. If
   a migration fails, it restores the data and says so.
 
@@ -733,7 +740,7 @@ rules say which one to use for what, and a wrong path fails a test instead of sl
 **"What happens when Django or Vue release a new major version?"** The versions are pinned, updates run through the
 gates, and a change that needs work in existing projects comes as a major version of Aquarium with migration notes.
 You decide if and when you take it. Fixes and improvements to Aquarium itself reach a project that already exists
-the same way: see Updating under [Working with it](#working-with-it).
+with every version, security fixes first: see Updating under [Working with it](#working-with-it).
 
 **"The rules are a lot."** They are, and you do not have to read them. Your agent does. For you there are this page
 and the documents in [`docs`](docs).
@@ -803,9 +810,9 @@ Every document with one sentence, in the order to read them, is in [docs/README.
 Aquarium is released under the [MIT license](LICENSE). Programs you build with it are yours, under the license you
 choose.
 
-Aquarium stands on the work of many projects, among them Django, Granian, Vue, Tabler, Bootstrap, SQLite,
-sqlite-multiwriter and TinyDB. All of them are listed with their licenses in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Thank you to everyone who builds and maintains them.
+Aquarium stands on the work of many open source projects, each listed with its license in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Thank you to everyone who builds, maintains and supports open source.
+Without your work, Aquarium would not exist.
 
 To start, press **Use this template** and tell your agent what you want to build. If Aquarium saves you time, a star
 helps other people find it. And if something does not work, an issue helps me fix it.

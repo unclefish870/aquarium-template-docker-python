@@ -262,9 +262,12 @@ the OCI image labels and the repository description in `pyproject.toml` (DOC-08)
 names no repository there, and the labels that point to one stay empty. `scripts/setup apply` also writes the
 program's command into the examples of `compose.yaml` and `docs/` that show the template's `aquarium <command>`; what
 names the template, not the program (paths such as `/opt/aquarium`, the labels `aquarium.*`, the variables
-`AQUARIUM_*`, the stored prefix `aquarium sealed 1:`), stays. The internal Python package stays `app`. Setting the description on GitHub (`gh repo edit`) needs permission. The agent replaces the template's picture
+`AQUARIUM_*`, the stored prefix `aquarium sealed 1:`), stays. The internal Python package stays `app`. Setting the description on GitHub (`gh repo edit`) needs permission. `scripts/setup apply` also writes the one-line
+description as `program.description` into the English texts, beside the name at the start of the command line and in
+the web app's manifest; the agent translates it in the other interface languages. The agent replaces the template's picture
 in `src/app/banner.txt` with the program's name in ASCII letters, drawn by itself without a tool such as `figlet`,
-within the banner's form (CLI-05); the last line `><(((o> built with Aquarium` stays. A structural test fails while a
+within the banner's form (CLI-05). The last line `><(((o> built with Aquarium` comes with the template; the user
+decides whether it stays, and kept, it stays last and unchanged. A structural test fails while a
 program of another name still shows the template's picture.
 
 **Why.** One internal package name keeps every import, contract, test and pattern identical across all Aquarium

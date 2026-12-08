@@ -324,7 +324,7 @@ export const SCHEDULES: ScheduleList = {
   next: null,
 };
 
-const BACKUPS: BackupList = {
+export const BACKUPS: BackupList = {
   schema_version: 1,
   folder: "/data/backups",
   backups: [

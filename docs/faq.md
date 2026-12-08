@@ -156,9 +156,9 @@ the data back as it was and says so. Going back after a successful update restor
 ### How do fixes to Aquarium reach my project?
 
 `scripts/update_standards apply` replaces only the files that belong to the template: the skills, the pointer files, the
-marked blocks of `AGENTS.md` and the chat package in `chat/`. Changes to the code of the foundation come with the same
-release as migration notes, and your agent carries them out in your project as a step of its own
-([build.md](build.md#standards-updates)).
+marked blocks of `AGENTS.md` and the chat package in `chat/`. Fixes and changes to the code of the foundation come
+with every release that has them, a patch too, as steps under `### Code changes`, security fixes first, and your agent
+carries them out in your project as a step of its own ([build.md](build.md#standards-updates)).
 
 ## Running it
 

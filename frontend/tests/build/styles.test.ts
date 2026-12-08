@@ -247,7 +247,7 @@ describe("the frame's own tokens", () => {
     expect(sidebar).toContain("--bs-navbar-active-bg: var(--color-sidebar-active-background,");
     expect(sidebar).toContain("--color-focus: var(--color-sidebar-focus, #6aa9e3);");
     expect(sidebar).toContain("--bs-focus-ring-color: var(--color-focus);");
-    expect(sidebar).toContain("color-scheme: dark;");
+    expect(sidebar).toContain("color-scheme: light;"); // the sample design's light gray sidebar in the light scheme
     expect(rule("[data-bs-theme=dark] .navbar-vertical")).toContain("color-scheme: dark;");
     expect(css).toMatch(
       /:root:not\(\[data-bs-theme=light\]\) \.navbar-vertical \{\s*color-scheme: dark;/,

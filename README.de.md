@@ -38,15 +38,16 @@ die in einem Container auf deinem Heimserver oder NAS läuft. Es liefert den Tei
 werden, Daten, die gesichert werden, Caches und Logs, die in ihren Grenzen bleiben, und einen Build, den du
 wiederholen kannst.
 
-Es ist für mittelgroße Programme gemacht, die in einem Container laufen, auf Wunsch mit einem Datenbank-Container
-daneben. Ein Archiv für Rechnungen und Belege, ein Werkzeug für eine Foto- oder Mediensammlung, ein Inventar für dein
-Zuhause oder dein Netzwerk, ein Sammler, der Messwerte nach Zeitplan holt und als Diagramme zeigt: Das sind nur
-Beispiele, und es ist Raum für viele weitere Ideen.
+Es ist für mittelgroße Programme gemacht. Dein Programm ist ein Container, und daneben können weitere Container
+laufen. Heute ist das auf Wunsch eine Datenbank: ein PostgreSQL aus `compose.database.yaml`, für Arbeitsdaten in einer
+externen Datenbank. Ein Archiv für Rechnungen und Belege, ein Werkzeug für eine Foto- oder Mediensammlung, ein
+Inventar für dein Zuhause oder dein Netzwerk, ein Sammler, der Messwerte nach Zeitplan holt und als Diagramme zeigt:
+Das sind nur Beispiele, und es ist Raum für viele weitere Ideen.
 
 Für eine kleine App, etwa ein einfaches Notizbuch oder einen Kalender, kann dieser Stack mehr sein, als sie braucht.
 Dafür ist eine kleine Version namens Cove geplant. Und wo dieser Stack zu klein sein könnte, weil die Arbeit eine GPU,
-einen Cache-Server oder Datenbankserver in eigenen Containern oder andere Spezialisten braucht, ist eine größere
-namens Atoll geplant.
+einen eigenen Cache-Server, mehrere Datenbankserver oder andere Spezialisten braucht, ist eine größere namens Atoll
+geplant.
 
 <p align="center">
   <picture>
@@ -163,6 +164,11 @@ sind der Rahmen um dein Programm. Was das Programm tut und wie es aussieht, lieg
   Bewegung und das Icon kommen alle aus einer Datei mit Design-Tokens. Die Bauteile darunter bleiben dieselben, die von
   Tabler auf Bootstrap, und sie lassen sich an vielen Stellen gestalten. Eine Werkbank im Entwicklungs-Build zeigt
   jedes Design-Token und jedes Bauteil mit einem lebenden Beispiel und seiner Einsatzregel.
+- **Dein Name.** Nach dem Setup trägt dein Programm überall seinen eigenen Namen: in der Web-App, auf der
+  Kommandozeile, in der API und am Image. Das Banner der Kommandozeile zeigt den Namen deines Programms in den Farben
+  deines Designs, nicht das Aquarium. Aquarium selbst erscheint nur klein, wie die anderen Pakete, aus denen dein
+  Programm gebaut ist: mit seiner Version in `--version` und auf der Seite „Über“ und mit seiner Lizenz in
+  `THIRD_PARTY_NOTICES.md`. Die Zeile `built with Aquarium` unter dem Banner kannst du behalten oder entfernen.
 - **Wo die Arbeitsdaten liegen.** In Dateien auf einem Volume oder einer NAS-Freigabe, in einer externen Datenbank
   oder in beidem.
 - **Mehr als der Stack.** Was der Stack nicht abdeckt, lässt sich ergänzen: eine Bibliothek, ein Werkzeug, eine
@@ -180,7 +186,7 @@ wartbar.
 | --- | --- |
 | eine vollständige selbst gehostete App mit eigener Logik und einer Weboberfläche | ein kleines Kommandozeilenwerkzeug oder ein einzelnes Skript |
 | ein Programm, das über Jahre auf einem Heimserver oder NAS laufen soll | ein kleines Programm, für das all das zu schwer ist |
-| Bauen mit einem KI-Agenten | mehrere Container, ein Cluster oder Arbeit auf einer GPU |
+| Bauen mit einem KI-Agenten | ein Programm, das sich über mehrere eigene Container verteilt, ein Cluster oder Arbeit auf einer GPU |
 | ein bestehendes Programm in etwas umwandeln, das sich pflegen lässt | ein Programm ohne Weboberfläche: Jedes Aquarium-Programm hat eine |
 | du willst das Fundament entschieden haben, damit deine Aufmerksamkeit ins Programm geht | du willst jeden Teil des Stacks selbst wählen |
 
@@ -243,7 +249,7 @@ scripts/update_toolchain fetch
 docker compose up --build
 ```
 
-Der erste Build lädt und prüft alles einmal und dauert etwa 15 Minuten. Spätere Builds kommen aus Dockers Cache. Öffne
+Der erste Build lädt und prüft alles einmal und dauert etwa 5 Minuten. Spätere Builds kommen aus Dockers Cache. Öffne
 dann `http://localhost:8080`. Die Einrichtungsseite fragt nach einem Einmal-Code, den du im Log als `web_setup_code`
 findest (`docker compose logs app`).
 
@@ -303,6 +309,7 @@ Programm leicht zu skripten und für einen Agenten leicht zu bedienen.
 <p align="center">
   <img src=".github/readme/aquarium-cli.png" alt="Die Aquarium CLI in einem Terminal: das Banner mit der Version, eine Sicherung, die Listen der Jobs und Zeitpläne und ein vertippter Befehl mit seinen Hinweisen" width="86%">
 </p>
+<p align="center"><sub>Das Banner des Templates. In deinem Programm zeigt es den Namen deines Programms.</sub></p>
 
 Ein Befehl, der etwas ändert, zeigt zuerst, was er tun würde, und jeder Befehl spricht JSON:
 
@@ -694,9 +701,10 @@ starten.
   `scripts/update_standards apply` übernimmt sie. Es ersetzt nur die Dateien, die zum Template gehören, und berührt
   deinen Code nie. Das funktioniert, weil die Dateien des Templates eine feste Liste sind: die Skills, die Zeigerdateien
   deiner KI-Werkzeuge, die markierten Blöcke von `AGENTS.md` und das Chat-Paket in `chat/`. Das Update prüft die
-  Prüfsummen der Skills und ersetzt sonst nichts. Änderungen am Code des Fundaments kommen mit demselben Release, als
-  Migrationshinweise, und dein Agent setzt sie in deinem Projekt als eigenen Schritt um. So bekommt ein bestehendes
-  Projekt weiter Korrekturen und Verbesserungen, und du entscheidest wann.
+  Prüfsummen der Skills und ersetzt sonst nichts. Korrekturen und Änderungen am Code des Fundaments kommen mit jedem
+  Release, das sie enthält, auch einem kleinen, als Schritte für bestehende Projekte, Sicherheitskorrekturen zuerst,
+  und dein Agent setzt sie in deinem Projekt als eigenen Schritt um. So bekommt ein bestehendes Projekt weiter
+  Korrekturen und Verbesserungen, und du entscheidest wann.
 - **Ein laufendes Programm:** Starte das neue Image auf denselben Volumes. Das Programm sichert zuerst und migriert
   dann. Schlägt eine Migration fehl, stellt es die Daten wieder her und sagt es.
 
@@ -751,8 +759,8 @@ durchzurutschen.
 **„Was passiert, wenn Django oder Vue eine neue Hauptversion veröffentlichen?“** Die Versionen sind festgelegt,
 Updates laufen durch die Gates, und eine Änderung, die in bestehenden Projekten Arbeit braucht, kommt als
 Hauptversion von Aquarium mit Migrationshinweisen. Du entscheidest, ob und wann du sie nimmst. Korrekturen und
-Verbesserungen an Aquarium selbst erreichen ein bestehendes Projekt auf demselben Weg: siehe „Aktualisieren“ unter
-[Arbeiten mit Aquarium](#arbeiten-mit-aquarium).
+Verbesserungen an Aquarium selbst erreichen ein bestehendes Projekt mit jeder Version, Sicherheitskorrekturen zuerst:
+siehe „Aktualisieren“ unter [Arbeiten mit Aquarium](#arbeiten-mit-aquarium).
 
 **„Die Regeln sind viel.“** Das sind sie, und du musst sie nicht lesen. Dein Agent liest sie. Für dich gibt es diese
 Seite und die Dokumente in [`docs`](docs).
@@ -825,9 +833,9 @@ Die Dokumentation ist auf Englisch. Jedes Dokument mit einem Satz, in der Reihen
 Aquarium steht unter der [MIT-Lizenz](LICENSE). Programme, die du damit baust, gehören dir, unter der Lizenz, die du
 wählst.
 
-Aquarium steht auf der Arbeit vieler Projekte, darunter Django, Granian, Vue, Tabler, Bootstrap, SQLite,
-sqlite-multiwriter und TinyDB. Alle stehen mit ihren Lizenzen in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-Danke an alle, die sie bauen und pflegen.
+Aquarium steht auf der Arbeit vieler Open-Source-Projekte, jedes mit seiner Lizenz in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Danke an alle, die Open Source bauen, pflegen und unterstützen. Ohne
+eure Arbeit gäbe es Aquarium nicht.
 
 Zum Start drückst du **Use this template** und sagst deinem Agenten, was du bauen willst. Wenn Aquarium dir Zeit
 spart, hilft ein Stern anderen, es zu finden. Und wenn etwas nicht funktioniert, hilft mir ein Issue, es zu beheben.

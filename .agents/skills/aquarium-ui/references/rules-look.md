@@ -103,8 +103,8 @@ tokens, in both schemes: the sidebar `color-sidebar-background`, `-text`, `-mute
 `-active` (the view shown, the program's name), `-active-background`, `-border` and `-focus` (its focus ring); the
 bar `color-header-background`; headings `color-heading` and `font-heading` (the title of a view keeps the text
 color, as Tabler draws it); `color-icon` colors the icons that take the color of their text, never those in a
-button, a badge, an alert, a status or the sidebar. These tokens are optional: one that `ui.json` leaves out keeps
-the sample design (the dark sidebar, the page's surface for the bar, Tabler's heading color, the text's font, icons
+button, a badge, an alert, a status or the sidebar. These tokens are optional: one that `ui.json` leaves out falls
+back to Tabler's look (the dark sidebar, the page's surface for the bar, Tabler's heading color, the text's font, icons
 in their text's color); the sidebar's seven colors come all or none, since a light background of its own with the
 dark sidebar's text would be a pair no check sees. The sidebar's color scheme (its scroll bar) follows its background. Their pairs: the
 sidebar's text, muted text and active view on its background, and the active view on the active background, 4.5:1;

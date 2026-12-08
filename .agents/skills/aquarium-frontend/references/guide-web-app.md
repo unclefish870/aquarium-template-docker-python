@@ -256,7 +256,8 @@ invoice: RouteRecordInfo<"invoice", "/invoices/:invoice", { invoice: string }, {
 
 `meta.title` is the key of the heading and of the browser tab; `meta.needs` hides the view from a role without the
 command (the guard sends such an account to the status page); `meta.commands` lets the command palette lead to the
-view for each of them. The entry in the sidebar is in `frame/AppNav.vue`; a view below `/admin/` gets a tile in
+view for each of them. The entry in the sidebar is in `frame/AppNav.vue`, above the entry "System" that holds the
+frame's views; a view below `/admin/` gets a tile in
 `AdminView.vue` instead and `meta.area: "admin"`, so that its head leads back (`aquarium-ui`).
 
 **Parameters.** A route with a parameter reuses its component when only the parameter changes: `onMounted` runs once.
