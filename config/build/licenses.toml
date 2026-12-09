@@ -53,7 +53,7 @@ weak_copyleft = [
     "MPL-2.0",
 ]
 # Strong copyleft: never imported or linked by Python or npm packages; allowed only for separate
-# system packages or standalone tools with complete sources in the sources release (LIC-02, LIC-04).
+# system packages or standalone tools with complete sources in the sources attachment of the release (LIC-02, LIC-04).
 strong_copyleft = [
     "GPL-1.0-only",
     "GPL-1.0-or-later",

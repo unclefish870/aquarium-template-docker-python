@@ -35,6 +35,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read # check out tags and validate release metadata
+      pull-requests: read # name the pull request of each change on the release page
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       publish: ${{ steps.meta.outputs.publish }}
@@ -90,6 +91,7 @@ jobs:
         id: notes
         env:
           VERSION: ${{ steps.meta.outputs.version }}
+          GH_TOKEN: ${{ github.token }} # read the author and pull request of each change
         run: |
           python3 scripts/standards_release.py notes --version "$VERSION" --output "$RUNNER_TEMP/notes.md"
           delimiter="notes-$(openssl rand -hex 16)"

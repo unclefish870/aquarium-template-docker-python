@@ -216,7 +216,8 @@ Written by `scripts/update_toolchain`, read by the Dockerfile, the scripts and t
 | `[[file]]` | one entry per file: `name`, `kind`, `tool`, `arch`, `sha256`, `size`, `source`, `from`, `release` |
 
 `from` says where the build takes the file: `source` (from the vendor in `fetch`), `release` (from the toolchain,
-through the local cache) or `sources` (never; for the licenses). An entry without `release` is not uploaded yet.
+through the local cache) or `sources` (never; for the licenses). An entry without `release` comes from the attachments
+of the release vX.Y.Z of the version; `release` names a `toolchain-<date>` of a project that does not publish (REL-07).
 `update` keeps `from`, also for a new version of the same tool. A file the project adds itself, such as a program
 called through a tool adapter, gets an entry of its own tool through `scripts/update_toolchain add`; `update` leaves
 it unchanged. Such a program under a copyleft license fails the license audit: its complete source would have to go

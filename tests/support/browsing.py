@@ -191,6 +191,18 @@ def browser(server: Running) -> Iterator[Browser]:  # noqa: ARG001 - the server 
         chromium.close()
 
 
+def stop_the_clock(page: Page) -> None:
+    """Fakes the timers of the page and holds them at the present moment.
+
+    `clock.install()` alone lets the time run on, as Playwright resumes the clock it installs: on a
+    slow machine the page signed out would go on to the sign-in while the test looks at it. Only
+    `clock.run_for()` and the like move the time on after this.
+    """
+    now = time.time()
+    page.clock.install(time=now)
+    page.clock.pause_at(now)
+
+
 def set_up(page: Page, server: Running) -> None:
     """Creates the first administrator account on the setup island, the one-time code first.
 

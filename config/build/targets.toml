@@ -75,10 +75,11 @@ index_digest = "sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba2
 [toolchain]
 # Where the build takes the files below (REL-01, REL-03). `from = "source"`: directly from the vendor's URL in the
 # fetch stage, checked against the SHA-256 of the entry; `from = "release"`: from the local cache toolchain/, which
-# scripts/update_toolchain fetch fills from the toolchain release named in the entry's `release` (an entry without
-# it is not uploaded yet) – only for files without a dependable source, such as the browser. An update release holds
-# only the files that changed. `architectures`: the ones the project builds (PLN-02, CTR-06); the build, uv.lock and
-# scripts/update_toolchain cover only these.
+# scripts/update_toolchain fetch fills from the attachments of the release vX.Y.Z of the version in pyproject.toml, or
+# from the release an entry names in `release` (a toolchain-<date> of a project that does not publish) – only for files
+# without a dependable source, such as the browser. Every release vX.Y.Z holds the complete toolchain.
+# `architectures`: the ones the project builds (PLN-02, CTR-06); the build, uv.lock and scripts/update_toolchain cover
+# only these.
 repository = "unclefish870/aquarium-template-docker-python"
 architectures = ["x86_64", "aarch64"]
 # Where the images of the build live (SET-08): "registry" for the mirrors below, "local" for one .tar per image and
@@ -147,13 +148,14 @@ source = "https://registry.npmjs.org/htmx.org/-/htmx.org-2.0.11.tgz"
 
 [npm_sources]
 # Source archives of npm packages under a weak copyleft license (MPL-2.0) whose binaries the build uses: they go into
-# the sources release (REL-04). {version} is the locked version; GitHub publishes no checksum for its archives, so the
-# SHA-256 is recorded on first download.
+# the sources attachment of the release (REL-04). {version} is the locked version; GitHub publishes no checksum for its
+# archives, so the SHA-256 is recorded on first download.
 lightningcss = "https://github.com/parcel-bundler/lightningcss/archive/refs/tags/v{version}.tar.gz"
 
 # Every file: name, kind (python, tool, browser, model, wheel, license, source, sbom), tool, architecture, SHA-256,
-# size in bytes, vendor source, where the build takes it from and the release that holds it. scripts/update_toolchain
-# rewrites the entries it manages and keeps `from` and the entries of other tools; the [[file]] entries come last.
+# size in bytes, vendor source, where the build takes it from and, only in a toolchain-<date>, the release that holds
+# it. scripts/update_toolchain rewrites the entries it manages and keeps `from` and the entries of other tools; the
+# [[file]] entries come last.
 
 [[file]]
 name = "adaptive_concurrency-0.1.1-py3-none-any.whl"
@@ -164,7 +166,6 @@ sha256 = "05e598ddb3ebbe443b04d5fc1834b407ef040a382385f0c30e9e9f424507bc3c"
 size = 30769
 source = "https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl"
 from = "release"
-release = "toolchain-2026-10-21"
 reason = "Alpha release (0.1.1) with minimal maintainer base; self-provided from the toolchain release (docs/build.md)"
 
 [[file]]
@@ -176,7 +177,6 @@ sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 size = 11358
 source = "https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl"
 from = "release"
-release = "toolchain-2026-10-21"
 
 [[file]]
 name = "adaptive-concurrency-0.1.1.NOTICE"
@@ -187,7 +187,6 @@ sha256 = "ec617509300f5078b3722f3fcbe1e84702bdcc3cc8a2bd79bbac3ac53811e4e3"
 size = 155
 source = "https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl"
 from = "release"
-release = "toolchain-2026-10-21"
 
 [[file]]
 name = "tinydb_smartcache-2.0.0-py3-none-any.whl"
@@ -198,7 +197,6 @@ sha256 = "c162fe6c558bb73ff1e6b33b168807ea87063e47e2b85cb9e84c12d4354aa7c8"
 size = 4730
 source = "https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl"
 from = "release"
-release = "toolchain-2026-10-21"
 reason = "Unmaintained since 2020 and runs only with glue code in platform/documents.py; self-provided from the toolchain release (docs/build.md)"
 
 [[file]]
@@ -210,49 +208,6 @@ sha256 = "44dd698a218a010222a0fa7c042163636617e4278c6f0e7382bbad3bf739d445"
 size = 1082
 source = "https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl"
 from = "release"
-release = "toolchain-2026-10-21"
-
-[[file]]
-name = "chrome-headless-shell-linux-arm64.zip"
-kind = "browser"
-tool = "chromium-headless-shell"
-arch = "aarch64"
-sha256 = "e1262e9f4f244c441dcb54aa0e9abe4cf7b266ab02dc666fd975bd55aba9b3dc"
-size = 130286843
-source = "https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux-arm64/chrome-headless-shell-linux-arm64.zip"
-from = "release"
-release = "toolchain-2026-10-21"
-
-[[file]]
-name = "chrome-headless-shell-linux64.zip"
-kind = "browser"
-tool = "chromium-headless-shell"
-arch = "x86_64"
-sha256 = "77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458"
-size = 131851262
-source = "https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip"
-from = "release"
-release = "toolchain-2026-10-21"
-
-[[file]]
-name = "cpython-3.15.2+20261123-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
-kind = "python"
-tool = "python"
-arch = "aarch64"
-sha256 = "89bb07630c7056f5fee066e5fffc7c9a8141f6f2a5a4402eb1c72b3358e26809"
-size = 31988537
-source = "https://github.com/astral-sh/python-build-standalone/releases/download/20261123/cpython-3.15.2%2B20261123-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
-from = "source"
-
-[[file]]
-name = "cpython-3.15.2+20261123-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-kind = "python"
-tool = "python"
-arch = "x86_64"
-sha256 = "18c56e105ba7713602536f49976c69d14d73cea7d32cfe2cb68eb8a79568de47"
-size = 38377524
-source = "https://github.com/astral-sh/python-build-standalone/releases/download/20261123/cpython-3.15.2%2B20261123-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-from = "source"
 
 [[file]]
 name = "actionlint_1.7.12_linux_amd64.tar.gz"
@@ -272,6 +227,46 @@ arch = "aarch64"
 sha256 = "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6"
 size = 2111482
 source = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz"
+from = "source"
+
+[[file]]
+name = "chrome-headless-shell-linux-arm64.zip"
+kind = "browser"
+tool = "chromium-headless-shell"
+arch = "aarch64"
+sha256 = "e1262e9f4f244c441dcb54aa0e9abe4cf7b266ab02dc666fd975bd55aba9b3dc"
+size = 130286843
+source = "https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux-arm64/chrome-headless-shell-linux-arm64.zip"
+from = "release"
+
+[[file]]
+name = "chrome-headless-shell-linux64.zip"
+kind = "browser"
+tool = "chromium-headless-shell"
+arch = "x86_64"
+sha256 = "77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458"
+size = 131851262
+source = "https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip"
+from = "release"
+
+[[file]]
+name = "cpython-3.15.2+20261123-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+kind = "python"
+tool = "python"
+arch = "aarch64"
+sha256 = "89bb07630c7056f5fee066e5fffc7c9a8141f6f2a5a4402eb1c72b3358e26809"
+size = 31988537
+source = "https://github.com/astral-sh/python-build-standalone/releases/download/20261123/cpython-3.15.2%2B20261123-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+from = "source"
+
+[[file]]
+name = "cpython-3.15.2+20261123-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+kind = "python"
+tool = "python"
+arch = "x86_64"
+sha256 = "18c56e105ba7713602536f49976c69d14d73cea7d32cfe2cb68eb8a79568de47"
+size = 38377524
+source = "https://github.com/astral-sh/python-build-standalone/releases/download/20261123/cpython-3.15.2%2B20261123-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
 from = "source"
 
 [[file]]
@@ -383,7 +378,6 @@ sha256 = "f033a574656ccfb57efc7c782b291ca5299d78f1bbb81d2aa11ba46013133979"
 size = 3037924
 source = "https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.6.5.tar.gz"
 from = "release"
-release = "toolchain-2026-10-21"
 
 [[file]]
 name = "acl_2.3.2-2.debian.tar.xz"
@@ -394,7 +388,6 @@ sha256 = "e27b6e194c0a7554595d76f96acdceb800631bdc46c36457b73bc7e4a0c5f2ee"
 size = 24296
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/acl/acl_2.3.2-2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "acl_2.3.2-2.dsc"
@@ -405,7 +398,6 @@ sha256 = "1f42130ccb5442fe2db2aee1dcc03c51a31512dd2519a38e8fc9270c5abbc807"
 size = 2604
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/acl/acl_2.3.2-2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "acl_2.3.2.orig.tar.xz"
@@ -416,7 +408,6 @@ sha256 = "97203a72cae99ab89a067fe2210c1cbf052bc492b479eca7d226d9830883b0bd"
 size = 371680
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/acl/acl_2.3.2.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "acl_2.3.2.orig.tar.xz.asc"
@@ -427,51 +418,6 @@ sha256 = "184c6a903490885a096095db67b433a04542c6569f167cbe8115268c0f227273"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/acl/acl_2.3.2.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "alsa-lib_1.2.14-1+deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "8c04f2d76c4566f21d044ea52eed39d97bdbf5a5a9cb21582662dd76f2dad38e"
-size = 34100
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/alsa-lib/alsa-lib_1.2.14-1+deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "alsa-lib_1.2.14-1+deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "45f15d45b0329394de2e59c85052d0ac084e4e0ac215346ac5299a09432f515e"
-size = 2951
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/alsa-lib/alsa-lib_1.2.14-1+deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "alsa-lib_1.2.14.orig.tar.bz2"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "be9c88a0b3604367dd74167a2b754a35e142f670292ae47a2fdef27a2ee97a32"
-size = 1115517
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/alsa-lib/alsa-lib_1.2.14.orig.tar.bz2"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "alsa-lib_1.2.14.orig.tar.bz2.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "d4d73561754d9e0956a77aa5edf9c7120f80129bda6832257d98c2010915b3e8"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/alsa-lib/alsa-lib_1.2.14.orig.tar.bz2.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "apt_3.0.4.dsc"
@@ -482,7 +428,6 @@ sha256 = "efc029dbfb0e264dfb38a8bf34398a8d3709cd35a463c270153b59e2e4ffb404"
 size = 3091
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/apt/apt_3.0.4.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "apt_3.0.4.tar.xz"
@@ -493,40 +438,6 @@ sha256 = "e853aec49afbe520ebcd4dbcbc98e1c55262c6bf1c119cf43e6aec69752443c6"
 size = 2423460
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/apt/apt_3.0.4.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "at-spi2-core_2.56.2-1+deb13u2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a83e2170d7e3defc4bcb5d0faffe953cd6f39b36fd91e8f8b2d4ad02c49af608"
-size = 21696
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/at-spi2-core/at-spi2-core_2.56.2-1+deb13u2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "at-spi2-core_2.56.2-1+deb13u2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "fdc29076f15571f77ca8cad9b8a342d620f4886488db32fa3da4a590ad60628e"
-size = 3824
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/at-spi2-core/at-spi2-core_2.56.2-1+deb13u2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "at-spi2-core_2.56.2.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "e1b1c9836a8947852f7440c32e23179234c76bd98cd9cc4001f376405f8b783b"
-size = 581968
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/at-spi2-core/at-spi2-core_2.56.2.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "attr_2.5.2-3.debian.tar.xz"
@@ -537,7 +448,6 @@ sha256 = "153f98c87575277ea021e24dae36293b7738699174438a2060b47e8312b771e3"
 size = 32260
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/attr/attr_2.5.2-3.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "attr_2.5.2-3.dsc"
@@ -548,7 +458,6 @@ sha256 = "c2ae3e15db059029030ddf4fdac179d8f90d423f2310a6ef8c745ba28ac18b0a"
 size = 2576
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/attr/attr_2.5.2-3.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "attr_2.5.2.orig.tar.xz"
@@ -559,7 +468,6 @@ sha256 = "f2e97b0ab7ce293681ab701915766190d607a1dba7fae8a718138150b700a70b"
 size = 334180
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/attr/attr_2.5.2.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "attr_2.5.2.orig.tar.xz.asc"
@@ -570,7 +478,6 @@ sha256 = "eeac729088d3c6379e91b7596cb3582e46b047c47f0fa3c5c77f9c9e84dc3a4c"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/attr/attr_2.5.2.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "audit_4.0.2-2+deb13u1.debian.tar.xz"
@@ -581,7 +488,6 @@ sha256 = "ab39cb2d6dc6b0440da37f085b643dffc86d8cc5370b5cc6502d36b53edaa862"
 size = 25008
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/audit/audit_4.0.2-2+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "audit_4.0.2-2+deb13u1.dsc"
@@ -592,7 +498,6 @@ sha256 = "f72198219d4a50967e328a143c9c0a7ba981c8f3790b2880465b8a80ac33850e"
 size = 2761
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/audit/audit_4.0.2-2+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "audit_4.0.2.orig.tar.gz"
@@ -603,40 +508,6 @@ sha256 = "d5d1b5d50ee4a2d0d17875bc6ae6bd6a7d5b34d9557ea847a39faec531faaa0a"
 size = 1198769
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/audit/audit_4.0.2.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "avahi_0.8-16.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2e2f0e6c71186226da0a0a6d93f01dd27a41b6169d4970bbfa3615728fed6d13"
-size = 52696
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/avahi/avahi_0.8-16.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "avahi_0.8-16.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a8c9a5e3bde8b314b6a2feb385f25fb658bc77960d5f1ed27bc9e159f8691a0a"
-size = 4005
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/avahi/avahi_0.8-16.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "avahi_0.8.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "060309d7a333d38d951bc27598c677af1796934dbd98e1024e7ad8de798fedda"
-size = 1591458
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/a/avahi/avahi_0.8.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "base-files_13.8+deb13u8.dsc"
@@ -647,7 +518,6 @@ sha256 = "034d399f488ceb536a407fd1138eb6b564ec709be4c19f636ff9166bb7295472"
 size = 1247
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/base-files/base-files_13.8+deb13u8.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "base-files_13.8+deb13u8.tar.xz"
@@ -658,7 +528,6 @@ sha256 = "a86beb649384499dfa575d52dca5cc8418a51b60b4ea081dd00a68c1abd792c2"
 size = 83524
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/base-files/base-files_13.8+deb13u8.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "base-passwd_3.6.7.dsc"
@@ -669,7 +538,6 @@ sha256 = "23dafe71f85d7595d9e20efba17729c1c975a33bd469cf09bfad9e96b1f542f3"
 size = 1891
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/base-passwd/base-passwd_3.6.7.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "base-passwd_3.6.7.tar.xz"
@@ -680,7 +548,6 @@ sha256 = "cf869870fed7862b57bfa9e99cd5cd6f365e2349705a1b65af7fc182629bd1ab"
 size = 60872
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/base-passwd/base-passwd_3.6.7.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "bash_5.2.37-2.debian.tar.xz"
@@ -691,7 +558,6 @@ sha256 = "42e03ef523258b61fa765b8c9719d7bf461f2a274260d07fbe45ca7e4627923a"
 size = 88360
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/bash/bash_5.2.37-2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "bash_5.2.37-2.dsc"
@@ -702,7 +568,6 @@ sha256 = "7e5f6d5a26093e812f8841d5cf3245054102e86986017d8edd859417b03707f9"
 size = 2162
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/bash/bash_5.2.37-2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "bash_5.2.37.orig.tar.xz"
@@ -713,73 +578,6 @@ sha256 = "370704c9c859f4060b7df19055e43bb9b5fa09d887699cf6ba87885c5485d36a"
 size = 5600932
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/bash/bash_5.2.37.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "binutils_2.44-3.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "555c856d6fb5a797c2692c24c3083e7b1a76811a470eaab01d90c969c2f92784"
-size = 131700
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/binutils/binutils_2.44-3.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "binutils_2.44-3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "5abd1ae1adb61fd8ecbadfdc16668738668e81c745884aefa0ce97791b2a74b8"
-size = 11429
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/binutils/binutils_2.44-3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "binutils_2.44.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c41a0272424f41bb01bf828e7ffef1b2d59d1788064fd6b5f1d971717e9320b8"
-size = 27504768
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/binutils/binutils_2.44.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "brotli_1.1.0-2+deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "848994612c6eb5e413d7df0e307ec7661855f5383c8cd10507e890fb7ee809ff"
-size = 7764
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/brotli/brotli_1.1.0-2+deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "brotli_1.1.0-2+deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "64a1cd7422150e5c639d9892d6ffa837438b341f521e68ac4e75f6ef4eca49a2"
-size = 2469
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/brotli/brotli_1.1.0-2+deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "brotli_1.1.0.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "10973f4b4199eafa1d5735ef661ddb2ec2f97319ee9fd1824d4aabe08cff5265"
-size = 512036
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/brotli/brotli_1.1.0.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "bzip2_1.0.8-6.debian.tar.bz2"
@@ -790,7 +588,6 @@ sha256 = "648ed0dac9a041ba6951e0cca521628aa39947cefee78139f7b934a5dc502095"
 size = 26991
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/bzip2/bzip2_1.0.8-6.debian.tar.bz2"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "bzip2_1.0.8-6.dsc"
@@ -801,7 +598,6 @@ sha256 = "cd3bfd77254a6b5ef1be144bdc90a0dd374bc8206afd98ba4abf828741b79820"
 size = 1604
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/bzip2/bzip2_1.0.8-6.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "bzip2_1.0.8.orig.tar.gz"
@@ -812,7 +608,6 @@ sha256 = "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269"
 size = 810029
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/b/bzip2/bzip2_1.0.8.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "ca-certificates_20250419+deb13u1.dsc"
@@ -823,7 +618,6 @@ sha256 = "347487e99c0b9f09150c8d78ad03e3552545c3904d5e0d7f731ef2ef79d484d4"
 size = 1924
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/ca-certificates/ca-certificates_20250419+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "ca-certificates_20250419+deb13u1.tar.xz"
@@ -834,40 +628,6 @@ sha256 = "1b2e3d0b90cfc62ac8033d64e18ea4649fbb2a01c937c9ac9d36e762da6b9446"
 size = 277284
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/ca-certificates/ca-certificates_20250419+deb13u1.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "cairo_1.18.4-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "bf2d9ea10097fd06faf6b4ef2149677e7aa0eb8abf85aa5d46851ea11a713f68"
-size = 29920
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cairo/cairo_1.18.4-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "cairo_1.18.4-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "717ca0717208ae5ef1ab354e47328867ee7038fe65fb75e0ce366139b34bf67f"
-size = 2763
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cairo/cairo_1.18.4-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "cairo_1.18.4.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb"
-size = 32578804
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cairo/cairo_1.18.4.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "cdebconf_0.280.dsc"
@@ -878,7 +638,6 @@ sha256 = "36cdaa45fca445d2164fbdd81faad9918d748fa703678d8af237354d5744b1d1"
 size = 2703
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cdebconf/cdebconf_0.280.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "cdebconf_0.280.tar.xz"
@@ -889,7 +648,6 @@ sha256 = "c42115131939845e452a323ceded937efad3b2e3e1b80a1a186f9d5c494a43a2"
 size = 286132
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cdebconf/cdebconf_0.280.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "coreutils_9.7-3.debian.tar.xz"
@@ -900,7 +658,6 @@ sha256 = "483f77876a080577f63da1d004cc1cf17d16df65d6925aefdd3294c6101eccfb"
 size = 26820
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/coreutils/coreutils_9.7-3.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "coreutils_9.7-3.dsc"
@@ -911,7 +668,6 @@ sha256 = "c3a207e3aaad165765c7a6fab89045f5fd20035fea6830b9f9ebbb92ebfbff89"
 size = 2122
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/coreutils/coreutils_9.7-3.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "coreutils_9.7.orig.tar.xz"
@@ -922,7 +678,6 @@ sha256 = "e8bb26ad0293f9b5a1fc43fb42ba970e312c66ce92c1b0b16713d7500db251bf"
 size = 6158960
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/coreutils/coreutils_9.7.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "coreutils_9.7.orig.tar.xz.asc"
@@ -933,84 +688,6 @@ sha256 = "5070e9428bd372a7fa1f66b395b81092bb40c98f9f56a2e2bc55c47fd387e901"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/coreutils/coreutils_9.7.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "cups_2.4.10-3+deb13u2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3f45f3050495890331b91296b495162f2b1f17e805e13ef3509769b732e50ce6"
-size = 395792
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cups/cups_2.4.10-3+deb13u2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "cups_2.4.10-3+deb13u2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6b02f892cf0e5538fa587322366c5cb8ad47f055021ce78d42675b9ecbe3bfdc"
-size = 3241
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cups/cups_2.4.10-3+deb13u2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "cups_2.4.10.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "d75757c2bc0f7a28b02ee4d52ca9e4b1aa1ba2affe16b985854f5336940e5ad7"
-size = 8145236
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cups/cups_2.4.10.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "curl_8.14.1-2+deb13u7.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "e0f627ee2b9ae61078b2835edc25c8b94a0b57e180a1bc72dd8636ef260c370b"
-size = 75756
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/curl/curl_8.14.1-2+deb13u7.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "curl_8.14.1-2+deb13u7.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a559b829ff852b2ee1ac0e448b5d9c18e0f94875bc820d037609d4d807ac6f57"
-size = 3263
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/curl/curl_8.14.1-2+deb13u7.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "curl_8.14.1.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6766ada7101d292b42b8b15681120acd68effa4a9660935853cf6d61f0d984d4"
-size = 4250332
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/curl/curl_8.14.1.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "curl_8.14.1.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "39cc2ec8ddc39d04e3e7101bbed46d858d0875cbb297a6bfa20959fa2bc7d5c7"
-size = 488
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/curl/curl_8.14.1.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "cyrus-sasl2_2.1.28+dfsg1-9.debian.tar.xz"
@@ -1021,7 +698,6 @@ sha256 = "8215afa01ee2907da0a650bfa6b9cf0fae12f2611a098eedd853b5e71adf6623"
 size = 99180
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cyrus-sasl2/cyrus-sasl2_2.1.28+dfsg1-9.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "cyrus-sasl2_2.1.28+dfsg1-9.dsc"
@@ -1032,7 +708,6 @@ sha256 = "179cda376ee9f9a54098f902174299dd183ae78c703f72b86bd4c3297db4c153"
 size = 3306
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cyrus-sasl2/cyrus-sasl2_2.1.28+dfsg1-9.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "cyrus-sasl2_2.1.28+dfsg1.orig.tar.xz"
@@ -1043,7 +718,6 @@ sha256 = "e796a5d85d1a85e1b433d43504e467f9075c7ebc0b45730a3996cf11b1deada4"
 size = 794540
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/c/cyrus-sasl2/cyrus-sasl2_2.1.28+dfsg1.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "dash_0.5.12-12.debian.tar.xz"
@@ -1054,7 +728,6 @@ sha256 = "a278acb5d9a1f5d9a086d36a547287cbf3105b8f33c0e62d86d264decf5ba1ad"
 size = 47300
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dash/dash_0.5.12-12.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "dash_0.5.12-12.dsc"
@@ -1065,7 +738,6 @@ sha256 = "589efc4d87a4ae4745c273bdb33198d7c4f28a71736a8ece81d3677cf9c6e5ce"
 size = 1460
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dash/dash_0.5.12-12.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "dash_0.5.12.orig.tar.gz"
@@ -1076,7 +748,6 @@ sha256 = "6a474ac46e8b0b32916c4c60df694c82058d3297d8b385b74508030ca4a8f28a"
 size = 246054
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dash/dash_0.5.12.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "db5.3_5.3.28+dfsg2-9.debian.tar.xz"
@@ -1087,7 +758,6 @@ sha256 = "21fe6ee0491c83d0c34fe52e0e0e423946172eff68262584a0cc8ef880c36b74"
 size = 36412
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/db5.3/db5.3_5.3.28+dfsg2-9.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "db5.3_5.3.28+dfsg2-9.dsc"
@@ -1098,7 +768,6 @@ sha256 = "045f392c75dffc9d4f3bd44978b90ca8d45b935cf0ae4202bf79a760f2ce07b1"
 size = 2373
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/db5.3/db5.3_5.3.28+dfsg2-9.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "db5.3_5.3.28+dfsg2.orig.tar.xz"
@@ -1109,51 +778,6 @@ sha256 = "ad41b507415dec8316e828b2230242af2251d2c86eefa3c7aa9ef47c5239ef33"
 size = 21287688
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/db5.3/db5.3_5.3.28+dfsg2.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "dbus_1.16.2-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f774fe3bd1ac24265e17c70999bfa26a92a15f2fb72e1fb8c64fa5d436fb9119"
-size = 66364
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dbus/dbus_1.16.2-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "dbus_1.16.2-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "4bc35ba286891589d8ed9368da3d81db2a4d387144919850e4ea8e9ae2cf0364"
-size = 3712
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dbus/dbus_1.16.2-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "dbus_1.16.2.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0ba2a1a4b16afe7bceb2c07e9ce99a8c2c3508e5dec290dbb643384bd6beb7e2"
-size = 1115644
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dbus/dbus_1.16.2.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "dbus_1.16.2.orig.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "108723e6bb2b0655abcb8ec7b06d27918bd7ac215f835ba086b45f9780cb529b"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dbus/dbus_1.16.2.orig.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "debconf_1.5.91.dsc"
@@ -1164,7 +788,6 @@ sha256 = "1aa3ceaef24ef533cfffe7f9ca750c6325dbaea86a7abca77cb4439ceae930d8"
 size = 2035
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/debconf/debconf_1.5.91.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "debconf_1.5.91.tar.xz"
@@ -1175,7 +798,6 @@ sha256 = "18f3f43924ccc870be483d7c5f1a9be59e51ae1da403059d654666b5a175bf15"
 size = 609964
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/debconf/debconf_1.5.91.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "debian-13-slim-65d15c0ac2dd-aarch64.spdx.json"
@@ -1186,7 +808,6 @@ sha256 = "9652e60950cca63c92c7c86f2aea2d2058f32f62d7cea64ff6fcd6264eddf867"
 size = 2001377
 source = "syft registry:debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 --platform linux/arm64"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "debian-13-slim-ab3b3c8c5159-x86_64.spdx.json"
@@ -1197,7 +818,6 @@ sha256 = "48f8e89c778c1f023234a23ecbe389a4532a48d0c2b7c93668a429e27c933913"
 size = 2001378
 source = "syft registry:debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 --platform linux/amd64"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "debian-archive-keyring_2025.1.dsc"
@@ -1208,7 +828,6 @@ sha256 = "09604bd8d4562a1e942e5d1a19a6b82447cbdeb2e7c7f0df7c32a2503647ea47"
 size = 1267
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "debian-archive-keyring_2025.1.tar.xz"
@@ -1219,7 +838,6 @@ sha256 = "2d019c3fa19c42da4d37571e473c296286dad0214cb3bd5cafd99f04a8bf5471"
 size = 138248
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "debianutils_5.23.2.dsc"
@@ -1230,7 +848,6 @@ sha256 = "471b65deec232bb033f3e3e06d5bf64dac0ced474c6fd61d41538f3f3de876f8"
 size = 1908
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/debianutils/debianutils_5.23.2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "debianutils_5.23.2.tar.xz"
@@ -1241,7 +858,6 @@ sha256 = "79e524b7526dba2ec5c409d0ee52ebec135815cf5b2907375d444122e0594b69"
 size = 82376
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/debianutils/debianutils_5.23.2.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "diffutils_3.10-4.debian.tar.xz"
@@ -1252,7 +868,6 @@ sha256 = "8588b6ffb897ccff46c583e58ef50500b2511eee41949b21e8afa5439712c2c7"
 size = 14304
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/diffutils/diffutils_3.10-4.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "diffutils_3.10-4.dsc"
@@ -1263,7 +878,6 @@ sha256 = "087b414ddfc92161a30186926bc4b4ac02c7cba589b0323561cacd54c8b48392"
 size = 1875
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/diffutils/diffutils_3.10-4.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "diffutils_3.10.orig.tar.xz"
@@ -1274,7 +888,6 @@ sha256 = "90e5e93cc724e4ebe12ede80df1634063c7a855692685919bfe60b556c9bd09e"
 size = 1624240
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/diffutils/diffutils_3.10.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "diffutils_3.10.orig.tar.xz.asc"
@@ -1285,7 +898,6 @@ sha256 = "a94faf8f1baa04ff220f7b2ccb137c16337284e023ebc4a1d5df475c08d810f7"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/diffutils/diffutils_3.10.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "dpkg_1.22.22.dsc"
@@ -1296,7 +908,6 @@ sha256 = "fc481d9b87cd4416cd55673cc1fa716b57480a6b23253ac0d87c1abbfad4c964"
 size = 3449
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dpkg/dpkg_1.22.22.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "dpkg_1.22.22.tar.xz"
@@ -1307,7 +918,6 @@ sha256 = "d5ea9f132deec8030b50ab2a02ade2b49f0c7a195805a302c8301156fe833a57"
 size = 5746724
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/d/dpkg/dpkg_1.22.22.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "e2fsprogs_1.47.2-3.debian.tar.xz"
@@ -1318,7 +928,6 @@ sha256 = "5517aae5ce5196e49fa314492f0639ad7a1692c9521d703b6c81acff77a1564e"
 size = 103684
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/e2fsprogs/e2fsprogs_1.47.2-3.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "e2fsprogs_1.47.2-3.dsc"
@@ -1329,7 +938,6 @@ sha256 = "860abb653ecbe01a11bb7e41c9e09a45e83847bffa585f7a3d3c0f9401c9d4bb"
 size = 3035
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/e2fsprogs/e2fsprogs_1.47.2-3.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "e2fsprogs_1.47.2.orig.tar.gz"
@@ -1340,7 +948,6 @@ sha256 = "6dcd67ff9d8b13274ba3f088e4318be4f5b71412cd863524423fc49d39a6371f"
 size = 9996725
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/e2fsprogs/e2fsprogs_1.47.2.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "e2fsprogs_1.47.2.orig.tar.gz.asc"
@@ -1351,73 +958,6 @@ sha256 = "2063f62a198dd3df21f789c990c2cf9b4a5de24ed55f0b78d86e97e98daffc9d"
 size = 488
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/e2fsprogs/e2fsprogs_1.47.2.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "elfutils_0.192-4.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a18efee3ae99ea25e10a0b8c4b731a28dee685361ae89ea8136e9065c86c8942"
-size = 44456
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/elfutils/elfutils_0.192-4.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "elfutils_0.192-4.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "37d101658c45a25afc15d2053a1378df2381dadbb368e262ede2cea79241779f"
-size = 3314
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/elfutils/elfutils_0.192-4.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "elfutils_0.192.orig.tar.bz2"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "616099beae24aba11f9b63d86ca6cc8d566d968b802391334c91df54eab416b4"
-size = 11913897
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/elfutils/elfutils_0.192.orig.tar.bz2"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "expat_2.9.0-1~deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0c1575a3dc3d039f9e6751821efcdfd5246e04c6af4939defa01226d94541fba"
-size = 14348
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/expat/expat_2.9.0-1~deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "expat_2.9.0-1~deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "09fe168e2186a2672e077d9fda02287b51fa08f73914fcc425b3307b503df8ff"
-size = 2157
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/expat/expat_2.9.0-1~deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "expat_2.9.0.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6e8ce7b52ebbaa423c59becc7cf1e6875c42e49228c062ac8123c10e700cec27"
-size = 8488503
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/e/expat/expat_2.9.0.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "findutils_4.10.0-3.debian.tar.xz"
@@ -1428,7 +968,6 @@ sha256 = "7d19668508523a6fcfb7731f5646305a8b1a00a3105ee3f0a5f167adf93a8a46"
 size = 33364
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/findutils/findutils_4.10.0-3.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "findutils_4.10.0-3.dsc"
@@ -1439,7 +978,6 @@ sha256 = "fa6b67056d9e5b4d8edbfc8ab95ac15ac769b140284426973f6a1ef07a4594ec"
 size = 2291
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/findutils/findutils_4.10.0-3.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "findutils_4.10.0.orig.tar.xz"
@@ -1450,7 +988,6 @@ sha256 = "1387e0b67ff247d2abde998f90dfbf70c1491391a59ddfecb8ae698789f0a4f5"
 size = 2240712
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/findutils/findutils_4.10.0.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "findutils_4.10.0.orig.tar.xz.asc"
@@ -1461,183 +998,6 @@ sha256 = "7f53670eea6bd114e014571221eb652855c1129a3ed99f2a9257c2a313cc216f"
 size = 488
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/findutils/findutils_4.10.0.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fontconfig_2.15.0-2.3.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "af8e98e3801427f8957f86dc18303fcfbae329c0fab5bc06b5d5a0d26a53295f"
-size = 59516
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fontconfig/fontconfig_2.15.0-2.3.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fontconfig_2.15.0-2.3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "d5c3b910e470fdd00048813863f2e25e330c61b5cb3c795edf30cb3c52a657d0"
-size = 2673
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fontconfig/fontconfig_2.15.0-2.3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fontconfig_2.15.0.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "63a0658d0e06e0fa886106452b58ef04f21f58202ea02a94c39de0d3335d7c0e"
-size = 1447820
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fontconfig/fontconfig_2.15.0.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fonts-liberation_2.1.5-3.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c6b50a1783cf6e05eca6edf763822bc5ea66b311d95f00d71dd6460f0058dd59"
-size = 7600
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fonts-liberation/fonts-liberation_2.1.5-3.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fonts-liberation_2.1.5-3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3024bd8a23845fd43b09d3f4df80beb4ab64116885dec1e78d30890c1c0b8754"
-size = 2271
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fonts-liberation/fonts-liberation_2.1.5-3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fonts-liberation_2.1.5.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "9a823ccb33c8a8a865e84b982bcdc44d03ba4914adb91e6000df035dc0e55936"
-size = 5106189
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fonts-liberation/fonts-liberation_2.1.5.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "freetype_2.13.3+dfsg-1+deb13u2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "846873ce93625cb3d21ce7d7714e95dbb10dbac3f5ef3b3173994a10f751f642"
-size = 45044
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/freetype/freetype_2.13.3+dfsg-1+deb13u2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "freetype_2.13.3+dfsg-1+deb13u2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "919a8775c6546c8660f41c276df5bd13c884478ae3adf13379264dfb1b18c5e4"
-size = 3764
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/freetype/freetype_2.13.3+dfsg-1+deb13u2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "freetype_2.13.3+dfsg.orig-ft2demos.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "8775e5ffded1a885ba2ccb3ea0e82c73306a03b764080c3e4c79da15b5c9a28a"
-size = 342404
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/freetype/freetype_2.13.3+dfsg.orig-ft2demos.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "freetype_2.13.3+dfsg.orig-ft2demos.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "931bfa17e59c0ec7db391160f43977e0907f36ea3c39d7e6063731cd4612dd51"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/freetype/freetype_2.13.3+dfsg.orig-ft2demos.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "freetype_2.13.3+dfsg.orig-ft2docs.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b7b66149bea769e226fd3d6d1eee6160e5b6beb4249b088071434fbe85fd1070"
-size = 2173852
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/freetype/freetype_2.13.3+dfsg.orig-ft2docs.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "freetype_2.13.3+dfsg.orig-ft2docs.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "65c66aec6244d247540430b21d3e80b677f1361906347a5be7fad371d46655da"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/freetype/freetype_2.13.3+dfsg.orig-ft2docs.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "freetype_2.13.3+dfsg.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "686ec73cbf6783b245dd068a09ce807b729ac0f8a46dd70f7867923c32fdf4de"
-size = 2201416
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/freetype/freetype_2.13.3+dfsg.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fribidi_1.0.16-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "8d1cd7177a436b25ca8153e3dd2b9fb6da411a2c3cb0105eaadf4e42b777da6f"
-size = 8928
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fribidi/fribidi_1.0.16-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fribidi_1.0.16-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "10f003abcad934adde409c94f2780ec9638517dc1cc495b2a1df03a13c1d4315"
-size = 2004
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fribidi/fribidi_1.0.16-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "fribidi_1.0.16.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c"
-size = 1098260
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/f/fribidi/fribidi_1.0.16.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gcc-14_14.2.0-19.debian.tar.xz"
@@ -1648,7 +1008,6 @@ sha256 = "31cbab4bafa48aa1c540497bd8098cbcf98e673778f927651ed944709f687781"
 size = 2577016
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gcc-14/gcc-14_14.2.0-19.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gcc-14_14.2.0-19.dsc"
@@ -1659,7 +1018,6 @@ sha256 = "7db1e202cce66617e9134a662c877a3a773de5b612fd52179815877e0ecfb847"
 size = 47347
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gcc-14/gcc-14_14.2.0-19.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gcc-14_14.2.0.orig.tar.gz"
@@ -1670,150 +1028,6 @@ sha256 = "e162a5ef3f0077ecae598c6556908d2ab80841532df3398072a96a6df6e6aa29"
 size = 94299633
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gcc-14/gcc-14_14.2.0.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gcc-defaults_1.220.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "abfa2d362033435385e733f97d0cace1fbc917fd4160c81cc89abac38d3cdc37"
-size = 36895
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gcc-defaults/gcc-defaults_1.220.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gcc-defaults_1.220.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "d40fbdb57f351a58e050c3e1037201853e88e3f673242b62357dc20030ad4805"
-size = 54044
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gcc-defaults/gcc-defaults_1.220.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gdbm_1.24-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "736d23450674c1bf0b03a2f65b83870b0801bc3747df3099df970c1479b0ab63"
-size = 16880
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gdbm/gdbm_1.24-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gdbm_1.24-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "28acecf1cf00240942833c04079a02bb4c199a48faa1f4ca90f0ea9b79dc5841"
-size = 2466
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gdbm/gdbm_1.24-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gdbm_1.24.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "695e9827fdf763513f133910bc7e6cfdb9187943a4fec943e57449723d2b8dbf"
-size = 1195931
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gdbm/gdbm_1.24.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gdbm_1.24.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "8fb2f87e817ed6bd1d7ef2ab976f6a0046814a5ff28a06c521b796e0d3fd1226"
-size = 195
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gdbm/gdbm_1.24.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "git_2.47.3-0+deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "db44b90ab928d41959f5945a49fcaa101385a4bd085b118b5fd40162a0a84066"
-size = 793112
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/git/git_2.47.3-0+deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "git_2.47.3-0+deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "41ee783af84774dfab31ff6af54a07f70513dd09914e2d622626f4dfecae0a86"
-size = 2702
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/git/git_2.47.3-0+deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "git_2.47.3.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "9c2eb1250781b3e5bfef098572d07fdf132d67e6c065e4307332ade9819a1501"
-size = 7657416
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/git/git_2.47.3.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "glib2.0_2.84.4-3~deb13u5.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "d8e3603c3780d2cc883d762cf81db9199d8c4c492a82a1a791c117a6d402dbeb"
-size = 172260
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/glib2.0/glib2.0_2.84.4-3~deb13u5.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "glib2.0_2.84.4-3~deb13u5.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2587beb2f5b90511d0c88a7595c1d3b3ea7a5b7e6582713ecae3713864012858"
-size = 5294
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/glib2.0/glib2.0_2.84.4-3~deb13u5.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "glib2.0_2.84.4.orig-unicode-data.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c1742461e8c0e9673a3453a3127671169de9cb0138493e5c916f1b989530efcd"
-size = 660708
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/glib2.0/glib2.0_2.84.4.orig-unicode-data.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "glib2.0_2.84.4.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "8a9ea10943c36fc117e253f80c91e477b673525ae45762942858aef57631bb90"
-size = 5618200
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/glib2.0/glib2.0_2.84.4.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "glibc_2.41-12+deb13u5.debian.tar.xz"
@@ -1824,7 +1038,6 @@ sha256 = "9f2cc9eaafec40954c7120e593376d6c964f531d596005529409dbaffdba16a6"
 size = 522972
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/glibc/glibc_2.41-12+deb13u5.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "glibc_2.41-12+deb13u5.dsc"
@@ -1835,7 +1048,6 @@ sha256 = "eba607a62d96947f8b7dbef8606d2e0c87f115393105bcf0f5bc1cee882a1e63"
 size = 7576
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/glibc/glibc_2.41-12+deb13u5.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "glibc_2.41.orig.tar.xz"
@@ -1846,7 +1058,6 @@ sha256 = "f24aa441021121a79266f0d75242706cab8843a47901fefe74527491807f1998"
 size = 20323540
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/glibc/glibc_2.41.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gmp_6.3.0+dfsg-3.debian.tar.xz"
@@ -1857,7 +1068,6 @@ sha256 = "1d890bbe25dd649d2ddba1926483176520e50f22115a00566f250b613b8c20ad"
 size = 19912
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gmp/gmp_6.3.0+dfsg-3.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gmp_6.3.0+dfsg-3.dsc"
@@ -1868,7 +1078,6 @@ sha256 = "f7b64af28f52b7346bb8581e01d3c19daf769639345f234f8ae1e29c42171443"
 size = 2251
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gmp/gmp_6.3.0+dfsg-3.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gmp_6.3.0+dfsg.orig.tar.xz"
@@ -1879,84 +1088,6 @@ sha256 = "bd2966e6d277f79328e894a5a9f3ba3fbf2ed2be81def5f48623e30c23fb1572"
 size = 1870556
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gmp/gmp_6.3.0+dfsg.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gnutls28_3.8.9-3+deb13u4.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f0b9c7d182072f0bbdb281304686aa6e2bfd343dadefa432ec4dab4893e9841f"
-size = 140880
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gnutls28/gnutls28_3.8.9-3+deb13u4.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gnutls28_3.8.9-3+deb13u4.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f1153e91212bdf60acf66cb62713ad4ed577f2e85f578a04df31a5619624c1e1"
-size = 3271
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gnutls28/gnutls28_3.8.9-3+deb13u4.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gnutls28_3.8.9.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "69e113d802d1670c4d5ac1b99040b1f2d5c7c05daec5003813c049b5184820ed"
-size = 6847364
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gnutls28/gnutls28_3.8.9.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "gnutls28_3.8.9.orig.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "7631d47762865d4ef494492cca794cf0fe6a8be892a4aa02f362ae29006d3054"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gnutls28/gnutls28_3.8.9.orig.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "graphite2_1.3.14-2+deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "105f516b0fa5749e5106aa7f1e76a085558e5a37cb32f78188dd4e29300c3a2b"
-size = 14784
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/graphite2/graphite2_1.3.14-2+deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "graphite2_1.3.14-2+deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "13cc102b088bfcb7c1130313c7ef48b781b388fe43c5c302d5fb67cb423eef7b"
-size = 2600
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/graphite2/graphite2_1.3.14-2+deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "graphite2_1.3.14.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "7a3b342c5681921ce2e0c2496509d30b5b078399d5a7bd2358f95166d57d91df"
-size = 6629829
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/graphite2/graphite2_1.3.14.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "grep_3.11-4.debian.tar.xz"
@@ -1967,7 +1098,6 @@ sha256 = "f10394b7589c58ca7de4b580692b1b59431f898cb2068e86222c174e093fdf49"
 size = 20468
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/grep/grep_3.11-4.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "grep_3.11-4.dsc"
@@ -1978,7 +1108,6 @@ sha256 = "dd6f8eb933bc05446e483f7792c8bf0a1aba9d498e65c6ccafe64e9bf27ac054"
 size = 1642
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/grep/grep_3.11-4.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "grep_3.11.orig.tar.xz"
@@ -1989,7 +1118,6 @@ sha256 = "1db2aedde89d0dea42b16d9528f894c8d15dae4e190b59aecc78f5a951276eab"
 size = 1703776
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/grep/grep_3.11.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "grep_3.11.orig.tar.xz.asc"
@@ -2000,7 +1128,6 @@ sha256 = "89ec23ffd59b68822732dc8204fc89883c3af30a90ae390feb94346d9d09a589"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/grep/grep_3.11.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gzip_1.13-1+deb13u1.debian.tar.xz"
@@ -2011,7 +1138,6 @@ sha256 = "ffc69d13290009f42dbb4d10a34839350eff3fdaf4be1fda03d10b238ba2f77d"
 size = 21364
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gzip/gzip_1.13-1+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gzip_1.13-1+deb13u1.dsc"
@@ -2022,7 +1148,6 @@ sha256 = "0c25763da4f7242fbe7e9185b69bcb3f986011b04446b66a84c52bbdf731d308"
 size = 1708
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gzip/gzip_1.13-1+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "gzip_1.13.orig.tar.xz"
@@ -2033,40 +1158,6 @@ sha256 = "7454eb6935db17c6655576c2e1b0fabefd38b4d0936e0f87f48cd062ce91a057"
 size = 838248
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/g/gzip/gzip_1.13.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "harfbuzz_10.2.0-1+deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "7694792ba03256931cbd068b9100d5bcca1d63496434af3c30b56babddd01d90"
-size = 20656
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/h/harfbuzz/harfbuzz_10.2.0-1+deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "harfbuzz_10.2.0-1+deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "bdc0f2aa593d42e09a35c1469d2cb9580f0b15bcae4e3a8c4b8ed586c4fb1032"
-size = 2896
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/h/harfbuzz/harfbuzz_10.2.0-1+deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "harfbuzz_10.2.0.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "620e3468faec2ea8685d32c46a58469b850ef63040b3565cde05959825b48227"
-size = 17957608
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/h/harfbuzz/harfbuzz_10.2.0.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "hostname_3.25.dsc"
@@ -2077,7 +1168,6 @@ sha256 = "80aadf116c3423044be69a4cef8ba2766f412bd4d46a500aacb61f303c19c4ef"
 size = 1519
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/h/hostname/hostname_3.25.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "hostname_3.25.tar.xz"
@@ -2088,7 +1178,6 @@ sha256 = "5bb5d1be011158090157c9e7587ae5606c262a5020ecdc5caac6686b9910592e"
 size = 12804
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/h/hostname/hostname_3.25.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "init-system-helpers_1.69~deb13u1.dsc"
@@ -2099,7 +1188,6 @@ sha256 = "873082d72727267b6207e38df47e3002aeb0ed554f876db17c7bbfeb26174ee6"
 size = 2266
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/i/init-system-helpers/init-system-helpers_1.69~deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "init-system-helpers_1.69~deb13u1.tar.xz"
@@ -2110,73 +1198,6 @@ sha256 = "bbd65c63420b6335b91cbf5daad9a70632a087657eb9078ea000f0a16c2d83da"
 size = 45852
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/i/init-system-helpers/init-system-helpers_1.69~deb13u1.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "isl_0.27-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "1ac2e33075903489d4284ff4e86645405e68a282a80432ee4ee0c43397f59224"
-size = 24868
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/i/isl/isl_0.27-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "isl_0.27-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "35ceb67dbb1b4098431b184e342143c2bd94c4a41ebfb3a983e3be31440b0453"
-size = 1829
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/i/isl/isl_0.27-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "isl_0.27.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6d8babb59e7b672e8cb7870e874f3f7b813b6e00e6af3f8b04f7579965643d5c"
-size = 2056436
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/i/isl/isl_0.27.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "jansson_2.14-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "e89fe4fd8221f6934ddb50f2e7f8404311928d0e23e49a5599f3d3d14ee8cb88"
-size = 5428
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/j/jansson/jansson_2.14-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "jansson_2.14-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6296ddd9c0a022bd1b70074aefb171cfcdf5694a04ffd32b35fd66097621af87"
-size = 1980
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/j/jansson/jansson_2.14-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "jansson_2.14.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c739578bf6b764aa0752db9a2fdadcfe921c78f1228c7ec0bb47fa804c55d17b"
-size = 141500
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/j/jansson/jansson_2.14.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "keyutils_1.6.3-6.debian.tar.xz"
@@ -2187,7 +1208,6 @@ sha256 = "6fc3c1217b8e92df9dff73e4919c45dff4ada5fd414ab57329af487f4476466a"
 size = 16588
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/k/keyutils/keyutils_1.6.3-6.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "keyutils_1.6.3-6.dsc"
@@ -2198,7 +1218,6 @@ sha256 = "e63869474c390d5d5bdee8492f7b2f4d6034ff10d8190da18593620c0f35fbf8"
 size = 2100
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/k/keyutils/keyutils_1.6.3-6.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "keyutils_1.6.3.orig.tar.gz"
@@ -2209,7 +1228,6 @@ sha256 = "a61d5706136ae4c05bd48f86186bcfdbd88dd8bd5107e3e195c924cfc1b39bb4"
 size = 137022
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/k/keyutils/keyutils_1.6.3.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "krb5_1.21.3-5+deb13u2.debian.tar.xz"
@@ -2220,7 +1238,6 @@ sha256 = "68e3ce5ebfffb8c47a7378b09b36b279791b1994b9df3d9a016d5e105f42a02b"
 size = 123616
 source = "https://snapshot.debian.org/archive/debian-security/20261123T000000Z/pool/updates/main/k/krb5/krb5_1.21.3-5+deb13u2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "krb5_1.21.3-5+deb13u2.dsc"
@@ -2231,7 +1248,6 @@ sha256 = "72f1fd2681f4688b64a762599480fbd7612d0f5f2cb9f4ce1b21a9eaeee4791d"
 size = 3429
 source = "https://snapshot.debian.org/archive/debian-security/20261123T000000Z/pool/updates/main/k/krb5/krb5_1.21.3-5+deb13u2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "krb5_1.21.3.orig.tar.gz"
@@ -2242,7 +1258,6 @@ sha256 = "b7a4cd5ead67fb08b980b21abd150ff7217e85ea320c9ed0c6dadd304840ad35"
 size = 9136145
 source = "https://snapshot.debian.org/archive/debian-security/20261123T000000Z/pool/updates/main/k/krb5/krb5_1.21.3.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "krb5_1.21.3.orig.tar.gz.asc"
@@ -2253,7 +1268,6 @@ sha256 = "85047c935fe949ef2e275885451b168557b923dd13a5aab0ef8fe6acd27b94d7"
 size = 833
 source = "https://snapshot.debian.org/archive/debian-security/20261123T000000Z/pool/updates/main/k/krb5/krb5_1.21.3.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libbsd_0.12.2-2.debian.tar.xz"
@@ -2264,7 +1278,6 @@ sha256 = "36c878a32c1f190ca2cb474de5c6139990a6c029906493d3566770b1ebd569bf"
 size = 18688
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libb/libbsd/libbsd_0.12.2-2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libbsd_0.12.2-2.dsc"
@@ -2275,7 +1288,6 @@ sha256 = "01eb1d0c896096f9038213f5f00376ecfd1c0d1def21b7042f28ae070e4837e3"
 size = 2446
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libb/libbsd/libbsd_0.12.2-2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libbsd_0.12.2.orig.tar.xz"
@@ -2286,7 +1298,6 @@ sha256 = "b88cc9163d0c652aaf39a99991d974ddba1c3a9711db8f1b5838af2a14731014"
 size = 446032
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libb/libbsd/libbsd_0.12.2.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libbsd_0.12.2.orig.tar.xz.asc"
@@ -2297,7 +1308,6 @@ sha256 = "620dc92f158ebe0a650c0e92214a8121b927276895dc9a1dcaa38f627fa0fcb0"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libb/libbsd/libbsd_0.12.2.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libcap-ng_0.8.5-4.debian.tar.xz"
@@ -2308,7 +1318,6 @@ sha256 = "f5d4e7f38bdbca87de77317ce95f973883081370ef257019b484e29e3368a20d"
 size = 7816
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libc/libcap-ng/libcap-ng_0.8.5-4.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libcap-ng_0.8.5-4.dsc"
@@ -2319,7 +1328,6 @@ sha256 = "a5745b7d68a11068ae5beddcc7fbc94cd87dd81cb2d7495e7d48610603be3526"
 size = 1710
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libc/libcap-ng/libcap-ng_0.8.5-4.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libcap-ng_0.8.5.orig.tar.gz"
@@ -2330,7 +1338,6 @@ sha256 = "e4be07fdd234f10b866433f224d183626003c65634ed0552b02e654a380244c2"
 size = 59265
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libc/libcap-ng/libcap-ng_0.8.5.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libcap2_2.75-10+deb13u1.debian.tar.xz"
@@ -2341,7 +1348,6 @@ sha256 = "d375de2f743f112835fc0eef2a9c305c1109371954cf53e109b7f046fe58c1bc"
 size = 24628
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libc/libcap2/libcap2_2.75-10+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libcap2_2.75-10+deb13u1.dsc"
@@ -2352,7 +1358,6 @@ sha256 = "cb6af220de216655ec55bb1f5abf3fa8f03e82c9956f120b313056e895c02ea6"
 size = 2714
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libc/libcap2/libcap2_2.75-10+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libcap2_2.75.orig.tar.xz"
@@ -2363,7 +1368,6 @@ sha256 = "de4e7e064c9ba451d5234dd46e897d7c71c96a9ebf9a0c445bc04f4742d83632"
 size = 197868
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libc/libcap2/libcap2_2.75.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libcap2_2.75.orig.tar.xz.asc"
@@ -2374,227 +1378,6 @@ sha256 = "c71b593e7c3160fd7f406641074d93462bbc4906c9243937a0e232f42d5c54d2"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libc/libcap2/libcap2_2.75.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libdatrie_0.2.13-3.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "e656d536beb5db9e52ef92dd1fccd5480ebd21e4eddbfe013c51a1e2ec45cf38"
-size = 9668
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libd/libdatrie/libdatrie_0.2.13-3.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libdatrie_0.2.13-3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6ddcaf319da01cc044f9b335b6b01b608a0380ccdaecb06bda71710b6f4395bb"
-size = 2236
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libd/libdatrie/libdatrie_0.2.13-3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libdatrie_0.2.13.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "12231bb2be2581a7f0fb9904092d24b0ed2a271a16835071ed97bed65267f4be"
-size = 314072
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libd/libdatrie/libdatrie_0.2.13.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libdrm_2.4.124-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "5f593aed87a1814068f8a29ab8b73c78630911a24ed8461d1d0e1c892c4b3c21"
-size = 76952
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libd/libdrm/libdrm_2.4.124-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libdrm_2.4.124-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0eed1a7c8557fc6e1637a882753e406685f43d2174fa12c060f3e7c741a12144"
-size = 3173
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libd/libdrm/libdrm_2.4.124-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libdrm_2.4.124.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "ac36293f61ca4aafaf4b16a2a7afff312aa4f5c37c9fbd797de9e3c0863ca379"
-size = 481244
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libd/libdrm/libdrm_2.4.124.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libdrm_2.4.124.orig.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "147fcfb0650ea0c667c91685da28b6eef0c20989ee1b34e1f00ff3f7f923cc7d"
-size = 358
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libd/libdrm/libdrm_2.4.124.orig.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libedit_3.1-20250104-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2720852d7c1bb1634b682ed24d700e0313167e5a5529a5b7cc95a5d0e24273fe"
-size = 16708
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libe/libedit/libedit_3.1-20250104-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libedit_3.1-20250104-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "1faea2073588dc3310133fb2dca5b9b6d3e759ae8653c2afefa1c802085cf544"
-size = 2264
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libe/libedit/libedit_3.1-20250104-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libedit_3.1-20250104.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "23792701694550a53720630cd1cd6167101b5773adddcb4104f7345b73a568ac"
-size = 546745
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libe/libedit/libedit_3.1-20250104.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "liberror-perl_0.17030-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6824b886f5068d9345279e2425b423fd47623c3ffe74732074b67c5863040ac7"
-size = 4660
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libe/liberror-perl/liberror-perl_0.17030-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "liberror-perl_0.17030-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "44590c5e4057ee2b2090b7ca661cdbead886528a2b5b5fa7ae708f8b9c1814bf"
-size = 2337
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libe/liberror-perl/liberror-perl_0.17030-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "liberror-perl_0.17030.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "34d382276c0fb0d6b38355b94c96a30b12d834d5662eb53f088ee25e3e712924"
-size = 33488
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libe/liberror-perl/liberror-perl_0.17030.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libffi_3.4.8-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f23ac79a19895ebb6bbb539263d0d945ebc2d3e91217a597f5819777f08b401c"
-size = 11220
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libf/libffi/libffi_3.4.8-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libffi_3.4.8-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "4424defe3f37c0084f062e03330b2ba3d3f927367c33be455cfacf7f85a78161"
-size = 1948
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libf/libffi/libffi_3.4.8-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libffi_3.4.8.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "cbb7f0b3b095dc506387ec1e35b891bfb4891d05b90a495bc69a10f2293f80ff"
-size = 595051
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libf/libffi/libffi_3.4.8.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libidn2_2.3.8-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "ab95c2bab110557505ba437bc162f67a5a85fa9d8a2e55501245dc7f0fe2e412"
-size = 17532
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libi/libidn2/libidn2_2.3.8-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libidn2_2.3.8-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "af3327227dbbf12fff281f71b7feb90371d2dbe597f3129e38b93c3faadcea61"
-size = 2961
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libi/libidn2/libidn2_2.3.8-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libidn2_2.3.8.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "bbad1678d35d28e2c62e6a2577083829461402d9e47b908791c55314a5cb5e04"
-size = 718637
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libi/libidn2/libidn2_2.3.8.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libidn2_2.3.8.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "8995cab7db361d9d6989eab26d9b521c74236960a5d78250121c8d369b013bd8"
-size = 1223
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libi/libidn2/libidn2_2.3.8.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libmd_1.1.0-2.debian.tar.xz"
@@ -2605,7 +1388,6 @@ sha256 = "3b6ff35fc921eb5450fa9bf2d300c9e058e3771f96f8f13f759768fadd53324c"
 size = 8244
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libm/libmd/libmd_1.1.0-2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libmd_1.1.0-2.dsc"
@@ -2616,7 +1398,6 @@ sha256 = "46cc951cd6d71bbfeff4522de66f968fb92601ec4cc622b07f6ac0a2a36ac5f0"
 size = 2280
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libm/libmd/libmd_1.1.0-2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libmd_1.1.0.orig.tar.xz"
@@ -2627,7 +1408,6 @@ sha256 = "1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332"
 size = 271228
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libm/libmd/libmd_1.1.0.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libmd_1.1.0.orig.tar.xz.asc"
@@ -2638,117 +1418,6 @@ sha256 = "402fd3024e43ab975733d09e661804a58ca58697194e4b15216b1217cfe1dadb"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libm/libmd/libmd_1.1.0.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpciaccess_0.17-3.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "34c49a1dc94b7a69b5f7a31fee2878d516f733446107386aa405185c246e828b"
-size = 34504
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpciaccess/libpciaccess_0.17-3.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpciaccess_0.17-3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b85bc2f12e4566e6471597c2cdc376bc8d0f403f4b56505d02dc937ac210f475"
-size = 2291
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpciaccess/libpciaccess_0.17-3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpciaccess_0.17.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "bf6985a77d2ecb00e2c79da3edfb26b909178ffca3f2e9d14ed0620259ab733b"
-size = 490419
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpciaccess/libpciaccess_0.17.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpciaccess_0.17.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f8eb8809b95f6bed9f5fe315d84c45b7a4c2ef2d0e3d94b942f6c76548c80cdd"
-size = 801
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpciaccess/libpciaccess_0.17.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpng1.6_1.6.48-1+deb13u6.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "26a8f1c2bed971ad68d3549b7cd9b517e8f2ed2f23f75a7ac348452e25c87133"
-size = 53284
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpng1.6/libpng1.6_1.6.48-1+deb13u6.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpng1.6_1.6.48-1+deb13u6.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6eb8e2cb5d3fdaf0b2381058906d0003c1667295eb4b965c9c653336e61872ae"
-size = 2286
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpng1.6/libpng1.6_1.6.48-1+deb13u6.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpng1.6_1.6.48.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b17e99026055727e8cba99160c3a9a7f9af788e9f786daeadded5a42243f1dd0"
-size = 1572923
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpng1.6/libpng1.6_1.6.48.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpsl_0.21.2-1.1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0eccab147b6dfbfb7f5ad40fb5bd9f888d72a0fe44e7d1801811c34a9acad1a7"
-size = 12120
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpsl/libpsl_0.21.2-1.1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpsl_0.21.2-1.1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b9b5496ca2bffb827cb0b2d997469908a2b7a7475c20a11c02f9dcd1ed2a0cc9"
-size = 2285
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpsl/libpsl_0.21.2-1.1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libpsl_0.21.2.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "11e34380f2c81d6e72c710464aae3b680df4ddcc1007826c630fb03c7ca6aa54"
-size = 1870352
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libp/libpsl/libpsl_0.21.2.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libseccomp_2.6.0-2.debian.tar.xz"
@@ -2759,7 +1428,6 @@ sha256 = "ed705ec85719403e77d004c99c0b06b795f090c66fcae265c4bcf37ffea9cc27"
 size = 20800
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libseccomp/libseccomp_2.6.0-2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libseccomp_2.6.0-2.dsc"
@@ -2770,7 +1438,6 @@ sha256 = "d05f94536558d34fa339326c6f958a3357b51efac8234470b5d97b69472db765"
 size = 2622
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libseccomp/libseccomp_2.6.0-2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libseccomp_2.6.0.orig.tar.gz"
@@ -2781,7 +1448,6 @@ sha256 = "83b6085232d1588c379dc9b9cae47bb37407cf262e6e74993c61ba72d2a784dc"
 size = 685655
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libseccomp/libseccomp_2.6.0.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libseccomp_2.6.0.orig.tar.gz.asc"
@@ -2792,7 +1458,6 @@ sha256 = "52e338fa958128293cbd25d2be189e34da41c4f4abbb1b641cf58f373c001f94"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libseccomp/libseccomp_2.6.0.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libselinux_3.8.1-1.debian.tar.xz"
@@ -2803,7 +1468,6 @@ sha256 = "1af25952374f083cf3d6d0edd5beb938f2e53c30eb404afa1e32fcd1cb127db7"
 size = 37812
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libselinux/libselinux_3.8.1-1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libselinux_3.8.1-1.dsc"
@@ -2814,7 +1478,6 @@ sha256 = "e430b782a396e266f86c32fa779efadebfd40e6a0d10ddbd786fc47905f723b9"
 size = 3013
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libselinux/libselinux_3.8.1-1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libselinux_3.8.1.orig.tar.gz"
@@ -2825,7 +1488,6 @@ sha256 = "ec2d2789f931152d21c1db1eb4bc202ce4eccede34d9be9e360e3b45243cee2c"
 size = 204411
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libselinux/libselinux_3.8.1.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libselinux_3.8.1.orig.tar.gz.asc"
@@ -2836,7 +1498,6 @@ sha256 = "7f983714a780d89f7677e7ba140ce29974022b8ba225f60246b6c33de1477dd6"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libselinux/libselinux_3.8.1.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libsemanage_3.8.1-1.debian.tar.xz"
@@ -2847,7 +1508,6 @@ sha256 = "6d1e5bd4d06bbd25ced1b75fba394c3e2157bd604cf1cd33fb581793d70bd7b8"
 size = 37572
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libsemanage/libsemanage_3.8.1-1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libsemanage_3.8.1-1.dsc"
@@ -2858,7 +1518,6 @@ sha256 = "b22bfc4ab2cd47fac46cc9e45d418bb30eb540c3e5c1052d6c669f53e180e4e5"
 size = 2992
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libsemanage/libsemanage_3.8.1-1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libsemanage_3.8.1.orig.tar.gz"
@@ -2869,7 +1528,6 @@ sha256 = "7b39127b219cc70bfd935a4af6b0f2ba83d4b35c916f253c7e942c23ab490f07"
 size = 184618
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libsemanage/libsemanage_3.8.1.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libsemanage_3.8.1.orig.tar.gz.asc"
@@ -2880,7 +1538,6 @@ sha256 = "5b4856cb5823fba1b247ff1b5355692706da68a4df61a936d1b33b1f9e9b2f3d"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libsemanage/libsemanage_3.8.1.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libsepol_3.8.1-1.debian.tar.xz"
@@ -2891,7 +1548,6 @@ sha256 = "7aac515a941f8dd19581b16c664b3098962e6a8ed7fa0afdafd306a85c667619"
 size = 21432
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libsepol/libsepol_3.8.1-1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libsepol_3.8.1-1.dsc"
@@ -2902,7 +1558,6 @@ sha256 = "0351ffc8c3f66918c9e4ecae9244ae2af27857d8795e424e384ddda794718c34"
 size = 2347
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libsepol/libsepol_3.8.1-1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libsepol_3.8.1.orig.tar.gz"
@@ -2913,7 +1568,6 @@ sha256 = "0e78705305f955abd4c0654d37a5477ee26349ab74db9e2b03a7868897ae1ddf"
 size = 513830
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libsepol/libsepol_3.8.1.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libsepol_3.8.1.orig.tar.gz.asc"
@@ -2924,337 +1578,6 @@ sha256 = "183f6cf96054986704d4224f89518e9139370385c43a533078f45ca688dca8b6"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libsepol/libsepol_3.8.1.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libssh2_1.11.1-1+deb13u2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "ee81e3ea0d65fdbc979c50f1433966d0139e33ac09242d7dc7c83567139126a7"
-size = 20956
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libssh2/libssh2_1.11.1-1+deb13u2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libssh2_1.11.1-1+deb13u2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f584c22bccd948a432cc56f64adb896af2cb26d9b38bcaac13cdc7907e766599"
-size = 2351
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libssh2/libssh2_1.11.1-1+deb13u2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libssh2_1.11.1.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "d9ec76cbe34db98eec3539fe2c899d26b0c837cb3eb466a56b0f109cabf658f7"
-size = 1093012
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libssh2/libssh2_1.11.1.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libssh2_1.11.1.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f5618c9356a1d5a8059d6cf64015d86547f06b2b8b1f542fbbaf381a736c8075"
-size = 488
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libs/libssh2/libssh2_1.11.1.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libtasn1-6_4.20.0-2+deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c1ba650436b6a9fc5fac5ea494ab20caf7adb29a3713067e8b665d2f2f325cb1"
-size = 19196
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0-2+deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libtasn1-6_4.20.0-2+deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3f8b0e7ddd5325278b1164f260e45e785e5907309d76b703c8716d068f9cd7e9"
-size = 2697
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0-2+deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libtasn1-6_4.20.0.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "92e0e3bd4c02d4aeee76036b2ddd83f0c732ba4cda5cb71d583272b23587a76c"
-size = 1783873
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libtasn1-6_4.20.0.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0faa628b6a3e4bb84ca5f00f127c6dfa1fc96a7ad88030dd7aa048753cf4b201"
-size = 1223
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libthai_0.1.29-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "18a66bc2e766f475c206492612eabe3a206642bb69866236eb4a0a4126bf4f41"
-size = 12644
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libt/libthai/libthai_0.1.29-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libthai_0.1.29-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "564814dc31a466566cb50c077c5f6c5926a451594f52a0fc6b6367100445dddb"
-size = 2319
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libt/libthai/libthai_0.1.29-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libthai_0.1.29.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "fc80cc7dcb50e11302b417cebd24f2d30a8b987292e77e003267b9100d0f4bcd"
-size = 417728
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libt/libthai/libthai_0.1.29.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libunistring_1.3-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "feaf9761d365430178ea46feefeb602b435c21acf5924918e2257238e0378fc9"
-size = 28480
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libu/libunistring/libunistring_1.3-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libunistring_1.3-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0c09938cace7fbbf36c73af8bc2243fd2f70d3fe336539e8d4c10d0e61742571"
-size = 2215
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libu/libunistring/libunistring_1.3-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libunistring_1.3.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f245786c831d25150f3dfb4317cda1acc5e3f79a5da4ad073ddca58886569527"
-size = 2753448
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libu/libunistring/libunistring_1.3.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libunistring_1.3.orig.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "62201b5b7ce9c0b033c50cefa5d7769dff4b7cee8205572e0cf917653cae9e33"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libu/libunistring/libunistring_1.3.orig.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libx11_1.8.12-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2231b0ec8ce2eb380256b67eb30c05d90b0e92d75dd583c24e0bf640b3078977"
-size = 74466
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libx11/libx11_1.8.12-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libx11_1.8.12-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "745fb04a4b0f8942183f6ac84ebd9e2dae1416c37f90abeaacabb57dc11286f5"
-size = 2490
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libx11/libx11_1.8.12-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libx11_1.8.12.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "220fbcf54b6e4d8dc40076ff4ab87954358019982490b33c7802190b62d89ce1"
-size = 3215077
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libx11/libx11_1.8.12.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libx11_1.8.12.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c3d177c8efcef9d3a1963956de0edc56ef2dd63d13dc39d3d7473dc9011fca65"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libx11/libx11_1.8.12.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxau_1.0.11-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0af3f94102f73c585c48a6b17f54c92e154f6b560a061871d437bd720edd5314"
-size = 22671
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxau/libxau_1.0.11-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxau_1.0.11-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6058ab58b243ae2b175eee067b868f37b74cd4e8cc40b90607ce6d9ee99c50f9"
-size = 2213
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxau/libxau_1.0.11-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxau_1.0.11.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3a321aaceb803577a4776a5efe78836eb095a9e44bbc7a465d29463e1a14f189"
-size = 404973
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxau/libxau_1.0.11.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxau_1.0.11.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "72320a0c036cc2d36bebdd7d279c402620e2f3553f639581dfb23736803ce258"
-size = 358
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxau/libxau_1.0.11.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxcb_1.17.0-2.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c5b33b67a61d0d1c1b624bf88a8150f4be1ba9b46e855e38f03a8f73858af558"
-size = 28069
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcb/libxcb_1.17.0-2.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxcb_1.17.0-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b2728d156f79d2e757e7378cfcefca52bd570739d2efffa87e1aaeaf4f21de3a"
-size = 5318
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcb/libxcb_1.17.0-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxcb_1.17.0.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2c69287424c9e2128cb47ffe92171e10417041ec2963bceafb65cb3fcf8f0b85"
-size = 661593
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcb/libxcb_1.17.0.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxcomposite_0.4.6-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "ebd0457f814e69d2864123eba1fe98c6f99b13576dd2fbd06acb9c3750e0ff68"
-size = 10556
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcomposite/libxcomposite_0.4.6-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxcomposite_0.4.6-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b9b50efa78e28a24a1c6838b9f7cd43b8e1b5fd2fe660d4a4d76c0a9489d8ceb"
-size = 2361
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcomposite/libxcomposite_0.4.6-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxcomposite_0.4.6.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3599dfcd96cd48d45e6aeb08578aa27636fa903f480f880c863622c2b352d076"
-size = 395552
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcomposite/libxcomposite_0.4.6.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxcomposite_0.4.6.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "5774dceebd9cfd3c609f96a9ca3b86b31a333318932f4e3afb6f9c93837e2483"
-size = 801
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcomposite/libxcomposite_0.4.6.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libxcrypt_4.4.38-1.debian.tar.xz"
@@ -3265,7 +1588,6 @@ sha256 = "6b87bcb5325e417ab3f4c01c364233444b4c9008a69ec1d6fababb3f6e693a5e"
 size = 8512
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcrypt/libxcrypt_4.4.38-1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libxcrypt_4.4.38-1.dsc"
@@ -3276,7 +1598,6 @@ sha256 = "feba1874a84616791c1c17f9a290c9e97562b2904b3b0200edc82a2db54f3f07"
 size = 1573
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcrypt/libxcrypt_4.4.38-1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libxcrypt_4.4.38.orig.tar.xz"
@@ -3287,403 +1608,6 @@ sha256 = "6a275a356622c64ba9f693892215dbb399c003a7a4afeed9c4c74070eaab20f4"
 size = 394216
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxcrypt/libxcrypt_4.4.38.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxdamage_1.1.6-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "ab7603ba139a898e2c05b76cca06fbe5fbf10f5591fc8d3fe787e31852ce2796"
-size = 6200
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxdamage/libxdamage_1.1.6-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxdamage_1.1.6-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3e8a0869abf7ed410d23c8f59df898b1f472a420b260412b388af485e9b87f63"
-size = 2124
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxdamage/libxdamage_1.1.6-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxdamage_1.1.6.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2afcc139eb6eb926ffe344494b1fc023da25def42874496e6e6d3aa8acef8595"
-size = 381548
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxdamage/libxdamage_1.1.6.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxdmcp_1.1.5-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "7ec2e7da28c38723aa115ce2bd18389f7d73e716b0f50bec9e6e0d1b24f19954"
-size = 9764
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxdmcp/libxdmcp_1.1.5-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxdmcp_1.1.5-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "d4a124405528eba3cf8794cc4fb8c4339ad74e79dd916fc0565b3a30c9fc1fe3"
-size = 2331
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxdmcp/libxdmcp_1.1.5-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxdmcp_1.1.5.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "31a7abc4f129dcf6f27ae912c3eedcb94d25ad2e8f317f69df6eda0bc4e4f2f3"
-size = 442597
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxdmcp/libxdmcp_1.1.5.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxdmcp_1.1.5.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0c7666da02d66ab785584cd16a6f9324f0d949555734e70b3b1385e525c7860b"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxdmcp/libxdmcp_1.1.5.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxext_1.3.4-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b975870d6a7b791ffbe2d57efdf6e20c250c5e76d12e45b04c8655f593bb8337"
-size = 12509
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxext/libxext_1.3.4-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxext_1.3.4-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "25024f57d955739c6b858822bf93ec3c71400b56fc0d666826f440e3661fd7c0"
-size = 2118
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxext/libxext_1.3.4-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxext_1.3.4.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "8ef0789f282826661ff40a8eef22430378516ac580167da35cc948be9041aac1"
-size = 494434
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxext/libxext_1.3.4.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxfixes_6.0.0-2.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "24f13645909ecfd63a21568e515cfc962692c468d7dcf8cb97212d2445f60a3b"
-size = 17318
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxfixes/libxfixes_6.0.0-2.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxfixes_6.0.0-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "d1958d4b89d749c7d05df7d6ec2215bf11527f9ae914c0f2da48672c6165c65e"
-size = 2240
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxfixes/libxfixes_6.0.0-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxfixes_6.0.0.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "82045da5625350838390c9440598b90d69c882c324ca92f73af9f0e992cb57c7"
-size = 387810
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxfixes/libxfixes_6.0.0.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxfixes_6.0.0.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "e5598f42aa32140936c7772ab4d99ba35ecb859c29adc1703bb51440e7a54928"
-size = 195
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxfixes/libxfixes_6.0.0.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxi_1.8.2-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f7a6b01f918159bc19570470ee315ea32284ae88a9cde269954e5086537716f8"
-size = 27701
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxi/libxi_1.8.2-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxi_1.8.2-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "06669e65a5a382b97c6c1bf886dca7b6da0ebbcda17862243e53fee700195bb8"
-size = 2286
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxi/libxi_1.8.2-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxi_1.8.2.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "5542daec66febfeb6f51d57abfa915826efe2e3af57534f4105b82240ea3188d"
-size = 611246
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxi/libxi_1.8.2.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxi_1.8.2.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "acfaf42beee3690980632c5ec4d9948276da969f07beea6bd09312d63fa7fb45"
-size = 195
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxi/libxi_1.8.2.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxkbcommon_1.7.0-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "fcf3db4a281477b93a3bd2ae00bbbd8ea2e589e12301112547779a17ec7c6b80"
-size = 8464
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxkbcommon/libxkbcommon_1.7.0-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxkbcommon_1.7.0-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f513da93558121b17d0f980d4b24419e5463c6d880c03b31275221c6e83223e8"
-size = 2802
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxkbcommon/libxkbcommon_1.7.0-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxkbcommon_1.7.0.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "65782f0a10a4b455af9c6baab7040e2f537520caa2ec2092805cdfd36863b247"
-size = 534312
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxkbcommon/libxkbcommon_1.7.0.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3b6d265f482d6a8fbe3c056d2006fb3b563b4a838f7258b388ac5f0b29206921"
-size = 58040
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "04b1da890535b11e3db231f39114ee09e643badceff79441d749d0ca78efaaa5"
-size = 3085
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxml2_2.12.7+dfsg+really2.9.14.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "4fe913dec8b1ab89d13b489b419a8203176ea39e931eaa0d25b17eafb9c279e9"
-size = 2351200
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxrandr_1.5.4-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "7f784233b35ddcccd582a0d3eb2850fdd1a5d7e5ab5c21856ec1fb35f3734b6b"
-size = 21350
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxrandr/libxrandr_1.5.4-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxrandr_1.5.4-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "791dfa8b5864c6e67a2f2ed08690154aec38866702eafed4bd5470725bb0f545"
-size = 2322
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxrandr/libxrandr_1.5.4-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxrandr_1.5.4.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c72c94dc3373512ceb67f578952c5d10915b38cc9ebb0fd176a49857b8048e22"
-size = 421566
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxrandr/libxrandr_1.5.4.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxrandr_1.5.4.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2444694037ee4dc16f1886962a429516682011bbe12e3ca2c59342cbe91fa400"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxrandr/libxrandr_1.5.4.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxrender_0.9.12-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c0d3e91a3aa474772c242dcbb997504dff4c28e177d9b7fbb70c50ce7bf56fc5"
-size = 21464
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxrender/libxrender_0.9.12-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxrender_0.9.12-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2980c127d296455f4e9bcaf5ba114284fa0735ce3ef5b613dbe99d854bc87ca3"
-size = 2258
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxrender/libxrender_0.9.12-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxrender_0.9.12.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0fff64125819c02d1102b6236f3d7d861a07b5216d8eea336c3811d31494ecf7"
-size = 450034
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxrender/libxrender_0.9.12.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxrender_0.9.12.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0bbd310ac3974ef398cf4d8a4b362b0b4d60ceb43e6eba393c3cc740b03816fc"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxrender/libxrender_0.9.12.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxshmfence_1.3.3-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "e84dfe14637642e84a5a6523f771d7b55b271cac5cb0532aaf36acf776c8e4a5"
-size = 18890
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxshmfence/libxshmfence_1.3.3-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxshmfence_1.3.3-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a0a5c9fb10a27f84ef2280bfa5885e01e1dbe8f68ff9236bb6f22c7abb2c4ad0"
-size = 2416
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxshmfence/libxshmfence_1.3.3-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxshmfence_1.3.3.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "6233ccd9fa80198835efc3039cdf8086ab2b218b17e77ebdb0a19913fcee58d3"
-size = 402414
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxshmfence/libxshmfence_1.3.3.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "libxshmfence_1.3.3.orig.tar.gz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "38d8dea031c58aee780117d8c1ab17569580b7ee4de2876ce3753dc7526da67d"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libx/libxshmfence/libxshmfence_1.3.3.orig.tar.gz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libzstd_1.5.7+dfsg-1.debian.tar.xz"
@@ -3694,7 +1618,6 @@ sha256 = "5e88424d919941291f79e1bfada6cb1a6f748671d9de7d4b7d931f361f183a15"
 size = 23036
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libz/libzstd/libzstd_1.5.7+dfsg-1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libzstd_1.5.7+dfsg-1.dsc"
@@ -3705,7 +1628,6 @@ sha256 = "8f6ab97fa772d921334e50fa5756a0951e23c718dc913e43a228f28c1a23adf9"
 size = 2371
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libz/libzstd/libzstd_1.5.7+dfsg-1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "libzstd_1.5.7+dfsg.orig.tar.xz"
@@ -3716,7 +1638,6 @@ sha256 = "0c092ef267edce57ba7f3f2645c861f72eaf5e76273c6c3632869423464b90a5"
 size = 1834780
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/libz/libzstd/libzstd_1.5.7+dfsg.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "lightningcss-1.33.0-source.tar.gz"
@@ -3727,106 +1648,6 @@ sha256 = "3197aa5188b66d0d1e5026cbc8b65c4c0c53fdc949f9ed497fe75df2d13f722a"
 size = 7575095
 source = "https://github.com/parcel-bundler/lightningcss/archive/refs/tags/v1.33.0.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "linux_6.12.118-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b7d97f5313ee73c35f6c64f18c4810a2872e329f63de143d3043ef29330984f5"
-size = 2010944
-source = "https://snapshot.debian.org/archive/debian-security/20261123T000000Z/pool/updates/main/l/linux/linux_6.12.118-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "linux_6.12.118-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c0d49c11a1121881a1bdec865a6c980ba500aaf46fdd8c1a80d998ec5b2b41da"
-size = 290418
-source = "https://snapshot.debian.org/archive/debian-security/20261123T000000Z/pool/updates/main/l/linux/linux_6.12.118-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "linux_6.12.118.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f2ea408932fc885642003e5e38c0907e9f76947f1cd62674655d9a0d54c0c992"
-size = 151944636
-source = "https://snapshot.debian.org/archive/debian-security/20261123T000000Z/pool/updates/main/l/linux/linux_6.12.118.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "llvm-toolchain-19_19.1.7-3.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "bcbccbc6ae715ac84bd21bb7e1175fba483abc0993a6066aa49236c473bce7df"
-size = 154980
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/llvm-toolchain-19/llvm-toolchain-19_19.1.7-3.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "llvm-toolchain-19_19.1.7-3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "1559a483908ca0c8d4124448a551da5f87ab644771352a5335b1b01d07fe732f"
-size = 8200
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/llvm-toolchain-19/llvm-toolchain-19_19.1.7-3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "llvm-toolchain-19_19.1.7.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "ae498f3bc58ae2d9f64ef5f0c035c4240152bf015a5b7738b15c22e93bdc97ce"
-size = 164407968
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/llvm-toolchain-19/llvm-toolchain-19_19.1.7.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "lm-sensors_3.6.2-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a8fcfdaf67421f91bc8d033f47358796e4637bff606b23016377cd64df6d0168"
-size = 34944
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/lm-sensors/lm-sensors_3.6.2-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "lm-sensors_3.6.2-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a086af761b4918ad23436c9b0e54aedf7be922df3bf339bbaa5bc5072f8b4f31"
-size = 2165
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/lm-sensors/lm-sensors_3.6.2-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "lm-sensors_3.6.2.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c6a0587e565778a40d88891928bf8943f27d353f382d5b745a997d635978a8f0"
-size = 292327
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/lm-sensors/lm-sensors_3.6.2.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "lz4_1.10.0-4.debian.tar.xz"
@@ -3837,7 +1658,6 @@ sha256 = "8d276c3254182c2c9cf319b9a6504cf257c56b441f37d3db8ad97d33d46a0911"
 size = 8080
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/lz4/lz4_1.10.0-4.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "lz4_1.10.0-4.dsc"
@@ -3848,7 +1668,6 @@ sha256 = "394c635aa75a21cd5896680e48821c05336645072ae866b2717d53f36b9ba851"
 size = 1941
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/lz4/lz4_1.10.0-4.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "lz4_1.10.0.orig.tar.gz"
@@ -3859,40 +1678,6 @@ sha256 = "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"
 size = 387114
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/l/lz4/lz4_1.10.0.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "make-dfsg_4.4.1-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c785b80bd83b8294f104da43aee9573ba3e175e2e9a77ac00a49f0a569d6e061"
-size = 44088
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/make-dfsg/make-dfsg_4.4.1-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "make-dfsg_4.4.1-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c3116d3a50914a68c7c1c32ca825b5fdea1c609b8c7cdd4119b79addf7e931ce"
-size = 1976
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/make-dfsg/make-dfsg_4.4.1-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "make-dfsg_4.4.1.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3b16b00ea1079af9f8096bbc71ff7cc00c249fc6a862003da3c42308a0adb0fe"
-size = 1125180
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/make-dfsg/make-dfsg_4.4.1.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "mawk_1.3.4.20250131-1.debian.tar.xz"
@@ -3903,7 +1688,6 @@ sha256 = "23dea8244bf4f116ec3cd202ab5d4693207d82d986cd0a3d79442b916be4e2b7"
 size = 16008
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mawk/mawk_1.3.4.20250131-1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "mawk_1.3.4.20250131-1.dsc"
@@ -3914,7 +1698,6 @@ sha256 = "147dd01670e2ebf61f3c78470e0025b87d14e69c7ba9cfafd54da32a355dea84"
 size = 2969
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mawk/mawk_1.3.4.20250131-1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "mawk_1.3.4.20250131.orig.tar.gz"
@@ -3925,7 +1708,6 @@ sha256 = "51bcb82d577b141d896d9d9c3077d7aaa209490132e9f2b9573ba8511b3835be"
 size = 433213
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mawk/mawk_1.3.4.20250131.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "mawk_1.3.4.20250131.orig.tar.gz.asc"
@@ -3936,117 +1718,6 @@ sha256 = "bc83f127727edb42a91d516770c8d0d3cdb5f6e541aa3cb5213b79dae494db95"
 size = 729
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mawk/mawk_1.3.4.20250131.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mesa_25.0.7-2+deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "7ea51db6f4c6a39d28269975b7f652e37333a283819557c5901cbd3eccee446a"
-size = 112628
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mesa/mesa_25.0.7-2+deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mesa_25.0.7-2+deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c3605bc68cd140db19523c1b80ecd4aa1d77d5b528f15902995ef9ddbbc8f07e"
-size = 6755
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mesa/mesa_25.0.7-2+deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mesa_25.0.7.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "592272df3cf01e85e7db300c449df5061092574d099da275d19e97ef0510f8a6"
-size = 46849080
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mesa/mesa_25.0.7.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mesa_25.0.7.orig.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "e997b2207447a4a92167941696c1ff2818161a8ad9df373ec0f1e5407a308df0"
-size = 488
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mesa/mesa_25.0.7.orig.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mpclib3_1.3.1-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "25adb496258adacad69c022d712f96fbc465bcef9fd4751829dc351d9ce6a45d"
-size = 4656
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mpclib3/mpclib3_1.3.1-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mpclib3_1.3.1-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b2252a499fd0f8e92ce2cf7d8e68477ffc9dd06127803a91f0a1115822efec75"
-size = 1877
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mpclib3/mpclib3_1.3.1-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mpclib3_1.3.1.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "ab642492f5cf882b74aa0cb730cd410a81edcdbec895183ce930e706c1c759b8"
-size = 773573
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mpclib3/mpclib3_1.3.1.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mpfr4_4.2.2-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3e203524cdc516a99ec8a676dd9d21435b5f020e624149d39f4c530393d5a563"
-size = 12564
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mpfr4/mpfr4_4.2.2-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mpfr4_4.2.2-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "08ee7b45f8a9980570508770a9d48f70d4c1962fd7c98af4a78cbc3747002ecd"
-size = 1960
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mpfr4/mpfr4_4.2.2-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "mpfr4_4.2.2.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01"
-size = 1505596
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/m/mpfr4/mpfr4_4.2.2.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "ncurses_6.5+20250216-2.debian.tar.xz"
@@ -4057,7 +1728,6 @@ sha256 = "546930a8992ae3325d8c38378f290265d969cf6333cfae9648ac6d69e1e8a8a6"
 size = 50420
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/ncurses/ncurses_6.5+20250216-2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "ncurses_6.5+20250216-2.dsc"
@@ -4068,7 +1738,6 @@ sha256 = "00539cc2bc6bb84be1b8a8a5decf606682e14b6f39b76b9aa090e65d2c2d4580"
 size = 3890
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/ncurses/ncurses_6.5+20250216-2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "ncurses_6.5+20250216.orig.tar.gz"
@@ -4079,7 +1748,6 @@ sha256 = "b37baafa436e7133bb12a185cb8f60e1599b1947e9f0181c76f3190acf28b6eb"
 size = 3774714
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/ncurses/ncurses_6.5+20250216.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "ncurses_6.5+20250216.orig.tar.gz.asc"
@@ -4090,7 +1758,6 @@ sha256 = "64f4d17923322176c44079f18f170e2164a59d551d7e4e9c1a6e4eebedc5dd6f"
 size = 729
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/ncurses/ncurses_6.5+20250216.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "nettle_3.10.1-1.debian.tar.xz"
@@ -4101,7 +1768,6 @@ sha256 = "2d40d02ddac5985d8833532a17a0ef96cb685ee0547ee9617ec13793b22e34c6"
 size = 25036
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nettle/nettle_3.10.1-1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "nettle_3.10.1-1.dsc"
@@ -4112,7 +1778,6 @@ sha256 = "7b440850ce04b341363f3f5e23dfb9f96ebf7d52e0ef7ba2d07120c90ca61b3c"
 size = 2053
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nettle/nettle_3.10.1-1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "nettle_3.10.1.orig.tar.gz"
@@ -4123,194 +1788,6 @@ sha256 = "b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132"
 size = 2643267
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nettle/nettle_3.10.1.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nghttp2_1.64.0-1.1+deb13u2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "9dacf0e0eb1870bc6bf30b03733639ef6729f402bed9482e6ac5cabb52ce2f5f"
-size = 44444
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nghttp2/nghttp2_1.64.0-1.1+deb13u2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nghttp2_1.64.0-1.1+deb13u2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a290ecb88f9a58a8d701e54af0694bb4f5f09268683a32e264c4c770f30e1c9f"
-size = 2546
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nghttp2/nghttp2_1.64.0-1.1+deb13u2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nghttp2_1.64.0.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b452dc69a1fcbc9375389b8b154175d8b7b125cdd713fc426774c2b79a1ebd77"
-size = 1069782
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nghttp2/nghttp2_1.64.0.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nghttp3_1.8.0-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "fc0cfa954de5b8fef85bd13e1edcbfccb463ce211905e925921b608390c840c9"
-size = 8228
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nghttp3/nghttp3_1.8.0-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nghttp3_1.8.0-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "ffc623e78be62361a82f0a2e7b9a19ff0bcdfc371b8bcc1842039499a12adba2"
-size = 1603
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nghttp3/nghttp3_1.8.0-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nghttp3_1.8.0.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a9dd28970977e6802a3eaf2cfaeae6d0fae60c8d2c0f2c4ce600036a7998ee9a"
-size = 398640
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nghttp3/nghttp3_1.8.0.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nghttp3_1.8.0.orig.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "c2549dd50a5ad392610d108244357c1cc750fd5bf4a5ef91de1d94d11c49b0cf"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nghttp3/nghttp3_1.8.0.orig.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "ngtcp2_1.11.0-1+deb13u1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "5d45f3e07ebaf4fff773d6ec32eee78c8514e17bac67dee8e268fa97af440854"
-size = 10324
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/ngtcp2/ngtcp2_1.11.0-1+deb13u1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "ngtcp2_1.11.0-1+deb13u1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f14f724e9031e0565be0d75b8bb3b693887f5111e1901ed32401eb860e3ac004"
-size = 2609
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/ngtcp2/ngtcp2_1.11.0-1+deb13u1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "ngtcp2_1.11.0.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "382c15bf66b630f26021631b25b7eb1feac42c67c1d6826189d61091dfaa4d09"
-size = 652904
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/ngtcp2/ngtcp2_1.11.0.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "ngtcp2_1.11.0.orig.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "56193493ac1e2a05dbf48d7b4480a2590d7fbdb2439475fd7c5087bc31cb988d"
-size = 833
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/ngtcp2/ngtcp2_1.11.0.orig.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nspr_4.36-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f48d96dc446d689aaee085e827d7ef08d5cea850d4eea98080910f378880eeed"
-size = 11264
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nspr/nspr_4.36-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nspr_4.36-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0654be27e3cbe2ccc704b293effc12d05c6bbcb2c3da90de5c5ebf53734e6064"
-size = 2000
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nspr/nspr_4.36-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nspr_4.36.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "55dec317f1401cd2e5dba844d340b930ab7547f818179a4002bce62e6f1c6895"
-size = 1036274
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nspr/nspr_4.36.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nss_3.110-1+deb13u5.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b63e18073944139dca9210c6124c02d42306780fd6fa10a8b854cdc2583b6a36"
-size = 30336
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nss/nss_3.110-1+deb13u5.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nss_3.110-1+deb13u5.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "8697f210395a33ee009fc58e5461bde5e9b5dc0f901e75ae347b9ca4dc0126bd"
-size = 2350
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nss/nss_3.110-1+deb13u5.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "nss_3.110.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "9cd610c40422a07771b9b45166be2d052ea2f00b605a7928129e1f2071b3ae27"
-size = 76616684
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/n/nss/nss_3.110.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "openldap_2.6.10+dfsg-1.debian.tar.xz"
@@ -4321,7 +1798,6 @@ sha256 = "2dc95ade5655d67c9043e45b5601734fdb7f668267682d087b595a80de24a500"
 size = 170112
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/o/openldap/openldap_2.6.10+dfsg-1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "openldap_2.6.10+dfsg-1.dsc"
@@ -4332,7 +1808,6 @@ sha256 = "05cdd431ef995904f094f4464ca78d5d3b2abdbe4eefacd72446ff8443a2ffac"
 size = 3285
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/o/openldap/openldap_2.6.10+dfsg-1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "openldap_2.6.10+dfsg.orig.tar.xz"
@@ -4343,7 +1818,6 @@ sha256 = "e871102bda1e42155fd4d6be4825a297e1c593cb0907b84fc7dde888dc847877"
 size = 3754560
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/o/openldap/openldap_2.6.10+dfsg.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "openssl_3.5.9-1~deb13u1.debian.tar.xz"
@@ -4354,7 +1828,6 @@ sha256 = "7d5158a87cd24641316b050de419be4ebddb1f180afd7ebaa3bc990036c38ec6"
 size = 54612
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/o/openssl/openssl_3.5.9-1~deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "openssl_3.5.9-1~deb13u1.dsc"
@@ -4365,7 +1838,6 @@ sha256 = "b038dfab5ee111242b7439e07c820d228519273e7fd1f514014b039e929aad9f"
 size = 2707
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/o/openssl/openssl_3.5.9-1~deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "openssl_3.5.9.orig.tar.gz"
@@ -4376,7 +1848,6 @@ sha256 = "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a"
 size = 53279637
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/o/openssl/openssl_3.5.9.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "openssl_3.5.9.orig.tar.gz.asc"
@@ -4387,51 +1858,6 @@ sha256 = "bdccf2057a7c4ae377b40e832cb8c632ae8b532d4fb64cc7b843066eee748f89"
 size = 931
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/o/openssl/openssl_3.5.9.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "p11-kit_0.25.5-3.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "3800ea81e4615898813f533834ad37ec270f6f7d4c9413c84e712075a197849c"
-size = 24184
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/p11-kit/p11-kit_0.25.5-3.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "p11-kit_0.25.5-3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "65e21a68dd942741bba82f5bf20901f616b64de91a976d92a54a0cb314896544"
-size = 2538
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/p11-kit/p11-kit_0.25.5-3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "p11-kit_0.25.5.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "04d0a86450cdb1be018f26af6699857171a188ac6d5b8c90786a60854e1198e5"
-size = 1002056
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/p11-kit/p11-kit_0.25.5.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "p11-kit_0.25.5.orig.tar.xz.asc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "066c92b9d2accb2fda6a2f71e676fb6526fcc153051b1f04ee7d7c8c96a09989"
-size = 228
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/p11-kit/p11-kit_0.25.5.orig.tar.xz.asc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "pam_1.7.0-5.debian.tar.xz"
@@ -4442,7 +1868,6 @@ sha256 = "d776d7cb6fc8b08273f96b7f843299356ef13c6756e30468c594ab28faf1701c"
 size = 145640
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pam/pam_1.7.0-5.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "pam_1.7.0-5.dsc"
@@ -4453,7 +1878,6 @@ sha256 = "5c127aa18c7cb52ec9ee91fa2099453b3a851bcc0088e79045384a2a508b341c"
 size = 2210
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pam/pam_1.7.0-5.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "pam_1.7.0.orig.tar.xz"
@@ -4464,7 +1888,6 @@ sha256 = "57dcd7a6b966ecd5bbd95e1d11173734691e16b68692fa59661cdae9b13b1697"
 size = 507824
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pam/pam_1.7.0.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "pam_1.7.0.orig.tar.xz.asc"
@@ -4475,40 +1898,6 @@ sha256 = "7a8ea18ec7d9dd1f8cbf9055c32128cbca8241aa63e9fea44d56ce6f0e15e441"
 size = 801
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pam/pam_1.7.0.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "pango1.0_1.56.3-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "00576a0cd3fd4ded5edcd5b5e1c710ee8034b00b49907b2d9c3e38906151f816"
-size = 43788
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pango1.0/pango1.0_1.56.3-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "pango1.0_1.56.3-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "173af22e6447fd24322d8ffbed4bbafd090b88ea463c416701b9aa37cae75266"
-size = 3690
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pango1.0/pango1.0_1.56.3-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "pango1.0_1.56.3.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "2606252bc25cd8d24e1b7f7e92c3a272b37acd6734347b73b47a482834ba2491"
-size = 1883584
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pango1.0/pango1.0_1.56.3.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "pcre2_10.46-1~deb13u3.diff.gz"
@@ -4519,7 +1908,6 @@ sha256 = "28734c85365f431a4494c2efe2cdb42ed432673f962e421826f3c3b7aa76c4cf"
 size = 20405
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pcre2/pcre2_10.46-1~deb13u3.diff.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "pcre2_10.46-1~deb13u3.dsc"
@@ -4530,7 +1918,6 @@ sha256 = "5f317534eff1e33f0a5690a866ba2f2c9399c60ce9b74c89039d4de372420c5c"
 size = 2406
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pcre2/pcre2_10.46-1~deb13u3.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "pcre2_10.46.orig.tar.gz"
@@ -4541,7 +1928,6 @@ sha256 = "8d28d7f2c3b970c3a4bf3776bcbb5adfc923183ce74bc8df1ebaad8c1985bd07"
 size = 2718545
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pcre2/pcre2_10.46.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "perl_5.40.1-6+deb13u1.debian.tar.xz"
@@ -4552,7 +1938,6 @@ sha256 = "5ee76db601d6f4638433ab9b0f5bd5cfb15b102a79d902ff282e762becb7e724"
 size = 186360
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/perl/perl_5.40.1-6+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "perl_5.40.1-6+deb13u1.dsc"
@@ -4563,7 +1948,6 @@ sha256 = "92d1cfb32167d77fada7284f1c291de72f93eb896f5cfd58247d020182b403a8"
 size = 2404
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/perl/perl_5.40.1-6+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "perl_5.40.1.orig-regen-configure.tar.xz"
@@ -4574,7 +1958,6 @@ sha256 = "4ea023d08101443f6ed9dc3bdd9bb5f5e08087678dc9e443d195df22da36209a"
 size = 421056
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/perl/perl_5.40.1.orig-regen-configure.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "perl_5.40.1.orig.tar.xz"
@@ -4585,40 +1968,6 @@ sha256 = "dfa20c2eef2b4af133525610bbb65dd13777ecf998c9c5b1ccf0d308e732ee3f"
 size = 13930924
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/perl/perl_5.40.1.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "pixman_0.44.0-3.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "820f71488852530f2a662bb6bdcc8bd8e065a15800d8b459d7ec69e6ffc98a85"
-size = 9417
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pixman/pixman_0.44.0-3.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "pixman_0.44.0-3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "b05388a6cb71550a2ed425e9689b09b1dc458fa06d842f87328ede5e0eb7345f"
-size = 2019
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pixman/pixman_0.44.0-3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "pixman_0.44.0.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "89a4c1e1e45e0b23dffe708202cb2eaffde0fe3727d7692b2e1739fec78a7dac"
-size = 812995
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/pixman/pixman_0.44.0.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "postgresql-17_17.12-0+deb13u1.debian.tar.xz"
@@ -4629,7 +1978,6 @@ sha256 = "2e02b8b27ec24abf8ee8ed3395703b02708bdf35284b65b254e84bc27351b5b6"
 size = 35996
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/postgresql-17/postgresql-17_17.12-0+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "postgresql-17_17.12-0+deb13u1.dsc"
@@ -4640,7 +1988,6 @@ sha256 = "e406fdcde8e58a616e65b84237ca1f1d92605ad4c3fc5a5264815439b8fc1611"
 size = 4522
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/postgresql-17/postgresql-17_17.12-0+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "postgresql-17_17.12.orig.tar.bz2"
@@ -4651,106 +1998,6 @@ sha256 = "9cf136a703d8ee2f83465c43be4e9e8e7930c82b0bfba13be7e2537be769ac55"
 size = 22292547
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/postgresql-17/postgresql-17_17.12.orig.tar.bz2"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "procps_4.0.4-9.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "4821ca009f83b05522bc97ddac82661898938323ef0808416bca7830ce19bd97"
-size = 45932
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/procps/procps_4.0.4-9.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "procps_4.0.4-9.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0ea43605b8d5d7ac4306af0dcd2d01e237cbaba6603b0cf248dd7cfd4364ac7a"
-size = 2124
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/procps/procps_4.0.4-9.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "procps_4.0.4.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "22870d6feb2478adb617ce4f09a787addaf2d260c5a8aa7b17d889a962c5e42e"
-size = 1401540
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/p/procps/procps_4.0.4.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "rpcsvc-proto_1.4.3-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "02034b9dadcf3af5424f72eb65c3842c8d7117b6b78e7a3c798316ceb60843d1"
-size = 4228
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rpcsvc-proto/rpcsvc-proto_1.4.3-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "rpcsvc-proto_1.4.3-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "7d8e122bd18b02fe0de6d467a0ecdafff74035b3e1ed0da1c0c792d9c015682f"
-size = 1999
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rpcsvc-proto/rpcsvc-proto_1.4.3-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "rpcsvc-proto_1.4.3.orig.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "69315e94430f4e79c74d43422f4a36e6259e97e67e2677b2c7d7060436bd99b1"
-size = 167964
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rpcsvc-proto/rpcsvc-proto_1.4.3.orig.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "rtmpdump_2.4+20151223.gitfa8646d.1-2.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "26d47de07d16285e4ca55b0828cbbf1ba35e671f9b3500a87e301fe755d26882"
-size = 8096
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rtmpdump/rtmpdump_2.4+20151223.gitfa8646d.1-2.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "rtmpdump_2.4+20151223.gitfa8646d.1-2.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "a296819cd2ab5880b67ad963ef0867cb10e462f4403e52565aa863eb05bb1370"
-size = 2299
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rtmpdump/rtmpdump_2.4+20151223.gitfa8646d.1-2.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "rtmpdump_2.4+20151223.gitfa8646d.1.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "5c032f5c8cc2937eb55a81a94effdfed3b0a0304b6376147b86f951e225e3ab5"
-size = 142213
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rtmpdump/rtmpdump_2.4+20151223.gitfa8646d.1.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "rust-sequoia-sqv_1.3.0-3.debian.tar.xz"
@@ -4761,7 +2008,6 @@ sha256 = "be04e0365bc1206617a3e55d507bfce2e972819fb737e23a1112a717cc89b9bc"
 size = 3876
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rust-sequoia-sqv/rust-sequoia-sqv_1.3.0-3.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "rust-sequoia-sqv_1.3.0-3.dsc"
@@ -4772,7 +2018,6 @@ sha256 = "98ad852ed30d42d3b0d6ce40d2f56a96fb443cc6fa2caeaa12516fe5bbe544af"
 size = 2704
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rust-sequoia-sqv/rust-sequoia-sqv_1.3.0-3.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "rust-sequoia-sqv_1.3.0.orig.tar.gz"
@@ -4783,7 +2028,6 @@ sha256 = "8924571d26720b245292ad3c450e4061fcb24890461874790549747bffa35e60"
 size = 140759
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/r/rust-sequoia-sqv/rust-sequoia-sqv_1.3.0.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sed_4.9-2+deb13u1.debian.tar.xz"
@@ -4794,7 +2038,6 @@ sha256 = "9c9aacda91e02802f33fb6a1a6e86f80be1bc67b92a4dae009e78f77e26e130a"
 size = 63644
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sed/sed_4.9-2+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sed_4.9-2+deb13u1.dsc"
@@ -4805,7 +2048,6 @@ sha256 = "9fcc5dffe5e712b4631757c057228ae57919aec1cca1c91a80e76719167f443b"
 size = 2047
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sed/sed_4.9-2+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sed_4.9.orig.tar.xz"
@@ -4816,7 +2058,6 @@ sha256 = "6e226b732e1cd739464ad6862bd1a1aba42d7982922da7a53519631d24975181"
 size = 1397092
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sed/sed_4.9.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "shadow_4.17.4-2.debian.tar.xz"
@@ -4827,7 +2068,6 @@ sha256 = "97eaf0b3682a8a1a1ae6e4c4fac00885a7433d2487e636bde7c1c406e66bdb23"
 size = 167792
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/shadow/shadow_4.17.4-2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "shadow_4.17.4-2.dsc"
@@ -4838,7 +2078,6 @@ sha256 = "920de0d3be5303f2c0511d5531c1815abc258b15af8f9c511c8aa6d8e1a91a86"
 size = 2851
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/shadow/shadow_4.17.4-2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "shadow_4.17.4.orig.tar.xz"
@@ -4849,7 +2088,6 @@ sha256 = "554801054694ff7d8a7abdf0d6ece34e2f16e111673cc01b8c9ee1278451181e"
 size = 2326584
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/shadow/shadow_4.17.4.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "shadow_4.17.4.orig.tar.xz.asc"
@@ -4860,7 +2098,6 @@ sha256 = "82437d2b54790b3a6734c526b757e693cd0c734ec6afd69f9a9cf0eb1dad8dc4"
 size = 488
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/shadow/shadow_4.17.4.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sqlite3_3.46.1-7+deb13u2.debian.tar.xz"
@@ -4871,7 +2108,6 @@ sha256 = "59d33bc436258603702bb051d645743ab03612b82f79e7c7d638c65127c21261"
 size = 37084
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sqlite3/sqlite3_3.46.1-7+deb13u2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sqlite3_3.46.1-7+deb13u2.dsc"
@@ -4882,7 +2118,6 @@ sha256 = "46e1eec171e11108fc436e45309b635b601029726b6ffd3bf435bb474e511638"
 size = 2673
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sqlite3/sqlite3_3.46.1-7+deb13u2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sqlite3_3.46.1.orig-www.tar.xz"
@@ -4893,7 +2128,6 @@ sha256 = "648df41a8e532882b1905df45919aae4bafaf74c455f66bc86f1f52f45c8b8f0"
 size = 5861820
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sqlite3/sqlite3_3.46.1.orig-www.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sqlite3_3.46.1.orig.tar.xz"
@@ -4904,7 +2138,6 @@ sha256 = "d0cdd2ece271b29e7ce18095745d892517ee26d0f270065b3a25c2e9eb11639c"
 size = 8456776
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sqlite3/sqlite3_3.46.1.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "systemd_257.13-1~deb13u1.debian.tar.xz"
@@ -4915,7 +2148,6 @@ sha256 = "9c6e435d613b996efcdb3b7dd9a4cebaa745333a3f64dc722f3fad646f1fdc1a"
 size = 183128
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/systemd/systemd_257.13-1~deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "systemd_257.13-1~deb13u1.dsc"
@@ -4926,7 +2158,6 @@ sha256 = "1b3405d671a82d1e20c9d99f52d4336aafe8543b28d04e91b7f1f586d3a667c7"
 size = 8696
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/systemd/systemd_257.13-1~deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "systemd_257.13.orig.tar.gz"
@@ -4937,7 +2168,6 @@ sha256 = "1eb7d5f9ff8a426ff880a3cded9ce819613ba8003ac5ddde9eca162f14ddabe7"
 size = 16543653
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/systemd/systemd_257.13.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sysvinit_3.14-4.debian.tar.xz"
@@ -4948,7 +2178,6 @@ sha256 = "2ba0aa763232112696bce50ee5acc707a515fcbd5b2c194193bfa7a0a525bff6"
 size = 122156
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sysvinit/sysvinit_3.14-4.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sysvinit_3.14-4.dsc"
@@ -4959,7 +2188,6 @@ sha256 = "1cfe65682218077e6f76011f0c5caacc9f2ab214d55893307d4a54c93312ac92"
 size = 2375
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sysvinit/sysvinit_3.14-4.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "sysvinit_3.14.orig.tar.gz"
@@ -4970,7 +2198,6 @@ sha256 = "4e90a148707cf64113fc97343c053f9c0c9589551936b053999dcc69731f295f"
 size = 516357
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/s/sysvinit/sysvinit_3.14.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "tar_1.35+dfsg-3.1.debian.tar.xz"
@@ -4981,7 +2208,6 @@ sha256 = "0d0278034b82ed84dce04a461879b6e1871e4cb416a0ff04d3d35ff05fc30a53"
 size = 21540
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/t/tar/tar_1.35+dfsg-3.1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "tar_1.35+dfsg-3.1.dsc"
@@ -4992,7 +2218,6 @@ sha256 = "5bb58d4966d94c99a9f1b182676089ecc05058d62fdb927f5c07539d9cda4077"
 size = 2017
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/t/tar/tar_1.35+dfsg-3.1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "tar_1.35+dfsg.orig.tar.xz"
@@ -5003,7 +2228,6 @@ sha256 = "9ae57e981c1e73c0eebc2b26c9b0c4497fe310ef1d516ea430efb5470b71f7a8"
 size = 2111608
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/t/tar/tar_1.35+dfsg.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "tzdata_2026f-0+deb13u1.debian.tar.xz"
@@ -5014,7 +2238,6 @@ sha256 = "1e591c778ef71dc461cdc3d16841edb48872c536cd04a27bf2ad86187126388c"
 size = 128876
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/t/tzdata/tzdata_2026f-0+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "tzdata_2026f-0+deb13u1.dsc"
@@ -5025,7 +2248,6 @@ sha256 = "5b054ca653d94f5c26e8485f002915cff2e542bd5be473b224708ae301c2f9df"
 size = 2466
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/t/tzdata/tzdata_2026f-0+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "tzdata_2026f.orig.tar.gz"
@@ -5036,7 +2258,6 @@ sha256 = "01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d"
 size = 483310
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/t/tzdata/tzdata_2026f.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "tzdata_2026f.orig.tar.gz.asc"
@@ -5047,7 +2268,6 @@ sha256 = "21d673c017910cf47e392e2e8e23a855ed22456da16a9a26ae714bd1e723255d"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/t/tzdata/tzdata_2026f.orig.tar.gz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "util-linux_2.41.5-0+deb13u1.debian.tar.xz"
@@ -5058,7 +2278,6 @@ sha256 = "5b327ccd22f0f4ed28a389870aa51d04ecedb8693e52a1d122850f2b3188cbf6"
 size = 107604
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/u/util-linux/util-linux_2.41.5-0+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "util-linux_2.41.5-0+deb13u1.dsc"
@@ -5069,7 +2288,6 @@ sha256 = "43e9b2cbebd10fdc598c4ad10217c8202c28de53af6eafc892c8e9b5cbf3a3a5"
 size = 4988
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/u/util-linux/util-linux_2.41.5-0+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "util-linux_2.41.5.orig.tar.xz"
@@ -5080,73 +2298,6 @@ sha256 = "f586e35d320ff537aab3ffeca37e9ecd482ccbe013590db4429a414d8aa6a728"
 size = 9474992
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/u/util-linux/util-linux_2.41.5.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "wayland_1.23.1-3.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f48a224e6d744d33ab00378b7a7f2b3ab6461706e30b722e320d047d880e70c8"
-size = 16437
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/w/wayland/wayland_1.23.1-3.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "wayland_1.23.1-3.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "03b4da461e507338731b86183e989e0e9c3fa28f34d8739f0b30d8dd9b88bce8"
-size = 2650
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/w/wayland/wayland_1.23.1-3.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "wayland_1.23.1.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "158ec49af498f2558c7fbf7e8b070d010d4e270cc6076003a18a6c813f87e244"
-size = 370199
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/w/wayland/wayland_1.23.1.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "xkeyboard-config_2.42-1.diff.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f8a6af8de9100d01bd349439299355e6c5dff5a83d1f4a57fa605c99b2e5450f"
-size = 37648
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xkeyboard-config/xkeyboard-config_2.42-1.diff.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "xkeyboard-config_2.42-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "7e0f095d049f95ff465dd6a4ded9ce34cc75b245533a67469e5dd53a9f672308"
-size = 2112
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xkeyboard-config/xkeyboard-config_2.42-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "xkeyboard-config_2.42.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "0cba2aee2faaa86f965d0ce400b69279c8215a8ac56e3ad5e6853cb82ba9400f"
-size = 1731645
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xkeyboard-config/xkeyboard-config_2.42.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "xxhash_0.8.3-2.debian.tar.xz"
@@ -5157,7 +2308,6 @@ sha256 = "13824bfb2b2367225dfe3090d0ae050614f1c470a47db7232a2e9d4b2b14ad31"
 size = 5144
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xxhash/xxhash_0.8.3-2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "xxhash_0.8.3-2.dsc"
@@ -5168,7 +2318,6 @@ sha256 = "9d1f7aaace7871fbdb8775d756c6eaca84e6ad5d8e9c6ac465b7e0adc06ff90c"
 size = 1969
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xxhash/xxhash_0.8.3-2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "xxhash_0.8.3.orig.tar.gz"
@@ -5179,7 +2328,6 @@ sha256 = "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80"
 size = 1147630
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xxhash/xxhash_0.8.3.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "xz-utils_5.8.1-1+deb13u2.debian.tar.xz"
@@ -5190,7 +2338,6 @@ sha256 = "7dfcff43a8035561c4860a4893f7cf9de5e977e79a90aee4d101053e21912cb0"
 size = 28044
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xz-utils/xz-utils_5.8.1-1+deb13u2.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "xz-utils_5.8.1-1+deb13u2.dsc"
@@ -5201,7 +2348,6 @@ sha256 = "f02574465dcb7da3d5b7bdfc20ea350248c3371b0df36bb005152af80d61cdfc"
 size = 2562
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xz-utils/xz-utils_5.8.1-1+deb13u2.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "xz-utils_5.8.1.orig.tar.xz"
@@ -5212,7 +2358,6 @@ sha256 = "0b54f79df85912504de0b14aec7971e3f964491af1812d83447005807513cd9e"
 size = 1461872
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xz-utils/xz-utils_5.8.1.orig.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "xz-utils_5.8.1.orig.tar.xz.asc"
@@ -5223,40 +2368,6 @@ sha256 = "4138f4ceca1aa7fd2085fb15a23f6d495d27bca6d3c49c429a8520ea622c27ae"
 size = 833
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/x/xz-utils/xz-utils_5.8.1.orig.tar.xz.asc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "z3_4.13.3-1.debian.tar.xz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "25a36c2b45e85b24620da6dec8fbb2095d41cbe1b03b27b5da007ff9c922e9ca"
-size = 10696
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/z/z3/z3_4.13.3-1.debian.tar.xz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "z3_4.13.3-1.dsc"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "503d4e990e0d6e2012d4ef97e31ff6a7dcd8b0ead582e58be07c84dc6b6d0df3"
-size = 2704
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/z/z3/z3_4.13.3-1.dsc"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
-
-[[file]]
-name = "z3_4.13.3.orig.tar.gz"
-kind = "source"
-tool = "debian"
-arch = "any"
-sha256 = "f59c9cf600ea57fb64ffeffbffd0f2d2b896854f339e846f48f069d23bc14ba0"
-size = 5583533
-source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/z/z3/z3_4.13.3.orig.tar.gz"
-from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "zlib_1.3.dfsg+really1.3.1-1+deb13u1.debian.tar.xz"
@@ -5267,7 +2378,6 @@ sha256 = "4e99de80447700cf16ecf8ed3e77fabb39f085a5fffc66713466ccf07397cc04"
 size = 17836
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/z/zlib/zlib_1.3.dfsg+really1.3.1-1+deb13u1.debian.tar.xz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "zlib_1.3.dfsg+really1.3.1-1+deb13u1.dsc"
@@ -5278,7 +2388,6 @@ sha256 = "7954224611bd043d62c094abf81cefcf9d97276479fc495767fcbc92cc6552f2"
 size = 3271
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/z/zlib/zlib_1.3.dfsg+really1.3.1-1+deb13u1.dsc"
 from = "sources"
-release = "toolchain-2026-10-21-sources"
 
 [[file]]
 name = "zlib_1.3.dfsg+really1.3.1.orig.tar.gz"
@@ -5289,4 +2398,3 @@ sha256 = "60dd315c07f616887caa029408308a018ace66e3d142726a97db164b3b8f69fb"
 size = 1325737
 source = "https://snapshot.debian.org/archive/debian/20261123T000000Z/pool/main/z/zlib/zlib_1.3.dfsg+really1.3.1.orig.tar.gz"
 from = "sources"
-release = "toolchain-2026-10-21-sources"

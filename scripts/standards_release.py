@@ -11,19 +11,29 @@ Commands:
   `<ver>`, and so does the line `- Built with: Aquarium v<ver>` in `AGENTS.md`. For a major
   release (a higher major than the newest older `v*` tag or `--previous`; without either, a
   version `X.0.0` from `2.0.0` on), such as a Bootstrap 6 upgrade, requires a `Migration`
-  section in the changelog entry.
+  section in the changelog entry. The highlights stay within the kind of the release: a patch
+  at most two sentences and no picture, a minor two pictures, a major and the first release
+  three.
 - `notes --version <ver> [--previous <ver>] [--changelog <path>] [--output <path>]`:
-  writes structured GitHub Release notes with the SemVer classification and update instructions.
+  writes the release page: banner, kind, highlights, the changes, new contributors, the full
+  changelog link, update instructions, attachments and how to verify them. The first release
+  takes its short list from the changelog entry; every later one lists the commits since the
+  previous release by kind, each with its author and pull request (or short hash), asking
+  GitHub through `gh api` (signed in, or `GH_TOKEN`); without an answer, the author's name.
+  No emojis.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Protocol
 
 import chat_package
 import update_standards as std
@@ -233,6 +243,9 @@ def check_release(
             problems.append(
                 f"major release {target} needs a Migration section in {changelog.name} (REL-12)"
             )
+        problems.extend(
+            _check_highlights(changelog.name, section, release_kind(root, target, previous))
+        )
     elif kind == "major":
         problems.append(
             f"major release {target} requires {changelog.name} with migration notes (REL-12)"
@@ -262,60 +275,452 @@ def _split_highlights(body: str) -> tuple[str, str]:
     return match.group(1).strip(), (body[: match.start()] + body[match.end() :]).strip()
 
 
+# How much a release page shows above its changes: pictures and sentences of the highlights, by
+# the kind of the release. A patch says at most two sentences and shows no picture; the first
+# release gives an overview with a few pictures from the README.
+_HIGHLIGHT_PICTURES = {"patch": 0, "minor": 2, "major": 3, "first": 3}
+_PATCH_SENTENCES = 2
+_PICTURE = re.compile(r"!\[[^\]]*\]\(|<img\b", re.IGNORECASE)
+_ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|etc|vs|cf|approx)\.", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(?P<text>.*)$", re.MULTILINE)
+
+
+def _sentences(text: str) -> int:
+    """Sentences of a text; a list item without a full stop counts as one."""
+    text = _ABBREVIATION.sub("", _PICTURE.sub("", text))
+    open_items = sum(1 for item in _LIST_ITEM.finditer(text) if not _SENTENCE_END.search(item[0]))
+    return len(_SENTENCE_END.findall(text)) + open_items
+
+
+def _check_highlights(name: str, section: str, kind: str) -> list[str]:
+    """The highlights stay within what a release of this kind shows."""
+    highlights, _ = _split_highlights(section)
+    problems = []
+    limit = _HIGHLIGHT_PICTURES.get(kind)
+    pictures = len(_PICTURE.findall(highlights))
+    if limit is not None and pictures > limit:
+        noun = "picture" if pictures == 1 else "pictures"
+        problems.append(
+            f"{name}: the highlights show {pictures} {noun}, a {kind} release at most {limit}"
+        )
+    sentences = _sentences(highlights)
+    if kind == "patch" and sentences > _PATCH_SENTENCES:
+        problems.append(
+            f"{name}: the highlights of a patch release have {sentences} sentences, "
+            f"at most {_PATCH_SENTENCES}"
+        )
+    return problems
+
+
+# The groups of the changes, in the order and by the patterns of cliff.toml: the first pattern
+# that matches the subject decides. As in cliff.toml, a subject that is no Conventional Commit is
+# left out; a Conventional Commit of a type no pattern names goes last.
+_GROUPS = (
+    (re.compile(r"^feat"), "Added"),
+    (re.compile(r"^fix"), "Fixed"),
+    (re.compile(r"^perf"), "Performance"),
+    (re.compile(r"^refactor"), "Changed"),
+    (re.compile(r"^docs"), "Documentation"),
+    (re.compile(r"^(?:build|ci)"), "Build and CI"),
+    (re.compile(r"^test"), "Tests"),
+    (re.compile(r"^chore"), "Maintenance"),
+)
+_OTHER = "Other"
+_SKIPPED = re.compile(r"^chore\((?:playground|version)\)")
+_SUBJECT = re.compile(r"^(?P<type>[a-zA-Z]+)(?:\((?P<scope>[^)]*)\))?(?P<bang>!)?: (?P<text>.+)$")
+_BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE: ", re.MULTILINE)
+_PULL_SUFFIX = re.compile(r" \(#(?P<number>\d+)\)$")
+
+
+@dataclass(frozen=True)
+class Commit:
+    """A commit of the release, with what GitHub knows about it when it can be asked."""
+
+    sha: str
+    author: str
+    subject: str
+    breaking: bool = False
+    login: str | None = None
+    pull: int | None = None
+
+
+class GitHub(Protocol):
+    """What the release page asks GitHub: the account and pull request of a commit."""
+
+    def commit(self, sha: str) -> tuple[str | None, int | None]:
+        """The GitHub account of the commit's author and the pull request that brought it."""
+        ...
+
+    def contributed_before(self, login: str, ref: str) -> bool:
+        """Whether the account has a commit in the history of `ref`."""
+        ...
+
+
+class GhCli:
+    """GitHub through `gh api`, signed in or with `GH_TOKEN`; every failed call answers `None`.
+
+    The accounts of all commits come from one comparison of the two releases, page by page;
+    only the pull request costs a call per commit. A call that hangs gives up after 20 seconds.
+    """
+
+    def __init__(self, slug: str, base: str | None = None, head: str | None = None) -> None:
+        self.slug = slug
+        self.base = base
+        self.head = head
+        self._logins: dict[str, str] | None = None
+
+    def _gh(self, *args: str) -> str | None:
+        try:
+            done = subprocess.run(  # noqa: S603 - a fixed gh call; the path is built here
+                ["gh", "api", *args],  # noqa: S607 - gh from PATH
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=20,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return done.stdout if done.returncode == 0 else None
+
+    def _api(self, path: str) -> Any:
+        out = self._gh(path)
+        if out is None:
+            return None
+        try:
+            return json.loads(out)
+        except json.JSONDecodeError:
+            return None
+
+    def _compared_logins(self) -> dict[str, str]:
+        """Every commit between the two releases with its author's account, in one comparison."""
+        if self._logins is not None:
+            return self._logins
+        out = ""
+        if self.base and self.head:
+            jq = '.commits[] | [.sha, (.author.login // "")] | @tsv'
+            path = f"repos/{self.slug}/compare/{self.base}...{self.head}?per_page=100"
+            out = self._gh("--paginate", path, "--jq", jq) or ""
+        pairs = (line.partition("\t") for line in out.splitlines())
+        self._logins = {sha: login for sha, _, login in pairs if login}
+        return self._logins
+
+    def commit(self, sha: str) -> tuple[str | None, int | None]:
+        """The author's account and the lowest merged pull request that holds the commit."""
+        login = self._compared_logins().get(sha)
+        if login is None:
+            data = self._api(f"repos/{self.slug}/commits/{sha}")
+            author = data.get("author") if isinstance(data, dict) else None
+            login = author.get("login") if isinstance(author, dict) else None
+        pulls = self._api(f"repos/{self.slug}/commits/{sha}/pulls")
+        numbers = [p["number"] for p in pulls or [] if isinstance(p, dict) and p.get("merged_at")]
+        return login, (min(numbers) if numbers else None)
+
+    def contributed_before(self, login: str, ref: str) -> bool:
+        """Whether the account has a commit in the history of `ref`."""
+        data = self._api(f"repos/{self.slug}/commits?author={login}&sha={ref}&per_page=1")
+        # An unknown answer counts as an earlier contribution: nobody is welcomed by mistake.
+        return data is None or bool(data)
+
+
+def _git(root: Path, *args: str) -> str | None:
+    if not (root / ".git").exists():
+        return None
+    done = subprocess.run(  # noqa: S603 - git with arguments of this script
+        ["git", *args],  # noqa: S607 - git from PATH
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout if done.returncode == 0 else None
+
+
+def release_commits(root: Path, start: str, end: str) -> list[Commit] | None:
+    """The commits from `start` (excluded) to `end`, oldest first; `None` without both in Git.
+
+    Left out as in cliff.toml: `chore(playground)`, `chore(version)` and every subject that is no
+    Conventional Commit. A `!` or a `BREAKING CHANGE:` footer marks a breaking change.
+    """
+    out = _git(
+        root,
+        "log",
+        "--reverse",
+        "--no-merges",
+        "--format=%H%x1f%an%x1f%s%x1f%b%x1e",
+        f"{start}..{end}",
+    )
+    if out is None:
+        return None
+    commits = []
+    for record in out.split("\x1e"):
+        if not record.strip():
+            continue
+        sha, author, subject, body = record.strip("\n").split("\x1f", 3)
+        match = _SUBJECT.match(subject)
+        if match is None or _SKIPPED.match(subject):
+            continue
+        breaking = bool(match.group("bang")) or bool(_BREAKING_FOOTER.search(body))
+        commits.append(Commit(sha, author, subject, breaking))
+    return commits
+
+
+def _end_ref(root: Path, tag: str) -> str:
+    """The tag when it exists, before tagging the commit that is checked out."""
+    return tag if _git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}") else "HEAD"
+
+
+def _upper_first(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _where(commit: Commit, repository: str) -> str:
+    if commit.pull is not None:
+        return f"[#{commit.pull}]({repository}/pull/{commit.pull})"
+    return f"[`{commit.sha[:7]}`]({repository}/commit/{commit.sha})"
+
+
+def _change_line(commit: Commit, repository: str) -> str:
+    """One change as cliff.toml writes it (scope in bold), with its author and pull request."""
+    match = _SUBJECT.match(commit.subject)
+    text = _upper_first(match.group("text") if match else commit.subject)
+    # A squash merge ends its subject with the number of its pull request, which the line names.
+    suffix = _PULL_SUFFIX.search(text)
+    if suffix and commit.pull is not None and int(suffix.group("number")) == commit.pull:
+        text = text[: suffix.start()]
+    if match and match.group("scope"):
+        text = f"**{match.group('scope')}:** {text}"
+    if commit.breaking:
+        text = f"**Breaking:** {text}"
+    who = f"@{commit.login}" if commit.login else commit.author
+    return f"- {text} by {who} in {_where(commit, repository)}"
+
+
+def _group(subject: str) -> str:
+    return next((name for pattern, name in _GROUPS if pattern.match(subject)), _OTHER)
+
+
+def render_changes(commits: list[Commit], repository: str) -> str:
+    """The commits grouped by kind as in cliff.toml, each with its author and pull request."""
+    order = [*dict.fromkeys(name for _, name in _GROUPS), _OTHER]
+    groups: dict[str, list[str]] = {group: [] for group in order}
+    for commit in commits:
+        groups[_group(commit.subject)].append(_change_line(commit, repository))
+    parts = []
+    for group in order:
+        if groups[group]:
+            parts.extend([f"### {group}", "", *groups[group], ""])
+    return "\n".join(parts).strip()
+
+
+def new_contributors(
+    commits: list[Commit], repository: str, github: GitHub, previous_tag: str
+) -> list[str]:
+    """One line for every account whose first commit is in this release."""
+    lines = []
+    seen: set[str] = set()
+    for commit in commits:
+        if commit.login is None or commit.login in seen:
+            continue
+        seen.add(commit.login)
+        if not github.contributed_before(commit.login, previous_tag):
+            where = _where(commit, repository)
+            lines.append(f"- @{commit.login} made their first contribution in {where}")
+    return lines
+
+
+# The sections git-cliff writes; every other section of a changelog entry is written by the agent
+# (migration, code changes) and stays on the page when the changes come from the commits.
+_CLIFF_SECTIONS = {name for _, name in _GROUPS}
+_FENCE = re.compile(r"^\s*(?P<mark>```|~~~)")
+
+
+def _sections(text: str) -> list[str]:
+    """The `### ` sections of a text, never split inside a code block."""
+    sections: list[list[str]] = [[]]
+    fence = None
+    for line in text.splitlines():
+        if mark := _FENCE.match(line):
+            fence = None if fence == mark.group("mark") else fence or mark.group("mark")
+        if fence is None and line.startswith("### ") and sections[-1]:
+            sections.append([])
+        sections[-1].append(line)
+    return ["\n".join(lines).strip() for lines in sections if "\n".join(lines).strip()]
+
+
+def _written_sections(rest: str) -> str:
+    """The sections of a changelog entry that git-cliff does not write."""
+    kept = []
+    for section in _sections(rest):
+        heading = re.match(r"### (.+)", section)
+        if not (heading and heading.group(1).strip() in _CLIFF_SECTIONS):
+            kept.append(section)
+    return "\n\n".join(kept)
+
+
+# A line that starts a block of its own: empty, a list item, a heading, a table row, a picture,
+# a quote, a rule or HTML.
+_BLOCK_START = re.compile(r"\s*(?:$|[-*+] |\d+[.)] |#|\||!\[|>|<|---|\*\*\*|___)")
+# A line that ends a paragraph: a heading, a table row, a picture, a rule, HTML, or a hard break.
+_BLOCK_END = re.compile(r"\s*(?:#|\||!\[|<|---\s*$|\*\*\*\s*$|___\s*$)|.*(?: {2}|\\)$")
+
+
+def unwrap(markdown: str) -> str:
+    """Joins the wrapped lines of every paragraph, list item and quote into one line.
+
+    The changelog is wrapped at 120 characters; a GitHub release page shows every line break, so
+    the page gets one line per paragraph. Code blocks (fenced or indented), tables, pictures,
+    rules, HTML and hard breaks stay as they are.
+    """
+    lines: list[str] = []
+    fence = None
+    for line in markdown.splitlines():
+        if mark := _FENCE.match(line):
+            fence = None if fence == mark.group("mark") else fence or mark.group("mark")
+            lines.append(line)
+            continue
+        previous = lines[-1] if lines else ""
+        indented_code = line.startswith("    ") and not previous.strip()
+        quote = re.match(r"\s*> ?(?P<text>.*)$", line)
+        continues_quote = (
+            fence is None
+            and quote
+            and previous.lstrip().startswith(">")
+            and quote["text"]
+            and not _BLOCK_START.match(quote["text"])
+            and not _BLOCK_END.match(previous)
+        )
+        if continues_quote and quote:
+            lines[-1] = f"{previous.rstrip()} {quote['text'].strip()}"
+            continue
+        joins = (
+            fence is None
+            and not indented_code
+            and previous.strip()
+            and not previous.startswith("    ")
+            and not previous.lstrip().startswith(">")
+            and not _BLOCK_START.match(line)
+            and not _BLOCK_END.match(previous)
+        )
+        if joins:
+            lines[-1] = f"{previous.rstrip()} {line.strip()}"
+        else:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _stable_before(root: Path, target: std.SemVer) -> bool:
+    """Whether a stable release `v*` older than `target` is tagged."""
+    for line in (_git(root, "tag", "--list", "v*") or "").splitlines():
+        try:
+            version = std.parse_version(line.strip())
+        except ValueError:
+            continue
+        if not version.prerelease and version < target:
+            return True
+    return False
+
+
+def release_kind(root: Path, target: std.SemVer, previous: std.SemVer | None) -> str:
+    """`first` until a stable release is out (its pre-releases too), else major, minor or patch."""
+    older = previous or _previous_tag_version(root, target)
+    if older is None:
+        return "first"
+    if older.prerelease and not _stable_before(root, target):
+        return "first"
+    return determine_release_kind(root, target, previous)
+
+
 def render_release_notes(
     root: Path,
     raw_version: str,
     *,
     raw_previous: str | None = None,
     changelog_path: Path | None = None,
+    github: GitHub | None = None,
 ) -> str:
-    """The page of an Aquarium release (REL-12): its changes, its attachments, how to check them."""
+    """The page of an Aquarium release (REL-12): its changes, its attachments, how to check them.
+
+    The first release shows the short list of its changelog entry; every later one lists the
+    commits since the previous release, each with its author and pull request (or short hash),
+    welcomes new contributors and links the full comparison. Without Git or GitHub the page
+    falls back to the changelog entry and the author's name.
+    """
     target = std.parse_version(raw_version)
     previous = std.parse_version(raw_previous) if raw_previous else None
-    kind = determine_release_kind(root, target, previous)
+    kind = release_kind(root, target, previous)
+    older = previous or _previous_tag_version(root, target)
     titles = {
         "major": "Major release — code migration required in existing projects.",
         "minor": "Minor release — new rules, options or building blocks.",
         "patch": "Patch release — clarifications and fixes.",
+        "first": "the complete template, its rules and its toolchain.",
     }
     targets = tomllib.loads((root / "config/build/targets.toml").read_text(encoding="utf-8"))
     repository = str(targets["standards"]["repository"]).removesuffix("/")
-    raw = repository.replace("https://github.com/", "https://raw.githubusercontent.com/")
+    slug = repository.removeprefix("https://github.com/")
+    # Pictures through github.com/…/raw/<tag>/: shown in a private repository to its members too.
+    raw = f"{repository}/raw"
     changelog = changelog_path if changelog_path is not None else root / std.CHANGELOG_PATH
     body = extract_version_section(changelog, target) if changelog.is_file() else ""
-    highlights, changes = _split_highlights(body)
+    # The entry without its heading `## [X.Y.Z] - date`: the page has a title of its own.
+    heading, _, entry = body.partition("\n")
+    highlights, changes = _split_highlights(entry if _CHANGELOG_HEADING.match(heading) else body)
     tag = target.tag
+    end = _end_ref(root, tag)
+    commits = release_commits(root, older.tag, end) if older and kind != "first" else None
+    contributors: list[str] = []
+    if older is not None and commits is not None:
+        head = tag if end == tag else (_git(root, "rev-parse", "HEAD") or "").strip()
+        github = github or GhCli(slug, older.tag, head or None)
+        commits = [
+            Commit(c.sha, c.author, c.subject, c.breaking, *github.commit(c.sha)) for c in commits
+        ]
+        written = _written_sections(changes)
+        changes = "\n\n".join(
+            part for part in (written, render_changes(commits, repository)) if part
+        )
+        contributors = new_contributors(commits, repository, github, older.tag)
     parts = [
         f"![Aquarium]({raw}/{tag}/.github/readme/aquarium-banner.png)",
         "",
-        "Aquarium is a template and rule set for building larger Python programs as Docker "
-        "containers with any AI tool.",
+        "Aquarium is a GitHub template and rule set for self-hosted Python programs that run "
+        "around the clock in one Docker container, built with any AI tool.",
         f"This release carries the rules, the code and the complete toolchain of {tag}.",
         "",
         f"**Release kind:** `{kind}` — {titles.get(kind, '')}",
     ]
     if highlights:
-        parts.extend(["", "## Highlights", "", highlights])
+        parts.extend(["", "## Highlights", "", unwrap(highlights)])
     if changes:
-        parts.extend(["", "## Latest Changes", "", changes])
+        parts.extend(["", "## What's Changed", "", unwrap(changes)])
+    if contributors:
+        parts.extend(["", "## New Contributors", "", *contributors])
+    full = f"compare/{older.tag}...{tag}" if older else f"commits/{tag}"
+    parts.extend(["", f"**Full Changelog:** {repository}/{full}"])
     parts.extend(["", f"All versions: [CHANGELOG.md]({repository}/blob/{tag}/CHANGELOG.md)"])
     if kind == "major":
         parts.extend(
             [
                 "",
-                "> **Code migration required (REL-12):** After loading the updated rules, plan and",
-                "> run the migration steps above as a milestone of their own.",
+                "> **Code migration required (REL-12):** After loading the updated rules, plan "
+                "and run the migration steps above as a milestone of their own.",
+            ]
+        )
+    if kind != "first":
+        parts.extend(
+            [
+                "",
+                "## Updating an existing project",
+                "",
+                "```bash",
+                "scripts/update_standards check",
+                f"scripts/update_standards apply --version {target}",
+                "```",
             ]
         )
     parts.extend(
         [
-            "",
-            "## Updating an existing project",
-            "",
-            "```bash",
-            "scripts/update_standards check",
-            f"scripts/update_standards apply --version {target}",
-            "```",
             "",
             "## Attachments",
             "",

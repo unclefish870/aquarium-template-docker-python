@@ -79,6 +79,17 @@ The release page is written from the changelog, nothing by hand on GitHub:
 
 A release page is not edited after publishing; a correction goes into the next version.
 
+**A fuller page, on offer.** Before the first release, the agent asks the user once whether the page should also name
+the author and the pull request of every change (`… by @name in #42`, the short hash for a commit without one), welcome
+new contributors and link the full comparison with the previous version (REL-08). It offers this as one choice among
+equals and recommends neither; the answer goes into the plan. Wanted, it comes from git-cliff's GitHub integration:
+`[remote.github]` in `cliff.toml` with the repository, the commit's GitHub user and pull request in the template of the
+changes. git-cliff reads GitHub in the version step, which runs in the dev container, and needs a token in
+`GITHUB_TOKEN` to do so; the dev container keeps the user's tokens out (SEC-06), so the agent explains this and agrees
+with the user how the token reaches that one command, before setting anything up. The entry is checked with `scripts/dev
+git-cliff --unreleased --tag vX.Y.Z` before the version step. Not wanted, `cliff.toml` stays as it ships. A project
+without GitHub or that does not publish is never asked (REL-11). The page carries no emojis either way.
+
 ## 5. Verifying
 
 ```bash

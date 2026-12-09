@@ -292,11 +292,13 @@ release.yml -f tag=vX.Y.Z`; `-f dry_run=true` runs the same checks and builds wi
 4. creates `SHA256SUMS` and the SBOM (syft);
 5. creates artifact attestations, verifiable with `gh attestation verify` (public repositories; skipped in private
    repositories on Free, Pro and Team plans, REL-10);
-6. in a separate publishing job with write permissions that runs no code of the repository (SEC-11), creates the
-   release as a draft with notes from the version's entry in `CHANGELOG.md`, grouped by kind, each group in the order
-   of its commits (git-cliff, `cliff.toml`), in the documentation languages, English first (DOC-08). The image tags `X.Y`, `X` and `latest` and GitHub's
-   "Latest" go only to the highest stable version of their range: a fix of an older line moves none of the newer
-   ones. A pre-release is a GitHub pre-release with only its own image tag, never `X.Y`, `X` or `latest` (REL-08);
+6. in a separate publishing job with write permissions that runs no code of the repository (SEC-11), creates the release
+   as a draft with notes from the version's entry in `CHANGELOG.md`, grouped by kind, each group in the order of its
+   commits (git-cliff, `cliff.toml`), in the documentation languages, English first (DOC-08); whether each change also
+   names its author and pull request is the user's choice, offered once (`guide-publishing.md` §4). The image tags
+   `X.Y`, `X` and `latest` and GitHub's "Latest" go only to the highest stable version of their range: a fix of an older
+   line moves none of the newer ones. A pre-release is a GitHub pre-release with only its own image tag, never `X.Y`,
+   `X` or `latest` (REL-08);
 7. then `scripts/update_toolchain release vX.Y.Z --confirm` attaches the toolchain, the sources of bundled GPL
    binaries among it (REL-01, LIC-04), and checks every attachment; the draft is published only after that and the
    user's yes. GitHub sets "Latest" when the draft is published, not when it is created.
@@ -353,6 +355,7 @@ of this):
 | the scope, and with it a pre-release as the first version and its stage (PLN-19) | preference | planning |
 | whether the milestone's version is published, as a release or as a pre-release (and its stage) | preference, all options as equals | at the end of every milestone, before the version step, so that a pre-release gets its number |
 | raising more than the commits require (for example a MAJOR for a large redesign) | preference | before the version step; a smaller number than the commits require is never allowed |
+| whether the release page also names the author and pull request of every change, welcomes new contributors and links the full comparison (`guide-publishing.md` §4) | preference, all options as equals | once, before the first release |
 
 In autonomous mode the agent sets the versions, publishes nothing and asks the collected questions about publishing in
 the closing milestone (AUT-10).

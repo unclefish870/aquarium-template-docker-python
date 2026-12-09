@@ -17,7 +17,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import Browser, Page, expect
 
-from browsing import ISLAND_PATHS, Running, Screenshots, watched
+from browsing import ISLAND_PATHS, Running, Screenshots, stop_the_clock, watched
 from conftest import PROGRAM_NAME
 
 pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
@@ -107,7 +107,7 @@ def test_the_islands_look_as_before(
     scheme, viewport, name = look
     pages = _browsing(browser, server, scheme, viewport)
     page = next(pages)
-    page.clock.install()  # the countdown of the page signed out stands still
+    stop_the_clock(page)  # the countdown of the page signed out stands still
     page.goto(path)
     expect(page.locator("#island .card h1")).to_be_visible()
     _still(page)

@@ -824,7 +824,9 @@ def sbom_entries() -> list[dict[str, Any]]:
         deb_arch = DEB_ARCHITECTURES[arch]
         digest = base["digest"][arch].removeprefix("sha256:")[:12]
         name = f"{base['name']}-{base['release']}-{digest}-{arch}.spdx.json"
-        if name in kept and ("release" in kept[name] or (folder / name).is_file()):
+        # The name holds the digest of the base image: a recorded SBOM stays, wherever its file
+        # lies (in a release, or only on this machine), and syft runs only for a new digest.
+        if name in kept:
             entries.append(kept[name])
             continue
         log(f"making the SBOM {name}")

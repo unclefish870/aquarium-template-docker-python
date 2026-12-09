@@ -20,7 +20,7 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 import https_proxy
-from browsing import ROOT, Running, free_port, serving, set_up, watched
+from browsing import ROOT, Running, free_port, serving, set_up, stop_the_clock, watched
 from conftest import PROGRAM_NAME
 
 pytestmark = pytest.mark.serial  # changes the built sw.js, which every serve shares, for a moment
@@ -87,7 +87,7 @@ def test_the_service_worker_holds_the_app_and_never_the_api_or_the_sign_in(
     assert "/app/" in cached
     never = ("/api/", "/login", "/setup", "/logged-out", "/health", "/llms.txt")
     assert [path for path in cached if path.startswith(never)] == []
-    installed.clock.install()  # the page signed out stays
+    stop_the_clock(installed)  # the page signed out stays
     installed.goto("/logged-out?reason=password")
     expect(installed.locator("#island .card h1")).to_be_visible()
     assert installed.evaluate("navigator.serviceWorker.controller === null")

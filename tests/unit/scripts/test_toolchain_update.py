@@ -1018,3 +1018,33 @@ def test_fetch_loads_every_file_it_can_and_counts_the_ones_it_cannot(tmp_path: P
     assert "mirror_images" not in done.stderr  # only after every file loaded
     browsers = project / "toolchain" / "browsers"
     assert sorted(path.name for path in browsers.iterdir()) == ["there.zip"]
+
+
+def test_a_recorded_sbom_stays_without_a_release_and_without_its_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The name holds the base image's digest: syft runs again only for a new digest (REL-04)."""
+    digests = {"x86_64": "sha256:" + "a" * 64, "aarch64": "sha256:" + "b" * 64}
+    names = {arch: f"debian-13-slim-{d[7:19]}-{arch}.spdx.json" for arch, d in digests.items()}
+    path = tmp_path / "targets.toml"
+    path.write_text(
+        '[base_image]\nname = "debian"\nrelease = "13-slim"\nindex_digest = "sha256:'
+        + "c" * 64
+        + '"\n[base_image.digest]\n'
+        + "".join(f'{arch} = "{d}"\n' for arch, d in digests.items())
+        + "\n"
+        + "".join(
+            _block(name=name, kind="sbom", tool="syft", arch=arch, sha256="d" * 64, size=1)
+            for arch, name in names.items()
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(toolchain, "TARGETS", path)
+    monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path / "toolchain")
+    monkeypatch.setattr(toolchain, "ARCHITECTURES", ["x86_64", "aarch64"])
+
+    def no_syft(*_: object, **__: object) -> None:
+        raise AssertionError("syft must not run for a recorded SBOM")
+
+    monkeypatch.setattr(subprocess, "run", no_syft)
+    assert [e["name"] for e in toolchain.sbom_entries()] == list(names.values())

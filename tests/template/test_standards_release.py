@@ -1,9 +1,13 @@
 """Tests for the template-only standards release workflow and helper (REL-08, REL-12, SET-04)."""
 
+import ast
 import hashlib
 import re
+import subprocess
+import tomllib
 from pathlib import Path
 
+import pytest
 import yaml
 
 import prune
@@ -169,3 +173,319 @@ def test_the_workflow_pins_its_actions_and_writes_only_where_it_publishes() -> N
         assert writes == (name == "publish"), name
     assert "checkout" not in str(jobs["publish"])
     assert "--latest" in str(jobs["publish"])
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(  # noqa: S603 - fixed git calls on a temporary repository
+        ["git", "-c", "user.name=Ada", "-c", "user.email=ada@example.com", *args],  # noqa: S607
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+
+
+class _GitHub:
+    """GitHub as the page asks it: one account per author, a pull request for some commits."""
+
+    def __init__(self, root: Path, pulls: dict[str, int], earlier: set[str]) -> None:
+        self.root = root
+        self.pulls = pulls
+        self.earlier = earlier
+
+    def commit(self, sha: str) -> tuple[str | None, int | None]:
+        subject = subprocess.run(  # noqa: S603 - fixed git call
+            ["git", "log", "-1", "--format=%s", sha],  # noqa: S607
+            cwd=self.root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        login = "grace" if "grace" in subject else "ada"
+        return login, self.pulls.get(subject)
+
+    def contributed_before(self, login: str, ref: str) -> bool:  # noqa: ARG002 - GitHub's signature
+        return login in self.earlier
+
+
+def _released_tree(tmp_path: Path) -> Path:
+    """A template with the release v1.0.0 tagged and five commits after it, one of them skipped."""
+    tree = _make_template_tree(tmp_path / "tpl", "1.1.0", changelog=_LOG_110)
+    _git(tree, "init", "-q", "-b", "main")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "feat: first version")
+    _git(tree, "tag", "v1.0.0")
+    for subject in (
+        "feat(jobs): add a pause button",
+        "fix: keep the order of the list (grace)",
+        "chore(playground): try something",
+        "docs: explain the backup",
+        "feat!: drop the old API",
+    ):
+        _git(tree, "commit", "-q", "--allow-empty", "-m", subject)
+    return tree
+
+
+_LOG_110 = (
+    "# Changelog\n\n"
+    "## [1.1.0] - 2027-02-01\n\n"
+    "### Highlights\n\nPauses for jobs.\n\n"
+    "### Added\n\n- Add a pause button.\n\n"
+    "### Code changes\n\n- Rename `old` to `new` in your module.\n"
+)
+
+
+def test_a_later_release_lists_its_commits_with_authors_and_pull_requests(tmp_path: Path) -> None:
+    tree = _released_tree(tmp_path)
+    github = _GitHub(tree, {"fix: keep the order of the list (grace)": 7}, earlier={"ada"})
+    notes = rel.render_release_notes(tree, "1.1.0", github=github)
+    repo = "https://github.com/example/tpl"
+
+    assert "**Release kind:** `minor`" in notes
+    assert "## Highlights\n\nPauses for jobs." in notes
+    assert "## [1.1.0]" not in notes
+    changed = notes.split("## What's Changed\n\n")[1].split("\n## ")[0]
+    # The agent's sections stay, the git-cliff groups are replaced by the commits.
+    assert changed.startswith("### Code changes\n\n- Rename `old` to `new` in your module.")
+    assert "- Add a pause button.\n" not in changed
+    assert (
+        changed.index("### Added") < changed.index("### Fixed") < changed.index("### Documentation")
+    )
+    sha = subprocess.run(
+        ["git", "log", "-1", "--format=%H", "HEAD~1"],  # noqa: S607
+        cwd=tree,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert f"- Explain the backup by @ada in [`{sha[:7]}`]({repo}/commit/{sha})" in changed
+    assert f"- Keep the order of the list (grace) by @grace in [#7]({repo}/pull/7)" in changed
+    assert "- **Breaking:** Drop the old API by @ada" in changed
+    assert "playground" not in notes
+    assert (
+        f"## New Contributors\n\n- @grace made their first contribution in [#7]({repo}/pull/7)"
+        in notes
+    )
+    assert "@ada made their first" not in notes
+    assert f"**Full Changelog:** {repo}/compare/v1.0.0...v1.1.0" in notes
+    assert "scripts/update_standards apply --version 1.1.0" in notes
+    assert not re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", notes)  # no emojis
+
+
+def test_without_github_a_line_names_the_author_and_the_short_hash(tmp_path: Path) -> None:
+    tree = _released_tree(tmp_path)
+
+    class Offline:
+        def commit(self, sha: str) -> tuple[str | None, int | None]:  # noqa: ARG002 - GitHub's
+            return None, None
+
+        def contributed_before(self, login: str, ref: str) -> bool:  # noqa: ARG002 - GitHub's
+            return True
+
+    notes = rel.render_release_notes(tree, "1.1.0", github=Offline())
+    assert re.search(r"- \*\*jobs:\*\* Add a pause button by Ada in \[`[0-9a-f]{7}`\]", notes)
+    assert "## New Contributors" not in notes
+
+
+def test_gh_cli_answers_none_when_gh_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 1, "", "not logged in")
+
+    monkeypatch.setattr(subprocess, "run", failing)
+    github = rel.GhCli("example/tpl")
+    assert github.commit("abc") == (None, None)
+    assert github.contributed_before("grace", "v1.0.0") is True
+
+
+def test_gh_cli_reads_the_account_and_the_merged_pull_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answers = {
+        "repos/example/tpl/commits/abc": '{"author": {"login": "grace"}}',
+        "repos/example/tpl/commits/abc/pulls": '[{"number": 9, "merged_at": null},'
+        ' {"number": 4, "merged_at": "2027-01-01T00:00:00Z"}]',
+        "repos/example/tpl/commits?author=grace&sha=v1.0.0&per_page=1": "[]",
+    }
+
+    def gh(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, answers[args[2]], "")
+
+    monkeypatch.setattr(subprocess, "run", gh)
+    github = rel.GhCli("example/tpl")
+    assert github.commit("abc") == ("grace", 4)
+    assert github.contributed_before("grace", "v1.0.0") is False
+
+
+def test_the_first_release_shows_its_changelog_list_and_no_update_steps(tmp_path: Path) -> None:
+    log = (
+        "# Changelog\n\n## [1.0.0] - 2027-01-01\n\n### Highlights\n\nThe start.\n\n"
+        "### Added\n\n- Everything.\n"
+    )
+    tree = _make_template_tree(tmp_path / "first", "1.0.0", changelog=log)
+    notes = rel.render_release_notes(tree, "1.0.0")
+    assert "**Release kind:** `first`" in notes
+    assert "## What's Changed\n\n### Added\n\n- Everything." in notes
+    assert "**Full Changelog:** https://github.com/example/tpl/commits/v1.0.0" in notes
+    assert "## Updating an existing project" not in notes
+    assert "## New Contributors" not in notes
+
+
+@pytest.mark.parametrize(
+    ("version", "previous", "highlights", "found"),
+    [
+        ("1.0.1", "1.0.0", "One. Two.", ""),
+        ("1.0.1", "1.0.0", "One. Two. Three.", "a patch release have 3 sentences, at most 2"),
+        ("1.0.1", "1.0.0", "One. ![a](a.png)", "show 1 picture, a patch release at most 0"),
+        ("1.0.1", "1.0.0", 'One. <img src="a.png">', "show 1 picture, a patch release at most 0"),
+        ("1.0.1", "1.0.0", "One fix, e.g. the backup. Two.", ""),
+        ("1.0.1", "1.0.0", "- one\n- two\n- three", "a patch release have 3 sentences"),
+        ("1.1.0", "1.0.0", "![a](a.png) ![b](b.png)", ""),
+        ("1.1.0", "1.0.0", "![a](a.png) ![b](b.png) ![c](c.png)", "a minor release at most 2"),
+        ("1.0.0", None, "![a](a) ![b](b) ![c](c) ![d](d)", "a first release at most 3"),
+    ],
+)
+def test_the_highlights_stay_within_the_kind_of_the_release(
+    tmp_path: Path, version: str, previous: str | None, highlights: str, found: str
+) -> None:
+    log = f"# Changelog\n\n## [{version}] - 2027-01-01\n\n### Highlights\n\n{highlights}\n"
+    tree = _make_template_tree(tmp_path / "t", version, changelog=log)
+    problems = "\n".join(rel.check_release(tree, version, raw_previous=previous))
+    if found:
+        assert found in problems
+    else:
+        assert "highlights" not in problems
+
+
+def test_the_page_joins_the_wrapped_lines_of_paragraphs_and_list_items() -> None:
+    wrapped = (
+        "A paragraph that\nwent on.\n\n- An item that\n  went on.\n  - a nested one\n\n"
+        "![A picture](a.png)\nAfter it.\n\n| a | b |\n| - | - |\n\n```bash\nkeep\nthis\n```"
+    )
+    assert rel.unwrap(wrapped) == (
+        "A paragraph that went on.\n\n- An item that went on.\n  - a nested one\n\n"
+        "![A picture](a.png)\nAfter it.\n\n| a | b |\n| - | - |\n\n```bash\nkeep\nthis\n```"
+    )
+
+
+def test_footers_squash_merges_and_odd_subjects_are_handled_as_cliff_does(tmp_path: Path) -> None:
+    tree = _released_tree(tmp_path)
+    for message in (
+        "refactor: rename the queue\n\nBREAKING CHANGE: the old name is gone",
+        "fix: keep the order of the list (#7) (grace)",
+        "Merge something without a type",
+        "style: tidy the imports",
+    ):
+        _git(tree, "commit", "-q", "--allow-empty", "-m", message)
+    github = _GitHub(tree, {"fix: keep the order of the list (#7) (grace)": 7}, earlier={"ada"})
+    notes = rel.render_release_notes(tree, "1.1.0", github=github)
+    assert "- **Breaking:** Rename the queue by @ada" in notes
+    assert "without a type" not in notes  # not a Conventional Commit: left out as in cliff.toml
+    assert "### Other\n\n- Tidy the imports by @ada" in notes
+    commits = rel.release_commits(tree, "v1.0.0", "HEAD")
+    assert commits is not None
+    squash = rel.Commit("a" * 40, "Grace", "fix: keep it (#12)", login="grace", pull=12)
+    line = rel._change_line(squash, "https://github.com/example/tpl")
+    assert line == "- Keep it by @grace in [#12](https://github.com/example/tpl/pull/12)"
+
+
+def test_pre_releases_before_the_first_stable_release_are_the_first_release(
+    tmp_path: Path,
+) -> None:
+    log = "# Changelog\n\n## [1.0.0-rc.2] - 2027-01-01\n\n### Added\n\n- Everything.\n"
+    tree = _make_template_tree(
+        tmp_path / "rc", "1.0.0-rc.2", pyproject_version="1.0.0rc2", changelog=log
+    )
+    _git(tree, "init", "-q", "-b", "main")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "feat: first version")
+    _git(tree, "tag", "v1.0.0-rc.1")
+    notes = rel.render_release_notes(tree, "1.0.0-rc.2")
+    assert "**Release kind:** `first` — the complete template" in notes
+    assert "## Updating an existing project" not in notes
+    assert "- Everything." in notes
+
+
+def test_written_sections_keep_a_code_block_whole() -> None:
+    rest = "### Migration\n\n```md\n### Added\n- x\n```\n\nDone.\n\n### Added\n\n- y\n"
+    assert rel._written_sections(rest) == "### Migration\n\n```md\n### Added\n- x\n```\n\nDone."
+
+
+def test_unwrap_leaves_code_rules_html_and_hard_breaks_alone() -> None:
+    text = (
+        "~~~\na\nb\n~~~\n\nIntro:\n\n    code1\n    code2\n\nPara\n---\n\n"
+        "Line with break  \nnext\n\n<details>\ninside\n\n1) one\n2) two\n\n"
+        "> a quote\n> that goes on"
+    )
+    assert rel.unwrap(text) == (
+        "~~~\na\nb\n~~~\n\nIntro:\n\n    code1\n    code2\n\nPara\n---\n\n"
+        "Line with break  \nnext\n\n<details>\ninside\n\n1) one\n2) two\n\n> a quote that goes on"
+    )
+
+
+def test_gh_cli_gives_up_when_gh_is_missing_or_hangs(monkeypatch: pytest.MonkeyPatch) -> None:
+    def hangs(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(args, 20)
+
+    monkeypatch.setattr(subprocess, "run", hangs)
+    assert rel.GhCli("example/tpl", "v1.0.0", "v1.1.0").commit("abc") == (None, None)
+
+    def missing(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError(args[0])
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    assert rel.GhCli("example/tpl").contributed_before("grace", "v1.0.0") is True
+
+
+def test_gh_cli_takes_the_accounts_from_one_comparison(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def gh(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        if "--paginate" in args:
+            return subprocess.CompletedProcess(args, 0, "abc\tgrace\ndef\t\n", "")
+        return subprocess.CompletedProcess(args, 0, "[]", "")
+
+    monkeypatch.setattr(subprocess, "run", gh)
+    github = rel.GhCli("example/tpl", "v1.0.0", "v1.1.0")
+    assert github.commit("abc") == ("grace", None)
+    assert github.commit("abc") == ("grace", None)
+    compares = [c for c in calls if "--paginate" in c]
+    assert len(compares) == 1
+    assert "repos/example/tpl/compare/v1.0.0...v1.1.0?per_page=100" in compares[0]
+
+
+def test_the_scripts_of_the_workflow_run_on_its_python() -> None:
+    """The workflow runs standards_release.py with the Python of setup-python, not the dev one."""
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/standards-release.yml").read_text(encoding="utf-8")
+    )
+    steps = workflow["jobs"]["check"]["steps"]
+    setup = next(s for s in steps if s.get("uses", "").startswith("actions/setup-python@"))
+    major, minor = map(int, str(setup["with"]["python-version"]).split("."))
+    todo, seen = ["standards_release"], set()
+    while todo:
+        name = todo.pop()
+        path = ROOT / "scripts" / f"{name}.py"
+        if name in seen or not path.is_file():
+            continue
+        seen.add(name)
+        tree = ast.parse(path.read_text(encoding="utf-8"), feature_version=(major, minor))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                todo += [alias.name.split(".")[0] for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                todo.append(node.module.split(".")[0])
+    assert {"standards_release", "update_standards", "chat_package"} <= seen
+    targets = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    per_file = targets["tool"]["ruff"]["per-file-target-version"]
+    for name in seen:
+        assert per_file.get(f"scripts/{name}.py") == f"py{major}{minor}", name
+
+
+def test_only_the_notes_step_reads_github_with_a_token() -> None:
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/standards-release.yml").read_text(encoding="utf-8")
+    )
+    check = workflow["jobs"]["check"]
+    assert check["permissions"] == {"contents": "read", "pull-requests": "read"}
+    with_token = [s["name"] for s in check["steps"] if "GH_TOKEN" in s.get("env", {})]
+    assert with_token == ["Render release notes"]

@@ -9557,11 +9557,13 @@ release.yml -f tag=vX.Y.Z`; `-f dry_run=true` runs the same checks and builds wi
 4. creates `SHA256SUMS` and the SBOM (syft);
 5. creates artifact attestations, verifiable with `gh attestation verify` (public repositories; skipped in private
    repositories on Free, Pro and Team plans, REL-10);
-6. in a separate publishing job with write permissions that runs no code of the repository (SEC-11), creates the
-   release as a draft with notes from the version's entry in `CHANGELOG.md`, grouped by kind, each group in the order
-   of its commits (git-cliff, `cliff.toml`), in the documentation languages, English first (DOC-08). The image tags `X.Y`, `X` and `latest` and GitHub's
-   "Latest" go only to the highest stable version of their range: a fix of an older line moves none of the newer
-   ones. A pre-release is a GitHub pre-release with only its own image tag, never `X.Y`, `X` or `latest` (REL-08);
+6. in a separate publishing job with write permissions that runs no code of the repository (SEC-11), creates the release
+   as a draft with notes from the version's entry in `CHANGELOG.md`, grouped by kind, each group in the order of its
+   commits (git-cliff, `cliff.toml`), in the documentation languages, English first (DOC-08); whether each change also
+   names its author and pull request is the user's choice, offered once (`guide-publishing.md` §4). The image tags
+   `X.Y`, `X` and `latest` and GitHub's "Latest" go only to the highest stable version of their range: a fix of an older
+   line moves none of the newer ones. A pre-release is a GitHub pre-release with only its own image tag, never `X.Y`,
+   `X` or `latest` (REL-08);
 7. then `scripts/update_toolchain release vX.Y.Z --confirm` attaches the toolchain, the sources of bundled GPL
    binaries among it (REL-01, LIC-04), and checks every attachment; the draft is published only after that and the
    user's yes. GitHub sets "Latest" when the draft is published, not when it is created.
@@ -9618,6 +9620,7 @@ of this):
 | the scope, and with it a pre-release as the first version and its stage (PLN-19) | preference | planning |
 | whether the milestone's version is published, as a release or as a pre-release (and its stage) | preference, all options as equals | at the end of every milestone, before the version step, so that a pre-release gets its number |
 | raising more than the commits require (for example a MAJOR for a large redesign) | preference | before the version step; a smaller number than the commits require is never allowed |
+| whether the release page also names the author and pull request of every change, welcomes new contributors and links the full comparison (`guide-publishing.md` §4) | preference, all options as equals | once, before the first release |
 
 In autonomous mode the agent sets the versions, publishes nothing and asks the collected questions about publishing in
 the closing milestone (AUT-10).
@@ -10085,6 +10088,17 @@ The release page is written from the changelog, nothing by hand on GitHub:
 - in a private repository, a line that the attestations are missing (REL-10).
 
 A release page is not edited after publishing; a correction goes into the next version.
+
+**A fuller page, on offer.** Before the first release, the agent asks the user once whether the page should also name
+the author and the pull request of every change (`… by @name in #42`, the short hash for a commit without one), welcome
+new contributors and link the full comparison with the previous version (REL-08). It offers this as one choice among
+equals and recommends neither; the answer goes into the plan. Wanted, it comes from git-cliff's GitHub integration:
+`[remote.github]` in `cliff.toml` with the repository, the commit's GitHub user and pull request in the template of the
+changes. git-cliff reads GitHub in the version step, which runs in the dev container, and needs a token in
+`GITHUB_TOKEN` to do so; the dev container keeps the user's tokens out (SEC-06), so the agent explains this and agrees
+with the user how the token reaches that one command, before setting anything up. The entry is checked with `scripts/dev
+git-cliff --unreleased --tag vX.Y.Z` before the version step. Not wanted, `cliff.toml` stays as it ships. A project
+without GitHub or that does not publish is never asked (REL-11). The page carries no emojis either way.
 
 ## 5. Verifying
 

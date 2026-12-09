@@ -675,8 +675,9 @@ def _track_in_git(root: Path, paths: list[str]) -> None:
 def _decouple_targets(root: Path, config: SetupConfig) -> list[str]:
     """Decouples toolchain repository, mirrors and archived files in targets.toml (SET-07/08).
 
-    Returns the archived files now kept in Git. Their entries lose the template's release; the
-    others lose it too and go into the project's own release with `scripts/update_toolchain
+    Returns the archived files now kept in Git. No entry keeps a release of the template (its
+    entries name none since v1.0.0; an older template's `release = "toolchain-…"` is removed); the
+    files not kept in Git go into the project's own release with `scripts/update_toolchain
     upload`. The image mirrors move to the project's registry for full GitHub only; local only
     and local first keep the images as files instead (`[toolchain] images = "local"`, kept by
     scripts/mirror_images --save) until their upload moves them to the registry (SET-08, FIN-10).
@@ -694,7 +695,8 @@ def _decouple_targets(root: Path, config: SetupConfig) -> list[str]:
         if "[postgres]" in text:
             text = _replace_toml_string(text, "postgres", "mirror", f"ghcr.io/{slug}/postgres")
     in_git = _keep_in_git(root, config, tomllib.loads(text))
-    # The template's release is not the project's: no entry keeps it (SET-07).
+    # A release of the template is not the project's: no entry keeps one (SET-07). The template's
+    # entries name none since v1.0.0; this removes the field an older template still wrote.
     text = re.sub(r'^release\s*=\s*"toolchain-[^"]*"\n', "", text, flags=re.MULTILINE)
     path.write_text(text, encoding="utf-8")
     _track_in_git(root, in_git)

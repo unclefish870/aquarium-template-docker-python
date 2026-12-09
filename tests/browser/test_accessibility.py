@@ -23,6 +23,7 @@ from browsing import (
     ISLAND_PATHS,
     Running,
     accessibility_violations,
+    stop_the_clock,
     watched,
     with_axe,
 )
@@ -96,9 +97,11 @@ def test_axe_finds_nothing_on_the_islands(
     """UI-03, UI-14: the sign-in and the page signed out, as a visitor sees them."""
     pages = watched(browser, server, color_scheme=scheme, reduced_motion="reduce")
     page = with_axe(next(pages))
-    page.clock.install()  # the page signed out would go on to the sign-in
+    stop_the_clock(page)  # the page signed out would go on to the sign-in
     page.goto(path)
     expect(page.locator("#island .card h1")).to_be_visible()
+    page.keyboard.press("Shift")  # any key stops the countdown (WCAG 2.2.1) ...
+    page.clock.resume()  # ... so the time may run again, which axe needs for its own timers
     assert accessibility_violations(page) == []
     next(pages, None)
 

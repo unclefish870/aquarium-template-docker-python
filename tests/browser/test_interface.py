@@ -32,6 +32,7 @@ from browsing import (
     run,
     serving,
     sign_in,
+    stop_the_clock,
     watched,
 )
 from conftest import PROGRAM_NAME, ROOT, program_with
@@ -65,7 +66,7 @@ def test_every_section_of_the_workbench_runs_under_the_csp(page: Page) -> None:
 @pytest.mark.parametrize("path", ["/login", "/logged-out?reason=password", "/setup"])
 def test_every_page_of_django_loads_under_the_csp(visitor: Page, path: str) -> None:
     """SEC-08, UI-03: the pages a visitor reaches, the setup page after the setup too."""
-    visitor.clock.install()  # the page signed out would go on to the sign-in
+    stop_the_clock(visitor)  # the page signed out would go on to the sign-in
     response = visitor.goto(path)
     assert response is not None
     assert response.ok, path
@@ -1019,7 +1020,7 @@ def test_signing_out_in_one_tab_signs_out_a_hidden_tab_at_once(leaving: Page) ->
 
 def test_the_page_signed_out_waits_for_a_key_and_says_why(visitor: Page) -> None:
     """UI-03, WCAG 2.2.1: any key stops the countdown; "Sign in now" opens the sign-in at once."""
-    visitor.clock.install()
+    stop_the_clock(visitor)
     visitor.goto("/logged-out?reason=expired&next=%2Fapp%2Fjobs")
     status = visitor.get_by_role("status")
     expect(status).to_contain_text("Your session has expired.")
