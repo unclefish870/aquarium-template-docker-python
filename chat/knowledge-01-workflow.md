@@ -129,8 +129,8 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 24. Documentation is part of every step, in the documentation languages the user chose (English by default); the
     project records only in the working language. Every English text in American English. (DOC-06, DOC-09,
     DOC-15)
-25. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
-    (LIC-02, PRI-08)
+25. Licenses follow the matrix; weak copyleft, AGPL, proprietary, unlicensed and non-compliant components are the
+    user's decision after the agent's warning. (LIC-02, PRI-08)
 26. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
     documentation consistent; session summary and milestone report. (GIT-12)
 27. Collect feedback on the Aquarium rules in `records/standards-feedback.md`; show it and send it only with consent,
@@ -471,27 +471,35 @@ template can predict.
 
 ---
 
-## PRI-08 Non-open-source and unlicensed components
+## PRI-08 Components against their license: the user decides
 
-**Rule.** Components that are not open source, or have no or an unclear license, are allowed only if the requirement
-cannot be met with open-source means at a reasonable code size and the user explicitly wants it (W3). The user is
-responsible and decides. Before that, the agent warns once that this forbids every publication: no public repository,
-no release, no container registry.
+**Rule.** The agent proposes only what meets every license: an open-source component of a class LIC-02 allows, used
+the way its license allows. A component that is not open source or has no or an unclear license, and one the user
+wants to use against LIC-02 or without meeting a duty of its license (a GPL library linked into a proprietary program,
+a copyleft program without its source in the release), is the user's decision (W3). Aquarium forbids none of them: the
+user is responsible. Before the decision the agent names once and plainly the duty that is not met and what can follow
+from it, offers the way that meets the license first (another component, Debian's package, the source archive, a
+separate program, LIC-03, LIC-04), and advises against publishing: no public repository, no release, no container
+registry; a push only to a private repository the license allows, none for a component without a license.
 
-- **Push** only to a private repository and only if the license allows it. Otherwise, and always for components
-  without a license, the project stays local only, without push.
-- The mandatory item `permissions` is set accordingly; the license audit blocks the release workflow while the
-  component is included.
-- **Non-open-source development tools** (never shipped) are not forbidden, but need a good reason and the user's
-  explicit consent (W3). A publication block follows only if their license restricts publishing the project.
+- **Recorded:** if the user keeps the component, the agent enters the decision in `config/build/licenses.toml` as
+  `[[user_decision]]`: `ecosystem`, `name`, `version` and `license` as the audit reads them, `duty` (what is not met),
+  `decided` (the date). The license audit then reports the component as a warning and blocks neither the gates nor the
+  release workflow. A decision holds for that version and license; for another the agent asks again.
+- **Publishing anyway** is the user's choice. The agent does not refuse; it repeats the warning once when it asks for
+  the permission to push or publish (GIT-10). The mandatory item `permissions` records the decision.
+- **Non-open-source development tools** (never shipped) need a good reason and the user's explicit consent (W3); the
+  warning about publishing follows only if their license restricts publishing the project.
 
-**Why.** On their own machine users may do what they like, and sometimes a proprietary component is the only practical
-way. Publishing it is a different matter: it can violate the vendor's license and exposes the user.
+**Why.** The program and its publication belong to the user, and so does the responsibility; Aquarium is no license
+police. Naming the duty and offering the compliant way first make sure the user decides knowingly. The Aquarium template
+itself meets every duty of the licenses it ships.
 
-**Rejected alternatives.** "Forbid non-open-source components entirely": it would block legitimate private programs.
-"Allow them silently": the user would publish without knowing the risk.
+**Rejected alternatives.** "Forbid such components, or block their publication": it would block legitimate programs
+and take a decision that is the user's. "Allow them silently": the user would publish without knowing the risk.
 
-**Applies when.** A proposed component is proprietary, unlicensed or has an unclear license.
+**Applies when.** A proposed component is proprietary, unlicensed or has an unclear license, or the user wants to use
+one against LIC-02 or without meeting a duty of its license.
 
 ---
 
@@ -2405,7 +2413,7 @@ SET-01 with these differences:
   delete, with the user (W1). Way B leaves the old history where it is.
 - **Licenses (CNV-08):** existing code keeps its license until its copyright holders change it; no copyright or
   license notice is ever removed; a copyleft program stays copyleft (an ADR); embedded copyleft code follows LIC-02;
-  code without a license is not published (PRI-08).
+  for code without a license the agent advises against publishing, and the user decides (PRI-08).
 - **Tools and CI (CNV-09):** a tool that overlaps a package tool is replaced by it; one without overlap that a
   requirement needs comes in by STK-06. Existing tests run until the characterization and new tests cover their cases.
 
@@ -2784,7 +2792,7 @@ block list. "Start a fresh history in way A": that is way B.
 | third-party code under a permissive license (MIT, BSD, Apache-2.0) | its copyright and license notices stay, in the code and in `THIRD_PARTY_NOTICES.md`; new code takes the program's license |
 | the program itself is under a copyleft license (GPL, AGPL) and its copyright holders keep it | the program stays under that license, an ordinary choice of LIC-01, no deviation; `LICENSE` holds it with every existing copyright line and the owner's (SET-09) |
 | third-party copyleft code embedded in the program (GPL, LGPL, MPL, AGPL) | the license class matrix applies (LIC-02): replace it, call it as a separate program (LIC-03), or the user decides (W3) |
-| third-party code without a license, or with an unclear one | PRI-08: no publication |
+| third-party code without a license, or with an unclear one | PRI-08: the agent advises against publishing; the user decides |
 
 `LICENSE` holds the program's license with every existing copyright line and the owner's line (SET-09); the Aquarium
 notice stays in `THIRD_PARTY_NOTICES.md` (LIC-01). The agent never removes a copyright or license notice.
@@ -3050,8 +3058,8 @@ reference for the look (CNV-05).
 
 From the manifests and lock files: every direct dependency with version and license; bundled or called programs
 (`subprocess`, shell scripts, binaries in the repository) with theirs. The license comes from the package metadata, the
-`LICENSE` file of the source, or the registry page; not found: "unclear", which blocks publishing until resolved
-(PRI-08). Copyleft classes are marked for the decision of CNV-08 and LIC-02. The program's own license and every
+`LICENSE` file of the source, or the registry page; not found: "unclear", and the agent advises against publishing
+until it is resolved (PRI-08). Copyleft classes are marked for the decision of CNV-08 and LIC-02. The program's own license and every
 copyright line in it are recorded as they are.
 
 ## 9. Writing the inventory
@@ -3521,7 +3529,7 @@ report.
 | contains permissive third-party code (MIT, BSD, Apache-2.0) | keeps its notices in the code and in `THIRD_PARTY_NOTICES.md` |
 | the program is GPL or AGPL and stays so | `LICENSE` keeps that license with every existing copyright line and the owner's; an ordinary choice of LIC-01, no deviation and no ADR |
 | embeds copyleft code (GPL, LGPL, MPL, AGPL) | replace it, call it as a separate program (LIC-03), or the user decides (W3) |
-| has code without a license or with an unclear one | not published (PRI-08) until it is resolved or replaced |
+| has code without a license or with an unclear one | advises against publishing until it is resolved or replaced; the user decides (PRI-08) |
 
 A copyright or license notice is never removed, also not in a file that is rewritten: a rewritten file that keeps
 substantial old code keeps its notice.

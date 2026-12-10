@@ -283,7 +283,7 @@ block list. "Start a fresh history in way A": that is way B.
 | third-party code under a permissive license (MIT, BSD, Apache-2.0) | its copyright and license notices stay, in the code and in `THIRD_PARTY_NOTICES.md`; new code takes the program's license |
 | the program itself is under a copyleft license (GPL, AGPL) and its copyright holders keep it | the program stays under that license, an ordinary choice of LIC-01, no deviation; `LICENSE` holds it with every existing copyright line and the owner's (SET-09) |
 | third-party copyleft code embedded in the program (GPL, LGPL, MPL, AGPL) | the license class matrix applies (LIC-02): replace it, call it as a separate program (LIC-03), or the user decides (W3) |
-| third-party code without a license, or with an unclear one | PRI-08: no publication |
+| third-party code without a license, or with an unclear one | PRI-08: the agent advises against publishing; the user decides |
 
 `LICENSE` holds the program's license with every existing copyright line and the owner's line (SET-09); the Aquarium
 notice stays in `THIRD_PARTY_NOTICES.md` (LIC-01). The agent never removes a copyright or license notice.

@@ -311,6 +311,85 @@ def test_a_very_large_file_can_only_come_from_its_source(
     assert (entry["kind"], entry["from"]) == ("model", "source")
 
 
+@pytest.fixture
+def program(monkeypatch: pytest.MonkeyPatch, targets: Path, tmp_path: Path) -> list[str]:
+    """A GPL program of the project in 7.1, the source of its 7.0 and a Debian source package."""
+    targets.write_text(
+        HEAD
+        + _block(**_tool("ffmpeg-7", "ffmpeg", license="GPL-3.0-only", version="7.1"))
+        + _block(**_tool("ffmpeg-7.0.tar.xz", "ffmpeg", kind="source", arch="any", version="7.0"))
+        + _block(**_tool("git_2.dsc", "debian", kind="source", arch="any")),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path / "toolchain")
+    monkeypatch.setattr(toolchain, "open_url", lambda _: io.BytesIO(CONTENT))
+    return ["add", "--kind", "source", "--tool", "ffmpeg", "--arch", "any"]
+
+
+def test_a_source_archive_is_entered_for_exactly_the_version_the_program_ships(
+    monkeypatch: pytest.MonkeyPatch, program: list[str], targets: Path, tmp_path: Path
+) -> None:
+    """LIC-04: it goes into the sources attachment; the source of 7.0 goes, Debian's stays."""
+    _add(monkeypatch, [*program, "--version", "7.1", "https://example.org/ffmpeg-7.1.tar.xz"])
+    entries = tomllib.loads(targets.read_text(encoding="utf-8"))["file"]
+    assert [e["name"] for e in entries] == ["ffmpeg-7", "ffmpeg-7.1.tar.xz", "git_2.dsc"]
+    assert entries[1] == {
+        "name": "ffmpeg-7.1.tar.xz",
+        "kind": "source",
+        "tool": "ffmpeg",
+        "arch": "any",
+        "sha256": hashlib.sha256(CONTENT).hexdigest(),
+        "size": len(CONTENT),
+        "source": "https://example.org/ffmpeg-7.1.tar.xz",
+        "from": "sources",
+        "version": "7.1",
+    }
+    assert (tmp_path / "toolchain/sources/ffmpeg-7.1.tar.xz").read_bytes() == CONTENT
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (["--version", "7.0"], "exactly that version"),
+        ([], "needs --version"),
+        (["--version", "7.1", "--tool", "gitleaks"], "update manages"),
+        (["--version", "7.1", "--tool", "debian"], "update writes the sources"),
+        (["--version", "7.1", "--tool", "opus"], "no program of the project"),
+        (["--version", "7.1", "--arch", "x86_64"], "--arch any"),
+        (["--version", "7.1", "--from", "release"], "--arch any"),
+        (["--version", "7.1", "--license", "GPL-3.0-only"], "--arch any"),
+    ],
+)
+def test_add_refuses_a_source_archive_that_is_not_the_shipped_program_s(
+    monkeypatch: pytest.MonkeyPatch, program: list[str], targets: Path, arguments: list[str],
+    message: str,
+) -> None:  # fmt: skip
+    before = targets.read_text(encoding="utf-8")
+    with pytest.raises(SystemExit, match=message):
+        _add(monkeypatch, [*program, *arguments, "https://example.org/ffmpeg-7.1.tar.xz"])
+    assert targets.read_text(encoding="utf-8") == before
+
+
+def test_an_update_of_the_sources_keeps_the_project_s_own_source_archives(
+    monkeypatch: pytest.MonkeyPatch, targets: Path
+) -> None:
+    """REL-04: update rewrites the Debian and npm sources and the SBOMs, never a program's."""
+    targets.write_text(
+        HEAD.replace("\n\n", '\n\n[debian_packages]\nsnapshot = "20261123T000000Z"\n\n')
+        + _block(**_tool("ffmpeg-7.1.tar.xz", "ffmpeg", kind="source", arch="any"))
+        + _block(**_tool("git_1.dsc", "debian", kind="source", arch="any"))
+        + _block(**_tool("vue-1-source.tar.gz", "npm", kind="source", arch="any")),
+        encoding="utf-8",
+    )
+    new = _tool("git_2.dsc", "debian", kind="source", arch="any")
+    monkeypatch.setattr(toolchain, "source_entries", lambda *_: [new])
+    monkeypatch.setattr(toolchain, "sbom_entries", list)
+    monkeypatch.setattr(toolchain, "npm_source_entries", lambda _: [])
+    toolchain.update_sources(toolchain.Recorded([]), None)  # type: ignore[arg-type]
+    entries = tomllib.loads(targets.read_text(encoding="utf-8"))["file"]
+    assert [e["name"] for e in entries] == ["ffmpeg-7.1.tar.xz", "git_2.dsc"]
+
+
 def test_debian_packages_come_from_their_archive_in_the_snapshot_then_from_debian() -> None:
     path = "pool/main/g/git/git_1_amd64.deb"
     assert toolchain.pool_urls("20261021T000000Z", path) == [
@@ -879,7 +958,7 @@ def test_a_wheel_brings_its_own_license_files(tmp_path: Path) -> None:
 
 
 def _bundled(tmp_path: Path, targets: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
-    """Six files in toolchain/: four the build takes, a source package and an SBOM."""
+    """Seven files in toolchain/: four the build takes, two sources and an SBOM."""
     monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path / "toolchain")
     monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64", "aarch64"))
     files = {
@@ -888,6 +967,7 @@ def _bundled(tmp_path: Path, targets: Path, monkeypatch: pytest.MonkeyPatch) -> 
         ("model.bin", "model", "any", "release"): b"model",
         ("tool.tar.gz", "tool", "x86_64", "source"): b"from its vendor",
         ("git_2.dsc", "source", "any", "sources"): b"source package",
+        ("ffmpeg-7.1.tar.xz", "source", "any", "sources"): b"a program's source",
         ("sbom-x86.json", "sbom", "x86_64", "sources"): b'{"spdx": 1}' * 100,
     }
     blocks = ""
@@ -932,7 +1012,10 @@ def test_a_release_bundles_every_file_by_architecture_unchanged(
         "browsers/browser-arm64.zip",
         "models/model.bin",
     }
-    assert set(members("aquarium-v1.0.0-sources.tar")) == {"sources/git_2.dsc"}
+    assert members("aquarium-v1.0.0-sources.tar") == {
+        "sources/ffmpeg-7.1.tar.xz": contents["ffmpeg-7.1.tar.xz"],
+        "sources/git_2.dsc": contents["git_2.dsc"],
+    }
     assert members("aquarium-v1.0.0-sbom.tar.zst") == {
         "sources/sbom-x86.json": contents["sbom-x86.json"]
     }
@@ -946,6 +1029,7 @@ def test_a_release_bundles_every_file_by_architecture_unchanged(
             "aquarium-v1.0.0-toolchain-arm64.tar",
         ],
         "git_2.dsc": ["aquarium-v1.0.0-sources.tar"],
+        "ffmpeg-7.1.tar.xz": ["aquarium-v1.0.0-sources.tar"],
         "sbom-x86.json": ["aquarium-v1.0.0-sbom.tar.zst"],
     }
     assert "tool.tar.gz" not in {row["file"] for row in listing}  # from its source, not attached

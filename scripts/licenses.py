@@ -6,7 +6,8 @@ Implements LIC-01, LIC-02, LIC-05 and QUA-14 from one inventory:
   for the About page, DAT-07) covering only what ships in the runtime image or browser bundle.
 - `audit` checks every shipped and development component against the license matrix of
   `config/build/licenses.toml`, verifies weak-copyleft approvals and checks that the generated
-  files are up to date (full gates, QUA-14).
+  files are up to date (full gates, QUA-14). A component the user decided to keep against a duty
+  of its license (`[[user_decision]]`, PRI-08) is reported as a warning and blocks nothing.
 - `collect --out <dir>` writes the runtime image's license collection (`LICENSE`,
   `THIRD_PARTY_NOTICES.md`, the Aquarium template's MIT notice, NOTICE files of Apache-2.0
   components, weak-copyleft license texts with source references, OFL-1.1 font licenses, and the
@@ -27,7 +28,7 @@ import re
 import shutil
 import sys
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Any (QUA-02): TOML files and package.json as they are read.
@@ -36,6 +37,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = Path("config/build/licenses.toml")
 TARGETS_PATH = Path("config/build/targets.toml")
+# The tools of the source packages and SBOMs scripts/update_toolchain update writes into
+# targets.toml; every other source archive belongs to a program of the project (LIC-04).
+TOOLCHAIN_SOURCE_TOOLS = frozenset({"debian", "npm", "syft"})
 PYPROJECT_PATH = Path("pyproject.toml")
 UV_LOCK_PATH = Path("uv.lock")
 PACKAGE_JSON_PATH = Path("frontend/package.json")
@@ -133,6 +137,8 @@ class Component:
     license_text: str = ""
     dev_only: bool = False
     texts: tuple[SharedText, ...] = ()
+    # A vendor program's source archives in targets.toml: file, version, where it goes (LIC-04).
+    release_sources: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +154,8 @@ class LicensePolicy:
     overrides: dict[tuple[str, str], dict[str, str]]
     extra_notices: dict[tuple[str, str], str]
     native_wheels: dict[str, str]
+    # The user's own decisions to keep a component against a duty (PRI-08): warnings, not problems.
+    decisions: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)
 
 
 def normalize_package(name: str) -> str:
@@ -175,6 +183,10 @@ def load_policy(root: Path = ROOT) -> LicensePolicy:
         normalize_package(str(item["name"])): str(item["version"])
         for item in data.get("native_wheel", [])
     }
+    decisions = {
+        (str(item["ecosystem"]), str(item["name"]).lower()): {k: str(v) for k, v in item.items()}
+        for item in data.get("user_decision", [])
+    }
     return LicensePolicy(
         permissive=frozenset(policy["permissive"]),
         font=frozenset(policy["font"]),
@@ -185,6 +197,7 @@ def load_policy(root: Path = ROOT) -> LicensePolicy:
         overrides=overrides,
         extra_notices=extra,
         native_wheels=native,
+        decisions=decisions,
     )
 
 
@@ -920,16 +933,29 @@ def _vendor_programs(targets: dict[str, Any]) -> list[Component]:
     """The vendor programs the project adds (`update_toolchain add --license`), one per tool.
 
     They are installed in `/opt/aquarium/bin/<tool>` of the runtime image, their license text in
-    `/opt/aquarium/licenses/<tool>/` (the build copies it from the vendor's archive).
+    `/opt/aquarium/licenses/<tool>/` (the build copies it from the vendor's archive). A source
+    archive the project added for one (`add --kind source`) is named with its source (LIC-04).
     """
     tools: dict[str, list[dict[str, Any]]] = {}
+    archives: dict[str, list[dict[str, Any]]] = {}
     for entry in targets.get("file", []):
         if entry.get("kind") == "tool" and entry.get("license"):
             tools.setdefault(str(entry["tool"]), []).append(entry)
+        elif entry.get("kind") == "source":
+            archives.setdefault(str(entry.get("tool", "")), []).append(entry)
     items = []
     for tool, entries in sorted(tools.items()):
         first = entries[0]
         sources = {str(e["arch"]): str(e.get("source", "")) for e in entries}
+        source = (
+            _per_architecture(dict(sorted(sources.items(), reverse=True)))
+            if len(sources) > 1
+            else next(iter(sources.values()))
+        )
+        own = sorted(archives.get(tool, []), key=lambda e: str(e["name"]))
+        if own:
+            names = ", ".join(str(e["name"]) for e in own)
+            source += f"; complete source: {names} in the sources attachment of the release"
         items.append(
             Component(
                 name=tool,
@@ -938,10 +964,11 @@ def _vendor_programs(targets: dict[str, Any]) -> list[Component]:
                 license=str(first["license"]),
                 inclusion=f"vendor program (/opt/aquarium/bin/{tool}, license in "
                 f"/opt/aquarium/licenses/{tool}/)",
-                source=_per_architecture(dict(sorted(sources.items(), reverse=True)))
-                if len(sources) > 1
-                else next(iter(sources.values())),
+                source=source,
                 kind="vendor_program",
+                release_sources=tuple(
+                    (str(e["name"]), str(e.get("version", "")), str(e.get("from", ""))) for e in own
+                ),
             )
         )
     return items
@@ -1147,6 +1174,47 @@ def _audit_weak_copyleft(item: Component, policy: LicensePolicy, tag: str) -> li
     return problems
 
 
+def _audit_vendor_copyleft(item: Component, policy: LicensePolicy, cls: str, tag: str) -> list[str]:
+    """Checks that a copyleft vendor program has the source of its version in the release (LIC-04).
+
+    The address of its download is no source: the archive itself goes into the sources attachment.
+    A weak-copyleft program needs the user's approval too; network copyleft is the user's
+    decision before it is added (LIC-02).
+    """
+    if not item.release_sources:
+        return [
+            f"{tag} ({item.license}): a copyleft program from its vendor needs its complete "
+            "source in the release; add it with scripts/update_toolchain add --kind source "
+            f"--tool {item.name} --arch any --version {item.version} <url>, or take a program "
+            "under a permissive license or Debian's package (LIC-03, LIC-04)"
+        ]
+    problems = [
+        f"{tag}: its source {name} is for version {version}; add the source of "
+        f"{item.version} (LIC-04)"
+        for name, version, _ in item.release_sources
+        if version != item.version
+    ]
+    problems += [
+        f'{tag}: its source {name} must go into the sources attachment (from = "sources", LIC-04)'
+        for name, _, origin in item.release_sources
+        if origin != "sources"
+    ]
+    if cls == "weak_copyleft":
+        approved = policy.approved_weak.get((item.ecosystem, item.name.lower()))
+        if approved is None:
+            problems.append(
+                f"{tag} ({item.license}): weak copyleft requires an entry in "
+                "config/build/licenses.toml [[approved_weak_copyleft]] (LIC-02)"
+            )
+        elif approved.get("license", "") != item.license:
+            problems.append(
+                f"{tag}: the approval in config/build/licenses.toml is for "
+                f"{approved.get('license', '')!r}, the program now says {item.license!r}; "
+                "decide again (LIC-02)"
+            )
+    return problems
+
+
 # The classes the program never imports, links or bundles, and why (LIC-02).
 _REFUSED = {
     "strong_copyleft": "strong copyleft may not be imported or bundled",
@@ -1162,20 +1230,29 @@ def _audit_component(item: Component, policy: LicensePolicy) -> list[str]:
     tag = f"{item.ecosystem}/{item.name}@{item.version}"
     if cls in {"permissive", "font"} or (cls == "strong_copyleft" and item.dev_only):
         return []
-    # A copyleft program the code only calls is a separate program (LIC-03), but its complete source
-    # would have to go with the release (LIC-04), and the toolchain cannot carry a vendor's source
-    # archive: the address of its download is no source. Debian's package brings its source.
+    # A copyleft program the code only calls is a separate program (LIC-03); its complete source
+    # goes with the release (LIC-04).
     if item.kind == "vendor_program" and cls.endswith("copyleft"):
-        return [
-            f"{tag} ({item.license}): a copyleft program from its vendor needs its complete source "
-            "in the release, which the toolchain cannot carry; take one under a permissive license "
-            "or Debian's package (LIC-03, LIC-04)"
-        ]
+        return _audit_vendor_copyleft(item, policy, cls, tag)
     if cls == "weak_copyleft":
         return _audit_weak_copyleft(item, policy, tag)
     if cls in _REFUSED:
         return [f"{tag} ({item.license}): {_REFUSED[cls]} (LIC-02)"]
     return [f"{tag}: unknown or missing license {item.license!r} (LIC-02)"]
+
+
+def _audit_stale_sources(targets: dict[str, Any]) -> list[str]:
+    """Finds source archives of programs the project no longer ships (LIC-04)."""
+    files = targets.get("file", [])
+    programs = {e.get("tool") for e in files if e.get("kind") == "tool" and e.get("license")}
+    return [
+        f"{e['name']}: stale source archive in config/build/targets.toml ({e.get('tool')} is no "
+        "program of the project); remove its entry"
+        for e in files
+        if e.get("kind") == "source"
+        and e.get("tool") not in TOOLCHAIN_SOURCE_TOOLS
+        and e.get("tool") not in programs
+    ]
 
 
 def _audit_native_wheels(
@@ -1198,7 +1275,54 @@ def _audit_native_wheels(
 
 
 def audit(root: Path = ROOT, *, check_drift: bool = True) -> list[str]:
-    """Audits every shipped and development component and optionally checks file drift (QUA-14)."""
+    """The problems of `audit_report`: what blocks the full gates and a release."""
+    return audit_report(root, check_drift=check_drift)[0]
+
+
+def _decided(items: list[Component], policy: LicensePolicy) -> tuple[list[str], list[str]]:
+    """Checks every component; what the user decided to keep becomes a warning (PRI-08).
+
+    A decision holds for the component, version and license it was made for; for another it is
+    a problem, and so is one for a component that no longer needs it.
+    """
+    problems: list[str] = []
+    warnings: list[str] = []
+    used: set[tuple[str, str]] = set()
+    for item in items:
+        found = _audit_component(item, policy)
+        key = (item.ecosystem, item.name.lower())
+        decision = policy.decisions.get(key)
+        if not found or decision is None:
+            problems.extend(found)
+            continue
+        used.add(key)
+        if (decision.get("version"), decision.get("license")) != (item.version, item.license):
+            problems.extend(found)
+            problems.append(
+                f"{item.ecosystem}/{item.name}: the user's decision in config/build/licenses.toml "
+                f"[[user_decision]] is for {decision.get('version')} ({decision.get('license')}), "
+                f"now {item.version} ({item.license}); decide again (PRI-08)"
+            )
+            continue
+        warnings.extend(
+            f"{problem}; kept by the user's decision of {decision.get('decided', '?')}: "
+            f"{decision.get('duty', '?')} (PRI-08)"
+            for problem in found
+        )
+    problems.extend(
+        f"{key[0]}/{key[1]}: stale [[user_decision]] entry in config/build/licenses.toml "
+        "(the component is not included or meets its license); remove it"
+        for key in sorted(set(policy.decisions) - used)
+    )
+    return problems, warnings
+
+
+def audit_report(root: Path = ROOT, *, check_drift: bool = True) -> tuple[list[str], list[str]]:
+    """Audits every shipped and development component and optionally checks file drift (QUA-14).
+
+    Returns the problems and the warnings: a component the user decided to keep against a duty
+    of its license (`[[user_decision]]`, PRI-08) is a warning that blocks nothing.
+    """
     policy = load_policy(root)
     targets = tomllib.loads((root / TARGETS_PATH).read_text(encoding="utf-8"))
     shipped = collect_shipped(root)
@@ -1206,9 +1330,7 @@ def audit(root: Path = ROOT, *, check_drift: bool = True) -> list[str]:
     all_npm = collect_npm(root, policy, include_dev=True)
     dev_only = [c for c in [*all_py, *all_npm] if c.dev_only]
 
-    problems: list[str] = []
-    for item in [*shipped, *dev_only]:
-        problems.extend(_audit_component(item, policy))
+    problems, warnings = _decided([*shipped, *dev_only], policy)
 
     runtime, _, versions = _reach_python(root)
     problems.extend(_audit_native_wheels(policy, runtime, versions))
@@ -1220,6 +1342,7 @@ def audit(root: Path = ROOT, *, check_drift: bool = True) -> list[str]:
                 f"{key[0]}/{key[1]}: stale [[approved_weak_copyleft]] entry in "
                 "config/build/licenses.toml (package is not shipped)"
             )
+    problems.extend(_audit_stale_sources(targets))
 
     if check_drift:
         notices_file = root / NOTICES_PATH
@@ -1234,7 +1357,7 @@ def audit(root: Path = ROOT, *, check_drift: bool = True) -> list[str]:
             problems.append(
                 "reference/seed/reference.tinydb is out of date; run scripts/licenses generate"
             )
-    return problems
+    return problems, warnings
 
 
 def _safe_filename(text: str) -> str:
@@ -1360,7 +1483,9 @@ def _run(args: argparse.Namespace, root: Path) -> int:
         sys.stdout.write(f"licenses: {count} shipped components -> {notices.name}, {tinydb.name}\n")
         return 0
     if args.command == "audit":
-        problems = audit(root, check_drift=not args.no_drift)
+        problems, warnings = audit_report(root, check_drift=not args.no_drift)
+        for warning in warnings:
+            sys.stderr.write(f"licenses: warning: {warning}\n")
         for problem in problems:
             sys.stderr.write(f"licenses: {problem}\n")
         if problems:

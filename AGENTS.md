@@ -96,8 +96,8 @@ round in the skill `aquarium-planning`.
 24. Documentation is part of every step, in the documentation languages the user chose (English by default); the
     project records only in the working language. Every English text in American English. (DOC-06, DOC-09,
     DOC-15)
-25. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
-    (LIC-02, PRI-08)
+25. Licenses follow the matrix; weak copyleft, AGPL, proprietary, unlicensed and non-compliant components are the
+    user's decision after the agent's warning. (LIC-02, PRI-08)
 26. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
     documentation consistent; session summary and milestone report. (GIT-12)
 27. Collect feedback on the Aquarium rules in `records/standards-feedback.md`; show it and send it only with consent,

@@ -39,11 +39,15 @@ template's notice": violates the MIT license.
 | --- | --- | --- | --- |
 | Permissive | MIT, BSD, Apache-2.0, PSF, ISC, Zlib, 0BSD, public domain | yes | yes |
 | Font license | OFL-1.1 | yes, as font files bundled with the program: with the license text, never sold on their own, a modified font without its Reserved Font Names | yes |
-| Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package; from its vendor refused by the audit (LIC-04) |
-| Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, as Debian's package, with source obligation (LIC-04); from its vendor refused by the audit |
-| Network copyleft | AGPL | never | only after the user's explicit decision (W3), as Debian's package; from its vendor refused by the audit (LIC-04) |
-| Proprietary, licensed | – | only on the user's explicit wish, when open source is not reasonably possible; then no publication (PRI-08) | as import, if the license allows shipping |
-| Unclear or no license | – | only on the user's explicit wish, when open source is not reasonably possible; then local only (PRI-08) | as import |
+| Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package, or from its vendor with its source archive in the release (LIC-04) |
+| Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, as Debian's package or from its vendor with its source archive in the release (source obligation, LIC-04) |
+| Network copyleft | AGPL | never | only after the user's explicit decision (W3), as Debian's package or from its vendor with its source archive in the release (LIC-04) |
+| Proprietary, licensed | – | only on the user's explicit wish, when open source is not reasonably possible; publishing advised against (PRI-08) | as import, if the license allows shipping |
+| Unclear or no license | – | only on the user's explicit wish, when open source is not reasonably possible; local only advised (PRI-08) | as import |
+
+The matrix is what the agent proposes and what the license audit checks. A component against it, or one whose license
+duties are not met, is the user's decision after the agent's warning (PRI-08): recorded as `[[user_decision]]`, the
+audit reports it as a warning. The Aquarium template itself meets every duty of its licenses.
 
 Development tools that are never shipped are judged by whether their license restricts publishing the project
 (PRI-08). The template ships four weak-copyleft runtime packages, unchanged and listed under
@@ -89,9 +93,12 @@ would exclude many essential tools.
 5. include the licenses of all statically linked libraries.
 
 A program from Debian's packages (the group `runtime`) meets the third point: its source package goes into the sources
-attachment. The toolchain cannot carry the source archive of a program from its vendor, and the address of its
-download is no source, so the license audit refuses a vendor's program under any copyleft license (weak, strong or
-network); the agent takes one under a permissive license or Debian's package.
+attachment. A program from its vendor meets it with its source archive: `scripts/update_toolchain add --kind source`
+enters the vendor's complete source of exactly the shipped version, which goes into the sources attachment of every
+release. The address of the download is no source, so the license audit refuses a vendor's program under any copyleft
+license (weak, strong or network) without the archive of its version, and a weak-copyleft one without its approval
+(LIC-02). The agent still prefers a program under a permissive license or Debian's package. A user who ships a
+program without meeting these duties decides so after the agent's warning (PRI-08).
 
 **Why.** These are the conditions under which the GPL allows distribution. Meeting them is what makes shipping the
 tool legal.
@@ -131,7 +138,8 @@ another version and a component without a license text stop the inventory; it is
 audit (`scripts/licenses audit`, over `uv.lock` with `importlib.metadata`, `package-lock.json`,
 `targets.toml` and the policy in `config/build/licenses.toml`) runs in the full gates and blocks the release workflow
 if a component's class is not allowed or its decision is missing; an approval of a weak-copyleft component holds for
-the license it was given for. Published images come with an SBOM (syft) and with the base image's source packages and
+the license it was given for. A component the user decided to keep against its license (`[[user_decision]]`, PRI-08) is
+reported as a warning and blocks nothing. Published images come with an SBOM (syft) and with the base image's source packages and
 SBOM (REL-04). The license table is drafted in the plan (`dependencies`).
 
 **Why.** Compliance that is generated and checked does not depend on someone remembering a new dependency.

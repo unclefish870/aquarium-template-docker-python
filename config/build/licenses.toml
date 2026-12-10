@@ -103,6 +103,12 @@ source = "https://github.com/latchset/jwcrypto"
 reason = "JWK/JWS/JWE dependency of django-oauth-toolkit, shipped unchanged with license text and source reference (LIC-02)."
 # aquarium:end block external-access
 
+# The user's own decisions (PRI-08): a component the user keeps although it does not meet a duty
+# of its license or of the class matrix, after the agent advised against publishing it. Fields:
+# ecosystem, name, version, license (as the audit reads them), duty (what is not met), decided
+# (date). The audit reports such a component as a warning and blocks nothing; a decision holds
+# for that version and license only. The template itself never has one (LIC-02).
+
 # Verified upstream license metadata where a package lacks a machine-readable SPDX field or only
 # sets a generic classifier. Every entry cites the checked upstream file.
 

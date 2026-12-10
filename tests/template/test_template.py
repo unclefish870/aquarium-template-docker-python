@@ -108,6 +108,15 @@ def test_a_pruned_repository_stays_valid(tmp_path: Path, blocks: tuple[str, ...]
 _LINT_CODE = re.compile(r"noqa: [A-Z0-9, ]*\bE\d{3}\b|\"E\d{3}\"")
 
 
+def test_the_template_keeps_no_component_against_its_license() -> None:
+    """The template meets every duty of its licenses: no user decision of PRI-08 is shipped.
+
+    A project may keep one (`[[user_decision]]`); the template never does (LIC-02).
+    """
+    policy = tomllib.loads((ROOT / "config/build/licenses.toml").read_text(encoding="utf-8"))
+    assert "user_decision" not in policy
+
+
 def test_no_file_names_a_decision_of_the_templates_makers() -> None:
     """Decision numbers (an E and digits) belong to the template's own records, not to a project."""
     found = []

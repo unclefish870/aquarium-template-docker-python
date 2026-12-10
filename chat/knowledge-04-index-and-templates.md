@@ -80,7 +80,7 @@ Total: 299 rules in 30 files of 23 skills.
 | PRI-05 | User wishes beyond the rules: fourth option with consequences |
 | PRI-06 | User-initiated loosening in the user's own copy |
 | PRI-07 | Prescribed means and additions |
-| PRI-08 | Non-open-source and unlicensed components |
+| PRI-08 | Components against their license: the user decides |
 | PRI-09 | Recommendation or equal options, by the kind of question |
 | PRI-10 | Project rules use the same rule form |
 | PRI-11 | Proportionality: the template baseline is intended, additions need a requirement |

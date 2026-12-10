@@ -132,14 +132,15 @@ Step by step, removing, the self-provided exception and what to run afterward:
 | Weak copyleft | LGPL, MPL-2.0 | only unchanged and replaceable, after the user's decision (W3), an `[[approved_weak_copyleft]]` entry | yes |
 | Strong copyleft | GPL | never | yes, with its source (LIC-03, LIC-04) |
 | Network copyleft | AGPL | never | only after the user's explicit decision |
-| Proprietary, unclear, none | – | only on the user's explicit wish, then no publication (PRI-08) | only on the user's explicit wish |
+| Proprietary, unclear, none | – | only on the user's explicit wish; publishing advised against (PRI-08) | only on the user's explicit wish |
 
 - **The program's license is the user's** (`license`): the agent recommends MIT and explains the others; the notice of
   the Aquarium template stays in `THIRD_PARTY_NOTICES.md` and the license collection (LIC-01).
 - **Everything shipped is in the inventory:** Python and npm packages, the tools and files of `targets.toml`, the
   Debian runtime packages, what the runtime wheels and CPython compile in. `scripts/licenses generate` writes it,
   `scripts/licenses audit` (full gates) checks it against `config/build/licenses.toml` and stops a release on a class
-  that is not allowed or a decision that is missing (LIC-05).
+  that is not allowed or a decision that is missing (LIC-05); a component the user decided to keep against its license
+  (`[[user_decision]]`) is a warning (PRI-08).
 - **Metadata that lies or is missing** gets a `[[metadata_override]]` with the evidence where the license was found;
   a compiled wheel without an SBOM gets a `[[native_wheel]]` entry for exactly its version.
 
@@ -243,8 +244,10 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
   reason.
 - A package without an owner in `config/build/blocks.toml`, without its license class, or with a class the matrix
   does not allow without the user's decision.
-- A GPL or AGPL component imported or linked; an unclear or missing license treated as permissive.
-- A component that is not open source or has no license in a program that is published (PRI-08).
+- A GPL or AGPL component imported or linked without the user's decision; an unclear or missing license treated as
+  permissive.
+- A component kept against its license without naming the duty, without offering the compliant way first, or without
+  its `[[user_decision]]` entry (PRI-08); a refusal to go on when the user has decided.
 - All packages updated at once; an update that loosens a check; a major version of a package tool without the user.
 - An upload of toolchain files, a push or a release without the user's permission.
 

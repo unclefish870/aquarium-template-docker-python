@@ -210,7 +210,7 @@ order:
 | coverage | with `coverage = "on"` at least 90% of the kernel and of the domain and application layers (QUA-10), with `"off"` shown only; while Aquarium Core's tests are left out, of the project's modules |
 | Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` when coverage is on |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, [security.md](security.md)) |
-| `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, `[[native_wheel]]` entries for the locked versions, and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
+| `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, the source archives of copyleft programs from their vendor, `[[native_wheel]]` entries for the locked versions, the user's own decisions (`[[user_decision]]`, reported as warnings, PRI-08), and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
 | gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
 | `scripts/api_stability.py` | with oasdiff, no breaking change of the API against the last stable version before this one ([api.md](api.md), UI-18) | <!-- aquarium:block external-access -->
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |

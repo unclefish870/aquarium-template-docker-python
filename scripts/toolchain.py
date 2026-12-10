@@ -20,7 +20,8 @@ sources: for the sources attachment of the release (REL-04): every file of the s
     snapshot and the dpkg status of each architecture's base image, which scripts/update_toolchain
     copies to toolchain/.base-image/ with Debian's archive keyring), checked against the signed
     source index; an SPDX SBOM of the base image per architecture (syft, made once per digest); and
-    the source archive of each npm package in [npm_sources]. The build never reads them.
+    the source archive of each npm package in [npm_sources]. The build never reads them. The
+    source archives a project added for its own programs (`add --kind source`) stay as they are.
 inventory: config/build/debian_runtime.toml, the Debian packages of the runtime image per
     architecture (the base image's dpkg status and the group `runtime` resolved against the
     snapshot, each package with the roots that need it) and their license from the Debian
@@ -47,7 +48,10 @@ split-image: one OCI archive per architecture from a `docker save` of an image p
 add: a file the project brings itself, such as a program behind a tool adapter or a model file:
     loaded from its https source, checked against the vendor's SHA-256 when one is given
     (recorded on first download otherwise), and entered as a file of its own tool; a program
-    names its license and version for the license inventory.
+    names its license and version for the license inventory. With --kind source: the complete
+    source archive of a program the project added, for exactly the version it ships (LIC-04): it
+    goes into the sources attachment of every release, as the source packages do; an earlier
+    source of the same program for another version goes.
 
 bundle: the attachments of the release vX.Y.Z (REL-01, REL-04): one archive per architecture
     with what the build takes from the release, the source packages, the SBOMs, the list of every
@@ -57,6 +61,8 @@ Usage:
     python scripts/toolchain.py update [tools] [sources] [inventory]   (all if none named)
     python scripts/toolchain.py add --tool <name> --arch x86_64|aarch64|any [--kind tool|model]
         [--license <SPDX> --version <v>] [--sha256 <hex>] [--from source|release] <https url>
+    python scripts/toolchain.py add --kind source --tool <name> --arch any --version <v>
+        [--sha256 <hex>] <https url>
     python scripts/toolchain.py bundle --name <name> --version X.Y.Z --out <folder>
     python scripts/toolchain.py split-image --archive <saved.tar> --image <name:tag@digest>
         --arch x86_64|aarch64 --out <file.tar>
@@ -165,6 +171,9 @@ PYTHON_REPOSITORY = "astral-sh/python-build-standalone"
 PYTHON_ASSET = "cpython-{version}+{build}-{arch}-unknown-linux-gnu-{flavor}.tar.gz"
 # The tools `update` manages; files of other tools in targets.toml belong to the project.
 MANAGED_TOOLS = frozenset({*GITHUB_TOOLS, "node", BROWSER, "python"})
+# The tools of the source packages and SBOMs `update` writes; other source archives are the
+# project's own (`add --kind source`) and stay.
+SOURCE_TOOLS = license_tool.TOOLCHAIN_SOURCE_TOOLS
 FOLDERS = {
     "python": "python",
     "tool": "tools",
@@ -863,7 +872,7 @@ def update_sources(recorded: Recorded, apt: Apt) -> None:
     sources = [{**entry, "from": "sources"} for entry in source_entries(recorded, apt, snapshot)]
     sboms = sbom_entries()
     npm = npm_source_entries(recorded)
-    write_entries(("source", "sbom"), sources + sboms + npm)
+    write_entries(("source", "sbom"), sources + sboms + npm, SOURCE_TOOLS)
     size = sum(entry["size"] for entry in sources) / 1e6
     log(f"{len(sources)} source files ({size:.0f} MB), {len(sboms)} SBOMs and {len(npm)} npm")
     log("source archives verified")
@@ -1729,12 +1738,41 @@ def matching(pattern: str) -> Any:
     return check
 
 
-def add_file(args: argparse.Namespace) -> None:
-    """Load a file the project brings itself, record its SHA-256 and size, and write its entry."""
+def source_checks(args: argparse.Namespace, entries: list[dict[str, Any]]) -> None:
+    """Stop unless a source archive is for a program of the project, in the version it ships."""
+    if args.arch != "any" or args.origin is not None or args.license:
+        sys.exit(
+            "toolchain: a source archive is for every architecture and goes into the sources "
+            "attachment; use --arch any, without --from and --license"
+        )
+    if not args.version:
+        sys.exit("toolchain: a source archive needs --version, its program's version (LIC-04)")
+    versions = {
+        str(e.get("version", ""))
+        for e in entries
+        if e["kind"] == "tool" and e.get("tool") == args.tool and e.get("license")
+    }
+    if not versions:
+        sys.exit(
+            f"toolchain: {args.tool} is no program of the project; add the program first "
+            "(--license and --version)"
+        )
+    if args.version not in versions:
+        shipped = ", ".join(sorted(versions))
+        sys.exit(
+            f"toolchain: {args.tool} ships version {shipped}; its source must be of exactly that "
+            "version (LIC-04)"
+        )
+
+
+def checked_addition(args: argparse.Namespace) -> tuple[str, list[dict[str, Any]]]:
+    """Stop on what would break the toolchain; return the file's name and the entries."""
     if args.tool in MANAGED_TOOLS:
         sys.exit(
             f"toolchain: update manages {args.tool}; change its version in targets.toml instead"
         )
+    if args.tool in SOURCE_TOOLS:
+        sys.exit(f"toolchain: update writes the sources of {args.tool}; choose another name")
     if args.arch != "any" and args.arch not in ARCHITECTURES:
         sys.exit(f"toolchain: {args.arch} is not in [toolchain] architectures")
     name = Path(urllib.parse.unquote(urllib.parse.urlparse(args.url).path)).name
@@ -1745,19 +1783,41 @@ def add_file(args: argparse.Namespace) -> None:
         sys.exit(f"toolchain: {name} is in targets.toml already")
     if args.kind == "tool" and not (args.license and args.version):
         sys.exit("toolchain: a program needs --license and --version (LIC-01)")
+    if args.kind == "source":
+        source_checks(args, entries)
+    return name, entries
+
+
+def check_size(name: str, size: int, origin: str) -> None:
+    """Stop for a file too large for a release; name the large zone (REL-03, REL-10)."""
+    if size >= VERY_LARGE and origin == "sources":
+        sys.exit(f"toolchain: {name} is 2 GiB or larger; GitHub takes no such file (REL-10)")
+    if size >= VERY_LARGE and origin != "source":
+        sys.exit(f"toolchain: {name} is 2 GiB or larger; add it with --from source (REL-03)")
+    if LARGE <= size < VERY_LARGE and origin == "release":
+        log(f"{name} is in the large zone; --from source is the owner's alternative (REL-03)")
+
+
+def add_file(args: argparse.Namespace) -> None:
+    """Load a file the project brings itself, record its SHA-256 and size, and write its entry."""
+    name, entries = checked_addition(args)
+    origin = "sources" if args.kind == "source" else args.origin or "source"
     expected = args.sha256.lower() if args.sha256 else None
     digest, size = store(TOOLCHAIN / FOLDERS[args.kind], name, args.url, expected)
     if expected is None:
         log(f"{name}: SHA-256 {digest} recorded; compare it with the one the vendor publishes")
-    if size >= VERY_LARGE and args.origin != "source":
-        sys.exit(f"toolchain: {name} is 2 GiB or larger; add it with --from source (REL-03)")
-    if LARGE <= size < VERY_LARGE and args.origin == "release":
-        log(f"{name} is in the large zone; --from source is the owner's alternative (REL-03)")
+    check_size(name, size, origin)
     new = {"name": name, "kind": args.kind, "tool": args.tool, "arch": args.arch, "sha256": digest}
-    new |= {"size": size, "source": args.url, "from": args.origin}
+    new |= {"size": size, "source": args.url, "from": origin}
     if args.license:  # a vendor program of the runtime image: into the license inventory (LIC-01)
         new |= {"license": args.license, "version": args.version or ""}
     own = [e for e in entries if e["kind"] == args.kind and e.get("tool") == args.tool]
+    if args.kind == "source":  # the source of exactly the shipped version (LIC-04)
+        new |= {"version": args.version}
+        for old in own:
+            if old.get("version") != args.version:
+                log(f"{old['name']}: the source of {args.tool} {old.get('version')} goes")
+        own = [e for e in own if e.get("version") == args.version]
     write_entries((args.kind,), [*own, new], frozenset({args.tool}))
     log(f"{name} entered for {args.tool} ({args.arch}); it goes with the next release (REL-01)")
 
@@ -1873,9 +1933,11 @@ def main() -> None:
     add = commands.add_parser("add", help="add a file the project brings itself")
     add.add_argument("--tool", required=True, type=matching(r"[a-z0-9][a-z0-9._-]*"))
     add.add_argument("--arch", required=True, choices=[*KNOWN_ARCHITECTURES, "any"])
-    add.add_argument("--kind", default="tool", choices=["tool", "model", "wheel", "license"])
+    add.add_argument(
+        "--kind", default="tool", choices=["tool", "model", "wheel", "license", "source"]
+    )
     add.add_argument("--sha256", type=matching(r"[0-9a-fA-F]{64}"))
-    add.add_argument("--from", dest="origin", default="source", choices=["release", "source"])
+    add.add_argument("--from", dest="origin", choices=["release", "source"])
     add.add_argument("--license", type=matching(r"[A-Za-z0-9.+() -]+"))
     add.add_argument("--version", type=matching(r"[A-Za-z0-9][A-Za-z0-9._+~-]*"))
     add.add_argument("url", type=matching(r'https://[^\s"\\]+'))
