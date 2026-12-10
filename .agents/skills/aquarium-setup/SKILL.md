@@ -53,8 +53,9 @@ the map of all skills are there. The plan and its mandatory items are in `aquari
    --backup-working-data yes|no --dry-run`. Compare every pruned block, pointer file, removed GitHub file and archived
    file with the plan; anything unexpected is cleared now.
 4. **Run** the same without `--dry-run`. It prunes the unused blocks, `example` and `example-db`, the template-only
-   files, the pointer files of unused AI tools and an unused interface language (SET-03 to SET-05, SET-11); sets name,
-   version `0.0.0`, description, license and owner (SET-09, SET-10); decouples toolchain and images (SET-07, SET-08);
+   files and parts of the documents, the pointer files of unused AI tools and an unused interface language (SET-03 to
+   SET-05, SET-11); sets name, version `0.0.0`, description, license and owner (SET-09, SET-10); writes the project's
+   source into `docs/installation.md` (SET-11); decouples toolchain and images (SET-07, SET-08);
    writes `LICENSE`, the project README, the document skeleton, `AGENTS.md` sections 1, 6 (a summary the agent
    completes, DOC-11) and 9, and the missing `records/` (SET-11, SET-12); removes the GitHub files that `permissions`
    and `ci` do not need and writes Dependabot's settings for a project on GitHub (REL-11, REL-02); writes the depth,

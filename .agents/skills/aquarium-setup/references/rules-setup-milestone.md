@@ -102,9 +102,13 @@ template itself (the matrix of pruned block combinations, its README and release
 the template's own releases (`standards-release.yml`, `scripts/standards_release.py`), the template's README with its
 pictures and its page on Aquarium Core, and its security policy. The template README is replaced by the project README
 built from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
-`SECURITY.md` by the project's skeleton (SET-11, REL-11).
+`SECURITY.md` by the project's skeleton (SET-11, REL-11). The parts of the shipped documents in `docs/` that speak
+only about the template (how Aquarium itself is developed, the choice of a template and its variants, the checks of
+the template's own repository) stand between the HTML comments `aquarium:begin template` and `aquarium:end template`,
+or end their line with the HTML comment `aquarium:template`; they have no name and stand nowhere else.
 
-`scripts/prune` removes them together with the unused blocks.
+`scripts/prune` removes them together with the unused blocks (`--template-only`). A restore of a block and an update
+of the standards never bring them back (BLK-05, REL-13).
 
 **Why.** These files serve the Aquarium template repository, not the project. Left in place they would run template
 workflows in the project's CI and present the template instead of the program.
@@ -288,9 +292,10 @@ documentation languages the user chose (DOC-06): English only, English and Germa
 (`ui_languages`, UI-15), the step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German.
 Documents of pruned blocks are already gone (SET-03). `scripts/setup apply` creates the documents of DOC-03 the
 template does not bring, in the chosen form and in the frame of DOC-03, adds their rows to the map `docs/README.md`,
-and lists the template's documents that still need the form. The agent replaces what the template's documents say
-about the template itself (its clone, the choice of a template) with the program's own, and fills the project-owned
-sections of `AGENTS.md` that the approved plan already answers (DOC-11).
+and lists the template's documents that still need the form. What the template's documents say only about the
+template went with its markers (SET-04); `apply` writes the project's source into the first steps of
+`docs/installation.md`: the clone of its repository, or for local only its folder. The agent words what is left for
+the program, and fills the project-owned sections of `AGENTS.md` that the approved plan already answers (DOC-11).
 
 **Why.** Documentation is part of every step (DOC-09). With the skeleton in place from the start, every step only
 fills in its own section.

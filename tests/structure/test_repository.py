@@ -25,7 +25,7 @@ from app.catalog.commands import COMMANDS
 from app.entrypoints.application import StartOptions
 from app.kernel.paths import AppPaths
 from app.platform.i18n import load_texts
-from blocks import BLOCKS, MARKER, ROOT, files, owners, text, with_dependents
+from blocks import BLOCKS, MARKER, ROOT, TEMPLATE, files, owners, text, with_dependents
 
 SKILLS = ROOT / ".agents" / "skills"
 MAIN_SKILL = SKILLS / "aquarium-main"
@@ -107,6 +107,21 @@ def test_block_markers_are_balanced_and_name_real_blocks() -> None:
         content = text(name)
         if content is not None:
             _check_markers(name, content)
+
+
+def test_only_the_documents_mark_what_speaks_about_the_template() -> None:
+    """SET-04: the template's own parts are Markdown in `docs/`, never code or a skill."""
+    marked = {
+        name
+        for name in files()
+        if (content := text(name)) is not None
+        for line in content.splitlines()
+        if any(tag == prune.TEMPLATE_MARKER for _, tag in prune.markers_in(line))
+    }
+    assert sorted(name for name in marked if not name.startswith("docs/")) == []
+    # The setup removed them in a project; the template marks at least these outside any block
+    # (SET-11), and a copy without a block lost what that block's lines carried.
+    assert ({"docs/installation.md", "docs/faq.md"} if TEMPLATE else set()) <= marked
 
 
 _SHELL_FUNCTION = re.compile(r"^([a-z_][a-z0-9_]*)\(\) \{", re.MULTILINE)
@@ -205,11 +220,12 @@ def _check_markers(name: str, text: str) -> None:
         "block": set(BLOCKS.get("block", {})),
         "language": set(BLOCKS.get("language", {})),
         "pointer": set(BLOCKS.get("pointer", {})),
+        # The parts that speak only about the template have no name (SET-04).
+        "template": {""},
     }
     for number, line in enumerate(text.splitlines(), 1):
-        for action, r_kind, r_name, s_kind, s_name in MARKER.findall(line):
+        for action, (kind, target) in prune.markers_in(line):
             place = f"{name}:{number}"
-            kind, target = (r_kind, r_name) if action else (s_kind, s_name)
             assert target in known[kind], f"{place}: unknown {kind} {target}"
             if action == "begin":
                 assert open_tag is None, f"{place}: nested {kind} {target}"

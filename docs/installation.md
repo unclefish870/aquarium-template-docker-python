@@ -11,8 +11,8 @@ systems such as a NAS, and a reverse proxy with HTTPS. Running it day by day (lo
 ## From nothing to a running program
 
 The way for a reader who has never used Docker, on one computer. It ends with the program in the browser at
-`http://localhost:8080`. Aquarium is developed this way, on Windows with WSL2 (Ubuntu, x86-64 and ARM64); on Linux
-the steps are the same from step 2 on.
+`http://localhost:8080`. On Linux the steps are the same from step 2 on.
+Aquarium is developed this way, on Windows with WSL2 (Ubuntu, x86-64 and ARM64). <!-- aquarium:template -->
 
 **1. A Linux environment.** The program runs in a Linux container, and Docker needs Linux for that.
 
@@ -42,8 +42,10 @@ cd ~
 git clone https://github.com/unclefish870/aquarium-template-docker-python.git
 cd aquarium-template-docker-python
 ```
+<!-- aquarium:begin template -->
 
 For a project of your own, create its repository as the README's quickstart shows; the steps below stay the same.
+<!-- aquarium:end template -->
 
 **4. Check the computer.** `scripts/doctor` names everything that is missing or too small, with the fix for this
 system ([Checking a computer](#checking-a-computer)):

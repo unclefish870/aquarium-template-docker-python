@@ -460,6 +460,59 @@ def _assert_metadata_and_notices(repo: Path) -> None:
     assert "jwcrypto" not in names
 
 
+def _assert_the_documents_speak_about_the_project(repo: Path) -> None:
+    """SET-04, SET-11: what speaks only about the template went with its markers."""
+    marker = "aquarium" + ":"
+    for path in (repo / "docs").rglob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        assert f"{marker}template" not in text, path
+        assert f"{marker}begin template" not in text, path
+    installation = (repo / "docs" / "installation.md").read_text(encoding="utf-8")
+    assert "git clone https://github.com/janedoe/ledger-box.git\ncd ledger-box\n" in installation
+    assert "aquarium-template-docker-python" not in installation
+    assert "For a project of your own" not in installation
+    faq = (repo / "docs" / "faq.md").read_text(encoding="utf-8")
+    assert "Atoll" not in faq
+    assert "Can I look around" not in faq
+    assert "### What does my computer need?" in faq
+    assert "in the template only" not in (repo / "docs" / "development.md").read_text(
+        encoding="utf-8"
+    )
+
+
+_LEDGER_CLONE = "git clone https://github.com/janedoe/ledger.git\ncd ledger\n"
+
+
+@pytest.mark.parametrize(
+    ("variant", "repository", "expected"),
+    [
+        ("github", "https://github.com/janedoe/ledger/", _LEDGER_CLONE),
+        ("local-first", "https://github.com/janedoe/ledger", _LEDGER_CLONE),
+        ("local-only", "", "```bash\ncd ~/ledger\n```\n"),
+    ],
+)
+def test_the_installation_names_the_project_s_source(
+    tmp_path: Path, variant: str, repository: str, expected: str
+) -> None:
+    """SET-11, DOC-08: the first steps clone the project, or start in its folder."""
+    for rel in ("config/build/targets.toml", "docs/installation.md"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, tmp_path / rel)
+    config = setup_tool.SetupConfig(
+        name="ledger",
+        description="A ledger.",
+        owner="Jane Doe",
+        git_variant=variant,
+        repository=repository,
+    )
+    written = setup_tool._write_install_source(tmp_path, config)
+    assert written == (["docs/installation.md"] if TEMPLATE else [])
+    text = (tmp_path / "docs/installation.md").read_text(encoding="utf-8")
+    if TEMPLATE:
+        assert expected in text
+        assert "aquarium-template-docker-python" not in text
+
+
 def _assert_project_owner_and_core_green(repo: Path, report: setup_tool.SetupReport) -> None:
     manifest = prune.load_manifest(repo)
     assert "project" in manifest
@@ -554,6 +607,7 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     assert all(f"!/{path}" in (repo / ".gitignore").read_text(encoding="utf-8") for path in small)
     assert (repo / "docs" / "functional-spec.md").is_file()
     assert any("DOC-06" in step for step in report.next_actions)
+    _assert_the_documents_speak_about_the_project(repo)
     _assert_project_owner_and_core_green(repo, report)
 
     (repo / "frontend" / "node_modules").unlink()

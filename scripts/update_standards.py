@@ -507,6 +507,9 @@ def _pruned_markers(
         | {("language", name) for name in pruned_langs}
         | {("pointer", name) for name in pruned_pointers}
     )
+    # The setup removed what speaks only about the template; an update keeps it away (SET-04).
+    if "template_only" in template_manifest and "template_only" not in project_manifest:
+        markers.add(prune.TEMPLATE_MARKER)
     return markers, active_pointers, sorted(pruned_pointers)
 
 

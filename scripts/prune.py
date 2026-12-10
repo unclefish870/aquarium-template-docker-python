@@ -2,7 +2,7 @@
 """Prunes and restores Aquarium building blocks (BLK-03, BLK-05, SET-03, SET-04, SET-05, SET-11).
 
 Reads config/build/blocks.toml and removes everything that belongs to the chosen blocks, optional
-UI languages, unused AI pointer files or template-only files: their own files, marked lines and
+UI languages, unused AI pointer files or template-only parts: their own files, marked lines and
 regions in shared files (deleting any non-empty file that becomes empty after markers go), i18n
 text keys, Python packages in pyproject.toml, npm packages and keys in frontend/package.json, and
 tool or runtime Debian package entries in config/build/targets.toml while keeping every source
@@ -34,11 +34,17 @@ PYPROJECT_PATH = Path("pyproject.toml")
 PACKAGE_JSON_PATH = Path("frontend/package.json")
 I18N_DIR = Path("config/frontend/i18n")
 
-# Matches single-line and region markers for blocks, optional languages and pointer files.
+# Matches single-line and region markers for blocks, optional languages and pointer files, and
+# the nameless ones of the parts of a document that speak only about the template (SET-04). These
+# stand only in Markdown and only as a whole HTML comment, so that a text naming them is none.
 MARKER = re.compile(
     r"aquarium:(begin|end) (block|language|pointer) ([\w-]+)"
     r"|aquarium:(block|language|pointer) ([\w-]+)"
+    r"|<!-- aquarium:(begin|end) (template) -->"
+    r"|<!-- aquarium:(template) -->"
 )
+# The `(kind, name)` pair of the template-only markers, which have no name.
+TEMPLATE_MARKER = ("template", "")
 # Files skipped when walking a repository tree for markers or owned files.
 _SKIP_DIRS = frozenset({".git", "playground", "toolchain", "node_modules", ".venv"})
 _SKIP_MARKER_FILES = frozenset({"uv.lock", "frontend/package-lock.json"})
@@ -82,6 +88,7 @@ class Selection:
             {("block", name) for name in self.blocks}
             | {("language", name) for name in self.languages}
             | {("pointer", name) for name in self.pointers}
+            | ({TEMPLATE_MARKER} if self.template_only else set())
         )
 
     def sections(self) -> set[str]:
@@ -253,7 +260,11 @@ def with_requirements(manifest: dict[str, Any], wanted: set[str], present: set[s
 
 
 def without_markers(content: str, removed: set[tuple[str, str]]) -> str:
-    """Removes every line or region marked for a `(kind, name)` pair in `removed`."""
+    """Removes every line or region marked for a `(kind, name)` pair in `removed`.
+
+    A line may carry several single-line markers (a table row of a block that speaks only about
+    the template); it goes when any of them is removed.
+    """
     if not removed:
         return content
     kept: list[str] = []
@@ -265,18 +276,36 @@ def without_markers(content: str, removed: set[tuple[str, str]]) -> str:
         elif inside is not None:
             if action == "end" and tag == inside:
                 inside = None
-        elif action != "line" or tag not in removed:
+        elif action != "line" or not line_tags(line) & removed:
             kept.append(line)
     return "".join(kept)
+
+
+def _tag_of(found: re.Match[str]) -> tuple[str, tuple[str, str]]:
+    if found.group(1):
+        return found.group(1), (found.group(2), found.group(3))
+    if found.group(4):
+        return "line", (found.group(4), found.group(5))
+    if found.group(6):
+        return found.group(6), TEMPLATE_MARKER
+    return "line", TEMPLATE_MARKER
 
 
 def _parse_marker(line: str) -> tuple[str | None, tuple[str, str] | None]:
     found = MARKER.search(line)
     if found is None:
         return None, None
-    if found.group(1):
-        return found.group(1), (found.group(2), found.group(3))
-    return "line", (found.group(4), found.group(5))
+    return _tag_of(found)
+
+
+def markers_in(line: str) -> list[tuple[str, tuple[str, str]]]:
+    """Every marker on `line` as `(action, (kind, name))`, action `begin`, `end` or `line`."""
+    return [_tag_of(found) for found in MARKER.finditer(line)]
+
+
+def line_tags(line: str) -> set[tuple[str, str]]:
+    """The `(kind, name)` pairs of every single-line marker on `line`."""
+    return {tag for action, tag in markers_in(line) if action == "line"}
 
 
 def without_sections(manifest_text: str, headers: set[str]) -> str:
@@ -1036,11 +1065,30 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
     _restore_marked_regions(root, template, effective, report, present, dry_run=dry_run)
     _restore_structured_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
     if not dry_run:
+        if "template_only" not in cur_manifest:
+            _drop_template_parts(root, [*report.restored_files, *report.updated_files])
         tidy(root, [*report.restored_files, *report.updated_files])
         _post_restore_hooks(
             root, tpl_manifest, effective, relock=relock, regenerate_docs=regenerate_docs
         )
     return report
+
+
+def _drop_template_parts(root: Path, names: list[str]) -> None:
+    """Removes what speaks only about the template from restored text (SET-04, BLK-05).
+
+    A restored file or region comes from the template; a project whose setup removed the
+    template's own parts keeps them away.
+    """
+    for name in names:
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        content = read_text(path)
+        if content is not None and (updated := without_markers(content, {TEMPLATE_MARKER})) != (
+            content
+        ):
+            path.write_text(updated, encoding="utf-8")
 
 
 def _restore_owned_files(  # noqa: PLR0913 - mirrors prune file pass
@@ -1146,9 +1194,10 @@ def _extract_hunks(lines: list[str], wanted: set[tuple[str, str]]) -> list[_Hunk
             end = _find_region_end(lines, index, tag)
             hunks.append(_make_hunk(lines, index, end + 1, tag))
             index = end + 1
-        elif action == "line" and tag in wanted:
+        elif action == "line" and (tags := line_tags(lines[index]) & wanted):
+            tag = min(tags)
             end = index + 1
-            while end < len(lines) and _parse_marker(lines[end]) == ("line", tag):
+            while end < len(lines) and tag in line_tags(lines[end]):
                 end += 1
             hunks.append(_make_hunk(lines, index, end, tag))
             index = end
