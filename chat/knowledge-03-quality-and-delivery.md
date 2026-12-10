@@ -3454,7 +3454,7 @@ Reading, changing and checking the Dockerfile: [guide-image.md](references/guide
 
 Then: build (`scripts/dev true` builds the dev stage; the image through `docker compose build` or the image gates),
 check that the program finds it, write its wrapper and its row in `docs/security.md` (`aquarium-security`), and its
-license in the inventory (`aquarium-stack`; a GPL program also needs its source, LIC-04). Prefer Debian's package when
+license in the inventory (`aquarium-stack`; a copyleft program also needs its source, `add --kind source`, LIC-04). Prefer Debian's package when
 Debian has a version that fits: its license and source come with the Debian inventory and the sources attachment of the release.
 Step by step, with an example: [guide-image.md](references/guide-image.md) §3–§4.
 
@@ -4523,9 +4523,9 @@ update of its own (`aquarium-stack`, packages and tools).
 Example: the program needs a command-line tool `mytool`, published on GitHub with a `SHA256SUMS` file, one archive per
 architecture, not in Debian.
 
-1. **Check it first** (`aquarium-stack`): the purpose, the license (a copyleft program from its vendor fails the
-   license audit, because its source cannot go with the release: take one under a permissive license, or Debian's
-   package of it, LIC-03, LIC-04), that it runs on glibc without further libraries.
+1. **Check it first** (`aquarium-stack`): the purpose, the license (prefer one under a permissive license or
+   Debian's package of it; a copyleft program from its vendor needs its complete source in the release, step 3,
+   LIC-03, LIC-04), that it runs on glibc without further libraries.
 2. **Add it**, once per architecture, from its source when the vendor is dependable (REL-03):
 
    ```bash
@@ -4536,7 +4536,18 @@ architecture, not in Debian.
    `add` takes the file from its source; `--from release` archives it, for a vendor that is not dependable. A
    program names its license (SPDX) and version, which the license inventory needs. Without
    `--sha256` the checksum is recorded at the first download; take the vendor's when it publishes one.
-3. **Install it in `build`**, after the line that copies `native`:
+3. **Under a copyleft license (GPL, LGPL, MPL, AGPL), its source too:** the vendor's complete source archive of exactly
+   the same version, once for every architecture:
+
+   ```bash
+   scripts/update_toolchain add --kind source --tool mytool --arch any --version 1.2.0 --sha256 <hex> https://…/mytool-1.2.0.tar.gz
+   ```
+
+   It goes into the sources attachment of every release and never into the image; `THIRD_PARTY_NOTICES.md` names it.
+   A new version of the program needs the source of the new version, and adding it removes the old one. A
+   weak-copyleft program also needs the user's approval in `[[approved_weak_copyleft]]` (`ecosystem = "tool"`), an
+   AGPL program the user's explicit decision first (W3).
+4. **Install it in `build`**, after the line that copies `native`:
 
    ```dockerfile
    # mytool for the module <name> (SEC-02), from the fetch stage; only its binary and license go on.
@@ -4552,11 +4563,11 @@ architecture, not in Debian.
 
    The `build` stage already makes `/opt/aquarium` readable for every user ID and copies it into `runtime`. If the
    tests run it in the dev container too, install it there the same way.
-4. **The wrapper** calls `Path("/opt/aquarium/bin/mytool")` through the tool runner (`aquarium-security` §2,
+5. **The wrapper** calls `Path("/opt/aquarium/bin/mytool")` through the tool runner (`aquarium-security` §2,
    `aquarium-backend`), and describes the tool for the tool directory.
-5. **The license** goes into the inventory and `THIRD_PARTY_NOTICES.md` from the entry's `license` and `version`
-   (`scripts/licenses generate`, `aquarium-stack`); the audit refuses one under a copyleft license (LIC-04). The ldd
-   gate checks that it finds its libraries.
+6. **The license** goes into the inventory and `THIRD_PARTY_NOTICES.md` from the entry's `license` and `version`
+   (`scripts/licenses generate`, `aquarium-stack`); the audit refuses one under a copyleft license without the source
+   archive of its version (LIC-04). The ldd gate checks that it finds its libraries.
 
 **Model files** follow the same way with `--kind model`; they arrive in `/fetch/models/` and go to
 `/opt/aquarium/models/` in `build`. A file of 500 MiB or more takes `--from source`, one of 2 GiB or more must (REL-03).
@@ -6403,14 +6414,15 @@ Step by step, removing, the self-provided exception and what to run afterward:
 | Weak copyleft | LGPL, MPL-2.0 | only unchanged and replaceable, after the user's decision (W3), an `[[approved_weak_copyleft]]` entry | yes |
 | Strong copyleft | GPL | never | yes, with its source (LIC-03, LIC-04) |
 | Network copyleft | AGPL | never | only after the user's explicit decision |
-| Proprietary, unclear, none | – | only on the user's explicit wish, then no publication (PRI-08) | only on the user's explicit wish |
+| Proprietary, unclear, none | – | only on the user's explicit wish; publishing advised against (PRI-08) | only on the user's explicit wish |
 
 - **The program's license is the user's** (`license`): the agent recommends MIT and explains the others; the notice of
   the Aquarium template stays in `THIRD_PARTY_NOTICES.md` and the license collection (LIC-01).
 - **Everything shipped is in the inventory:** Python and npm packages, the tools and files of `targets.toml`, the
   Debian runtime packages, what the runtime wheels and CPython compile in. `scripts/licenses generate` writes it,
   `scripts/licenses audit` (full gates) checks it against `config/build/licenses.toml` and stops a release on a class
-  that is not allowed or a decision that is missing (LIC-05).
+  that is not allowed or a decision that is missing (LIC-05); a component the user decided to keep against its license
+  (`[[user_decision]]`) is a warning (PRI-08).
 - **Metadata that lies or is missing** gets a `[[metadata_override]]` with the evidence where the license was found;
   a compiled wheel without an SBOM gets a `[[native_wheel]]` entry for exactly its version.
 
@@ -6514,8 +6526,10 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
   reason.
 - A package without an owner in `config/build/blocks.toml`, without its license class, or with a class the matrix
   does not allow without the user's decision.
-- A GPL or AGPL component imported or linked; an unclear or missing license treated as permissive.
-- A component that is not open source or has no license in a program that is published (PRI-08).
+- A GPL or AGPL component imported or linked without the user's decision; an unclear or missing license treated as
+  permissive.
+- A component kept against its license without naming the duty, without offering the compliant way first, or without
+  its `[[user_decision]]` entry (PRI-08); a refusal to go on when the user has decided.
 - All packages updated at once; an update that loosens a check; a major version of a package tool without the user.
 - An upload of toolchain files, a push or a release without the user's permission.
 
@@ -6573,11 +6587,15 @@ template's notice": violates the MIT license.
 | --- | --- | --- | --- |
 | Permissive | MIT, BSD, Apache-2.0, PSF, ISC, Zlib, 0BSD, public domain | yes | yes |
 | Font license | OFL-1.1 | yes, as font files bundled with the program: with the license text, never sold on their own, a modified font without its Reserved Font Names | yes |
-| Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package; from its vendor refused by the audit (LIC-04) |
-| Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, as Debian's package, with source obligation (LIC-04); from its vendor refused by the audit |
-| Network copyleft | AGPL | never | only after the user's explicit decision (W3), as Debian's package; from its vendor refused by the audit (LIC-04) |
-| Proprietary, licensed | – | only on the user's explicit wish, when open source is not reasonably possible; then no publication (PRI-08) | as import, if the license allows shipping |
-| Unclear or no license | – | only on the user's explicit wish, when open source is not reasonably possible; then local only (PRI-08) | as import |
+| Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package, or from its vendor with its source archive in the release (LIC-04) |
+| Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, as Debian's package or from its vendor with its source archive in the release (source obligation, LIC-04) |
+| Network copyleft | AGPL | never | only after the user's explicit decision (W3), as Debian's package or from its vendor with its source archive in the release (LIC-04) |
+| Proprietary, licensed | – | only on the user's explicit wish, when open source is not reasonably possible; publishing advised against (PRI-08) | as import, if the license allows shipping |
+| Unclear or no license | – | only on the user's explicit wish, when open source is not reasonably possible; local only advised (PRI-08) | as import |
+
+The matrix is what the agent proposes and what the license audit checks. A component against it, or one whose license
+duties are not met, is the user's decision after the agent's warning (PRI-08): recorded as `[[user_decision]]`, the
+audit reports it as a warning. The Aquarium template itself meets every duty of its licenses.
 
 Development tools that are never shipped are judged by whether their license restricts publishing the project
 (PRI-08). The template ships four weak-copyleft runtime packages, unchanged and listed under
@@ -6623,9 +6641,12 @@ would exclude many essential tools.
 5. include the licenses of all statically linked libraries.
 
 A program from Debian's packages (the group `runtime`) meets the third point: its source package goes into the sources
-attachment. The toolchain cannot carry the source archive of a program from its vendor, and the address of its
-download is no source, so the license audit refuses a vendor's program under any copyleft license (weak, strong or
-network); the agent takes one under a permissive license or Debian's package.
+attachment. A program from its vendor meets it with its source archive: `scripts/update_toolchain add --kind source`
+enters the vendor's complete source of exactly the shipped version, which goes into the sources attachment of every
+release. The address of the download is no source, so the license audit refuses a vendor's program under any copyleft
+license (weak, strong or network) without the archive of its version, and a weak-copyleft one without its approval
+(LIC-02). The agent still prefers a program under a permissive license or Debian's package. A user who ships a
+program without meeting these duties decides so after the agent's warning (PRI-08).
 
 **Why.** These are the conditions under which the GPL allows distribution. Meeting them is what makes shipping the
 tool legal.
@@ -6665,7 +6686,8 @@ another version and a component without a license text stop the inventory; it is
 audit (`scripts/licenses audit`, over `uv.lock` with `importlib.metadata`, `package-lock.json`,
 `targets.toml` and the policy in `config/build/licenses.toml`) runs in the full gates and blocks the release workflow
 if a component's class is not allowed or its decision is missing; an approval of a weak-copyleft component holds for
-the license it was given for. Published images come with an SBOM (syft) and with the base image's source packages and
+the license it was given for. A component the user decided to keep against its license (`[[user_decision]]`, PRI-08) is
+reported as a warning and blocks nothing. Published images come with an SBOM (syft) and with the base image's source packages and
 SBOM (REL-04). The license table is drafted in the plan (`dependencies`).
 
 **Why.** Compliance that is generated and checked does not depend on someone remembering a new dependency.
@@ -7344,7 +7366,7 @@ SPDX expression and `evidence` naming the file and its place (§4). A component 
 its author with all rights reserved: it is not taken, also not from a registry. The way out is a request to the author
 for a license or a written permission (sent by the user, never by the agent), else a replacement, else custom code
 written from the function, never from the foreign code. Only on the user's explicit wish, when no open-source way is
-reasonable, does such a component go in, and then the program is never published (PRI-08).
+reasonable, does such a component go in, and the agent advises against publishing the program (PRI-08).
 
 A dual license ("MIT OR Apache-2.0") is read as the user may choose; the more permissive branch decides the class. An
 `AND` means both apply; the stricter decides.
@@ -7355,15 +7377,15 @@ A dual license ("MIT OR Apache-2.0") is read as the user may choose; the more pe
 | --- | --- | --- | --- |
 | Permissive (MIT, BSD, Apache-2.0, ISC, PSF, Zlib, 0BSD, Unlicense, CC0 …) | yes | yes | yes |
 | Font (OFL-1.1) | as font files, unchanged, with the text; never sold alone; a changed font without its reserved names | yes | yes |
-| Weak copyleft (LGPL, MPL-2.0) | only unchanged and replaceable (a package file of its own in the image), with license text and source reference, after the user's decision (W3) | as Debian's package; from its vendor refused by the audit (LIC-04) | yes; the audit does not ask |
-| Strong copyleft (GPL) | never | as Debian's package, whose source the release carries (LIC-04); from its vendor refused by the audit | yes, when it does not restrict publishing the project |
-| Network copyleft (AGPL) | never | only after the user's explicit decision (W3), as Debian's package; from its vendor refused by the audit (LIC-04) | refused by the audit |
-| Not open source, unclear, none | only on the user's explicit wish, then no publication (PRI-08) | the same | a good reason and the user's consent |
+| Weak copyleft (LGPL, MPL-2.0) | only unchanged and replaceable (a package file of its own in the image), with license text and source reference, after the user's decision (W3) | as Debian's package, or from its vendor with its source archive in the release and an approval (LIC-04) | yes; the audit does not ask |
+| Strong copyleft (GPL) | never | as Debian's package, whose source the release carries, or from its vendor with its source archive in the release (LIC-04) | yes, when it does not restrict publishing the project |
+| Network copyleft (AGPL) | never | only after the user's explicit decision (W3), as Debian's package or from its vendor with its source archive in the release (LIC-04) | refused by the audit |
+| Not open source, unclear, none | only on the user's explicit wish; publishing advised against (PRI-08) | the same | a good reason and the user's consent |
 
 - **Calling a program is aggregation (LIC-03):** a GPL program behind the tool runner leaves the program's code under
   its own license. A Python binding that links the GPL library into the process does not: Exiv2 as a program is
   allowed, `py3exiv2` is not. Shipped in the image, the program comes from Debian (`exiv2`), whose source package the
-  release carries; a copyleft program from its vendor fails the audit (LIC-04).
+  release carries; a copyleft program from its vendor needs its source archive in the release (LIC-04).
 - **What reaches the browser counts as shipped:** an npm dependency whose code goes into the built files is judged like
   a runtime package; a build or test tool is development only.
 - **The whole tree counts:** a permissive package that pulls in a GPL one is a GPL problem. Look at the transitive
@@ -7377,8 +7399,9 @@ A dual license ("MIT OR Apache-2.0") is read as the user may choose; the more pe
 | Entry | When | Fields |
 | --- | --- | --- |
 | `[[metadata_override]]` | the metadata is missing, vague or wrong | `ecosystem` (`python`, `npm`), `name`, `license` (SPDX), `source`, `evidence` (which file, where) |
-| `[[approved_weak_copyleft]]` | a weak-copyleft package at runtime, after the user's decision | `ecosystem`, `name`, `license` exactly as the package states it, `source` (its repository), `reason` |
+| `[[approved_weak_copyleft]]` | a weak-copyleft package or vendor program at runtime, after the user's decision | `ecosystem` (`tool` for a vendor's program), `name`, `license` exactly as the package states it, `source` (its repository), `reason` |
 | `[[native_wheel]]` with `[[native_wheel.bundle]]` | a compiled runtime wheel without an SBOM of its own; `scripts/update_toolchain update` stops until it has one | `name`, `version` (exactly the locked one), `evidence` (how the wheel is built); per library it compiles in: `name`, `version`, `license`, `source`, `text_url`, `text_sha256` |
+| `[[user_decision]]` | the user keeps a component against LIC-02 or without meeting a duty of its license, after the agent's warning (PRI-08) | `ecosystem`, `name`, `version` and `license` as the audit reads them, `duty` (what is not met), `decided` (date) |
 | `[[extra_notice]]` | a notice that also covers something else (Tabler's covers the offline reference) | `ecosystem`, `name`, `note` |
 
 Entries of a building block stand between its block markers, so that `scripts/prune` removes them with it. An
@@ -7404,6 +7427,12 @@ the repository and the dev container, so it gives the same result on every machi
 | `weak copyleft requires a source reference`, `… license text missing` | the approval or the package lacks what LIC-05 ships | add `source`; a package without its license text needs the text from its repository at the tag |
 | `strong copyleft may not be imported or bundled` | a GPL package at runtime or in the browser's files | remove it; the function through a separate program (LIC-03) or another package |
 | `network copyleft is refused` | an AGPL component | remove it |
+| `a copyleft program from its vendor needs its complete source in the release` | a vendor's program under GPL, LGPL, MPL or AGPL without its source archive | its source with `scripts/update_toolchain add --kind source` (`aquarium-container` §4), or a program under a permissive license or Debian's package |
+| `its source … is for version …` / `… must go into the sources attachment` | the program was updated, or its source entry was changed by hand | the source of the shipped version with `add --kind source` (the old one goes) |
+| `stale source archive` | a source archive whose program is no longer shipped | remove its entry from `config/build/targets.toml` |
+| `warning: … kept by the user's decision of …` | a component the user decided to keep against its license (PRI-08) | nothing; it blocks nothing. Before a push or release the agent repeats the warning once |
+| `the user's decision … is for A (X), now B (Y); decide again` | the component changed version or license since the decision | name the duty again and ask the user; on yes update the entry, on no the compliant way |
+| `stale [[user_decision]]` | the component is gone or now meets its license | remove the entry |
 | `stale [[native_wheel]]` / `stale [[approved_weak_copyleft]]` | the package is no longer shipped | remove the entry |
 | `[[native_wheel]] … is for A, uv.lock has B; check what the new wheel compiles in` | a compiled wheel was updated | read the new wheel's build (its CI, its bundled libraries), update `version`, the bundles and their text checksums |
 | `THIRD_PARTY_NOTICES.md is out of date`, `reference.tinydb is out of date` | a package changed without a new generate | `scripts/licenses generate` |
@@ -7412,13 +7441,14 @@ Published images also get an SBOM (syft) and the base image's source packages (R
 
 ## 6. Shipping a GPL program
 
-When a program under the GPL goes into the image (as a Debian package; a vendor's copyleft program fails the audit,
+When a program under the GPL goes into the image (as a Debian package, or from its vendor with its source archive,
 LIC-04):
 
 1. its full license text in the image's license collection;
 2. its copyright notices unchanged;
 3. the complete source of exactly the shipped version in the sources attachment of every program release
-   (a Debian package's source comes with the Debian sources automatically);
+   (a Debian package's source comes with the Debian sources automatically; a vendor's program gets it with
+   `scripts/update_toolchain add --kind source`, `aquarium-container` §4);
 4. any changes made to it published as source (better: no changes, only a wrapper);
 5. the licenses of every library it links statically.
 
@@ -7430,8 +7460,9 @@ image is `aquarium-container` §4.
 A tool that is never shipped (a linter, a test runner, a generator) is judged by one question: does its license
 restrict publishing the project? GPL and weak-copyleft development tools are fine; a tool whose license forbids
 publishing or use in another product needs a good reason and the user's consent (PRI-08). The `permissions` item of the
-plan follows the strictest component: a component that forbids publication keeps the project local or private, and the
-license audit blocks the release workflow while it is included.
+plan follows the strictest component: for a component that forbids publication the agent advises keeping the project
+local or private. Whether to publish anyway is the user's decision (PRI-08); a shipped component kept against its
+license is a `[[user_decision]]` and a warning of the audit.
 
 > **File:** `.agents/skills/aquarium-stack/references/guide-packages.md`
 

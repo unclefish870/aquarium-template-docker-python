@@ -150,8 +150,8 @@ reference for the look (CNV-05).
 
 From the manifests and lock files: every direct dependency with version and license; bundled or called programs
 (`subprocess`, shell scripts, binaries in the repository) with theirs. The license comes from the package metadata, the
-`LICENSE` file of the source, or the registry page; not found: "unclear", which blocks publishing until resolved
-(PRI-08). Copyleft classes are marked for the decision of CNV-08 and LIC-02. The program's own license and every
+`LICENSE` file of the source, or the registry page; not found: "unclear", and the agent advises against publishing
+until it is resolved (PRI-08). Copyleft classes are marked for the decision of CNV-08 and LIC-02. The program's own license and every
 copyright line in it are recorded as they are.
 
 ## 9. Writing the inventory

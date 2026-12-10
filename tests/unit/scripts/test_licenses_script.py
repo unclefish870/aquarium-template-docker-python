@@ -207,8 +207,8 @@ def test_cpython_names_the_archive_of_each_image_architecture() -> None:
 def test_a_vendor_program_of_the_image_is_in_the_inventory_with_its_license() -> None:
     """LIC-01, LIC-03, LIC-04: a program from its vendor (`add --license`) is listed once.
 
-    Under a copyleft license it is refused: its source would have to go with the release, and the
-    address of its download is no source.
+    Under a copyleft license it is refused without its source archive in the release: the address
+    of its download is no source.
     """
     targets: dict[str, object] = {
         "toolchain": {"architectures": ["x86_64", "aarch64"]},
@@ -245,6 +245,119 @@ def test_a_vendor_program_of_the_image_is_in_the_inventory_with_its_license() ->
         assert "a copyleft program from its vendor needs its complete source" in problems[0]
     assert license_tool._audit_component(replace(found[0], license="MIT"), policy) == []
     assert license_tool._audit_component(replace(found[0], license="Apache-2.0"), policy) == []
+
+
+def _program(spdx: str, *sources: dict[str, str]) -> license_tool.Component:
+    targets = {
+        "file": [
+            {
+                "kind": "tool",
+                "tool": "mytool",
+                "arch": "x86_64",
+                "source": "https://example.org/mytool",
+                "license": spdx,
+                "version": "1.2.0",
+            },
+            *({"kind": "source", "tool": "mytool", "arch": "any"} | s for s in sources),
+        ]
+    }
+    return license_tool._vendor_programs(targets)[0]
+
+
+SOURCE = {"name": "mytool-1.2.0.tar.gz", "version": "1.2.0", "from": "sources"}
+
+
+def test_a_copyleft_vendor_program_passes_with_the_source_of_its_version_in_the_release() -> None:
+    """LIC-04: the archive goes into the sources attachment and the notices name it."""
+    policy = license_tool.load_policy(ROOT)
+    item = _program("GPL-3.0-only", SOURCE)
+    assert item.source == (
+        "https://example.org/mytool; complete source: mytool-1.2.0.tar.gz in the sources "
+        "attachment of the release"
+    )
+    assert license_tool._audit_component(item, policy) == []
+    # Network copyleft is the user's decision before it is added (LIC-02, W3).
+    assert license_tool._audit_component(replace(item, license="AGPL-3.0-only"), policy) == []
+    old = _program("GPL-3.0-only", SOURCE | {"version": "1.1.0"})
+    assert license_tool._audit_component(old, policy) == [
+        "tool/mytool@1.2.0: its source mytool-1.2.0.tar.gz is for version 1.1.0; add the source "
+        "of 1.2.0 (LIC-04)"
+    ]
+    elsewhere = _program("GPL-3.0-only", SOURCE | {"from": "release"})
+    assert (
+        "must go into the sources attachment" in license_tool._audit_component(elsewhere, policy)[0]
+    )
+    assert license_tool._audit_component(_program("MIT"), policy) == []
+
+
+def test_a_weak_copyleft_vendor_program_needs_its_source_and_the_user_s_approval() -> None:
+    """LIC-02: an approval holds for the license it was given for."""
+    policy = license_tool.load_policy(ROOT)
+    item = _program("LGPL-2.1-or-later", SOURCE)
+    assert "[[approved_weak_copyleft]]" in license_tool._audit_component(item, policy)[0]
+    approval = {"ecosystem": "tool", "name": "mytool", "license": "LGPL-2.1-or-later"}
+    approved = replace(policy, approved_weak={**policy.approved_weak, ("tool", "mytool"): approval})
+    assert license_tool._audit_component(item, approved) == []
+    changed = replace(item, license="MPL-2.0")
+    assert "decide again" in license_tool._audit_component(changed, approved)[0]
+
+
+def test_a_source_archive_without_its_program_is_stale() -> None:
+    """The Debian and npm sources belong to the toolchain; a program's goes with the program."""
+    files = [
+        {"name": "git_2.dsc", "kind": "source", "tool": "debian"},
+        {"name": "vue-source.tar.gz", "kind": "source", "tool": "npm"},
+        {"name": "mytool-1.2.0.tar.gz", "kind": "source", "tool": "mytool"},
+        {"name": "other-1.tar.gz", "kind": "source", "tool": "other"},
+        {"name": "mytool", "kind": "tool", "tool": "mytool", "license": "GPL-3.0-only"},
+    ]
+    assert license_tool._audit_stale_sources({"file": files}) == [
+        "other-1.tar.gz: stale source archive in config/build/targets.toml (other is no program "
+        "of the project); remove its entry"
+    ]
+
+
+def test_what_the_user_decided_to_keep_is_a_warning_that_blocks_nothing() -> None:
+    """PRI-08: the agent advises against it; the user decides, for this version and license."""
+    policy = license_tool.load_policy(ROOT)
+    item = _program("GPL-3.0-only")
+    decision = {
+        "ecosystem": "tool",
+        "name": "mytool",
+        "version": "1.2.0",
+        "license": "GPL-3.0-only",
+        "duty": "its source is not in the release",
+        "decided": "2026-12-10",
+    }
+    decided = replace(policy, decisions={("tool", "mytool"): decision})
+    problems, warnings = license_tool._decided([item], decided)
+    assert problems == []
+    assert len(warnings) == 1
+    assert warnings[0].startswith("tool/mytool@1.2.0 (GPL-3.0-only): a copyleft program")
+    assert warnings[0].endswith(
+        "kept by the user's decision of 2026-12-10: its source is not in the release (PRI-08)"
+    )
+    newer = replace(item, version="1.3.0")
+    problems, warnings = license_tool._decided([newer], decided)
+    assert (len(problems), warnings) == (2, [])
+    assert "is for 1.2.0 (GPL-3.0-only), now 1.3.0 (GPL-3.0-only); decide again" in problems[1]
+    problems, warnings = license_tool._decided([_program("MIT")], decided)
+    assert warnings == []
+    assert problems == [
+        "tool/mytool: stale [[user_decision]] entry in config/build/licenses.toml (the component "
+        "is not included or meets its license); remove it"
+    ]
+    assert license_tool._decided([item], policy)[0] == license_tool._audit_component(item, policy)
+
+
+def test_the_audit_names_the_warnings_and_stays_green_without_problems(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(license_tool, "audit_report", lambda *_, **__: ([], ["kept"]))
+    assert license_tool.main(["audit"]) == 0
+    out = capsys.readouterr()
+    assert "licenses: warning: kept" in out.err
+    assert "audit green" in out.out
 
 
 def test_the_audit_ends_with_a_message_when_a_source_is_missing(

@@ -125,7 +125,7 @@ report.
 | contains permissive third-party code (MIT, BSD, Apache-2.0) | keeps its notices in the code and in `THIRD_PARTY_NOTICES.md` |
 | the program is GPL or AGPL and stays so | `LICENSE` keeps that license with every existing copyright line and the owner's; an ordinary choice of LIC-01, no deviation and no ADR |
 | embeds copyleft code (GPL, LGPL, MPL, AGPL) | replace it, call it as a separate program (LIC-03), or the user decides (W3) |
-| has code without a license or with an unclear one | not published (PRI-08) until it is resolved or replaced |
+| has code without a license or with an unclear one | advises against publishing until it is resolved or replaced; the user decides (PRI-08) |
 
 A copyright or license notice is never removed, also not in a file that is rewritten: a rewritten file that keeps
 substantial old code keeps its notice.

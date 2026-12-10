@@ -220,9 +220,11 @@ through the local cache) or `sources` (never; for the licenses). An entry withou
 of the release vX.Y.Z of the version; `release` names a `toolchain-<date>` of a project that does not publish (REL-07).
 `update` keeps `from`, also for a new version of the same tool. A file the project adds itself, such as a program
 called through a tool adapter, gets an entry of its own tool through `scripts/update_toolchain add`; `update` leaves
-it unchanged. Such a program under a copyleft license fails the license audit: its complete source would have to go
-with the release, and the toolchain cannot carry it (LIC-04); Debian's package of a program brings its source. Other
-sections come before the `[[file]]` entries.
+it unchanged. Such a program under a copyleft license needs its complete source of exactly the shipped version in the
+release (LIC-04): `scripts/update_toolchain add --kind source` enters it with `kind = "source"`, `from = "sources"`
+and the program's `version`, and it goes into the sources attachment; without it the license audit fails. `update`
+keeps these entries too. Debian's package of a program brings its source. Other sections come before the `[[file]]`
+entries.
 
 ## Size zones and files from their source
 
@@ -281,6 +283,7 @@ scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0
 | `scripts/update_toolchain verify [--arch …]` | checks the SHA-256 of every file the build takes from `toolchain/` |
 | `scripts/update_toolchain update` | after a new version in `[python]` or `[tools]`, a new Playwright in `uv.lock` or a new snapshot: loads and checks the new files, rewrites their entries in `targets.toml` and the source packages and SBOMs of the handed-out images, and writes the two license inventories per architecture (LIC-05): `config/build/debian_runtime.toml`, the Debian packages of the image with their licenses, and `config/build/bundled_runtime.toml`, what the runtime wheels and CPython compile in (the Rust crates from each wheel's SBOM, the libraries of a wheel without one from its `[[native_wheel]]` entry in `config/build/licenses.toml`, the libraries in CPython from python-build-standalone's full archive), each with the license files it ships with, equal texts kept once (a crate's from its archive on crates.io, checked against the index's checksum, or from its repository at the fixed commit; a crate of a wheel's own source distribution under the wheel's license files); stops at a compiled wheel without an SBOM or an entry for its version and at a component without a license text; reports a newer Python (QUA-01) |
 | `scripts/update_toolchain add --tool <name> --arch <arch> [--kind tool\|model] [--license <SPDX> --version <v>] [--sha256 <hex>] [--from source\|release] <url>` | adds a file the project brings itself, one call per architecture: loads it, checks it against the vendor's SHA-256 (recorded on first download without one) and writes its entry, from its source unless `--from release` archives it (REL-03); a program needs `--license` and `--version`, from which the license inventory lists it; the stage that needs the file then copies it from `/fetch` |
+| `scripts/update_toolchain add --kind source --tool <name> --arch any --version <v> [--sha256 <hex>] <url>` | adds the complete source archive of a program the project added, for exactly the version it ships (LIC-04): it goes into the sources attachment of every release, never into the image; the source of another version of the same program goes |
 | `scripts/update_toolchain release vX.Y.Z [--confirm]` | bundles the attachments of the release `vX.Y.Z` (the version of `pyproject.toml`) from `toolchain/`, the unchanged files from the newest published release; with `--confirm` attaches them to the draft the release workflow made and checks each (REL-07) |
 | `scripts/update_toolchain upload [--confirm]` | a project on GitHub that does not publish: uploads the files that are in no release yet into a `toolchain-<date>` of its own; without `--confirm` it only shows what it would upload; an interrupted upload continues on the next run |
 | `scripts/mirror_images [--confirm]` | copies the base image and uv by digest into the project's registry (SET-08); with `[toolchain] images = "local"` (the upload of local first, FIN-10) it first points the mirrors at the project's registry and then sets `"registry"` |

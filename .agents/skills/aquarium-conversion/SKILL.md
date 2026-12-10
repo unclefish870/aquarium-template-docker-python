@@ -163,7 +163,7 @@ SET-01 with these differences:
   delete, with the user (W1). Way B leaves the old history where it is.
 - **Licenses (CNV-08):** existing code keeps its license until its copyright holders change it; no copyright or
   license notice is ever removed; a copyleft program stays copyleft (an ADR); embedded copyleft code follows LIC-02;
-  code without a license is not published (PRI-08).
+  for code without a license the agent advises against publishing, and the user decides (PRI-08).
 - **Tools and CI (CNV-09):** a tool that overlaps a package tool is replaced by it; one without overlap that a
   requirement needs comes in by STK-06. Existing tests run until the characterization and new tests cover their cases.
 

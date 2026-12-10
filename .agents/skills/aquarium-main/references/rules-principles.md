@@ -184,27 +184,35 @@ template can predict.
 
 ---
 
-## PRI-08 Non-open-source and unlicensed components
+## PRI-08 Components against their license: the user decides
 
-**Rule.** Components that are not open source, or have no or an unclear license, are allowed only if the requirement
-cannot be met with open-source means at a reasonable code size and the user explicitly wants it (W3). The user is
-responsible and decides. Before that, the agent warns once that this forbids every publication: no public repository,
-no release, no container registry.
+**Rule.** The agent proposes only what meets every license: an open-source component of a class LIC-02 allows, used
+the way its license allows. A component that is not open source or has no or an unclear license, and one the user
+wants to use against LIC-02 or without meeting a duty of its license (a GPL library linked into a proprietary program,
+a copyleft program without its source in the release), is the user's decision (W3). Aquarium forbids none of them: the
+user is responsible. Before the decision the agent names once and plainly the duty that is not met and what can follow
+from it, offers the way that meets the license first (another component, Debian's package, the source archive, a
+separate program, LIC-03, LIC-04), and advises against publishing: no public repository, no release, no container
+registry; a push only to a private repository the license allows, none for a component without a license.
 
-- **Push** only to a private repository and only if the license allows it. Otherwise, and always for components
-  without a license, the project stays local only, without push.
-- The mandatory item `permissions` is set accordingly; the license audit blocks the release workflow while the
-  component is included.
-- **Non-open-source development tools** (never shipped) are not forbidden, but need a good reason and the user's
-  explicit consent (W3). A publication block follows only if their license restricts publishing the project.
+- **Recorded:** if the user keeps the component, the agent enters the decision in `config/build/licenses.toml` as
+  `[[user_decision]]`: `ecosystem`, `name`, `version` and `license` as the audit reads them, `duty` (what is not met),
+  `decided` (the date). The license audit then reports the component as a warning and blocks neither the gates nor the
+  release workflow. A decision holds for that version and license; for another the agent asks again.
+- **Publishing anyway** is the user's choice. The agent does not refuse; it repeats the warning once when it asks for
+  the permission to push or publish (GIT-10). The mandatory item `permissions` records the decision.
+- **Non-open-source development tools** (never shipped) need a good reason and the user's explicit consent (W3); the
+  warning about publishing follows only if their license restricts publishing the project.
 
-**Why.** On their own machine users may do what they like, and sometimes a proprietary component is the only practical
-way. Publishing it is a different matter: it can violate the vendor's license and exposes the user.
+**Why.** The program and its publication belong to the user, and so does the responsibility; Aquarium is no license
+police. Naming the duty and offering the compliant way first make sure the user decides knowingly. The Aquarium template
+itself meets every duty of the licenses it ships.
 
-**Rejected alternatives.** "Forbid non-open-source components entirely": it would block legitimate private programs.
-"Allow them silently": the user would publish without knowing the risk.
+**Rejected alternatives.** "Forbid such components, or block their publication": it would block legitimate programs
+and take a decision that is the user's. "Allow them silently": the user would publish without knowing the risk.
 
-**Applies when.** A proposed component is proprietary, unlicensed or has an unclear license.
+**Applies when.** A proposed component is proprietary, unlicensed or has an unclear license, or the user wants to use
+one against LIC-02 or without meeting a duty of its license.
 
 ---
 

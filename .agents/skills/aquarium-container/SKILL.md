@@ -94,7 +94,7 @@ Reading, changing and checking the Dockerfile: [guide-image.md](references/guide
 
 Then: build (`scripts/dev true` builds the dev stage; the image through `docker compose build` or the image gates),
 check that the program finds it, write its wrapper and its row in `docs/security.md` (`aquarium-security`), and its
-license in the inventory (`aquarium-stack`; a GPL program also needs its source, LIC-04). Prefer Debian's package when
+license in the inventory (`aquarium-stack`; a copyleft program also needs its source, `add --kind source`, LIC-04). Prefer Debian's package when
 Debian has a version that fits: its license and source come with the Debian inventory and the sources attachment of the release.
 Step by step, with an example: [guide-image.md](references/guide-image.md) §3–§4.
 

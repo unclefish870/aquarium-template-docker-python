@@ -94,9 +94,9 @@ update of its own (`aquarium-stack`, packages and tools).
 Example: the program needs a command-line tool `mytool`, published on GitHub with a `SHA256SUMS` file, one archive per
 architecture, not in Debian.
 
-1. **Check it first** (`aquarium-stack`): the purpose, the license (a copyleft program from its vendor fails the
-   license audit, because its source cannot go with the release: take one under a permissive license, or Debian's
-   package of it, LIC-03, LIC-04), that it runs on glibc without further libraries.
+1. **Check it first** (`aquarium-stack`): the purpose, the license (prefer one under a permissive license or
+   Debian's package of it; a copyleft program from its vendor needs its complete source in the release, step 3,
+   LIC-03, LIC-04), that it runs on glibc without further libraries.
 2. **Add it**, once per architecture, from its source when the vendor is dependable (REL-03):
 
    ```bash
@@ -107,7 +107,18 @@ architecture, not in Debian.
    `add` takes the file from its source; `--from release` archives it, for a vendor that is not dependable. A
    program names its license (SPDX) and version, which the license inventory needs. Without
    `--sha256` the checksum is recorded at the first download; take the vendor's when it publishes one.
-3. **Install it in `build`**, after the line that copies `native`:
+3. **Under a copyleft license (GPL, LGPL, MPL, AGPL), its source too:** the vendor's complete source archive of exactly
+   the same version, once for every architecture:
+
+   ```bash
+   scripts/update_toolchain add --kind source --tool mytool --arch any --version 1.2.0 --sha256 <hex> https://…/mytool-1.2.0.tar.gz
+   ```
+
+   It goes into the sources attachment of every release and never into the image; `THIRD_PARTY_NOTICES.md` names it.
+   A new version of the program needs the source of the new version, and adding it removes the old one. A
+   weak-copyleft program also needs the user's approval in `[[approved_weak_copyleft]]` (`ecosystem = "tool"`), an
+   AGPL program the user's explicit decision first (W3).
+4. **Install it in `build`**, after the line that copies `native`:
 
    ```dockerfile
    # mytool for the module <name> (SEC-02), from the fetch stage; only its binary and license go on.
@@ -123,11 +134,11 @@ architecture, not in Debian.
 
    The `build` stage already makes `/opt/aquarium` readable for every user ID and copies it into `runtime`. If the
    tests run it in the dev container too, install it there the same way.
-4. **The wrapper** calls `Path("/opt/aquarium/bin/mytool")` through the tool runner (`aquarium-security` §2,
+5. **The wrapper** calls `Path("/opt/aquarium/bin/mytool")` through the tool runner (`aquarium-security` §2,
    `aquarium-backend`), and describes the tool for the tool directory.
-5. **The license** goes into the inventory and `THIRD_PARTY_NOTICES.md` from the entry's `license` and `version`
-   (`scripts/licenses generate`, `aquarium-stack`); the audit refuses one under a copyleft license (LIC-04). The ldd
-   gate checks that it finds its libraries.
+6. **The license** goes into the inventory and `THIRD_PARTY_NOTICES.md` from the entry's `license` and `version`
+   (`scripts/licenses generate`, `aquarium-stack`); the audit refuses one under a copyleft license without the source
+   archive of its version (LIC-04). The ldd gate checks that it finds its libraries.
 
 **Model files** follow the same way with `--kind model`; they arrive in `/fetch/models/` and go to
 `/opt/aquarium/models/` in `build`. A file of 500 MiB or more takes `--from source`, one of 2 GiB or more must (REL-03).

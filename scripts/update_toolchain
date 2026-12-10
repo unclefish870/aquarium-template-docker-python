@@ -26,6 +26,10 @@
 #       Adds a file the project brings itself, such as a program behind a tool adapter or a model file: loads it in
 #       the dev container, checks it against the vendor's SHA-256 when one is given, and writes its entry, which
 #       `update` keeps. One call per architecture; then upload.
+#   scripts/update_toolchain add --kind source --tool <name> --arch any --version <v> [--sha256 <hex>] <https url>
+#       The complete source archive of a program the project added, for exactly the version it ships (LIC-04): it
+#       goes into the sources attachment of every release (REL-04), which a copyleft program needs; the source of
+#       another version of the same program goes.
 #   scripts/update_toolchain release vX.Y.Z [--confirm]
 #       The attachments of the release vX.Y.Z of [toolchain] repository, the version of pyproject.toml (REL-01,
 #       REL-04, REL-07): every file of the toolchain in toolchain/ (the unchanged ones from the newest published
