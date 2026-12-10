@@ -7,6 +7,7 @@ document that holds the detail. What Aquarium is and how to start is in the [REA
 a problem with what helps is in [troubleshooting.md](troubleshooting.md).
 
 ## Before you start
+<!-- aquarium:begin template -->
 
 ### What kind of program is Aquarium made for?
 
@@ -20,6 +21,7 @@ are planned; once they exist, this template carries the name Reef.
 Yes. The template is a complete program in itself, and a plain clone is enough to build and start it
 ([installation.md](installation.md#from-nothing-to-a-running-program)). A project of your own starts from the
 template as the README's quickstart shows.
+<!-- aquarium:end template -->
 
 ### What does my computer need?
 
@@ -36,6 +38,7 @@ Aquarium builds Linux containers. On Windows that means WSL2, on macOS a Linux V
 No. The container never downloads anything, at start or while it runs; the build loads everything once
 ([build.md](build.md#why-the-image-brings-everything)). It reaches out only where you set that up yourself, for
 example for notifications or for a service your program calls.
+<!-- aquarium:begin template -->
 
 ### Can I convert a program I already have?
 
@@ -43,6 +46,7 @@ Yes. The agent first checks that the program can be a Python program in a Linux 
 today, lets you decide what stays, and rebuilds it step by step. A program in another language is rebuilt in Python
 from its behavior. `scripts/convert` assists with it
 ([build.md](build.md#scripts-for-setup-building-blocks-licenses-and-closing)).
+<!-- aquarium:end template -->
 
 ## Working with an agent
 

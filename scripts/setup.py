@@ -72,6 +72,7 @@ DEPENDABOT_PATH = Path(".github/dependabot.yml")
 DEPTHS = ("short", "standard", "thorough")
 LICENSE_PATH = Path("LICENSE")
 README_PATH = Path("README.md")
+INSTALLATION_PATH = Path("docs/installation.md")
 
 # The six options of the scope (PLN-19); the pre-release only for a project that publishes (REL-07).
 SCOPES = ("walking-skeleton", "playground", "minimal", "single-modules", "pre-release", "full")
@@ -790,6 +791,30 @@ def _name_the_command(root: Path, config: SetupConfig) -> list[str]:
     return changed
 
 
+def _write_install_source(root: Path, config: SetupConfig) -> list[str]:
+    """Writes where the source comes from into `docs/installation.md` (SET-11, DOC-08).
+
+    The template's first steps clone the template's repository, which `[standards]` names. A
+    project's clone its own; local only, which has no repository, starts in the program's folder.
+    The sentences that speak only about the template went with their markers (SET-04).
+    """
+    path = root / INSTALLATION_PATH
+    targets = tomllib.loads((root / TARGETS_PATH).read_text(encoding="utf-8"))
+    template_url = str(targets.get("standards", {}).get("repository", "")).rstrip("/")
+    if not template_url or not path.is_file():
+        return []
+    clone = f"cd ~\ngit clone {template_url}.git\ncd {template_url.rpartition('/')[2]}\n"
+    text = path.read_text(encoding="utf-8")
+    if clone not in text:
+        return []
+    if slug := config.resolved_repo_slug():
+        own = f"cd ~\ngit clone https://github.com/{slug}.git\ncd {slug.rpartition('/')[2]}\n"
+    else:
+        own = f"cd ~/{config.name}\n"
+    path.write_text(text.replace(clone, own), encoding="utf-8")
+    return [str(INSTALLATION_PATH)]
+
+
 def _write_project_readme(root: Path, config: SetupConfig) -> None:
     """Replaces `README.md` with the project README from `assets/templates/` (SET-04, DOC-04)."""
     template = (root / TEMPLATES_DIR / "project-README.md").read_text(encoding="utf-8")
@@ -1295,6 +1320,8 @@ def _fill_dry_run_report(
 ) -> SetupReport:
     """Populates `report` for `--dry-run` without writing any file."""
     report.updated_files.extend(str(path) for path in _WRITTEN)
+    if (root / INSTALLATION_PATH).is_file():
+        report.updated_files.append(str(INSTALLATION_PATH))
     unused = unused_github_files(config)
     report.removed_files.extend(rel for rel in unused if (root / rel).is_file())
     if config.git_variant != "local-only" and not (root / DEPENDABOT_PATH).is_file():
@@ -1359,6 +1386,7 @@ def apply_setup(
         write(root, config)
     report.updated_files.extend(str(path) for path in _WRITTEN)
     report.updated_files.extend(_name_the_command(root, config))
+    report.updated_files.extend(_write_install_source(root, config))
     removed, unlinked = _remove_unused_github_files(root, config)
     report.removed_files.extend(removed)
     report.updated_files.extend(unlinked)

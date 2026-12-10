@@ -3580,8 +3580,9 @@ the map of all skills are there. The plan and its mandatory items are in `aquari
    --backup-working-data yes|no --dry-run`. Compare every pruned block, pointer file, removed GitHub file and archived
    file with the plan; anything unexpected is cleared now.
 4. **Run** the same without `--dry-run`. It prunes the unused blocks, `example` and `example-db`, the template-only
-   files, the pointer files of unused AI tools and an unused interface language (SET-03 to SET-05, SET-11); sets name,
-   version `0.0.0`, description, license and owner (SET-09, SET-10); decouples toolchain and images (SET-07, SET-08);
+   files and parts of the documents, the pointer files of unused AI tools and an unused interface language (SET-03 to
+   SET-05, SET-11); sets name, version `0.0.0`, description, license and owner (SET-09, SET-10); writes the project's
+   source into `docs/installation.md` (SET-11); decouples toolchain and images (SET-07, SET-08);
    writes `LICENSE`, the project README, the document skeleton, `AGENTS.md` sections 1, 6 (a summary the agent
    completes, DOC-11) and 9, and the missing `records/` (SET-11, SET-12); removes the GitHub files that `permissions`
    and `ci` do not need and writes Dependabot's settings for a project on GitHub (REL-11, REL-02); writes the depth,
@@ -3836,9 +3837,13 @@ template itself (the matrix of pruned block combinations, its README and release
 the template's own releases (`standards-release.yml`, `scripts/standards_release.py`), the template's README with its
 pictures and its page on Aquarium Core, and its security policy. The template README is replaced by the project README
 built from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
-`SECURITY.md` by the project's skeleton (SET-11, REL-11).
+`SECURITY.md` by the project's skeleton (SET-11, REL-11). The parts of the shipped documents in `docs/` that speak
+only about the template (how Aquarium itself is developed, the choice of a template and its variants, the checks of
+the template's own repository) stand between the HTML comments `aquarium:begin template` and `aquarium:end template`,
+or end their line with the HTML comment `aquarium:template`; they have no name and stand nowhere else.
 
-`scripts/prune` removes them together with the unused blocks.
+`scripts/prune` removes them together with the unused blocks (`--template-only`). A restore of a block and an update
+of the standards never bring them back (BLK-05, REL-13).
 
 **Why.** These files serve the Aquarium template repository, not the project. Left in place they would run template
 workflows in the project's CI and present the template instead of the program.
@@ -4022,9 +4027,10 @@ documentation languages the user chose (DOC-06): English only, English and Germa
 (`ui_languages`, UI-15), the step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German.
 Documents of pruned blocks are already gone (SET-03). `scripts/setup apply` creates the documents of DOC-03 the
 template does not bring, in the chosen form and in the frame of DOC-03, adds their rows to the map `docs/README.md`,
-and lists the template's documents that still need the form. The agent replaces what the template's documents say
-about the template itself (its clone, the choice of a template) with the program's own, and fills the project-owned
-sections of `AGENTS.md` that the approved plan already answers (DOC-11).
+and lists the template's documents that still need the form. What the template's documents say only about the
+template went with its markers (SET-04); `apply` writes the project's source into the first steps of
+`docs/installation.md`: the clone of its repository, or for local only its folder. The agent words what is left for
+the program, and fills the project-owned sections of `AGENTS.md` that the approved plan already answers (DOC-11).
 
 **Why.** Documentation is part of every step (DOC-09). With the skeleton in place from the start, every step only
 fills in its own section.
@@ -4433,16 +4439,17 @@ so every license is possible.
   its own parts to them. The agent writes into them what the approved plan already says (the purpose, the deployment
   targets, the license, the first glossary terms); the rest grows with the step that builds it (DOC-09). Nothing is
   invented to fill a section: an open point stays visibly open.
-- **What still speaks about the template.** `installation.md`, `faq.md` and `development.md` come from the template
-  and speak about it in places; the agent replaces those parts with the program's own. In `installation.md`, "From
-  nothing to a running program" clones the project's repository (its URL and its folder) instead of the template,
-  loses the sentence on a project of one's own, and says nothing about how Aquarium is developed. In `faq.md` the
-  overview names the program, and the questions only someone choosing a template asks go: what Aquarium is made for
-  and its variants, looking around before a project of one's own, converting a program. A question a developer of the
-  program still asks (the AI tools, working without an agent, the updates of the standards) stays, worded for the
-  program. In `development.md` the two rows of the `check` table that run "in the template only" go. A search in
-  `docs/` for the template's repository name and for "the template" shows what is left; what names the Aquarium
-  template the program is built with (its information, its components and licenses) stays.
+- **What still speaks about the template.** `installation.md`, `faq.md` and `development.md` come from the template.
+  `apply` removed their parts that speak only about it (SET-04): in `installation.md` how Aquarium is developed and
+  the sentence on a project of one's own, in `faq.md` the questions only someone choosing a template asks (what
+  Aquarium is made for and its variants, looking around before a project of one's own, converting a program), in
+  `development.md` the two rows of the `check` table that run "in the template only". It wrote the project's source
+  into "From nothing to a running program": the clone of its repository (its URL and its folder), or for local only
+  its folder. The agent checks the result and words what is left for the program: the overview of `faq.md` names the
+  program, and a question a developer of the program still asks (the AI tools, working without an agent, the updates
+  of the standards) is worded for the program. A search in `docs/` for the template's repository name and for "the
+  template" shows what is left; what names the Aquarium template the program is built with (its information, its
+  components and licenses) stays.
 - **The languages (DOC-06).** With English and German, or German only, the `next:` line lists the template's documents
   still in English only. Each one gets the form of DOC-06: for two languages both parts complete, the same headings in
   the same order, commands and paths unchanged. `docs/cli.md` and `docs/openapi.json` stay English (generated).

@@ -701,3 +701,84 @@ def test_path_hints_of_a_block_go_and_come_with_the_block_for_active_tools_only(
     assert ".github/instructions/aquarium-alpha.instructions.md" in restored.restored_files
     assert not (project / ".claude").exists()
     assert not (project / ".cursor").exists()
+
+
+MINI_DOC = f"""\
+# Guide
+
+Keep this.
+Only the template is developed this way. <!-- {_M}template -->
+<!-- {_M}begin template -->
+
+## Only the template
+
+Gone in a project.
+<!-- {_M}end template -->
+
+| row | note |
+| --- | --- |
+| kept | |
+| alpha's | <!-- {_M}block alpha --> |
+| alpha's in the template only | <!-- {_M}block alpha --> <!-- {_M}template --> |
+| plain | |
+"""
+
+
+def test_the_template_s_own_parts_go_with_template_only_and_stay_otherwise(
+    tmp_path: Path,
+) -> None:
+    """SET-04: the nameless template markers go with `--template-only`, with no other choice."""
+    repo = _make_repo(tmp_path / "proj")
+    _write(repo, "docs/guide.md", MINI_DOC)
+    prune.prune_repository(
+        repo, prune.Selection(blocks=frozenset({"alpha"})), relock=False, regenerate_docs=False
+    )
+    doc = (repo / "docs/guide.md").read_text(encoding="utf-8")
+    assert "alpha's" not in doc
+    assert "Only the template is developed" in doc and "## Only the template" in doc
+
+    _write(repo, "docs/guide.md", MINI_DOC)
+    report = prune.prune_repository(
+        repo, prune.Selection(template_only=True), relock=False, regenerate_docs=False
+    )
+    doc = (repo / "docs/guide.md").read_text(encoding="utf-8")
+    assert "docs/guide.md" in report.updated_files
+    assert f"{_M}template" not in doc
+    assert "the template" not in doc
+    assert "| alpha's | " in doc
+    assert doc.startswith("# Guide\n\nKeep this.\n\n| row | note |\n")
+
+
+def test_a_restored_block_brings_nothing_back_that_speaks_only_about_the_template(
+    tmp_path: Path,
+) -> None:
+    """BLK-05, SET-04: a project without `[template_only]` keeps the template's parts away."""
+    template = _make_repo(tmp_path / "template")
+    _write(template, "docs/guide.md", MINI_DOC)
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    selection = prune.Selection(blocks=frozenset({"alpha"}), template_only=True)
+    prune.prune_repository(project, selection, relock=False, regenerate_docs=False)
+
+    prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    doc = (project / "docs/guide.md").read_text(encoding="utf-8")
+    assert "| alpha's | " in doc
+    assert "the template" not in doc
+
+
+def test_a_line_with_several_markers_goes_when_any_of_them_goes() -> None:
+    line = f"| x | <!-- {_M}block alpha --> <!-- {_M}template --> |\n"
+    assert prune.line_tags(line) == {("block", "alpha"), prune.TEMPLATE_MARKER}
+    assert prune.without_markers(line, {("block", "alpha")}) == ""
+    assert prune.without_markers(line, {prune.TEMPLATE_MARKER}) == ""
+    assert prune.without_markers(line, {("block", "beta")}) == line
+    assert prune.markers_in(f"<!-- {_M}begin template -->") == [("begin", prune.TEMPLATE_MARKER)]
+    # Only the whole HTML comment is a template marker; a text that names it is none.
+    assert prune.markers_in(f"`{_M}begin template` and `{_M}template`") == []
+    assert prune.markers_in(f"<!-- {_M}templates -->") == []
