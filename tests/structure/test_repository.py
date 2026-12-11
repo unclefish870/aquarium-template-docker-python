@@ -51,7 +51,6 @@ TOOL_NAMES = frozenset(
         "mutmut",
         "mypy",
         "npm",
-        "orjson",
         "pinia",
         "playwright",
         "pytest",
@@ -1400,10 +1399,38 @@ def test_gates_evaluate_core_green_at_every_depth_of_a_project() -> None:
 MUTMUT_COPIES = ("tests/", "test/", "setup.cfg", "pyproject.toml", "uv.lock", "poetry.lock")
 
 
+def _loop_texts(tree: ast.AST) -> dict[int, dict[str, list[str]]]:
+    """Per node in the body of a loop over texts (`for rel in ("a.toml", "docs/b.md")`): the
+    loop's variable and its texts."""
+    scopes: dict[int, dict[str, list[str]]] = {}
+    for loop in ast.walk(tree):
+        if not (
+            isinstance(loop, ast.For)
+            and isinstance(loop.target, ast.Name)
+            and isinstance(loop.iter, ast.Tuple | ast.List)
+        ):
+            continue
+        texts = [
+            item.value
+            for item in loop.iter.elts
+            if isinstance(item, ast.Constant) and isinstance(item.value, str)
+        ]
+        if len(texts) < len(loop.iter.elts):
+            continue
+        for statement in loop.body:
+            for node in ast.walk(statement):
+                scopes.setdefault(id(node), {})[loop.target.id] = texts
+    return scopes
+
+
 def _paths_read_through_root(source: str) -> set[str]:
-    """The paths a test writes as `ROOT / "a" / "b/c"`: the strings after ROOT, in a row."""
+    """The paths a test writes as `ROOT / "a" / "b/c"`: the strings after ROOT, in a row, and a
+    loop variable over texts in their place (`for rel in ("a", "b"): ROOT / rel`)."""
     found = set()
-    for node in ast.walk(ast.parse(source)):
+    tree = ast.parse(source)
+    scopes = _loop_texts(tree)
+    for node in ast.walk(tree):
+        loops = scopes.get(id(node), {})
         parts: list[ast.expr] = []
         left: ast.expr | ast.AST = node
         while isinstance(left, ast.BinOp) and isinstance(left.op, ast.Div):
@@ -1414,9 +1441,12 @@ def _paths_read_through_root(source: str) -> set[str]:
         )
         strings = []
         for part in parts if root else []:
-            if not (isinstance(part, ast.Constant) and isinstance(part.value, str)):
-                break
-            strings.append(part.value)
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                strings.append(part.value)
+                continue
+            if isinstance(part, ast.Name) and part.id in loops:
+                found |= {"/".join([*strings, text]) for text in loops[part.id]}
+            break
         if strings:
             found.add("/".join(strings))
     return found
@@ -1458,6 +1488,9 @@ def test_the_check_for_what_mutmut_copies_finds_each_kind() -> None:
         'a = ROOT / "chat/core.md"\nb = blocks.ROOT / "frontend" / "build" / name / "x"\n'
         'c = ROOT / "gone.toml"\nd = ROOT / "docs" / "cli.md"\ne = ROOT / "config"\n'
         'f = OTHER / "docs"\n'
+        'for rel in ("uv.lock", "docs/installation.md"):\n    g = ROOT / rel\n'
+        'for seed in ["reference/a.tinydb"]:\n    h = tmp / seed\nh = ROOT / seed\n'
+        'for other in (name, "x"):\n    i = ROOT / other\n'
     )
     assert read == {
         "chat/core.md",
@@ -1467,6 +1500,8 @@ def test_the_check_for_what_mutmut_copies_finds_each_kind() -> None:
         "docs/cli.md",
         "docs",
         "config",
+        "uv.lock",
+        "docs/installation.md",
     }
     tracked = ["chat/core.md", "config/build/gates.toml", "docs/cli.md", "frontend/build/tokens.ts"]
     copied = ["config/", "frontend/build/", "docs/cli.md"]

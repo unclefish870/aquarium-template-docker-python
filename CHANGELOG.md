@@ -2,6 +2,78 @@
 
 All notable changes to Aquarium are documented in this file.
 
+## [1.0.1] - 2026-12-11
+
+### Highlights
+
+Aquarium Core no longer uses orjson: four published advisories against orjson 3.13.0 have no fixed version, and
+Python's own `json` now writes and reads the documents, the blade cache and the scribe's lines, strictly and in the same
+format. Load this version now and carry out its code changes next.
+
+### Security
+
+- **orjson replaced (PYSEC-2026-4403, PYSEC-2026-4404, PYSEC-2026-4405, PYSEC-2026-4406):** a hash collision in
+  orjson's key cache could read one key as another, compact writing and nested arrays could write past the end of a
+  buffer, and a released memoryview could be read. `files.encode_json` and `files.decode_json` take its place, on
+  Python's C encoder and decoder; regression tests cover all four.
+
+### Fixed
+
+- **Values JSON cannot hold back:** writing now refuses NaN and infinity (orjson wrote `null` and lost the value), and
+  reading keeps integers beyond 64 bits exact (orjson turned them into an inexact float). Keys that are no text,
+  integers beyond 64 bits, lone surrogates and nesting deeper than 254 levels are refused as before.
+- **Planned functions in the functional specification:** an entry written in the plan before its function is built
+  starts with `- **Planned:** M3-S2`, and the doc drift test lets it stand without a command until that step builds
+  it; with English and German, each language part is checked at its level, and headings in code blocks are not
+  counted (DOC-05, DOC-06).
+- **Python's own exceptions are no text keys:** the text test no longer reads the message of `TypeError("…")`,
+  `json.JSONDecodeError("…", …)` and Python's other exceptions as a text key (UI-15).
+
+### Added
+
+- **Setup removes the template's own parts of the documents:** parts of `docs/` that speak only about the template
+  carry nameless `aquarium:template` markers, and `scripts/setup apply` removes them (SET-04, SET-11).
+- **Copyleft vendor programs with their sources:** a program added from its vendor may be under a copyleft license
+  when the complete source of its shipped version goes into every release (`update_toolchain add --kind source`,
+  LIC-04); PRI-08 names the duty and lets the user decide.
+- **The gates skip Aquarium Core's tests while Core is unchanged:** a project's wiring lives in files of its own
+  (`src/app/wiring.py`, `frontend/src/project/routes.ts`), and `check` and `full` leave Core's tests out until a file
+  of Core changes (QUA-14); `prune --restore` merges a block back in three ways.
+
+### Code changes
+
+Carry these steps out in a project built with 1.0.0, as one step of their own (`fix(core): replace orjson`). The
+files come from the tag `v1.0.1` of the template (`git -C <template checkout> show v1.0.1:<path>`, or the release's
+source archive).
+
+1. Take `src/app/platform/files.py`, `src/app/platform/documents.py`, `src/app/platform/cache_blade.py`,
+   `src/app/platform/scribe.py` and `src/app/kernel/program.py` from `v1.0.1`. A project that changed one of them
+   merges the change in: `encode_json` and `decode_json` replace every `orjson.dumps` and `orjson.loads`; the
+   documents' files use `encode_json(tables, indented=True)`; a write error is `TypeError`, a read error
+   `json.JSONDecodeError`.
+2. Take the tests `tests/unit/platform/test_files.py`, `tests/unit/platform/test_documents.py`,
+   `tests/structure/test_texts.py`, `tests/structure/test_documentation.py` and `tests/structure/test_licenses.py`
+   from `v1.0.1`. Change three more by hand, as they hold other changes since 1.0.0:
+   - `tests/unit/platform/test_scribe.py`: remove `import orjson` and replace `orjson.loads` by `json.loads`;
+   - `tests/structure/test_repository.py`: remove `"orjson"` from `TOOL_NAMES`;
+   - `tests/unit/scripts/test_licenses_script.py`: replace `python-orjson.txt` by `python-certifi.txt`, and in
+     `_BUNDLED`, in `_bundled` and in the tests that read them every `orjson` by `granian`.
+3. Remove orjson: the line `"orjson==3.13.0"` in `pyproject.toml`, `"orjson"` in the requirements of
+   `config/build/blocks.toml`, its `[[approved_weak_copyleft]]` entry in `config/build/licenses.toml`; then
+   `scripts/dev --no-build uv lock`, `scripts/update_toolchain update` (it writes `config/build/bundled_runtime.toml`
+   without orjson's crates) and `scripts/licenses generate`.
+4. `git grep -n orjson -- src config pyproject.toml uv.lock THIRD_PARTY_NOTICES.md reference` finds nothing more; a
+   project's own code that called orjson calls `encode_json` and `decode_json` instead. The name stays in the
+   changelog, in `tests/structure/test_licenses.py`, which checks that it is gone, and as sample data in
+   `tests/unit/scripts/test_toolchain_update.py`.
+5. A value that held NaN or infinity was stored as `null` before; it is now refused with `TypeError`. Search the
+   project's own writes for such floats and decide each one.
+6. Mark every entry of `docs/functional-spec.md` whose function is not built yet with `- **Planned:** <step>` as its
+   first line (DOC-05). Add the row "The program's own JSON" of `docs/security.md` in `v1.0.1` to the project's
+   `docs/security.md`.
+7. `scripts/gates check`, then the commit with "Current state" (GIT-12). Existing documents, backups and caches stay
+   readable: the format is the same.
+
 ## [1.0.0] - 2026-12-09
 
 ### Highlights

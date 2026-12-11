@@ -78,13 +78,6 @@ license = "MPL-2.0"
 source = "https://github.com/certifi/python-certifi"
 reason = "Mozilla CA bundle shipped unchanged as a replaceable package (LIC-02)."
 
-[[approved_weak_copyleft]]
-ecosystem = "python"
-name = "orjson"
-license = "MPL-2.0 AND (Apache-2.0 OR MIT)"
-source = "https://github.com/ijl/orjson"
-reason = "JSON serializer for TinyDB and caches; MPL-2.0 portion shipped unchanged with license text and source reference (LIC-02)."
-
 # aquarium:begin block external-db
 [[approved_weak_copyleft]]
 ecosystem = "python"

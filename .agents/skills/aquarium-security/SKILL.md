@@ -3,7 +3,7 @@ name: aquarium-security
 description: "Keeping an Aquarium program and its data safe: the threat model (input to a sink), built-in protections and how modules use them (tool runner, file gateway, outgoing, transfer, secrets reader, Sealer, catalog rights), secrets of agent and program, rights checked on the server, web protections, reverse proxy, HTTPS, supply chain, audit advisories, security gate (docs/security.md), security review of a change, dangerous commands (delete, rewrite history, publish). Use when: a change touches input from outside, files, tools, the network, secrets, accounts, roles or rights, a page or API address, a dependency, a workflow or the container; a security check or audit fails; reviewing a change for security; about to delete, reset, force-push or publish. Not for: where data lives and backup encryption (aquarium-data), a command's use case (aquarium-backend), outside access and MCP (aquarium-external-access), the image (aquarium-container), packages and Dependabot (aquarium-stack), a milestone review (aquarium-review)."
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   author: "Andreas Manz [unclefish870]"
 ---
 
@@ -72,7 +72,7 @@ call or a log line.
 | a redirect | an address of the program only (`next_page` of the sign-in, `router.push({ name })`), never a URL from the request |
 | a call to a service | `Outgoing` keeps it on the connection's host (§2); never a URL the user typed as the whole address |
 | the log, the terminal | `log.escaped` and the CLI's output escape control characters; a value goes into a field, never into the message |
-| a parser | `read_yaml` (`safe_load`), defusedxml with `forbid_dtd`, `orjson`, `csv` with a size limit; never `pickle` |
+| a parser | `read_yaml` (`safe_load`), defusedxml with `forbid_dtd`, `files.decode_json`, `csv` with a size limit; never `pickle` |
 | memory and time | the body limit, `transfer`'s size, the tool timeout, `Outgoing`'s answer limit, paging for lists |
 
 An adapter translates a tool's output or a service's answer into a domain value and treats anything it does not

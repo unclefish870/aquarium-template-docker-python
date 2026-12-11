@@ -3,7 +3,7 @@ name: aquarium-documentation
 description: "Documentation of an Aquarium program and its history: records/ and the program documents (README.md, docs/ with its map and page frame), what each step updates, generated references, the functional specification with function IDs, user guide, FAQ, installation, operations, troubleshooting, ADRs and when one is needed, records/decisions.md, session summaries, languages and glossary, Mermaid diagrams, screenshots, repository description, AGENTS.md (owned blocks, Current state), pointer files, the learning loop. Use when: a step changes behavior, a command, setting, exit code, log event, table or screen; a decision is hard to reverse or deviates from a rule; a document, README, ADR, glossary entry, diagram or session summary is written or updated; a drift or language test fails; the user chose German documents. Not for: docstrings and comments in code (aquarium-code-quality), CHANGELOG.md and release notes (aquarium-release), the questions and plan feeding the records (aquarium-questions, aquarium-planning)."
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   author: "Andreas Manz [unclefish870]"
 ---
 
@@ -105,9 +105,11 @@ in `gates fast` compare every file with a fresh rendering.
   `docs/data.md`, every path and test a document names exists. A red test is fixed in the document, unless the code
   is what is wrong.
 - **The function IDs:** a command of the project names its function (`function="F-IMPORT-01"` in the catalog);
-  `test_every_function_id_of_the_code_and_of_the_specification_matches` checks that each named ID has one `## F-…`
-  heading in `docs/functional-spec.md` and each heading a command. That a new command names its function at all, and
-  that the plan's table "Functions" agrees, the agent checks at every step (DOC-05).
+  `test_every_function_id_of_the_code_and_of_the_specification_matches` checks, in each language part of
+  `docs/functional-spec.md`, that each named ID has one `F-…` heading (`##` in one language, `###` under `## English`
+  and `## Deutsch`) and each heading a command, unless its entry starts with `- **Planned:** M3-S2`. That a new
+  command names its function at all, and that the plan's table "Functions" agrees, the agent checks at every step
+  (DOC-05).
 
 ## 5. Writing a document
 
@@ -122,7 +124,8 @@ in `gates fast` compare every file with a fresh rendering.
 4. **Show it.** A copyable command with its expected result; a Mermaid diagram where a structure or a flow is easier
    seen than read; screenshots for the interface.
 5. **Check it.** Run every command in the dev container, open every link and path, compare every name with the code,
-   then read the document against the others. A document that is not true yet says so ("planned in M3").
+   then read the document against the others. A document that is not true yet says so ("planned in M3"; an entry
+   of the functional specification with `- **Planned:** M3-S2`, DOC-05).
 
 The functional specification, the user guide, the README and the rest, section by section:
 [guide-documents.md](references/guide-documents.md). Style, the kinds and updating:

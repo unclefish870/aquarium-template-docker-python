@@ -87,8 +87,8 @@ Linux file names are case-sensitive; the program never assumes otherwise.
 **Rule.** No `eval`, `exec` or `pickle` for foreign data. SQL only with parameters. Temporary files only through
 `tempfile`.
 
-No cache pickles, not even inside a process (DAT-18). Halo 1, the blade cache, keeps bytes: JSON written by orjson,
-or bytes as they are; Django's `LocMemCache`, which pickles, is not used. Halo 2, the rack cache, stores through the
+No cache pickles, not even inside a process (DAT-18). Halo 1, the blade cache, keeps bytes: JSON written by
+`files.encode_json`, or bytes as they are; Django's `LocMemCache`, which pickles, is not used. Halo 2, the rack cache, stores through the
 program's own `Disk` for diskcache (`SafeJSONDisk`, `platform/cache_disk.py`): it implements all four methods in which
 diskcache's `Disk` unpickles (`put`, `get`, `store`, `fetch`) itself and never calls diskcache's; keys are text, bytes
 or whole numbers, values raw numbers or JSON. A row with a pickled key or value, or of a mode the program never writes,

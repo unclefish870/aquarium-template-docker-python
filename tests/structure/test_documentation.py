@@ -168,7 +168,7 @@ def test_the_map_names_every_file_and_folder_of_docs_and_nothing_else() -> None:
     assert named == present
 
 
-_FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
+_FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _HEADING = re.compile(r"^#{1,6} +(.+?) *$", re.MULTILINE)
 
@@ -280,19 +280,61 @@ def test_the_tabler_reference_is_of_the_version_in_the_lock() -> None:
             assert f"@tabler/core@{version.group(1)} " in head, page.name
 
 
-# DOC-05, DOC-10: the function IDs of the commands and the headings of the specification.
-_FUNCTION = re.compile(r"^## (F-[A-Z0-9]+-\d{2})\b", re.MULTILINE)
+# DOC-05, DOC-10: the function IDs of the commands and the headings of the specification, in each
+# language part (DOC-06: `## F-…` in one language, `### F-…` under `## English` and `## Deutsch`).
+_FUNCTION = re.compile(r"^(##|###) (F-[A-Z0-9]+-\d{2})\b")
+_LANGUAGE_PART = re.compile(r"^## (English|Deutsch)[ \t]*$", re.MULTILINE)
+# A function written in the plan but not built yet (PLN-10): its entry starts with this line.
+_PLANNED = re.compile(r"^- \*\*(Planned|Geplant):\*\* M\d+-S\d+")
+
+
+def _spec_parts(spec: str) -> list[tuple[str, str, str]]:
+    """The language parts outside code blocks, with their name and their headings' level.
+
+    One part at `##` without language headings; otherwise each part at `###` from its heading on.
+    """
+    pieces = _LANGUAGE_PART.split(_FENCE.sub("", spec.replace("\r\n", "\n")))
+    if len(pieces) == 1:
+        return [("", "##", pieces[0])]
+    return [(f" ({pieces[i]})", "###", pieces[i + 1]) for i in range(1, len(pieces), 2)]
+
+
+def _function_headings(text: str) -> list[tuple[str, str, bool]]:
+    """Each `F-…` heading: its level, its ID, and whether its first line marks it planned."""
+    headings: list[tuple[str, str, bool]] = []
+    waiting: tuple[str, str] | None = None
+    for line in text.split("\n"):
+        heading = _FUNCTION.match(line)
+        if waiting and (heading or line.strip()):
+            headings.append((*waiting, bool(_PLANNED.match(line))))
+            waiting = None
+        if heading:
+            waiting = (heading[1], heading[2])
+    if waiting:
+        headings.append((*waiting, False))
+    return headings
 
 
 def _function_drift(spec: str | None, commands: tuple[Command, ...]) -> list[str]:
-    """What differs between the commands' function IDs and the `## F-…` headings."""
-    headings = _FUNCTION.findall(spec or "")
+    """What differs between the commands' function IDs and the `F-…` headings of each part."""
     named = {command.function for command in commands if command.function}
-    found = [
-        f"{fid}: two headings" for fid in sorted({h for h in headings if headings.count(h) > 1})
-    ]
-    found += [f"{fid}: no command offers it" for fid in sorted(set(headings) - named)]
-    found += [f"{fid}: not in docs/functional-spec.md" for fid in sorted(named - set(headings))]
+    found: list[str] = []
+    for part, level, text in _spec_parts(spec) if spec else [("", "##", "")]:
+        every = _function_headings(text)
+        headings = [(fid, planned) for at, fid, planned in every if at == level]
+        ids = [fid for fid, _ in headings]
+        planned = {fid for fid, marked in headings if marked}
+        found += [
+            f"{fid}{part}: two headings" for fid in sorted({i for i in ids if ids.count(i) > 1})
+        ]
+        found += [
+            f"{fid}{part}: no command offers it" for fid in sorted(set(ids) - named - planned)
+        ]
+        found += [f"{fid}{part}: built, still marked planned" for fid in sorted(planned & named)]
+        found += [
+            f"{fid}{part}: not in docs/functional-spec.md" for fid in sorted(named - set(ids))
+        ]
+        found += [f"{fid}{part}: {at} instead of {level}" for at, fid, _ in every if at != level]
     return found
 
 
@@ -308,10 +350,57 @@ def test_the_function_check_finds_each_kind() -> None:
         base = next(command for command in COMMANDS if command.key == "dir_job")
         return tuple(replace(base, function=fid) for fid in ids)
 
-    spec = "## F-LIST-01 List\n\n## F-LIST-01 Again\n\n## F-SHOW-01 Show\n"
-    assert _function_drift(spec, offering("F-LIST-01", "F-SEND-01")) == [
+    spec = (
+        "## F-LIST-01 List\n\n## F-LIST-01 Again\n\n## F-SHOW-01 Show\n\n"
+        "## F-PLAN-01 Plan\n\n- **Planned:** M3-S2\n\n## F-DONE-01 Done\n\n- **Planned:** M2-S1\n"
+    )
+    assert _function_drift(spec, offering("F-LIST-01", "F-SEND-01", "F-DONE-01")) == [
         "F-LIST-01: two headings",
         "F-SHOW-01: no command offers it",
+        "F-DONE-01: built, still marked planned",
         "F-SEND-01: not in docs/functional-spec.md",
     ]
     assert _function_drift(None, offering()) == []
+
+
+def test_the_function_check_reads_each_language_part() -> None:
+    """DOC-06: in English and German, each part holds every function once, one level down."""
+    base = next(command for command in COMMANDS if command.key == "dir_job")
+    commands = (replace(base, function="F-LIST-01"),)
+    spec = (
+        "# Functional specification\n\n## English\n\n### F-LIST-01 List\n\n- **Purpose:** x\n\n"
+        "### F-PLAN-01 Plan\n\n- **Planned:** M3-S2\n\n---\n\n## Deutsch\n\n"
+        "### F-LIST-01 Liste\n\n- **Zweck:** x\n\n### F-PLAN-01 Plan\n\n- **Geplant:** M3-S2\n"
+    )
+    assert _function_drift(spec, commands) == []
+    german_missing = spec.replace("### F-LIST-01 Liste", "### Liste")
+    assert _function_drift(german_missing, commands) == [
+        "F-LIST-01 (Deutsch): not in docs/functional-spec.md"
+    ]
+    english_too_high = spec.replace("### F-PLAN-01 Plan", "## F-PLAN-01 Plan", 1)
+    assert _function_drift(english_too_high, commands) == ["F-PLAN-01 (English): ## instead of ###"]
+    windows = spec.replace("\n", "\r\n").replace("## Deutsch\r\n", "## Deutsch  \r\n")
+    assert _function_drift(windows, commands) == []
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "## F-LIST-01 List\n\n```markdown\n## F-DEMO-01 Example\n## English\n```\n",
+        "## F-LIST-01 List\n\n~~~\n## F-DEMO-01 Example\n~~~\n",
+        "## F-LIST-01 List\n\n## F-PLAN-01 Plan\n \n- **Planned:** M3-S2\n",
+        "## F-LIST-01 List\n\n## F-PLAN-01 Plan\n- **Planned:** M3-S2",
+    ],
+)
+def test_the_function_check_skips_code_blocks_and_blank_lines(spec: str) -> None:
+    base = next(command for command in COMMANDS if command.key == "dir_job")
+    assert _function_drift(spec, (replace(base, function="F-LIST-01"),)) == []
+
+
+def test_the_function_check_counts_only_the_level_of_its_part() -> None:
+    """DOC-06: one language at `##`; an `F-…` heading one level off is named, never counted."""
+    base = next(command for command in COMMANDS if command.key == "dir_job")
+    spec = "## F-LIST-01 List\n\n### F-LIST-01 Details\n"
+    assert _function_drift(spec, (replace(base, function="F-LIST-01"),)) == [
+        "F-LIST-01: ### instead of ##"
+    ]

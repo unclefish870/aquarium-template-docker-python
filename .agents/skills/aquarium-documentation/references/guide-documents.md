@@ -94,8 +94,9 @@ every step.
   is one entry with three triggers.
 - **Concrete:** the real command, the real limits, the real message. "Handles errors gracefully" says nothing.
 - **Flows** that have states (a job, a restore, a login, an approval) get a state diagram (§7).
-- **Done means done:** a function that is planned but not built yet says "planned in M3" under its heading, so that
-  the document is never wrong.
+- **Done means done:** a function that is planned but not built yet starts its entry with the line
+  `- **Planned:** M3-S2` (`- **Geplant:** M3-S2` in German), the step that builds it, so that the document is never
+  wrong; that step removes the line. The doc drift test lets such an entry stand without a command (DOC-05).
 
 ## 4. The user guide
 

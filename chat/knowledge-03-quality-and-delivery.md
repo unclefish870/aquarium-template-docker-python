@@ -1,6 +1,6 @@
 # Aquarium Knowledge 3: Quality, Operations, Stack and Delivery
 
-> Aquarium v1.0.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.0.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Testing and gates, code quality, security, container and deployment, operations, stack and licenses, documentation, releases and external access.
 
 ## Contents
@@ -2220,7 +2220,7 @@ call or a log line.
 | a redirect | an address of the program only (`next_page` of the sign-in, `router.push({ name })`), never a URL from the request |
 | a call to a service | `Outgoing` keeps it on the connection's host (§2); never a URL the user typed as the whole address |
 | the log, the terminal | `log.escaped` and the CLI's output escape control characters; a value goes into a field, never into the message |
-| a parser | `read_yaml` (`safe_load`), defusedxml with `forbid_dtd`, `orjson`, `csv` with a size limit; never `pickle` |
+| a parser | `read_yaml` (`safe_load`), defusedxml with `forbid_dtd`, `files.decode_json`, `csv` with a size limit; never `pickle` |
 | memory and time | the body limit, `transfer`'s size, the tool timeout, `Outgoing`'s answer limit, paging for lists |
 
 An adapter translates a tool's output or a service's answer into a domain value and treats anything it does not
@@ -2513,8 +2513,8 @@ Linux file names are case-sensitive; the program never assumes otherwise.
 **Rule.** No `eval`, `exec` or `pickle` for foreign data. SQL only with parameters. Temporary files only through
 `tempfile`.
 
-No cache pickles, not even inside a process (DAT-18). Halo 1, the blade cache, keeps bytes: JSON written by orjson,
-or bytes as they are; Django's `LocMemCache`, which pickles, is not used. Halo 2, the rack cache, stores through the
+No cache pickles, not even inside a process (DAT-18). Halo 1, the blade cache, keeps bytes: JSON written by
+`files.encode_json`, or bytes as they are; Django's `LocMemCache`, which pickles, is not used. Halo 2, the rack cache, stores through the
 program's own `Disk` for diskcache (`SafeJSONDisk`, `platform/cache_disk.py`): it implements all four methods in which
 diskcache's `Disk` unpickles (`put`, `get`, `store`, `fetch`) itself and never calls diskcache's; keys are text, bytes
 or whole numbers, values raw numbers or JSON. A row with a pickled key or value, or of a mode the program never writes,
@@ -6623,9 +6623,9 @@ duties are not met, is the user's decision after the agent's warning (PRI-08): r
 audit reports it as a warning. The Aquarium template itself meets every duty of its licenses.
 
 Development tools that are never shipped are judged by whether their license restricts publishing the project
-(PRI-08). The template ships four weak-copyleft runtime packages, unchanged and listed under
-`[[approved_weak_copyleft]]` in `config/build/licenses.toml`: `certifi` and the MPL-2.0 part of `orjson` in the base,
-`psycopg` with the block `external-db`, `jwcrypto` with the block `external-access`. They are approved with the
+(PRI-08). The template ships three weak-copyleft runtime packages, unchanged and listed under
+`[[approved_weak_copyleft]]` in `config/build/licenses.toml`: `certifi` in the base, `psycopg` with the block
+`external-db`, `jwcrypto` with the block `external-access`. They are approved with the
 template and need no new decision. Its fonts, Geist and Geist Mono, are OFL-1.1 and shipped unchanged.
 
 **Why.** The class decides what may be combined with the program's own code and shipped in a public image. A fixed matrix makes the
@@ -6803,7 +6803,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Encrypted backups | AES-256-GCM from `cryptography` in `app.platform.encryption`, the key derived with scrypt from the password of the Docker secret `backup_password` (BAK-07) | only when the plan asks for encrypted backups; never a second cipher | building block `backup-encryption` |
 | Secrets in the database | `Sealer` in `app.platform.sealed` (AES-256-GCM from `cryptography`, key per purpose from the program's secret key, owner-bound, SEC-05) | every secret a module keeps in the database; never a second AES-GCM or Fernet wrapper | base |
 | Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; JSON files in `/config/cache` (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
-| Document-like program information | TinyDB with tinydb-smartcache, sortedcontainers for indexes and orjson; every change a changeset of whole documents (`app.platform.document_record`), written by the Scribe (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
+| Document-like program information | TinyDB with tinydb-smartcache, sortedcontainers for indexes and Python's `json` (`files.encode_json`); every change a changeset of whole documents (`app.platform.document_record`), written by the Scribe (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
 | Reference data | reference database from CSV seeds (DAT-09) | – | base |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |
 | Passwords | Django (scrypt), catalog commands with secret arguments (SEC-09) | never through MCP, only in a `POST` body | base |
@@ -7913,9 +7913,11 @@ in `gates fast` compare every file with a fresh rendering.
   `docs/data.md`, every path and test a document names exists. A red test is fixed in the document, unless the code
   is what is wrong.
 - **The function IDs:** a command of the project names its function (`function="F-IMPORT-01"` in the catalog);
-  `test_every_function_id_of_the_code_and_of_the_specification_matches` checks that each named ID has one `## F-…`
-  heading in `docs/functional-spec.md` and each heading a command. That a new command names its function at all, and
-  that the plan's table "Functions" agrees, the agent checks at every step (DOC-05).
+  `test_every_function_id_of_the_code_and_of_the_specification_matches` checks, in each language part of
+  `docs/functional-spec.md`, that each named ID has one `F-…` heading (`##` in one language, `###` under `## English`
+  and `## Deutsch`) and each heading a command, unless its entry starts with `- **Planned:** M3-S2`. That a new
+  command names its function at all, and that the plan's table "Functions" agrees, the agent checks at every step
+  (DOC-05).
 
 ## 5. Writing a document
 
@@ -7930,7 +7932,8 @@ in `gates fast` compare every file with a fresh rendering.
 4. **Show it.** A copyable command with its expected result; a Mermaid diagram where a structure or a flow is easier
    seen than read; screenshots for the interface.
 5. **Check it.** Run every command in the dev container, open every link and path, compare every name with the code,
-   then read the document against the others. A document that is not true yet says so ("planned in M3").
+   then read the document against the others. A document that is not true yet says so ("planned in M3"; an entry
+   of the functional specification with `- **Planned:** M3-S2`, DOC-05).
 
 The functional specification, the user guide, the README and the rest, section by section:
 [guide-documents.md](references/guide-documents.md). Style, the kinds and updating:
@@ -8243,9 +8246,11 @@ answers that in every project.
   the chosen safeguard; the related acceptance criteria IDs.
 - **Flows:** state diagrams (Mermaid) for jobs, restore, login and similar.
 
-Entries are written in the plan, before building (PLN-10), and updated with every step. Every command of the project
-names its function in the catalog (`function="F-IMPORT-01"`); the doc drift test checks that every named ID has
-exactly one heading in the specification and every heading a command (DOC-10).
+Entries are written in the plan, before building (PLN-10), and updated with every step. Until its function is built,
+an entry starts with the line `- **Planned:** M3-S2` (`- **Geplant:** M3-S2` in German), the step that builds it; that
+step removes the line. Every command of the project names its function in the catalog (`function="F-IMPORT-01"`); the
+doc drift test checks, in each language part, that every named ID has exactly one heading, every heading without the
+line a command, and no command a heading that still has it (DOC-10).
 
 **Why.** The functional specification is the contract between the user's wishes and the code. Without it, "does it do
 what was agreed" cannot be answered.
@@ -8783,8 +8788,9 @@ every step.
   is one entry with three triggers.
 - **Concrete:** the real command, the real limits, the real message. "Handles errors gracefully" says nothing.
 - **Flows** that have states (a job, a restore, a login, an approval) get a state diagram (§7).
-- **Done means done:** a function that is planned but not built yet says "planned in M3" under its heading, so that
-  the document is never wrong.
+- **Done means done:** a function that is planned but not built yet starts its entry with the line
+  `- **Planned:** M3-S2` (`- **Geplant:** M3-S2` in German), the step that builds it, so that the document is never
+  wrong; that step removes the line. The doc drift test lets such an entry stand without a command (DOC-05).
 
 ## 4. The user guide
 

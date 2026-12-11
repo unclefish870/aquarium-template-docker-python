@@ -168,9 +168,11 @@ answers that in every project.
   the chosen safeguard; the related acceptance criteria IDs.
 - **Flows:** state diagrams (Mermaid) for jobs, restore, login and similar.
 
-Entries are written in the plan, before building (PLN-10), and updated with every step. Every command of the project
-names its function in the catalog (`function="F-IMPORT-01"`); the doc drift test checks that every named ID has
-exactly one heading in the specification and every heading a command (DOC-10).
+Entries are written in the plan, before building (PLN-10), and updated with every step. Until its function is built,
+an entry starts with the line `- **Planned:** M3-S2` (`- **Geplant:** M3-S2` in German), the step that builds it; that
+step removes the line. Every command of the project names its function in the catalog (`function="F-IMPORT-01"`); the
+doc drift test checks, in each language part, that every named ID has exactly one heading, every heading without the
+line a command, and no command a heading that still has it (DOC-10).
 
 **Why.** The functional specification is the contract between the user's wishes and the code. Without it, "does it do
 what was agreed" cannot be answered.

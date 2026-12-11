@@ -34,7 +34,7 @@ class ComponentNotice:
         kind: The kind of inclusion as a text key for the page (`python`, `debian_base`, ...);
             empty when the reference data predates it.
         part_of: For a Rust crate or library compiled into a shipped binary, the binaries it is
-            compiled into (`granian, orjson`, `CPython (_ssl, _hashlib)`); empty otherwise.
+            compiled into (`granian, pydantic-core`, `CPython (_ssl, _hashlib)`); empty otherwise.
         source: Upstream URL or source reference.
         notice: Attribution or NOTICE text, empty when none applies.
         texts: For a component compiled into a shipped binary, the ids of the license texts it

@@ -23,9 +23,11 @@ sets a document under its ID, whole, or deletes it (platform/document_record.py)
 appended or counted up, so that a change sent again after the scribe ended in the middle does no
 harm.
 
-The format stays TinyDB's JSON, written with orjson: indented by 2, keys sorted, UTF-8 (FMT-03).
+The format stays TinyDB's JSON, written by `files.encode_json`: indented by 2, keys sorted, UTF-8
+(FMT-03).
 """
 
+import json
 import os
 import re
 import sys
@@ -35,7 +37,6 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-import orjson
 from sortedcontainers import SortedKeyList
 from tinydb.queries import QueryLike
 from tinydb.storages import Storage
@@ -44,6 +45,7 @@ from tinydb_smartcache import SmartCacheTable
 
 from app.kernel.errors import AdapterError
 from app.platform import memory_share
+from app.platform.files import decode_json, encode_json
 from app.platform.memory_regulator import DOCUMENTS
 
 # A group's file: `<group>.tinydb` in the documents' folder.
@@ -87,8 +89,8 @@ def encode(tables: Mapping[str, Any]) -> bytes:
             text or an integer beyond 64 bits.
     """
     try:
-        return orjson.dumps(tables, option=orjson.OPT_INDENT_2 | orjson.OPT_SORT_KEYS) + b"\n"
-    except orjson.JSONEncodeError as error:
+        return encode_json(tables, indented=True) + b"\n"
+    except TypeError as error:
         raise DocumentsError("documents_not_json", detail=str(error)) from error
 
 
@@ -101,8 +103,8 @@ def decode(content: bytes, path: Path) -> Tables:
     if not content.strip():
         return {}
     try:
-        tables = orjson.loads(content)
-    except orjson.JSONDecodeError as error:
+        tables = decode_json(content)
+    except json.JSONDecodeError as error:
         raise DocumentsError("documents_damaged", file=str(path)) from error
     if not _tinydb_form(tables):
         raise DocumentsError("documents_damaged", file=str(path))

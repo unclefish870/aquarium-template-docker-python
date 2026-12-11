@@ -9,8 +9,12 @@ from collections.abc import (
     Iterator,
     Sequence,
 )
+from dataclasses import fields, is_dataclass
+from datetime import date, time
+from enum import Enum
 from pathlib import Path
 from typing import IO, Any, Literal
+from uuid import UUID
 
 import yaml
 
@@ -19,6 +23,11 @@ from app.kernel.errors import ConfigError
 # Any (QUA-02): a parsed file holds whatever its author wrote; the loaders validate it before
 # use (FMT-09).
 type Document = dict[str, Any]
+
+# The program's own JSON (`encode_json`): integers of 64 bits, at most this many levels of
+# arrays and objects, so that every reader of the format reads all that is written.
+JSON_INT_MIN, JSON_INT_MAX = -(2**63), 2**64 - 1
+JSON_DEPTH = 254
 
 
 def read_toml(path: Path) -> Document:
@@ -194,6 +203,176 @@ def parse_received_json(content: bytes) -> Any:  # Any (QUA-02): whatever a clie
     return json.loads(content, parse_constant=_no_constant)
 
 
+def encode_json(value: object, *, indented: bool = False) -> bytes:
+    """The program's own JSON as UTF-8: documents, the blade cache, the scribe's lines (FMT-03).
+
+    Strict, so that what is written reads back as the same value: keys are text, integers fit
+    in 64 bits, floats are finite, texts hold no lone surrogate, and arrays and objects nest at
+    most `JSON_DEPTH` levels. Besides JSON's own types it writes a tuple as an array, a date,
+    a datetime and a time without zone in ISO 8601, a UUID as text, an enum member as its
+    value and a dataclass as an object of its fields without a leading underscore. One walk
+    checks the value before Python's C encoder writes it; nothing is copied.
+
+    Args:
+        value: The value to write.
+        indented: Indented by 2 with sorted keys, as the documents' files are; compact and in
+            the value's order otherwise.
+
+    Returns:
+        The JSON, UTF-8 encoded, without a last newline.
+
+    Raises:
+        TypeError: The value cannot be written as this JSON.
+    """
+    try:
+        _check_json((value,), 0)
+        return (_INDENTED if indented else _COMPACT).encode(value).encode()
+    except (ValueError, RecursionError) as error:  # NaN or infinity, a lone surrogate
+        raise TypeError(str(error)) from error
+
+
+def decode_json(content: bytes | memoryview) -> Any:  # Any (QUA-02): whatever JSON holds
+    """Reads the program's own JSON (`encode_json`), strict UTF-8 without a byte order mark.
+
+    Refuses `NaN` and `Infinity`, numbers beyond a float's range, lone surrogates and invalid
+    UTF-8. Integers are read exactly, whatever their size. A memoryview is read without a copy;
+    a released one, or one whose bytes are not contiguous, is refused like invalid content.
+
+    Args:
+        content: The JSON, UTF-8 encoded.
+
+    Returns:
+        The parsed value.
+
+    Raises:
+        json.JSONDecodeError: The content is no such JSON.
+        TypeError: The content is neither bytes nor a memoryview.
+    """
+    text = ""
+    try:
+        text = str(content, "utf-8")
+        value = _DECODER.decode(text)
+        # Only an escape gives a lone surrogate: UTF-8 cannot hold one.
+        if "\\ud" in text or "\\uD" in text:
+            _refuse_lone_surrogates(value)
+    except json.JSONDecodeError:
+        raise
+    except (ValueError, RecursionError) as error:  # also UnicodeError
+        raise json.JSONDecodeError(str(error), text, 0) from error
+    except TypeError as error:  # a memoryview that cannot be read
+        if not isinstance(content, memoryview):
+            raise
+        raise json.JSONDecodeError(str(error), text, 0) from error
+    return value
+
+
+# Any (QUA-02): any value may come; each item's exact type is looked at before it is used.
+def _check_json(value: Iterable[Any], depth: int) -> None:
+    """Checks the items of an array or the values of an object, and the object's keys."""
+    if depth > JSON_DEPTH:
+        raise TypeError(f"JSON nested deeper than {JSON_DEPTH} levels")
+    if isinstance(value, dict):
+        for key in value:
+            if type(key) is not str and not isinstance(key, str):
+                raise TypeError(f"JSON key is no text: {type(key).__name__}")
+        value = value.values()
+    for item in value:
+        kind = type(item)
+        if kind is str or kind is float or kind is bool or item is None:
+            continue
+        if kind is int:
+            if not JSON_INT_MIN <= item <= JSON_INT_MAX:
+                raise TypeError("JSON integer beyond 64 bits")
+        elif kind is dict or kind is list or kind is tuple:
+            _check_json(item, depth + 1)
+        else:
+            _check_json_other(item, depth + 1)
+
+
+# Written as they are or by `_json_special` as a text, nothing inside to check.
+_JSON_PLAIN = (str, float, date, UUID)
+
+
+def _check_json_other(item: object, depth: int) -> None:
+    """Checks a subclass of JSON's types or a value that `_json_special` writes.
+
+    `depth` is the level an array or an object in the item's place has: what `_json_special`
+    gives takes the item's place, so a time or an enum member adds no level, a dataclass one.
+    """
+    if item is None or isinstance(item, _JSON_PLAIN):
+        return
+    if isinstance(item, int):  # such as an IntEnum member or a bool an enum holds
+        if not JSON_INT_MIN <= item <= JSON_INT_MAX:
+            raise TypeError("JSON integer beyond 64 bits")
+    elif type(item) is tuple or isinstance(item, dict | list):
+        _check_json(item, depth)
+    elif isinstance(item, tuple):  # the C encoder writes it as it is: a namedtuple, a tuple enum
+        raise TypeError(f"JSON cannot hold {type(item).__name__}")
+    else:  # an enum's value that is an enum again ends at Python's recursion limit
+        _check_json_other(_json_special(item), depth)
+
+
+def _json_special(value: object) -> object:
+    """The JSON value of a type beyond JSON's own (the C encoder's `default`)."""
+    if isinstance(value, date):  # a datetime too
+        return value.isoformat()
+    if isinstance(value, time):
+        if value.tzinfo is not None:
+            raise TypeError("JSON time with a zone")
+        return value.isoformat()
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, Enum):
+        return value.value
+    if is_dataclass(value) and not isinstance(value, type):
+        try:
+            return {
+                f.name: getattr(value, f.name) for f in fields(value) if not f.name.startswith("_")
+            }
+        except AttributeError as error:  # a field with `init=False` that was never set
+            raise TypeError(f"JSON {type(value).__name__} lacks a field: {error}") from error
+    raise TypeError(f"JSON cannot hold {type(value).__name__}")
+
+
+# `_check_json` refuses a cycle as nested too deeply before; the C encoder looks for one as well,
+# in case another thread closes one between the check and the writing.
+_COMPACT = json.JSONEncoder(
+    ensure_ascii=False,
+    allow_nan=False,
+    separators=(",", ":"),
+    default=_json_special,
+)
+_INDENTED = json.JSONEncoder(
+    ensure_ascii=False,
+    allow_nan=False,
+    indent=2,
+    sort_keys=True,
+    default=_json_special,
+)
+
+
+def _finite_float(number: str) -> float:
+    value = float(number)
+    if value - value:  # NaN only for an infinity: the number exceeds a float's range
+        raise ValueError(f"not JSON: {number[:40]} exceeds a float")
+    return value
+
+
+def _refuse_lone_surrogates(value: object) -> None:
+    """ValueError for a key or a text with a lone surrogate (UnicodeEncodeError)."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            item.encode()
+        elif isinstance(item, dict):
+            for key in item:
+                key.encode()
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+
+
 def unreadable(text: str, language: Literal["json", "yaml", "toml"]) -> str | None:
     """Why a text in JSON, YAML or TOML cannot be read, `None` if it can (FMT-12).
 
@@ -214,6 +393,10 @@ def unreadable(text: str, language: Literal["json", "yaml", "toml"]) -> str | No
 
 def _no_constant(name: str) -> object:
     raise ValueError(f"not JSON: {name}")
+
+
+# Built once, as `json.loads` keeps its own: a call with arguments would build one each time.
+_DECODER = json.JSONDecoder(parse_constant=_no_constant, parse_float=_finite_float)
 
 
 def _read_text(path: Path) -> str:

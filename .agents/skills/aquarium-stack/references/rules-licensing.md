@@ -50,9 +50,9 @@ duties are not met, is the user's decision after the agent's warning (PRI-08): r
 audit reports it as a warning. The Aquarium template itself meets every duty of its licenses.
 
 Development tools that are never shipped are judged by whether their license restricts publishing the project
-(PRI-08). The template ships four weak-copyleft runtime packages, unchanged and listed under
-`[[approved_weak_copyleft]]` in `config/build/licenses.toml`: `certifi` and the MPL-2.0 part of `orjson` in the base,
-`psycopg` with the block `external-db`, `jwcrypto` with the block `external-access`. They are approved with the
+(PRI-08). The template ships three weak-copyleft runtime packages, unchanged and listed under
+`[[approved_weak_copyleft]]` in `config/build/licenses.toml`: `certifi` in the base, `psycopg` with the block
+`external-db`, `jwcrypto` with the block `external-access`. They are approved with the
 template and need no new decision. Its fonts, Geist and Geist Mono, are OFL-1.1 and shipped unchanged.
 
 **Why.** The class decides what may be combined with the program's own code and shipped in a public image. A fixed matrix makes the

@@ -4,11 +4,11 @@ Django's cache `blade` (platform/versions.py): what every request needs, kept pe
 its threads share and no other process reads. cachetools' `TLRUCache` holds it, bounded in bytes:
 the least recently used entry goes first, an entry with a time goes when it ends.
 
-Every value is kept as bytes: JSON written by orjson, or bytes as they are (such as a finished
-response body). So every look returns a copy that the caller may change, the size of an entry is
-exact, and nothing is ever pickled, not even inside the process: a tuple comes back as a list, a
-model instance must be turned into a row first (`model_row`), and a value JSON cannot hold is
-refused with `TypeError`.
+Every value is kept as bytes: JSON written by `files.encode_json`, or bytes as they are (such as
+a finished response body). So every look returns a copy that the caller may change, the size of an
+entry is exact, and nothing is ever pickled, not even inside the process: a tuple comes back as a
+list, a model instance must be turned into a row first (`model_row`), and a value JSON cannot
+hold is refused with `TypeError`.
 
 cachetools is not thread-safe: one lock per cache guards it. `get_or_compute` builds a missing
 value once while the other threads that want the same key wait for it, as cachetools' own
@@ -33,13 +33,13 @@ from decimal import Decimal
 # Any (QUA-02): Django's cache interface takes and returns any value.
 from typing import Any
 
-import orjson
 from cachetools import TLRUCache
 from django.core.cache.backends.base import DEFAULT_TIMEOUT, BaseCache
 from django.db.models import Model
 from django.utils.encoding import is_protected_type
 
 from app.platform import memory_share
+from app.platform.files import decode_json, encode_json
 from app.platform.memory_regulator import BLADE
 
 # How long a thread waits for another that builds the same value before it builds it itself.
@@ -110,14 +110,14 @@ def encode(value: object) -> bytes:
     """
     if isinstance(value, bytes):
         return _BYTES + value
-    return _JSON + orjson.dumps(value)
+    return _JSON + encode_json(value)
 
 
 def decode(data: bytes) -> Any:  # Any (QUA-02): whatever JSON holds
     """The value of kept bytes, a new copy each time."""
     if data[:1] == _BYTES:
         return data[1:]
-    return orjson.loads(memoryview(data)[1:])
+    return decode_json(memoryview(data)[1:])
 
 
 def copy(value: object) -> Any:  # Any (QUA-02): whatever JSON holds

@@ -7,7 +7,6 @@ import time
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-import orjson
 import pytest
 
 from app.kernel.errors import ChangedMeanwhileError
@@ -67,7 +66,7 @@ def served(files: DocumentFiles, tmp_path: Path) -> Iterator[tuple[Scribe, Path]
 
 
 def _stored(folder: Path, group: str) -> dict[str, object]:
-    return orjson.loads(group_file(folder, group).read_bytes())  # type: ignore[no-any-return]  # JSON as it was read
+    return json.loads(group_file(folder, group).read_bytes())  # type: ignore[no-any-return]  # JSON as it was read
 
 
 # -- the code that writes --------------------------------------------------------------------
@@ -403,7 +402,7 @@ def test_a_request_the_scribe_does_not_know_is_refused(
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.connect(str(path))
         connection.sendall(line)
-        answer = orjson.loads(connection.makefile("rb").readline())
+        answer = json.loads(connection.makefile("rb").readline())
     assert answer["error"] == "documents_change_refused"
 
 
@@ -499,4 +498,4 @@ def test_an_answer_that_never_came_is_sent_again(tmp_path: Path) -> None:
     listener.close()
     assert len(lines) == 2
     assert lines[0] == lines[1]  # with the same ID: written once
-    assert isinstance(orjson.loads(lines[0])["id"], int)
+    assert isinstance(json.loads(lines[0])["id"], int)
