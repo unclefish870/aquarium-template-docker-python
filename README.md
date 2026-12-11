@@ -213,6 +213,10 @@ your project gets its own history and no remote that points here.
   git commit -m "chore: start from Aquarium v1.0.0"
   ```
 
+Converting a program you already have, in a repository with its history? Start the same way, for example from the
+release archive: that copy is where the agent plans with you, and when you choose to keep your repository, it adds
+Aquarium there and the history stays.
+
 **2. Check your computer.**
 
 ```bash

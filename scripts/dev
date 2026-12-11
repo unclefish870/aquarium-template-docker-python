@@ -85,6 +85,24 @@ if ! command -v docker >/dev/null; then
   echo "dev: Docker is missing (CTR-01); scripts/doctor checks this computer" >&2
   exit 1
 fi
+# The engine must answer this user before anything is loaded: otherwise the toolchain comes down and the build fails
+# only then (CTR-01).
+if ! answer=$(docker version --format '{{.Server.Version}}' 2>&1 >/dev/null); then
+  case $(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]') in
+    *"permission denied"*)
+      echo "dev: Docker runs, but this user may not use it (CTR-01)" >&2
+      echo "  Check it as this user: docker version must show a Client and a Server." >&2
+      echo "  Membership in the docker group gives root rights on this computer; add it only when you mean to:" >&2
+      echo "  sudo usermod -aG docker \"\$USER\", then open a new session (on WSL a new terminal is enough)" >&2
+      echo "  and run docker version again." >&2
+      ;;
+    *)
+      echo "dev: the Docker engine does not answer (CTR-01); start it, scripts/doctor shows how" >&2
+      ;;
+  esac
+  [[ -z $answer ]] || echo "  Docker said: ${answer%%$'\n'*}" >&2
+  exit 1
+fi
 if ((build == 1)); then
   scripts/update_toolchain fetch
 else

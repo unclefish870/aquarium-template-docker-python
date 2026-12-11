@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
@@ -2419,6 +2420,46 @@ def test_ci_and_release_workflows_keep_their_contracts() -> None:
         assert "checkout" not in str(rel["jobs"]["publish"])
         # A project's release runs no mutation testing (QUA-11): the CI mutated the changed files.
         assert "gates mutation" not in rel_text
+        # Runners of the project's own only for the gates and the build; validating the tag
+        # and publishing stay on GitHub-hosted runners, and only a GitHub-hosted runner is
+        # cleared (REL-07).
+        assert rel["jobs"]["validate"]["runs-on"] == "ubuntu-24.04"
+        assert rel["jobs"]["publish"]["runs-on"] == "ubuntu-24.04"
+        for job in ("gates", "build"):
+            assert rel["jobs"][job]["runs-on"] == "${{ matrix.runner }}"
+        assert "${{ vars.RELEASE_RUNNER_X86_64 }}" in rel_text
+        assert "${{ vars.RELEASE_RUNNER_AARCH64 }}" in rel_text
+        assert rel_text.count("sudo rm -rf") == rel_text.count(
+            "RUNNER_ENVIRONMENT == github-hosted"
+        )
+        _check_release_runner(rel)
+
+
+def _check_release_runner(rel: dict[str, Any]) -> None:
+    """The runner variable of release.yml: empty is GitHub-hosted, else one label or a list."""
+    run = next(s["run"] for s in rel["jobs"]["validate"]["steps"] if s.get("id") == "meta")
+    code = run.split("<<'PY'")[1].split("\nPY")[0]
+    names: dict[str, Any] = {"os": os, "json": json, "re": re}
+    exec(code[code.index("def runner") : code.index("runner_map = {")], names)  # noqa: S102 - the workflow's own code
+    runner = names["runner"]
+    good = {
+        "": "hosted",
+        "release-x64": "release-x64",
+        '["solo"]': "solo",
+        '["self-hosted", "linux", "arm64"]': ["self-hosted", "linux", "arm64"],
+    }
+    bad = ("[]", '["a b"]', "[1]", '{"x": 1}', "two words", '["ok", "$(x)"]', "[not json")
+    variable = "AQUARIUM_TEST_RELEASE_RUNNER"
+    try:
+        for value, expected in good.items():
+            os.environ[variable] = value
+            assert runner(variable, "hosted") == expected, value
+        for value in bad:
+            os.environ[variable] = value
+            with pytest.raises(SystemExit, match="REL-07"):
+                runner(variable, "hosted")
+    finally:
+        os.environ.pop(variable, None)
 
 
 def test_dependabot_covers_every_ecosystem_with_cooldown_and_groups() -> None:

@@ -68,6 +68,27 @@ A dry run (`-f dry_run=true`) builds the images and archives for every chosen ar
 private repository that costs runner minutes, and the gates on top when the tag's CI was not green. The agent offers it
 only when the user wants to see the build before publishing, with its cost, and the user decides.
 
+**On a runner of your own.** A project that wants its images built on its own machine, for example a private program
+whose image the server pulls from `ghcr.io`, registers a self-hosted runner for the repository and names it in a
+repository variable per architecture (REL-07):
+
+```bash
+gh variable set RELEASE_RUNNER_X86_64 --body release-x64                          # one label
+gh variable set RELEASE_RUNNER_AARCH64 --body '["self-hosted", "linux", "arm64"]'  # or a JSON list of labels
+gh variable delete RELEASE_RUNNER_X86_64                                         # back to GitHub-hosted
+```
+
+The gates and the build then run there; validating the tag and publishing stay on GitHub-hosted runners, so the tag
+check, the separate job with the write permissions and the draft that waits for the user's yes do not change. Setting
+a variable is a change to the repository's settings: the agent proposes it and runs it only after the user's yes
+(GIT-10). The runner needs:
+
+- Linux on the architecture it builds, with Docker Engine and buildx, Git, Bash and `gh` or `curl`, and at least
+  12 GiB free on `/`; the workflow checks the space and never deletes anything on it;
+- registration for this repository only, ideally ephemeral (a fresh runner for every job), on a machine that holds
+  nothing else worth protecting: the job runs the project's code and holds a token that may push its images;
+- in a public repository, never a label the CI uses as well: the release starts only by hand, the CI on pull requests.
+
 ## 4. The release notes
 
 The release page is written from the changelog, nothing by hand on GitHub:

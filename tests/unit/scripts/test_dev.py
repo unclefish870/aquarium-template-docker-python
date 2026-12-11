@@ -1,5 +1,7 @@
 """scripts/dev loads the toolchain before a build and lets the update run without it (REL-02).
 
+It loads nothing while the Docker engine does not answer this user (CTR-01).
+
 It activates the Git hooks (GIT-04) without getting in the way of a call beside it.
 """
 
@@ -10,7 +12,11 @@ from pathlib import Path
 
 from conftest import ROOT
 
-FETCH = "#!/bin/sh\necho 'update_toolchain: 0 loaded, 1 failed' >&2\nexit 1\n"
+FETCH = """#!/bin/sh
+echo fetch >>"$DOCKER_LOG"
+echo 'update_toolchain: 0 loaded, 1 failed' >&2
+exit 1
+"""
 DOCKER = """#!/bin/sh
 echo "$*" >>"$DOCKER_LOG"
 case "$*" in *"config --images"*) echo dev-image ;; esac
@@ -23,7 +29,9 @@ GIT_ENV = {
 }
 
 
-def _dev(tmp_path: Path, *args: str) -> tuple[subprocess.CompletedProcess[str], str]:
+def _dev(
+    tmp_path: Path, *args: str, docker: str = DOCKER
+) -> tuple[subprocess.CompletedProcess[str], str]:
     """Run a copy of scripts/dev with a failing fetch and a Docker that records its calls."""
     project, tools = tmp_path / "project", tmp_path / "bin"
     (project / "scripts").mkdir(parents=True)
@@ -31,7 +39,7 @@ def _dev(tmp_path: Path, *args: str) -> tuple[subprocess.CompletedProcess[str], 
     shutil.copy(ROOT / "scripts" / "dev", project / "scripts" / "dev")
     fetch = project / "scripts" / "update_toolchain"
     fetch.write_text(FETCH, encoding="utf-8")
-    (tools / "docker").write_text(DOCKER, encoding="utf-8")
+    (tools / "docker").write_text(docker, encoding="utf-8")
     for script in (fetch, tools / "docker"):
         script.chmod(0o755)
     log = tmp_path / "docker.log"
@@ -61,6 +69,41 @@ def test_the_update_runs_although_files_in_no_release_are_missing(tmp_path: Path
     assert "the update loads what is missing" in done.stderr
     assert "build" not in docker
     assert "run --rm -T dev python3 scripts/toolchain.py update" in docker
+
+
+def _refusing(message: str) -> str:
+    """A Docker whose client works and whose engine refuses with the message."""
+    return f"""#!/bin/sh
+echo "$*" >>"$DOCKER_LOG"
+case "$*" in version*) echo '{message}' >&2; exit 1 ;; esac
+"""
+
+
+def test_a_user_without_access_to_the_engine_loads_nothing_and_learns_how_to_check(
+    tmp_path: Path,
+) -> None:
+    refused = (
+        "permission denied while trying to connect to the Docker daemon socket at "
+        "unix:///var/run/docker.sock"
+    )
+    done, docker = _dev(tmp_path, "true", docker=_refusing(refused))
+    assert done.returncode == 1
+    assert "fetch" not in docker
+    assert "build" not in docker
+    assert "this user may not use it" in done.stderr
+    assert "docker version" in done.stderr
+    assert "root rights" in done.stderr
+    assert "new session" in done.stderr
+
+
+def test_an_engine_that_does_not_answer_stops_before_the_fetch(tmp_path: Path) -> None:
+    done, docker = _dev(
+        tmp_path, "true", docker=_refusing("Cannot connect to the Docker daemon. Is it running?")
+    )
+    assert done.returncode == 1
+    assert "fetch" not in docker
+    assert "does not answer" in done.stderr
+    assert "Docker said: Cannot connect" in done.stderr
 
 
 def _repository(tmp_path: Path) -> Path:

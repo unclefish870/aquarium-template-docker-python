@@ -191,6 +191,8 @@ check_docker() {
         fail "Docker runs, but this user may not use it" \
           "sudo usermod -aG docker \"\$USER\", then sign out and in again" \
           "(https://docs.docker.com/engine/install/linux-postinstall/)"
+        more "membership in the docker group gives root rights on this computer; add it only when you mean to," \
+          "then check it in a new session: docker version shows a Client and a Server"
         ;;
       *)
         if [[ $host == macos ]]; then

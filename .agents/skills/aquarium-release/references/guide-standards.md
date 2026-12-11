@@ -21,7 +21,7 @@ scripts/update_standards check
 | `standards are current` | nothing; no word to the user |
 | `check skipped (update_check = false …)` | nothing; the user switched it off |
 | `check skipped (cannot reach …)` | one short line: "The update check was skipped (offline)." |
-| `check skipped (… private or does not exist; … GH_TOKEN …)` | one line: a private template needs `GH_TOKEN` with read access; the user decides whether to set it |
+| `check skipped (… private or does not exist; … GH_TOKEN …)` | with `gh` signed in on the host, run the `gh release view …` the message names there (read-only) and compare its tag with `version` in `[standards]`; a newer one is proposed as in §2, without `GH_TOKEN` the update itself then loads from `--from` (a checkout of the tag or the release's unpacked source archive). Without `gh`: one line, a private template needs `GH_TOKEN` with read access; the user decides whether to set it |
 | `vX was declined; waiting for a newer version` | nothing |
 | `vA -> vB (major/minor/patch …)` with the release notes and "Load the update? yes/no" | propose it (§2) |
 
