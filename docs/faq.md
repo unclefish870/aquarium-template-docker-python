@@ -201,7 +201,6 @@ case, its port and its adapter follow the layers ([architecture.md](architecture
 A job never waits; it ends. Work that needs a decision first is data of the module: one command writes a request
 that waits, another approves it and only then queues the job, so the action never goes out twice
 ([guide-jobs.md](../.agents/skills/aquarium-backend/references/guide-jobs.md#5-work-that-waits-for-a-person)).
-<!-- aquarium:begin block external-connections -->
 
 ### Can my program call several servers of the same kind?
 
@@ -212,7 +211,6 @@ administrator creates them, and the code reaches each by its name ([configuratio
 
 Yes, through the one way out: the library gets a transport of `outgoing`, so that its calls pass the same checks as
 every other call ([architecture.md](architecture.md#calls-to-other-services)).
-<!-- aquarium:end block external-connections -->
 
 ## See also
 

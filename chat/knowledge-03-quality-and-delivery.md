@@ -2446,7 +2446,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | Web requests | XSS, CSRF, host header attacks, brute force | SEC-08, SEC-09 |
 | AI agents through MCP | calls beyond what the user intended | profiles, annotations, `yes` argument, logging (MCP) |
 | Programs from outside (block `external-access`) | a stolen or guessed token, an access with more rights than it needs, a token read on a plain connection, a forgotten access that still works | a bearer token only below `/api/v1/`, one role per access within its user's and never `admin`, never `reauthenticate` or managing accesses, hashes only, an expiry and revocation, the throttle, HTTPS or a plain warning, every access and call in the audit (UI-18, SEC-07, SEC-09) |
-| Services the program calls (block `external-connections`) | an address that leads into the home network's router or a cloud's metadata, a redirect elsewhere, a token in a log line, a command sent twice, a huge or hostile answer | one way with only the connection's host, no redirect to another host, no loopback or link-local address, time limits, a limited answer read as foreign input, retries only of what does no harm twice, the secret masked and encrypted, administrators only (UI-20) |
+| Services the program calls | an address that leads into the home network's router or a cloud's metadata, a redirect elsewhere, a token in a log line, a command sent twice, a huge or hostile answer | one way with only the connection's host, no redirect to another host, no loopback or link-local address, time limits, a limited answer read as foreign input, retries only of what does no harm twice, the secret masked and encrypted, administrators only (UI-20) |
 | Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions, only `fetch` with network, pip-audit and npm audit |
 | The program's own errors | half-written files | atomic writes, backup before migrations |
 
@@ -3138,7 +3138,7 @@ the variable `<NAME>` is only a fallback that logs `secret_from_environment`. `S
 it returns for the log's mask.
 
 1. **First look whether it exists.** The token of a service the program calls is the secret of its connection
-   (block `external-connections`): the Docker secret `connection_<name>` or the secret an administrator sets in the
+   (UI-20): the Docker secret `connection_<name>` or the secret an administrator sets in the
    app, used by `caller_of` (`aquarium-backend`); the module adds nothing. Notifications have `notification_urls`, the
    backups `backup_password` and `backup_signing_key`, the web `web_secret_key`.
 2. **A secret of its own** is named after what it opens, lowercase with underscores, and read where `wiring.py`
@@ -6356,8 +6356,7 @@ has the purpose, the tool, the rule of use, what it is not for, and the kind:
   the job system, Halo, `ConfigFiles`, the file gateway, `stamina`, Apprise, Vue, Pinia Colada, Tabler's Sass with
   BootstrapVueNext, TanStack Table, ECharts, `@lucide/vue`, the test and check tools …).
 - **Building block**: shipped and tested, removed when the program does not use it (`external-access`,
-  `external-connections`, `external-db`, `two-factor`, `backup-encryption`, `installable-app`, `feedback`,
-  `sortable`, `dashboard`, `panes`). A pruned block comes back with `scripts/prune --restore` (BLK-05), never as
+  `external-db`, `two-factor`, `backup-encryption`, `installable-app`, `feedback`, `sortable`, `dashboard`, `panes`). A pruned block comes back with `scripts/prune --restore` (BLK-05), never as
   another tool.
 - **The program's own components** (`frontend/src/components/`): each wraps one of Tabler's parts; views use the
   component, never the part's classes.
@@ -6436,7 +6435,7 @@ Step by step, removing, the self-provided exception and what to run afterward:
 | --- | --- | --- | --- |
 | Permissive | MIT, BSD, Apache-2.0, ISC, PSF | yes | yes |
 | Font | OFL-1.1 | font files shipped unchanged with their text | yes |
-| Weak copyleft | LGPL, MPL-2.0 | only unchanged and replaceable, after the user's decision (W3), an `[[approved_weak_copyleft]]` entry | yes |
+| Weak copyleft | LGPL, MPL-2.0, EPL-2.0 | only unchanged and replaceable, after the user's decision (W3), an `[[approved_weak_copyleft]]` entry | yes |
 | Strong copyleft | GPL | never | yes, with its source (LIC-03, LIC-04) |
 | Network copyleft | AGPL | never | only after the user's explicit decision |
 | Proprietary, unclear, none | – | only on the user's explicit wish; publishing advised against (PRI-08) | only on the user's explicit wish |
@@ -6612,7 +6611,7 @@ template's notice": violates the MIT license.
 | --- | --- | --- | --- |
 | Permissive | MIT, BSD, Apache-2.0, PSF, ISC, Zlib, 0BSD, public domain | yes | yes |
 | Font license | OFL-1.1 | yes, as font files bundled with the program: with the license text, never sold on their own, a modified font without its Reserved Font Names | yes |
-| Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package, or from its vendor with its source archive in the release (LIC-04) |
+| Weak copyleft | LGPL, MPL-2.0, EPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package, or from its vendor with its source archive in the release (LIC-04) |
 | Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, as Debian's package or from its vendor with its source archive in the release (source obligation, LIC-04) |
 | Network copyleft | AGPL | never | only after the user's explicit decision (W3), as Debian's package or from its vendor with its source archive in the release (LIC-04) |
 | Proprietary, licensed | – | only on the user's explicit wish, when open source is not reasonably possible; publishing advised against (PRI-08) | as import, if the license allows shipping |
@@ -6792,12 +6791,12 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
 | Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM and sqlite-multiwriter, migrations per app (DAT-04, DAT-11, DAT-14) | the program's own information first in the database; every process writes at once, every write transaction runs again after a conflict; never plain SQLite as a fallback | base |
 | Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
-| Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
+| Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14); for a remote area webdav4 on the httpx bridge (WebDAV) and sshfs with asyncssh (SFTP) (DAT-01, UI-20) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
 | External database | SQLAlchemy 2 (ORM for the program's own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
 | Retries on the way out | `stamina` (file gateway, relational database gateway, notifications, tool runner) | growing waits with a limit, then an error after ARC-09 | base |
 | External programs | the tool runner `platform/tools.py`, one wrapper per tool behind a port, the tool directory (SEC-02) | never `subprocess` anywhere else; a job starts only while its tools are there and fit | base |
 | Notifications to the outside | Apprise in `platform/notify.py` (UI-16) | chosen log events; the service is the user's, its URLs a Docker secret; never a client per service | base |
-| Calls to other services | `httpx2` in `app.platform.outgoing` (`call`, `stream`, `relay`, `httpx2_transport`, `httpx2_async_transport`), plus library bridges `app.platform.outgoing_requests` (`RequestsAdapter`) and `app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`) (UI-20, STK-06): one way with the connection's host, time limits, buffered up to 10 MiB and streamed above in jobs/CLI, retries that do no harm twice, the secret masked; webhooks signed after Standard Webhooks | never a second HTTP client outside those three bridge files; tests with `MockTransport` | building block `external-connections` |
+| Calls to other services | `httpx2` in `app.platform.outgoing` (`call`, `stream`, `relay`, `httpx2_transport`, `httpx2_async_transport`), plus library bridges `app.platform.outgoing_requests` (`RequestsAdapter`) and `app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`) (UI-20, STK-06): one way with the connection's host, time limits, buffered up to 10 MiB and streamed above in jobs/CLI, retries that do no harm twice, the secret masked; webhooks signed after Standard Webhooks | never a second HTTP client outside those three bridge files; tests with `MockTransport` | base |
 | Protection of changed data | the module `protection`: copies of the originals, the undo log, `undo job` (DAT-12) | the safeguard per operation is the user's choice | base |
 | Backup signature | Ed25519 from `cryptography` (BAK-03) | the key never in a backup | base |
 | Encrypted backups | AES-256-GCM from `cryptography` in `app.platform.encryption`, the key derived with scrypt from the password of the Docker secret `backup_password` (BAK-07) | only when the plan asks for encrypted backups; never a second cipher | building block `backup-encryption` |
@@ -6979,14 +6978,15 @@ Five things hold for every addition:
    - **Libraries with their own HTTP client.** A domain or protocol library (such as a weather, calendar or device SDK)
      that brings its own HTTP client internally does not introduce a second HTTP client for the program: the program
      never imports that internal client (`requests`, `urllib3`, `httpx`, `aiohttp` …) itself (STK-07, UI-20), except
-     through the three platform bridges of `external-connections`:
+     through the three platform bridges of the one way out:
      - `httpx2_transport` and `httpx2_async_transport` in `app.platform.outgoing` (the only file importing `httpx2`)
        for libraries built on `httpx2`;
      - `RequestsAdapter` in `app.platform.outgoing_requests` (the only file importing `requests`) for libraries that
        expose a `requests.Session` (mount on `"https://"` and `"http://"`, for example a library that keeps it on
        `client.connection.session`);
      - `HttpxTransport` and `AsyncHttpxTransport` in `app.platform.outgoing_httpx` (the only file importing classic
-       `httpx`, imported only by module adapters whose library brings `httpx` into the runtime image; with `httpx`,
+       `httpx`, imported only by module adapters whose library brings `httpx` into the runtime image and by the WebDAV
+       adapter of the file gateway, through `routed_client`; with `httpx`,
        client-level `verify`, `cert` and `proxy` options do not take effect when a custom `transport=` is set, so
        `Outgoing`'s checks always apply).
      All three route through `Outgoing.relay`, so host checks, time limits, 10 MiB buffering / job-only streaming,
@@ -6997,7 +6997,8 @@ Five things hold for every addition:
      through `outgoing` beforehand (no loopback, link-local or metadata addresses), explicit timeouts, certificate
      verification always on (never `verify=False`), no proxy or `.netrc` from the environment, secrets registered in
      `SecretRegistry` (LOG-11), and retries only where idempotent; any boundary the library cannot enforce is named
-     openly in the ADR and under "Known limits" in `docs/security.md`.
+     openly in the ADR and under "Known limits" in `docs/security.md`. The SFTP adapter of the file gateway
+     (`sftp.py`, asyncssh and sshfs) is such a case (UI-20).
 4. **Clean integration.** Exactly one wrapper knows the tool and translates between it and the program's standard
    language: a component or composable in the interface, an adapter behind a port in the backend (ARC-06), a wrapper of the tool runner for an external program (SEC-02). The addition
    takes its colors, sizes and motion from the tokens, its texts from the i18n files, gets a workbench section when
@@ -7212,7 +7213,7 @@ Before any tool, look for the mechanism that covers the need or can be extended 
 | something recurring, at a time | a schedule of a job (DAT-16) |
 | work that takes long or runs per item | a job with items (DAT-10, `aquarium-backend`) |
 | tell the user or an outside service | `notify` (UI-16) |
-| call another service, a webhook, a feed | `outgoing` (UI-20, block `external-connections`) |
+| call another service, a webhook, a feed | `outgoing` (UI-20) |
 | read or write files on `/data` or an external path | the file gateway, `FileArea` (ARC-14) |
 | a copy of the backups somewhere else | the built-in backup, its archive copied through the file gateway |
 | a file the browser sends or receives | `transfer` with `UploadZone`, `DownloadButton`, `ExportButton` (DAT-01) |
@@ -7402,7 +7403,7 @@ A dual license ("MIT OR Apache-2.0") is read as the user may choose; the more pe
 | --- | --- | --- | --- |
 | Permissive (MIT, BSD, Apache-2.0, ISC, PSF, Zlib, 0BSD, Unlicense, CC0 …) | yes | yes | yes |
 | Font (OFL-1.1) | as font files, unchanged, with the text; never sold alone; a changed font without its reserved names | yes | yes |
-| Weak copyleft (LGPL, MPL-2.0) | only unchanged and replaceable (a package file of its own in the image), with license text and source reference, after the user's decision (W3) | as Debian's package, or from its vendor with its source archive in the release and an approval (LIC-04) | yes; the audit does not ask |
+| Weak copyleft (LGPL, MPL-2.0, EPL-2.0) | only unchanged and replaceable (a package file of its own in the image), with license text and source reference, after the user's decision (W3) | as Debian's package, or from its vendor with its source archive in the release and an approval (LIC-04) | yes; the audit does not ask |
 | Strong copyleft (GPL) | never | as Debian's package, whose source the release carries, or from its vendor with its source archive in the release (LIC-04) | yes, when it does not restrict publishing the project |
 | Network copyleft (AGPL) | never | only after the user's explicit decision (W3), as Debian's package or from its vendor with its source archive in the release (LIC-04) | refused by the audit |
 | Not open source, unclear, none | only on the user's explicit wish; publishing advised against (PRI-08) | the same | a good reason and the user's consent |
@@ -8832,7 +8833,7 @@ order and fill every placeholder:
   go, and the quick start brings the image as a file (`docker load -i <program>-X.Y.Z-<arch>.tar`, CTR-14) and
   the Compose file of `deploy/compose/` copied beside it.
 - **Usage, For AI agents and scripts:** the template's lines are true for every Aquarium program; remove only the
-  lines of pruned blocks (the setup step does this for `external-access` and `external-connections`).
+  lines of pruned blocks (the setup step does this for `external-access`).
 - **Configuration, Backup, Updating:** two or three sentences each and the link; the detail lives in `docs/`.
 - **Security:** only in a project that publishes, with `SECURITY.md` (REL-11); otherwise the section goes.
 - **Credits** keep the line "Built with Aquarium" and the copyright (LIC-01).
@@ -10587,11 +10588,10 @@ skills are there. The catalog entry and the API in general are in `aquarium-back
 | the API promise from `1.0.0` on | `scripts/api_stability.py` with `oasdiff`, in the fast gate | keeps the API compatible |
 | the documents | `docs/mcp.md`, the marked parts of `docs/api.md`, `docs/installation.md` and `docs/operations.md` | keeps them current |
 
-The block is asked in every planning (`external_access`, PLN-05) and needs `external-connections` (BLK-02). Removing
-it removes everything above, this skill too; bringing it back later is `scripts/prune --restore external-access`
-(`aquarium-architecture`). Whatever the block owns stands in its files or between its markers
-(`# aquarium:block external-access` on a line, `begin`/`end` around several), so that the prune leaves nothing behind
-(QUA-13).
+The block is asked in every planning (`external_access`, PLN-05; BLK-02). Removing it removes everything above, this
+skill too; bringing it back later is `scripts/prune --restore external-access` (`aquarium-architecture`). Whatever the
+block owns stands in its files or between its markers (`# aquarium:block external-access` on a line, `begin`/`end`
+around several), so that the prune leaves nothing behind (QUA-13).
 
 ## 3. The outside face of a command
 
@@ -10969,7 +10969,7 @@ the user are `docs/api.md` (Access from outside) and `docs/mcp.md`.
 | an AI agent on the same computer as the container | no access: MCP locally with a profile | no port, no token ([guide-mcp.md](guide-mcp.md)) |
 | an AI agent elsewhere whose client signs in by OAuth (Claude Code, Codex, Cursor, VS Code …) | MCP connection, made on the consent page | the user sees and allows the client; nothing to copy |
 | an AI agent elsewhere whose client only sends a fixed header (n8n's MCP client, an automation) | personal access token | it works at `/mcp` as at the API |
-| the program to call another service, or to tell it that something happened | none of these: the block `external-connections` (connections, webhooks) | the program goes out; nobody comes in |
+| the program to call another service, or to tell it that something happened | none of these: the connections and webhooks (UI-20) | the program goes out; nobody comes in |
 
 ## 2. Talking with the user
 
@@ -11045,7 +11045,7 @@ gets a bearer token for an hour; on `401` it fetches a new one. `scope` is left 
 **n8n:** a credential "OAuth2 API" with the grant type "Client Credentials", the token address
 `https://<host>/o/token/`, client ID and secret, scope empty, "Authentication" set to "Header"; an "HTTP Request" node
 calls `https://<host>/api/v1/<verb>/<object>` with it. A personal access token works as the credential "Bearer Auth".
-Calls from the program to n8n are webhooks (`external-connections`), not an access.
+Calls from the program to n8n are webhooks (UI-20), not an access.
 
 ## 7. MCP connections and the consent page
 
@@ -11142,7 +11142,7 @@ cannot limit:
 
 - managing the accesses themselves (`new access`, `dir access`, `del access`), so that a token never makes or lists
   tokens;
-- what holds secrets of other services (the connections and webhooks of the block `external-connections`);
+- what holds secrets of other services (the connections and webhooks);
 - a command of the program that hands out a secret, a key or a way in, or that would let a leaked token widen its
   own reach.
 

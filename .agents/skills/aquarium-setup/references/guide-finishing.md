@@ -127,7 +127,7 @@ so every license is possible.
 - **Backup of the working data (BAK-08).** When the user chose not to back up the working data through the program,
   `docs/backup.md` says that the external system backs them up, and what that means for a restore.
 - **The README (DOC-04).** Written from `aquarium-main/assets/templates/project-README.md`; the lines of
-  `external-access` and `external-connections` go with those blocks. The agent reads it once against the pruned
+  `external-access` go with that block. The agent reads it once against the pruned
   blocks and the plan: no feature of a pruned block, no placeholder in angle brackets.
 - **`AGENTS.md` (DOC-11).** `apply` wrote sections 1, 6 and 9. Its section 6 is a summary: the agent completes it
   with every mandatory item of the plan in short form, so that it holds all decisions without `records/`. Section 5

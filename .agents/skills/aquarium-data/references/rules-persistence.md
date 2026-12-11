@@ -42,13 +42,19 @@ too (kind `external-db`), and a structural test compares these entries with the 
 the program under `/data` and every such table, the entry's `kept` is the user's answer to `data_retention` (PLN-05,
 DAT-17). External services are not part of the template.
 
-The template supports as storage `/data` and the external paths on a local disk or on a mounted SMB or NFS share; the
-file gateway reaches them with its own local adapter, and every other target comes as an adapter behind it (ARC-14,
-`further_targets` in PLN-05). Every area meets the contract in `tests/contract/test_file_area_contract.py` and states
-its `StorageCapabilities` (local or share, folders, atomic rename, server-side copy, range reads), which `status` and
-the status page show; an error names the key and the path as the caller gave them. The port has no `exists` and no
-`glob`: whether an entry is there `info` tells with its `FileMissingError`, and a module that looks for names filters
-`children` or `files_below`, so that no check can race the act that follows it.
+The template supports as storage `/data` and the external paths on a local disk or on a mounted SMB or NFS share, which
+the file gateway reaches with its own local adapter, and an external path on a WebDAV or SFTP server: its entry names a
+`connection` whose need has the kind `webdav` or `sftp`, and the `folder` below the connection's address; the program
+sees it at `path`, and nothing lies there in the container (UI-20). Every other target comes as an adapter behind the
+gateway (ARC-14, `further_targets` in PLN-05). Every area meets the contract in
+`tests/contract/test_file_area_contract.py` and states its `StorageCapabilities` (local, share or remote, folders,
+atomic rename, server-side copy, range reads, free space, set times), which `status` and the status page show; an error
+names the key and the path as the caller gave them. A remote area writes through a part file that the server renames
+into place in one step, never follows a link, keeps the reserve free only where the server tells its free space, keeps
+the server's time where it cannot set one, and is never removed as a tree; a server that is away makes the area
+unhealthy, never the program. The port has no `exists` and no `glob`: whether an entry is there `info` tells with its
+`FileMissingError`, and a module that looks for names filters `children` or `files_below`, so that no check can race the
+act that follows it.
 
 
 **Why.** The program's own data is small and must move with the program (backup, restore, update). Working data is

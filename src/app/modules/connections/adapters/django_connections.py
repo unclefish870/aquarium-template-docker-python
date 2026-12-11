@@ -1,6 +1,6 @@
 """Adapter: connections, webhooks and deliveries in the core database (UI-20, DAT-03).
 
-Block `external-connections`. Every secret read here is registered for the log's mask (LOG-11),
+Every secret read here is registered for the log's mask (LOG-11),
 like the Docker secrets the secrets reader reads.
 """
 
@@ -69,6 +69,7 @@ class DjangoConnectionStore:
             "header": connection.header,
             "timeout_seconds": connection.timeout_seconds,
             "changed": connection.changed,
+            "host_key": connection.host_key,
         }
         if not keep_secret:
             values["sealed_secret"] = None
@@ -93,6 +94,7 @@ class DjangoConnectionStore:
                     header=connection.header,
                     timeout_seconds=connection.timeout_seconds,
                     changed=connection.changed,
+                    host_key=connection.host_key,
                     sealed_secret=None,
                 )
             )
@@ -260,6 +262,7 @@ def _connection(row: Any, readable: bool) -> Connection:
         changed=row.changed,
         secret_readable=readable,
         need=row.need,
+        host_key=row.host_key,
     )
 
 

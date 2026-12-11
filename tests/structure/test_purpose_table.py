@@ -21,6 +21,6 @@ def test_every_row_names_a_block_that_exists_or_is_known_from_the_manifest_histo
     """In the unpruned template each named block is in the manifest (a typo in a row fails here)."""
     named = set(finish.purpose_blocks(ROOT))
     present = set(BLOCKS.get("block", {}))
-    unpruned = {"external-access", "external-connections", "external-db", "two-factor", "feedback"}
+    unpruned = {"external-access", "external-db", "two-factor", "feedback"}
     if unpruned <= present:
         assert named - present == set()

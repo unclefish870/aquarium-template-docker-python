@@ -1,9 +1,10 @@
 """Transports routing classic `httpx` clients through `app.platform.outgoing` (STK-06, UI-20).
 
-Block `external-connections`. This is the only module in `src/` that imports classic `httpx`, and
-it may be imported only by business-module adapters whose protocol or SDK library ships classic
-`httpx` (enforced by structural tests). Classic `httpx` is not in the runtime image unless such a
-library brings it in; tests keep it in the dev group.
+This is the only module in `src/` that imports classic `httpx`, and it
+may be imported only by business-module adapters whose protocol or SDK library ships classic
+`httpx`, and by the WebDAV adapter of the file gateway (enforced by structural tests). Classic
+`httpx` is not in the runtime image unless such a library brings it in; tests keep it in the dev
+group.
 
 With `httpx`, client options such as `verify`, `cert`, and `proxy` do not take effect when a custom
 `transport=` is passed: `Outgoing` always verifies certificates and ignores environment proxies.
@@ -135,6 +136,18 @@ class HttpxTransport(httpx.BaseTransport):
             stream=_HttpxSyncStream(answer, request),
             request=request,
         )
+
+
+def routed_client(caller: Outgoing, *, base_url: str) -> httpx.Client:
+    """A synchronous `httpx.Client` whose every request goes through `Outgoing.relay`.
+
+    For a library that takes a client of its own, so that its caller never imports `httpx`.
+
+    Args:
+        caller: The `Outgoing` instance for the connection.
+        base_url: The address relative requests start from.
+    """
+    return httpx.Client(base_url=base_url, transport=HttpxTransport(caller))
 
 
 class _HttpxAsyncStream(httpx.AsyncByteStream):

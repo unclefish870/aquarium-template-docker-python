@@ -7,6 +7,7 @@ its own in a temporary folder, as the fast gate runs it in a project.
 import json
 import os
 import subprocess
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -170,3 +171,50 @@ def test_a_release_checks_its_own_tag_against_the_version_before_it(
     _git(tmp_path, "tag", "v1.1.0")
     assert api_stability.main() == result
     assert "against v1.0.0" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("tag", "result"), [("v1.0.0", 0), ("v0.9.0", 1)], ids=["its", "another"])
+def test_a_breaking_change_decided_on_purpose_passes_only_against_its_version(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tag: str,
+    result: int,
+) -> None:
+    document = _project(tmp_path, monkeypatch, _document({"/api/v1/set": _operation("name")}))
+    document.write_text(
+        json.dumps(_document({"/api/v1/set": _operation("name", "note")})), encoding="utf-8"
+    )
+    api_stability.EXCEPTIONS.parent.mkdir()
+    api_stability.EXCEPTIONS.write_text(
+        f'["{tag}"]\nchanges = ["POST /api/v1/set the request property `note` became required"]\n',
+        encoding="utf-8",
+    )
+    assert api_stability.main() == result
+    assert ("1 breaking changes against v1.0.0 decided on purpose" in capsys.readouterr().out) is (
+        result == 0
+    )
+
+
+def test_a_decided_change_lets_no_other_breaking_change_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = _project(tmp_path, monkeypatch, _document({"/api/v1/set": _operation("name")}))
+    document.write_text(json.dumps(_document({})), encoding="utf-8")
+    api_stability.EXCEPTIONS.parent.mkdir()
+    api_stability.EXCEPTIONS.write_text(
+        '["v1.0.0"]\nchanges = ["POST /api/v1/set the request property `note` became required"]\n',
+        encoding="utf-8",
+    )
+    assert api_stability.main() == 1
+
+
+def test_the_template_s_decided_changes_name_released_versions() -> None:
+    """Each table of scripts/api_exceptions.toml is a stable version with its reason and changes."""
+    listed = Path(__file__).resolve().parents[5] / api_stability.EXCEPTIONS
+    if not listed.is_file():
+        pytest.skip("only the template keeps scripts/api_exceptions.toml")
+    for tag, decided in tomllib.loads(listed.read_text(encoding="utf-8")).items():
+        assert api_stability.last_stable([tag]) == tag
+        assert decided["why"]
+        assert all(change.split(" ", 2)[1].startswith("/api/v1/") for change in decided["changes"])

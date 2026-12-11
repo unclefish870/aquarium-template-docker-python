@@ -254,7 +254,6 @@ backup = false
 
 # ---- the program's own external database: one entry per table (DAT-13) ----
 
-# aquarium:begin block external-connections
 [[place]]
 name = "program/connections/"
 kind = "config-folder"
@@ -263,7 +262,6 @@ module = "connections"
 purpose = "`spool/`: the events a webhook may get, one small file each, written by every process and taken by the worker, which turns them into deliveries (UI-20)"
 kept = "each file until the worker's next round, at most 10 000 files"
 backup = true
-# aquarium:end block external-connections
 
 # aquarium:begin block example-db
 [[place]]

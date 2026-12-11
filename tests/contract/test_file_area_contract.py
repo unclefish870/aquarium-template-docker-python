@@ -6,8 +6,8 @@ the errors when the file system refuses, and capabilities that hold. Each implem
 through the `storage` fixture with the few hooks the contract needs beyond the port: an area on the
 same files read-only or with a reserve, a way to take the program's rights on an entry away, and
 what the process holds open of the files.
-Today these are the three forms of `LocalArea`; a new implementation adds itself there and passes
-every test.
+Today these are the three forms of `LocalArea` and a remote area on a store that behaves like an
+SFTP server; a new implementation adds itself there and passes every test.
 """
 
 import hashlib
@@ -33,6 +33,8 @@ from app.kernel.files import (
     StorageCapabilities,
 )
 from app.platform.gateways.file_gateway import LocalArea
+from app.platform.gateways.file_gateway.remote import HEALTH_KEPT, RemoteArea, remote_capabilities
+from fakes.folder_store import FolderStore
 
 MOMENT = datetime(2026, 11, 26, 9, 30, 15, tzinfo=UTC)
 MEGABYTE = 1 << 20
@@ -95,11 +97,42 @@ def _local(tmp_path: Path, form: str) -> Storage:
     return Storage(make, own, Reach.LOCAL, forbid, held)
 
 
-@pytest.fixture(
-    params=["data", "part", "external"],
-    ids=["local data volume", "local part of an area", "local external path"],
-)
+def _remote(tmp_path: Path) -> Storage:
+    """A remote area on a folder, with the rights and descriptors of that folder."""
+    local = _local(tmp_path, "external")
+    store = FolderStore(tmp_path / "volume")
+    capabilities = remote_capabilities(range_reads=True, free_space=True, set_times=True)
+    now = [0.0]
+
+    def clock() -> float:  # each health check asks the server again
+        now[0] += HEALTH_KEPT
+        return now[0]
+
+    def make(*, writable: bool = True, reserve: int = 0) -> FileArea:
+        return RemoteArea(
+            "external:scans",
+            lambda: store,
+            capabilities,
+            writable=writable,
+            reserve=reserve,
+            clock=clock,
+        )
+
+    return Storage(make, False, Reach.REMOTE, local.forbid, local.held)
+
+
+FORMS = {
+    "local data volume": "data",
+    "local part of an area": "part",
+    "local external path": "external",
+    "remote area": "remote",
+}
+
+
+@pytest.fixture(params=list(FORMS.values()), ids=list(FORMS))
 def storage(request: pytest.FixtureRequest, tmp_path: Path) -> Storage:
+    if request.param == "remote":
+        return _remote(tmp_path)
     return _local(tmp_path, request.param)
 
 
@@ -498,7 +531,8 @@ def test_a_walk_stopped_early_leaves_nothing_open(storage: Storage, area: FileAr
     walk = area.files_below()  # a generator, closed by a caller that stops early
     assert str(next(walk).path) == "a/1.txt"
     assert str(next(walk).path) == "a/b/2.txt"
-    assert len(storage.held()) > len(before)  # meanwhile the walk holds its folders open
+    # Meanwhile a walk of local folders holds them open; a remote area gets each listing whole.
+    assert storage.reach is Reach.REMOTE or len(storage.held()) > len(before)
     walk.close()
     assert storage.held() == before
 

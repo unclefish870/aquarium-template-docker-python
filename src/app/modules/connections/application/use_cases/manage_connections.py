@@ -1,4 +1,4 @@
-"""Use cases of the connections (UI-20, block `external-connections`).
+"""Use cases of the connections (UI-20).
 
 `dir connection` lists single needs and named instances of `multiple` needs with how far each is
 set up; `type connection` asks a service now; `new connection` creates a named instance for a
@@ -20,6 +20,7 @@ from app.modules.connections.application.ports.connection_store import Connectio
 from app.modules.connections.application.ports.outside import Outside, Reach
 from app.modules.connections.domain.connection import (
     CA_SUFFIX,
+    DOCKER_ONLY,
     AuthKind,
     Connection,
     ConnectionCheck,
@@ -31,6 +32,7 @@ from app.modules.connections.domain.connection import (
     NeedOffer,
     checked_connection_name,
     checked_header,
+    checked_host_key,
     checked_secret,
     checked_timeout,
     same_server,
@@ -175,11 +177,13 @@ class Connections:
         target, connection = self.resolve(name)
         if need is not None and target.name != need:
             raise NotFoundError("connection_unknown", connection=name)
-        if connection is None:
+        if connection is None or (target.kind == "sftp" and connection.host_key is None):
             raise DomainError("connection_not_ready", connection=name)
         secret: str | None = None
         if connection.auth != "none":
-            secret = self._docker(docker_name(name)) or self.store.secret(name)
+            secret = self._docker(docker_name(name))
+            if secret is None and connection.auth not in DOCKER_ONLY:
+                secret = self.store.secret(name)
             if not secret:
                 raise DomainError("connection_not_ready", connection=name)
         return Reach(
@@ -190,6 +194,8 @@ class Connections:
             secret,
             connection.timeout_seconds,
             ca_pem=self._docker(f"{docker_name(name)}{CA_SUFFIX}"),
+            kind=target.kind,
+            host_key=connection.host_key,
         )
 
 
@@ -303,7 +309,7 @@ class CreateConnection:
             existing_need is not None and (not existing_need.multiple or plain != target.name)
         ):
             raise DomainError("connection_exists", connection=plain)
-        address = self._outside.checked_address(url)
+        address = self._outside.checked_address(url, target.kind)
         kind = _auth(target, auth, None)
         connection = Connection(
             plain,
@@ -354,22 +360,24 @@ class EditConnection:
         auth: str | None = None,
         header: str | None = None,
         timeout: int | None = None,
+        host_key: str | None = None,
         dry_run: bool = False,
     ) -> ConnectionReport:
         """Sets the values; what is not given stays, a single need not set up yet needs `url`.
 
         Changing the way to sign in, or the scheme, host or port of the address, forgets a secret
         set in the app: it must never follow a connection to another server. The Docker secret
-        stays; it goes to whatever address the connection has.
+        stays; it goes to whatever address the connection has. A pinned host key of an SFTP
+        server stays only with the same server, too.
 
         Raises:
             NotFoundError: No single need or created instance has this name.
             DomainError: `url` is missing for a single need not set up yet, or the address, way to
-                sign in, header or time limit is not valid.
+                sign in, header, time limit or host key is not valid.
         """
         need, old = self._connections.resolve(name)
         if url is not None:
-            address = self._outside.checked_address(url)
+            address = self._outside.checked_address(url, need.kind)
         elif old is not None:
             address = old.base_url
         else:
@@ -379,6 +387,11 @@ class EditConnection:
         if header is None and same_kind and old is not None:
             header = old.header
         keep = same_kind and old is not None and same_server(old.base_url, address)
+        pinned = checked_host_key(need.kind, host_key, name)
+        if pinned is not None:
+            pinned = self._outside.checked_host_key(pinned, name)
+        elif old is not None and same_server(old.base_url, address):
+            pinned = old.host_key
         connection = Connection(
             name,
             address,
@@ -390,6 +403,7 @@ class EditConnection:
             ),
             changed=self._now(),
             need=need.name,
+            host_key=pinned,
         )
         if not dry_run:
             self._connections.store.save(connection, keep_secret=keep)

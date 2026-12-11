@@ -37,14 +37,13 @@ purpose (confirmed)
  |    +-- reverse proxy and HTTPS                            expert question (weighs more beyond this machine)
  +-- external_access: API and MCP                            preference, always asked, never recommended
       +-- mcp_schedule_changes                               only with "yes"
-      +-- external_connections                               derived "yes" with "yes"
 ```
 
 The due questions of the first round here are `io_definition`, `network_access` and `external_access`: all three hang
 only on the confirmed purpose. `working_data` waits for the formats, because the answer may need a database.
 
 Re-draw the tree when an answer moves a branch: "the invoices come from a supplier's online API" turns `io_definition`
-into a question for `external_connections` and drops the file formats. Say in half a sentence when the number of open
+into a connection the program needs (UI-20) and drops the file formats. Say in half a sentence when the number of open
 mandatory items changes (PLN-07).
 
 ## 3. Wording a question

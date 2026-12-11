@@ -1,8 +1,11 @@
-"""Connections to services outside the program (UI-20, block `external-connections`).
+"""Connections to services outside the program (UI-20).
 
 What the program needs is fixed when it is built: each service it calls is a need in
 `connections.needs` of app_config.yaml, with its purpose, the ways it may sign in, the path that
 tells whether it answers, and whether it accepts several named connections (`multiple: true`).
+A need's kind says what it is: a service with an HTTP API (`http`), or a file server the file
+gateway reaches, over WebDAV (`webdav`) or SFTP (`sftp`); a file server is one fixed place, never
+`multiple`, and an SFTP server is known by its pinned host key.
 Where a service is and its secret belong to the installation: an administrator sets a single need
 with `edit connection` and `edit connection-secret`, creates named instances of a `multiple` need
 with `new connection <name> --need <need>`, or provides the secret via the Docker secret
@@ -13,17 +16,34 @@ that needs it says so when it is called.
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from app.kernel.errors import DomainError
+from app.kernel.json_value import GROWS
 
-type AuthKind = Literal["none", "bearer", "header", "basic"]
+# The ways a connection signs in and the kinds of services: a later version may add to both (UI-18).
+type AuthKind = Annotated[Literal["none", "bearer", "header", "basic", "password", "key"], GROWS]
+type NeedKind = Annotated[Literal["http", "webdav", "sftp"], GROWS]
 # Where the secret of a connection comes from: the Docker secret, the app, nowhere yet, or none
 # needed.
 type SecretSource = Literal["docker", "stored", "unreadable", "missing", "none"]
 
-AUTH_KINDS: tuple[AuthKind, ...] = ("none", "bearer", "header", "basic")
+AUTH_KINDS: tuple[AuthKind, ...] = ("none", "bearer", "header", "basic", "password", "key")
+NEED_KINDS: tuple[NeedKind, ...] = ("http", "webdav", "sftp")
+# The ways to sign in each kind allows: HTTP's for a service and for WebDAV; a password or a
+# private key for SFTP. The key is a file and comes only as the Docker secret.
+_AUTH_OF: dict[NeedKind, frozenset[AuthKind]] = {
+    "http": frozenset({"none", "bearer", "header", "basic"}),
+    "webdav": frozenset({"none", "bearer", "header", "basic"}),
+    "sftp": frozenset({"password", "key"}),
+}
+DOCKER_ONLY: frozenset[AuthKind] = frozenset({"key"})
+# The host key of an SFTP server, as `ssh-keyscan` and `known_hosts` write it: its type and its
+# key in base64, an optional comment after it.
+_HOST_KEY = re.compile(
+    r"(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa) [A-Za-z0-9+/]+={0,2}( [^\r\n\x00]*)?"
+)
 # A need's name: it is part of the Docker secret's name and of a text key.
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 # The end of the Docker secret that holds a connection's own CA (`connection_<name>_ca`): no
@@ -50,6 +70,7 @@ class Need:
         probe: The path below the base address whose answer tells that the service is there;
             empty for the base address itself.
         multiple: Whether administrators may create several named connections for this need.
+        kind: A service with an HTTP API, or a file server over WebDAV or SFTP.
     """
 
     name: str
@@ -57,6 +78,12 @@ class Need:
     auth: tuple[AuthKind, ...]
     probe: str
     multiple: bool = False
+    kind: NeedKind = "http"
+
+    @property
+    def file_server(self) -> bool:
+        """Whether the file gateway reaches a file server through it (WebDAV, SFTP)."""
+        return self.kind != "http"
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +104,7 @@ class Connection:
             one that does not.
         timeout_seconds: The limit of reading an answer.
         changed: When the values were last set.
+        host_key: The pinned host key of an SFTP server; `None` for every other kind.
     """
 
     name: str
@@ -88,6 +116,7 @@ class Connection:
     changed: datetime
     secret_readable: bool = True
     need: str = ""
+    host_key: str | None = None
 
     def __post_init__(self) -> None:
         """Defaults `need` to `name` for single-service connections."""
@@ -115,6 +144,8 @@ class ConnectionSummary:
         without_tls: Whether calls travel without TLS, readable on the network.
         timeout_seconds: The limit of reading an answer.
         changed: When the values were last set.
+        kind: What the need is: a service (`http`) or a file server (`webdav`, `sftp`).
+        host_key: The pinned host key of an SFTP server; `None` while it is not set.
     """
 
     name: str
@@ -130,6 +161,8 @@ class ConnectionSummary:
     without_tls: bool
     timeout_seconds: int
     changed: datetime | None
+    kind: NeedKind = "http"
+    host_key: str | None = None
 
     @classmethod
     def of(cls, need: Need, connection: Connection | None, *, docker: bool) -> ConnectionSummary:
@@ -155,6 +188,7 @@ class ConnectionSummary:
                 without_tls=False,
                 timeout_seconds=TIMEOUT_DEFAULT,
                 changed=None,
+                kind=need.kind,
             )
         return cls(
             connection.name,
@@ -175,12 +209,21 @@ class ConnectionSummary:
             without_tls=urlsplit(connection.base_url).scheme == "http",
             timeout_seconds=connection.timeout_seconds,
             changed=connection.changed,
+            kind=need.kind,
+            host_key=connection.host_key,
         )
 
     @property
     def ready(self) -> bool:
-        """Whether calls can be made: set up, and with a secret if it needs one."""
-        return self.set_up and self.secret not in {"missing", "unreadable"}
+        """Whether calls can be made: set up, with a secret if it needs one.
+
+        An SFTP server also needs its pinned host key.
+        """
+        return (
+            self.set_up
+            and self.secret not in {"missing", "unreadable"}
+            and (self.kind != "sftp" or self.host_key is not None)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,23 +316,47 @@ def secret_source(
     return "missing"
 
 
-def checked_need(
-    name: str, purpose: str, auth: tuple[str, ...], probe: str, *, multiple: bool = False
+def checked_need(  # noqa: PLR0913 - a need as app_config.yaml holds it
+    name: str,
+    purpose: str,
+    auth: tuple[str, ...],
+    probe: str,
+    *,
+    multiple: bool = False,
+    kind: str = "http",
 ) -> Need:
     """Returns a need of app_config.yaml after its rules.
 
     Raises:
-        DomainError: The name, a way to sign in or the probe path is not valid
-            (`connection_need_invalid`).
+        DomainError: The name, the kind, a way to sign in or the probe path is not valid, or a
+            file server is `multiple` (`connection_need_invalid`).
     """
     if not NAME.fullmatch(name):
         raise DomainError("connection_need_invalid", connection=name, detail="name")
-    if not auth or any(a not in AUTH_KINDS for a in auth) or len(set(auth)) != len(auth):
+    need_kind = next((k for k in NEED_KINDS if k == kind), None)
+    if need_kind is None or (need_kind != "http" and multiple):
+        raise DomainError("connection_need_invalid", connection=name, detail="kind")
+    if not auth or any(a not in _AUTH_OF[need_kind] for a in auth) or len(set(auth)) != len(auth):
         raise DomainError("connection_need_invalid", connection=name, detail="auth")
     if "://" in probe or probe.startswith("//") or ".." in probe.split("/") or "?" in probe:
         raise DomainError("connection_need_invalid", connection=name, detail="probe")
     kinds = tuple(k for a in auth for k in AUTH_KINDS if k == a)
-    return Need(name, purpose.strip(), kinds, probe.strip(), multiple=multiple)
+    return Need(name, purpose.strip(), kinds, probe.strip(), multiple=multiple, kind=need_kind)
+
+
+def checked_host_key(kind: NeedKind, host_key: str | None, name: str) -> str | None:
+    """The pinned host key of a connection: only for SFTP, one line of `known_hosts` form.
+
+    Raises:
+        DomainError: It is given for another kind, or it is no host key
+            (`connection_host_key_invalid`).
+    """
+    if host_key is None:
+        return None
+    plain = " ".join(host_key.split())
+    if kind != "sftp" or not _HOST_KEY.fullmatch(plain):
+        raise DomainError("connection_host_key_invalid", connection=name)
+    return plain
 
 
 def checked_connection_name(name: str) -> str:
@@ -346,10 +413,15 @@ def checked_timeout(seconds: int | None, name: str) -> int:
 def checked_secret(auth: AuthKind, secret: str, name: str) -> str:
     """A secret set in the app: one line; for `basic`, `user:password`.
 
+    A private key (`key`) is a file and comes only as the Docker secret `connection_<name>`.
+
     Raises:
         DomainError: The connection needs no secret, the secret is empty, spans lines, or lacks
-            the colon of `basic` (`connection_secret_invalid`).
+            the colon of `basic` (`connection_secret_invalid`); its key comes only as the Docker
+            secret (`connection_secret_docker_only`).
     """
+    if auth in DOCKER_ONLY:
+        raise DomainError("connection_secret_docker_only", connection=name)
     plain = secret.strip()
     if (
         auth == "none"

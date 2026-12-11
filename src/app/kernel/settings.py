@@ -100,11 +100,19 @@ class UiSettings:
 
 @dataclass(frozen=True, slots=True)
 class ExternalPath:
-    """A folder of processed data outside the program, mounted by the user (DAT-01, CTR-13)."""
+    """A folder of processed data outside the program (DAT-01, CTR-13).
+
+    Mounted into the container by the user at `path`; or, when it names a `connection` of the kind
+    `webdav` or `sftp` (UI-20), the `folder` below that connection's
+    address on its server, which the program sees at `path` without anything there in the
+    container.
+    """
 
     path: Path
     read_only: bool
     purpose: str
+    connection: str = ""
+    folder: str = ""
 
 
 @dataclass(frozen=True, slots=True)

@@ -121,7 +121,6 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | `access_without_https` | a token traveled from another machine without HTTPS | put the program behind a reverse proxy with HTTPS ([installation.md](installation.md#mcp-and-accesses-from-outside)) |
 | an MCP client cannot connect, finds no tool or cannot sign in | see the table of its own | [mcp.md](mcp.md#troubleshooting) |
 <!-- aquarium:end block external-access -->
-<!-- aquarium:begin block external-connections -->
 
 ## Connections to other services
 
@@ -136,7 +135,6 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | `outgoing_option_refused` | a library tried to pass `verify=False`, a client certificate (`cert`) or a proxy (`proxies`) through `RequestsAdapter` | remove that option in the adapter; certificate verification and `trust_env=False` are always enforced by the connection |
 | `connection_secret_unreadable` | a restore without the key that signs the logins (`web.backup_key`) cannot read the secrets set in the app | enter a connection's secret again with `edit connection-secret`; delete a webhook and create it anew, and give its receiver the new secret |
 | `webhook_failed` | the receiver did not answer `2xx` after the last try | check the receiver; `dir webhook` shows the deliveries with their answer |
-<!-- aquarium:end block external-connections -->
 
 ## Limits
 
@@ -147,11 +145,9 @@ What the program does not overcome, said plainly:
   certificate authorities its tools bring. A certificate authority of your own is not among them, and the template has
   no way yet to add one: the build of the image and of the dev container stops with a certificate error. Build the
   image on a network without that inspection and take it to the computer as a file (`docker save`, `docker load`).
-<!-- aquarium:begin block external-connections -->
 - **No proxy for the program's own connections.** Calls to other services go directly; the program never reads a
   proxy from the environment (`HTTPS_PROXY`). A service with a certificate of its own works with the Docker secret
   `connection_<name>_ca` ([configuration.md](configuration.md#connections)).
-<!-- aquarium:end block external-connections -->
 - **`/config` on a local disk.** On a network share or a FUSE file system the databases would get damaged, so the
   program does not start there; `/data` may be a share ([installation.md](installation.md#volumes)).
 - **One container per pair of volumes, on one machine.** A second container on the same volumes would spoil the

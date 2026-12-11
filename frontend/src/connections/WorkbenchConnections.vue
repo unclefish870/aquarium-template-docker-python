@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The workbench's section (UI-12). The connections to services outside the program (block `external-connections`):
-// a service not set up yet, one whose secret is missing, one without TLS that did not answer its check, and one ready
-// that answered; below, a webhook that delivers and one with failed and waiting deliveries over plain HTTP. Demo data
+// The workbench's section (UI-12). The connections to services outside the program:
+// a service not set up yet, one whose secret is missing, one without TLS that did not answer its check, one ready
+// that answered, and an SFTP server whose host key is not pinned yet; below, a webhook that delivers and one with failed and waiting deliveries over plain HTTP. Demo data
 // from a fixed day, so that the screenshots compare; the buttons act on nothing here.
 import { REFERENCE } from "../workbench/demo";
 import type { Check, Connection, Webhook } from "./connections";
@@ -19,6 +19,7 @@ const NAMES: Readonly<Record<string, string>> = {
   home_assistant: "Home Assistant",
   paperless: "Paperless-ngx",
   printer: "OctoPrint",
+  scans: "Scans (NAS)",
   weather: "Open-Meteo",
 };
 
@@ -37,6 +38,8 @@ const CONNECTIONS: readonly Connection[] = [
     without_tls: false,
     timeout_seconds: 30,
     changed: day(-12),
+    kind: "http",
+    host_key: null,
   },
   {
     name: "paperless",
@@ -52,6 +55,8 @@ const CONNECTIONS: readonly Connection[] = [
     without_tls: false,
     timeout_seconds: 60,
     changed: day(-2),
+    kind: "http",
+    host_key: null,
   },
   {
     name: "printer",
@@ -67,6 +72,8 @@ const CONNECTIONS: readonly Connection[] = [
     without_tls: true,
     timeout_seconds: 10,
     changed: day(-40),
+    kind: "http",
+    host_key: null,
   },
   {
     name: "weather",
@@ -82,6 +89,25 @@ const CONNECTIONS: readonly Connection[] = [
     without_tls: false,
     timeout_seconds: 30,
     changed: null,
+    kind: "http",
+    host_key: null,
+  },
+  {
+    name: "scans",
+    need: "scans",
+    multiple: false,
+    purpose: "Keeps the scanned logbooks on the NAS.",
+    auth_offered: ["password", "key"],
+    set_up: true,
+    base_url: "sftp://aquarium@nas.home.arpa/scans",
+    auth: "key",
+    header: null,
+    secret: "docker",
+    without_tls: false,
+    timeout_seconds: 30,
+    changed: day(-5),
+    kind: "sftp",
+    host_key: null,
   },
 ];
 const CHECKS: Readonly<Record<string, Check>> = {

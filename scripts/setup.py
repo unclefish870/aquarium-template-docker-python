@@ -112,7 +112,6 @@ ASKED_BLOCKS: tuple[str, ...] = (
     "two-factor",
     "backup-encryption",
     "external-access",
-    "external-connections",
     "installable-app",
     "feedback",
     "external-db",
@@ -127,7 +126,6 @@ PLANNING_RULES = Path(".agents/skills/aquarium-planning/references/rules-plannin
 ITEM_BLOCKS: dict[str, str] = {
     "two_factor": "two-factor",
     "external_access": "external-access",
-    "external_connections": "external-connections",
     "installable_app": "installable-app",
     "feedback": "feedback",
 }
@@ -484,9 +482,6 @@ def _build_prune_selection(root: Path, config: SetupConfig) -> prune.Selection:
     manifest = prune.load_manifest(root)
     all_blocks = set(manifest.get("block", {}))
     kept = set(config.keep_blocks) - set(REFERENCE_BLOCKS)
-    # `external-access` requires `external-connections` (BLK-02).
-    if "external-access" in kept:
-        kept.add("external-connections")
     remove_blocks = all_blocks - kept
     remove_languages = {
         lang for lang in manifest.get("language", {}) if lang not in config.ui_languages
@@ -848,8 +843,6 @@ def _write_project_readme(root: Path, config: SetupConfig) -> None:
             content,
             flags=re.MULTILINE,
         )
-    if "external-connections" not in config.keep_blocks:
-        content = re.sub(r"^- Webhooks to other services:.*?\n", "", content, flags=re.MULTILINE)
     (root / README_PATH).write_text(content, encoding="utf-8")
 
 

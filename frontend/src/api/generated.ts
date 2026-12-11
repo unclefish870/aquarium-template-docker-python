@@ -200,15 +200,17 @@ export type ConnectionCheck = {
     need: string;
     multiple: boolean;
     purpose: string;
-    auth_offered: ("none" | "bearer" | "header" | "basic")[];
+    auth_offered: ("none" | "bearer" | "header" | "basic" | "password" | "key")[];
     set_up: boolean;
     base_url: string | null;
-    auth: "none" | "bearer" | "header" | "basic" | null;
+    auth: "none" | "bearer" | "header" | "basic" | "password" | "key" | null;
     header: string | null;
     secret: "docker" | "stored" | "unreadable" | "missing" | "none";
     without_tls: boolean;
     timeout_seconds: number;
     changed: string | null;
+    kind: "http" | "webdav" | "sftp";
+    host_key: string | null;
   };
   reachable: boolean | null;
   status: number | null;
@@ -223,22 +225,24 @@ export type ConnectionList = {
     need: string;
     multiple: boolean;
     purpose: string;
-    auth_offered: ("none" | "bearer" | "header" | "basic")[];
+    auth_offered: ("none" | "bearer" | "header" | "basic" | "password" | "key")[];
     set_up: boolean;
     base_url: string | null;
-    auth: "none" | "bearer" | "header" | "basic" | null;
+    auth: "none" | "bearer" | "header" | "basic" | "password" | "key" | null;
     header: string | null;
     secret: "docker" | "stored" | "unreadable" | "missing" | "none";
     without_tls: boolean;
     timeout_seconds: number;
     changed: string | null;
+    kind: "http" | "webdav" | "sftp";
+    host_key: string | null;
   }[];
   next: string | null;
   offer: {
     needs: {
       name: string;
       purpose: string;
-      auth_offered: ("none" | "bearer" | "header" | "basic")[];
+      auth_offered: ("none" | "bearer" | "header" | "basic" | "password" | "key")[];
     }[];
     orphaned: string[];
   };
@@ -251,15 +255,17 @@ export type ConnectionReport = {
     need: string;
     multiple: boolean;
     purpose: string;
-    auth_offered: ("none" | "bearer" | "header" | "basic")[];
+    auth_offered: ("none" | "bearer" | "header" | "basic" | "password" | "key")[];
     set_up: boolean;
     base_url: string | null;
-    auth: "none" | "bearer" | "header" | "basic" | null;
+    auth: "none" | "bearer" | "header" | "basic" | "password" | "key" | null;
     header: string | null;
     secret: "docker" | "stored" | "unreadable" | "missing" | "none";
     without_tls: boolean;
     timeout_seconds: number;
     changed: string | null;
+    kind: "http" | "webdav" | "sftp";
+    host_key: string | null;
   };
   changed: boolean;
 };
@@ -904,11 +910,13 @@ export type StatusReport = {
     free_bytes: number | null;
     writable: boolean;
     files: {
-      reach: "local" | "share";
+      reach: "local" | "share" | "remote";
       folders: boolean;
       atomic_rename: boolean;
       server_side_copy: boolean;
       range_reads: boolean;
+      free_space: boolean;
+      set_times: boolean;
     } | null;
   }[];
   same_device: boolean;
@@ -1336,9 +1344,10 @@ export type DirWebhookInput = z.infer<typeof dirWebhookInput>;
 export const editConnectionInput = z.object({
   name: z.string(),
   url: z.string().optional(),
-  auth: z.enum(["none", "bearer", "header", "basic"]).optional(),
+  auth: z.enum(["none", "bearer", "header", "basic", "password", "key"]).optional(),
   header: z.string().optional(),
   timeout: z.number().int().min(0).optional(),
+  host_key: z.string().optional(),
   dry_run: z.boolean().optional(),
 });
 export type EditConnectionInput = z.infer<typeof editConnectionInput>;
@@ -1563,7 +1572,7 @@ export const newConnectionInput = z.object({
   name: z.string(),
   need: z.string(),
   url: z.string(),
-  auth: z.enum(["none", "bearer", "header", "basic"]).optional(),
+  auth: z.enum(["none", "bearer", "header", "basic", "password", "key"]).optional(),
   header: z.string().optional(),
   timeout: z.number().int().min(0).optional(),
   dry_run: z.boolean().optional(),
@@ -3032,7 +3041,7 @@ export const commands = {
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--url", choices: [] }, { name: "--auth", choices: ["none", "bearer", "header", "basic"] }, { name: "--header", choices: [] }, { name: "--timeout", choices: [] }],
+    options: [{ name: "--url", choices: [] }, { name: "--auth", choices: ["none", "bearer", "header", "basic", "password", "key"] }, { name: "--header", choices: [] }, { name: "--timeout", choices: [] }, { name: "--host-key", choices: [] }],
   },
   editConnectionSecret: {
     command: "edit connection-secret",
@@ -3362,7 +3371,7 @@ export const commands = {
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--need", choices: [] }, { name: "--url", choices: [] }, { name: "--auth", choices: ["none", "bearer", "header", "basic"] }, { name: "--header", choices: [] }, { name: "--timeout", choices: [] }],
+    options: [{ name: "--need", choices: [] }, { name: "--url", choices: [] }, { name: "--auth", choices: ["none", "bearer", "header", "basic", "password", "key"] }, { name: "--header", choices: [] }, { name: "--timeout", choices: [] }],
   },
   newExclusion: {
     command: "new exclusion",

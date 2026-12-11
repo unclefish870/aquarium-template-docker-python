@@ -1,7 +1,9 @@
 """Adapter: the way to services outside the program, through `app.platform.outgoing` (UI-20).
 
-Block `external-connections`. A probe and a delivery are tried once and never raise: the status
-page and the worker's round say what failed, and a delivery has its own plan of tries.
+A probe and a delivery are tried once and never raise: the status page
+and the worker's round say what failed, and a delivery has its own plan of tries. A file server is
+probed like the file gateway reaches it: WebDAV with a `PROPFIND` through the one way, SFTP through
+the gateway's SFTP adapter, which keeps the same boundaries (STK-06).
 """
 
 import ipaddress
@@ -11,7 +13,9 @@ from urllib.parse import urlsplit
 
 from app.kernel.errors import AppError, DomainError
 from app.modules.connections.application.ports.outside import Probe, Reach
+from app.modules.connections.domain.connection import NeedKind
 from app.platform import outgoing
+from app.platform.gateways.file_gateway import sftp
 
 # A probe answers the status page, which must not wait long for a service that is away.
 PROBE_CONNECT = 3.0
@@ -36,14 +40,14 @@ class HttpOutside:
         self._transport = transport
         self._resolve = resolve
 
-    def checked_address(self, url: str) -> str:
+    def checked_address(self, url: str, kind: NeedKind = "http") -> str:
         """An address after the rules of a connection; a refused literal address is refused now.
 
         Raises:
             DomainError: It is not one (`outgoing_address_invalid`, `outgoing_host_refused`).
         """
         try:
-            address = outgoing.checked_base_url(url)
+            address = sftp.checked_url(url) if kind == "sftp" else outgoing.checked_base_url(url)
         except AppError as error:
             raise DomainError(error.message_key, **error.params) from None
         host = urlsplit(address).hostname or ""
@@ -55,8 +59,33 @@ class HttpOutside:
             raise DomainError("outgoing_host_refused", connection=address)
         return address
 
+    def checked_host_key(self, host_key: str, name: str) -> str:
+        """A host key asyncssh reads, in the gateway's SFTP adapter.
+
+        Raises:
+            DomainError: It is none (`connection_host_key_invalid`).
+        """
+        return sftp.checked_host_key(host_key, name)
+
     def probe(self, reach: Reach, path: str) -> Probe:
         """Asks the service once at `path`; never raises."""
+        if reach.kind == "sftp":
+            return self._sftp_once(reach, path)
+        if reach.kind == "webdav":
+            return self._once(
+                lambda: caller_of(
+                    reach,
+                    transport=self._transport,
+                    resolve=self._resolve,
+                    attempts=1,
+                    connect_seconds=PROBE_CONNECT,
+                    read_seconds=min(PROBE_READ, reach.timeout_seconds),
+                ),
+                "PROPFIND",
+                path.lstrip("/"),
+                None,
+                {"Depth": "0"},
+            )
         return self._once(
             lambda: caller_of(
                 reach,
@@ -84,6 +113,20 @@ class HttpOutside:
             body,
             headers,
         )
+
+    def _sftp_once(self, reach: Reach, path: str) -> Probe:
+        """Connects once and looks at the folder; never raises."""
+        started = time.monotonic()
+        try:
+            target = sftp_target(reach, connect_seconds=PROBE_CONNECT, read_seconds=PROBE_READ)
+            sftp.probe(target, path, self._resolve)
+        except AppError as error:
+            return Probe(reachable=False, status=None, ms=_since(started), error=error.message_key)
+        except Exception:  # every failure of a server is "not reachable"
+            return Probe(
+                reachable=False, status=None, ms=_since(started), error="outgoing_unreachable"
+            )
+        return Probe(reachable=True, status=None, ms=_since(started))
 
     def _once(
         self,
@@ -132,8 +175,11 @@ def caller_of(  # noqa: PLR0913 - what a caller may be given
         read_seconds: The limit of reading; the connection's own time limit when `None`.
 
     Raises:
-        OutgoingRefusedError: The connection signs in, but its secret or its header is missing.
+        OutgoingRefusedError: The connection signs in, but its secret or its header is missing,
+            or it is no connection over HTTP (an SFTP server).
     """
+    if reach.auth not in outgoing.AUTH_KINDS:
+        raise outgoing.OutgoingRefusedError("outgoing_address_invalid", address=reach.base_url)
     target = outgoing.Target(
         reach.name,
         reach.base_url,
@@ -145,6 +191,35 @@ def caller_of(  # noqa: PLR0913 - what a caller may be given
         read_seconds=reach.timeout_seconds if read_seconds is None else read_seconds,
     )
     return outgoing.Outgoing(target, transport=transport, resolve=resolve, attempts=attempts)
+
+
+def sftp_target(
+    reach: Reach,
+    *,
+    connect_seconds: float = outgoing.CONNECT_SECONDS,
+    read_seconds: float | None = None,
+) -> sftp.SftpTarget:
+    """The SFTP server of a connection as the gateway's SFTP adapter reaches it.
+
+    Raises:
+        DomainError: It is no SFTP connection ready to sign in (`connection_not_ready`).
+    """
+    if (
+        reach.kind != "sftp"
+        or reach.auth not in {"password", "key"}
+        or not reach.secret
+        or reach.host_key is None
+    ):
+        raise DomainError("connection_not_ready", connection=reach.name)
+    return sftp.SftpTarget(
+        reach.name,
+        reach.base_url,
+        "key" if reach.auth == "key" else "password",
+        reach.secret,
+        reach.host_key,
+        connect_seconds=connect_seconds,
+        read_seconds=reach.timeout_seconds if read_seconds is None else read_seconds,
+    )
 
 
 def _since(started: float) -> int:

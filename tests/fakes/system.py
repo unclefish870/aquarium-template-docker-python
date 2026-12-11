@@ -17,7 +17,13 @@ from app.modules.system import (
 from app.modules.system.domain.activity import DAY
 
 LOCAL_FOLDER = StorageCapabilities(
-    reach=Reach.LOCAL, folders=True, atomic_rename=True, server_side_copy=False, range_reads=True
+    reach=Reach.LOCAL,
+    folders=True,
+    atomic_rename=True,
+    server_side_copy=False,
+    range_reads=True,
+    free_space=True,
+    set_times=True,
 )
 
 

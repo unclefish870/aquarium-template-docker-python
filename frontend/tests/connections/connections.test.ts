@@ -1,4 +1,4 @@
-// The helpers of the page "Connections" (UI-20, block `external-connections`).
+// The helpers of the page "Connections" (UI-20).
 import { describe, expect, it } from "vitest";
 import {
   type Connection,
@@ -26,6 +26,8 @@ function connection(changes: Partial<Connection> = {}): Connection {
     without_tls: false,
     timeout_seconds: 30,
     changed: "2026-11-15T08:00:00+00:00",
+    kind: "http",
+    host_key: null,
     ...changes,
   };
 }
@@ -44,6 +46,16 @@ describe("the state of a connection", () => {
       key: "secret_unreadable",
       tone: "danger",
     });
+    expect(
+      stateOf(connection({ kind: "sftp", base_url: "sftp://aquarium@nas.lan/scans" })),
+    ).toEqual({
+      key: "host_key_missing",
+      tone: "warning",
+    });
+    expect(stateOf(connection({ kind: "sftp", host_key: "ssh-ed25519 AAAA" }))).toEqual({
+      key: "ready",
+      tone: "success",
+    });
     expect(stateOf(connection({ without_tls: true }))).toEqual({
       key: "without_tls",
       tone: "warning",
@@ -59,13 +71,18 @@ describe("the form of a connection", () => {
       auth: "bearer",
       header: "",
       timeout: 30,
+      hostKey: "",
     });
     expect(editForm(connection({ set_up: false, base_url: null, auth: null }))).toEqual({
       url: "",
       auth: "bearer",
       header: "",
       timeout: 30,
+      hostKey: "",
     });
+    expect(editForm(connection({ kind: "sftp", host_key: "ssh-ed25519 AAAA" })).hostKey).toBe(
+      "ssh-ed25519 AAAA",
+    );
   });
 
   it("sends a header only for the way that has one", () => {
@@ -74,6 +91,7 @@ describe("the form of a connection", () => {
       auth: "header" as const,
       header: " X-Api-Key ",
       timeout: 60,
+      hostKey: "",
     };
     expect(editInput("docs", form)).toEqual({
       name: "docs",
@@ -83,6 +101,25 @@ describe("the form of a connection", () => {
       timeout: 60,
     });
     expect(editInput("docs", { ...form, auth: "bearer" })).not.toHaveProperty("header");
+  });
+
+  it("sends a host key only for an SFTP server and only when one was typed", () => {
+    const form = {
+      url: " sftp://aquarium@nas.lan/scans ",
+      auth: "key" as const,
+      header: "",
+      timeout: 30,
+      hostKey: " ssh-ed25519 AAAA ",
+    };
+    expect(editInput("scans", form, true)).toEqual({
+      name: "scans",
+      url: "sftp://aquarium@nas.lan/scans",
+      auth: "key",
+      timeout: 30,
+      host_key: "ssh-ed25519 AAAA",
+    });
+    expect(editInput("scans", { ...form, hostKey: " " }, true)).not.toHaveProperty("host_key");
+    expect(editInput("scans", form)).not.toHaveProperty("host_key");
   });
 
   it("builds a new named connection for a multiple need", () => {
@@ -98,6 +135,7 @@ describe("the form of a connection", () => {
       auth: "none",
       header: "",
       timeout: 30,
+      hostKey: "",
     });
     expect(
       newConnectionInput({

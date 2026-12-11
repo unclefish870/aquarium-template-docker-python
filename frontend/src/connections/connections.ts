@@ -1,4 +1,4 @@
-// The connections to services outside the program in the app (UI-20, block `external-connections`): the state of each
+// The connections to services outside the program in the app (UI-20): the state of each
 // service the program needs, what the forms send, and what a new webhook sends. The secret of a connection is only
 // ever sent, never read back; a webhook's secret comes back once, when it is created.
 import type {
@@ -28,6 +28,9 @@ export function stateOf(connection: Connection): { key: string; tone: Tone } {
   if (connection.secret === "unreadable") {
     return { key: "secret_unreadable", tone: "danger" };
   }
+  if (connection.kind === "sftp" && connection.host_key === null) {
+    return { key: "host_key_missing", tone: "warning" };
+  }
   if (connection.without_tls) {
     return { key: "without_tls", tone: "warning" };
   }
@@ -47,6 +50,7 @@ export interface EditForm {
   auth: Auth;
   header: string;
   timeout: number;
+  hostKey: string;
 }
 
 export interface NewConnectionForm extends EditForm {
@@ -61,17 +65,23 @@ export function editForm(connection: Connection): EditForm {
     auth: connection.auth ?? connection.auth_offered[0] ?? "none",
     header: connection.header ?? "",
     timeout: connection.timeout_seconds,
+    hostKey: connection.host_key ?? "",
   };
 }
 
-/** What `edit connection` gets from the form; a header only for the way that has one. */
-export function editInput(name: string, form: EditForm): EditConnectionInput {
+/**
+ * What `edit connection` gets from the form; a header only for the way that has one, a host key only for an SFTP
+ * server and only when one was typed (an empty field keeps the pinned key while the server stays the same).
+ */
+export function editInput(name: string, form: EditForm, sftp = false): EditConnectionInput {
+  const hostKey = form.hostKey.trim();
   return {
     name,
     url: form.url.trim(),
     auth: form.auth,
     ...(form.auth === "header" ? { header: form.header.trim() } : {}),
     timeout: form.timeout,
+    ...(sftp && hostKey !== "" ? { host_key: hostKey } : {}),
   };
 }
 
@@ -84,6 +94,7 @@ export function newConnectionForm(need: OfferedNeed): NewConnectionForm {
     auth: need.auth_offered[0] ?? "none",
     header: "",
     timeout: 30,
+    hostKey: "",
   };
 }
 

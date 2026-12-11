@@ -55,7 +55,7 @@ cannot limit:
 
 - managing the accesses themselves (`new access`, `dir access`, `del access`), so that a token never makes or lists
   tokens;
-- what holds secrets of other services (the connections and webhooks of the block `external-connections`);
+- what holds secrets of other services (the connections and webhooks);
 - a command of the program that hands out a secret, a key or a way in, or that would let a leaked token widen its
   own reach.
 

@@ -9,7 +9,8 @@ from dataclasses import dataclass, replace
 from http import HTTPStatus
 from pathlib import Path
 
-from app.kernel.files import FileArea, StorageCapabilities
+from app.kernel.errors import AppError
+from app.kernel.files import FileArea, Reach, StorageCapabilities
 from app.modules.system.adapters.django_settings import peek_system_values
 from app.modules.system.domain.status import ServerStatus
 from app.platform import cache_store, capacity, host, system
@@ -50,12 +51,34 @@ class LocalVolumes:
         self._areas = areas
 
     def free_bytes(self, folder: Path) -> int | None:
-        """Returns the free space, or `None` if the folder is missing."""
-        return system.free_bytes(folder)
+        """Returns the free space, or `None` if the folder is missing.
+
+        A remote area answers itself: `None` while its server cannot be reached, 0 where it does
+        not tell its free space (its capabilities say so).
+        """
+        area = self._remote(folder)
+        if area is None:
+            return system.free_bytes(folder)
+        if not area.healthy():
+            return None
+        try:
+            return area.free_bytes()
+        except AppError:
+            return None
 
     def is_writable(self, folder: Path) -> bool:
-        """Tells whether the program can write in the folder."""
-        return system.is_writable(folder)
+        """Tells whether the program can write in the folder; a remote area while it answers."""
+        area = self._remote(folder)
+        if area is None:
+            return system.is_writable(folder)
+        return area.writable and area.healthy()
+
+    def _remote(self, folder: Path) -> FileArea | None:
+        """The remote area in the folder; nothing of it lies in the container."""
+        area = self._areas.get(folder)
+        if area is None or area.capabilities.reach is not Reach.REMOTE:
+            return None
+        return area
 
     def same_device(self, first: Path, second: Path) -> bool:
         """Compares the devices of two folders."""

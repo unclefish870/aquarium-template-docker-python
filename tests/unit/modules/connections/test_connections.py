@@ -1,4 +1,4 @@
-"""Connections and webhooks: domain and use cases with fakes (UI-20, block external-connections)."""
+"""Connections and webhooks: domain and use cases with fakes (UI-20)."""
 
 import base64
 import json
@@ -42,7 +42,9 @@ from app.modules.connections.adapters.http_outside import HttpOutside, caller_of
 from app.modules.connections.domain.connection import (
     ConnectionCheck,
     ConnectionSummary,
+    NeedKind,
     checked_header,
+    checked_host_key,
     checked_secret,
     checked_timeout,
 )
@@ -74,10 +76,15 @@ class FakeOutside:
         self.probes: list[tuple[Reach, str]] = []
         self.posts: list[tuple[str, bytes, dict[str, str]]] = []
 
-    def checked_address(self, url: str) -> str:
-        if not url.startswith(("http://", "https://")):
+    def checked_address(self, url: str, kind: NeedKind = "http") -> str:
+        if not url.startswith(("sftp://",) if kind == "sftp" else ("http://", "https://")):
             raise DomainError("outgoing_address_invalid", address=url)
         return url.strip()
+
+    def checked_host_key(self, host_key: str, name: str) -> str:
+        if host_key.endswith("broken"):
+            raise DomainError("connection_host_key_invalid", connection=name)
+        return host_key
 
     def probe(self, reach: Reach, path: str) -> Probe:
         self.probes.append((reach, path))
@@ -925,3 +932,136 @@ def test_statuses_asked_at_once_after_an_instance_went_never_fail() -> None:
         worker.join(5)
     assert failures == []
     assert [s.name for s in status.statuses()] == ["station_00", "station_01"]
+
+
+# File servers: WebDAV and SFTP (DAT-01)
+
+SCANS = Need("scans", "keeps the scans", ("password", "key"), "", kind="sftp")
+DAV = Need("dav", "keeps the reports", ("basic", "none"), "", kind="webdav")
+KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHNDUHDhftD11sLfzA3msu0la178O8JmXcm4C3GwsopA"
+
+
+def _servers(docker: dict[str, str] | None = None) -> Connections:
+    given = docker or {}
+    return Connections({"scans": SCANS, "dav": DAV}, FakeConnections(), given.get)
+
+
+def test_a_file_server_is_one_place_and_signs_in_its_protocol_s_way() -> None:
+    assert checked_need("scans", "p", ("key", "password"), "", kind="sftp").file_server
+    assert checked_need("dav", "p", ("basic",), "", kind="webdav").file_server
+    assert not checked_need("ha", "p", ("bearer",), "").file_server
+    for auth, kind, multiple in [
+        (("bearer",), "sftp", False),
+        (("password",), "webdav", False),
+        (("key",), "http", False),
+        (("basic",), "webdav", True),
+        (("none",), "ftp", False),
+    ]:
+        with pytest.raises(DomainError):
+            checked_need("x", "p", auth, "", kind=kind, multiple=multiple)
+
+
+def test_a_host_key_only_for_sftp_in_the_form_of_known_hosts() -> None:
+    assert checked_host_key("sftp", None, "scans") is None
+    assert checked_host_key("sftp", f"  {KEY}  nas ", "scans") == f"{KEY} nas"
+    for kind, key in [
+        ("http", KEY),
+        ("webdav", KEY),
+        ("sftp", "ssh-dss AAAA"),
+        ("sftp", "AAAAC3NzaC1lZDI1NTE5"),
+        ("sftp", "ssh-ed25519 !not-base64"),
+    ]:
+        with pytest.raises(DomainError) as raised:
+            checked_host_key(kind, key, "scans")  # type: ignore[arg-type]
+        assert raised.value.message_key == "connection_host_key_invalid"
+
+
+def test_an_sftp_server_is_ready_only_with_its_host_key_and_stays_pinned_to_its_server() -> None:
+    connections = _servers()
+    edit = _edit(connections)
+    edit("scans", url="sftp://aquarium@nas.lan/scans", auth="password")
+    EditConnectionSecret(connections)("scans", secret="pw")
+    summary = connections.summary("scans")
+    assert (summary.kind, summary.host_key, summary.ready) == ("sftp", None, False)
+    with pytest.raises(DomainError) as not_ready:
+        connections.reach("scans")
+    assert not_ready.value.message_key == "connection_not_ready"
+    edit("scans", host_key=KEY)
+    reach = connections.reach("scans")
+    assert (reach.kind, reach.host_key, reach.secret) == ("sftp", KEY, "pw")
+    edit("scans", timeout=60)  # the same server keeps its key
+    assert connections.summary("scans").host_key == KEY
+    edit("scans", url="sftp://aquarium@other.lan/scans")
+    assert connections.summary("scans").host_key is None
+    with pytest.raises(DomainError):
+        edit("scans", url="https://nas.lan/scans")
+    with pytest.raises(DomainError):
+        edit("scans", host_key=f"{KEY}broken")  # the SSH library reads no key there
+    with pytest.raises(DomainError):
+        edit("dav", url="https://dav.lan/", host_key=KEY)
+
+
+def test_a_private_key_comes_only_from_its_docker_secret() -> None:
+    connections = _servers({"connection_scans": "-----BEGIN OPENSSH PRIVATE KEY-----"})
+    _edit(connections)("scans", url="sftp://aquarium@nas.lan/", auth="key", host_key=KEY)
+    with pytest.raises(DomainError) as refused:
+        EditConnectionSecret(connections)("scans", secret="-----BEGIN")
+    assert refused.value.message_key == "connection_secret_docker_only"
+    assert connections.reach("scans").secret.startswith("-----BEGIN OPENSSH")  # type: ignore[union-attr]
+    store = FakeConnections()
+    store.secrets["scans"] = "kept from the way before"
+    without = Connections({"scans": SCANS}, store, lambda _name: None)
+    _edit(without)("scans", url="sftp://aquarium@nas.lan/", auth="key", host_key=KEY)
+    store.secrets["scans"] = "kept from the way before"
+    with pytest.raises(DomainError):
+        without.reach("scans")  # never a secret of the app for a key
+
+
+def test_a_webdav_server_is_probed_with_propfind_through_the_one_way() -> None:
+    import httpx2  # noqa: PLC0415 - the transport of the test
+
+    seen: list[httpx2.Request] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(207, text="<multistatus/>")
+
+    outside = HttpOutside(httpx2.MockTransport(answer), lambda _h, _p: ("10.0.0.2",))
+    reach = Reach("dav", "https://dav.lan/remote/", "basic", None, "anna:pw", 30, kind="webdav")
+    probe = outside.probe(reach, "scans/")
+    assert (probe.reachable, probe.status) == (True, 207)
+    assert (seen[0].method, str(seen[0].url)) == ("PROPFIND", "https://dav.lan/remote/scans/")
+    assert seen[0].headers["depth"] == "0"
+    assert (
+        outside.checked_address("sftp://aquarium@nas.lan/x", "sftp") == "sftp://aquarium@nas.lan/x"
+    )
+    for address in [
+        "sftp://nas.lan/x",
+        "sftp://aquarium:pw@nas.lan/x",
+        "sftp://aquarium@nas.lan/x?y=1",
+        "sftp://aquarium@127.0.0.1/",
+        "https://nas.lan/",
+    ]:
+        with pytest.raises(DomainError):
+            outside.checked_address(address, "sftp")
+    assert outside.checked_host_key(KEY, "scans") == KEY
+    with pytest.raises(DomainError) as broken:
+        outside.checked_host_key("ssh-ed25519 AAAAC3Nza", "scans")
+    assert broken.value.params["connection"] == "scans"
+
+
+def test_an_sftp_probe_never_raises_and_never_reaches_a_refused_host() -> None:
+    """Without a network: a name that does not resolve, and an address no call may reach."""
+    import httpx2  # noqa: PLC0415 - the transport of the test
+
+    def unknown(_host: str, _port: int) -> tuple[str, ...]:
+        raise OSError("not resolved")
+
+    reach = Reach(
+        "scans", "sftp://aquarium@nas.lan/", "password", None, "pw", 5, kind="sftp", host_key=KEY
+    )
+    transport = httpx2.MockTransport(lambda _r: httpx2.Response(500))
+    away = HttpOutside(transport, unknown).probe(reach, "")
+    assert (away.reachable, away.status, away.error) == (False, None, "outgoing_unreachable")
+    refused = HttpOutside(transport, lambda _h, _p: ("127.0.0.1",)).probe(reach, "")
+    assert (refused.reachable, refused.error) == (False, "outgoing_host_refused")

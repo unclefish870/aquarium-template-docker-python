@@ -19,7 +19,7 @@ from app.platform.outgoing import (
     OutgoingRefusedError,
     Target,
 )
-from app.platform.outgoing_httpx import AsyncHttpxTransport, HttpxTransport
+from app.platform.outgoing_httpx import AsyncHttpxTransport, HttpxTransport, routed_client
 from app.platform.waiting_board import BoardView, board_path
 
 HOME = "192.168.1.20"
@@ -78,6 +78,18 @@ def _no_waits(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(waiting_board, "_request_worker", False)
     with stamina.set_testing(True, attempts=3, cap=True):
         yield
+
+
+def test_a_routed_client_sends_every_method_through_outgoing() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(207, text=f"{request.method} {request.url}")
+
+    caller, seen = _caller(handler)
+    with routed_client(caller, base_url="https://api.lan/v1/") as client:
+        answer = client.request("PROPFIND", "scans/", headers={"Depth": "0"})
+    assert (answer.status_code, answer.text) == (207, "PROPFIND https://api.lan/v1/scans/")
+    assert seen[0].headers["depth"] == "0"
+    assert seen[0].headers["authorization"] == "Bearer tok-123"
 
 
 def test_sync_httpx_library_runs_through_outgoing_with_query_and_timeout() -> None:

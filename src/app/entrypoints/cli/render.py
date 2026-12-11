@@ -29,8 +29,6 @@ from app.entrypoints.cli.render_backup import (
     render_restore,
     render_verify,
 )
-
-# aquarium:begin block external-connections
 from app.entrypoints.cli.render_connections import (
     render_connection,
     render_connection_check,
@@ -39,8 +37,6 @@ from app.entrypoints.cli.render_connections import (
     render_webhook_details,
     render_webhook_list,
 )
-
-# aquarium:end block external-connections
 from app.entrypoints.cli.render_dashboard import render_layout  # aquarium:block dashboard
 from app.entrypoints.cli.render_data import counted, render_list_export
 from app.entrypoints.cli.render_events import render_error, render_event_list
@@ -270,21 +266,34 @@ def _row_lines(rows: list[_Row]) -> list[str]:
 
 
 def _volume_row(volume: VolumeStatus, t: Translator) -> _Row:
-    if volume.free_bytes is None:  # a missing folder has no free space to show
-        detail = t.text("status.detail.volume_missing", path=volume.path)
-    else:
-        detail = t.text(
-            "status.detail.volume" if volume.writable else "status.detail.volume_read_only",
-            path=volume.path,
-            free=units.size_text(volume.free_bytes),
-        )
+    detail = _volume_detail(volume, t)
     if volume.files is not None:
         detail = f"{detail} · {_files_text(volume.files, t)}"
     state = t.text("status.state.ready" if volume.writable else "status.state.not_ready")
     return _Row(t.text("status.row.volume", name=volume.name), state, detail, volume.writable)
 
 
-_REACH = {Reach.LOCAL: "status.files.local", Reach.SHARE: "status.files.share"}
+def _volume_detail(volume: VolumeStatus, t: Translator) -> str:
+    """Where a volume is, how much is free and whether the program writes there."""
+    if volume.files is not None and volume.files.reach is Reach.REMOTE:
+        if volume.free_bytes is None:  # its server does not answer now
+            return t.text("status.detail.volume_unreachable", path=volume.path)
+        if not volume.files.free_space:
+            return t.text("status.detail.volume_free_unknown", path=volume.path)
+    if volume.free_bytes is None:  # a missing folder has no free space to show
+        return t.text("status.detail.volume_missing", path=volume.path)
+    return t.text(
+        "status.detail.volume" if volume.writable else "status.detail.volume_read_only",
+        path=volume.path,
+        free=units.size_text(volume.free_bytes),
+    )
+
+
+_REACH = {
+    Reach.LOCAL: "status.files.local",
+    Reach.SHARE: "status.files.share",
+    Reach.REMOTE: "status.files.remote",
+}
 
 
 def _files_text(files: StorageCapabilities, t: Translator) -> str:
@@ -294,6 +303,8 @@ def _files_text(files: StorageCapabilities, t: Translator) -> str:
         ("status.files.atomic_rename", files.atomic_rename),
         ("status.files.server_side_copy", files.server_side_copy),
         ("status.files.range_reads", files.range_reads),
+        ("status.files.free_space", files.free_space),
+        ("status.files.set_times", files.set_times),
     )
     can = ", ".join(t.text(key) for key, has in held if has)
     return t.text("status.files.can", reach=t.text(_REACH[files.reach]), can=can)
@@ -581,7 +592,6 @@ RENDERERS: dict[str, Renderer] = {
     "new_access": lambda report, t: render_access(report, t, "created"),
     "del_access": lambda report, t: render_access(report, t, "deleted"),
     # aquarium:end block external-access
-    # aquarium:begin block external-connections
     "dir_connection": render_connection_list,
     "type_connection": render_connection_check,
     "new_connection": lambda report, t: render_connection(report, t, "created"),
@@ -593,7 +603,6 @@ RENDERERS: dict[str, Renderer] = {
     "new_webhook": lambda report, t: render_webhook(report, t, "created"),
     "del_webhook": lambda report, t: render_webhook(report, t, "deleted"),
     "run_webhook": lambda report, t: render_webhook(report, t, "tested"),
-    # aquarium:end block external-connections
     "dir_schedule": render_schedule_list,
     "new_schedule": lambda report, t: render_schedule(report, t, "created"),
     "edit_schedule": lambda report, t: render_schedule(report, t, "changed"),

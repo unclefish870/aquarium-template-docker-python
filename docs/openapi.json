@@ -5857,7 +5857,7 @@
       "post": {
         "operationId": "edit_connection",
         "summary": "set where a service is and how a call signs in",
-        "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+        "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. A file server the file gateway reaches over SFTP has an address sftp://user@host/folder, signs in with password or key (a private key only as the Docker secret) and trusts only the host key given with --host-key; a host key stays only with the same server. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
         "tags": [
           "connection"
         ],
@@ -5874,7 +5874,7 @@
                   },
                   "url": {
                     "type": "string",
-                    "description": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment"
+                    "description": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment; for SFTP sftp://user@host/folder"
                   },
                   "auth": {
                     "type": "string",
@@ -5882,9 +5882,11 @@
                       "none",
                       "bearer",
                       "header",
-                      "basic"
+                      "basic",
+                      "password",
+                      "key"
                     ],
-                    "description": "how a call signs in: none, bearer, header or basic"
+                    "description": "how a call signs in: none, bearer, header or basic; for SFTP password or key"
                   },
                   "header": {
                     "type": "string",
@@ -5894,6 +5896,10 @@
                     "type": "integer",
                     "minimum": 0,
                     "description": "seconds a call may wait for its answer, 1 to 120; 30 without it"
+                  },
+                  "host_key": {
+                    "type": "string",
+                    "description": "the SFTP server's public host key in one line, as ssh-keyscan shows it, for example \"ssh-ed25519 AAAA…\""
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -6054,7 +6060,9 @@
                 "none",
                 "bearer",
                 "header",
-                "basic"
+                "basic",
+                "password",
+                "key"
               ]
             },
             {
@@ -6063,6 +6071,10 @@
             },
             {
               "name": "--timeout",
+              "choices": []
+            },
+            {
+              "name": "--host-key",
               "choices": []
             }
           ],
@@ -12622,7 +12634,9 @@
                       "none",
                       "bearer",
                       "header",
-                      "basic"
+                      "basic",
+                      "password",
+                      "key"
                     ],
                     "description": "how a call signs in: none, bearer, header or basic"
                   },
@@ -12800,7 +12814,9 @@
                 "none",
                 "bearer",
                 "header",
-                "basic"
+                "basic",
+                "password",
+                "key"
               ]
             },
             {
@@ -21754,7 +21770,17 @@
                     "none",
                     "bearer",
                     "header",
-                    "basic"
+                    "basic",
+                    "password",
+                    "key"
+                  ],
+                  "x-extensible-enum": [
+                    "none",
+                    "bearer",
+                    "header",
+                    "basic",
+                    "password",
+                    "key"
                   ]
                 }
               },
@@ -21778,7 +21804,17 @@
                       "none",
                       "bearer",
                       "header",
-                      "basic"
+                      "basic",
+                      "password",
+                      "key"
+                    ],
+                    "x-extensible-enum": [
+                      "none",
+                      "bearer",
+                      "header",
+                      "basic",
+                      "password",
+                      "key"
                     ]
                   },
                   {
@@ -21821,6 +21857,28 @@
                     "type": "null"
                   }
                 ]
+              },
+              "kind": {
+                "enum": [
+                  "http",
+                  "webdav",
+                  "sftp"
+                ],
+                "x-extensible-enum": [
+                  "http",
+                  "webdav",
+                  "sftp"
+                ]
+              },
+              "host_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -21836,7 +21894,9 @@
               "secret",
               "without_tls",
               "timeout_seconds",
-              "changed"
+              "changed",
+              "kind",
+              "host_key"
             ],
             "additionalProperties": false
           },
@@ -21921,7 +21981,17 @@
                       "none",
                       "bearer",
                       "header",
-                      "basic"
+                      "basic",
+                      "password",
+                      "key"
+                    ],
+                    "x-extensible-enum": [
+                      "none",
+                      "bearer",
+                      "header",
+                      "basic",
+                      "password",
+                      "key"
                     ]
                   }
                 },
@@ -21945,7 +22015,17 @@
                         "none",
                         "bearer",
                         "header",
-                        "basic"
+                        "basic",
+                        "password",
+                        "key"
+                      ],
+                      "x-extensible-enum": [
+                        "none",
+                        "bearer",
+                        "header",
+                        "basic",
+                        "password",
+                        "key"
                       ]
                     },
                     {
@@ -21988,6 +22068,28 @@
                       "type": "null"
                     }
                   ]
+                },
+                "kind": {
+                  "enum": [
+                    "http",
+                    "webdav",
+                    "sftp"
+                  ],
+                  "x-extensible-enum": [
+                    "http",
+                    "webdav",
+                    "sftp"
+                  ]
+                },
+                "host_key": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -22003,7 +22105,9 @@
                 "secret",
                 "without_tls",
                 "timeout_seconds",
-                "changed"
+                "changed",
+                "kind",
+                "host_key"
               ],
               "additionalProperties": false
             }
@@ -22039,7 +22143,17 @@
                           "none",
                           "bearer",
                           "header",
-                          "basic"
+                          "basic",
+                          "password",
+                          "key"
+                        ],
+                        "x-extensible-enum": [
+                          "none",
+                          "bearer",
+                          "header",
+                          "basic",
+                          "password",
+                          "key"
                         ]
                       }
                     }
@@ -22102,7 +22216,17 @@
                     "none",
                     "bearer",
                     "header",
-                    "basic"
+                    "basic",
+                    "password",
+                    "key"
+                  ],
+                  "x-extensible-enum": [
+                    "none",
+                    "bearer",
+                    "header",
+                    "basic",
+                    "password",
+                    "key"
                   ]
                 }
               },
@@ -22126,7 +22250,17 @@
                       "none",
                       "bearer",
                       "header",
-                      "basic"
+                      "basic",
+                      "password",
+                      "key"
+                    ],
+                    "x-extensible-enum": [
+                      "none",
+                      "bearer",
+                      "header",
+                      "basic",
+                      "password",
+                      "key"
                     ]
                   },
                   {
@@ -22169,6 +22303,28 @@
                     "type": "null"
                   }
                 ]
+              },
+              "kind": {
+                "enum": [
+                  "http",
+                  "webdav",
+                  "sftp"
+                ],
+                "x-extensible-enum": [
+                  "http",
+                  "webdav",
+                  "sftp"
+                ]
+              },
+              "host_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -22184,7 +22340,9 @@
               "secret",
               "without_tls",
               "timeout_seconds",
-              "changed"
+              "changed",
+              "kind",
+              "host_key"
             ],
             "additionalProperties": false
           },
@@ -25902,7 +26060,13 @@
                           "type": "string",
                           "enum": [
                             "local",
-                            "share"
+                            "share",
+                            "remote"
+                          ],
+                          "x-extensible-enum": [
+                            "local",
+                            "share",
+                            "remote"
                           ]
                         },
                         "folders": {
@@ -25916,6 +26080,12 @@
                         },
                         "range_reads": {
                           "type": "boolean"
+                        },
+                        "free_space": {
+                          "type": "boolean"
+                        },
+                        "set_times": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -25923,7 +26093,9 @@
                         "folders",
                         "atomic_rename",
                         "server_side_copy",
-                        "range_reads"
+                        "range_reads",
+                        "free_space",
+                        "set_times"
                       ],
                       "additionalProperties": false
                     },

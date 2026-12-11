@@ -1,4 +1,4 @@
-"""Port of the webhooks and their deliveries (UI-20, block `external-connections`)."""
+"""Port of the webhooks and their deliveries (UI-20)."""
 
 from datetime import datetime
 from typing import Protocol

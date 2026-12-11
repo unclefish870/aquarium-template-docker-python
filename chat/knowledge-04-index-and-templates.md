@@ -1075,7 +1075,7 @@ Installation on every supported system: [docs/installation.md](docs/installation
   outside" (only with access from outside).
 - MCP server: `docker exec -i <container> <program_name> mcp --profile read`, setup per AI client in
   [docs/mcp.md](docs/mcp.md) (only with access from outside).
-- Webhooks to other services: [docs/api.md](docs/api.md), "Webhooks" (only with connections to other services).
+- Webhooks to other services: [docs/api.md](docs/api.md), "Webhooks".
 - The image names the same places in its labels: `docker inspect <image>`.
 
 ## Configuration

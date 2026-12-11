@@ -487,13 +487,14 @@
     },
     "edit_connection": {
       "summary": "festlegen, wo ein Dienst ist und wie sich ein Aufruf anmeldet",
-      "description": "Legt die Adresse eines Dienstes fest, den das Programm aufruft, und wie sich seine Aufrufe anmelden: none, bearer (Authorization: Bearer), header (ein eigener Header wie X-Api-Key) oder basic (Benutzer:Passwort); nur die Wege, die sein Bedarf anbietet. Was nicht angegeben ist, bleibt; ein noch nicht eingerichteter Einzel-Bedarf braucht --url. Jeder Aufruf geht nur an den Host dieser Adresse, folgt keiner Weiterleitung auf einen anderen Host und erreicht nie den Container selbst oder die Metadaten einer Cloud; Adressen im Heimnetz sind erlaubt. Eine Adresse mit http:// geht, und das Programm warnt, dass Aufrufe und ihr Geheimnis lesbar durchs Netz laufen. Ein anderer Weg der Anmeldung oder ein anderes Schema, ein anderer Host oder Port der Adresse vergisst ein in der App gesetztes Geheimnis; ein Docker-Geheimnis geht an jede Adresse, die die Verbindung hat. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "description": "Legt die Adresse eines Dienstes fest, den das Programm aufruft, und wie sich seine Aufrufe anmelden: none, bearer (Authorization: Bearer), header (ein eigener Header wie X-Api-Key) oder basic (Benutzer:Passwort); nur die Wege, die sein Bedarf anbietet. Was nicht angegeben ist, bleibt; ein noch nicht eingerichteter Einzel-Bedarf braucht --url. Jeder Aufruf geht nur an den Host dieser Adresse, folgt keiner Weiterleitung auf einen anderen Host und erreicht nie den Container selbst oder die Metadaten einer Cloud; Adressen im Heimnetz sind erlaubt. Eine Adresse mit http:// geht, und das Programm warnt, dass Aufrufe und ihr Geheimnis lesbar durchs Netz laufen. Ein anderer Weg der Anmeldung oder ein anderes Schema, ein anderer Host oder Port der Adresse vergisst ein in der App gesetztes Geheimnis; ein Docker-Geheimnis geht an jede Adresse, die die Verbindung hat. Ein Dateiserver, den das file gateway über SFTP erreicht, hat eine Adresse sftp://benutzer@host/ordner, meldet sich mit password oder key an (ein privater Schlüssel nur als Docker-Geheimnis) und vertraut nur dem Host-Key aus --host-key; ein Host-Key bleibt nur beim selben Server. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
       "arguments": {
         "name": "der Name der Verbindung, wie dir connection ihn listet",
-        "url": "die Basis-Adresse, zum Beispiel https://paperless.lan/api/; ohne Benutzer, Passwort, Query oder Fragment",
-        "auth": "wie sich ein Aufruf anmeldet: none, bearer, header oder basic",
+        "url": "die Basis-Adresse, zum Beispiel https://paperless.lan/api/; ohne Benutzer, Passwort, Query oder Fragment; für SFTP sftp://benutzer@host/ordner",
+        "auth": "wie sich ein Aufruf anmeldet: none, bearer, header oder basic; für SFTP password oder key",
         "header": "der Header von --auth header, zum Beispiel X-Api-Key",
-        "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 120; ohne Angabe 30"
+        "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 120; ohne Angabe 30",
+        "host-key": "der öffentliche Host-Key des SFTP-Servers in einer Zeile, wie ssh-keyscan ihn zeigt, zum Beispiel \"ssh-ed25519 AAAA…\""
       }
     },
     "edit_connection-secret": {
@@ -918,7 +919,10 @@
       "folders": "Ordner",
       "atomic_rename": "atomares Umbenennen",
       "server_side_copy": "Kopie am Ablageort",
-      "range_reads": "Bereiche lesen"
+      "range_reads": "Bereiche lesen",
+      "free_space": "freier Platz",
+      "set_times": "Dateizeiten",
+      "remote": "entfernter Speicher"
     },
     "detail": {
       "volume": "{path} · {free} frei",
@@ -931,7 +935,9 @@
       "connection_down": "{target} · nur die Befehle, die sie brauchen, schlagen fehl",
       "tool": "{version} unter {path}",
       "tool_unversioned": "unter {path}",
-      "connection_checking": "{target} · wird geprüft, ein späterer Status zeigt die Antwort"
+      "connection_checking": "{target} · wird geprüft, ein späterer Status zeigt die Antwort",
+      "volume_free_unknown": "{path} · freier Platz nicht gemeldet",
+      "volume_unreachable": "{path} · nicht erreichbar · NICHT beschreibbar"
     }
   },
   "audit": {
@@ -1379,7 +1385,9 @@
     "layout_needs_user": "Das Terminal ist kein Benutzer: Nennen Sie den Benutzer mit --user.",
     "document_unknown": "Dieses Programm speichert nichts dieser Art.",
     "document_only_preference": "Das übernimmt nur import preference.",
-    "approval_not_found": "Keine Anfrage hat die ID {approval}."
+    "approval_not_found": "Keine Anfrage hat die ID {approval}.",
+    "connection_host_key_invalid": "Der Host-Key von {connection} ist nicht gültig: --host-key nur für einen SFTP-Server, eine Zeile wie ssh-keyscan sie zeigt, zum Beispiel ssh-ed25519 AAAA….",
+    "connection_secret_docker_only": "Der private Schlüssel von {connection} ist eine Datei: Gib ihn als Docker-Secret connection_{connection} an, nie in der App."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -1864,7 +1872,9 @@
       "tool_unfit": "passt nicht",
       "migrations_outdated": "Migrationen fehlen: migrate external",
       "migrations_too_new": "von einer neueren Version",
-      "connection_checking": "wird geprüft"
+      "connection_checking": "wird geprüft",
+      "free_unknown": "freier Platz nicht gemeldet",
+      "unreachable": "nicht erreichbar"
     },
     "jobs": {
       "title": "Jobs",
@@ -2279,7 +2289,8 @@
         "secret_missing": "Geheimnis fehlt",
         "secret_unreadable": "Geheimnis unlesbar",
         "without_tls": "ohne TLS",
-        "ready": "bereit"
+        "ready": "bereit",
+        "host_key_missing": "Host-Key fehlt"
       },
       "answers": "antwortet in {ms} ms",
       "no_answer": "antwortet nicht",
@@ -2325,7 +2336,11 @@
       "delete_title": "Webhook löschen",
       "delete_question": "Den Webhook {webhook} mit seinen Zustellungen löschen?",
       "secret_once_title": "Geheimnis von {webhook}",
-      "kept": "Ich habe das Geheimnis dem Empfänger gegeben oder sicher aufbewahrt."
+      "kept": "Ich habe das Geheimnis dem Empfänger gegeben oder sicher aufbewahrt.",
+      "host_key": "Host-Key",
+      "host_key_help": "Der öffentliche Host-Key des Servers in einer Zeile, wie ssh-keyscan oder known_hosts ihn zeigt, zum Beispiel ssh-ed25519 AAAA…; das Programm vertraut keinem anderen Schlüssel. Ein anderer Server vergisst ihn.",
+      "url_help_sftp": "Der Server mit Benutzer und Ordner, zum Beispiel sftp://aquarium@nas.lan/scans; ohne Passwort und Query.",
+      "key_docker_only": "Ein privater Schlüssel ist eine Datei: Er kommt nur als Docker-Secret connection_{connection}."
     },
     "workbench": {
       "title": "Werkbank",
@@ -2853,6 +2868,7 @@
     "reachable": "Antwortet: HTTP {status} in {ms} ms.",
     "unreachable": "Antwortet nicht wie erwartet: HTTP {status}. {reason}",
     "without_tls": "ohne TLS: Aufrufe und ihr Geheimnis laufen lesbar durchs Netz",
+    "host_key_missing": "Host-Key fehlt: mit --host-key angeben",
     "created": "Die Verbindung {connection} wurde angelegt.",
     "would_created": "Die Verbindung {connection} würde angelegt.",
     "changed": "Die Verbindung {connection} wurde gesetzt.",
@@ -2867,7 +2883,9 @@
       "none": "keine Anmeldung",
       "bearer": "Bearer-Token",
       "header": "eigener Header",
-      "basic": "Benutzer und Passwort"
+      "basic": "Benutzer und Passwort",
+      "password": "Passwort",
+      "key": "privater Schlüssel"
     },
     "secret": {
       "docker": "Geheimnis aus Docker",

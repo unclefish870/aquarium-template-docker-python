@@ -20,9 +20,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import PurePosixPath
-from typing import BinaryIO, Protocol
+from typing import Annotated, BinaryIO, Protocol
 
 from app.kernel.errors import DomainError, NotFoundError
+from app.kernel.json_value import GROWS
 
 type FilePath = str | PurePosixPath
 
@@ -34,6 +35,8 @@ class Reach(StrEnum):
     """A file system of this machine."""
     SHARE = "share"
     """A share mounted into the container, such as SMB or NFS: slower, its errors may pass."""
+    REMOTE = "remote"
+    """A server reached through a connection, over WebDAV or SFTP: slower still, it may be away."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,13 +50,19 @@ class StorageCapabilities:
         server_side_copy: `copy` happens where the files lie, without the bytes passing through
             the program.
         range_reads: `read` with `start` skips what lies before, without reading it.
+        free_space: The area tells its free space, so that a large write leaves the reserve;
+            without it `free_bytes` is 0 and the reserve is not checked.
+        set_times: A write and a copy can give the file its modification time (`modified`,
+            `keep_times`); without it the file gets the time of the write.
     """
 
-    reach: Reach
+    reach: Annotated[Reach, GROWS]  # a later version may reach storage in further ways (UI-18)
     folders: bool
     atomic_rename: bool
     server_side_copy: bool
     range_reads: bool
+    free_space: bool
+    set_times: bool
 
 
 @dataclass(frozen=True, slots=True)

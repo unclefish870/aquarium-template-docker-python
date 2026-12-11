@@ -39,7 +39,7 @@ template's notice": violates the MIT license.
 | --- | --- | --- | --- |
 | Permissive | MIT, BSD, Apache-2.0, PSF, ISC, Zlib, 0BSD, public domain | yes | yes |
 | Font license | OFL-1.1 | yes, as font files bundled with the program: with the license text, never sold on their own, a modified font without its Reserved Font Names | yes |
-| Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package, or from its vendor with its source archive in the release (LIC-04) |
+| Weak copyleft | LGPL, MPL-2.0, EPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes, as Debian's package, or from its vendor with its source archive in the release (LIC-04) |
 | Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, as Debian's package or from its vendor with its source archive in the release (source obligation, LIC-04) |
 | Network copyleft | AGPL | never | only after the user's explicit decision (W3), as Debian's package or from its vendor with its source archive in the release (LIC-04) |
 | Proprietary, licensed | – | only on the user's explicit wish, when open source is not reasonably possible; publishing advised against (PRI-08) | as import, if the license allows shipping |

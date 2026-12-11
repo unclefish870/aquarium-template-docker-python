@@ -76,10 +76,44 @@ describe("the status page", () => {
     expect(text).toContain("3f2a 91bc 0d4e 77a1"); // the signing key's fingerprint, to note down
     // How the file gateway reaches /data and what it can do there; /config is no area of it.
     expect(text).toContain(
-      "9,000 MB free, writable · mounted share: folders, atomic rename, range reads",
+      "9,000 MB free, writable · mounted share: folders, atomic rename, range reads, free space, file times",
     );
     expect(text).toContain("5,000 MB free, writable");
     expect(text).not.toContain("5,000 MB free, writable ·");
+  });
+
+  it("says of a remote storage when its server does not answer, and when it does not tell its free space", async () => {
+    const files = {
+      reach: "remote" as const,
+      folders: true,
+      atomic_rename: true,
+      server_side_copy: false,
+      range_reads: true,
+      free_space: false,
+      set_times: false,
+    };
+    server.use(
+      answers.status({
+        ...STATUS,
+        volumes: [
+          { name: "scans", path: "/data/scans", free_bytes: 0, writable: true, files },
+          { name: "nas", path: "/data/nas", free_bytes: null, writable: false, files },
+          {
+            name: "box",
+            path: "/data/box",
+            free_bytes: 2_000_000_000,
+            writable: true,
+            files: { ...files, free_space: true },
+          },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const text = wrapper.text();
+    expect(text).toContain("free space not told, writable");
+    expect(text).toContain("not reachable, NOT writable");
+    expect(text).toContain("2,000 MB free, writable");
+    expect(text).toContain("remote storage: folders, atomic rename, range reads, free space");
   });
 
   it("names the stage of the emergency mode, and leaves the shared disk of the backups to their page", async () => {

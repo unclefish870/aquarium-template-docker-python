@@ -655,7 +655,7 @@ Sanctum (DAT-01). Each world of data has exactly one tool, and nothing reaches i
 | the program's documents | Sanctum | TinyDB with smartcache, written by the Aquarium Scribe (DAT-07) | `platform/documents.py`, `platform/scribe.py` |
 | every other file on `/config` | Sanctum | `ConfigFiles` | `platform/config_files.py` |
 | the caches | Sanctum | Aquarium Halo: Halo 1, the blade cache, and Halo 2, the rack cache (DAT-18) | `platform/cache_blade.py`, `platform/cache_backend.py` |
-| files on `/data` and the external paths | gateway | the file gateway: fsspec, boltons (atomic writes), pathvalidate (names) | `platform/gateways/file_gateway/` |
+| files on `/data` and the external paths | gateway | the file gateway: fsspec, boltons (atomic writes), pathvalidate (names); webdav4, sshfs and asyncssh for a remote area | `platform/gateways/file_gateway/` |
 | an external relational database | gateway | the relational database gateway: SQLAlchemy, Alembic, psycopg (block `external-db`) | `platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` |
 | services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `platform/outgoing.py`, `platform/outgoing_requests.py`, `platform/outgoing_httpx.py` |
 | notifications | way out | Apprise (UI-16) | `platform/notify.py` |
@@ -665,7 +665,7 @@ database or another kind of storage, comes only as an adapter behind its gateway
 SQLAlchemy, an area behind the port `FileArea`. There is never a direct path, a fast path, a special case or a fallback
 beside a gateway, neither for speed nor to save work. Local storage (`/data` and mounted shares) is the file gateway's
 own adapter (fsspec to list, boltons to write atomically, a walk that never follows a link); every remote target is an
-fsspec backend behind the same port. A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
+fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
 wrappers are fine; a private
 part of a package only with its version pinned exactly and a test that turns red with another version; code is copied
 only from a small helper package that has no wheel, never from the tool of a data world.
@@ -775,6 +775,9 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   inside a job (DAT-11), the protection of changed data with originals, undo log and `undo job` (DAT-12),
   notifications through Apprise (UI-16), the tool runner with one wrapper per external program (SEC-02), upload and
   download through `transfer` (UI-19), the CSV export of every list (DAT-06), charts and the log view (STK-02),
+- the calls out (UI-20): the one way of `app.platform.outgoing` with its library bridges, the connections the program
+  needs with their state on the status page, webhooks, the page "Connections", and folders on WebDAV and SFTP servers
+  as remote areas of the file gateway (DAT-01),
 - tests on four levels with fakes, and the structural tests (doc drift, parity, documentation languages, blocks, pointer files),
 - all program documents, Dockerfile, Compose files, dev container, CI, release workflow, Dependabot, pre-commit,
 - `AGENTS.md`, the skill and the chat package.
@@ -785,7 +788,8 @@ Only the package is part of the template (STK-01); project-specific tools (for e
 **Why.** These parts are what makes a program an Aquarium program. Every rule assumes they exist.
 
 **Rejected alternatives.** "Make everything optional": rules would need exceptions for every missing part, and agents
-could no longer rely on anything.
+could no longer rely on anything. "The calls out as a block": the file gateway reaches folders on WebDAV and SFTP
+servers through their connections, so a program without them would lose kinds of storage every program offers.
 
 ---
 
@@ -796,9 +800,8 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 
 - **Asked.** A function that does not depend on what the program is for, like a preference. The agent asks for each of
   them in every planning, through its mandatory item (PLN-05), and the block follows the answer. Only where the
-  confirmed requirements already call for the function is the question left out; `external_access` is asked always, and
-  `external_connections` is left out when `external_access` is "yes". An asked block can be added or taken out again at
-  any later time (BLK-05).
+  confirmed requirements already call for the function is the question left out; `external_access` is asked always.
+  An asked block can be added or taken out again at any later time (BLK-05).
 - **By need.** A tool for one particular function of the interface. It is never offered as a question of its own. The
   agent keeps it when the plan foresees a function that needs it and it fits the interface concept, and lists it with
   that function under `building_blocks` (PLN-05, BLK-04).
@@ -811,7 +814,6 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 | `installable-app` | the Vue app as an installable app: the web app manifest (name, description, colors of `ui.json`, icons drawn from `icon.svg`, shortcuts), and the service worker from vite-plugin-pwa, which keeps only the app's shell, never the API, the sign-in or the error pages, and takes a new version only when the user reloads; it works only over HTTPS or on `localhost`; without the block `/app/sw.js` is a service worker that removes itself | asked | the user wants the program as an app (`installable_app`) |
 | `feedback` | tones, speech and notifications of the system through native browser APIs when one of the account's jobs ended, each opt-in per account (`ui.sounds`, `ui.speech`, `ui.notifications`) on the account's page; they follow the signals of the base (STK-02) | asked | the user wants accounts to hear or be notified when their jobs end (`feedback`) |
 | `external-access` | access from outside as one: `django-oauth-toolkit` with `jwcrypto` (LGPL, LIC-02) and its tables in the core database, the second door with `Authorization: Bearer` below `/api/v1/`, personal access tokens and OAuth clients with their catalog commands and the pages "Accesses" in the signed-in user's profile and the administration (UI-18, SEC-09), the consent island (UI-03); the MCP server, locally over stdio and over the network in a second Granian process (MCP); the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18); and the promise of no breaking change inside `v1`, held by oasdiff in the fast gate (UI-18) | asked | other programs are to reach the program from outside (`external_access`); without it the API answers only the Vue app's session, and nothing of the three is left |
-| `external-connections` | calls to other services (UI-20): the one way of `app.platform.outgoing` with `httpx2` (buffered up to 10 MiB, streamed above in jobs/CLI) and its library bridges `outgoing_requests.py` (`requests`) and `outgoing_httpx.py` (classic `httpx`, STK-06), the needs of `connections.needs` with their addresses and secrets set in the app (encrypted) or as Docker secrets, their state on the status page, webhooks signed after Standard Webhooks with their deliveries, and the page "Connections" in the administration; `external-access` requires it | asked | the program calls other services or sends webhooks (`external_connections`); kept with `external-access` |
 | `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | by need | the interface has a list whose order the user decides |
 | `dashboard` | `DashboardGrid`: an arrangeable dashboard with GridStack in one wrapper component, by pointer and by keyboard, every step announced; the layout per account as a document of the module `dashboard` (`type`, `edit`, `del layout`, DAT-07) | by need | the interface has a view whose tiles the user arranges |
 | `panes` | `PaneSplit`: resizable panes with splitpanes, the splitters named and moved by keyboard, the sizes kept in the browser, stacked on a narrow screen | by need | the interface has screens with list and detail or log and controls side by side |
@@ -921,8 +923,7 @@ else is the base, always there (BLK-01).
 | `external-db` | asked (`working_data`) | working data lives in an external database |
 | `installable-app` | asked | the user wants the program as an installable app |
 | `feedback` | asked | accounts should hear or be notified when their jobs end |
-| `external-access` | asked, always | other programs reach the program from outside (API with tokens, MCP); requires `external-connections` |
-| `external-connections` | asked, unless `external-access` is kept | the program calls other services or sends webhooks |
+| `external-access` | asked, always | other programs reach the program from outside (API with tokens, MCP) |
 | `sortable` | by need | a list the user reorders |
 | `dashboard` | by need | a view whose tiles the user arranges |
 | `panes` | by need | list and detail side by side, resizable |
@@ -1221,8 +1222,8 @@ The module cut is part of the plan, for the whole program, even when the first v
 fall into two groups that share no data and no words is two modules. Three to eight modules are common for a
 larger program; a small one may have one.
 
-**What the base already has.** `system`, `accounts`, `jobs`, `schedules`, `backup`, `transfer` and `protection` are
-base modules, and the building blocks bring `connections` and `dashboard`. A program never writes a second one of
+**What the base already has.** `system`, `accounts`, `jobs`, `schedules`, `backup`, `transfer`, `protection` and
+`connections` are base modules, and the building block `dashboard` brings `dashboard`. A program never writes a second one of
 these: it builds on them (ARC-15 "Build on what is there"). Batch work is a task of the module that owns the work, run
 by `jobs`; a timed run is a `schedulable` command, kept by `schedules`; an upload is a purpose of `transfer`.
 
@@ -1727,7 +1728,7 @@ Every job is a child process of the worker process, with a fair slot, its output
   `UploadPurpose` (its `take` writes the checked file through the file gateway and answers what the browser learns) or a
   `DownloadPurpose` in `parts.uploads` / `parts.downloads` of `wiring.py`. Never `request.FILES`, `FileResponse` or a static link (UI-19). The CLI takes a
   path in `/data` or standard input and writes an export to standard output.
-- **Calls to another service** (block `external-connections`): the need in `connections.needs` of `app_config.yaml`
+- **Calls to another service** (UI-20): the need in `connections.needs` of `app_config.yaml`
   with its text `status.connection_name.<need>`; `wiring.py` hands the adapter
   `lambda: caller_of(parts.connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
   sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. A `POST` that must not be sent
@@ -2879,7 +2880,10 @@ stay the program's.
   may call it, and a test holds the door to it; Schemathesis calls every open operation with an access's token too.
   With the block the program promises no breaking change inside `v1`: the fast gate compares `docs/openapi.json` with
   the one of the last stable version (the newest tag `vX.Y.Z` from `v1.0.0` on; 0.x promises nothing yet) with oasdiff, a change it rates breaking fails, and a breaking
-  change waits for `/api/v2/`.
+  change waits for `/api/v2/`. A set of values in an answer that a later version may add to is marked from its first
+  release on, `Annotated[Literal[...], GROWS]` or `Annotated[SomeEnum, GROWS]` (`app.kernel.json_value`): the schema
+  states it with `x-extensible-enum` as well, so a new value is no breaking change; marked later, it no longer helps,
+  because oasdiff reads the mark in the released version.
 - **HTTPS.** An access from outside presumes HTTPS; without it the program warns plainly (SEC-07).
 
 **API reference (block `external-access`).** The administration area of the Vue app has a page "API" that embeds
@@ -2956,13 +2960,13 @@ file would have to be copied there first.
 
 ## UI-20 Calls to other services: one way, set up in the app
 
-**Rule.** A program that calls other services, sending them commands and reading their state over their APIs, has
-the asked block `external-connections` (BLK-02, PLN-05). Every call goes the one way of `app.platform.outgoing`, the
-only module that imports `httpx2`, or through its library bridges `app.platform.outgoing_requests` (`RequestsAdapter`)
-and `app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`, imported only by module adapters whose
-library ships classic `httpx`; see STK-06); an adapter of a business module builds the request of the other API (a path
-below the connection's base address, its parameters and body) and reads the answer, and the one way does the rest
-(ARC-08):
+**Rule.** Every program can call other services, sending them commands and reading their state over their APIs: the
+calls out are part of the core (BLK-01). Every call goes the one way of `app.platform.outgoing`, the only module that
+imports `httpx2`, or through its library bridges `app.platform.outgoing_requests` (`RequestsAdapter`) and
+`app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`, imported only by module adapters whose library
+ships classic `httpx` and by the WebDAV adapter of the file gateway; see STK-06); an adapter of a business module builds
+the request of the other API (a path below the connection's base address, its parameters and body) and reads the answer,
+and the one way does the rest (ARC-08):
 
 - **Need and values.** What the program calls is fixed when it is built: each service is a need in
   `connections.needs` of `app_config.yaml`, with its purpose, the ways it may sign in (`none`, `bearer`, `header`,
@@ -2979,6 +2983,17 @@ below the connection's base address, its parameters and body) and reads the answ
   (`app.modules.connections.adapters.http_outside`), and `Connections.for_need` lists the instances of a `multiple`
   need, so a module chooses only among its own; a connection without its values is "not set up", and the adapter's
   command says so.
+- **File servers.** A need has a `kind`: `http` (the default, a service with an API), or `webdav` or `sftp` for a file
+  server that the file gateway reaches as a remote area, named by an entry of `external_paths` with `connection` and
+  `folder` (DAT-01); a file server's need is never `multiple`. WebDAV signs in like a service and goes the one way
+  through `routed_client` of `outgoing_httpx`, its probe a `PROPFIND` of depth 0. SFTP has an address
+  `sftp://user@host[:port]/folder` and signs in with `password` or `key`, a private key only as the Docker secret
+  `connection_<name>`, never in the app; it trusts only the host key an administrator pins (`edit connection
+  --host-key`, one line as `ssh-keyscan` shows it), without which the connection is not ready, and a host key stays
+  only with the same server. SFTP cannot go the one way: its adapter in the file gateway (`sftp.py`, asyncssh and
+  sshfs, STK-06 item 3) keeps the same boundaries: it resolves the host and refuses the same addresses before it
+  connects to the checked address, uses no agent, no `~/.ssh` and no proxy, keeps the connection's limits and refuses
+  transfers above 10 MiB in web and MCP workers (DAT-10).
 - **Only the connection's host.** A request goes to the scheme, host and port of the base address, its path below the
   base path; an absolute URL, `//`, `..` or a query in the path is refused. Redirects are followed only for `GET` and
   `HEAD`, at most three, to the same origin and never from HTTPS to HTTP. Loopback (the container itself), link-local
@@ -3031,7 +3046,8 @@ below the connection's base address, its parameters and body) and reads the answ
 - **Tests never reach the network:** `httpx2.MockTransport` and a resolver of their own (plus a local loopback server
   with a test resolver for streaming RSS checks); structural tests keep `httpx2`, `requests` and `httpx` in their
   three bridge files (`outgoing.py`, `outgoing_requests.py`, `outgoing_httpx.py`), `outgoing_httpx` in module adapters
-  only, and `verify=False` out of the code.
+  and the WebDAV adapter only, `asyncssh`, `sshfs` and `webdav4` in their adapters of the file gateway, and
+  `verify=False` out of the code.
 
 **Why.** Calling another service is the most common way a self-hosted program becomes a bridge into the home network:
 an address that leads to the router, a redirect to a cloud's metadata, a token in a log line, a command sent twice by
@@ -3651,8 +3667,7 @@ input and writes an export to standard output; it never goes through `transfer`.
 
 ## 3. Calls to another service
 
-Block `external-connections`. What the program calls is fixed when it is built; where the service is and its secret
-belong to the installation.
+What the program calls is fixed when it is built; where the service is and its secret belong to the installation.
 
 **The need** in `config/backend/app_config.yaml`:
 
@@ -4652,13 +4667,19 @@ too (kind `external-db`), and a structural test compares these entries with the 
 the program under `/data` and every such table, the entry's `kept` is the user's answer to `data_retention` (PLN-05,
 DAT-17). External services are not part of the template.
 
-The template supports as storage `/data` and the external paths on a local disk or on a mounted SMB or NFS share; the
-file gateway reaches them with its own local adapter, and every other target comes as an adapter behind it (ARC-14,
-`further_targets` in PLN-05). Every area meets the contract in `tests/contract/test_file_area_contract.py` and states
-its `StorageCapabilities` (local or share, folders, atomic rename, server-side copy, range reads), which `status` and
-the status page show; an error names the key and the path as the caller gave them. The port has no `exists` and no
-`glob`: whether an entry is there `info` tells with its `FileMissingError`, and a module that looks for names filters
-`children` or `files_below`, so that no check can race the act that follows it.
+The template supports as storage `/data` and the external paths on a local disk or on a mounted SMB or NFS share, which
+the file gateway reaches with its own local adapter, and an external path on a WebDAV or SFTP server: its entry names a
+`connection` whose need has the kind `webdav` or `sftp`, and the `folder` below the connection's address; the program
+sees it at `path`, and nothing lies there in the container (UI-20). Every other target comes as an adapter behind the
+gateway (ARC-14, `further_targets` in PLN-05). Every area meets the contract in
+`tests/contract/test_file_area_contract.py` and states its `StorageCapabilities` (local, share or remote, folders,
+atomic rename, server-side copy, range reads, free space, set times), which `status` and the status page show; an error
+names the key and the path as the caller gave them. A remote area writes through a part file that the server renames
+into place in one step, never follows a link, keeps the reserve free only where the server tells its free space, keeps
+the server's time where it cannot set one, and is never removed as a tree; a server that is away makes the area
+unhealthy, never the program. The port has no `exists` and no `glob`: whether an entry is there `info` tells with its
+`FileMissingError`, and a module that looks for names filters `children` or `files_below`, so that no check can race the
+act that follows it.
 
 
 **Why.** The program's own data is small and must move with the program (backup, restore, update). Working data is
@@ -5718,7 +5739,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | a setting of the program, of a role or of an account | inside | table `setting`, defined in `settings.xml` | says how the program behaves (FMT-07) |
 | an account's dashboard layout | inside | document in `documents/dashboard.tinydb` | an account's preference, a whole document |
 | patterns a checksum job leaves out | inside | `program.sqlite`, table of the module | a rule users keep to steer a job |
-| a connection to another service, a webhook | inside | `core.sqlite` (block `external-connections`) | how the program reaches out |
+| a connection to another service, a webhook | inside | `core.sqlite` (UI-20) | how the program reaches out |
 | a schedule, a job, its status, duration and exit code | inside | `core.sqlite` | the program's own work |
 | a job's result file, a generated report | outside | `/data/<folder>/` | made for the user |
 | a request that waits for an approval | inside | `program.sqlite` | the program's own work in progress (DAT-10) |

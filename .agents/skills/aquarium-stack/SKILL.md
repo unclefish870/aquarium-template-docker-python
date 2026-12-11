@@ -49,8 +49,7 @@ has the purpose, the tool, the rule of use, what it is not for, and the kind:
   the job system, Halo, `ConfigFiles`, the file gateway, `stamina`, Apprise, Vue, Pinia Colada, Tabler's Sass with
   BootstrapVueNext, TanStack Table, ECharts, `@lucide/vue`, the test and check tools …).
 - **Building block**: shipped and tested, removed when the program does not use it (`external-access`,
-  `external-connections`, `external-db`, `two-factor`, `backup-encryption`, `installable-app`, `feedback`,
-  `sortable`, `dashboard`, `panes`). A pruned block comes back with `scripts/prune --restore` (BLK-05), never as
+  `external-db`, `two-factor`, `backup-encryption`, `installable-app`, `feedback`, `sortable`, `dashboard`, `panes`). A pruned block comes back with `scripts/prune --restore` (BLK-05), never as
   another tool.
 - **The program's own components** (`frontend/src/components/`): each wraps one of Tabler's parts; views use the
   component, never the part's classes.
@@ -129,7 +128,7 @@ Step by step, removing, the self-provided exception and what to run afterward:
 | --- | --- | --- | --- |
 | Permissive | MIT, BSD, Apache-2.0, ISC, PSF | yes | yes |
 | Font | OFL-1.1 | font files shipped unchanged with their text | yes |
-| Weak copyleft | LGPL, MPL-2.0 | only unchanged and replaceable, after the user's decision (W3), an `[[approved_weak_copyleft]]` entry | yes |
+| Weak copyleft | LGPL, MPL-2.0, EPL-2.0 | only unchanged and replaceable, after the user's decision (W3), an `[[approved_weak_copyleft]]` entry | yes |
 | Strong copyleft | GPL | never | yes, with its source (LIC-03, LIC-04) |
 | Network copyleft | AGPL | never | only after the user's explicit decision |
 | Proprietary, unclear, none | – | only on the user's explicit wish; publishing advised against (PRI-08) | only on the user's explicit wish |

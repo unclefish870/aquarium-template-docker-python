@@ -58,11 +58,10 @@ skills are there. The catalog entry and the API in general are in `aquarium-back
 | the API promise from `1.0.0` on | `scripts/api_stability.py` with `oasdiff`, in the fast gate | keeps the API compatible |
 | the documents | `docs/mcp.md`, the marked parts of `docs/api.md`, `docs/installation.md` and `docs/operations.md` | keeps them current |
 
-The block is asked in every planning (`external_access`, PLN-05) and needs `external-connections` (BLK-02). Removing
-it removes everything above, this skill too; bringing it back later is `scripts/prune --restore external-access`
-(`aquarium-architecture`). Whatever the block owns stands in its files or between its markers
-(`# aquarium:block external-access` on a line, `begin`/`end` around several), so that the prune leaves nothing behind
-(QUA-13).
+The block is asked in every planning (`external_access`, PLN-05; BLK-02). Removing it removes everything above, this
+skill too; bringing it back later is `scripts/prune --restore external-access` (`aquarium-architecture`). Whatever the
+block owns stands in its files or between its markers (`# aquarium:block external-access` on a line, `begin`/`end`
+around several), so that the prune leaves nothing behind (QUA-13).
 
 ## 3. The outside face of a command
 

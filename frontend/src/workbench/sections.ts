@@ -8,7 +8,7 @@
 import type { Component } from "vue";
 import WorkbenchApiDocs from "../api-docs/WorkbenchApiDocs.vue"; // aquarium:block external-access
 import WorkbenchCharts from "../charts/WorkbenchCharts.vue";
-import WorkbenchConnections from "../connections/WorkbenchConnections.vue"; // aquarium:block external-connections
+import WorkbenchConnections from "../connections/WorkbenchConnections.vue";
 import WorkbenchDashboard from "../dashboard/WorkbenchDashboard.vue"; // aquarium:block dashboard
 import WorkbenchCues from "../feedback/WorkbenchCues.vue"; // aquarium:block feedback
 import WorkbenchInstallable from "../installable-app/WorkbenchInstallable.vue"; // aquarium:block installable-app
@@ -413,6 +413,14 @@ export const SECTIONS: readonly Section[] = [
     schemes: false,
     example: SignalsExample,
   },
+  {
+    id: "connections",
+    purpose: "Calls to other services",
+    group: "pages",
+    tool: "ConnectionTable, WebhookTable",
+    schemes: false,
+    example: WorkbenchConnections,
+  },
   // aquarium:begin block sortable
   {
     id: "sortable",
@@ -499,17 +507,6 @@ export const SECTIONS: readonly Section[] = [
     example: WorkbenchAccesses,
   },
   // aquarium:end block external-access
-  // aquarium:begin block external-connections
-  {
-    id: "connections",
-    purpose: "Calls to other services",
-    group: "blocks",
-    tool: "ConnectionTable, WebhookTable",
-    schemes: false,
-    block: "external-connections",
-    example: WorkbenchConnections,
-  },
-  // aquarium:end block external-connections
 ];
 
 /**

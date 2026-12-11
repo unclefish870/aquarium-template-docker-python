@@ -46,7 +46,7 @@ describe("the administration", () => {
     const tiles = wrapper.findAll("a.card").map((tile) => tile.attributes("href"));
     const expected = ["users", "roles", "audit", "events", "metrics"];
     expected.push("accesses", "api"); // aquarium:block external-access
-    expected.push("connections"); // aquarium:block external-connections
+    expected.push("connections");
     expect(tiles).toEqual(expected.map((name) => `/app/admin/${name}`));
   });
 

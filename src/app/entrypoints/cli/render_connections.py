@@ -1,4 +1,4 @@
-"""Human output of the connection and webhook commands (block `external-connections`, UI-20)."""
+"""Human output of the connection and webhook commands (UI-20)."""
 
 from app.entrypoints.cli.units import time_text
 from app.modules.connections import (
@@ -96,6 +96,8 @@ def _connection_line(c: ConnectionSummary, t: Translator) -> str:
     parts.append(t.text(f"connections.secret.{c.secret}"))
     if c.without_tls:
         parts.append(t.text("connections.without_tls"))
+    if c.kind == "sftp" and c.host_key is None:
+        parts.append(t.text("connections.host_key_missing"))
     return "  ".join(parts)
 
 

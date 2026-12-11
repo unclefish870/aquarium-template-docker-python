@@ -206,7 +206,6 @@ def test_external_paths_are_read(tmp_path: Path) -> None:
     )
 
 
-# aquarium:begin block external-connections
 def test_connection_needs_allow_optional_multiple_and_check_its_type(tmp_path: Path) -> None:
     from app.modules.connections import ConnectionsSettings  # noqa: PLC0415 - the block's module, only in its marked test
 
@@ -223,9 +222,6 @@ def test_connection_needs_allow_optional_multiple_and_check_its_type(tmp_path: P
     with pytest.raises(ConfigError) as raised:
         load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
     assert raised.value.params["key"] == "connections.needs.weather.multiple"
-
-
-# aquarium:end block external-connections
 
 
 def test_later_sources_win(shipped: AppConfig) -> None:

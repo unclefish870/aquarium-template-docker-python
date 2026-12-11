@@ -67,10 +67,8 @@ logger = logging.getLogger(__name__)
 UPKEEP_SECONDS = 600
 # The status page's chart has one measurement per minute.
 MINUTE_SECONDS = 60
-# aquarium:begin block external-connections
 # How often the worker process posts the due deliveries of webhooks (UI-20).
 WEBHOOK_SECONDS = 5
-# aquarium:end block external-connections
 # How much lower a job process's priority is than the web's; raising it needs no privilege.
 JOB_NICENESS = 10
 # How often the worker process adds the spooled events to the event table.
@@ -199,12 +197,10 @@ def work() -> None:
     threads.append(ProgramThread(target=every_minute, args=(measure, stop), name="activity"))
     tidy = serve.parts.tidy_exports
     threads.append(ProgramThread(target=every_minute, args=(tidy, stop), name="exports"))
-    # aquarium:begin block external-connections
     webhooks = Periodic(
         "webhooks", serve.parts.deliver_webhooks, seconds=WEBHOOK_SECONDS, final=False
     )
     threads.append(ProgramThread(target=webhooks.run, args=(stop,), name="webhooks"))
-    # aquarium:end block external-connections
     spooled = Periodic("spools", store_spools(app), seconds=SPOOL_SECONDS)
     threads.append(ProgramThread(target=spooled.run, args=(stop,), name="spools"))
     for thread in threads:

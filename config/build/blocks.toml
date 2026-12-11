@@ -23,7 +23,8 @@
 [core]
 # always present, never pruned (BLK-01): the program with its web interface and the API the interface uses, jobs,
 # schedules and backup, parallel workers, the protection of changed files, the reference database, TinyDB,
-# notifications, the tool adapter, charts and the log view
+# notifications, the tool adapter, charts, the log view, and the calls out: the one way to services outside the
+# program with its connections and webhooks, and external folders on WebDAV and SFTP servers (UI-20)
 files = [
     # the skills, each by name: a block's own skill belongs to the block (aquarium-external-access)
     ".agents/skills/aquarium-architecture/**", ".agents/skills/aquarium-backend/**",
@@ -244,27 +245,38 @@ files = [
     "frontend/src/charts/**", "frontend/tests/charts/**",
     # the log and output view: ansi_up inside TanStack Virtual (DAT-10)
     "frontend/src/logview/**", "frontend/tests/logview/**",
+    # the calls out (UI-20): outgoing.py with its bridges, the connections and webhooks, the remote areas
+    "src/app/platform/outgoing.py", "src/app/platform/outgoing_requests.py", "src/app/platform/outgoing_httpx.py",
+    "tests/fakes/folder_store.py", "tests/unit/platform/test_remote_area.py",
+    "src/app/modules/connections/**", "src/app/entrypoints/cli/render_connections.py",
+    "tests/unit/modules/connections/**", "tests/unit/platform/test_outgoing.py",
+    "tests/unit/platform/test_outgoing_httpx.py", "tests/unit/platform/test_outgoing_requests.py",
+    "tests/unit/platform/test_one_way.py", "tests/integration/test_connections_program.py",
+    "tests/integration/test_outgoing_stream_program.py",
+    "frontend/src/connections/**", "frontend/tests/connections/**", "tests/fakes/connections.py",
+    "tests/contract/test_connection_store_contract.py",
 ]
 requirements = [
-    "adaptive-concurrency", "anyio", "apprise", "asgiref", "boltons", "brotli", "cachetools", "certifi", "cffi",
-    "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "diskcache", "django", "elementpath",
-    "fsspec", "granian", "h11", "httpcore2", "httpx2", "idna", "markdown", "markdown-it-py", "mdurl", "oauthlib",
-    "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments", "python-dateutil", "pyyaml",
-    "requests", "requests-oauthlib", "rich", "sortedcontainers", "sqlparse", "stamina", "tenacity", "tinydb",
-    "tinydb-smartcache", "truststore", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
+    "adaptive-concurrency", "anyio", "apprise", "asgiref", "asyncssh", "boltons", "brotli", "cachetools", "certifi",
+    "cffi", "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "diskcache", "django",
+    "elementpath", "fsspec", "granian", "h11", "httpcore", "httpcore2", "httpx", "httpx2", "idna", "markdown",
+    "markdown-it-py", "mdurl", "oauthlib", "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments",
+    "python-dateutil", "pyyaml", "requests", "requests-oauthlib", "rich", "sortedcontainers", "sqlparse", "sshfs",
+    "stamina", "tenacity", "tinydb", "tinydb-smartcache", "truststore", "typing-extensions", "tzdata", "urllib3",
+    "wcwidth", "webdav4", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
     "anyio", "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
-    "coverage", "cyclonedx-python-lib", "defusedxml", "deptry", "distlib", "django", "django-stubs",
-    "django-stubs-ext", "execnet", "filelock", "git-cliff", "graphql-core", "greenlet", "grimp", "harfile",
+    "coverage", "cyclonedx-python-lib", "defusedxml", "deptry", "distlib", "django", "django-stubs", "django-stubs-ext",
+    "execnet", "filelock", "git-cliff", "graphql-core", "greenlet", "grimp", "h11", "harfile", "httpcore", "httpx",
     "hypothesis", "hypothesis-graphql", "identify", "idna", "import-linter", "iniconfig", "jsonschema-rs", "libcst",
     "librt", "license-expression", "linkify-it-py", "markdown-it-py", "markupsafe", "mdit-py-plugins", "mdurl",
     "msgpack", "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python", "packaging", "pathspec", "pillow",
     "pip", "pip-api", "pip-audit", "pip-requirements-parser", "platformdirs", "playwright", "pluggy", "pre-commit",
     "py-serializable", "pygments", "pyparsing", "pyrate-limiter", "pytest", "pytest-cov", "pytest-randomly",
-    "pytest-socket", "pytest-timeout", "pytest-xdist", "python-discovery", "pyyaml", "requests",
-    "requirements-parser", "rich", "ruff", "schemathesis", "setproctitle", "sortedcontainers", "sqlparse", "textual",
-    "tomli", "tomli-w", "types-pyyaml", "typing-extensions", "typos", "urllib3", "virtualenv", "vulture", "werkzeug"
+    "pytest-socket", "pytest-timeout", "pytest-xdist", "python-discovery", "pyyaml", "requests", "requirements-parser",
+    "rich", "ruff", "schemathesis", "setproctitle", "sortedcontainers", "sqlparse", "textual", "tomli", "tomli-w",
+    "types-pyyaml", "typing-extensions", "typos", "urllib3", "virtualenv", "vulture", "werkzeug"
 ]
 toolchain = [
     "actionlint", "adaptive-concurrency", "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "native",
@@ -363,7 +375,6 @@ identifiers = ["app.platform.encryption", "AesGcmCipher"]
 # access from outside (UI-18, MCP); today the administration page "API" with Swagger UI in one wrapper, on the tokens
 # of ui.json
 kind = "asked"
-requires = ["external-connections"]  # with access from outside the program always has its calls out as well (BLK-02)
 about = "Other programs reach the program from outside: the external API with access tokens, MCP for AI agents and the API reference."
 files = [
     "src/app/entrypoints/web/outside/**",
@@ -416,53 +427,6 @@ identifiers = [
     "ConnectClient", "ClientConsent", "_with_unused_clients", "UNUSED_CLIENT_DAYS", "CREATED_BY_COMMAND",
     "MCP_CLIENT_REGISTERED", "AUTHORIZATION_PATH", "withoutCodeFlow", "ConsentIsland", "ConsentStart",
     "app.entrypoints.mcp", "app.entrypoints.web.outside",
-]
-
-[block.external-connections]
-# calls to services outside the program and webhooks (UI-20): the one way of platform/outgoing.py with httpx2, the
-# library bridges platform/outgoing_requests.py and platform/outgoing_httpx.py, the connections the program needs
-# (connections.needs) with their values and secrets set in the app, the webhooks with their deliveries, and the page
-# "Connections" in the administration
-kind = "asked"
-about = "The program calls other services: it sends them commands and reads their state over their APIs, and tells them through webhooks when something happened; it opens no door into the program."
-files = [
-    "src/app/platform/outgoing.py", "src/app/platform/outgoing_requests.py", "src/app/platform/outgoing_httpx.py",
-    "src/app/modules/connections/**", "src/app/entrypoints/cli/render_connections.py",
-    "tests/unit/modules/connections/**", "tests/unit/platform/test_outgoing.py",
-    "tests/unit/platform/test_outgoing_httpx.py", "tests/unit/platform/test_outgoing_requests.py",
-    "tests/unit/platform/test_one_way.py", "tests/integration/test_connections_program.py",
-    "tests/integration/test_outgoing_stream_program.py",
-    "frontend/src/connections/**", "frontend/tests/connections/**", "tests/fakes/connections.py",
-    "tests/contract/test_connection_store_contract.py",
-]
-requirements_dev = ["anyio", "h11", "httpcore", "httpx"]
-texts = [
-    "command.dir_connection", "command.export_connection", "command.type_connection", "command.new_connection",
-    "command.edit_connection", "command.edit_connection-secret", "command.del_connection", "command.dir_webhook",
-    "command.export_webhook", "command.type_webhook", "command.new_webhook", "command.del_webhook",
-    "command.run_webhook", "connections",
-    "webhooks", "secret.secret", "error.outgoing_address_invalid", "error.outgoing_host_refused",
-    "error.outgoing_path_invalid", "error.outgoing_redirect_refused", "error.outgoing_secret_missing",
-    "error.outgoing_header_missing", "error.outgoing_header_not_allowed", "error.outgoing_busy",
-    "error.outgoing_unreachable", "error.outgoing_answer", "error.outgoing_too_large", "error.outgoing_packed",
-    "error.outgoing_not_json", "error.outgoing_too_slow", "error.outgoing_stream_in_request",
-    "error.outgoing_option_refused",
-    "error.connection_need_invalid", "error.connection_name_invalid", "error.connection_need_unknown",
-    "error.connection_need_single", "error.connection_exists", "error.connection_header_invalid",
-    "error.connection_timeout_invalid", "error.connection_secret_invalid", "error.connection_unknown",
-    "error.connection_not_ready", "error.connection_url_missing", "error.connection_auth_invalid",
-    "error.connection_not_set_up",
-    "error.webhook_name_invalid", "error.webhook_event_invalid", "error.webhook_exists", "error.webhook_unknown",
-    "error.webhook_secret_unreadable", "vue.connections", "vue.admin.tiles.connections",
-    "vue.workbench.section.connections",
-]
-identifiers = [
-    "app.modules.connections", "ConnectionsSettings", "_wire_connections", "_ConnectionStatus",
-    "deliver_webhooks", "WEBHOOK_SECONDS", "HttpOutside", "SpoolHandler", "DIR_CONNECTION",
-    "NEW_CONNECTION", "EDIT_CONNECTION", "DIR_WEBHOOK", "NEW_WEBHOOK", "OUTGOING_CALL", "WEBHOOK_DELIVERED",
-    "ConnectionsView", "ConnectionTable", "WebhookTable", "WorkbenchConnections", "app.platform.outgoing",
-    "app.platform.outgoing_requests", "app.platform.outgoing_httpx", "RequestsAdapter", "HttpxTransport",
-    "AsyncHttpxTransport", "httpx2_transport", "httpx2_async_transport",
 ]
 
 [block.installable-app]
@@ -650,6 +614,7 @@ files = [
     "tests/template/**",
     ".github/workflows/standards-release.yml",
     "scripts/standards_release.py",
+    "scripts/api_exceptions.toml",
     "README.md",
     "README.de.md",
     "AQUARIUM_CORE.md",

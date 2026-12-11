@@ -1,4 +1,4 @@
-"""Calls to services outside the program (UI-20, block `external-connections`): the one way.
+"""Calls to services outside the program (UI-20): the one way.
 
 The canonical pattern (ARC-08): an adapter of a business module builds the request of the other
 service's API, a path below the connection's base address with its parameters and body, and reads

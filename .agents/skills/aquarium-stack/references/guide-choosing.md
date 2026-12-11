@@ -21,7 +21,7 @@ Before any tool, look for the mechanism that covers the need or can be extended 
 | something recurring, at a time | a schedule of a job (DAT-16) |
 | work that takes long or runs per item | a job with items (DAT-10, `aquarium-backend`) |
 | tell the user or an outside service | `notify` (UI-16) |
-| call another service, a webhook, a feed | `outgoing` (UI-20, block `external-connections`) |
+| call another service, a webhook, a feed | `outgoing` (UI-20) |
 | read or write files on `/data` or an external path | the file gateway, `FileArea` (ARC-14) |
 | a copy of the backups somewhere else | the built-in backup, its archive copied through the file gateway |
 | a file the browser sends or receives | `transfer` with `UploadZone`, `DownloadButton`, `ExportButton` (DAT-01) |

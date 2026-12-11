@@ -9,7 +9,7 @@ import logging
 import os
 import sqlite3
 import sys
-import threading  # aquarium:block external-connections
+import threading
 import time  # aquarium:block two-factor
 import typing
 from collections.abc import Callable, Mapping, Sequence
@@ -50,15 +50,17 @@ from app.kernel.errors import (
 )
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode, ExitStatus
+from app.kernel.files import StorageCapabilities
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.program import ProgramInfo
 from app.kernel.requester import ADMIN, FIXED_ROLES, READ, TERMINAL, Requester
 from app.kernel.settings import (
+    ExternalPath,
     Language,
     LogSettings,
     Settings,
 )
-from app.kernel.threads import ProgramThread, unit  # aquarium:block external-connections
+from app.kernel.threads import ProgramThread, unit
 from app.modules.accounts import (
     NO_HOLDERS,
     AccountCleanup,
@@ -128,8 +130,6 @@ from app.modules.backup.adapters.external_data import ExternalDatabasePart
 
 # aquarium:end block external-db
 from app.modules.backup.domain.archive import ENCRYPTED_SUFFIX, SUFFIX
-
-# aquarium:begin block external-connections
 from app.modules.connections import (
     CheckConnection,
     Connections,
@@ -146,6 +146,7 @@ from app.modules.connections import (
     ListWebhooks,
     Need,
     QueueEvents,
+    Reach,
     RunWebhook,
     ShowWebhook,
     Webhooks,
@@ -156,9 +157,8 @@ from app.modules.connections.adapters.django_connections import (
     DjangoConnectionStore,
     DjangoWebhookStore,
 )
-from app.modules.connections.adapters.http_outside import HttpOutside
+from app.modules.connections.adapters.http_outside import HttpOutside, caller_of, sftp_target
 
-# aquarium:end block external-connections
 # aquarium:begin block dashboard
 from app.modules.dashboard import AccountLayouts, DeleteLayout, EditLayout, ShowLayout
 from app.modules.dashboard.adapters.tinydb_layouts import TinyDbLayouts
@@ -210,7 +210,7 @@ from app.modules.system import (
     CleanupDue,
     ConnectionListProbe,
     ConnectionProbe,
-    ConnectionStatus,  # aquarium:block external-connections
+    ConnectionStatus,
     ExportPreferences,
     ExportSettings,
     HealthProbe,
@@ -324,9 +324,13 @@ from app.platform.event_table import (
 )
 from app.platform.file_cache import FileCache
 from app.platform.files import Document, parse_json, read_yaml
-from app.platform.gateways.file_gateway import StaleParts
+from app.platform.gateways.file_gateway import Area, StaleParts
 from app.platform.gateways.file_gateway import areas as file_areas
-from app.platform.gateways.file_gateway.area import LocalArea
+from app.platform.gateways.file_gateway.remote import Backend, RemoteStore, remote_areas
+from app.platform.gateways.file_gateway.sftp import CAPABILITIES as SFTP_CAPABILITIES
+from app.platform.gateways.file_gateway.sftp import SftpStore
+from app.platform.gateways.file_gateway.webdav import CAPABILITIES as WEBDAV_CAPABILITIES
+from app.platform.gateways.file_gateway.webdav import WebdavStore
 
 # aquarium:begin block external-db
 from app.platform.gateways.relational_gateway.backup import ExternalBackup
@@ -415,7 +419,7 @@ class _Parts:
     live: LiveSettings
     stored_settings: DjangoSettingsRepository
     files: ConfigFiles
-    areas: dict[Path, LocalArea]  # the file gateway: /data and the external paths (DAT-01)
+    areas: dict[Path, Area]  # the file gateway: /data and the external paths (DAT-01)
     exports: Outbox  # exported settings on their way to /data/exports
 
     def sealer(self, purpose: str) -> Sealer:
@@ -434,7 +438,7 @@ class _Working:
 
     paths: AppPaths
     files: ConfigFiles
-    areas: dict[Path, LocalArea]
+    areas: dict[Path, Area]
     exports: Outbox
 
 
@@ -668,9 +672,15 @@ class Bootstrap:
             optional.append(ExternalDatabaseProbe(external_db))
         later.append(external_migrations.at_start)
         # aquarium:end block external-db
-        # aquarium:begin block external-connections
         deliver_webhooks, services = _wire_connections(actions, parts, connections)
-        # aquarium:end block external-connections
+        remote = remote_areas(
+            parts.paths,
+            reserve_mb=parts.settings.data.reserve_mb,
+            store_of=lambda name, external: _remote_store(services, name, external),
+        )
+        parts.areas.update(remote)
+        optional.extend(AreaProbe(area) for area in remote.values())
+        _check_external(paths)
         actions["health"] = CheckHealth(
             [
                 WritableFolderProbe("config_volume", paths.config),
@@ -769,7 +779,7 @@ class Bootstrap:
             tools=ToolRunner(settings.tools.timeout_seconds, self._environ),
             protect=ProtectChange(undo_log, originals),
             now=_now,
-            connections=services,  # aquarium:block external-connections
+            connections=services,
             external_db=external_db,  # aquarium:block external-db
         )
         for wire in wiring.WIRINGS:  # the program's own modules (src/app/wiring.py)
@@ -938,7 +948,7 @@ class Bootstrap:
                 more={"uploads": transfer[1], **project.cleanups},
             ),
             tidy_exports=TidyExports(exports, _now),
-            deliver_webhooks=deliver_webhooks,  # aquarium:block external-connections
+            deliver_webhooks=deliver_webhooks,
             activity=(
                 RecordActivity(
                     server,
@@ -1223,7 +1233,7 @@ EXPORT_PAGE = 1000
 # The settings of the modules (FMT-07): each module's frozen dataclass by module name; its section
 # in app_config.yaml and its group in settings.xml have that name, its keys are `<module>.<name>`.
 MODULE_SETTINGS: Mapping[str, type] = {
-    "connections": ConnectionsSettings,  # aquarium:block external-connections
+    "connections": ConnectionsSettings,
     **wiring.SETTINGS,
 }
 # The model files of the modules' tables in the external database (DAT-13); a new revision
@@ -1240,9 +1250,7 @@ DJANGO_APPS: tuple[str, ...] = (
     "app.modules.accounts.adapters.two_factor.apps.TwoFactorConfig",  # aquarium:block two-factor
     "app.modules.accounts.adapters.accesses.apps.AccessesConfig",  # aquarium:block external-access
     "oauth2_provider",  # aquarium:block external-access
-    # aquarium:begin block external-connections
     "app.modules.connections.adapters.apps.ConnectionsConfig",
-    # aquarium:end block external-connections
     "app.modules.jobs.adapters.apps.JobsConfig",
     "app.modules.schedules.adapters.apps.SchedulesConfig",
     "app.modules.system.adapters.apps.SystemConfig",
@@ -1578,6 +1586,17 @@ class _OtherJobs:
 def _invalid(key: str, detail: str) -> ConfigError:
     """An invalid value in app_config.yaml that only the wiring can tell, for a block's key."""
     return ConfigError("config_key_invalid", file=APP_CONFIG, key=key, detail=detail)
+
+
+def _check_external(paths: AppPaths) -> None:
+    """A `folder` of `external_paths` lies on a server, so it needs its connection (DAT-01).
+
+    Raises:
+        ConfigError: An entry has a `folder` without a `connection`.
+    """
+    for name, external in paths.external.items():
+        if external.folder and not external.connection:
+            raise _invalid(f"external_paths.{name}.folder", "only with a connection")
 
 
 def _shipped(
@@ -2020,7 +2039,6 @@ def _app(parts: _Parts) -> Application:
     return app
 
 
-# aquarium:begin block external-connections
 # A probe of a connection answers the status page and /metrics for this long (UI-20).
 _PROBE_KEPT = timedelta(seconds=30)
 # The status waits this long for its probes, which run this many at a time; what is not done by
@@ -2099,6 +2117,38 @@ def _wire_connections(
     return round_of_webhooks, connections
 
 
+def _remote_store(
+    connections: Connections, name: str, external: ExternalPath
+) -> tuple[StorageCapabilities, Backend[Reach]]:
+    """What the protocol of a remote area can do, and its store (DAT-01, UI-20).
+
+    The connection's values are read at each use, so that an address or secret changed in the app
+    applies at once; the store is built again only when they changed, and reaches the server only
+    when the area is used.
+
+    Raises:
+        ConfigError: The entry names no file server of `connections.needs`.
+    """
+    need = connections.needs.get(external.connection)
+    if need is None or not need.file_server:
+        raise _invalid(
+            f"external_paths.{name}.connection",
+            f"names no file server of connections.needs: {external.connection}",
+        )
+    folder = external.folder
+
+    def values() -> Reach:
+        return connections.reach(need.name, need=need.name)
+
+    def build(reach: Reach) -> RemoteStore:
+        if need.kind == "webdav":
+            return WebdavStore(caller_of(reach), reach.base_url, folder)
+        return SftpStore(sftp_target(reach), folder)
+
+    capabilities = WEBDAV_CAPABILITIES if need.kind == "webdav" else SFTP_CAPABILITIES
+    return capabilities, Backend(values, build)
+
+
 def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, Need]:
     """The needs of `connections.needs`, checked; the events of webhooks, known ones.
 
@@ -2110,7 +2160,7 @@ def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, N
     for name, need in settings.needs.items():
         try:
             needs[name] = checked_need(
-                name, need.purpose, need.auth, need.probe, multiple=need.multiple
+                name, need.purpose, need.auth, need.probe, multiple=need.multiple, kind=need.kind
             )
         except AppError as error:
             raise _invalid(f"connections.needs.{name}", str(error.params.get("detail"))) from None
@@ -2271,7 +2321,6 @@ def _fingerprint(summary: ConnectionSummary) -> tuple[object, ...]:
     )
 
 
-# aquarium:end block external-connections
 def _wire_schedules(
     actions: dict[str, Callable[..., object]],
     parts: _Parts,
@@ -2346,7 +2395,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     transfer: TransferParts | None = None,
     connections: Sequence[ConnectionProbe | ConnectionListProbe] = (),
     tidy_exports: Callable[[], int] = lambda: 0,
-    deliver_webhooks: Callable[[], object] = lambda: 0,  # aquarium:block external-connections
+    deliver_webhooks: Callable[[], object] = lambda: 0,
 ) -> None:
     """Adds `serve`, `manage` and the user commands, whose accounts live in Django (UI-02, UI-04).
 
@@ -2362,7 +2411,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         transfer: Uploads and downloads (module `transfer`).
         connections: The connections to services outside the program, for `/metrics`.
         tidy_exports: Removes exported files nobody fetched in time; every minute.
-        deliver_webhooks: Posts due webhook deliveries.  # aquarium:block external-connections
+        deliver_webhooks: Posts due webhook deliveries.
     """
     django = DjangoInterface()
 
@@ -2425,9 +2474,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         lambda: _custom_roles(parts.wired),
         store_events=_event_store(parts).add,
         server=_server(parts.paths, parts.settings).server,
-        # aquarium:begin block external-connections
         deliver_webhooks=_unless(restoring, deliver_webhooks),
-        # aquarium:end block external-connections
         # aquarium:begin block external-access
         accesses=accesses,
         role_rights=lambda role: _rights_of(parts.wired, role),

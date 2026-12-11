@@ -1,4 +1,4 @@
-"""Connections and webhooks through the wired program (UI-20, block external-connections).
+"""Connections and webhooks through the wired program (UI-20).
 
 The program here needs one service, `home_assistant`, as a program built with the block would.
 Its address is `localhost`: the one way refuses it after resolving, so that no test reaches a
@@ -329,3 +329,111 @@ def test_multiple_need_instances_appear_in_status_and_metrics(tmp_path: Path) ->
     )
     assert 'aquarium_connection_up{name="station_c"} 0' in metric_lines
     assert 'aquarium_connection_up{name="station_b"} 0' in metric_lines
+
+
+# A remote area: an entry of `external_paths` names a connection to a file server (DAT-01).
+SCANS = (
+    "  needs:\n"
+    '    scans: {purpose: "keeps the scans", auth: [password, key], probe: "", kind: sftp}\n'
+    '    home_assistant: {purpose: "switches the lights", auth: [bearer], probe: "api/"}'
+)
+HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHNDUHDhftD11sLfzA3msu0la178O8JmXcm4C3GwsopA"
+
+
+def _remote_program(tmp_path: Path, entry: str) -> tuple[AppPaths, Cli]:
+    from app.bootstrap import Bootstrap  # noqa: PLC0415 - the start of a copy
+    from app.entrypoints.application import Terminal  # noqa: PLC0415 - the start of a copy
+    from app.entrypoints.cli.run import main  # noqa: PLC0415 - the start of a copy
+
+    paths = program_with(tmp_path, "  needs: {}", SCANS)
+    config = paths.program / "config" / "backend" / "app_config.yaml"
+    text = config.read_text(encoding="utf-8")
+    config.write_text(
+        text.replace("external_paths: {}", f"external_paths:\n{entry}"), encoding="utf-8"
+    )
+    _name_needs(paths, {"scans": "Scans", "home_assistant": "Home Assistant"})
+
+    def cli(*args: str, stdin: str = "") -> Run:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        code = main(list(args), Bootstrap(paths, {}), Terminal(io.StringIO(stdin), stdout, stderr))
+        return Run(code, stdout.getvalue(), stderr.getvalue())
+
+    return paths, cli
+
+
+def test_a_remote_area_is_set_up_as_a_connection_and_never_lies_in_the_container(
+    tmp_path: Path,
+) -> None:
+    entry = (
+        "  scans: {path: /mnt/scans, read_only: false, purpose: scans,"
+        " connection: scans, folder: inbox}"
+    )
+    paths, cli = _remote_program(tmp_path, entry)
+    status = json.loads(cli("status", "--json").stdout)
+    (volume,) = [v for v in status["volumes"] if v["name"] == "scans"]
+    assert (volume["files"]["reach"], volume["free_bytes"], volume["writable"]) == (
+        "remote",
+        None,
+        False,
+    )
+    assert (volume["files"]["free_space"], volume["files"]["set_times"]) == (True, True)
+    assert not Path("/mnt/scans").exists()
+    edited = cli("edit", "connection", "scans", "--url", "sftp://aquarium@localhost/scans")
+    assert edited.code == ExitCode.SUCCESS, edited.stderr
+    assert "host key missing" in edited.stdout
+    https = cli("edit", "connection", "scans", "--url", "https://nas.lan/scans")
+    assert https.code == ExitCode.INPUT
+    pinned = cli("edit", "connection", "scans", "--host-key", HOST_KEY)
+    assert pinned.code == ExitCode.SUCCESS, pinned.stderr
+    assert "host key missing" not in pinned.stdout
+    (shown,) = [
+        c
+        for c in json.loads(cli("dir", "connection", "--json").stdout)["connections"]
+        if c["name"] == "scans"
+    ]
+    assert (shown["kind"], shown["host_key"]) == ("sftp", HOST_KEY)
+    moved = cli("edit", "connection", "scans", "--url", "sftp://aquarium@other.lan/scans")
+    assert "host key missing" in moved.stdout  # another server: its key is not this one's
+    wrong = cli("edit", "connection", "home_assistant", "--host-key", HOST_KEY)
+    assert wrong.code == ExitCode.INPUT
+    broken = cli("edit", "connection", "scans", "--host-key", "ssh-ed25519 AAAAC3Nza")
+    assert broken.code == ExitCode.INPUT
+    assert "host key of scans is not valid" in broken.stderr
+    keyed = cli("edit", "connection", "scans", "--auth", "key")
+    assert keyed.code == ExitCode.SUCCESS, keyed.stderr
+    secret = cli("edit", "connection-secret", "scans", stdin="-----BEGIN OPENSSH\n")
+    assert (secret.code, "Docker secret connection_scans" in secret.stderr) == (
+        ExitCode.INPUT,
+        True,
+    )
+    assert paths.data.is_dir()
+
+
+@pytest.mark.parametrize(
+    ("entry", "key"),
+    [
+        (
+            "  scans: {path: /mnt/scans, read_only: true, purpose: s, connection: home_assistant}",
+            "external_paths.scans.connection",
+        ),
+        (
+            "  scans: {path: /mnt/scans, read_only: true, purpose: s, connection: nas}",
+            "external_paths.scans.connection",
+        ),
+        (
+            "  scans: {path: /mnt/scans, read_only: true, purpose: s, folder: inbox}",
+            "external_paths.scans.folder",
+        ),
+    ],
+)
+def test_an_entry_that_names_no_file_server_stops_the_start(
+    tmp_path: Path, entry: str, key: str
+) -> None:
+    from app.bootstrap import Bootstrap  # noqa: PLC0415 - the start of a copy
+    from app.entrypoints.application import StartOptions  # noqa: PLC0415 - the start of a copy
+    from app.kernel.errors import ConfigError  # noqa: PLC0415 - the start of a copy
+
+    paths, _ = _remote_program(tmp_path, entry)
+    with pytest.raises(ConfigError) as stopped:
+        Bootstrap(paths, {}).start(StartOptions(None, None, check_volume=False))
+    assert stopped.value.params["key"] == key

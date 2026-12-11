@@ -8,29 +8,54 @@ test checks it).
 
 import posixpath
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
+from typing import Protocol
 
 from app.kernel.errors import PathNotAllowedError
 from app.kernel.files import FileArea
 from app.kernel.paths import AppPaths
 from app.platform.gateways.file_gateway.area import MEGABYTE, PART_SECONDS, LocalArea, copy_between
 
-__all__ = ["DATA", "LocalArea", "StaleParts", "areas", "copy_between", "locate", "remove_parts"]
+__all__ = [
+    "DATA",
+    "Area",
+    "LocalArea",
+    "StaleParts",
+    "areas",
+    "copy_between",
+    "locate",
+    "remove_parts",
+]
 
 DATA = "data"
 
 
-def areas(paths: AppPaths, *, reserve_mb: int) -> dict[Path, LocalArea]:
+class Area(FileArea, Protocol):
+    """An area of the file gateway as the program holds it: the port, and its clean-up (DAT-17)."""
+
+    def remove_parts(self, before: float, *, skip: Collection[Path] = ()) -> int:
+        """Removes the part files that killed writes left behind; how many."""
+        ...
+
+
+def areas(paths: AppPaths, *, reserve_mb: int) -> dict[Path, Area]:
     """The data volume and the external paths, by the folder each lies in.
+
+    An external path that names a connection is a remote area, which `remote_areas` adds once
+    the connections are wired; it is left out here.
 
     Args:
         paths: The program paths, with the external paths of the settings.
         reserve_mb: The megabytes a large write leaves free (`data.reserve_mb`).
     """
     reserve = reserve_mb * MEGABYTE
-    found = {paths.data: LocalArea(DATA, paths.data, own=True, writable=True, reserve=reserve)}
+    found: dict[Path, Area] = {
+        paths.data: LocalArea(DATA, paths.data, own=True, writable=True, reserve=reserve)
+    }
     for name, external in paths.external.items():
+        if external.connection:
+            continue
         found[external.path] = LocalArea(
             f"external:{name}",
             external.path,
@@ -41,7 +66,7 @@ def areas(paths: AppPaths, *, reserve_mb: int) -> dict[Path, LocalArea]:
     return found
 
 
-def remove_parts(areas: Mapping[Path, LocalArea], now: float) -> int:
+def remove_parts(areas: Mapping[Path, Area], now: float) -> int:
     """Removes the part files of killed writes from every writable area, once a day old (DAT-17).
 
     The only thing the clean-up ever removes from the working data: the file gateway's own part
@@ -76,7 +101,7 @@ class StaleParts:
 
     def __init__(
         self,
-        areas: Mapping[Path, LocalArea],
+        areas: Mapping[Path, Area],
         *,
         clock: Callable[[], float] = time.time,
         timer: Callable[[], float] = time.monotonic,

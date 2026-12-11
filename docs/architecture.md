@@ -85,6 +85,7 @@ entry points (DAT-14), and each tool of a gateway in that gateway (ARC-14).
 | `backup` | backup, verify, list, restore and clean-up (BAK) | base |
 | `transfer` | every upload and download over HTTP, in pieces and as streams, each for a registered purpose (DAT-01) | base |
 | `protection` | originals kept before a job changes files, the undo log, `undo job` (DAT-12) | base |
+| `connections` | the services the program calls, with their addresses and secrets, and the webhooks with their deliveries (UI-20) | base |
 | `example` | the reference for a business module: domain, use case, port, adapter, fake, contract test, a job, a tool, its own tables | reference, removed in the setup step | <!-- aquarium:block example -->
 | `dashboard` | where each account put the tiles of the dashboards, kept with the documents and with the account's preferences | building block | <!-- aquarium:block dashboard -->
 
@@ -124,8 +125,9 @@ data has exactly one tool, and nothing reaches its data past that tool:
 | the caches | Sanctum | Aquarium Halo (below) | `src/app/platform/cache_blade.py`, `src/app/platform/cache_backend.py` |
 | the temporary databases of large intermediate data, in `/tmp`, `/config/work/` or `/data/.work/` | Sanctum | SQLite through scratchvfs, Aquarium's extension: a VFS for each place keeps the sort files beside the database and stops every file at the place's line, give or take a MiB for each file that grows at the same time (DAT-08) | `src/app/platform/scratch.py`, `src/native/scratchvfs.c` |
 | `/data` and the external folders | gateway | the **file gateway**: fsspec, boltons for atomic writes, pathvalidate for names | `src/app/platform/gateways/file_gateway/` |
+| external folders on a file server | gateway | the **file gateway** through the server's connection: webdav4 on the one way out for WebDAV, sshfs and asyncssh for SFTP with the host checked first (STK-06) | `src/app/platform/gateways/file_gateway/remote.py`, `src/app/platform/gateways/file_gateway/webdav.py`, `src/app/platform/gateways/file_gateway/sftp.py` |
 | the external database | gateway | the **relational database gateway**: SQLAlchemy, Alembic, psycopg | `src/app/platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` | <!-- aquarium:block external-db -->
-| services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `src/app/platform/outgoing.py`, `src/app/platform/outgoing_requests.py`, `src/app/platform/outgoing_httpx.py` | <!-- aquarium:block external-connections -->
+| services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `src/app/platform/outgoing.py`, `src/app/platform/outgoing_requests.py`, `src/app/platform/outgoing_httpx.py` |
 | notifications | way out | Apprise | `src/app/platform/notify.py` |
 
 Modules reach the gateways only through ports, `FileArea` for files and their own ports for a database; their domain and
@@ -342,7 +344,6 @@ all of that (SET-03), and a structural test assigns every file of the repository
 | `panes` | by need | two resizable panes side by side, such as a list and its details | <!-- aquarium:block panes -->
 | `example`, `example-db` | reference | the reference business module and its table in the external database; no choice, removed in the setup step | <!-- aquarium:block example -->
 
-<!-- aquarium:begin block external-connections -->
 ## Calls to other services
 
 Every call to another service goes through `src/app/platform/outgoing.py` (UI-20). The adapter of a need gets its
@@ -364,7 +365,6 @@ caller from `src/app/wiring.py`, asked at each use so that a changed address or 
   - `HttpxTransport(caller)` / `AsyncHttpxTransport(caller)` (`src/app/platform/outgoing_httpx.py`, imported only by
     module adapters whose library brings classic `httpx` into the image; with `httpx`, client `verify`, `cert` and
     `proxy` options do not take effect when a custom `transport=` is set, so `Outgoing`'s checks always apply).
-<!-- aquarium:end block external-connections -->
 
 ## Purpose table
 

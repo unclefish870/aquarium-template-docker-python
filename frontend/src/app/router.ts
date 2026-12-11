@@ -14,7 +14,7 @@ import {
   type RouterHistory,
 } from "vue-router";
 import { address, PAGES } from "../api/base";
-import ConnectionsView from "../connections/ConnectionsView.vue"; // aquarium:block external-connections
+import ConnectionsView from "../connections/ConnectionsView.vue";
 import AccessesView from "../outside/AccessesView.vue"; // aquarium:block external-access
 import AllAccessesView from "../outside/AllAccessesView.vue"; // aquarium:block external-access
 import { type NoParams, PROJECT_ROUTES, type ProjectRouteMap } from "../project/routes";
@@ -62,7 +62,7 @@ declare module "vue-router" {
       allAccesses: RouteRecordInfo<"allAccesses", "/admin/accesses", NoParams, NoParams>;
       api: RouteRecordInfo<"api", "/admin/api", NoParams, NoParams>;
       // aquarium:end block external-access
-      connections: RouteRecordInfo<"connections", "/admin/connections", NoParams, NoParams>; // aquarium:block external-connections
+      connections: RouteRecordInfo<"connections", "/admin/connections", NoParams, NoParams>;
       styleguide: RouteRecordInfo<"styleguide", "/styleguide", NoParams, NoParams>;
     };
   }
@@ -268,7 +268,6 @@ export function createAppRouter(history: RouterHistory = createWebHistory(addres
         meta: { title: "vue.api.title", admin: true, area: "admin" },
       },
       // aquarium:end block external-access
-      // aquarium:begin block external-connections
       {
         path: "/admin/connections",
         name: "connections",
@@ -292,7 +291,6 @@ export function createAppRouter(history: RouterHistory = createWebHistory(addres
           ],
         },
       },
-      // aquarium:end block external-connections
       // The views of the program's own modules (project/routes.ts).
       ...PROJECT_ROUTES,
       // The workbench (UI-12), only in a build of the dev container, whose server answers its address too.

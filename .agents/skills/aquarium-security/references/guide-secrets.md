@@ -23,7 +23,7 @@ the variable `<NAME>` is only a fallback that logs `secret_from_environment`. `S
 it returns for the log's mask.
 
 1. **First look whether it exists.** The token of a service the program calls is the secret of its connection
-   (block `external-connections`): the Docker secret `connection_<name>` or the secret an administrator sets in the
+   (UI-20): the Docker secret `connection_<name>` or the secret an administrator sets in the
    app, used by `caller_of` (`aquarium-backend`); the module adds nothing. Notifications have `notification_urls`, the
    backups `backup_password` and `backup_signing_key`, the web `web_secret_key`.
 2. **A secret of its own** is named after what it opens, lowercase with underscores, and read where `wiring.py`

@@ -158,6 +158,8 @@ class LocalArea:
                 atomic_rename=True,
                 server_side_copy=False,
                 range_reads=True,
+                free_space=True,
+                set_times=True,
             )
         return self._capabilities
 

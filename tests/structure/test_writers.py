@@ -47,6 +47,9 @@ OWN_WRITERS = {
     "src/app/platform/multiwriter.py": "the lock of a restore's switch among the sidecars (BAK-04)",
     "src/app/platform/restore_handover.py": "the handover of a restore in /run (BAK-04)",
     "src/app/platform/scratch.py": "the temporary databases of large intermediate data (DAT-08)",
+    "src/app/platform/gateways/file_gateway/remote.py": "the file gateway: a remote area's server",
+    "src/app/platform/gateways/file_gateway/sftp.py": "the file gateway: an SFTP server",
+    "src/app/platform/gateways/file_gateway/webdav.py": "the file gateway: a WebDAV server",
     # aquarium:begin block external-db
     "src/app/modules/backup/adapters/external_data.py": "the export's folder, in /config/outbox",
     "src/app/platform/gateways/relational_gateway/backup.py": "an export's files, in its folder",
@@ -170,6 +173,8 @@ _FILE_GATEWAY = "src/app/platform/gateways/file_gateway/"
 _SAFE_WALK_USERS = {
     "src/app/platform/config_files.py",
     "src/app/platform/gateways/file_gateway/area.py",
+    # Only its check of a relative path (`parts`), on the server's folders.
+    "src/app/platform/gateways/file_gateway/remote.py",
 }
 
 

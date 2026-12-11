@@ -1,0 +1,35 @@
+# Breaking changes of the API decided on purpose (UI-18), by the stable version they are measured against, each as
+# oasdiff names it: method, path and text. scripts/api_stability.py lets exactly these pass; every other breaking change
+# fails. Only the template keeps this file; the setup step removes it.
+
+["v1.0.1"]
+why = "Answers of v1.1 can carry new values: the ways a connection signs in (password, key) and the reach of an area (remote). From v1.1 on these sets are marked as growing (x-extensible-enum)."
+changes = [
+    "DELETE /api/v1/del/connection added the new `key` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "DELETE /api/v1/del/connection added the new `key` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "DELETE /api/v1/del/connection added the new `password` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "DELETE /api/v1/del/connection added the new `password` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "GET /api/v1/dir/connection added the new `key` enum value to the `connections/items/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "GET /api/v1/dir/connection added the new `key` enum value to the `connections/items/auth_offered/items` response property for the response status `200`",
+    "GET /api/v1/dir/connection added the new `key` enum value to the `offer/needs/items/auth_offered/items` response property for the response status `200`",
+    "GET /api/v1/dir/connection added the new `password` enum value to the `connections/items/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "GET /api/v1/dir/connection added the new `password` enum value to the `connections/items/auth_offered/items` response property for the response status `200`",
+    "GET /api/v1/dir/connection added the new `password` enum value to the `offer/needs/items/auth_offered/items` response property for the response status `200`",
+    "GET /api/v1/status added the new `remote` enum value to the `volumes/items/files/anyOf[subschema #1]/reach` response property for the response status `200`",
+    "GET /api/v1/type/connection added the new `key` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "GET /api/v1/type/connection added the new `key` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "GET /api/v1/type/connection added the new `password` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "GET /api/v1/type/connection added the new `password` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "POST /api/v1/edit/connection added the new `key` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "POST /api/v1/edit/connection added the new `key` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "POST /api/v1/edit/connection added the new `password` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "POST /api/v1/edit/connection added the new `password` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "POST /api/v1/edit/connection-secret added the new `key` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "POST /api/v1/edit/connection-secret added the new `key` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "POST /api/v1/edit/connection-secret added the new `password` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "POST /api/v1/edit/connection-secret added the new `password` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "POST /api/v1/new/connection added the new `key` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "POST /api/v1/new/connection added the new `key` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+    "POST /api/v1/new/connection added the new `password` enum value to the `connection/auth/anyOf[subschema #1]` response property for the response status `200`",
+    "POST /api/v1/new/connection added the new `password` enum value to the `connection/auth_offered/items` response property for the response status `200`",
+]

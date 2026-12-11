@@ -1,6 +1,6 @@
 """Adapter: the events that may go out through webhooks, handed to the worker (UI-20).
 
-Block `external-connections`. Every process of the program logs; only the worker process sends.
+Every process of the program logs; only the worker process sends.
 A log handler writes each event of `connections.webhook_events` as a small file into
 `/config/program/connections/spool/` through the writer of the config volume (written whole), and
 the worker's round takes them, oldest first, and turns them into deliveries. A file that cannot
