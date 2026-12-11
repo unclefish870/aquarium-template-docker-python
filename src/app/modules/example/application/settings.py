@@ -1,4 +1,4 @@
-"""The settings of the example module (FMT-07): its section `example`, registered in bootstrap.py.
+"""The settings of the example module (FMT-07): its section `example`, registered in wiring.py.
 
 Users change them in the group `example` of config/settings/settings.xml, as `example.skip_hidden`
 and `example.extensions`; a value only developers set would go to the section `example:` of

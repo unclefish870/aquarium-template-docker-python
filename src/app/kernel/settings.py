@@ -5,7 +5,7 @@ definition config/settings/settings.xml for those users change (FMT-07). The loa
 and unknown keys (FMT-09). A dotted key such as `log.level` names a field path.
 
 A module brings its own settings as a frozen dataclass in `application/settings.py`, registered in
-bootstrap.py; its keys are `<module>.<name>` and it reads them with `settings.modules.of(...)`.
+wiring.py; its keys are `<module>.<name>` and it reads them with `settings.modules.of(...)`.
 This file does not change for a module.
 """
 

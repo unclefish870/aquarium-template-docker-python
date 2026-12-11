@@ -45,7 +45,7 @@ that is set, even an empty one, wins over what users stored.
 
 **A secret** (a key, a token, a password the program reads):
 
-1. The program reads it by name through `SecretsReader` in `bootstrap.py` (`aquarium-security`, guide-secrets).
+1. The program reads it by name through `parts.secrets` in `src/app/wiring.py` (`aquarium-security`, guide-secrets).
 2. `compose.yaml`: `secrets: [<name>]` at the service, and at the end `secrets: <name>: file: ./.secrets/<name>`.
 3. The file lives in `.secrets/` (`chmod 700` for the folder, `chmod 644` for the file, because Docker without Swarm
    mounts it as it is and the container's user must read it).

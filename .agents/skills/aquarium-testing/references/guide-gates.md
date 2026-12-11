@@ -29,13 +29,18 @@ At every depth, both `check` and `full` also compare the files of Aquarium Core 
 run (`scripts/setup apply` records the starting state from the tested template release; without the record the setup
 commit counts), the pytest tests owned by Aquarium Core are left out and coverage measures only the project's own
 modules (`[project]`). The fast gate (all unit, contract and structural tests), the project's own pytest tests, Vitest,
-the audits, the image build and the end-to-end tests always run. Markdown in `docs/`, `AGENTS.md` and the registers a
-new command, text, file or test choice changes (`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
-`config/build/blocks.toml`, `config/build/gates.toml`) do not count as a change of Aquarium Core. Any other change runs
-its tests again: a new module (`src/app/bootstrap.py`), a new package (`pyproject.toml`, `uv.lock`), a change to the
-kernel, a block or a script. `full` then takes noticeably longer than its budget; that is expected, not a defect. Only
-a green `full` that ran them updates `core-green`, never `check`. With GitHub CI the jobs take Aquarium Core's green
-state from the last green run on `main`.
+the audits, the image build and the end-to-end tests always run. Markdown in `docs/`, `AGENTS.md`, the generated files
+and the registers a new command, text, file or test choice changes (`src/app/catalog/commands.py`,
+`config/frontend/i18n/*.json`, `config/build/gates.toml`) do not count as a change of Aquarium Core. A new package,
+module in `blocks.toml`, setting group, place of the data map or section of `app_config.yaml` counts only by what it
+changes of Core's own entries (`scripts/core_changed.py`). The project's wiring files are the project's: a new module
+goes into `src/app/wiring.py`, its output into `render_project.py`, its views into `frontend/src/project/routes.ts`,
+their addresses into `tests/support/project_pages.py`, the bounds of its tables into `tests/support/project_stores.py`.
+A change to the frontend or to the pages runs the browser checks of every page (`test_interface.py`,
+`test_accessibility.py`) anyway, and the gate names them. Any other change runs Core's tests again: a changed version of
+a package, a change to the kernel, a block or a script. `full` then takes noticeably longer than its budget; that is
+expected, not a defect. Only a green `full` that ran them updates `core-green`, never `check`. With GitHub CI the jobs
+take Aquarium Core's green state from the last green run on `main`.
 
 ## 2. Reading a red gate
 

@@ -782,3 +782,96 @@ def test_a_line_with_several_markers_goes_when_any_of_them_goes() -> None:
     # Only the whole HTML comment is a template marker; a text that names it is none.
     assert prune.markers_in(f"`{_M}begin template` and `{_M}template`") == []
     assert prune.markers_in(f"<!-- {_M}templates -->") == []
+
+
+MINI_NESTED = f"""\
+KEEP = 1
+# {_M}begin block alpha
+ALPHAS = [
+    "a",
+    "b",  # {_M}block beta
+]
+# {_M}end block alpha
+TAIL = 4
+"""
+
+
+def test_a_restored_region_brings_nothing_back_of_a_block_still_removed(tmp_path: Path) -> None:
+    """BLK-05: alpha comes back without the line of beta inside it, which stays removed."""
+    template = _make_repo(tmp_path / "template")
+    _write(template, "src/shared.py", MINI_NESTED)
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    prune.prune_repository(
+        project, prune.Selection(blocks=frozenset({"alpha"})), relock=False, regenerate_docs=False
+    )
+    assert (project / "src/shared.py").read_text(encoding="utf-8") == "KEEP = 1\nTAIL = 4\n"
+
+    restored = prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert restored.manual_hunks == []
+    shared = (project / "src/shared.py").read_text(encoding="utf-8")
+    assert '"a",' in shared and '"b"' not in shared
+
+
+def test_a_restore_names_no_file_whose_restored_lines_are_all_the_template_s(
+    tmp_path: Path,
+) -> None:
+    """BLK-05, SET-04: a line of a block that speaks only about the template stays away, and
+    the file it stood in is not reported as updated."""
+    template = _make_repo(tmp_path / "template")
+    row = f"| alpha's in the template only | <!-- {_M}block alpha --> <!-- {_M}template --> |\n"
+    doc = "Keep.\n" + row
+    _write(template, "docs/only.md", doc + "End.\n")
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    selection = prune.Selection(blocks=frozenset({"alpha"}), template_only=True)
+    prune.prune_repository(project, selection, relock=False, regenerate_docs=False)
+
+    for dry_run in (True, False):
+        restored = prune.restore_repository(
+            project,
+            prune.Selection(blocks=frozenset({"alpha"})),
+            source=template,
+            dry_run=dry_run,
+            relock=False,
+            regenerate_docs=False,
+        )
+        assert "docs/only.md" not in restored.updated_files
+    assert (project / "docs/only.md").read_text(encoding="utf-8") == "Keep.\nEnd.\n"
+
+
+def test_the_project_s_registers_are_checked_for_orphans_and_restored(tmp_path: Path) -> None:
+    """SET-03, BLK-05: src/app/wiring.py of the project carries marked parts like Core's files."""
+    template = _make_repo(tmp_path / "template")
+    blocks_toml = template / "config/build/blocks.toml"
+    blocks_toml.write_text(
+        blocks_toml.read_text(encoding="utf-8")
+        + '\n[project]\nfiles = ["src/wiring.py", "src/leaky.py"]\n',
+        encoding="utf-8",
+    )
+    _write(template, "src/wiring.py", MINI_EMPTY_AFTER)
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    _write(project, "src/leaky.py", "LEAK = AlphaThing\n")
+
+    report = prune.prune_repository(
+        project, prune.Selection(blocks=frozenset({"alpha"})), relock=False, regenerate_docs=False
+    )
+    assert any("src/leaky.py" in item for item in report.orphans)
+    assert not (project / "src/wiring.py").exists()
+
+    restored = prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert "src/wiring.py" in restored.restored_files
+    assert (project / "src/wiring.py").read_text(encoding="utf-8") == MINI_EMPTY_AFTER

@@ -160,5 +160,5 @@ With reduced motion nothing slides, springs, lifts or shimmers; only a fade rema
 - [ ] Tab reaches every control in order, each with a visible focus and a name; nothing needs a pointer only.
 - [ ] Color never carries meaning alone; texts from i18n in every UI language.
 - [ ] A new component has its section, its test and its looked-at screenshot; a new view its address in
-      `APP_PATHS`.
+      `PROJECT_PAGES`.
 - [ ] `scripts/dev scripts/vue.py check` and the related Vitest tests green; the browser tests at the step's gate.

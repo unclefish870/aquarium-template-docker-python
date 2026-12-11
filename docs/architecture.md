@@ -26,7 +26,8 @@ Aquarium Core's own parts carry names, used the same way in the code, the logs, 
 
 The program is a modular monolith with hexagonal layers (ARC-01, ARC-02). Business logic sits in the modules and knows
 nothing of Django, SQLite, the file system or HTTP; those come in through ports, which adapters fulfill. One place,
-`src/app/bootstrap.py`, knows every part and wires them together.
+`src/app/bootstrap.py`, knows every part and wires them together; the program's own modules it wires through
+`src/app/wiring.py`, which gets the parts it may use as `ProjectParts` (`src/app/project_parts.py`).
 
 ```mermaid
 flowchart TB
@@ -272,8 +273,10 @@ from there. Step by step:
    arguments, the result, the exit codes, the permission level (`read`, `operate`, `admin`), and what the command
    does: `changes_data`, `deletes_data`, `confirm`, `queued` for one that runs as a job, `calls_per_minute` for an
    expensive one.
-3. **The wiring** in `src/app/bootstrap.py`: the use case under the command's key (`"type_job": ShowJob(…)`), and its
-   text output in `src/app/entrypoints/cli/render.py` (`RENDERERS`).
+3. **The wiring** in `src/app/wiring.py`: in the module's `wire_<module>(parts)` the use case under the command's key
+   (`parts.actions["dir_invoice"] = ListInvoices(…)`), and its text output in
+   `src/app/entrypoints/cli/render_project.py` (`PROJECT_RENDERERS`). Aquarium Core's own commands, such as
+   `type job`, are wired in `src/app/bootstrap.py` and rendered in `src/app/entrypoints/cli/render.py`.
 4. **The texts** in `config/frontend/i18n/en.json` and every other language: `command.<key>` with `summary`,
    `description` and the arguments, and the messages of its errors.
 5. **The generated files:** `scripts/dev scripts/generate_docs.py` writes `docs/cli.md`, `docs/openapi.json` and the
@@ -292,7 +295,8 @@ Without another line of code the command then is:
 | Audit and rights | a changing command is in the audit log; roles grant it by its key |
 
 What stays to build: its place in the web interface where people use it, a view or a button in `frontend/src/` that
-calls the generated client, and the tests on the levels the rules ask for (unit tests of the use case; the catalog's own
+calls the generated client (its route in `frontend/src/project/routes.ts`, its address in
+`tests/support/project_pages.py`), and the tests on the levels the rules ask for (unit tests of the use case; the catalog's own
 tests run for every command anyway). `type job` shows each step: `ShowJob` in
 `src/app/modules/jobs/application/use_cases/show_jobs.py`, `TYPE_JOB` in the catalog, its line in `bootstrap.py`,
 `render_job` in `render_jobs.py`, and the texts `command.type_job`.
@@ -342,8 +346,8 @@ all of that (SET-03), and a structural test assigns every file of the repository
 ## Calls to other services
 
 Every call to another service goes through `src/app/platform/outgoing.py` (UI-20). The adapter of a need gets its
-caller from `bootstrap.py`, asked at each use so that a changed address or secret applies at once:
-`lambda: caller_of(connections.reach("shop", need="shop"))` (`caller_of` in
+caller from `src/app/wiring.py`, asked at each use so that a changed address or secret applies at once:
+`lambda: caller_of(parts.connections.reach("shop", need="shop"))` (`caller_of` in
 `src/app/modules/connections/adapters/http_outside.py`).
 
 - **`Outgoing.call`** for ordinary API calls up to 10 MiB (`BUFFER_BYTES`), buffered with a whole-answer deadline;

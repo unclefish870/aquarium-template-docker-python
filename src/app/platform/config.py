@@ -4,7 +4,7 @@ The `Settings` dataclasses are the schema: their fields and types decide which k
 default. Each key has it in exactly one place: app_config.yaml, or the settings definition for the
 settings users change (FMT-07), whose types, limits and choices must match the dataclasses.
 
-A module's settings are its own dataclass, registered by name in bootstrap.py (`MODULE_SETTINGS`):
+A module's settings are its own dataclass, registered by name in wiring.py (`SETTINGS`):
 its section in app_config.yaml and its keys `<module>.<name>` in the definition are checked the
 same way, and `Settings.modules` holds the result.
 """

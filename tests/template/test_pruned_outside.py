@@ -25,7 +25,7 @@ import pytest
 
 from app.bootstrap import Bootstrap
 from app.catalog.commands import COMMANDS
-from blocks import ROOT, leaving, pruned, with_dependents
+from blocks import ROOT, check_statically, leaving, pruned, with_dependents
 from web_client import WebFactory
 
 BLOCK = "external-access"
@@ -133,6 +133,7 @@ def test_a_program_without_the_block_keeps_nothing_of_it(tmp_path: Path) -> None
         root,
         PYTHONPATH=f"{root / 'src'}:{root / 'scripts'}",
     )
+    check_statically(root)
     _run(
         [
             shutil.which("pytest") or "pytest",

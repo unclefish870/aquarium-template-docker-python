@@ -2,7 +2,7 @@
 
 Uploads come in pieces after the tus protocol and continue after a broken connection; downloads
 are sent as streams and continue with `Range`. What a file is for, a purpose decides: a module
-registers it in bootstrap.py with who may use it, its limits and what happens with the file, and
+registers it in wiring.py with who may use it, its limits and what happens with the file, and
 `transfer` stays as it is. Backups are the first purpose. Every list of the catalog exports as a
 CSV file through the purpose `export` (`export <object>`). The names below are the public
 interface (ARC-04).

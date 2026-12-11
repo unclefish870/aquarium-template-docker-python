@@ -523,6 +523,11 @@ def _assert_project_owner_and_core_green(repo: Path, report: setup_tool.SetupRep
         "docs/user-guide.md",
         "records/plan.md",
         ".github/dependabot.yml",  # REL-02: written by the setup step, the project's own
+        "src/app/wiring.py",  # QUA-14: the registers the template ships for the project
+        "frontend/src/project/routes.ts",
+        "tests/support/project_pages.py",
+        "tests/support/project_stores.py",
+        "src/app/banner.txt",
     ):
         assert prune.file_owner(manifest, proj_file) == "project", proj_file
         assert prune.is_core_owned(manifest, proj_file) is False, proj_file

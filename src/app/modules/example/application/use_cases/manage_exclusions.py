@@ -104,7 +104,7 @@ class DeleteExclusion:
 class ForgetAccountExclusions:
     """Clears `owner` on exclusions created by a deleted account (DAT-03).
 
-    Registered with `DeleteAccount` in `bootstrap.py` as the reference for a program module
+    Registered with `DeleteAccount` in `wiring.py` as the reference for a program module
     cleaning up its account references across the database boundary.
 
     Args:

@@ -84,7 +84,7 @@ processes, and the command line is a process of its own. Every one of them may r
   with the condition in its `WHERE` (`UPDATE … SET n = n + 1`), or a version (`versioned`, If-Match).
 - **A lock in memory protects one process only.** A `threading.Lock` is right for a structure of the process itself,
   never for data other processes write.
-- **Lazy setup at the first call** happens in 32 threads at once: build it in `bootstrap.py` at the start, or guard it.
+- **Lazy setup at the first call** happens in 32 threads at once: build it at the start in the module's wiring (`src/app/wiring.py`), or guard it.
 - **Threads** in `src/` are `ProgramThread` (`kernel/threads.py`), so that their database connections are closed; a
   module starts none for its work, it uses a job with items, whose pool the program sizes.
 - **A process pool** of a job logs through a queue to its parent (`platform/parallel.py`, LOG-07); a module never
@@ -99,7 +99,7 @@ of the limit and takes from the caches first.
 | Cause | What it does | Instead |
 | --- | --- | --- |
 | a list of every record, a file read whole | grows with the input until the kernel ends the process | stream: iterate rows, read in pieces, write as you go (DAT-08) |
-| a module-level dict as cache | grows per request, never freed, outside every budget | Halo, with its kind in `tests/structure/test_cache.py` (DAT-18) |
+| a module-level dict as cache | grows per request, never freed, outside every budget | Halo, with its kind in `PROJECT_CACHES` of `tests/support/project_stores.py` (DAT-18) |
 | a list a job collects to sort or join | the whole input in memory | a temporary SQLite database through `ScratchDatabases` (`aquarium-data`), or the data's own table with an index |
 | `/tmp` used for a large file | `/tmp` is 128 MiB in memory | small and short-lived only; intermediate data through `ScratchDatabases`, which moves on to `/config/work/` or `/data/.work/`; the upkeep removes what an ended process left there |
 | a worker that holds references by accident (listeners, closures, a growing list in a long-lived object) | the worker's memory grows | find it with `tracemalloc` (guide-performance); the Regulator renews a worker above 768 MiB and Granian's own net at 1 GiB, which hides a leak but does not fix it |

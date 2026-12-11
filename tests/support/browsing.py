@@ -31,6 +31,7 @@ from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from app.entrypoints.web.theme import Theme, load_theme
 from app.kernel.paths import PATHS_VARIABLE
+from project_pages import PROJECT_PAGES
 
 ROOT = Path(__file__).resolve().parents[2]
 # axe-core from npm (frontend/package.json), only for the tests.
@@ -71,6 +72,7 @@ APP_PATHS = (
     "/app/account",
     "/app/account/accesses",  # aquarium:block external-access
     "/app/about",
+    *PROJECT_PAGES,  # the program's own pages, from tests/support/project_pages.py
 )
 # The pages of the islands a visitor sees (UI-03).
 ISLAND_PATHS = ("/login", "/logged-out?reason=expired&next=%2Fapp%2Fjobs")

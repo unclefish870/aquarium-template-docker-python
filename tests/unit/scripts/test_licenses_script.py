@@ -304,17 +304,77 @@ def test_a_weak_copyleft_vendor_program_needs_its_source_and_the_user_s_approval
 
 def test_a_source_archive_without_its_program_is_stale() -> None:
     """The Debian and npm sources belong to the toolchain; a program's goes with the program."""
+    policy = license_tool.load_policy(ROOT)
     files = [
         {"name": "git_2.dsc", "kind": "source", "tool": "debian"},
         {"name": "vue-source.tar.gz", "kind": "source", "tool": "npm"},
-        {"name": "mytool-1.2.0.tar.gz", "kind": "source", "tool": "mytool"},
+        {"name": "mytool-1.1.0.tar.gz", "kind": "source", "tool": "mytool", "version": "1.1.0"},
         {"name": "other-1.tar.gz", "kind": "source", "tool": "other"},
+        {"name": "mit-1.0.tar.gz", "kind": "source", "tool": "mit", "version": "1.0"},
         {"name": "mytool", "kind": "tool", "tool": "mytool", "license": "GPL-3.0-only"},
+        {"name": "mit", "kind": "tool", "tool": "mit", "license": "MIT", "version": "2.0"},
     ]
-    assert license_tool._audit_stale_sources({"file": files}) == [
+    assert license_tool._audit_stale_sources({"file": files}, policy) == [
         "other-1.tar.gz: stale source archive in config/build/targets.toml (other is no program "
-        "of the project); remove its entry"
+        "of the project); remove its entry",
+        # G14: a program that left copyleft in its new version names no old source as its own
+        "mit-1.0.tar.gz: stale source archive in config/build/targets.toml (for mit 1.0, which "
+        "ships 2.0); remove its entry",
     ]
+
+
+def test_every_architecture_of_a_vendor_program_ships_one_version_and_license() -> None:
+    """LIC-01, LIC-04: the inventory names one; another on an architecture is a problem."""
+    entry = {"kind": "tool", "tool": "mytool", "license": "GPL-3.0-only", "version": "2.0.0"}
+    same = [entry | {"arch": "x86_64"}, entry | {"arch": "aarch64"}]
+    assert license_tool._audit_vendor_entries({"file": same}) == []
+    older = [entry | {"arch": "x86_64"}, entry | {"arch": "aarch64", "version": "1.0.0"}]
+    assert license_tool._audit_vendor_entries({"file": older}) == [
+        "tool/mytool: its architectures ship the versions 1.0.0, 2.0.0 in "
+        "config/build/targets.toml; give every architecture the same version (LIC-01, LIC-04)"
+    ]
+    other = [entry | {"arch": "x86_64", "license": "MIT"}, entry | {"arch": "aarch64"}]
+    assert (
+        "the licenses GPL-3.0-only, MIT" in license_tool._audit_vendor_entries({"file": other})[0]
+    )
+
+
+def test_a_decision_holds_for_the_python_name_in_any_spelling_and_for_each_version(
+    tmp_path: Path,
+) -> None:
+    """PRI-08: `my_pkg` is `my-pkg` in uv.lock (PEP 503); two versions of one npm package each
+    need their own decision, and both may stand."""
+    config = tmp_path / "config" / "build" / "licenses.toml"
+    config.parent.mkdir(parents=True)
+    decided = (
+        '[[user_decision]]\necosystem = "python"\nname = "My_Pkg"\nversion = "1.0.0"\n'
+        'license = "GPL-3.0-only"\nduty = "x"\ndecided = "2026-12-11"\n'
+    )
+    config.write_text(
+        (ROOT / "config" / "build" / "licenses.toml").read_text(encoding="utf-8") + decided,
+        encoding="utf-8",
+    )
+    policy = license_tool.load_policy(tmp_path)
+    assert ("python", "my-pkg", "1.0.0") in policy.decisions
+
+    def lib(version: str) -> license_tool.Component:
+        return replace(_program("GPL-3.0-only"), ecosystem="npm", name="lib", version=version)
+
+    def decision(version: str) -> dict[str, str]:
+        return {"version": version, "license": "GPL-3.0-only", "decided": "2026-12-11"}
+
+    both = replace(
+        policy,
+        decisions={
+            ("npm", "lib", "1.0.0"): decision("1.0.0"),
+            ("npm", "lib", "2.0.0"): decision("2.0.0"),
+        },
+    )
+    items = [lib("1.0.0"), lib("2.0.0")]
+    found = [p for item in items for p in license_tool._audit_component(item, policy)]
+    assert found
+    problems, warnings = license_tool._decided(items, both)
+    assert (problems, len(warnings)) == ([], len(found))
 
 
 def test_what_the_user_decided_to_keep_is_a_warning_that_blocks_nothing() -> None:
@@ -329,7 +389,7 @@ def test_what_the_user_decided_to_keep_is_a_warning_that_blocks_nothing() -> Non
         "duty": "its source is not in the release",
         "decided": "2026-12-10",
     }
-    decided = replace(policy, decisions={("tool", "mytool"): decision})
+    decided = replace(policy, decisions={("tool", "mytool", "1.2.0"): decision})
     problems, warnings = license_tool._decided([item], decided)
     assert problems == []
     assert len(warnings) == 1

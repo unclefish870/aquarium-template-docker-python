@@ -53,13 +53,13 @@ the map of all skills are there. Which tests a new command, view or table needs 
 | a migration of the program's tables | integration | `test_the_migrations_hold_every_change_of_the_models` already fails on a gap; a data migration gets its own test |
 | a function or composable of the interface | Vitest | called directly; with component context through a small host |
 | a view of the app | Vitest | `mountApp("/<path>")`, answers with `server.use(...)`, `shown(...)` for what appears late |
-| a page as the user sees it, a journey | browser, when the user chose browser tests or a criterion needs the real browser | the `page` fixture; the view's address in `APP_PATHS` (`tests/support/browsing.py`) |
+| a page as the user sees it, a journey | browser, when the user chose browser tests or a criterion needs the real browser | the `page` fixture; the view's address in `PROJECT_PAGES` (`tests/support/project_pages.py`) |
 | a rule about files, names or configuration | structural | `tests/structure/`, with a check that it finds a breach |
 | a bug | the lowest level that shows it | the test first, red with the bug's symptom; then the fix (`aquarium-debugging`) |
 
 The Schemathesis calls of every API operation, the catalog checks (parser, parity, schema, docs drift) and the checks
 of every view in the browser (CSP, console, names, axe) run by themselves; a new command or view joins them by being
-in the catalog or in `APP_PATHS`. Write the tests of the behavior; do not repeat what these check.
+in the catalog or in `PROJECT_PAGES`. Write the tests of the behavior; do not repeat what these check.
 
 ## 3. Test first, step by step
 

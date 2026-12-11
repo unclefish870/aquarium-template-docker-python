@@ -108,7 +108,7 @@ The user data in SQLite lies in two files with a border between them:
 - No relation crosses the border: no `ForeignKey`, `OneToOneField` or `ManyToManyField` between the two. A program
   table or an external database table names an account by its name only, with an index; because deleting an account
   cannot cascade across databases, each module that stores account names registers an `AccountCleanup` use case in
-  `bootstrap.py` (`account_cleanups`). It must be idempotent: it clears or removes its references, and a second run
+  `wiring.py` (`parts.account_cleanups`). It must be idempotent: it clears or removes its references, and a second run
   changes nothing. `del user` deletes the account, retires its name (SEC-09) and keeps one row per cleanup still due
   (`web_account_cleanup`) in one transaction of `core.sqlite`; the cleanups run through `once.after_commit` after that
   commits, and a row goes once its cleanup ran. A cleanup that fails, or one a process that ended never ran, stays due:
@@ -125,7 +125,7 @@ The user data in SQLite lies in two files with a border between them:
 
 Structural tests hold the border (`tests/structure/test_databases.py`): every module app is in the list or a program
 app, no relation crosses, no plain `atomic()` in a program module, and every module with an account-name column in
-`program.sqlite` or the external database registers an `AccountCleanup` in `bootstrap.py`; each check is shown to find
+`program.sqlite` or the external database registers an `AccountCleanup` in `wiring.py`; each check is shown to find
 its case.
 
 **Why.** Shipped data can be replaced by every update without touching anything the user created. The frame and the
@@ -495,7 +495,7 @@ gateway (ARC-14, `further_targets` in PLN-05).
   timeout, the server short of resources or shutting down). Any other refusal, such as an unknown table or a missing
   permission, is a `RefusedError`, and a job is not tried again.
 - **The program's own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's
-  declarative base, each module's models listed in `EXTERNAL_MODELS` in `bootstrap.py`, so that a prune removes them
+  declarative base, each module's models listed in `EXTERNAL_MODELS` of `wiring.py`, so that a prune removes them
   cleanly. Every table has its entry in the data map with what it holds and how long (`kept`, the user's answer to
   `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without a table.
   Alembic keeps one chain of revisions; a revision is written as "expand first, remove later" (add a column, move the
@@ -656,7 +656,9 @@ The same holds outside the volume: what a process keeps in its memory, on the tm
 bound by number or by bytes and goes when its owner ends or its time is over, so that a program that ran for a year
 holds as much as on its first day. Every internal store has its bound and a clean-up that runs: a new table or store
 of the program's own data is added to `STORES` in `tests/structure/test_internal_stores.py` with its bound, its
-clean-up and the test that covers it, or to `FIXED` when its size is fixed by design, or the structural test fails.
+clean-up and the test that covers it, or to `FIXED` when its size is fixed by design, or the structural test fails;
+one of the project's modules goes into `PROJECT_STORES` or `PROJECT_FIXED` of `tests/support/project_stores.py`,
+which the test adds to these lists.
 
 Working data is the user's, so its bound is the user's decision, never the clean-up's: for every folder of the
 program under `/data` and every table of its own external database the plan holds whether the data may grow without
@@ -711,7 +713,8 @@ call. The directory:
 | the documents | their query caches and indexes | the file's inode, modification time and size | the file itself (DAT-07) |
 | every other table | SQLite's page cache | – | SQLite |
 
-A structural test holds this directory (`DIRECTORY` in `tests/structure/test_cache.py`): every key the code gives
+A structural test holds this directory (`DIRECTORY` and `RACK` in `tests/structure/test_cache.py`, the rows of the
+project's modules in `PROJECT_CACHES` and `PROJECT_RACK` of `tests/support/project_stores.py`): every key the code gives
 Halo 1 starts with a key of its row, only the modules of its rows reach Halo 2, and no row is without its code. A new
 kind of data gets its row there and here first.
 

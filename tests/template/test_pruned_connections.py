@@ -24,7 +24,7 @@ import pytest
 
 from app.catalog.commands import COMMANDS
 from app.entrypoints.web.site import WebParts
-from blocks import BLOCKS, ROOT, leaving, pruned, with_dependents
+from blocks import BLOCKS, ROOT, check_statically, leaving, pruned, with_dependents
 from web_client import WebFactory
 
 BLOCK = "external-connections"
@@ -107,6 +107,7 @@ def test_a_program_without_the_block_calls_nothing_outside(tmp_path: Path) -> No
         root,
         PYTHONPATH=f"{root / 'src'}:{root / 'scripts'}",
     )
+    check_statically(root)
     _run(
         [
             shutil.which("pytest") or "pytest",

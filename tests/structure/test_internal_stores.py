@@ -5,12 +5,11 @@ its own data is either of a fixed size by design (`FIXED`) or has a bound, a set
 or a test that shows the bound by its design, and a clean-up that the worker process calls and
 that a test covers (`STORES`). A new table that is in neither list fails here, so that nobody adds
 one without deciding how it stays small; an entry whose table, setting, constant or clean-up is
-gone fails too.
+gone fails too. The project's modules list theirs in tests/support/project_stores.py (QUA-14).
 """
 
 import importlib
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -18,6 +17,8 @@ import yaml
 
 from app.platform import config
 from blocks import ROOT
+from project_stores import PROJECT_FIXED, PROJECT_STORES
+from stores import Store
 
 SRC = ROOT / "src"
 TESTS = ROOT / "tests"
@@ -29,29 +30,6 @@ OUTSIDE_MODELS = {
     "oauth2_provider_grant",  # aquarium:block external-access
     "oauth2_provider_idtoken",  # aquarium:block external-access
 }
-
-
-@dataclass(frozen=True, slots=True)
-class Store:
-    """One kind of data the program keeps for itself, with what keeps it small.
-
-    Attributes:
-        name: What it is.
-        tables: The tables it is, if it is a table.
-        bounds: What limits it: `setting:<key>`, `constant:<module>:<name>` or
-            `design:<test file>::<test>` for a size the design bounds, shown by that test.
-        cleaners: What removes the rest, `<module>:<Class.method>` or `<module>:<function>`.
-        called_in: The file in `src/app` that calls the clean-up.
-        tested_by: The test file that calls it, where the tests name neither its class nor a
-            fake of it.
-    """
-
-    name: str
-    tables: tuple[str, ...]
-    bounds: tuple[str, ...]
-    cleaners: tuple[str, ...]
-    called_in: str
-    tested_by: str = ""
 
 
 BOOTSTRAP = "bootstrap.py"
@@ -150,15 +128,6 @@ STORES = (
         "modules/connections/application/use_cases/manage_webhooks.py",
     ),
     # aquarium:end block external-connections
-    # aquarium:begin block example
-    Store(
-        "requests of the example module that waited for a decision",
-        ("pending_approval",),
-        ("constant:app.modules.example.domain.pending_approval:ENDED_KEEP",),
-        ("app.modules.example.adapters.django_approvals:DjangoApprovalStore.forget_ended",),
-        BOOTSTRAP,
-    ),
-    # aquarium:end block example
     # aquarium:begin block external-access
     Store(
         "ended OAuth tokens, codes and the clients nobody used",
@@ -226,6 +195,7 @@ STORES = (
         ("app.platform.event_table:take_spool",),
         "processes.py",
     ),
+    *PROJECT_STORES,
 )
 
 # Tables of a size the user or the program's own files decide, never a flood of its own.
@@ -250,11 +220,8 @@ FIXED = {
     "connection": "one row per service or named instance the program calls, until `del connection`",
     "webhook": "one row per webhook, until `del webhook`",
     # aquarium:end block external-connections
-    # aquarium:begin block example
-    "exclude_pattern": "one row per exclusion a user entered",
-    "file_fingerprint": "one row per file an administrator uploaded; the file is never replaced",
-    # aquarium:end block example
     "media_type": "shipped reference data, replaced with each update",
+    **PROJECT_FIXED,
 }
 
 # What a process or the browser keeps in memory beside the caches (DAT-18), each bounded by its

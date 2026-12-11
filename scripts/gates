@@ -105,14 +105,21 @@ setup_tree() {
   git log -1 --format=%T -E --grep='^chore\(setup\): set up .+ from Aquarium v' 2>/dev/null || true
 }
 
+# The recorded tree in $1 when Git still has it, else with a second argument the setup commit's tree, else nothing.
+recorded_base() {
+  local base
+  base=$(cat "$1" 2>/dev/null || true)
+  if [[ -n $base ]] && ! git cat-file -e "$base^{tree}" 2>/dev/null; then base=''; fi
+  if [[ -z $base && -n ${2:-} ]]; then base=$(setup_tree); fi
+  echo "$base"
+}
+
 # The files that differ between the recorded state in $1 and the tree $2, or `*` when nothing usable is recorded. With
 # a third argument, the setup commit stands in for a missing record. A moved file is listed under its old and its new
 # path, whatever diff.renames says.
 changed_since() {
   local base
-  base=$(cat "$1" 2>/dev/null || true)
-  if [[ -n $base ]] && ! git cat-file -e "$base^{tree}" 2>/dev/null; then base=''; fi
-  if [[ -z $base && -n ${3:-} ]]; then base=$(setup_tree); fi
+  base=$(recorded_base "$1" "${3:-}")
   if [[ -z $base ]]; then
     echo '*'
     return
@@ -132,17 +139,19 @@ commit_core_green() {
 # Leaves out Aquarium Core pytest tests at every depth when Core is unchanged since CORE_GREEN (QUA-14); only the
 # template itself (it has tests/template/) runs them all at thorough. Returns 0 when Aquarium Core tests stay active,
 # 1 when they are left out. Only scripts/core_changed.py's answer that no file of Aquarium Core changed (1) leaves
-# them out; when it or the list of changes fails, they run.
+# them out; when it or the list of changes fails, they run. The tests of Aquarium Core it names for the project's
+# changes (its pages: CSP, axe, labels) run anyway, through AQUARIUM_CORE_TESTS_ALSO.
 core_tests_needed() {  # $1 = tree
-  local core_changed status=0
-  unset AQUARIUM_PROJECT_TESTS_ONLY
+  local core_changed base also='' status=0
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
   [[ $DEPTH == thorough && -d tests/template ]] && return 0
   core_changed=$(changed_since "$CORE_GREEN" "$1" setup) || {
     echo "== the changes since Aquarium Core's last green run are unknown: its tests run (QUA-14)"
     return 0
   }
   if [[ -n $core_changed ]]; then
-    printf '%s\n' "$core_changed" | python3 scripts/core_changed.py || status=$?
+    base=$(recorded_base "$CORE_GREEN" setup)
+    also=$(printf '%s\n' "$core_changed" | python3 scripts/core_changed.py --base "$base" --tree "$1") || status=$?
     ((status == 0)) && return 0
     if ((status != 1)); then
       echo "== scripts/core_changed.py failed ($status): Aquarium Core counts as changed, its tests run (QUA-14)"
@@ -151,10 +160,16 @@ core_tests_needed() {  # $1 = tree
   fi
   export AQUARIUM_PROJECT_TESTS_ONLY=1
   echo "== Aquarium Core unchanged since its last green run: its tests are left out (QUA-14)"
+  if [[ -n $also ]]; then
+    export AQUARIUM_CORE_TESTS_ALSO=$also
+    echo "== ... except those the project's changes need: ${also//$'\n'/ }"
+  fi
   return 1
 }
 
 fast() {
+  # The fast gate runs every unit, contract and structural test, never only the project's (QUA-14).
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
   # A temporary index with every file Git would commit lets the hooks see uncommitted and untracked files too.
   local index
   index=$(mktemp)
@@ -189,7 +204,7 @@ PYTHON='src/* tests/* config/* reference/* scripts/* pyproject.toml uv.lock'
 FRONTEND='frontend/* config/frontend/*'
 # A change that can alter what the browser gets or how serve answers it.
 WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/frontend/* config/settings/* tests/browser/*'
-WEB+=' tests/support/browsing.py'
+WEB+=' tests/support/browsing.py tests/support/project_pages.py'
 # Inputs of the bundle and prune checks.
 BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* config/frontend/*'
 BUNDLES+=' tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
@@ -247,7 +262,7 @@ marked() {
 # `check` runs a selection of the tests, so it never records Aquarium Core's last green state (QUA-14).
 check_code() {  # $1 = changed paths, $2 = tree
   local changed=$1 tree=$2 files german
-  unset AQUARIUM_PROJECT_TESTS_ONLY
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
   fast
   core_tests_needed "$tree" || true  # left out: it exports AQUARIUM_PROJECT_TESTS_ONLY
   if touches "$changed" "$PYTHON"; then
@@ -311,7 +326,7 @@ check_code() {  # $1 = changed paths, $2 = tree
     echo "== the tests that need the machine or a shared file for themselves: ${serial[*]}"
     selected_tests pytest -q -m "$(deep serial)" "${serial[@]}"
   fi
-  unset AQUARIUM_PROJECT_TESTS_ONLY
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
 }
 
 # The properties' strength and the tests of a depth: the stress tests (`deep`) only at thorough.
@@ -382,24 +397,24 @@ full_pytest() {  # $1 = tree, $2 = core_ran (1 or 0), remaining args passed to p
 
 full_browser() {  # $1 = tree
   local tree=$1
-  unset AQUARIUM_PROJECT_TESTS_ONLY
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
   core_tests_needed "$tree" || true
   echo "== the browser tests, $HEAVY_WORKERS at a time"
   HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n "$HEAVY_WORKERS" \
     -m "$(deep "heavy and not serial")" tests/browser
   echo "== the browser tests that need the machine for themselves, one at a time"
   HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -m "$(deep serial)" tests/browser
-  unset AQUARIUM_PROJECT_TESTS_ONLY
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
 }
 
 full_code() {  # $1 = tree
   local tree=$1 core_ran=0
   rm -f "$CORE_GREEN.pending"
-  unset AQUARIUM_PROJECT_TESTS_ONLY
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
   fast
   if core_tests_needed "$tree"; then core_ran=1; fi
   full_pytest "$tree" "$core_ran"
-  unset AQUARIUM_PROJECT_TESTS_ONLY
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
   echo "== Vitest with coverage (Vue components, UI-09, QUA-10)"
   python3 scripts/vue.py test
   echo "== pip-audit (every package of uv.lock, SEC-13)"
@@ -593,10 +608,10 @@ full_part_inside() {  # $1 = part, $2 = tree
   case $1 in
     checks) full_checks ;;
     tests)
-      unset AQUARIUM_PROJECT_TESTS_ONLY
+      unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
       if core_tests_needed "$2"; then core_ran=1; fi
       full_pytest "$2" "$core_ran" --ignore=tests/browser
-      unset AQUARIUM_PROJECT_TESTS_ONLY
+      unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
       ;;
     browser) full_browser "$2" ;;
     *)

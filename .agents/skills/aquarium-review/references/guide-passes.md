@@ -186,7 +186,7 @@ Style alone is no finding; a difference a script, an agent or the Vue app would 
 ### Pass 14. Module boundaries
 
 At each boundary where both sides are visible (a port and its adapter, a module that uses another through a port
-filled in `bootstrap.py`, the Vue app and the API), write down who does what, from both sides:
+filled in `wiring.py`, the Vue app and the API), write down who does what, from both sides:
 
 | Question | Where Aquarium puts it |
 | --- | --- |

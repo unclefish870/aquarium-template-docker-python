@@ -48,8 +48,8 @@ Each danger has one place in the template. A module uses it; it never builds its
 | path traversal, symbolic links, writing into `/config` or the backups | the file gateway (`platform/gateways/file_gateway/`, `safe_walk.py`) | gets a `FileArea` through its port (SEC-03, DAT-01) |
 | a call into the home network, a redirect elsewhere, a token in a log line | `platform/outgoing.py` (`Outgoing`) and its bridges | declares its need, calls through `Outgoing` (UI-20) |
 | huge or endless uploads, a file for the wrong user | `transfer` with an `UploadPurpose` and the body limits | registers a purpose with rights, size and endings (UI-19) |
-| a secret in the image, the repository, `docker inspect` | `platform/secrets.py` (`SecretsReader`) | reads it in `bootstrap.py` by name (SEC-05) |
-| a secret in clear text in the database | `platform/sealed.py` (`Sealer`, per purpose and owner) | `parts.sealer("<purpose>")` in `bootstrap.py` (SEC-05) |
+| a secret in the image, the repository, `docker inspect` | `platform/secrets.py` (`SecretsReader`) | reads it in `wiring.py` by name, `parts.secrets.read(...)` (SEC-05) |
+| a secret in clear text in the database | `platform/sealed.py` (`Sealer`, per purpose and owner) | `parts.sealer("<purpose>")` in `wiring.py` (SEC-05) |
 | a secret in the log, the audit, an event | `SecretRegistry` and the log's `SecretFilter`; `Kind.SECRET` arguments masked | registers every secret it opens (LOG-11) |
 | a call by someone who may not | the catalog (`Level`, `Grant`, `reauthenticate`), the `Requester`, the middleware | sets the flags; checks owners in the use case (§5) |
 | XSS, CSRF, host header, framing, sniffing | `entrypoints/web/protection.py`, Django's middleware, the CSP | renders text by interpolation, changes by `POST` with the token |

@@ -4,7 +4,7 @@ It is the reference for a job's task (DAT-10, ARC-08): items listed one at a tim
 atomically and idempotently, an external program through a port (SEC-02), and data protection
 before a change (DAT-12). The exclusions (`new exclusion`) leave files out, and so do the
 module's settings `example.skip_hidden` and `example.extensions`, read anew for every run (FMT-07).
-`run checksum` starts it; bootstrap.py wires it into the jobs module.
+`run checksum` starts it; wiring.py wires it into the jobs module.
 """
 
 import os

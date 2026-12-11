@@ -52,8 +52,8 @@ class TinyDbDesigns:
         return design.at(version + 1)
 ```
 
-3. **The wiring** in `bootstrap.py`: `TinyDbDesigns(paths.documents, write_documents)`. A document per account is also
-   registered in `parts.wired.account_documents` (an `AccountDocuments`), so that `export preference` and `import
+3. **The wiring** in `wiring.py`: `TinyDbDesigns(parts.paths.documents, parts.write_documents)`. A document per
+   account is also registered in `parts.account_documents` (an `AccountDocuments`), so that `export preference` and `import
    preference` carry it and deleting the account removes it.
 4. **Tests:** a fake, the contract test against both, the conditional write that loses (`ChangedMeanwhileError`), a
    change sent twice that changes nothing more.

@@ -287,8 +287,10 @@ def test_without_a_command_the_help_goes_to_stderr(calls: Calls) -> None:
     outcome = _run(_app(calls))
     assert outcome.code == ExitCode.USAGE
     assert outcome.out == ""
+    # The description is the program's own: the setup step writes it into the texts (SET-10).
+    description = Translator(TEXTS, "en").text("program.description")
     assert outcome.err == (
-        "myprog 1.2.3 - Aquarium program template\n"
+        f"myprog 1.2.3 - {description}\n"
         "\n"
         "Usage: myprog [options] <command> [<arguments>]\n"
         "\n"

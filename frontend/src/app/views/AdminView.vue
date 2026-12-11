@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The administration (UI-05): a tile for each of its views the account's role opens (rights.ts, UI-04), with what
 // one finds there; an administrator sees them all. Every view behind a tile leads back here; the accesses from outside
-// of every user and the API reference (block external-access) are tiles like the others.
+// of every user and the API reference (block external-access) are tiles like the others; the project's own views
+// below /admin/ follow them (project/routes.ts).
 import { useQuery } from "@pinia/colada";
 import {
   BookOpen, // aquarium:block external-access
@@ -16,6 +17,7 @@ import {
 import { type Component, computed } from "vue";
 import { type RouteLocationRaw, useRouter } from "vue-router";
 import TileCard from "../../components/TileCard.vue";
+import { PROJECT_ADMIN_TILES } from "../../project/routes";
 import PageHeader from "../frame/PageHeader.vue";
 import { grantsOf, opens } from "../rights";
 import { sessionQuery, useTexts } from "../session";
@@ -40,6 +42,7 @@ const all: Tile[] = [
   { name: "api", to: { name: "api" }, icon: BookOpen },
   // aquarium:end block external-access
   { name: "connections", to: { name: "connections" }, icon: Cable }, // aquarium:block external-connections
+  ...PROJECT_ADMIN_TILES.map((tile) => ({ name: tile.name, to: { name: tile.route }, icon: tile.icon })),
 ];
 const tiles = computed(() => {
   const grants = grantsOf(session.data.value?.account);

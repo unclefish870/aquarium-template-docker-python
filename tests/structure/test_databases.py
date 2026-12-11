@@ -247,9 +247,9 @@ def _sql_model_account_columns(source: str) -> set[str]:
     return names & ACCOUNT_COLUMNS
 
 
-def _registered_cleanup_modules(bootstrap_source: str) -> set[str]:
-    """Module names that register an `AccountCleanup` in `bootstrap.py`."""
-    tree = ast.parse(bootstrap_source)
+def _registered_cleanup_modules(wiring_source: str) -> set[str]:
+    """Module names that register an `AccountCleanup` in `bootstrap.py` or `wiring.py`."""
+    tree = ast.parse(wiring_source)
     origin: dict[str, str] = {}
     for node in ast.walk(tree):
         if (
@@ -280,19 +280,24 @@ def _registered_cleanup_modules(bootstrap_source: str) -> set[str]:
 
 def test_modules_with_account_columns_register_an_account_cleanup() -> None:
     """DAT-03: every module storing account names in program.sqlite or external DB registers a
-    cleanup with `DeleteAccount` in `bootstrap.py`."""
-    bootstrap = (ROOT / "src" / "app" / "bootstrap.py").read_text(encoding="utf-8")
-    missing = sorted(_modules_with_account_columns() - _registered_cleanup_modules(bootstrap))
+    cleanup with `DeleteAccount`, in `bootstrap.py` or the project's `wiring.py`."""
+    registered = set[str]().union(
+        *(
+            _registered_cleanup_modules((ROOT / "src" / "app" / name).read_text(encoding="utf-8"))
+            for name in ("bootstrap.py", "wiring.py")
+        )
+    )
+    missing = sorted(_modules_with_account_columns() - registered)
     assert missing == [], f"modules storing account names without account_cleanups: {missing}"
 
 
 def test_the_account_cleanup_check_finds_an_unregistered_module() -> None:
-    """The counter-check: a module with an account column not registered in bootstrap is found."""
+    """The counter-check: a module with an account column not registered in the wiring is found."""
     sql_source = "class NoteRow(Base):\n    owner: Mapped[str | None] = mapped_column()\n"
     assert _sql_model_account_columns(sql_source) == {"owner"}
-    bootstrap = (
+    wiring = (
         "from app.modules.notes import ForgetAccountNotes\n"
-        "parts.wired.account_cleanups.append(ForgetAccountNotes(notes))\n"
+        "parts.account_cleanups.append(ForgetAccountNotes(notes))\n"
     )
-    assert _registered_cleanup_modules(bootstrap) == {"notes"}
-    assert {"notes", "other"} - _registered_cleanup_modules(bootstrap) == {"other"}
+    assert _registered_cleanup_modules(wiring) == {"notes"}
+    assert {"notes", "other"} - _registered_cleanup_modules(wiring) == {"other"}

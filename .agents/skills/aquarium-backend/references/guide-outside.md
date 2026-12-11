@@ -7,7 +7,7 @@ only its own part.
 
 ## 1. Uploads
 
-A module that takes files registers an `UploadPurpose` in `bootstrap.py`; the module `transfer` does the rest: pieces
+A module that takes files appends an `UploadPurpose` to `parts.uploads` in `src/app/wiring.py`; the module `transfer` does the rest: pieces
 after the tus protocol, continuing after a broken line or a reload, the free space, the size, the rights, the clean-up
 of an upload that stopped.
 
@@ -74,12 +74,12 @@ up on the "Connections" page or with `edit connection` and `edit connection-secr
 printer` for each instance of a `multiple` need); the status page, `status` and `/metrics` ask it every half minute.
 
 **The adapter** of the business module builds the other API's request and reads its answer; `app.platform.outgoing`
-sends it. The adapter gets a function that gives the caller of its need at each use, wired in `_wire_connections` of
-`bootstrap.py`, where `connections` is (its comment shows both forms):
+sends it. The adapter gets a function that gives the caller of its need at each use, wired in the module's
+`wire_<module>` of `src/app/wiring.py` with the `Connections` of `parts.connections`:
 
 ```python
-ShopOrders(lambda: caller_of(connections.reach("shop", need="shop")))
-PrinterQueue(lambda name: caller_of(connections.reach(name, need="printer")))   # a `multiple` need, by instance
+ShopOrders(lambda: caller_of(parts.connections.reach("shop", need="shop")))
+PrinterQueue(lambda name: caller_of(parts.connections.reach(name, need="printer")))   # a `multiple` need, by instance
 ```
 
 `caller_of` (`app.modules.connections.adapters.http_outside`) builds the `Outgoing` of the connection as it is set up

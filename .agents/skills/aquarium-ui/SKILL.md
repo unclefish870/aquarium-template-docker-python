@@ -184,7 +184,7 @@ How to derive directions, rebuild a finished design and write tokens: [guide-des
 | screenshots of the frame, the islands and every workbench section per architecture | `tests/browser/test_screens.py` | browser tests; `--update-screenshots` after a meant change, looked at before the commit |
 | every interface row of STK-02 has a section | `frontend/tests/workbench/workbench.test.ts` | Vitest |
 
-A new view's address goes into `APP_PATHS` in `tests/support/browsing.py`, so that the CSP, console, label, name and
+A new view's address goes into `PROJECT_PAGES` in `tests/support/project_pages.py`, so that the CSP, console, label, name and
 axe checks reach it. The browser tests need `scripts/dev scripts/vue.py build` first; `scripts/gates check` runs them
 when the interface changed (`aquarium-testing`).
 

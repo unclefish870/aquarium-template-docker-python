@@ -11,7 +11,7 @@ the template's code differ, the code wins.
 
 ```text
 src/app/modules/invoices/
-  __init__.py                      the public interface: what the catalog and bootstrap.py import (ARC-04)
+  __init__.py                      the public interface: what the catalog and wiring.py import (ARC-04)
   domain/invoice.py                Invoice, InvoiceList, InvoiceReport, the errors, check_customer()
   application/ports/invoice_store.py   InvoiceStore (Protocol)
   application/use_cases/manage_invoices.py   ListInvoices, ShowInvoice, CreateInvoice, EditInvoice, DeleteInvoice
@@ -145,7 +145,7 @@ class EditInvoice:
 - **The version:** `version=None` is the CLI's call without a version; the API always passes `If-Match` (428 without).
   The store compares inside its write; reading the version first and writing later leaves a gap (UI-18).
 - **Data of a deleted account:** a module that keeps account names gives a cleanup class with
-  `forget_account(name) -> int` and appends it to `parts.wired.account_cleanups` in `bootstrap.py`
+  `forget_account(name) -> int` and appends it to `parts.account_cleanups` in `src/app/wiring.py`
   (`ForgetAccountExclusions`).
 - **No logging for the user.** The renderer tells the user; the log gets events of the enum where an operator needs
   them (LOG-06), never a sentence for a person.
@@ -254,22 +254,33 @@ the check of the call's form, so a refusal of the business shows at the top of a
 
 ## 6. The wiring
 
-In `Bootstrap._wire_blocks` (or a function `_wire_<module>` beside it, once a module has more than a few lines):
+In `src/app/wiring.py`, a file of the project (QUA-14): a function `wire_<module>` that takes the `ProjectParts`
+Aquarium Core hands over (`src/app/project_parts.py`), and its name in `WIRINGS`:
 
 ```python
-invoices = DjangoInvoiceStore()
-parts.wired.account_cleanups.append(ForgetAccountInvoices(invoices))
-actions |= {
-    "dir_invoice": ListInvoices(invoices),
-    "type_invoice": ShowInvoice(invoices),
-    "new_invoice": CreateInvoice(invoices, _now),
-    "edit_invoice": EditInvoice(invoices),
-    "del_invoice": DeleteInvoice(invoices),
-}
+def wire_invoices(parts: ProjectParts) -> None:
+    """The invoices: list, show, create, change and delete them."""
+    invoices = DjangoInvoiceStore()
+    parts.account_cleanups.append(ForgetAccountInvoices(invoices))
+    parts.actions |= {
+        "dir_invoice": ListInvoices(invoices),
+        "type_invoice": ShowInvoice(invoices),
+        "new_invoice": CreateInvoice(invoices, parts.now),
+        "edit_invoice": EditInvoice(invoices),
+        "del_invoice": DeleteInvoice(invoices),
+    }
+
+
+WIRINGS: tuple[Callable[[ProjectParts], None], ...] = (wire_invoices,)
 ```
 
+`ProjectParts` holds the registers a module adds to (`actions`, `tasks`, `runs`, `starts`, `endings`, `uploads`,
+`downloads`, `wrappers`, `account_cleanups`, `cleanups`) and the parts of Aquarium Core it uses (`paths`, `areas`,
+`live`, `secrets`, `sealer`, `jobs`, `runner`, `tools`, `protect`, `now`, …). `bootstrap.py` belongs to Aquarium Core
+and is never changed for a module; a module that needs something `ProjectParts` does not offer is a change of Core.
+
 The key is the command's `key` (`verb_object`, a hyphen stays: `dir_checksum-run`). A structural test checks that
-every command has its use case and every use case its command. Only `bootstrap.py` builds adapters and hands them in;
+every command has its use case and every use case its command. Only the wiring builds adapters and hands them in;
 no use case builds its own store, and no module imports another module's adapter.
 
 ## 7. Output and texts
@@ -282,8 +293,9 @@ def render_invoice(report: InvoiceReport, t: Translator) -> list[str]:
     return [t.text(f"invoices.{key}", number=report.invoice.number)]
 ```
 
-- `RENDERERS["new_invoice"] = render_invoice` (and the others); the lines go to stdout, a list's footer to stderr
-  through `FOOTERS["dir_invoice"] = _counted("footer.invoices", "invoices")`.
+- The renderer stands in `src/app/entrypoints/cli/render_project.py`, a file of the project:
+  `PROJECT_RENDERERS["new_invoice"] = render_invoice` (and the others); the lines go to stdout, a list's footer to
+  stderr through `PROJECT_FOOTERS["dir_invoice"] = counted("footer.invoices", "invoices")`. `render.py` is Core's.
 - An empty list says so in a line of its own (`invoices.none`). Times through `units.time_text`, sizes through the
   units of the output module, never by hand.
 - A dry run renders the same report with the "would" text; the CLI shows it above the question (CLI-12).
@@ -317,7 +329,7 @@ Its group in `config/settings/settings.xml`, between the module's markers where 
 </group>
 ```
 
-Then `"invoices": InvoiceSettings` in `MODULE_SETTINGS` and `SettingsOf(parts.live, InvoiceSettings)` into the use
+Then `"invoices": InvoiceSettings` in `SETTINGS` of `src/app/wiring.py` and `SettingsOf(parts.live, InvoiceSettings)` into the use
 case, which calls it once per run. Users change it with `set invoices.due_days 14` or on the settings page; nothing
 else writes it (FMT-10). The definition's types, scopes and limits are in `aquarium-data` (FMT-07).
 

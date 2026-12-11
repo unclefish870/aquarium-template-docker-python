@@ -1757,6 +1757,11 @@ def source_checks(args: argparse.Namespace, entries: list[dict[str, Any]]) -> No
             f"toolchain: {args.tool} is no program of the project; add the program first "
             "(--license and --version)"
         )
+    if len(versions) > 1:
+        sys.exit(
+            f"toolchain: {args.tool} ships the versions {', '.join(sorted(versions))} on its "
+            "architectures; give each the same version first, then add its source (LIC-04)"
+        )
     if args.version not in versions:
         shipped = ", ".join(sorted(versions))
         sys.exit(

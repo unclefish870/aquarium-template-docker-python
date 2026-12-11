@@ -17,6 +17,7 @@ import { address, PAGES } from "../api/base";
 import ConnectionsView from "../connections/ConnectionsView.vue"; // aquarium:block external-connections
 import AccessesView from "../outside/AccessesView.vue"; // aquarium:block external-access
 import AllAccessesView from "../outside/AllAccessesView.vue"; // aquarium:block external-access
+import { type NoParams, PROJECT_ROUTES, type ProjectRouteMap } from "../project/routes";
 import { type CommandName, grantsOf, opens } from "./rights";
 import { sessionQuery } from "./session";
 import { useViewTransitions } from "./transitions";
@@ -38,11 +39,10 @@ import UsersView from "./views/UsersView.vue";
 /** The app's address, as Django's urls.py has it, without the base path (base.ts). */
 export const BASE = PAGES.app;
 
-type NoParams = Record<never, never>;
-
 declare module "vue-router" {
   interface TypesConfig {
-    RouteNamedMap: {
+    // The frame's views, and the project's own (project/routes.ts).
+    RouteNamedMap: ProjectRouteMap & {
       status: RouteRecordInfo<"status", "/", NoParams, NoParams>;
       jobs: RouteRecordInfo<"jobs", "/jobs", NoParams, NoParams>;
       job: RouteRecordInfo<"job", "/jobs/:job", { job: number | string }, { job: string }>;
@@ -293,6 +293,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory(addres
         },
       },
       // aquarium:end block external-connections
+      // The views of the program's own modules (project/routes.ts).
+      ...PROJECT_ROUTES,
       // The workbench (UI-12), only in a build of the dev container, whose server answers its address too.
       ...(__WORKBENCH__
         ? [

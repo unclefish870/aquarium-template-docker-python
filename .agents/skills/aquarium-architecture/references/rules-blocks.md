@@ -97,8 +97,9 @@ sentence it is explained with (BLK-02), files (paths or globs), its Python packa
 dev group), tests, documentation sections, import-linter contracts, its entries in `targets.toml`, its npm packages
 and top-level keys of `package.json`, its texts (prefixes of the i18n keys), the names core files may use only on lines
 marked for it, the blocks it requires, and whether it is template-only. A structural test assigns every file of the
-repository to exactly one owner: the core (`[core]`), the project (`[project]`, added in the setup step for the
-project's own files, modules and tests), one block, an optional interface language (`[language.<code>]`), the pointer
+repository to exactly one owner: the core (`[core]`), the project (`[project]`: in the template the project's
+wiring files it starts from, `src/app/wiring.py` and its kin (QUA-14); the setup step adds the project's own files,
+modules and tests), one block, an optional interface language (`[language.<code>]`), the pointer
 file of one AI tool (`[pointer.<tool>]`, SET-05), or template-only. `playground/` is outside the manifest and
 untouched by `scripts/prune` (PLN-20).
 

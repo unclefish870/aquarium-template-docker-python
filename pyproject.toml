@@ -222,8 +222,9 @@ DEP004 = [
     "httpx",  # aquarium:block external-connections
 ]
 DEP003 = [
-    # Comes with Django: the MCP tools reach the synchronous use cases through its `sync_to_async` (MCP-05).
-    "asgiref",  # aquarium:block external-access
+    # Comes with Django: the asynchronous calls of the sessions and the MCP tools reach synchronous code through its
+    # `sync_to_async` (MCP-05).
+    "asgiref",
     # Comes with httpx2: async outgoing transports run the synchronous relay in a thread (UI-20).
     "anyio",  # aquarium:block external-connections
 ]
@@ -243,6 +244,11 @@ ignore_names = [
     # they apply now (FMT-07) and the protection of a file a job changes (DAT-12); without the example, the first own
     # module that uses one takes its name out
     "ToolRunner", "SettingsOf", "before_change", "after_change",
+    # what Aquarium Core offers every module beyond what its own modules use when the blocks that use them are pruned:
+    # ProjectParts' masking of an opened secret (QUA-14), sealing a secret (SEC-05), the error of a refusal that a
+    # later attempt would not change (ARC-09, DAT-10), and the catalog's mark of a command that may be called again
+    # (read by MCP's hints); and whether a process serves requests, which limits the time of an outgoing call there
+    "mask", "seal", "RefusedError", "idempotent", "is_request_worker",
     # Django: named as a text in its settings, or looked up by a fixed name
     "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware", "RackCache",
     "allow_relation", "db_for_read", "db_for_write", "process_exception", "process_view", "csrf_failure",
@@ -402,21 +408,25 @@ root_package = "app"
 name = "kernel imports nothing of the program (ARC-05)"
 type = "forbidden"
 source_modules = ["app.kernel"]
-forbidden_modules = ["app.platform", "app.catalog", "app.entrypoints", "app.modules", "app.bootstrap"]
+forbidden_modules = [
+    "app.platform", "app.catalog", "app.entrypoints", "app.modules", "app.bootstrap", "app.wiring", "app.project_parts",
+]
 
 [[tool.importlinter.contracts]]
 name = "platform imports only the kernel (ARC-05)"
 type = "forbidden"
 source_modules = ["app.platform"]
-forbidden_modules = ["app.catalog", "app.entrypoints", "app.modules", "app.bootstrap"]
+forbidden_modules = [
+    "app.catalog", "app.entrypoints", "app.modules", "app.bootstrap", "app.wiring", "app.project_parts",
+]
 
 [[tool.importlinter.contracts]]
 name = "domain imports only the kernel (ARC-05)"
 type = "forbidden"
 source_modules = ["app.modules.*.domain"]
 forbidden_modules = [
-    "app.platform", "app.catalog", "app.entrypoints", "app.bootstrap", "app.modules.*.application",
-    "app.modules.*.adapters",
+    "app.platform", "app.catalog", "app.entrypoints", "app.bootstrap", "app.wiring", "app.project_parts",
+    "app.modules.*.application", "app.modules.*.adapters",
 ]
 allow_indirect_imports = true
 
@@ -424,7 +434,10 @@ allow_indirect_imports = true
 name = "application imports its domain and the kernel, never adapters or platform (ARC-05)"
 type = "forbidden"
 source_modules = ["app.modules.*.application"]
-forbidden_modules = ["app.platform", "app.catalog", "app.entrypoints", "app.bootstrap", "app.modules.*.adapters"]
+forbidden_modules = [
+    "app.platform", "app.catalog", "app.entrypoints", "app.bootstrap", "app.wiring", "app.project_parts",
+    "app.modules.*.adapters",
+]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -432,7 +445,8 @@ name = "adapters use ports and domain, never use cases, catalog, entry points or
 type = "forbidden"
 source_modules = ["app.modules.*.adapters"]
 forbidden_modules = [
-    "app.catalog", "app.entrypoints", "app.bootstrap", "app.modules.*.application.use_cases",
+    "app.catalog", "app.entrypoints", "app.bootstrap", "app.wiring", "app.project_parts",
+    "app.modules.*.application.use_cases",
 ]
 allow_indirect_imports = true
 
@@ -441,7 +455,8 @@ name = "catalog sees only kernel and public module interfaces (ARC-05)"
 type = "forbidden"
 source_modules = ["app.catalog"]
 forbidden_modules = [
-    "app.platform", "app.entrypoints", "app.bootstrap", "app.modules.*.domain", "app.modules.*.application",
+    "app.platform", "app.entrypoints", "app.bootstrap", "app.wiring", "app.project_parts", "app.modules.*.domain",
+    "app.modules.*.application",
     "app.modules.*.adapters",
 ]
 allow_indirect_imports = true
@@ -451,9 +466,16 @@ name = "entry points never import bootstrap or the inside of modules (ARC-05)"
 type = "forbidden"
 source_modules = ["app.entrypoints"]
 forbidden_modules = [
-    "app.bootstrap", "app.modules.*.domain", "app.modules.*.application", "app.modules.*.adapters",
+    "app.bootstrap", "app.wiring", "app.project_parts", "app.modules.*.domain", "app.modules.*.application",
+    "app.modules.*.adapters",
 ]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "the project's wiring takes Aquarium Core as bootstrap hands it over (QUA-14)"
+type = "forbidden"
+source_modules = ["app.wiring", "app.project_parts"]
+forbidden_modules = ["app.bootstrap", "app.entrypoints"]
 
 [[tool.importlinter.contracts]]
 name = "modules are independent until the plan declares a dependency (ARC-04)"

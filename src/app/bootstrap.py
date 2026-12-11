@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from app import wiring
 from app.catalog.commands import COMMANDS, DIR_BACKUP, EXPORT_SETTING, RESTORE
 from app.catalog.rights import grantable, granted, requester_for
 from app.catalog.schema import to_json
@@ -163,36 +164,6 @@ from app.modules.dashboard import AccountLayouts, DeleteLayout, EditLayout, Show
 from app.modules.dashboard.adapters.tinydb_layouts import TinyDbLayouts
 
 # aquarium:end block dashboard
-from app.modules.example import (  # aquarium:block example
-    ENDED_KEEP,  # aquarium:block example
-    CheckFile,  # aquarium:block example
-    ChecksumFiles,  # aquarium:block example
-    CreateExclusion,  # aquarium:block example
-    DeleteExclusion,  # aquarium:block example
-    ExampleSettings,  # aquarium:block example
-    FileToSend,  # aquarium:block example
-    ForgetAccountExclusions,  # aquarium:block example
-    ForgetAccountRuns,  # aquarium:block example-db
-    ListChecksumRuns,  # aquarium:block example-db
-    ListExclusions,  # aquarium:block example
-    ListFiles,  # aquarium:block example
-    OpenFile,  # aquarium:block example
-    RecordChecksumRun,  # aquarium:block example-db
-    SaveFile,  # aquarium:block example
-    ShowFile,  # aquarium:block example
-)  # aquarium:block example
-from app.modules.example.adapters.area_files import AreaFileStore  # aquarium:block example
-from app.modules.example.adapters.django_approvals import (  # aquarium:block example
-    DjangoApprovalStore,  # aquarium:block example
-)  # aquarium:block example
-from app.modules.example.adapters.django_exclusions import (  # aquarium:block example
-    DjangoExclusionStore,  # aquarium:block example
-)  # aquarium:block example
-from app.modules.example.adapters.django_fingerprints import (  # aquarium:block example
-    DjangoFingerprintStore,  # aquarium:block example
-)  # aquarium:block example
-from app.modules.example.adapters.sha256sum import Sha256sumTool  # aquarium:block example
-from app.modules.example.adapters.sql_run_history import SqlRunHistory  # aquarium:block example-db
 from app.modules.jobs import (
     ContJob,
     Counts,
@@ -205,7 +176,6 @@ from app.modules.jobs import (
     QueueFigures,
     ReadOutput,
     RunItems,
-    RunJob,  # aquarium:block example
     ShowJob,
     StopJob,
     SubmitJob,
@@ -219,7 +189,7 @@ from app.modules.jobs.adapters.django_output import DjangoJobOutput
 from app.modules.jobs.adapters.signals import SignalInterruption
 from app.modules.jobs.application.slots import MAX_JOBS
 from app.modules.protection import (
-    ProtectChange,  # aquarium:block example
+    ProtectChange,
     UndoJob,
 )
 from app.modules.protection.adapters import django_undo_log, local_originals
@@ -251,7 +221,6 @@ from app.modules.system import (
     MigrateExternal,  # aquarium:block external-db
     RecordActivity,
     RecordToolDirectory,
-    RequireTools,  # aquarium:block example
     ShowActivity,
     ShowAudit,
     ShowError,
@@ -372,7 +341,6 @@ from app.platform.housekeeping import remove_leftovers
 from app.platform.i18n import ENGLISH, Translator, load_texts
 from app.platform.live_settings import (
     LiveSettings,
-    SettingsOf,  # aquarium:block example
 )
 from app.platform.meter import Meter
 from app.platform.metrics import Flusher, MetricStore
@@ -390,12 +358,13 @@ from app.platform.shipped import CommandRow, mirror_catalog, mirror_texts, read_
 from app.platform.signing import KEY_FILE, SECRET, SigningKey
 from app.platform.system import read_program_info
 from app.platform.tools import (
-    ToolRunner,  # aquarium:block example
+    ToolRunner,
     ToolWrapper,
 )
 from app.platform.update import ProgramUpdate
 from app.platform.volumes import check_config_volume
 from app.platform.watcher_state import state_file as watcher_state_file
+from app.project_parts import ProjectParts
 from app.stewards import children_paths
 
 logger = logging.getLogger(__name__)
@@ -700,7 +669,7 @@ class Bootstrap:
         later.append(external_migrations.at_start)
         # aquarium:end block external-db
         # aquarium:begin block external-connections
-        deliver_webhooks = _wire_connections(actions, parts, connections)
+        deliver_webhooks, services = _wire_connections(actions, parts, connections)
         # aquarium:end block external-connections
         actions["health"] = CheckHealth(
             [
@@ -729,23 +698,6 @@ class Bootstrap:
         parts.wired.account_documents.append(_wire_dashboard(actions, parts, layouts))
         # aquarium:end block dashboard
         _wire_setting_files(actions, parts, exports, uploads, downloads)
-        # aquarium:begin block example
-        files = AreaFileStore(parts.areas, paths.data)
-        actions |= {"dir_file": ListFiles(files), "type_file": ShowFile(files)}
-        fingerprints = DjangoFingerprintStore()
-        actions["check_file"] = CheckFile(files, fingerprints)
-        exclusions = DjangoExclusionStore()
-        parts.wired.account_cleanups.append(ForgetAccountExclusions(exclusions))
-        actions |= {
-            "dir_exclusion": ListExclusions(exclusions),
-            "new_exclusion": CreateExclusion(exclusions, _now),
-            "del_exclusion": DeleteExclusion(exclusions),
-        }
-        shared = paths.data / "files"
-        save = SaveFile(files, shared, fingerprints, _now)
-        uploads.append(UploadPurpose("files", Access.ADMIN, _saved(save)))
-        downloads.append(DownloadPurpose("files", Access.ADMIN, _sent(OpenFile(files, shared))))
-        # aquarium:end block example
         jobs = DjangoJobStore(parts.files.below(parts.files.relative(paths.locks)), _now)
         output = DjangoJobOutput()
         activity = DjangoActivity()
@@ -790,26 +742,38 @@ class Bootstrap:
         originals = local_originals.LocalOriginals(parts.areas, settings.protection.originals)
         actions["undo_job"] = UndoJob(undo_log, originals, jobs)
         with_jobs = originals.forget  # what goes with a removed job: the copies of `undo job`
-        # aquarium:begin block example
-        sha256sum = Sha256sumTool(ToolRunner(settings.tools.timeout_seconds, self._environ))
-        wrappers.append(sha256sum)
-        checksum = ChecksumFiles(
-            files,
-            sha256sum,
-            ProtectChange(undo_log, originals),
-            exclusions,
-            SettingsOf(parts.live, ExampleSettings),
+        project = ProjectParts(
+            actions=actions,
+            tasks=tasks,
+            runs=runs,
+            starts=starts,
+            endings=endings,
+            uploads=uploads,
+            downloads=downloads,
+            wrappers=wrappers,
+            account_cleanups=parts.wired.account_cleanups,
+            account_documents=parts.wired.account_documents,
+            cleanups={},
+            paths=paths,
+            areas=parts.areas,
+            files=parts.files,
+            settings=settings,
+            live=parts.live,
+            secrets=parts.secrets,
+            sealer=parts.sealer,
+            mask=parts.registry.add,
+            write_documents=write_documents,
+            jobs=jobs,
+            runner=runner,
+            directory=directory,
+            tools=ToolRunner(settings.tools.timeout_seconds, self._environ),
+            protect=ProtectChange(undo_log, originals),
+            now=_now,
+            connections=services,  # aquarium:block external-connections
+            external_db=external_db,  # aquarium:block external-db
         )
-        tasks[checksum.name] = runs["run_checksum"] = checksum
-        starts[checksum.name] = RequireTools(directory, [sha256sum.name])
-        actions["run_checksum"] = RunJob(checksum, jobs, runner)
-        # aquarium:end block example
-        # aquarium:begin block example-db
-        history = SqlRunHistory(external_db)  # keeps nothing without an external database
-        parts.wired.account_cleanups.append(ForgetAccountRuns(history))
-        endings[checksum.name] = RecordChecksumRun(history)
-        actions["dir_checksum-run"] = ListChecksumRuns(history)
-        # aquarium:end block example-db
+        for wire in wiring.WIRINGS:  # the program's own modules (src/app/wiring.py)
+            wire(project)
         running: RunningJobs = program_state.NoRunningJobs()
         running = _OtherJobs(jobs, parts.options.job)
         # The manifest tells no schema version: Django's migrations do (DjangoInterface).
@@ -971,7 +935,7 @@ class Bootstrap:
                     *DeliverBackups(archives, settings.backup.keep, _now)(),
                     *parts.exports.deliver_waiting(),
                 ),
-                uploads=transfer[1],
+                more={"uploads": transfer[1], **project.cleanups},
             ),
             tidy_exports=TidyExports(exports, _now),
             deliver_webhooks=deliver_webhooks,  # aquarium:block external-connections
@@ -1259,15 +1223,13 @@ EXPORT_PAGE = 1000
 # The settings of the modules (FMT-07): each module's frozen dataclass by module name; its section
 # in app_config.yaml and its group in settings.xml have that name, its keys are `<module>.<name>`.
 MODULE_SETTINGS: Mapping[str, type] = {
-    "example": ExampleSettings,  # aquarium:block example
     "connections": ConnectionsSettings,  # aquarium:block external-connections
+    **wiring.SETTINGS,
 }
 # The model files of the modules' tables in the external database (DAT-13); a new revision
 # compares them with the newest one (scripts/external_migration.py).
 # aquarium:begin block external-db
-EXTERNAL_MODELS: tuple[str, ...] = (
-    "app.modules.example.adapters.sql_models",  # aquarium:block example-db
-)
+EXTERNAL_MODELS: tuple[str, ...] = wiring.EXTERNAL_MODELS
 # aquarium:end block external-db
 # The Django apps (DAT-03): one per module with tables, one per building block with tables, the
 # platform's shared tables, the web's templates, and Django's own.
@@ -1285,7 +1247,7 @@ DJANGO_APPS: tuple[str, ...] = (
     "app.modules.schedules.adapters.apps.SchedulesConfig",
     "app.modules.system.adapters.apps.SystemConfig",
     "app.modules.protection.adapters.apps.ProtectionConfig",
-    "app.modules.example.adapters.apps.ExampleConfig",  # aquarium:block example
+    *wiring.DJANGO_APPS,
     "app.platform.reference.apps.ReferenceConfig",
     "app.entrypoints.web.apps.WebConfig",
     "django.contrib.auth",
@@ -1465,31 +1427,38 @@ def _requester_of(wired: _Wired, actor: str | None, access: str | None = None) -
     found = _role_and_rights(wired, actor)
     if found is None:  # the account is gone: it grants nothing
         return Requester(actor, READ, frozenset(), access=access)
-    if access is not None:
-        return _through_access(wired, actor, found, access)
+    if access is not None:  # a job an access from outside queued
+        # aquarium:begin block external-access
+        through = _through_access(wired, actor, found, access)
+        if through is not None:
+            return through
+        # aquarium:end block external-access
+        return Requester(actor, READ, frozenset(), access=access)  # the access is gone
     return requester_for(actor, *found)
 
 
+# aquarium:begin block external-access
 def _through_access(
     wired: _Wired, actor: str, found: tuple[str, tuple[str, ...]], access: str
-) -> Requester:
-    """The requester of a job an access queued, or one that grants nothing (UI-18)."""
-    # aquarium:begin block external-access
+) -> Requester | None:
+    """The requester of a job an access queued, `None` once the access is gone (UI-18)."""
     from app.catalog.rights import outside_requester  # noqa: PLC0415 - only with the block
 
     # The job process has Django set up already: its queue is in the core database.
     stored = DjangoAccessStore(lambda: None).find(actor, access)
-    if stored is not None:
-        return outside_requester(
-            actor,
-            user_role=found[0],
-            user_rights=found[1],
-            access_role=stored.role,
-            access_rights=_rights_of(wired, stored.role),
-            access=access,
-        )
-    # aquarium:end block external-access
-    return Requester(actor, READ, frozenset(), access=access)
+    if stored is None:
+        return None
+    return outside_requester(
+        actor,
+        user_role=found[0],
+        user_rights=found[1],
+        access_role=stored.role,
+        access_rights=_rights_of(wired, stored.role),
+        access=access,
+    )
+
+
+# aquarium:end block external-access
 
 
 def _django_core(paths: AppPaths, settings: Settings, meter: Meter | None) -> dict[str, object]:
@@ -1710,7 +1679,7 @@ def _clean_up(
     output: Callable[[datetime], int],
     deliver: Callable[[], tuple[str, ...]],
     *,
-    uploads: Callable[[], int],
+    more: Mapping[str, Callable[[], int]],
 ) -> Callable[[], dict[str, int]]:
     """Removes what the program keeps only for a while (DAT-17, LOG-09, LOG-14).
 
@@ -1721,7 +1690,8 @@ def _clean_up(
     `transfer.unfinished_hours`. `jobs` is the pair of how ended jobs go, by their age and by
     their number. Before that, the backups and exports that wait on /config for the
     data volume are delivered (the outbox). From the working data it removes one thing only, once
-    a day: the file gateway's own part files that killed writes left behind a day ago.
+    a day: the file gateway's own part files that killed writes left behind a day ago. `more`
+    adds the uploads and what the program's own modules remove (`ProjectParts.cleanups`).
 
     Events, audit entries and ended jobs have a second bound beside their age, their number
     (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`): beyond it the oldest go, and
@@ -1758,12 +1728,12 @@ def _clean_up(
             "leftovers": remove_leftovers(parts.files),
             "part_files": part_files(),
             "scratch": scratch.remove_unheld(scratch.places(parts.paths)),
-            "uploads": uploads(),
             "file_cache": FileCache(
                 parts.files.below(parts.files.relative(parts.paths.file_cache)),
                 parts.settings.cache.files_max_mb,
             ).prune(),
         }
+        removed |= {name: count() for name, count in more.items()}
         capped("event", EventTable().cap(log.events_keep_max), log.events_keep_max)
         capped("audit", AuditLog(_now).cap(log.audit_keep_max), log.audit_keep_max)
         capped("job", jobs_by_number(most_jobs), most_jobs)
@@ -1798,52 +1768,6 @@ def _archive(archive: ArchiveFile) -> Download:
     return Download(archive.name, archive.size, archive.modified, archive.read)
 
 
-# aquarium:begin block example
-def _saved(save: SaveFile) -> Callable[[TakenFile], Mapping[str, str]]:
-    """The purpose `files` takes an upload: a new file of that name in /data/files.
-
-    The browser learns the file and its SHA-256, which the file gateway computed while writing.
-    """
-
-    def take(taken: TakenFile) -> Mapping[str, str]:
-        with taken.path.open("rb") as source:
-            saved = save(taken.name, source, taken.size)
-        return {"file": str(saved.entry.path), "sha256": saved.sha256}
-
-    return take
-
-
-def _sent(open_file: OpenFile) -> Callable[[str, Caller], Download]:
-    """The purpose `files` gives a file of /data/files, by its path below that folder."""
-
-    def sent(key: str, _by: Caller) -> Download:
-        found: FileToSend = open_file(key)
-        entry = found.entry
-        return Download(
-            entry.path.name, entry.size, entry.modified, lambda start, _end: found.read(start)
-        )
-
-    return sent
-
-
-def _with_ended_approvals(
-    clean: Callable[[], dict[str, int]], approvals: DjangoApprovalStore
-) -> Callable[[], dict[str, int]]:
-    """The clean-up with the requests of the example module that ended (DAT-10, DAT-17).
-
-    Waiting requests whose time is over are marked expired; ended ones go `ENDED_KEEP` after
-    their time; one in `sending` stays until a person resolves it.
-    """
-
-    def cleaned() -> dict[str, int]:
-        now = _now()
-        approvals.expire_waiting(now)
-        return {**clean(), "approvals": approvals.forget_ended(now - ENDED_KEEP)}
-
-    return cleaned
-
-
-# aquarium:end block example
 def _housekeeping(
     clean: Callable[[], dict[str, int]],
     sessions: Callable[[], int],
@@ -2109,8 +2033,10 @@ def _wire_connections(
     actions: dict[str, Callable[..., object]],
     parts: _Parts,
     probes: list[ConnectionProbe | ConnectionListProbe],
-) -> Callable[[], object]:
+) -> tuple[Callable[[], object], Connections]:
     """Adds the connections and webhooks (UI-20); returns the worker's round of the webhooks.
+
+    And the connections, from which the adapters of the program's modules reach their needs.
 
     Every single need and every named instance of a `multiple` need is a connection of the status
     and of /metrics. Every process spools the events a webhook may get; the worker process turns
@@ -2130,10 +2056,6 @@ def _wire_connections(
     connections = Connections(
         needs, DjangoConnectionStore(ready, sealer, parts.registry.add), secrets.read
     )
-    # The adapters of the program's needs are wired here, each with a function that gives the caller
-    # of its need at every use (UI-20): for a need `shop` the adapter gets `caller_of` of
-    # `connections.reach("shop", need="shop")`, for a `multiple` need `printer` a function of the
-    # instance's name that passes it to `connections.reach(name, need="printer")`.
     check = CheckConnection(connections, outside)
     if needs:
         probes.append(_ConnectionStatus(connections, check))
@@ -2174,7 +2096,7 @@ def _wire_connections(
         except Exception as error:  # the database too; the next round tries again
             logger.warning(Event.UPKEEP_FAILED, extra={"detail": str(error)})
 
-    return round_of_webhooks
+    return round_of_webhooks, connections
 
 
 def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, Need]:
@@ -2467,7 +2389,6 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         return _access_offer(parts.wired, user)
 
     # aquarium:end block external-access
-    clean = _with_ended_approvals(clean, DjangoApprovalStore())  # aquarium:block example
     keys = frozenset(c.key for c in grantable())
     roles = parts.wired.roles = DjangoRoleStore(ready, keys)
     preferences = _preferences(parts.stored_settings, parts.wired.account_documents)

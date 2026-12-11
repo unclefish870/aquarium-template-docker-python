@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The views of the app as the sidebar's list (UI-05), the same on a wide screen and in the side panel of a narrow
-// one. Each entry has its Lucide icon beside the name. The program's own views come first; the views of the frame
-// (status, jobs, schedules, backups, the settings, the administration) fold into one entry "System" below them, which
-// unfolds by itself while one of its views is shown. Only the views the account's role opens (rights.ts, UI-04): the
+// one. Each entry has its Lucide icon beside the name. The program's own views (project/routes.ts) come first; the
+// views of the frame (status, jobs, schedules, backups, the settings, the administration) fold into one entry
+// "System" below them, which unfolds by itself while one of its views is shown. Only the views the account's role opens (rights.ts, UI-04): the
 // backups with `dir backup`, the settings for administrators, the administration once one of its tiles opens; its
 // entry stays marked on each of its views. A build of the dev container adds the workbench (UI-12).
 import {
@@ -19,6 +19,7 @@ import {
 import { BCollapse, BNavItem } from "bootstrap-vue-next";
 import { computed, ref, useId, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { PROJECT_NAV } from "../../project/routes";
 import { type Grants, may, opens } from "../rights";
 import { useTexts } from "../session";
 
@@ -33,6 +34,13 @@ const router = useRouter();
 const administering = computed(() => route.name === "admin" || route.meta.area === "admin");
 const backups = computed(() => may(props.grants, "dirBackup"));
 const settings = computed(() => opens(router.resolve({ name: "settings" }).meta, props.grants));
+// The program's own views (project/routes.ts) that the account's role opens.
+const own = computed(() =>
+  PROJECT_NAV.filter((entry) => {
+    const view = router.getRoutes().find((route) => route.name === entry.name);
+    return view !== undefined && opens(view.meta, props.grants);
+  }),
+);
 const administration = computed(() =>
   router.getRoutes().some((view) => view.meta.area === "admin" && opens(view.meta, props.grants)),
 );
@@ -49,7 +57,11 @@ const workbench = __WORKBENCH__;
 
 <template>
   <ul class="navbar-nav" :aria-label="t('vue.app.nav')">
-    <!-- The program's own views stand here, above "System". -->
+    <!-- The program's own views stand here, above "System" (project/routes.ts). -->
+    <BNavItem v-for="entry in own" :key="entry.name" :to="{ name: entry.name }">
+      <span class="nav-link-icon"><component :is="entry.icon" class="icon" aria-hidden="true" /></span>
+      <span class="nav-link-title">{{ t(entry.title) }}</span>
+    </BNavItem>
     <li class="nav-item">
       <button
         type="button"

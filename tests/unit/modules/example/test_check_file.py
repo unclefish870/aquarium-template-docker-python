@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app.entrypoints.cli import render
+from app.entrypoints.cli import render_project as render
 from app.kernel.errors import PathNotAllowedError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.files import FileExistsAlreadyError

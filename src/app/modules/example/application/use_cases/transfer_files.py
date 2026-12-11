@@ -1,6 +1,6 @@
 """Use cases of the purpose `files`: upload a file to the data volume, download one from it.
 
-They show how a module offers uploads and downloads (module `transfer`): bootstrap.py registers
+They show how a module offers uploads and downloads (module `transfer`): wiring.py registers
 them as a purpose, and the module never speaks HTTP itself.
 """
 

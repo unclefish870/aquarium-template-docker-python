@@ -1,6 +1,6 @@
 ---
 name: aquarium-architecture
-description: "Where code belongs in an Aquarium program: the modular monolith (business modules with domain, application and adapters; kernel; platform), the composition root bootstrap.py, cutting modules, public interfaces, modules working together without imports, ports and their depth, import-linter contracts, one canonical pattern per concept, the error hierarchy, the Glass Wall, the Aquarium Principles as measure of a new idea, building blocks (kept, pruned, restored, markers), reviewing the structure. Use when: planning the module cut, adding or splitting a module, deciding where code goes, letting one module use another, designing a port, wiring in bootstrap.py, an import-linter contract or layout test fails, keeping, pruning or restoring a building block, editing a file with block markers, reviewing the architecture. Not for: writing a command, use case or job (aquarium-backend), tables, documents and the gateways' use (aquarium-data), the Vue app's folders (aquarium-frontend), tests and gates (aquarium-testing)."
+description: "Where code belongs in an Aquarium program: the modular monolith (business modules with domain, application and adapters; kernel; platform), the composition root bootstrap.py, cutting modules, public interfaces, modules working together without imports, ports and their depth, import-linter contracts, one canonical pattern per concept, the error hierarchy, the Glass Wall, the Aquarium Principles as measure of a new idea, building blocks (kept, pruned, restored, markers), reviewing the structure. Use when: planning the module cut, adding or splitting a module, deciding where code goes, letting one module use another, designing a port, wiring in wiring.py, an import-linter contract or layout test fails, keeping, pruning or restoring a building block, editing a file with block markers, reviewing the architecture. Not for: writing a command, use case or job (aquarium-backend), tables, documents and the gateways' use (aquarium-data), the Vue app's folders (aquarium-frontend), tests and gates (aquarium-testing)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -14,10 +14,10 @@ Every Aquarium program has the same shape, and the shape is checked, not just de
 1. **Business modules** under `src/app/modules/<name>/`, each a hexagon of `domain/`, `application/` and `adapters/`
    (ARC-01, ARC-02). A module is a business area with its own use cases and data, never a technical category (ARC-03).
 2. **Shared below, wired above.** The kernel and the platform serve every module; the catalog and the entry points
-   reach the modules only through their public interfaces; `bootstrap.py` alone knows every part and wires them
-   (ARC-04, ARC-05, ARC-13).
+   reach the modules only through their public interfaces; `bootstrap.py` alone knows every part and wires them, the
+   program's own modules through `wiring.py` (ARC-04, ARC-05, ARC-13).
 3. **Modules never import each other** unless the plan declares it. They work together through ports that
-   `bootstrap.py` fills, so each module can change its inside freely (ARC-04).
+   the wiring fills, so each module can change its inside freely (ARC-04).
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
 the map of all skills are there. How a program function is written inside this shape is in `aquarium-backend`; how
@@ -32,10 +32,12 @@ data is stored behind the ports in `aquarium-data`.
 | `modules/<m>/domain/` | values, rules, results and errors as frozen dataclasses and `AppError` subclasses | `kernel`, the standard library | the module's rules |
 | `modules/<m>/application/` | `use_cases/`, `ports/` (`Protocol`s), `settings.py` | its own `domain`, `kernel`, the standard library | every program function |
 | `modules/<m>/adapters/` | what fulfills the ports: Django models and stores, SQLAlchemy stores, file stores, tool wrappers, calls out | its ports and domain, `kernel`, `platform`, libraries | the module's I/O |
-| `modules/<m>/__init__.py` | the public interface: the names others may import, in `__all__` | – | every name `bootstrap.py` and the catalog need |
+| `modules/<m>/__init__.py` | the public interface: the names others may import, in `__all__` | – | every name `wiring.py` and the catalog need |
 | `catalog/` | every command, defined once (CLI-02) | `kernel`, public interfaces | the catalog entries |
 | `entrypoints/` | CLI, shell, web, API, MCP, the job runner, the clock; thin (ARC-13) | `catalog`, `kernel`, `platform`, what a use case returns | nothing |
-| `bootstrap.py` | the composition root: builds settings, adapters and use cases and hands them to the entry points | everything | the wiring of every use case and adapter |
+| `bootstrap.py` | the composition root of Aquarium Core: builds settings, adapters and use cases and hands them to the entry points | everything | nothing (QUA-14) |
+| `project_parts.py` | `ProjectParts`: the registers a module adds to and the parts of Core it uses | everything but `bootstrap` and `entrypoints` | nothing; a part it lacks is a change of Core |
+| `wiring.py` | the project's wiring: `wire_<module>(parts)` in `WIRINGS`, `SETTINGS`, `DJANGO_APPS`, `EXTERNAL_MODELS` | everything but `bootstrap` and `entrypoints` | the wiring of every use case and adapter of its modules |
 | `__main__.py`, `processes.py`, `stewards.py`, `scribing.py`, `watching.py` | the entries of the processes, part of the composition root | – | nothing |
 
 Domain and application import no third-party package at all
@@ -53,7 +55,7 @@ Ask in this order; the first answer that fits decides.
 | needs something from outside the module: storage, files, a tool, a service, the clock, another module | a port in `application/ports/`, named after what the module needs (§5) |
 | talks to Django, SQLite, SQLAlchemy, a file, a process, the network | an adapter in `adapters/`, behind that port |
 | takes input from a person or a program and shows a result | nothing new: the catalog entry; the entry points follow (ARC-13) |
-| creates objects and connects them | `bootstrap.py` |
+| creates objects and connects them | `bootstrap.py`; for the program's own modules `wiring.py` |
 | is a service every module needs in the same way and holds no business | already in the platform; a program uses it, never writes a second one (ARC-08) |
 | is a type every module and entry point must agree on | already in the kernel; a program's own types stay in its modules |
 | belongs to no business area | a missing business area, or code nobody needs; never `utils`, `helpers`, `common` |
@@ -73,9 +75,11 @@ The plan's module cut names it (ARC-03, PLN-10). A module that the plan does not
 4. **Domain, ports, use cases** for the first function, as `aquarium-backend` §2 walks it; the module's docstring in
    `__init__.py` says what the module is for, and `__all__` lists what others may import (ARC-04).
 5. **Tables:** with its own tables an app in `adapters/apps.py` derived from `ProgramApp`, its line in `DJANGO_APPS`
-   (`aquarium-data` §4). **Settings:** `application/settings.py` and its entry in `MODULE_SETTINGS`.
-6. **Wiring** in `bootstrap.py`: adapters built once, use cases under their command keys in `actions`, its
-   cleanups, tasks, purposes and wrappers in their registries (§4).
+   of `wiring.py` (`aquarium-data` §4). **Settings:** `application/settings.py` and its entry in `SETTINGS` of
+   `wiring.py`.
+6. **Wiring** in `src/app/wiring.py`: a function `wire_<name>(parts)` in `WIRINGS`, adapters built once, use cases
+   under their command keys in `parts.actions`, its cleanups, tasks, purposes and wrappers in their registers of
+   `ProjectParts` (§4). Never in `bootstrap.py`, which belongs to Aquarium Core (QUA-14).
 7. **Tests** mirror the code: `tests/unit/modules/<name>/`, fakes in `tests/fakes/<thing>.py`, contract tests in
    `tests/contract/` (QUA-09).
 8. **Docs:** its row in "Modules" and in "Ports and adapters" of `docs/architecture.md`.
@@ -90,8 +94,8 @@ in this order of preference:
 
 | Way | When | How |
 | --- | --- | --- |
-| **Its own port**, filled by `bootstrap.py` | a module needs something done that another module can do | the port in the consumer, named after its need (`ChangeGuard` in `example`); `bootstrap.py` hands in the provider's use case (`ProtectChange` of `protection`) |
-| **An extension point of the base**, matched by shape | the base runs a kind of work for every module: tasks, job starts and endings, account cleanups, upload and download purposes, tool wrappers | the module's class has the shape of the `Protocol` (`Task`, `AccountCleanup`) without importing it; `bootstrap.py` registers it (`tasks`, `parts.wired.account_cleanups`, `uploads`, `wrappers`) |
+| **Its own port**, filled by the wiring | a module needs something done that another module can do | the port in the consumer, named after its need (`ChangeGuard` in `example`); the wiring hands in the provider's use case (`parts.protect`, `ProtectChange` of `protection`) |
+| **An extension point of the base**, matched by shape | the base runs a kind of work for every module: tasks, job starts and endings, account cleanups, upload and download purposes, tool wrappers | the module's class has the shape of the `Protocol` (`Task`, `AccountCleanup`) without importing it; `wiring.py` registers it (`parts.tasks`, `parts.account_cleanups`, `parts.uploads`, `parts.wrappers`) |
 | **A declared dependency** | a module works with another's values themselves (an `Invoice` reads an `Order`) | the plan's module cut names it under "Depends on"; one line `ignore_imports` in the independence contract lets only the application import only the public interface; never in a cycle |
 
 A declared dependency, in `pyproject.toml`:
@@ -245,11 +249,11 @@ QUA-13 (in `aquarium-testing`); PLN-05, PLN-10 (in `aquarium-planning`); SET-03 
 | `services.py`, `managers.py`, a service layer beside the use cases | a use case per program function in `application/use_cases/` (ARC-08) |
 | `utils/`, `helpers/`, `common/`, `core/` as a module | the business area the code belongs to; shared services are already in the platform |
 | `from app.modules.orders.domain.order import Order` in another module | the public interface, and only with a declared dependency; usually a port of its own (§4) |
-| one module calling another's use case directly | a port in the caller, filled by `bootstrap.py` |
+| one module calling another's use case directly | a port in the caller, filled by the wiring |
 | an ABC for a port, a port for every class "for testability" | a `Protocol` at an edge, with a fake and a contract test (ARC-06, QUA-09) |
 | a library's or tool's terms, options or errors in a use case ("it has a good API") | the program's standard language at the port; the adapter translates (ARC-06) |
 | a `FIELD_MAP = {...}` from standard names to a tool's names in the adapter | rows of a translation table in the reference database, read by the adapter (ARC-06, DAT-15) |
-| a dependency injection container, a service locator, a registry at module level | `bootstrap.py` builds and connects everything (ARC-01) |
+| a dependency injection container, a service locator, a registry at module level | `bootstrap.py` and `wiring.py` build and connect everything (ARC-01) |
 | Pydantic models or Django models as domain objects | frozen, slotted dataclasses; models stay in the adapters (ARC-07) |
 | a module-level dict as a cache, a singleton holding state | the database, or the cache of its kind (ARC-01, DAT-18) |
 | a plugin system, an entry point group, "extensible later" | the extension points the base has; anything more waits for a requirement (ARC-02, PRI-11) |
@@ -263,7 +267,7 @@ QUA-13 (in `aquarium-testing`); PLN-05, PLN-10 (in `aquarium-planning`); SET-03 
 - A module that imports another module's inside, an undeclared or cyclic dependency between modules.
 - Business logic in the kernel, the platform, the catalog, an entry point, a model or a template.
 - A port inside a module, a port without a fake and its contract test, an adapter returning a model or a row.
-- An object made outside `bootstrap.py` that another part depends on; state for all users in a process's memory.
+- An object made outside `bootstrap.py` and `wiring.py` that another part depends on; state for all users in a process's memory.
 - A second pattern for a concept the template already has.
 - A contract, a structural test or an exception list loosened to make a gate green.
 - A file without an owner in `blocks.toml`; a block marker removed or moved by hand; a block restored from another

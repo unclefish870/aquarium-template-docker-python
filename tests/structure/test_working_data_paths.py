@@ -14,6 +14,7 @@ from blocks import ROOT
 # Where the folders of working data may be read, and why.
 ALLOWED = {
     "src/app/bootstrap.py": "the wiring: hands the folders to the file gateway and its users",
+    "src/app/wiring.py": "the project's wiring: hands the folders to its modules' file stores",
     "src/app/platform/gateways/file_gateway/__init__.py": "the file gateway: its areas",
     "src/app/kernel/paths.py": "the definition of the paths",
     # Only the volume's free space and whether it can be written, through VolumeProbe; no file.

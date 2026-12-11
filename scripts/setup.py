@@ -1254,7 +1254,8 @@ def _write_project_section(root: Path, created: list[str], git_files: list[str])
         if owner_name != "project"
         for glob in globs
     ]
-    candidates: set[str] = set()
+    # The template's starting files for the project (its own registers) stay the project's.
+    candidates: set[str] = set(prune.manifest_owners(manifest).get("project", []))
     for name in ("README.md", "SECURITY.md", "CHANGELOG.md"):
         if (root / name).is_file():
             candidates.add(name)

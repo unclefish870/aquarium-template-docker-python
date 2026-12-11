@@ -150,8 +150,8 @@ must fit, and its label must exist in the texts.
 **Settings per module.** A key is `<section>.<name>`. The kernel's sections are the fields of `Settings`
 (`kernel/settings.py`), which stays as it is: a module or building block with settings brings its own section instead.
 
-- The module defines a frozen dataclass in `application/settings.py` (`ExampleSettings`) and `bootstrap.py` registers
-  it in `MODULE_SETTINGS` under the module's name; pruning the module removes both.
+- The module defines a frozen dataclass in `application/settings.py` (`ExampleSettings`) and `wiring.py` registers
+  it in `SETTINGS` under the module's name; pruning the module removes both.
 - Values users change stand in `<group name="<module>">` of `settings.xml`, values only developers set in the section
   `<module>:` of `config/backend/app_config.yaml`; a key stands in exactly one of the two files.
 - A use case gets its values as `SettingsOf(live, ExampleSettings)` (`platform/live_settings.py`), a callable that

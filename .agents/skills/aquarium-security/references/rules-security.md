@@ -48,10 +48,10 @@ data and holds no path of data; the files a tool reads and writes it gets only f
 port of the file gateway. `test_data_worlds.py` checks every wrapper.
 
 Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
-build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper it wires to the tool
+build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in `parts.wrappers` of `wiring.py`) to the tool
 directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
 asking the tool and hashing its file are kept in the file cache, so that a start measures only tools that changed
-(DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: `bootstrap.py`
+(DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: the wiring
 names the tools of a task to the jobs module, and a job of that task is queued and started only while the directory
 says each of them is there and fits.
 
@@ -136,7 +136,7 @@ reaches Compose only, never the container as a file.
 
 Secrets the program itself keeps in the database (connection tokens, webhook secrets, two-factor secrets, or a user's
 credentials for an external service) are never stored in clear text and never encrypted with a copy of a module's own:
-every module uses `Sealer` (`app.platform.sealed`, wired through `parts.sealer("<purpose>")` in `bootstrap.py`). It
+every module uses `Sealer` (`app.platform.sealed`, wired through `parts.sealer("<purpose>")`, in `wiring.py` for the program's own modules). It
 derives a separate key per named purpose from the program's secret key (`web_secret_key` or `/config/web/secret_key`,
 SEC-08) with HMAC-SHA256 and encrypts with AES-256-GCM bound to the secret's owner as associated data, so that a sealed
 value copied to another row or another purpose does not open. Both text (`seal`/`open`) and raw bytes

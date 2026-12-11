@@ -4,7 +4,7 @@
     scripts/dev scripts/external_migration.py new "<what it changes>"
     scripts/dev scripts/external_migration.py new "<what it changes>" --url postgresql+psycopg://…
 
-Alembic compares the models (`EXTERNAL_MODELS` in bootstrap.py) with a database at the newest
+Alembic compares the models (`EXTERNAL_MODELS` in wiring.py) with a database at the newest
 revision: by default a SQLite database in memory that the revisions build first, with `--url` a
 real PostgreSQL, whose types it compares more exactly. Everything runs in one transaction that is
 rolled back at the end, so that a real database stays as it was. The revision gets the next number

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.entrypoints.cli import render
+from app.entrypoints.cli import render_project as render
 from app.modules.example import FileEntry, FileList
 from app.platform.i18n import Translator, load_texts
 

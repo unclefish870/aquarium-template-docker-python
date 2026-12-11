@@ -70,7 +70,7 @@ class EndedJob(Protocol):
 
 
 class RecordChecksumRun:
-    """Keeps a finished run of `run checksum`; bootstrap.py hands it to the jobs module.
+    """Keeps a finished run of `run checksum`; wiring.py hands it to the jobs module.
 
     Args:
         history: The kept runs.

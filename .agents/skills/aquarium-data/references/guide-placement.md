@@ -137,7 +137,7 @@ by importing a constant.
 | Is it written by several processes or often? | a table (SQLite, multiwriter) |
 | Is it one nested document per subject (an account, a tool, a start), read often, replaced whole, written seldom? | a document |
 | Does it need a query across documents, a join, a sum? | a table; TinyDB is no database for that |
-| Is it bytes the program keeps for itself (a key, a generated file)? | a file under `/config/program/<module>/` through `ConfigFiles` |
+| Is it bytes the program keeps for itself (a key, a generated file)? | a file under `/config/program/<module>/` through `ConfigFiles` (`parts.files.below("program/<module>")` in `wiring.py`) |
 | Is it a definition developers keep in Git (catalog, texts, settings definition, `app_config.yaml`)? | a file in its format (FMT-01), mirrored into a table where the code queries it |
 
 A document is never the place for a value of a setting, a counter, a list that grows, or anything relational
@@ -160,7 +160,7 @@ backup = true
 
 `kept` is the bound for program data (DAT-17) and the user's answer to `data_retention` for working data. A place of a
 building block stands between its markers. The tables of `program.sqlite` need no entry of their own: their bound
-is in `STORES` or `FIXED`, and `docs/data.md` lists them.
+is in `PROJECT_STORES` or `PROJECT_FIXED` (`tests/support/project_stores.py`), and `docs/data.md` lists them.
 
 ## 8. Reviewing a module for misplaced data
 

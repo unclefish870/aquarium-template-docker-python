@@ -155,7 +155,8 @@ class LicensePolicy:
     extra_notices: dict[tuple[str, str], str]
     native_wheels: dict[str, str]
     # The user's own decisions to keep a component against a duty (PRI-08): warnings, not problems.
-    decisions: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)
+    # By ecosystem, name and version: npm may ship two versions of one package.
+    decisions: dict[tuple[str, str, str], dict[str, str]] = field(default_factory=dict)
 
 
 def normalize_package(name: str) -> str:
@@ -163,28 +164,34 @@ def normalize_package(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def policy_name(ecosystem: str, name: str) -> str:
+    """A component's name as the policy and the collections compare it: PEP 503 for Python."""
+    return normalize_package(name) if ecosystem == "python" else name.lower()
+
+
+def _policy_key(item: dict[str, Any]) -> tuple[str, str]:
+    return str(item["ecosystem"]), policy_name(str(item["ecosystem"]), str(item["name"]))
+
+
 def load_policy(root: Path = ROOT) -> LicensePolicy:
     """Loads `config/build/licenses.toml` below `root`."""
     data = tomllib.loads((root / CONFIG_PATH).read_text(encoding="utf-8"))
     policy = data["policy"]
     approved = {
-        (str(item["ecosystem"]), str(item["name"]).lower()): {k: str(v) for k, v in item.items()}
+        _policy_key(item): {k: str(v) for k, v in item.items()}
         for item in data.get("approved_weak_copyleft", [])
     }
     overrides = {
-        (str(item["ecosystem"]), str(item["name"]).lower()): {k: str(v) for k, v in item.items()}
+        _policy_key(item): {k: str(v) for k, v in item.items()}
         for item in data.get("metadata_override", [])
     }
-    extra = {
-        (str(item["ecosystem"]), str(item["name"]).lower()): str(item["note"])
-        for item in data.get("extra_notice", [])
-    }
+    extra = {_policy_key(item): str(item["note"]) for item in data.get("extra_notice", [])}
     native = {
         normalize_package(str(item["name"])): str(item["version"])
         for item in data.get("native_wheel", [])
     }
     decisions = {
-        (str(item["ecosystem"]), str(item["name"]).lower()): {k: str(v) for k, v in item.items()}
+        (*_policy_key(item), str(item.get("version", ""))): {k: str(v) for k, v in item.items()}
         for item in data.get("user_decision", [])
     }
     return LicensePolicy(
@@ -1200,7 +1207,9 @@ def _audit_vendor_copyleft(item: Component, policy: LicensePolicy, cls: str, tag
         if origin != "sources"
     ]
     if cls == "weak_copyleft":
-        approved = policy.approved_weak.get((item.ecosystem, item.name.lower()))
+        approved = policy.approved_weak.get(
+            (item.ecosystem, policy_name(item.ecosystem, item.name))
+        )
         if approved is None:
             problems.append(
                 f"{tag} ({item.license}): weak copyleft requires an entry in "
@@ -1241,18 +1250,57 @@ def _audit_component(item: Component, policy: LicensePolicy) -> list[str]:
     return [f"{tag}: unknown or missing license {item.license!r} (LIC-02)"]
 
 
-def _audit_stale_sources(targets: dict[str, Any]) -> list[str]:
-    """Finds source archives of programs the project no longer ships (LIC-04)."""
+def _audit_stale_sources(targets: dict[str, Any], policy: LicensePolicy) -> list[str]:
+    """Finds source archives the release would ship wrongly (LIC-04).
+
+    Of a program the project no longer ships, and of another version than a program under a
+    license without copyleft ships: its notice would name an old archive as its complete source.
+    A copyleft program's archive of another version is a problem of the program itself.
+    """
     files = targets.get("file", [])
-    programs = {e.get("tool") for e in files if e.get("kind") == "tool" and e.get("license")}
-    return [
-        f"{e['name']}: stale source archive in config/build/targets.toml ({e.get('tool')} is no "
-        "program of the project); remove its entry"
-        for e in files
-        if e.get("kind") == "source"
-        and e.get("tool") not in TOOLCHAIN_SOURCE_TOOLS
-        and e.get("tool") not in programs
-    ]
+    programs = {e.get("tool"): e for e in files if e.get("kind") == "tool" and e.get("license")}
+    problems = []
+    for e in files:
+        if e.get("kind") != "source" or e.get("tool") in TOOLCHAIN_SOURCE_TOOLS:
+            continue
+        program = programs.get(e.get("tool"))
+        if program is None:
+            problems.append(
+                f"{e['name']}: stale source archive in config/build/targets.toml ({e.get('tool')} "
+                "is no program of the project); remove its entry"
+            )
+        elif str(e.get("version", "")) != str(program.get("version", "")) and not classify_license(
+            str(program["license"]), policy
+        ).endswith("copyleft"):
+            problems.append(
+                f"{e['name']}: stale source archive in config/build/targets.toml (for "
+                f"{e.get('tool')} {e.get('version')}, which ships {program.get('version')}); "
+                "remove its entry"
+            )
+    return problems
+
+
+def _audit_vendor_entries(targets: dict[str, Any]) -> list[str]:
+    """Finds a vendor program whose architectures ship different versions or licenses.
+
+    The inventory, the notices and the source in the release name one version and one license
+    of a program (LIC-01, LIC-04).
+    """
+    programs: dict[str, list[dict[str, Any]]] = {}
+    for e in targets.get("file", []):
+        if e.get("kind") == "tool" and e.get("license"):
+            programs.setdefault(str(e["tool"]), []).append(e)
+    problems = []
+    for tool, entries in sorted(programs.items()):
+        for key in ("version", "license"):
+            values = sorted({str(e.get(key, "")) for e in entries})
+            if len(values) > 1:
+                problems.append(
+                    f"tool/{tool}: its architectures ship the {key}s {', '.join(values)} in "
+                    f"config/build/targets.toml; give every architecture the same {key} "
+                    "(LIC-01, LIC-04)"
+                )
+    return problems
 
 
 def _audit_native_wheels(
@@ -1287,20 +1335,22 @@ def _decided(items: list[Component], policy: LicensePolicy) -> tuple[list[str], 
     """
     problems: list[str] = []
     warnings: list[str] = []
-    used: set[tuple[str, str]] = set()
+    used: set[tuple[str, str, str]] = set()
     for item in items:
         found = _audit_component(item, policy)
-        key = (item.ecosystem, item.name.lower())
+        key = (item.ecosystem, policy_name(item.ecosystem, item.name), item.version)
+        others = sorted(k for k in policy.decisions if k[:2] == key[:2] and k != key)
         decision = policy.decisions.get(key)
-        if not found or decision is None:
+        if not found or (decision is None and not others):
             problems.extend(found)
             continue
-        used.add(key)
-        if (decision.get("version"), decision.get("license")) != (item.version, item.license):
+        used.update([key] if decision else others)
+        if decision is None or decision.get("license") != item.license:
+            made = decision or policy.decisions[others[0]]
             problems.extend(found)
             problems.append(
                 f"{item.ecosystem}/{item.name}: the user's decision in config/build/licenses.toml "
-                f"[[user_decision]] is for {decision.get('version')} ({decision.get('license')}), "
+                f"[[user_decision]] is for {made.get('version')} ({made.get('license')}), "
                 f"now {item.version} ({item.license}); decide again (PRI-08)"
             )
             continue
@@ -1335,14 +1385,15 @@ def audit_report(root: Path = ROOT, *, check_drift: bool = True) -> tuple[list[s
     runtime, _, versions = _reach_python(root)
     problems.extend(_audit_native_wheels(policy, runtime, versions))
 
-    shipped_keys = {(c.ecosystem, c.name.lower()) for c in shipped}
+    shipped_keys = {(c.ecosystem, policy_name(c.ecosystem, c.name)) for c in shipped}
     for key in sorted(policy.approved_weak):
         if key not in shipped_keys:
             problems.append(
                 f"{key[0]}/{key[1]}: stale [[approved_weak_copyleft]] entry in "
                 "config/build/licenses.toml (package is not shipped)"
             )
-    problems.extend(_audit_stale_sources(targets))
+    problems.extend(_audit_stale_sources(targets, policy))
+    problems.extend(_audit_vendor_entries(targets))
 
     if check_drift:
         notices_file = root / NOTICES_PATH

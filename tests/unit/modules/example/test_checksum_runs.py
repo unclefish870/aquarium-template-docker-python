@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.entrypoints.cli import render
+from app.entrypoints.cli import render_project as render
 from app.kernel.errors import InvocationError
 from app.modules.example import ChecksumRun, ChecksumRunList, ListChecksumRuns, RecordChecksumRun
 from app.platform.i18n import Translator, load_texts
