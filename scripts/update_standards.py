@@ -308,7 +308,8 @@ def check_updates(
         exc.close()
         reason = (
             "the repository is private or does not exist; a private one needs GH_TOKEN with "
-            "read access"
+            "read access, or, with gh signed in on the host, the newest release reads: "
+            f"gh release view -R {config.repository} --json tagName"
             if exc.code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND)
             else exc.reason
         )

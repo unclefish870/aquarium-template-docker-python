@@ -8,6 +8,11 @@
 # When the CI already ran green for the tag's commit, the gates are not run again, in a dry run too; otherwise they
 # run at the project's depth (`config/build/gates.toml`), without mutation testing (QUA-11). The job that creates
 # the release and moves the image tags checks out no repository code (SEC-11).
+#
+# The gates and the build run per architecture on GitHub-hosted runners, or on runners of the project's own when the
+# repository variables RELEASE_RUNNER_X86_64 and RELEASE_RUNNER_AARCH64 name them: one label (`release-x64`) or a JSON
+# list of labels (`["self-hosted", "linux", "arm64"]`). Validating the tag and publishing stay on GitHub-hosted
+# runners, so the tag check and the separation of the write permissions stay as they are (REL-07).
 
 name: Release
 
@@ -75,6 +80,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           IS_PRIVATE: ${{ github.event.repository.private }}
+          RUNNER_X86_64: ${{ vars.RELEASE_RUNNER_X86_64 }}
+          RUNNER_AARCH64: ${{ vars.RELEASE_RUNNER_AARCH64 }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import hashlib, json, os, pathlib, re, subprocess, tomllib
@@ -112,9 +119,37 @@ jobs:
 
           targets = tomllib.loads(pathlib.Path("config/build/targets.toml").read_text(encoding="utf-8"))
           arches = list(targets["toolchain"]["architectures"])
+
+          def runner(variable, hosted):
+              """The runner of an architecture: GitHub-hosted, or the labels the repository variable names."""
+              value = os.environ.get(variable, "").strip()
+              if not value:
+                  return hosted
+              try:
+                  labels = json.loads(value) if value.startswith("[") else [value]
+              except ValueError:
+                  labels = None
+              if not (
+                  isinstance(labels, list)
+                  and labels
+                  and all(isinstance(label, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", label) for label in labels)
+              ):
+                  raise SystemExit(
+                      f"release: {variable} is neither a runner label nor a JSON list of labels: {value!r} (REL-07)"
+                  )
+              return labels[0] if len(labels) == 1 else labels
+
           runner_map = {
-              "x86_64": {"arch": "x86_64", "runner": "ubuntu-24.04", "platform": "linux/amd64"},
-              "aarch64": {"arch": "aarch64", "runner": "ubuntu-24.04-arm", "platform": "linux/arm64"},
+              "x86_64": {
+                  "arch": "x86_64",
+                  "runner": runner("RUNNER_X86_64", "ubuntu-24.04"),
+                  "platform": "linux/amd64",
+              },
+              "aarch64": {
+                  "arch": "aarch64",
+                  "runner": runner("RUNNER_AARCH64", "ubuntu-24.04-arm"),
+                  "platform": "linux/arm64",
+              },
           }
           chosen = [runner_map[a] for a in arches if a in runner_map]
           if not chosen:
@@ -309,7 +344,8 @@ jobs:
         shell: bash
         run: |
           avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          if ((avail_kb < 20971520)); then
+          # Only a GitHub-hosted runner is cleared: a runner of the project's own keeps what is installed on it.
+          if [[ $RUNNER_ENVIRONMENT == github-hosted ]] && ((avail_kb < 20971520)); then
             sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
             avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
           fi
@@ -410,7 +446,8 @@ jobs:
         shell: bash
         run: |
           avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          if ((avail_kb < 20971520)); then
+          # Only a GitHub-hosted runner is cleared: a runner of the project's own keeps what is installed on it.
+          if [[ $RUNNER_ENVIRONMENT == github-hosted ]] && ((avail_kb < 20971520)); then
             sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
             avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
           fi

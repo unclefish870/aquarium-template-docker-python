@@ -231,6 +231,8 @@ def test_a_user_outside_the_docker_group_gets_the_command(tmp_path: Path) -> Non
     out = doctor(tmp_path, linux(tmp_path) | {"INFO_ERROR": error})
     assert "failed   Docker runs, but this user may not use it" in out
     assert 'sudo usermod -aG docker "$USER"' in out
+    assert "gives root rights on this computer" in out
+    assert "docker version shows a Client and a Server" in out
     assert out.endswith("exit 1")
 
 

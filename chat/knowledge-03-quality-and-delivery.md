@@ -9630,6 +9630,13 @@ release.yml -f tag=vX.Y.Z`; `-f dry_run=true` runs the same checks and builds wi
    binaries among it (REL-01, LIC-04), and checks every attachment; the draft is published only after that and the
    user's yes. GitHub sets "Latest" when the draft is published, not when it is created.
 
+The gates and the build run per architecture on GitHub-hosted runners, or on runners of the project's own
+(self-hosted) when the repository variables `RELEASE_RUNNER_X86_64` and `RELEASE_RUNNER_AARCH64` name them: one label
+or a JSON list of labels; any other value stops the release. Validating the tag and publishing always run on
+GitHub-hosted runners, so the tag check, the separate job with the write permissions (SEC-11) and the draft that waits
+for the user's yes stay the same whichever runner builds. A runner of the project's own is the user's choice and
+machine (`guide-publishing.md` §3); the workflow never clears it as it clears a GitHub-hosted one.
+
 **Why.** A release built only by the workflow, from a tag that matches the version, is reproducible and provable.
 Separating the tag from the release lets every milestone carry its version on GitHub without publishing each one.
 
@@ -9827,7 +9834,8 @@ recorded (`scripts/update_standards decline <version>`, stored in `declined` in 
 not offered again. A decline holds for exactly that version: the newest one not declined is offered, also a minor
 version after a declined major, and `scripts/update_standards apply` without `--version` never takes a declined one.
 Without network access the check is skipped with a short note; a private template repository answers only with
-`GH_TOKEN` set, and the check says so. The check can be switched off (`update_check = false` in `[standards]`).
+`GH_TOKEN` set, and the check says so and names the read-only way through `gh` signed in on the host
+(`gh release view -R <repository> --json tagName`). The check can be switched off (`update_check = false` in `[standards]`).
 
 **Why.** Users do not watch the template repository. A short check at natural starting points keeps projects current
 without nagging.
@@ -10140,6 +10148,27 @@ A dry run (`-f dry_run=true`) builds the images and archives for every chosen ar
 private repository that costs runner minutes, and the gates on top when the tag's CI was not green. The agent offers it
 only when the user wants to see the build before publishing, with its cost, and the user decides.
 
+**On a runner of your own.** A project that wants its images built on its own machine, for example a private program
+whose image the server pulls from `ghcr.io`, registers a self-hosted runner for the repository and names it in a
+repository variable per architecture (REL-07):
+
+```bash
+gh variable set RELEASE_RUNNER_X86_64 --body release-x64                          # one label
+gh variable set RELEASE_RUNNER_AARCH64 --body '["self-hosted", "linux", "arm64"]'  # or a JSON list of labels
+gh variable delete RELEASE_RUNNER_X86_64                                         # back to GitHub-hosted
+```
+
+The gates and the build then run there; validating the tag and publishing stay on GitHub-hosted runners, so the tag
+check, the separate job with the write permissions and the draft that waits for the user's yes do not change. Setting
+a variable is a change to the repository's settings: the agent proposes it and runs it only after the user's yes
+(GIT-10). The runner needs:
+
+- Linux on the architecture it builds, with Docker Engine and buildx, Git, Bash and `gh` or `curl`, and at least
+  12 GiB free on `/`; the workflow checks the space and never deletes anything on it;
+- registration for this repository only, ideally ephemeral (a fresh runner for every job), on a machine that holds
+  nothing else worth protecting: the job runs the project's code and holds a token that may push its images;
+- in a public repository, never a label the CI uses as well: the release starts only by hand, the CI on pull requests.
+
 ## 4. The release notes
 
 The release page is written from the changelog, nothing by hand on GitHub:
@@ -10218,7 +10247,7 @@ scripts/update_standards check
 | `standards are current` | nothing; no word to the user |
 | `check skipped (update_check = false …)` | nothing; the user switched it off |
 | `check skipped (cannot reach …)` | one short line: "The update check was skipped (offline)." |
-| `check skipped (… private or does not exist; … GH_TOKEN …)` | one line: a private template needs `GH_TOKEN` with read access; the user decides whether to set it |
+| `check skipped (… private or does not exist; … GH_TOKEN …)` | with `gh` signed in on the host, run the `gh release view …` the message names there (read-only) and compare its tag with `version` in `[standards]`; a newer one is proposed as in §2, without `GH_TOKEN` the update itself then loads from `--from` (a checkout of the tag or the release's unpacked source archive). Without `gh`: one line, a private template needs `GH_TOKEN` with read access; the user decides whether to set it |
 | `vX was declined; waiting for a newer version` | nothing |
 | `vA -> vB (major/minor/patch …)` with the release notes and "Load the update? yes/no" | propose it (§2) |
 

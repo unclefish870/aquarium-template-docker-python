@@ -415,6 +415,10 @@ def test_a_private_template_is_named_as_such(tmp_path: Path) -> None:
     result = std.check_updates(project, fetcher=private)
     assert result.status == "offline"
     assert "private or does not exist" in result.detail
+    assert "GH_TOKEN" in result.detail
+    assert f"gh release view -R {std.load_standards(project).repository} --json tagName" in (
+        result.detail
+    )
 
 
 def test_apply_never_writes_through_a_link(tmp_path: Path) -> None:

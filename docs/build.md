@@ -402,6 +402,10 @@ The toolchain goes with every release as its attachments (REL-01); only the imag
 a project that does not publish are releases of their own, marked as not latest. Every publication needs the owner's
 permission (GIT-10).
 
+The release workflow runs its gates and builds on GitHub-hosted runners, or on runners of the project's own named by
+the repository variables `RELEASE_RUNNER_X86_64` and `RELEASE_RUNNER_AARCH64` (one label or a JSON list of labels);
+checking the tag and publishing always stay on GitHub-hosted runners (REL-07).
+
 ## Standards updates
 
 The project records its Aquarium version in `[standards]` of `config/build/targets.toml` (REL-12, REL-13).
@@ -411,7 +415,7 @@ building blocks, languages and unused AI tool pointers stay removed, and project
 
 | Command | What it does |
 | --- | --- |
-| `scripts/update_standards check [--include-prerelease] [--force] [--json]` | default command: read-only check against GitHub releases; skips cleanly when offline or when `update_check = false`, names a private template (it needs `GH_TOKEN`), and offers the newest version that is not declined (REL-13) |
+| `scripts/update_standards check [--include-prerelease] [--force] [--json]` | default command: read-only check against GitHub releases; skips cleanly when offline or when `update_check = false`, names a private template (it needs `GH_TOKEN`, or `gh` signed in on the host reads the newest release), and offers the newest version that is not declined (REL-13) |
 | `scripts/update_standards apply [--version <ver>] [--from <path>] [--include-prerelease] [--dry-run]` | verifies every skill's `SHA256SUMS`, replaces template-owned files (never through a link), updates `[standards]` and prints changelog/migration notes (REL-12); without `--version` never a declined version; `--from` may lie outside the project |
 | `scripts/update_standards decline <version>` | records exactly this version in `[standards].declined` so it is not offered again (REL-13) |
 

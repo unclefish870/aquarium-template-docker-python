@@ -222,6 +222,10 @@ dazu: Dein Projekt bekommt seine eigene Geschichte und kein Remote, das hierher 
   git commit -m "chore: start from Aquarium v1.0.0"
   ```
 
+Du willst ein Programm umwandeln, das schon in einem Repository mit seiner Geschichte liegt? Beginne genauso, zum
+Beispiel mit dem Release-Archiv: In dieser Kopie plant der Agent mit dir, und wenn du dein Repository behalten willst,
+fügt er Aquarium dort ein, und die Geschichte bleibt.
+
 **2. Prüfe deinen Rechner.**
 
 ```bash

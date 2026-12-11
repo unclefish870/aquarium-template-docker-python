@@ -303,6 +303,13 @@ release.yml -f tag=vX.Y.Z`; `-f dry_run=true` runs the same checks and builds wi
    binaries among it (REL-01, LIC-04), and checks every attachment; the draft is published only after that and the
    user's yes. GitHub sets "Latest" when the draft is published, not when it is created.
 
+The gates and the build run per architecture on GitHub-hosted runners, or on runners of the project's own
+(self-hosted) when the repository variables `RELEASE_RUNNER_X86_64` and `RELEASE_RUNNER_AARCH64` name them: one label
+or a JSON list of labels; any other value stops the release. Validating the tag and publishing always run on
+GitHub-hosted runners, so the tag check, the separate job with the write permissions (SEC-11) and the draft that waits
+for the user's yes stay the same whichever runner builds. A runner of the project's own is the user's choice and
+machine (`guide-publishing.md` §3); the workflow never clears it as it clears a GitHub-hosted one.
+
 **Why.** A release built only by the workflow, from a tag that matches the version, is reproducible and provable.
 Separating the tag from the release lets every milestone carry its version on GitHub without publishing each one.
 
@@ -500,7 +507,8 @@ recorded (`scripts/update_standards decline <version>`, stored in `declined` in 
 not offered again. A decline holds for exactly that version: the newest one not declined is offered, also a minor
 version after a declined major, and `scripts/update_standards apply` without `--version` never takes a declined one.
 Without network access the check is skipped with a short note; a private template repository answers only with
-`GH_TOKEN` set, and the check says so. The check can be switched off (`update_check = false` in `[standards]`).
+`GH_TOKEN` set, and the check says so and names the read-only way through `gh` signed in on the host
+(`gh release view -R <repository> --json tagName`). The check can be switched off (`update_check = false` in `[standards]`).
 
 **Why.** Users do not watch the template repository. A short check at natural starting points keeps projects current
 without nagging.
