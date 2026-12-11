@@ -249,7 +249,7 @@ requirements = [
     "adaptive-concurrency", "anyio", "apprise", "asgiref", "boltons", "brotli", "cachetools", "certifi", "cffi",
     "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "diskcache", "django", "elementpath",
     "fsspec", "granian", "h11", "httpcore2", "httpx2", "idna", "markdown", "markdown-it-py", "mdurl", "oauthlib",
-    "orjson", "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments", "python-dateutil", "pyyaml",
+    "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments", "python-dateutil", "pyyaml",
     "requests", "requests-oauthlib", "rich", "sortedcontainers", "sqlparse", "stamina", "tenacity", "tinydb",
     "tinydb-smartcache", "truststore", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
 ]

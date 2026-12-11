@@ -61,7 +61,8 @@ from it, and it keeps the surrounding behavior and the user's own changes as the
 ## 4. Documentation in the same commit
 
 Before the commit, every document the step changes the truth of is brought in line, in every documentation language
-(DOC-09): the function's entry in `docs/functional-spec.md`, `docs/cli.md` and the API documents through
+(DOC-09): the function's entry in `docs/functional-spec.md` (without its line `- **Planned:** …` once the step builds
+it, DOC-05), `docs/cli.md` and the API documents through
 `scripts/dev scripts/generate_docs.py` for a new or changed command, `docs/architecture.md` for a new module or port,
 the data map in `docs/data.md` for a new table, document group or folder. The table of `aquarium-documentation` §3
 says which step touches which document. A search for the old wording (`git grep -n "<old phrase>" docs README*.md`)

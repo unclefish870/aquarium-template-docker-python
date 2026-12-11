@@ -71,9 +71,13 @@ def _make_template_tree(
 
 
 def test_real_template_passes_standards_release_check() -> None:
-    assert rel.check_release(ROOT, "1.0.0") == []
-    future = "\n".join(rel.check_release(ROOT, "1.1.0", raw_previous="1.0.0"))
-    assert "chat/core.md names Aquarium v1.0.0, expected v1.1.0" in future
+    targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
+    current = targets["standards"]["version"]
+    major, minor, _ = (int(part) for part in current.split("."))
+    following = f"{major}.{minor + 1}.0"
+    assert rel.check_release(ROOT, current) == []
+    future = "\n".join(rel.check_release(ROOT, following, raw_previous=current))
+    assert f"chat/core.md names Aquarium v{current}, expected v{following}" in future
 
 
 def test_major_release_requires_migration_notes_and_renders_guidance(tmp_path: Path) -> None:

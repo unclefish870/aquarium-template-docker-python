@@ -82,8 +82,8 @@ def test_collect_image_licenses_writes_expected_collection(tmp_path: Path) -> No
     assert (out / "THIRD_PARTY_NOTICES.md").is_file()
     aq = (out / "aquarium-template" / "LICENSE").read_text(encoding="utf-8")
     assert "Copyright (c) 2026 Andreas Manz [unclefish870]" in aq
-    assert (out / "notices" / "python-orjson.txt").is_file()
-    assert "Mozilla Public License" in (out / "notices" / "python-orjson.txt").read_text(
+    assert (out / "notices" / "python-certifi.txt").is_file()
+    assert "Mozilla Public License" in (out / "notices" / "python-certifi.txt").read_text(
         encoding="utf-8"
     )
     assert (out / "notices" / "npm-echarts.txt").is_file()
@@ -475,11 +475,11 @@ version = "3.15.2+20261123"
 license = "Python-2.0 AND CNRI-Python"
 text = "PSF LICENSE AGREEMENT"
 
-[wheel."orjson"]
-version = "{orjson}"
-x86_64 = "orjson-x86_64.whl"
-aarch64 = "orjson-aarch64.whl"
-sboms = ["orjson.cyclonedx.json"]
+[wheel."granian"]
+version = "{granian}"
+x86_64 = "granian-x86_64.whl"
+aarch64 = "granian-aarch64.whl"
+sboms = ["granian.cyclonedx.json"]
 
 [wheel."left-behind"]
 version = "1.0.0"
@@ -492,7 +492,7 @@ version = "0.8.19"
 ecosystem = "cargo"
 license = "BSL-1.0"
 source = "https://crates.io/crates/xxhash-rust/0.8.19"
-part_of = ["orjson"]
+part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["b51"]
 
@@ -502,7 +502,7 @@ version = "1.0.0"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/core_detect/1.0.0"
-part_of = ["orjson"]
+part_of = ["granian"]
 architectures = ["x86_64"]
 texts = ["a2", "m17"]
 
@@ -549,7 +549,7 @@ def _bundled(root: Path, **changes: str) -> tuple[Path, dict[str, object]]:
     _, _, versions = license_tool._reach_python(ROOT)
     path = root / "config" / "build" / "bundled_runtime.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_BUNDLED.format(orjson=changes.get("orjson", versions["orjson"])), "utf-8")
+    path.write_text(_BUNDLED.format(granian=changes.get("granian", versions["granian"])), "utf-8")
     targets = {
         "toolchain": {"architectures": ["x86_64", "aarch64"]},
         "python": {"version": changes.get("python", "3.15.2"), "build": "20261123"},
@@ -561,13 +561,13 @@ def test_compiled_in_components_come_from_the_bundled_inventory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """LIC-05: the Rust crates of the wheels and the libraries in CPython, per architecture."""
-    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "orjson")
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "granian")
     root, targets = _bundled(tmp_path)
     found = {c.name: c for c in license_tool.collect_bundled(root, targets)}
     assert set(found) == {"xxhash-rust", "core_detect", "openssl"}  # a pruned wheel's crate leaves
-    assert (found["xxhash-rust"].kind, found["xxhash-rust"].part_of) == ("rust_crate", "orjson")
-    assert found["xxhash-rust"].inclusion == "Rust crate compiled into orjson"
-    assert found["core_detect"].inclusion == "Rust crate compiled into orjson, x86-64 only"
+    assert (found["xxhash-rust"].kind, found["xxhash-rust"].part_of) == ("rust_crate", "granian")
+    assert found["xxhash-rust"].inclusion == "Rust crate compiled into granian"
+    assert found["core_detect"].inclusion == "Rust crate compiled into granian, x86-64 only"
     assert found["openssl"].part_of == "CPython (_hashlib, _ssl)"
     assert found["openssl"].inclusion == "library compiled into CPython (_hashlib, _ssl)"
     assert (found["openssl"].kind, found["openssl"].notice) == ("native_library", "")
@@ -582,7 +582,7 @@ def test_equal_license_texts_stand_once_with_every_component_that_ships_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """LIC-05: the notices, the page "About" and the image's collection keep each text once."""
-    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "orjson")
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "granian")
     root, targets = _bundled(tmp_path)
     components = license_tool.collect_bundled(root, targets)
     notices = license_tool.render_notices(components)
@@ -612,7 +612,7 @@ def test_equal_license_texts_stand_once_with_every_component_that_ships_them(
 def test_a_license_text_the_inventory_does_not_hold_stops_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "orjson")
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "granian")
     root, targets = _bundled(tmp_path)
     path = root / "config" / "build" / "bundled_runtime.toml"
     path.write_text(path.read_text(encoding="utf-8").replace('[text."b51"]', '[text."b52"]'))
@@ -637,16 +637,16 @@ def test_a_missing_or_stale_bundled_inventory_stops_the_inventory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """LIC-05: a new wheel version, a new compiled package or a new Python is never left out."""
-    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "orjson")
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name == "granian")
     with pytest.raises(license_tool.InventoryError, match=r"bundled_runtime\.toml is missing"):
         license_tool.read_bundled(tmp_path, {"python": {"version": "3.15.2", "build": "1"}})
     root, targets = _bundled(tmp_path / "old-python", python="3.15.3")
     with pytest.raises(license_tool.InventoryError, match=r"is for Python 3\.15\.2\+20261123"):
         license_tool.collect_bundled(root, targets)
-    root, targets = _bundled(tmp_path / "old-wheel", orjson="0.0.1")
-    with pytest.raises(license_tool.InventoryError, match=r"out of date for orjson 0\.0\.1"):
+    root, targets = _bundled(tmp_path / "old-wheel", granian="0.0.1")
+    with pytest.raises(license_tool.InventoryError, match=r"out of date for granian 0\.0\.1"):
         license_tool.collect_bundled(root, targets)
-    monkeypatch.setattr(license_tool, "_compiled", lambda name: name in {"orjson", "brotli"})
+    monkeypatch.setattr(license_tool, "_compiled", lambda name: name in {"granian", "brotli"})
     root, targets = _bundled(tmp_path / "new-wheel")
     with pytest.raises(license_tool.InventoryError, match=r"brotli \(not in it, but compiled\)"):
         license_tool.collect_bundled(root, targets)

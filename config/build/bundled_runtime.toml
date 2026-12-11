@@ -819,12 +819,6 @@ x86_64 = "markupsafe-3.0.4-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_6
 aarch64 = "markupsafe-3.0.4-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
 sboms = []
 
-[wheel."orjson"]
-version = "3.13.0"
-x86_64 = "orjson-3.13.0-cp315-cp315-manylinux_2_39_x86_64.whl"
-aarch64 = "orjson-3.13.0-cp315-cp315-manylinux_2_39_aarch64.whl"
-sboms = ["orjson.cyclonedx.json"]
-
 [wheel."psutil"]
 version = "7.2.2"
 x86_64 = "psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl"
@@ -972,16 +966,6 @@ architectures = ["aarch64", "x86_64"]
 texts = ["ff467b2a4422cd1f"]
 
 [[component]]
-name = "associative-cache"
-version = "3.0.1"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/associative-cache/3.0.1"
-part_of = ["orjson"]
-architectures = ["aarch64", "x86_64"]
-texts = ["954f335b8baf5e1a", "5662394bebb1a815"]
-
-[[component]]
 name = "atomic-waker"
 version = "1.1.2"
 ecosystem = "cargo"
@@ -1090,16 +1074,6 @@ source = "https://crates.io/crates/bumpalo/3.19.0"
 part_of = ["pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["954f335b8baf5e1a", "5662394bebb1a815"]
-
-[[component]]
-name = "bytecount"
-version = "0.6.9"
-ecosystem = "cargo"
-license = "Apache-2.0 OR MIT"
-source = "https://crates.io/crates/bytecount/0.6.9"
-part_of = ["orjson"]
-architectures = ["aarch64", "x86_64"]
-texts = ["6dc0e068dcf3a5bc", "3dda214a46ef7de9"]
 
 [[component]]
 name = "bytes"
@@ -2002,26 +1976,6 @@ architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
 
 [[component]]
-name = "itoap"
-version = "1.0.1"
-ecosystem = "cargo"
-license = "MIT"
-source = "https://crates.io/crates/itoap/1.0.1"
-part_of = ["orjson"]
-architectures = ["aarch64", "x86_64"]
-texts = ["55a7081ad067dba2"]
-
-[[component]]
-name = "jiff-core"
-version = "0.1.1"
-ecosystem = "cargo"
-license = "Unlicense OR MIT"
-source = "https://crates.io/crates/jiff-core/0.1.1"
-part_of = ["orjson"]
-architectures = ["aarch64", "x86_64"]
-texts = ["65314a6c96683f76", "154c1af2b38e25e5"]
-
-[[component]]
 name = "jiter"
 version = "0.19.0"
 ecosystem = "cargo"
@@ -2098,16 +2052,6 @@ ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/libc/0.2.189"
 part_of = ["cryptography"]
-architectures = ["aarch64", "x86_64"]
-texts = ["85ad950cce8752f7", "c96302294382bf16"]
-
-[[component]]
-name = "libc"
-version = "0.2.190"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/libc/0.2.190"
-part_of = ["orjson"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "c96302294382bf16"]
 
@@ -2232,16 +2176,6 @@ architectures = ["aarch64", "x86_64"]
 texts = ["283ea6cc2997a1a7", "7dc2f64024477c92"]
 
 [[component]]
-name = "no-panic"
-version = "0.1.37"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/no-panic/0.1.37"
-part_of = ["orjson"]
-architectures = ["aarch64", "x86_64"]
-texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
-
-[[component]]
 name = "num-bigint"
 version = "0.4.6"
 ecosystem = "cargo"
@@ -2287,7 +2221,7 @@ version = "1.21.4"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/once_cell/1.21.4"
-part_of = ["cryptography", "granian", "orjson"]
+part_of = ["cryptography", "granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["954f335b8baf5e1a", "30fefc3a7d6a0041"]
 
@@ -2457,7 +2391,7 @@ version = "1.0.107"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/proc-macro2/1.0.107"
-part_of = ["cryptography", "granian", "orjson", "pydantic-core"]
+part_of = ["cryptography", "granian", "pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
 
@@ -2507,7 +2441,7 @@ version = "0.29.3"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/pyo3-ffi/0.29.3"
-part_of = ["orjson", "rpds-py"]
+part_of = ["rpds-py"]
 architectures = ["aarch64", "x86_64"]
 texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
 
@@ -2617,7 +2551,7 @@ version = "1.0.47"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/quote/1.0.47"
-part_of = ["cryptography", "granian", "orjson"]
+part_of = ["cryptography", "granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
 
@@ -2877,7 +2811,7 @@ version = "0.1.5"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/simdutf8/0.1.5"
-part_of = ["granian", "orjson"]
+part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["4bf96504d6e83ce5", "1847e0e0698142ed"]
 
@@ -3037,7 +2971,7 @@ version = "3.0.6"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/syn/3.0.6"
-part_of = ["orjson", "pydantic-core"]
+part_of = ["pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
 
@@ -3283,16 +3217,6 @@ texts = ["85ad950cce8752f7", "30fefc3a7d6a0041", "361d7912957842f2"]
 
 [[component]]
 name = "unicode-ident"
-version = "1.0.26"
-ecosystem = "cargo"
-license = "(MIT OR Apache-2.0) AND Unicode-3.0"
-source = "https://crates.io/crates/unicode-ident/1.0.26"
-part_of = ["orjson"]
-architectures = ["aarch64", "x86_64"]
-texts = ["85ad950cce8752f7", "30fefc3a7d6a0041", "361d7912957842f2"]
-
-[[component]]
-name = "unicode-ident"
 version = "1.0.27"
 ecosystem = "cargo"
 license = "(MIT OR Apache-2.0) AND Unicode-3.0"
@@ -3462,16 +3386,6 @@ architectures = ["aarch64", "x86_64"]
 texts = ["667fdb63d9abc6e5"]
 
 [[component]]
-name = "xxhash-rust"
-version = "0.8.19"
-ecosystem = "cargo"
-license = "BSL-1.0"
-source = "https://crates.io/crates/xxhash-rust/0.8.19"
-part_of = ["orjson"]
-architectures = ["aarch64", "x86_64"]
-texts = ["8d8291caf1cee26d"]
-
-[[component]]
 name = "yoke"
 version = "0.7.4"
 ecosystem = "cargo"
@@ -3580,16 +3494,6 @@ source = "https://crates.io/crates/zerovec-derive/0.10.3"
 part_of = ["pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["cde87abe221f413f"]
-
-[[component]]
-name = "zmij"
-version = "1.0.23"
-ecosystem = "cargo"
-license = "MIT"
-source = "https://crates.io/crates/zmij/1.0.23"
-part_of = ["orjson"]
-architectures = ["aarch64", "x86_64"]
-texts = ["30fefc3a7d6a0041"]
 
 [[component]]
 name = "zmij"
@@ -6026,29 +5930,6 @@ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 USE OF THIS SOFTWARE, EVEN IF NOT ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.'''
 
-[text."3dda214a46ef7de9"]
-files = ["LICENSE.MIT"]
-text = '''
-Copyright (c) 2017 The bytecount Developers
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.'''
-
 [text."3e1bef82aa0dfee4"]
 files = ["LICENSE"]
 text = '''
@@ -7047,30 +6928,6 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.'''
-
-[text."55a7081ad067dba2"]
-files = ["LICENSE"]
-text = '''
-The MIT License (MIT)
- Copyright (c) 2014-2016 Milo Yip, 2020 Ryohei Machida
- 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
- 
- The above copyright notice and this permission notice shall be included in all
- copies or substantial portions of the Software.
- 
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
- EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
- MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
- IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
- DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
- OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
- OR OTHER DEALINGS IN THE SOFTWARE.'''
 
 [text."5662394bebb1a815"]
 files = ["LICENSE-MIT"]
@@ -9474,33 +9331,6 @@ SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.'''
-
-[text."8d8291caf1cee26d"]
-files = ["LICENSE"]
-text = '''
-Boost Software License - Version 1.0 - August 17th, 2003
-
-Permission is hereby granted, free of charge, to any person or organization
-obtaining a copy of the software and accompanying documentation covered by
-this license (the "Software") to use, reproduce, display, distribute,
-execute, and transmit the Software, and to prepare derivative works of the
-Software, and to permit third-parties to whom the Software is furnished to
-do so, all subject to the following:
-
-The copyright notices in the Software and this entire statement, including
-the above license grant, this restriction and the following disclaimer,
-must be included in all copies of the Software, in whole or in part, and
-all derivative works of the Software, unless such copies or derivative
-works are solely in the form of machine-executable object code generated by
-a source language processor.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
-SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
-FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
-ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.'''
 
 [text."8ee77b53f70150c2"]

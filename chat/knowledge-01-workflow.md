@@ -1,6 +1,6 @@
 # Aquarium Knowledge 1: Entry and Workflow
 
-> Aquarium v1.0.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.0.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Main skill, question technique, planning, conversion, setup, workflow, debugging, review and closing milestone.
 
 ## Contents
@@ -57,7 +57,7 @@ reasons are in the area skills (map: §7, index: [references/index.md](reference
 
 This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 
-<!-- aquarium:begin rules-summary v1.0.0 -->
+<!-- aquarium:begin rules-summary v1.0.1 -->
 1. Load the Aquarium main skill (`.agents/skills/aquarium-main/SKILL.md`) before any planning, coding, review or
    answer about this project, and the skills it names for the current phase and topic.
 2. Precedence: skill rules, then user decisions, then project rules in `AGENTS.md`, then everything else. Owner
@@ -2211,7 +2211,8 @@ its acceptance criteria IDs.
   implementation work. If the code could change without the user noticing, it does not belong here.
 - **One behavior per rule.** A rule that says two things becomes two rules; examples and special cases are written
   as cases: "when the same file is imported again, then no booking is stored twice."
-- Write the entry before the function is built (PLN-10) and keep it current with every step (DOC-09).
+- Write the entry before the function is built (PLN-10), starting with the line `- **Planned:** <step>` (DOC-05), and
+  keep it current with every step (DOC-09).
 
 ## 8. The self-check before the plan review
 
@@ -5883,7 +5884,8 @@ from it, and it keeps the surrounding behavior and the user's own changes as the
 ## 4. Documentation in the same commit
 
 Before the commit, every document the step changes the truth of is brought in line, in every documentation language
-(DOC-09): the function's entry in `docs/functional-spec.md`, `docs/cli.md` and the API documents through
+(DOC-09): the function's entry in `docs/functional-spec.md` (without its line `- **Planned:** …` once the step builds
+it, DOC-05), `docs/cli.md` and the API documents through
 `scripts/dev scripts/generate_docs.py` for a new or changed command, `docs/architecture.md` for a new module or port,
 the data map in `docs/data.md` for a new table, document group or folder. The table of `aquarium-documentation` §3
 says which step touches which document. A search for the old wording (`git grep -n "<old phrase>" docs README*.md`)

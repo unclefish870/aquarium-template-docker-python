@@ -18,7 +18,6 @@ def test_reference_tinydb_holds_shipped_components_and_no_dev_tools() -> None:
 
     for expected in (
         ("python", "django"),
-        ("python", "orjson"),
         ("python", "sortedcontainers"),
         ("python", "cachetools"),
         ("python", "tinydb-smartcache"),
@@ -42,7 +41,7 @@ def test_reference_tinydb_holds_shipped_components_and_no_dev_tools() -> None:
         ("vendored", "htmx"),
         # compiled into the shipped binaries (config/build/bundled_runtime.toml)
         ("cargo", "pyo3"),
-        ("cargo", "xxhash-rust"),
+        ("cargo", "tokio"),
         ("native", "openssl"),
         ("native", "sqlite"),
         ("native", "libffi"),
@@ -51,6 +50,8 @@ def test_reference_tinydb_holds_shipped_components_and_no_dev_tools() -> None:
         assert expected in by_key, f"missing shipped component: {expected}"
 
     assert by_key[("native", "sqlite")].part_of == "CPython (_sqlite3)"
+    # Replaced by Python's json (PYSEC-2026-4403 to 4406): neither shipped nor compiled in.
+    assert all(item.name != "orjson" and "orjson" not in item.part_of for item in components)
     texts = read_notice_texts(ROOT / "reference" / "seed" / "reference.tinydb")
     assert any("Apache License" in texts[key] for key in by_key[("native", "openssl")].texts)
     # LIC-05: every crate and library compiled into a binary ships its license texts, each once.

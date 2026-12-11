@@ -54,15 +54,13 @@ from pathlib import Path
 # Any (QUA-02): documents are schemaless by definition (DAT-07).
 from typing import Any
 
-import orjson
-
 from app.kernel.errors import AppError, ChangedMeanwhileError
 from app.kernel.events import Event
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset, from_wire
 from app.platform.documents import GROUP, DocumentsError, encode, group_file, read_file
-from app.platform.files import parse_json
+from app.platform.files import decode_json, encode_json, parse_json
 
 logger = logging.getLogger(__name__)
 
@@ -255,7 +253,7 @@ class ScribeClient:
         if changes.id is None:  # the same in every try: sent again, it is written once
             changes.id = secrets.randbelow(_ID_MOST) + 1
         wired = {"group": group, "changes": changes.wire(), "id": changes.id}
-        payload = orjson.dumps(wired) + b"\n"
+        payload = encode_json(wired) + b"\n"
         deadline = self._clock() + self._hold
         while True:
             answer = self._send(payload, deadline)
@@ -288,8 +286,8 @@ class ScribeClient:
         if not line.endswith(b"\n"):
             return None
         try:
-            answer = orjson.loads(line)
-        except orjson.JSONDecodeError:
+            answer = decode_json(line)
+        except json.JSONDecodeError:
             return None
         return answer if isinstance(answer, dict) else None
 
@@ -568,7 +566,7 @@ class _Sender(socketserver.StreamRequestHandler):
                 "params": {k: str(v) for k, v in error.params.items()},
             }
         with contextlib.suppress(OSError):  # the sender gave up meanwhile
-            self.wfile.write(orjson.dumps(answer) + b"\n")
+            self.wfile.write(encode_json(answer) + b"\n")
 
 
 def _request(line: bytes) -> tuple[str, Changeset]:
@@ -580,8 +578,8 @@ def _request(line: bytes) -> tuple[str, Changeset]:
     if not line.endswith(b"\n"):
         raise DocumentsError("documents_change_refused", detail="too large or incomplete")
     try:
-        given = orjson.loads(line)
-    except orjson.JSONDecodeError as error:
+        given = decode_json(line)
+    except json.JSONDecodeError as error:
         raise DocumentsError("documents_change_refused", detail="no JSON") from error
     if not isinstance(given, dict):
         raise DocumentsError("documents_change_refused", detail="no object")

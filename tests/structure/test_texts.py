@@ -1,7 +1,10 @@
 """Every text the program shows exists in every UI language (UI-15)."""
 
 import ast
+import builtins
+import importlib
 import re
+import sys
 import typing
 from collections.abc import Iterator
 from pathlib import Path
@@ -34,6 +37,24 @@ TEXT_CALLS = {"text": 0, "message": 0, "ask": 1, "text_in": 1}
 _FRONTEND_KEY = re.compile(r"""["'`]((?:vue|web|accounts|offline)(?:\.[a-z0-9_]+)+)["'`]""")
 
 
+def _python_error(function: ast.expr) -> bool:
+    """One of Python's own exceptions, such as `ValueError` or `json.JSONDecodeError`.
+
+    Its text is for the developer, never a text key.
+    """
+    if isinstance(function, ast.Name):
+        found = getattr(builtins, function.id, None)
+    elif (
+        isinstance(function, ast.Attribute)
+        and isinstance(function.value, ast.Name)
+        and function.value.id in sys.stdlib_module_names
+    ):
+        found = getattr(importlib.import_module(function.value.id), function.attr, None)
+    else:
+        return False
+    return isinstance(found, type) and issubclass(found, BaseException)
+
+
 def _literal_keys() -> Iterator[tuple[str, str, set[str] | None]]:
     """Text keys written as literals, with the keyword arguments given; `None` if `**` passes more.
 
@@ -45,12 +66,13 @@ def _literal_keys() -> Iterator[tuple[str, str, set[str] | None]]:
                 continue
             function = node.func
             name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", "")
-            position = 0 if name in ERRORS or name.endswith("Error") else TEXT_CALLS.get(name)
+            app_error = name in ERRORS or (name.endswith("Error") and not _python_error(function))
+            position = 0 if app_error else TEXT_CALLS.get(name)
             if position is None or len(node.args) <= position:
                 continue
             argument = node.args[position]
             if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
-                prefix = "error." if name in ERRORS or name.endswith("Error") else ""
+                prefix = "error." if app_error else ""
                 keywords = {k.arg for k in node.keywords if k.arg}
                 given = None if any(k.arg is None for k in node.keywords) else keywords
                 yield f"{path.relative_to(ROOT)}:{node.lineno}", prefix + argument.value, given
@@ -70,6 +92,22 @@ def _catalog_keys() -> Iterator[str]:
     yield from (f"option.{key}" for _, key in GLOBAL_OPTIONS)
     yield from (f"exit_code.{code.name.lower()}" for code in ExitCode)
     yield from (f"settings.source.{source}" for source in Source if source is not Source.DEFAULT)
+
+
+@pytest.mark.parametrize(
+    ("call", "python"),
+    [
+        ("ValueError('x')", True),
+        ("json.JSONDecodeError('x', '', 0)", True),
+        ("tomllib.TOMLDecodeError('x')", True),
+        ("ConfigError('config_invalid')", False),
+        ("errors.ConfigError('config_invalid')", False),
+        ("app.OwnError('x')", False),
+    ],
+)
+def test_only_pythons_own_exceptions_are_no_text_keys(call: str, python: bool) -> None:
+    function = cast("ast.Call", ast.parse(call, mode="eval").body).func
+    assert _python_error(function) is python
 
 
 def test_every_language_has_the_same_keys() -> None:

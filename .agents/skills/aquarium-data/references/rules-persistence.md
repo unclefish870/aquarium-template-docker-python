@@ -690,7 +690,7 @@ these names: "Halo" written out, with its number and its name, never a short for
 
 | Level | Name | Shared by | Built on | Kept |
 | --- | --- | --- | --- | --- |
-| Halo 1 | the blade cache | the threads of one process; each process has its own | cachetools' `TLRUCache` (`platform/cache_blade.py`), Django's cache `blade` | in the process's memory, as bytes: JSON written by orjson, or bytes as they are |
+| Halo 1 | the blade cache | the threads of one process; each process has its own | cachetools' `TLRUCache` (`platform/cache_blade.py`), Django's cache `blade` | in the process's memory, as bytes: JSON written by `files.encode_json`, or bytes as they are |
 | Halo 2 | the rack cache | every process of the container | diskcache with 16 shards and 4 more for counts (`platform/cache_backend.py`, `cache_shards.py`), Django's cache `default` | SQLite files on the tmpfs `/run/aquarium/cache`, plain JSON and raw numbers (`SafeJSONDisk`, SEC-04) |
 
 Beside Halo stand the file cache, JSON files in `/config/cache` (`platform/file_cache.py`) for what is expensive to
@@ -744,8 +744,8 @@ signing out counts at once in every process.
   and no write is dropped; any other failure fails the request or the command (`CacheError`, `cache_failed`), never a
   silent miss. A row the program never wrote is refused, removed and counted (`cache_refused`), and the value is built
   anew.
-- **What a cache takes:** Halo 1 takes what orjson writes, datetimes included, and gives back a copy the caller may
-  change; Halo 2 takes plain JSON and raw numbers, so a datetime is turned into text first. A tuple comes back as a
+- **What a cache takes:** Halo 1 takes what `files.encode_json` writes, datetimes included, and gives back a copy the
+  caller may change; Halo 2 takes plain JSON and raw numbers, so a datetime is turned into text first. A tuple comes back as a
   list, and a value JSON cannot hold, such as a `set`, is refused when it is stored. Nothing is pickled, not even
   inside a process (SEC-04).
 - **A value is built once:** `get_or_compute` builds a missing value once while the others that want the same key

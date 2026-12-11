@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -78,7 +79,8 @@ def test_check_catches_limit_version_drift_missing_refs_and_stale_files(tmp_path
     core.write_text("Aquarium v0.9.0\n" + ("x" * (chat_package.CORE_MAX_CHARS + 10)), "utf-8")
     problems = "\n".join(chat_package.check_chat_package(tree))
     assert "limit 8000" in problems
-    assert "expected v1.0.0" in problems
+    version = tomllib.loads((tree / "config/build/targets.toml").read_text(encoding="utf-8"))
+    assert f"expected v{version['standards']['version']}" in problems
     assert "does not reference knowledge-01-workflow.md" in problems
 
     # Restore core, break one knowledge file and drop an extra stale one.

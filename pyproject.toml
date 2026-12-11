@@ -3,7 +3,7 @@
 
 [project]
 name = "aquarium"
-version = "1.0.0"
+version = "1.0.1"
 description = "Rule set and template for building larger Python programs as Docker containers with any AI tool."
 readme = "README.md"
 requires-python = "==3.15.*"
@@ -29,7 +29,6 @@ dependencies = [
     "granian==2.8.9",
     "httpx2==2.16.2",
     "mcp==2.3.0",
-    "orjson==3.13.0",
     "pathvalidate==3.3.1",
     "prompt-toolkit==3.0.53",
     "psutil==7.2.2",
@@ -502,13 +501,13 @@ only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/module
 do_not_mutate = ["src/app/modules/*/application/ports/*"]
 # Files the unit tests read besides the code: frontend/src/styles/ and frontend/build/tokens.ts for the check that the
 # styles use only tokens of ui.json, frontend/stryker.config.json for the files Stryker leaves out, .agents/ for the
-# verb rule tests of test_catalog.py, chat/ for the tests of the chat package (DOC-13); LICENSE, THIRD_PARTY_NOTICES.md
-# and uv.lock for the license inventory (LIC-05), Dockerfile and .gitignore for the base image and the files the setup
-# keeps in Git (SET-07, SET-08); .git/, so that the copy counts as the dev checkout and the program skips the mount
-# check of /data (CTR-13).
+# verb rule tests of test_catalog.py, chat/ for the tests of the chat package (DOC-13), docs/ for the documents the setup
+# rewrites (SET-11); LICENSE, THIRD_PARTY_NOTICES.md and uv.lock for the license inventory (LIC-05), Dockerfile and
+# .gitignore for the base image and the files the setup keeps in Git (SET-07, SET-08); .git/, so that the copy counts
+# as the dev checkout and the program skips the mount check of /data (CTR-13).
 # mutmut copies a single file only into a folder that is already there: frontend/build/ goes as a whole.
 also_copy = [
-    ".agents/", "chat/", "config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/",
+    ".agents/", "chat/", "config/", "docs/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/",
     "frontend/package-lock.json", "frontend/stryker.config.json", ".git/", "LICENSE", "THIRD_PARTY_NOTICES.md",
     "uv.lock", "Dockerfile", ".gitignore", "biome.json",
 ]

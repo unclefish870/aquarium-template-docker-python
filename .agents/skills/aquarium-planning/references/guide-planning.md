@@ -122,7 +122,8 @@ its acceptance criteria IDs.
   implementation work. If the code could change without the user noticing, it does not belong here.
 - **One behavior per rule.** A rule that says two things becomes two rules; examples and special cases are written
   as cases: "when the same file is imported again, then no booking is stored twice."
-- Write the entry before the function is built (PLN-10) and keep it current with every step (DOC-09).
+- Write the entry before the function is built (PLN-10), starting with the line `- **Planned:** <step>` (DOC-05), and
+  keep it current with every step (DOC-09).
 
 ## 8. The self-check before the plan review
 

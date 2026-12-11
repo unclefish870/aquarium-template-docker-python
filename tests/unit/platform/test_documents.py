@@ -1,6 +1,6 @@
 """The program's documents as every process reads them (DAT-03, DAT-07).
 
-The format (orjson, TinyDB's JSON), the one open instance per file that reads again when the file
+The format (TinyDB's JSON), the one open instance per file that reads again when the file
 changed, the index, and each fault of tinydb-smartcache 2.0.0 with TinyDB 4.9 that `DocumentTable`
 mends.
 """
@@ -33,7 +33,7 @@ from app.platform.documents import (
 )
 from app.platform.memory_regulator import DOCUMENTS
 
-# orjson holds integers of 64 bits; JSON's others are refused before they are written.
+# The format holds integers of 64 bits; JSON's others are refused before they are written.
 json_values = st.recursive(
     st.none()
     | st.booleans()
