@@ -119,7 +119,6 @@ STORES = (
         ("app.platform.meter:Meter.take",),
         "platform/metrics.py",
     ),
-    # aquarium:begin block external-connections
     Store(
         "deliveries of webhooks",
         ("webhook_delivery",),
@@ -127,7 +126,6 @@ STORES = (
         ("app.modules.connections.adapters.django_connections:DjangoWebhookStore.forget",),
         "modules/connections/application/use_cases/manage_webhooks.py",
     ),
-    # aquarium:end block external-connections
     # aquarium:begin block external-access
     Store(
         "ended OAuth tokens, codes and the clients nobody used",
@@ -216,10 +214,8 @@ FIXED = {
     # aquarium:begin block external-access
     "access": "one row per access from outside, until the user deletes it",
     # aquarium:end block external-access
-    # aquarium:begin block external-connections
     "connection": "one row per service or named instance the program calls, until `del connection`",
     "webhook": "one row per webhook, until `del webhook`",
-    # aquarium:end block external-connections
     "media_type": "shipped reference data, replaced with each update",
     **PROJECT_FIXED,
 }

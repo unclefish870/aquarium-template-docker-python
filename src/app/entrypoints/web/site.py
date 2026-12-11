@@ -169,11 +169,9 @@ class WebParts:
     # The consent page's "Allow": a user connects an MCP client (UI-03, MCP-05); `None` in tests.
     connect: ClientConsent | None = None
     # aquarium:end block external-access
-    # aquarium:begin block external-connections
     # Posts the due deliveries of the webhooks (UI-20); the worker process calls it every few
     # seconds.
     deliver_webhooks: Callable[[], None] = lambda: None
-    # aquarium:end block external-connections
 
 
 class Site:

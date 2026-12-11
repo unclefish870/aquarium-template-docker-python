@@ -15,7 +15,7 @@ from pathlib import Path
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Settings
 from app.modules.accounts import AccountCleanup
-from app.modules.connections import Connections  # aquarium:block external-connections
+from app.modules.connections import Connections
 from app.modules.jobs import JobEnding, JobRunner, JobStart, Task
 from app.modules.jobs.adapters.django_jobs import DjangoJobStore
 from app.modules.protection import ProtectChange
@@ -23,7 +23,7 @@ from app.modules.system import AccountDocuments
 from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
 from app.modules.transfer import DownloadPurpose, UploadPurpose
 from app.platform.config_files import ConfigFiles
-from app.platform.gateways.file_gateway.area import LocalArea
+from app.platform.gateways.file_gateway import Area
 from app.platform.gateways.relational_gateway.connection import (  # aquarium:block external-db
     ExternalDatabase,  # aquarium:block external-db
 )  # aquarium:block external-db
@@ -67,7 +67,7 @@ class ProjectParts:
         tools: Runs an external program with the time limit of `tools.timeout_seconds`.
         protect: Keeps a file a job changes for `undo job` (DAT-12).
         now: The time now, in UTC.
-        connections: Other services (UI-20).  # aquarium:block external-connections
+        connections: Other services (UI-20).
         external_db: Its own external database (DAT-13).  # aquarium:block external-db
     """
 
@@ -83,7 +83,7 @@ class ProjectParts:
     account_documents: list[AccountDocuments]
     cleanups: dict[str, Callable[[], int]]
     paths: AppPaths
-    areas: Mapping[Path, LocalArea]
+    areas: Mapping[Path, Area]
     files: ConfigFiles
     settings: Settings
     live: LiveSettings
@@ -97,5 +97,5 @@ class ProjectParts:
     tools: ToolRunner
     protect: ProtectChange
     now: Callable[[], datetime]
-    connections: Connections  # aquarium:block external-connections
+    connections: Connections
     external_db: ExternalDatabase  # aquarium:block external-db

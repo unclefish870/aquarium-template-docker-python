@@ -6,7 +6,7 @@
 import { useQuery } from "@pinia/colada";
 import {
   BookOpen, // aquarium:block external-access
-  Cable, // aquarium:block external-connections
+  Cable,
   Gauge,
   History,
   KeyRound,
@@ -41,7 +41,7 @@ const all: Tile[] = [
   { name: "accesses", to: { name: "allAccesses" }, icon: Plug },
   { name: "api", to: { name: "api" }, icon: BookOpen },
   // aquarium:end block external-access
-  { name: "connections", to: { name: "connections" }, icon: Cable }, // aquarium:block external-connections
+  { name: "connections", to: { name: "connections" }, icon: Cable },
   ...PROJECT_ADMIN_TILES.map((tile) => ({ name: tile.name, to: { name: tile.route }, icon: tile.icon })),
 ];
 const tiles = computed(() => {

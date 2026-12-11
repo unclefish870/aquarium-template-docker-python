@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// The dialog that creates or edits a connection (UI-20, block `external-connections`): its address, the way a call
-// signs in of those its need offers, the header of the way `header`, and the time limit; or, on its own, its secret,
-// which is sent once and never shown again. Every change asks for the signed-in user's password first
+// The dialog that creates or edits a connection (UI-20): its address, the way a call
+// signs in of those its need offers, the header of the way `header`, the pinned host key of an SFTP server, and the
+// time limit; or, on its own, its secret, which is sent once and never shown again (a private key only as the Docker
+// secret). Every change asks for the signed-in user's password first
 // (`reauthenticate`). An address without TLS works, and the dialog says plainly that calls and their secret then travel
 // readable.
 import { BAlert, BButton, BFormGroup, BFormInput, BFormSelect, BModal } from "bootstrap-vue-next";
@@ -41,6 +42,7 @@ const form = reactive<NewConnectionForm>({
   auth: "none",
   header: "",
   timeout: 30,
+  hostKey: "",
 });
 const secretValue = ref("");
 const wrong = ref<string | undefined>(undefined);
@@ -91,6 +93,12 @@ const ways = computed(() =>
   authOffered.value.map((value) => ({ value, text: t(`connections.auth.${value}`) })),
 );
 const plain = computed(() => form.url.trim().startsWith("http://"));
+// An SFTP server: an address with a user, its pinned host key, and a private key only as the Docker secret.
+const sftp = computed(() => !props.creating && props.connection?.kind === "sftp");
+const keyOnlyDocker = computed(() => props.connection?.auth === "key");
+const urlWrong = computed(
+  () => wrong.value !== undefined && wrongField.value !== "name" && wrongField.value !== "host_key",
+);
 const title = computed(() => {
   if (props.creating) {
     return t("vue.connections.new_connection");
@@ -140,7 +148,7 @@ async function save(): Promise<void> {
       : await runConfirmed(
           commands.editConnection,
           { title: title.value, question: t("vue.connections.edit_question", named), action: t("vue.connections.save") },
-          () => editConnection(editInput(connection.name, form)),
+          () => editConnection(editInput(connection.name, form, sftp.value)),
         );
     if (report !== null) {
       feedback.notify(t(props.secret ? "connections.secret_set" : "connections.changed", named));
@@ -176,7 +184,12 @@ async function save(): Promise<void> {
       <p v-if="purpose" class="text-secondary mb-0">
         {{ purpose }}
       </p>
-      <template v-if="secret && !creating">
+      <template v-if="secret && !creating && keyOnlyDocker">
+        <BAlert :model-value="true" variant="info" class="mb-0">
+          {{ t("vue.connections.key_docker_only", { connection: connection?.name ?? "" }) }}
+        </BAlert>
+      </template>
+      <template v-else-if="secret && !creating">
         <BFormGroup
           :label="t('vue.connections.secret_label')"
           :label-for="`${id}-secret`"
@@ -222,17 +235,17 @@ async function save(): Promise<void> {
         <BFormGroup
           :label="t('vue.connections.url')"
           :label-for="`${id}-url`"
-          :description="t('vue.connections.url_help')"
-          :invalid-feedback="wrongField !== 'name' ? wrong : undefined"
-          :state="wrong && wrongField !== 'name' ? false : null"
+          :description="t(sftp ? 'vue.connections.url_help_sftp' : 'vue.connections.url_help')"
+          :invalid-feedback="urlWrong ? wrong : undefined"
+          :state="urlWrong ? false : null"
           class="mb-0"
         >
           <BFormInput
             :id="`${id}-url`"
             v-model="form.url"
-            type="url"
+            :type="sftp ? 'text' : 'url'"
             autocomplete="off"
-            :state="wrong && wrongField !== 'name' ? false : null"
+            :state="urlWrong ? false : null"
           />
         </BFormGroup>
         <BAlert
@@ -254,6 +267,23 @@ async function save(): Promise<void> {
           class="mb-0"
         >
           <BFormInput :id="`${id}-header`" v-model="form.header" autocomplete="off" />
+        </BFormGroup>
+        <BFormGroup
+          v-if="sftp"
+          :label="t('vue.connections.host_key')"
+          :label-for="`${id}-host-key`"
+          :description="t('vue.connections.host_key_help')"
+          :invalid-feedback="wrongField === 'host_key' ? wrong : undefined"
+          :state="wrongField === 'host_key' ? false : null"
+          class="mb-0"
+        >
+          <BFormInput
+            :id="`${id}-host-key`"
+            v-model="form.hostKey"
+            autocomplete="off"
+            spellcheck="false"
+            :state="wrongField === 'host_key' ? false : null"
+          />
         </BFormGroup>
         <BFormGroup
           :label="t('vue.connections.timeout')"

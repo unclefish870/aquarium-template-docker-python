@@ -76,7 +76,6 @@ notifications:
     - account_cleanup_failed
   timeout_seconds: 30      # how long each service may take, and how long the program waits at its end
 
-# aquarium:begin block external-connections
 connections:
   # The services the program calls (UI-20), written when the program is built; where each is and its secret are set
   # in the app (new connection, edit connection, edit connection-secret) or as the Docker secret connection_<name>.
@@ -92,7 +91,6 @@ connections:
     - process_failed
     - memory_stage
   deliveries_keep_days: 7  # how long ended deliveries of webhooks stay (DAT-17)
-# aquarium:end block external-connections
 
 web:
   password_setup: code     # how the first administrator account is set (PLN-05): code = in

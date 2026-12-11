@@ -138,7 +138,7 @@ order and fill every placeholder:
   go, and the quick start brings the image as a file (`docker load -i <program>-X.Y.Z-<arch>.tar`, CTR-14) and
   the Compose file of `deploy/compose/` copied beside it.
 - **Usage, For AI agents and scripts:** the template's lines are true for every Aquarium program; remove only the
-  lines of pruned blocks (the setup step does this for `external-access` and `external-connections`).
+  lines of pruned blocks (the setup step does this for `external-access`).
 - **Configuration, Backup, Updating:** two or three sentences each and the link; the detail lives in `docs/`.
 - **Security:** only in a project that publishes, with `SECURITY.md` (REL-11); otherwise the section goes.
 - **Credits** keep the line "Built with Aquarium" and the copyright (LIC-01).

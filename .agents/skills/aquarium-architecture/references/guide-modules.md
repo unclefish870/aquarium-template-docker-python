@@ -30,8 +30,8 @@ The module cut is part of the plan, for the whole program, even when the first v
 fall into two groups that share no data and no words is two modules. Three to eight modules are common for a
 larger program; a small one may have one.
 
-**What the base already has.** `system`, `accounts`, `jobs`, `schedules`, `backup`, `transfer` and `protection` are
-base modules, and the building blocks bring `connections` and `dashboard`. A program never writes a second one of
+**What the base already has.** `system`, `accounts`, `jobs`, `schedules`, `backup`, `transfer`, `protection` and
+`connections` are base modules, and the building block `dashboard` brings `dashboard`. A program never writes a second one of
 these: it builds on them (ARC-15 "Build on what is there"). Batch work is a task of the module that owns the work, run
 by `jobs`; a timed run is a `schedulable` command, kept by `schedules`; an upload is a purpose of `transfer`.
 

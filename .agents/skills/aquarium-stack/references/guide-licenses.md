@@ -56,7 +56,7 @@ A dual license ("MIT OR Apache-2.0") is read as the user may choose; the more pe
 | --- | --- | --- | --- |
 | Permissive (MIT, BSD, Apache-2.0, ISC, PSF, Zlib, 0BSD, Unlicense, CC0 …) | yes | yes | yes |
 | Font (OFL-1.1) | as font files, unchanged, with the text; never sold alone; a changed font without its reserved names | yes | yes |
-| Weak copyleft (LGPL, MPL-2.0) | only unchanged and replaceable (a package file of its own in the image), with license text and source reference, after the user's decision (W3) | as Debian's package, or from its vendor with its source archive in the release and an approval (LIC-04) | yes; the audit does not ask |
+| Weak copyleft (LGPL, MPL-2.0, EPL-2.0) | only unchanged and replaceable (a package file of its own in the image), with license text and source reference, after the user's decision (W3) | as Debian's package, or from its vendor with its source archive in the release and an approval (LIC-04) | yes; the audit does not ask |
 | Strong copyleft (GPL) | never | as Debian's package, whose source the release carries, or from its vendor with its source archive in the release (LIC-04) | yes, when it does not restrict publishing the project |
 | Network copyleft (AGPL) | never | only after the user's explicit decision (W3), as Debian's package or from its vendor with its source archive in the release (LIC-04) | refused by the audit |
 | Not open source, unclear, none | only on the user's explicit wish; publishing advised against (PRI-08) | the same | a good reason and the user's consent |

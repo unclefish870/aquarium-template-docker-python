@@ -99,6 +99,8 @@ Aquarium brings the frame that every such program needs. Your program is what yo
 - **Users and sign-in.** Three fixed roles and roles of your own, and sign-in protection that slows attackers down
   instead of locking people out.
 - **Notifications** to ntfy, Gotify, e-mail, Telegram, Matrix and other services.
+- **Calls to other services.** Your program calls their APIs through one way out, set up in the app with address and
+  secret, and tells them through webhooks when something happened.
 - **Logs with error IDs, an event table and `/metrics`** in the format Prometheus reads.
 
 **Building blocks**
@@ -112,7 +114,6 @@ packages and texts.
 | `two-factor` | sign-in with a second factor from an authenticator app, with recovery codes |
 | `backup-encryption` | backups encrypted with a password |
 | `external-access` | other programs reach yours from outside: access tokens, OAuth clients, MCP for AI agents, an API reference |
-| `external-connections` | your program calls other services and tells them through webhooks when something happened |
 | `external-db` | working data in an external database, for example PostgreSQL in a container of its own |
 | `installable-app` | the web app installs from the browser, with its own icon and window |
 | `feedback` | a sound, a spoken message or a system notification when one of your jobs has ended |
@@ -125,7 +126,7 @@ packages and texts.
 | | Today | Coming |
 | --- | --- | --- |
 | External databases, through the relational database gateway | PostgreSQL | further databases are planned |
-| Storage for working files, through the file gateway | local folders and mounted shares, such as a NAS share | further kinds of storage are planned |
+| Storage for working files, through the file gateway | local folders; mounted shares over SMB/CIFS or NFS, such as a NAS or a Windows share; folders on WebDAV servers, such as Nextcloud, ownCloud or a NAS; folders on SFTP servers | further kinds of storage are planned |
 
 This list is not a limit. A database or a kind of storage that is not on it can be added as an adapter behind its
 gateway, by fixed rules and with the same contract tests.
@@ -161,7 +162,8 @@ around your program. What the program does, and how it looks, is up to you.
   not the aquarium. Aquarium itself appears only in small print, like the other packages your program is built from:
   with its version in `--version` and on the About page, and with its license in `THIRD_PARTY_NOTICES.md`. The line
   `built with Aquarium` under the banner is yours to keep or remove.
-- **Where the working data lives.** In files on a volume or a NAS share, in an external database, or in both.
+- **Where the working data lives.** In files on a volume, a NAS share or a WebDAV or SFTP server, in an external
+  database, or in both.
 - **More than the stack.** What the stack does not cover can be added: a library, a tool, a function nobody foresaw.
   The rules say how, not whether. Extensions are welcome.
 - **Your call on the rules.** In your own project you can loosen a rule or test less, at your own risk. The agent
@@ -482,7 +484,7 @@ choice.
 
 | Purpose | Tool | Why this one |
 | --- | --- | --- |
-| Working files | [the file gateway](docs/architecture.md#the-glass-wall), on [fsspec](https://github.com/fsspec/filesystem_spec) and [boltons](https://github.com/mahmoud/boltons) | one way to `/data` and to mounted folders, with atomic writes |
+| Working files | [the file gateway](docs/architecture.md#the-glass-wall), on [fsspec](https://github.com/fsspec/filesystem_spec) and [boltons](https://github.com/mahmoud/boltons) | one way to `/data`, to mounted folders and to folders on WebDAV and SFTP servers, with atomic writes |
 | An external database | [the relational database gateway](docs/architecture.md#the-glass-wall), on [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic) and [psycopg](https://github.com/psycopg/psycopg) | [PostgreSQL](https://github.com/postgres/postgres) today, more are planned; a database that is not on the list comes as an adapter behind the gateway |
 | Calls to other services | [httpx2](https://github.com/pydantic/httpx2) | one way out, with time limits and checks of the address |
 | Retries | [stamina](https://github.com/hynek/stamina) | bounded retries with backoff on gateways, notifications and external tools |

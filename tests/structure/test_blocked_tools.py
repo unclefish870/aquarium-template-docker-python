@@ -34,12 +34,10 @@ def _hit(entry: dict[str, Any], what: str) -> str:
 
 # The bridges of STK-06 are the only files allowed to import `requests` or classic `httpx`.
 _OUTGOING_BRIDGES: dict[str, set[str]] = {
-    # aquarium:begin block external-connections
     "src/app/platform/outgoing_requests.py": {"requests"},
     "tests/unit/platform/test_outgoing_requests.py": {"requests"},
     "src/app/platform/outgoing_httpx.py": {"httpx"},
     "tests/unit/platform/test_outgoing_httpx.py": {"httpx"},
-    # aquarium:end block external-connections
 }
 
 

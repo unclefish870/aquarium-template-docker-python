@@ -17,8 +17,7 @@ else is the base, always there (BLK-01).
 | `external-db` | asked (`working_data`) | working data lives in an external database |
 | `installable-app` | asked | the user wants the program as an installable app |
 | `feedback` | asked | accounts should hear or be notified when their jobs end |
-| `external-access` | asked, always | other programs reach the program from outside (API with tokens, MCP); requires `external-connections` |
-| `external-connections` | asked, unless `external-access` is kept | the program calls other services or sends webhooks |
+| `external-access` | asked, always | other programs reach the program from outside (API with tokens, MCP) |
 | `sortable` | by need | a list the user reorders |
 | `dashboard` | by need | a view whose tiles the user arranges |
 | `panes` | by need | list and detail side by side, resizable |

@@ -1,4 +1,4 @@
-"""The tables of the connections and webhooks (UI-20, block `external-connections`).
+"""The tables of the connections and webhooks (UI-20).
 
 A secret set in the app and a webhook's secret are kept only encrypted (`sealed`): AES-GCM under a
 key derived from the program's secret key, bound to the row's name (sealed.py).
@@ -10,7 +10,7 @@ from django.db import models
 
 from app.platform.constraints import between, one_of
 
-AUTH_KINDS = ("none", "bearer", "header", "basic")
+AUTH_KINDS = ("none", "bearer", "header", "basic", "password", "key")
 STATES = ("waiting", "delivered", "failed")
 
 
@@ -26,6 +26,8 @@ class Connection(models.Model):
     sealed_secret: models.BinaryField[bytes | None, bytes | None] = models.BinaryField(null=True)
     timeout_seconds: models.IntegerField[int, int] = models.IntegerField()
     changed: models.DateTimeField[datetime, datetime] = models.DateTimeField()
+    # the pinned host key of an SFTP server; NULL for every other kind
+    host_key: models.TextField[str | None, str | None] = models.TextField(null=True)
 
     class Meta:
         """The table and its limits."""

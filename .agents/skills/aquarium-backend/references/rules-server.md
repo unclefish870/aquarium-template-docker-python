@@ -259,7 +259,10 @@ stay the program's.
   may call it, and a test holds the door to it; Schemathesis calls every open operation with an access's token too.
   With the block the program promises no breaking change inside `v1`: the fast gate compares `docs/openapi.json` with
   the one of the last stable version (the newest tag `vX.Y.Z` from `v1.0.0` on; 0.x promises nothing yet) with oasdiff, a change it rates breaking fails, and a breaking
-  change waits for `/api/v2/`.
+  change waits for `/api/v2/`. A set of values in an answer that a later version may add to is marked from its first
+  release on, `Annotated[Literal[...], GROWS]` or `Annotated[SomeEnum, GROWS]` (`app.kernel.json_value`): the schema
+  states it with `x-extensible-enum` as well, so a new value is no breaking change; marked later, it no longer helps,
+  because oasdiff reads the mark in the released version.
 - **HTTPS.** An access from outside presumes HTTPS; without it the program warns plainly (SEC-07).
 
 **API reference (block `external-access`).** The administration area of the Vue app has a page "API" that embeds
@@ -336,13 +339,13 @@ file would have to be copied there first.
 
 ## UI-20 Calls to other services: one way, set up in the app
 
-**Rule.** A program that calls other services, sending them commands and reading their state over their APIs, has
-the asked block `external-connections` (BLK-02, PLN-05). Every call goes the one way of `app.platform.outgoing`, the
-only module that imports `httpx2`, or through its library bridges `app.platform.outgoing_requests` (`RequestsAdapter`)
-and `app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`, imported only by module adapters whose
-library ships classic `httpx`; see STK-06); an adapter of a business module builds the request of the other API (a path
-below the connection's base address, its parameters and body) and reads the answer, and the one way does the rest
-(ARC-08):
+**Rule.** Every program can call other services, sending them commands and reading their state over their APIs: the
+calls out are part of the core (BLK-01). Every call goes the one way of `app.platform.outgoing`, the only module that
+imports `httpx2`, or through its library bridges `app.platform.outgoing_requests` (`RequestsAdapter`) and
+`app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`, imported only by module adapters whose library
+ships classic `httpx` and by the WebDAV adapter of the file gateway; see STK-06); an adapter of a business module builds
+the request of the other API (a path below the connection's base address, its parameters and body) and reads the answer,
+and the one way does the rest (ARC-08):
 
 - **Need and values.** What the program calls is fixed when it is built: each service is a need in
   `connections.needs` of `app_config.yaml`, with its purpose, the ways it may sign in (`none`, `bearer`, `header`,
@@ -359,6 +362,17 @@ below the connection's base address, its parameters and body) and reads the answ
   (`app.modules.connections.adapters.http_outside`), and `Connections.for_need` lists the instances of a `multiple`
   need, so a module chooses only among its own; a connection without its values is "not set up", and the adapter's
   command says so.
+- **File servers.** A need has a `kind`: `http` (the default, a service with an API), or `webdav` or `sftp` for a file
+  server that the file gateway reaches as a remote area, named by an entry of `external_paths` with `connection` and
+  `folder` (DAT-01); a file server's need is never `multiple`. WebDAV signs in like a service and goes the one way
+  through `routed_client` of `outgoing_httpx`, its probe a `PROPFIND` of depth 0. SFTP has an address
+  `sftp://user@host[:port]/folder` and signs in with `password` or `key`, a private key only as the Docker secret
+  `connection_<name>`, never in the app; it trusts only the host key an administrator pins (`edit connection
+  --host-key`, one line as `ssh-keyscan` shows it), without which the connection is not ready, and a host key stays
+  only with the same server. SFTP cannot go the one way: its adapter in the file gateway (`sftp.py`, asyncssh and
+  sshfs, STK-06 item 3) keeps the same boundaries: it resolves the host and refuses the same addresses before it
+  connects to the checked address, uses no agent, no `~/.ssh` and no proxy, keeps the connection's limits and refuses
+  transfers above 10 MiB in web and MCP workers (DAT-10).
 - **Only the connection's host.** A request goes to the scheme, host and port of the base address, its path below the
   base path; an absolute URL, `//`, `..` or a query in the path is refused. Redirects are followed only for `GET` and
   `HEAD`, at most three, to the same origin and never from HTTPS to HTTP. Loopback (the container itself), link-local
@@ -411,7 +425,8 @@ below the connection's base address, its parameters and body) and reads the answ
 - **Tests never reach the network:** `httpx2.MockTransport` and a resolver of their own (plus a local loopback server
   with a test resolver for streaming RSS checks); structural tests keep `httpx2`, `requests` and `httpx` in their
   three bridge files (`outgoing.py`, `outgoing_requests.py`, `outgoing_httpx.py`), `outgoing_httpx` in module adapters
-  only, and `verify=False` out of the code.
+  and the WebDAV adapter only, `asyncssh`, `sshfs` and `webdav4` in their adapters of the file gateway, and
+  `verify=False` out of the code.
 
 **Why.** Calling another service is the most common way a self-hosted program becomes a bridge into the home network:
 an address that leads to the router, a redirect to a cloud's metadata, a token in a log line, a command sent twice by

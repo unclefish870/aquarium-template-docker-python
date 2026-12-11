@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Literal
 
 from app.kernel.settings import Positive
 
@@ -12,16 +13,21 @@ class NeedSettings:
 
     Attributes:
         purpose: What the program does with it, in one sentence.
-        auth: The ways it may sign in: `none`, `bearer`, `header`, `basic`.
+        auth: The ways it may sign in: `none`, `bearer`, `header`, `basic`; for SFTP
+            `password`, `key`.
         probe: The path below the base address that tells whether it answers.
         multiple: Whether administrators may create several named connections for this need
             (`new connection <name> --need <need>`); `False` for one fixed service.
+        kind: `http` for a service with an HTTP API; `webdav` or `sftp` for a file server the
+            file gateway reaches (an entry of `external_paths` names it); a file server is never
+            `multiple`, and SFTP signs in with `password` or `key`.
     """
 
     purpose: str
     auth: tuple[str, ...]
     probe: str
     multiple: bool = False
+    kind: Literal["http", "webdav", "sftp"] = "http"
 
 
 @dataclass(frozen=True, slots=True)

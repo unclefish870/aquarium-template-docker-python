@@ -95,7 +95,14 @@ const databaseText = (database: Database) =>
 
 // How the file gateway reaches an area and what it can do there; `/config` is no area.
 type Files = StatusReport["volumes"][number]["files"];
-const CAN = ["folders", "atomic_rename", "server_side_copy", "range_reads"] as const;
+const CAN = [
+  "folders",
+  "atomic_rename",
+  "server_side_copy",
+  "range_reads",
+  "free_space",
+  "set_times",
+] as const;
 const filesText = (files: Files | null) =>
   files === null
     ? ""
@@ -106,15 +113,27 @@ const filesText = (files: Files | null) =>
           .join(", "),
       })}`;
 
+// How much is free: a folder that is missing has no free space to show.
+type Volume = StatusReport["volumes"][number];
+const freeText = (volume: Volume) => {
+  // A remote storage: its server may not answer now, or may not tell its free space.
+  if (volume.files?.reach === "remote") {
+    if (volume.free_bytes === null) {
+      return t("vue.status.unreachable");
+    }
+    if (!volume.files.free_space) {
+      return t("vue.status.free_unknown");
+    }
+  }
+  return volume.free_bytes === null ? t("vue.status.missing") : t("vue.status.free", { free: size(volume.free_bytes) });
+};
+
 // The volumes by name; the grid's slot writes the path, which the grid's titles would put in capitals, above the rest.
-// A folder that is missing has no free space to show.
 const volumes = computed(() =>
   (report.data.value?.volumes ?? []).map((volume) => ({
     key: volume.path,
     label: volume.name,
-    value: `${
-      volume.free_bytes === null ? t("vue.status.missing") : t("vue.status.free", { free: size(volume.free_bytes) })
-    }, ${
+    value: `${freeText(volume)}, ${
       volume.writable ? t("vue.status.writable") : t("vue.status.not_writable")
     }${filesText(volume.files)}`,
   })),

@@ -188,7 +188,13 @@ def test_the_capabilities_follow_the_file_system_of_the_folder(
     monkeypatch.setattr(volumes, "file_system", file_system)
     area = LocalArea("external:nas", root, own=False, writable=True)
     expected = StorageCapabilities(
-        reach=reach, folders=True, atomic_rename=True, server_side_copy=False, range_reads=True
+        reach=reach,
+        folders=True,
+        atomic_rename=True,
+        server_side_copy=False,
+        range_reads=True,
+        free_space=True,
+        set_times=True,
     )
     assert area.capabilities == expected
     assert area.below("a/b").capabilities == expected

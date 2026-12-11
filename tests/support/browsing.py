@@ -68,7 +68,7 @@ APP_PATHS = (
     "/app/admin/accesses",
     "/app/admin/api",
     # aquarium:end block external-access
-    "/app/admin/connections",  # aquarium:block external-connections
+    "/app/admin/connections",
     "/app/account",
     "/app/account/accesses",  # aquarium:block external-access
     "/app/about",

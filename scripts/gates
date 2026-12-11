@@ -299,14 +299,6 @@ check_code() {  # $1 = changed paths, $2 = tree
     selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" tests/template/test_pruned_outside.py
   fi
   # aquarium:end block external-access
-  # aquarium:begin block external-connections
-  if [[ -d tests/template ]] \
-    && { touches "$changed" 'config/build/* pyproject.toml uv.lock tests/support/blocks.py tests/template/*' \
-      || marked "$changed" external-connections; }; then
-    echo "== the program without the block external-connections: no call outside, and the copy's own tests"
-    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" tests/template/test_pruned_connections.py
-  fi
-  # aquarium:end block external-connections
   # aquarium:begin language de
   german="$PRUNE config/frontend/i18n/* config/settings/settings.xml src/app/kernel/settings.py"
   if [[ -d tests/template ]] && { touches "$changed" "$german" || marked "$changed" de; }; then

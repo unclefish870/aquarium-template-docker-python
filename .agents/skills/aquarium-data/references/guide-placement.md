@@ -47,7 +47,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | a setting of the program, of a role or of an account | inside | table `setting`, defined in `settings.xml` | says how the program behaves (FMT-07) |
 | an account's dashboard layout | inside | document in `documents/dashboard.tinydb` | an account's preference, a whole document |
 | patterns a checksum job leaves out | inside | `program.sqlite`, table of the module | a rule users keep to steer a job |
-| a connection to another service, a webhook | inside | `core.sqlite` (block `external-connections`) | how the program reaches out |
+| a connection to another service, a webhook | inside | `core.sqlite` (UI-20) | how the program reaches out |
 | a schedule, a job, its status, duration and exit code | inside | `core.sqlite` | the program's own work |
 | a job's result file, a generated report | outside | `/data/<folder>/` | made for the user |
 | a request that waits for an approval | inside | `program.sqlite` | the program's own work in progress (DAT-10) |

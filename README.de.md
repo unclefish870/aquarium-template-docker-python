@@ -105,6 +105,8 @@ Aquarium bringt den Rahmen, den jedes solche Programm braucht. Dein Programm ist
 - **Benutzer und Anmeldung.** Drei feste Rollen und eigene Rollen, dazu ein Anmeldeschutz, der Angreifer ausbremst,
   statt Menschen auszusperren.
 - **Benachrichtigungen** an ntfy, Gotify, E-Mail, Telegram, Matrix und weitere Dienste.
+- **Aufrufe anderer Dienste.** Dein Programm ruft ihre APIs über einen einzigen Weg nach draußen auf, eingerichtet in
+  der App mit Adresse und Geheimnis, und meldet ihnen über Webhooks, wenn etwas geschehen ist.
 - **Logs mit Fehler-IDs, eine Ereignistabelle und `/metrics`** in dem Format, das Prometheus liest.
 
 **Bausteine**
@@ -118,7 +120,6 @@ nicht nutzt, mit seinem Code, seinen Tests, Paketen und Texten.
 | `two-factor` | Anmeldung mit einem zweiten Faktor aus einer Authenticator-App, mit Wiederherstellungscodes |
 | `backup-encryption` | Sicherungen, die mit einem Passwort verschlüsselt sind |
 | `external-access` | andere Programme erreichen deines von außen: Zugriffstoken, OAuth-Clients, MCP für KI-Agenten, eine API-Referenz |
-| `external-connections` | dein Programm ruft andere Dienste auf und meldet ihnen über Webhooks, wenn etwas geschehen ist |
 | `external-db` | Arbeitsdaten in einer externen Datenbank, zum Beispiel PostgreSQL in einem eigenen Container |
 | `installable-app` | die Web-App lässt sich aus dem Browser installieren, mit eigenem Icon und Fenster |
 | `feedback` | ein Ton, eine gesprochene Meldung oder eine Systembenachrichtigung, wenn einer deiner Jobs fertig ist |
@@ -131,7 +132,7 @@ nicht nutzt, mit seinem Code, seinen Tests, Paketen und Texten.
 | | Heute | Kommt |
 | --- | --- | --- |
 | Externe Datenbanken, über das Gateway für relationale Datenbanken | PostgreSQL | weitere Datenbanken sind geplant |
-| Speicher für Arbeitsdateien, über das Datei-Gateway | lokale Ordner und eingebundene Freigaben, etwa eine NAS-Freigabe | weitere Arten von Speicher sind geplant |
+| Speicher für Arbeitsdateien, über das Datei-Gateway | lokale Ordner; eingebundene Freigaben über SMB/CIFS oder NFS, etwa ein NAS oder eine Windows-Freigabe; Ordner auf WebDAV-Servern, etwa Nextcloud, ownCloud oder ein NAS; Ordner auf SFTP-Servern | weitere Arten von Speicher sind geplant |
 
 Diese Liste ist keine Grenze. Eine Datenbank oder eine Art von Speicher, die nicht darauf steht, lässt sich als Adapter
 hinter ihrem Gateway ergänzen, nach festen Regeln und mit denselben Contract-Tests.
@@ -168,8 +169,8 @@ sind der Rahmen um dein Programm. Was das Programm tut und wie es aussieht, lieg
   deines Designs, nicht das Aquarium. Aquarium selbst erscheint nur klein, wie die anderen Pakete, aus denen dein
   Programm gebaut ist: mit seiner Version in `--version` und auf der Seite „Über“ und mit seiner Lizenz in
   `THIRD_PARTY_NOTICES.md`. Die Zeile `built with Aquarium` unter dem Banner kannst du behalten oder entfernen.
-- **Wo die Arbeitsdaten liegen.** In Dateien auf einem Volume oder einer NAS-Freigabe, in einer externen Datenbank
-  oder in beidem.
+- **Wo die Arbeitsdaten liegen.** In Dateien auf einem Volume, einer NAS-Freigabe oder einem WebDAV- oder SFTP-Server,
+  in einer externen Datenbank oder in beidem.
 - **Mehr als der Stack.** Was der Stack nicht abdeckt, lässt sich ergänzen: eine Bibliothek, ein Werkzeug, eine
   Funktion, die niemand vorhergesehen hat. Die Regeln sagen wie, nicht ob. Erweiterungen sind willkommen.
 - **Deine Entscheidung bei den Regeln.** In deinem eigenen Projekt kannst du eine Regel lockern oder weniger testen,
@@ -497,7 +498,7 @@ Code, wo keines passt, und eine kurze Notiz zur Wahl.
 
 | Zweck | Werkzeug | Warum dieses |
 | --- | --- | --- |
-| Arbeitsdateien | [das Datei-Gateway](docs/architecture.md#the-glass-wall), auf [fsspec](https://github.com/fsspec/filesystem_spec) und [boltons](https://github.com/mahmoud/boltons) | ein Weg nach `/data` und zu eingebundenen Ordnern, mit atomarem Schreiben |
+| Arbeitsdateien | [das Datei-Gateway](docs/architecture.md#the-glass-wall), auf [fsspec](https://github.com/fsspec/filesystem_spec) und [boltons](https://github.com/mahmoud/boltons) | ein Weg nach `/data`, zu eingebundenen Ordnern und zu Ordnern auf WebDAV- und SFTP-Servern, mit atomarem Schreiben |
 | Eine externe Datenbank | [das Gateway für relationale Datenbanken](docs/architecture.md#the-glass-wall), auf [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic) und [psycopg](https://github.com/psycopg/psycopg) | heute [PostgreSQL](https://github.com/postgres/postgres), weitere sind geplant; eine Datenbank, die nicht auf der Liste steht, kommt als Adapter hinter das Gateway |
 | Aufrufe anderer Dienste | [httpx2](https://github.com/pydantic/httpx2) | ein Weg nach draußen, mit Zeitgrenzen und Prüfungen der Adresse |
 | Wiederholungen | [stamina](https://github.com/hynek/stamina) | begrenzte Wiederholungen mit wachsenden Pausen an Gateways, Benachrichtigungen und externen Werkzeugen |

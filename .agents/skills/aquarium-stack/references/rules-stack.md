@@ -66,12 +66,12 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
 | Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM and sqlite-multiwriter, migrations per app (DAT-04, DAT-11, DAT-14) | the program's own information first in the database; every process writes at once, every write transaction runs again after a conflict; never plain SQLite as a fallback | base |
 | Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
-| Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
+| Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14); for a remote area webdav4 on the httpx bridge (WebDAV) and sshfs with asyncssh (SFTP) (DAT-01, UI-20) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
 | External database | SQLAlchemy 2 (ORM for the program's own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
 | Retries on the way out | `stamina` (file gateway, relational database gateway, notifications, tool runner) | growing waits with a limit, then an error after ARC-09 | base |
 | External programs | the tool runner `platform/tools.py`, one wrapper per tool behind a port, the tool directory (SEC-02) | never `subprocess` anywhere else; a job starts only while its tools are there and fit | base |
 | Notifications to the outside | Apprise in `platform/notify.py` (UI-16) | chosen log events; the service is the user's, its URLs a Docker secret; never a client per service | base |
-| Calls to other services | `httpx2` in `app.platform.outgoing` (`call`, `stream`, `relay`, `httpx2_transport`, `httpx2_async_transport`), plus library bridges `app.platform.outgoing_requests` (`RequestsAdapter`) and `app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`) (UI-20, STK-06): one way with the connection's host, time limits, buffered up to 10 MiB and streamed above in jobs/CLI, retries that do no harm twice, the secret masked; webhooks signed after Standard Webhooks | never a second HTTP client outside those three bridge files; tests with `MockTransport` | building block `external-connections` |
+| Calls to other services | `httpx2` in `app.platform.outgoing` (`call`, `stream`, `relay`, `httpx2_transport`, `httpx2_async_transport`), plus library bridges `app.platform.outgoing_requests` (`RequestsAdapter`) and `app.platform.outgoing_httpx` (`HttpxTransport`, `AsyncHttpxTransport`) (UI-20, STK-06): one way with the connection's host, time limits, buffered up to 10 MiB and streamed above in jobs/CLI, retries that do no harm twice, the secret masked; webhooks signed after Standard Webhooks | never a second HTTP client outside those three bridge files; tests with `MockTransport` | base |
 | Protection of changed data | the module `protection`: copies of the originals, the undo log, `undo job` (DAT-12) | the safeguard per operation is the user's choice | base |
 | Backup signature | Ed25519 from `cryptography` (BAK-03) | the key never in a backup | base |
 | Encrypted backups | AES-256-GCM from `cryptography` in `app.platform.encryption`, the key derived with scrypt from the password of the Docker secret `backup_password` (BAK-07) | only when the plan asks for encrypted backups; never a second cipher | building block `backup-encryption` |
@@ -253,14 +253,15 @@ Five things hold for every addition:
    - **Libraries with their own HTTP client.** A domain or protocol library (such as a weather, calendar or device SDK)
      that brings its own HTTP client internally does not introduce a second HTTP client for the program: the program
      never imports that internal client (`requests`, `urllib3`, `httpx`, `aiohttp` …) itself (STK-07, UI-20), except
-     through the three platform bridges of `external-connections`:
+     through the three platform bridges of the one way out:
      - `httpx2_transport` and `httpx2_async_transport` in `app.platform.outgoing` (the only file importing `httpx2`)
        for libraries built on `httpx2`;
      - `RequestsAdapter` in `app.platform.outgoing_requests` (the only file importing `requests`) for libraries that
        expose a `requests.Session` (mount on `"https://"` and `"http://"`, for example a library that keeps it on
        `client.connection.session`);
      - `HttpxTransport` and `AsyncHttpxTransport` in `app.platform.outgoing_httpx` (the only file importing classic
-       `httpx`, imported only by module adapters whose library brings `httpx` into the runtime image; with `httpx`,
+       `httpx`, imported only by module adapters whose library brings `httpx` into the runtime image and by the WebDAV
+       adapter of the file gateway, through `routed_client`; with `httpx`,
        client-level `verify`, `cert` and `proxy` options do not take effect when a custom `transport=` is set, so
        `Outgoing`'s checks always apply).
      All three route through `Outgoing.relay`, so host checks, time limits, 10 MiB buffering / job-only streaming,
@@ -271,7 +272,8 @@ Five things hold for every addition:
      through `outgoing` beforehand (no loopback, link-local or metadata addresses), explicit timeouts, certificate
      verification always on (never `verify=False`), no proxy or `.netrc` from the environment, secrets registered in
      `SecretRegistry` (LOG-11), and retries only where idempotent; any boundary the library cannot enforce is named
-     openly in the ADR and under "Known limits" in `docs/security.md`.
+     openly in the ADR and under "Known limits" in `docs/security.md`. The SFTP adapter of the file gateway
+     (`sftp.py`, asyncssh and sshfs) is such a case (UI-20).
 4. **Clean integration.** Exactly one wrapper knows the tool and translates between it and the program's standard
    language: a component or composable in the interface, an adapter behind a port in the backend (ARC-06), a wrapper of the tool runner for an external program (SEC-02). The addition
    takes its colors, sizes and motion from the tokens, its texts from the i18n files, gets a workbench section when

@@ -1,4 +1,4 @@
-"""Port of the connections: their values and secrets (UI-20, block `external-connections`)."""
+"""Port of the connections: their values and secrets (UI-20)."""
 
 from typing import Protocol
 

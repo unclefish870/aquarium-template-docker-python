@@ -13,7 +13,7 @@ the user are `docs/api.md` (Access from outside) and `docs/mcp.md`.
 | an AI agent on the same computer as the container | no access: MCP locally with a profile | no port, no token ([guide-mcp.md](guide-mcp.md)) |
 | an AI agent elsewhere whose client signs in by OAuth (Claude Code, Codex, Cursor, VS Code …) | MCP connection, made on the consent page | the user sees and allows the client; nothing to copy |
 | an AI agent elsewhere whose client only sends a fixed header (n8n's MCP client, an automation) | personal access token | it works at `/mcp` as at the API |
-| the program to call another service, or to tell it that something happened | none of these: the block `external-connections` (connections, webhooks) | the program goes out; nobody comes in |
+| the program to call another service, or to tell it that something happened | none of these: the connections and webhooks (UI-20) | the program goes out; nobody comes in |
 
 ## 2. Talking with the user
 
@@ -89,7 +89,7 @@ gets a bearer token for an hour; on `401` it fetches a new one. `scope` is left 
 **n8n:** a credential "OAuth2 API" with the grant type "Client Credentials", the token address
 `https://<host>/o/token/`, client ID and secret, scope empty, "Authentication" set to "Header"; an "HTTP Request" node
 calls `https://<host>/api/v1/<verb>/<object>` with it. A personal access token works as the credential "Bearer Auth".
-Calls from the program to n8n are webhooks (`external-connections`), not an access.
+Calls from the program to n8n are webhooks (UI-20), not an access.
 
 ## 7. MCP connections and the consent page
 

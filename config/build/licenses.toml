@@ -44,6 +44,7 @@ font = ["OFL-1.1"]
 # unchanged, replaceable, listed under [[approved_weak_copyleft]] and shipped with license text and
 # source reference (LIC-02, LIC-05).
 weak_copyleft = [
+    "EPL-2.0",
     "LGPL-2.0-only",
     "LGPL-2.0-or-later",
     "LGPL-2.1-only",
@@ -86,6 +87,13 @@ license = "LGPL-3.0-only"
 source = "https://github.com/psycopg/psycopg"
 reason = "PostgreSQL driver of the relational database gateway, shipped unchanged with license text and source reference (LIC-02)."
 # aquarium:end block external-db
+
+[[approved_weak_copyleft]]
+ecosystem = "python"
+name = "asyncssh"
+license = "EPL-2.0 OR GPL-2.0-or-later"
+source = "https://github.com/ronf/asyncssh"
+reason = "SSH and SFTP for the remote storage of the file gateway, used under EPL-2.0 (the weak-copyleft choice of its dual license), shipped unchanged with license text and source reference (LIC-02)."
 
 # aquarium:begin block external-access
 [[approved_weak_copyleft]]

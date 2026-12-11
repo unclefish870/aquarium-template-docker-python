@@ -180,9 +180,9 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | |
 | `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused`, `audit_failed`, `audit_lost`, `account_cleanup_failed` | the events that send a notification | |
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | seconds per service, and how long the program waits for them at its end | |
-| `connections.needs` | services by name | none | the services the program calls, written when it is built: what it does with each, the ways it may sign in, and the path that tells whether it answers (Connections, below) | <!-- aquarium:block external-connections --> |
-| `connections.webhook_events` | list of log events | `job_finished`, `backup_created`, `backup_failed`, `schedule_failed`, `process_failed`, `memory_stage` | the only events a webhook may get; nothing else ever leaves through one | <!-- aquarium:block external-connections --> |
-| `connections.deliveries_keep_days` | whole number, at least 1 | `7` | days ended deliveries of webhooks stay, for `type webhook` | <!-- aquarium:block external-connections --> |
+| `connections.needs` | services by name | none | the services the program calls, written when it is built: what it does with each, the ways it may sign in, and the path that tells whether it answers (Connections, below) |
+| `connections.webhook_events` | list of log events | `job_finished`, `backup_created`, `backup_failed`, `schedule_failed`, `process_failed`, `memory_stage` | the only events a webhook may get; nothing else ever leaves through one |
+| `connections.deliveries_keep_days` | whole number, at least 1 | `7` | days ended deliveries of webhooks stay, for `type webhook` |
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
 | `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow ([installation.md](installation.md#external-database)) | <!-- aquarium:block external-db --> |
 | `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container ([operations.md](operations.md)), or by the first visitor | |
@@ -199,7 +199,6 @@ process that failed too often, a change of the memory emergency mode, and a sche
 service that does not take a notification is tried again by itself, without the others getting it twice. Without the
 secret no notification is sent, and nothing else changes.
 
-<!-- aquarium:begin block external-connections -->
 ## Connections
 
 The program calls the services it was built for, for example Home Assistant or Paperless (UI-20). Each is a need in
@@ -223,6 +222,7 @@ connections:
   needs:
     home_assistant: {purpose: "switches the lights", auth: [bearer], probe: "api/"}
     weather: {purpose: "fetches the weather reports", auth: [none], probe: "", multiple: true}
+    nas: {purpose: "keeps the scans", auth: [key, password], probe: "", kind: sftp}
 ```
 
 The needs are written when the program is built, not by the person who installs it:
@@ -231,13 +231,18 @@ The needs are written when the program is built, not by the person who installs 
 | --- | --- |
 | the need's name | lowercase letters, digits and `_`, at most 40, starting with a letter; for a single need also the secret's name `connection_<name>`; the status page shows the text `status.connection_name.<name>`, which the start requires |
 | `purpose` | what the program does with the service, in one sentence; shown on the "Connections" page |
-| `auth` | the ways a call may sign in, the first preselected: `none`, `bearer` (`Authorization: Bearer <secret>`), `header` (a header of your own, such as `X-Api-Key`), `basic` (`user:password`); never a secret in the query |
+| `auth` | the ways a call may sign in, the first preselected: `none`, `bearer` (`Authorization: Bearer <secret>`), `header` (a header of your own, such as `X-Api-Key`), `basic` (`user:password`); never a secret in the query; an SFTP server: `password`, or `key` (a private key, only as the Docker secret `connection_<name>`) |
+| `kind` | optional (`http` without it): `http` for a service with an API; `webdav` or `sftp` for a file server whose folder an entry of `external_paths` names (External folders); a file server is never `multiple` |
 | `probe` | the path below the address whose answer tells that the service is there, empty for the address itself; no other host, no `..`, no query |
 | `multiple` | optional (`false` without it); `true` lets administrators create several named connections for this need (`new connection <name> --need <need>`), each with its own Docker secret `connection_<name>` and `connection_<name>_ca` |
 
 A wrong need, or an unknown event in `connections.webhook_events`, stops the start with its key.
 
-<!-- aquarium:end block external-connections -->
+An SFTP server has an address `sftp://user@host[:port]/folder` and is ready only with its host key, which an
+administrator pins once: `ssh-keyscan nas.lan` on a machine you trust shows it, and one of its lines (for example
+`ssh-ed25519 AAAA…`) goes into `edit connection nas --host-key "…"` or the field on the "Connections" page. The program
+trusts no other key; another server forgets it, so that a moved address never reaches a stranger with your key.
+
 <!-- aquarium:begin block external-access -->
 ## Access from outside
 
@@ -277,6 +282,19 @@ external_paths:
 Commands read paths only below `/config`, `/data` and these folders, and write only below `/data` (not in
 `backups/`, which only the backup commands write) and the folders that are not read-only.
 
+A folder on a WebDAV or SFTP server needs no mount: its entry names the `connection` of a need with the kind `webdav`
+or `sftp` and the `folder` below the connection's address, and the program sees it at `path`, where nothing lies in
+the container. Until the connection is set up, the status page shows the folder as not reachable; the program works
+on without it.
+
+```yaml
+external_paths:
+  scans: {path: /remote/scans, read_only: false, purpose: "scans to file", connection: nas, folder: "inbox"}
+```
+
+A server tells its free space only over SFTP; on WebDAV a large write is not checked against a reserve, and a file
+keeps the time the server gave it. A program never removes a whole folder there.
+
 ## Values for Compose: .env
 
 A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone, the
@@ -301,8 +319,8 @@ only a fallback, because `docker inspect` shows it, and an empty one counts as n
 | `db_password` | the password of the program's own external database; the variable `DB_PASSWORD` is an equal way, without the warning ([installation.md](installation.md#external-database)) | <!-- aquarium:block external-db --> |
 | `backup_signing_key` | the Ed25519 private key (PEM) that signs the backups; without it the program generates one at the first start in `/config/keys/backup_signing.key`; with it a new installation restores its own backups without asking for the key's fingerprint | |
 | `notification_urls` | the Apprise URLs of the notification services, one per line | |
-| `connection_<name>` | the token, key or `user:password` of a connection to a service the program calls; wins over a secret set in the app | <!-- aquarium:block external-connections --> |
-| `connection_<name>_ca` | a certificate authority of the service's own (PEM), for a service in the home network with a self-signed certificate; the certificate is checked all the same | <!-- aquarium:block external-connections --> |
+| `connection_<name>` | the token, key or `user:password` of a connection to a service the program calls; wins over a secret set in the app |
+| `connection_<name>_ca` | a certificate authority of the service's own (PEM), for a service in the home network with a self-signed certificate; the certificate is checked all the same |
 | `web_secret_key` | signs the session cookies and CSRF tokens of the web interface, at least 32 characters; without it the program generates one at the first start in `/config/web/secret_key` | |
 
 ## Format exceptions

@@ -14,7 +14,7 @@ again that it already answers. Read every item fully, list it in `records/inbox-
 | idea, notes, wish list, a brief from another tool | the requirements summary; each statement confirmed there (PLN-09) |
 | data samples, exports, spreadsheets in use today | inputs and outputs (`io_definition`), edge cases, later test fixtures |
 | screenshots, a model program, a brand, a finished design | the design phase (PLN-16); images into `docs/assets/` only with consent |
-| a description of the systems at home (NAS, network, other services) | facts for `deployment_targets`, `network_access`, `working_data`, `external_connections` |
+| a description of the systems at home (NAS, network, other services) | facts for `deployment_targets`, `network_access`, `working_data` |
 | an existing program or repository | a conversion: `aquarium-conversion` (PLN-17) |
 | documents with personal data | used where needed, never in Git (PLN-15) |
 

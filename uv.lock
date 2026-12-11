@@ -90,6 +90,7 @@ dependencies = [
     { name = "adaptive-concurrency" },
     { name = "alembic" },
     { name = "apprise" },
+    { name = "asyncssh" },
     { name = "boltons" },
     { name = "brotli" },
     { name = "cachetools" },
@@ -113,11 +114,13 @@ dependencies = [
     { name = "segno" },
     { name = "sortedcontainers" },
     { name = "sqlalchemy" },
+    { name = "sshfs" },
     { name = "stamina" },
     { name = "starlette" },
     { name = "tinydb" },
     { name = "tinydb-smartcache" },
     { name = "tzdata" },
+    { name = "webdav4" },
     { name = "whitenoise" },
     { name = "xmlschema" },
 ]
@@ -158,6 +161,7 @@ requires-dist = [
     { name = "adaptive-concurrency", path = "toolchain/wheels/adaptive_concurrency-0.1.1-py3-none-any.whl" },
     { name = "alembic", specifier = "==1.20.1" },
     { name = "apprise", specifier = "==2.3.0" },
+    { name = "asyncssh", specifier = "==2.24.2" },
     { name = "boltons", specifier = "==26.2.0" },
     { name = "brotli", specifier = "==1.2.1" },
     { name = "cachetools", specifier = "==8.0.2" },
@@ -181,11 +185,13 @@ requires-dist = [
     { name = "segno", specifier = "==1.6.6" },
     { name = "sortedcontainers", specifier = "==2.4.0" },
     { name = "sqlalchemy", specifier = "==2.1.9" },
+    { name = "sshfs", specifier = "==2026.11.1" },
     { name = "stamina", specifier = "==26.2.0" },
     { name = "starlette", specifier = "==1.10.0" },
     { name = "tinydb", specifier = "==4.9.0" },
     { name = "tinydb-smartcache", path = "toolchain/wheels/tinydb_smartcache-2.0.0-py3-none-any.whl" },
     { name = "tzdata", specifier = "==2026.6" },
+    { name = "webdav4", specifier = "==0.11.0" },
     { name = "whitenoise", specifier = "==6.12.0" },
     { name = "xmlschema", specifier = "==4.3.2" },
 ]
@@ -245,6 +251,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c5/fa/da311559dd3dae9af5825cf21660775a929b970f72e3786af3f2cd667944/ast_serialize-0.13.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:9f99786e0d62082a5b121b3437f3167562133711df22128de1e9886f57f0b226", size = 1313260, upload-time = "2026-10-17T00:04:00.194Z" },
     { url = "https://files.pythonhosted.org/packages/c1/fa/c5f4a545f72a7681e3295bab6e3600ee0862ec4391bed961fe9f735b67e0/ast_serialize-0.13.1-cp39-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:6ffb0f548a7dc126067fdfb7b2325ab5dfcdeecc29faf5e0f0461c96d6ebfa3d", size = 1469931, upload-time = "2026-10-17T00:04:04.181Z" },
     { url = "https://files.pythonhosted.org/packages/1f/bc/523aa1c08bd69b5654621beb3dc1a9035715a4a63762fb8d219d6fb3eb81/ast_serialize-0.13.1-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:ca9acc67f796aa2554fa3037dccc022a4b08b38b2ad153edfac9c9bb7cb1f3c6", size = 1512140, upload-time = "2026-10-17T00:04:11.589Z" },
+]
+
+[[package]]
+name = "asyncssh"
+version = "2.24.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/53/e6/34d6b8007ed5a39d234ca39494ef54facaa63ac9f4a613fe2add9e6c83d0/asyncssh-2.24.2.tar.gz", hash = "sha256:d55e313d66717a697d940f55adf5eeef7d740b4b7d177fe004212ee98e337bef", size = 608185, upload-time = "2026-11-27T23:17:52.773Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1f/1c/473a5767de1dcab80e5fd92e4247efd783b8a87e8e8094175ec97f9b129a/asyncssh-2.24.2-py3-none-any.whl", hash = "sha256:2e580c8a03a39f1d0e02b29b9cfd0a26ef8f0fd1c262dc5305ecd0e9a80d7db8", size = 395915, upload-time = "2026-11-27T23:17:51.295Z" },
 ]
 
 [[package]]
@@ -1764,6 +1783,19 @@ wheels = [
 ]
 
 [[package]]
+name = "sshfs"
+version = "2026.11.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "asyncssh" },
+    { name = "fsspec" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/61/3a/6a41bc6a2a1bc49bf191a77e251db442b5204064bb79f869b25527f0d8f4/sshfs-2026.11.1.tar.gz", hash = "sha256:7f10dc95d5cd21e37a954152f81e251370610983ffb99cef580323c9e7834e34", size = 34765, upload-time = "2026-11-30T00:34:35.824Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1a/18/516a5dd9e36561842c713e3e8ee2133ef864877feecdebff1dfd990ed34a/sshfs-2026.11.1-py3-none-any.whl", hash = "sha256:eefaeebaea0168500ac8df6142270ca7e1d3eb9ccff3f22394b709311135eba7", size = 19679, upload-time = "2026-11-30T00:34:34.696Z" },
+]
+
+[[package]]
 name = "stamina"
 version = "26.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1981,6 +2013,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/68/16/cdca25179f65cfdb3725eb1f9998e962c12d8f16cb50616f4d6b39233a44/wcwidth-0.9.5-cp315-cp315t-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:435694fb059a1335d883388f2321e315be465d3e0f1849e50ad5548465ff46fd", size = 843268, upload-time = "2026-11-21T21:39:53.923Z" },
     { url = "https://files.pythonhosted.org/packages/71/09/26473868d053fdf58dcc13f5fe0e1e6c33f31ceae7622cf2c84cb7b06ded/wcwidth-0.9.5-cp315-cp315t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e44a4315c60a3707e4cabce9e73bdd50184be5cf829d3c334a8f35bf66a79b44", size = 841214, upload-time = "2026-11-21T21:39:55.49Z" },
     { url = "https://files.pythonhosted.org/packages/ca/77/61587cff9534a911b3116009f42de1edb2fa12bbb7c45ca92c4a415993f1/wcwidth-0.9.5-py3-none-any.whl", hash = "sha256:ef205150ff317032d633de2d8ca26d03dc8d5ba6a00294f6acfd1d0cfe1365d6", size = 329353, upload-time = "2026-11-21T21:40:02.438Z" },
+]
+
+[[package]]
+name = "webdav4"
+version = "0.11.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx" },
+    { name = "python-dateutil" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/bb/2d/3d20527d81b25ef039ac92c15f4b9c8760b099e4e0fbf2b1d5d24ef78c3f/webdav4-0.11.0.tar.gz", hash = "sha256:7062c6640e0520bfbd49862bdd335db839e519bf2ca02cd4f89957069ed600ea", size = 228940, upload-time = "2026-02-19T04:43:03.549Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a5/72/274a2a641fd7b14a5ad3191cfec31dc65db857da107340863bbfda9b1682/webdav4-0.11.0-py3-none-any.whl", hash = "sha256:9a8690a919bf65b90b5f8159e29b4465bd82d926ea8f334a9c70ba6cd88f52f1", size = 36517, upload-time = "2026-02-19T04:43:04.712Z" },
 ]
 
 [[package]]

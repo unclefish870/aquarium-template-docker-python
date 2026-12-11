@@ -159,7 +159,6 @@ class Event(StrEnum):
     MCP_STARTED = "mcp_started"  # aquarium:block external-access
     MCP_STOPPED = "mcp_stopped"  # aquarium:block external-access
     MCP_CLIENT_REGISTERED = "mcp_client_registered"  # aquarium:block external-access
-    # aquarium:begin block external-connections
     OUTGOING_CALL = "outgoing_call"
     OUTGOING_FAILED = "outgoing_failed"
     CONNECTION_CREATED = "connection_created"
@@ -170,7 +169,6 @@ class Event(StrEnum):
     WEBHOOK_DELETED = "webhook_deleted"
     WEBHOOK_DELIVERED = "webhook_delivered"
     WEBHOOK_FAILED = "webhook_failed"
-    # aquarium:end block external-connections
     # A call to the outside failed and is tried again after a pause (platform/retries.py).
     RETRY_SCHEDULED = "retry_scheduled"
     # A message from a library that does not log Aquarium events; the formatter keeps its text.

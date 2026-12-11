@@ -143,6 +143,8 @@ export const STATUS: StatusReport = {
         atomic_rename: true,
         server_side_copy: false,
         range_reads: true,
+        free_space: true,
+        set_times: true,
       },
     },
   ],

@@ -40,6 +40,9 @@ TOOLS = {
     "requests": "the requests bridge of the one way out",
     "httpx": "the httpx bridge of the one way out",
     "apprise": "the notifications",
+    "asyncssh": "the SFTP adapter of the file gateway",
+    "sshfs": "the SFTP adapter of the file gateway",
+    "webdav4": "the WebDAV adapter of the file gateway",
 }
 _FILES = frozenset({"fsspec", "boltons", "pathvalidate"})
 _DATABASES = frozenset({"sqlalchemy", "alembic", "psycopg"})
@@ -51,11 +54,12 @@ PLACES: dict[str, frozenset[str]] = {
     # Inside the program, never a way out: the steward hands requests to its own web workers over
     # their Unix sockets (checked below).
     "src/app/entrypoints/web/steward.py": frozenset({"httpx2"}),
-    # aquarium:begin block external-connections
     "src/app/platform/outgoing.py": frozenset({"httpx2"}),
     "src/app/platform/outgoing_requests.py": frozenset({"requests"}),
     "src/app/platform/outgoing_httpx.py": frozenset({"httpx"}),
-    # aquarium:end block external-connections
+    # A remote area: each protocol's library in its own adapter of the file gateway (STK-06).
+    "src/app/platform/gateways/file_gateway/sftp.py": frozenset({"asyncssh", "sshfs"}),
+    "src/app/platform/gateways/file_gateway/webdav.py": frozenset({"webdav4"}),
     # aquarium:begin block external-db
     "src/app/platform/gateways/relational_gateway/": _DATABASES,
     # aquarium:end block external-db
@@ -144,16 +148,23 @@ def test_the_tool_check_finds_each_breach() -> None:
     assert tool_findings("src/app/platform/notify.py", {"httpx2"})
     assert tool_findings("src/app/platform/documents.py", {"tinydb.storages"}) == []
     assert tool_findings("src/app/platform/notify.py", {"apprise"}) == []
-    # aquarium:begin block external-connections
     assert tool_findings("src/app/platform/outgoing_requests.py", {"requests"}) == []
     assert tool_findings("src/app/platform/outgoing_httpx.py", {"httpx"}) == []
-    # aquarium:end block external-connections
+    assert tool_findings(f"{FILE_GATEWAY}sftp.py", {"asyncssh"}) == []
+    assert tool_findings(f"{FILE_GATEWAY}webdav.py", {"webdav4.fsspec"}) == []
+    assert tool_findings(f"{FILE_GATEWAY}remote.py", {"sshfs"})
+    assert tool_findings(f"{FILE_GATEWAY}sftp.py", {"webdav4"})
+    assert tool_findings("src/app/modules/connections/adapters/http_outside.py", {"asyncssh"})
 
 
-# aquarium:begin block external-connections
+# Besides the module adapters, the WebDAV adapter of the file gateway: webdav4 speaks classic
+# `httpx`.
+WEBDAV = "src/app/platform/gateways/file_gateway/webdav.py"
+
+
 def outgoing_httpx_findings(relative: str, names: set[str]) -> list[str]:
     """Files outside module adapters that import `app.platform.outgoing_httpx` (STK-06)."""
-    if PurePosixPath(relative).full_match("src/app/modules/*/adapters/*.py"):
+    if relative == WEBDAV or PurePosixPath(relative).full_match("src/app/modules/*/adapters/*.py"):
         return []
     hits = sorted(
         name
@@ -180,13 +191,14 @@ def test_the_outgoing_httpx_check_finds_imports_outside_module_adapters() -> Non
         )
         == []
     )
+    assert outgoing_httpx_findings(WEBDAV, {"app.platform.outgoing_httpx.routed_client"}) == []
     assert outgoing_httpx_findings("src/app/bootstrap.py", {"app.platform.outgoing_httpx"})
+    assert outgoing_httpx_findings(
+        "src/app/platform/gateways/file_gateway/sftp.py", {"app.platform.outgoing_httpx"}
+    )
     assert outgoing_httpx_findings(
         "src/app/platform/outgoing.py", {"app.platform.outgoing_httpx.HttpxTransport"}
     )
-
-
-# aquarium:end block external-connections
 
 
 def test_the_steward_reaches_only_its_own_workers() -> None:

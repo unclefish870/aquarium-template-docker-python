@@ -1,4 +1,4 @@
-"""Webhooks: events the program sends to other services (UI-20, block `external-connections`).
+"""Webhooks: events the program sends to other services (UI-20).
 
 Only outgoing: an administrator names an address and the events it gets; the program signs every
 delivery after the open specification Standard Webhooks, so that the receiver can check it came

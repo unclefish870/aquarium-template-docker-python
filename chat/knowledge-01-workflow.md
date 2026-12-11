@@ -901,8 +901,8 @@ answer types are PLN-05 in `aquarium-planning`.
 ## 2. The decision tree
 
 Decisions hang on each other: the kind of start decides whether a conversion follows, `external_access` decides
-`mcp_schedule_changes` and makes `external_connections` derived, `network_access` decides how much the reverse proxy
-question weighs. Keep the open decisions as a tree and ask it from the root outwards:
+`mcp_schedule_changes`, `network_access` decides how much the reverse proxy question weighs. Keep the open decisions
+as a tree and ask it from the root outwards:
 
 1. **Due questions** are the open decisions whose prerequisites are settled.
 2. **A round** takes up to three due questions (PLN-07), those that settle the most other decisions first. A question
@@ -1110,14 +1110,13 @@ purpose (confirmed)
  |    +-- reverse proxy and HTTPS                            expert question (weighs more beyond this machine)
  +-- external_access: API and MCP                            preference, always asked, never recommended
       +-- mcp_schedule_changes                               only with "yes"
-      +-- external_connections                               derived "yes" with "yes"
 ```
 
 The due questions of the first round here are `io_definition`, `network_access` and `external_access`: all three hang
 only on the confirmed purpose. `working_data` waits for the formats, because the answer may need a database.
 
 Re-draw the tree when an answer moves a branch: "the invoices come from a supplier's online API" turns `io_definition`
-into a question for `external_connections` and drops the file formats. Say in half a sentence when the number of open
+into a connection the program needs (UI-20) and drops the file formats. Say in half a sentence when the number of open
 mandatory items changes (PLN-07).
 
 ## 3. Wording a question
@@ -1300,7 +1299,6 @@ equals, the pre-release only when the project publishes; for a pre-release the s
   | --- | --- |
   | `two-factor`, `installable-app`, `feedback` | `two_factor`, `installable_app`, `feedback` (preferences) |
   | `external-access` | `external_access`: asked in every planning, never recommended; with "yes" also `mcp_schedule_changes` |
-  | `external-connections` | `external_connections`; derived "yes" when `external_access` is "yes" |
   | `backup-encryption` | the encryption answer of `backup` |
   | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way` |
   | `sortable`, `dashboard`, `panes` | by need, listed under `building_blocks` and confirmed with the plan |
@@ -1598,7 +1596,6 @@ and each part follows its own kind.
 | `installable_app` | whether the program can be installed as an app of its own (UI-05); the agent says plainly what the browsers allow: over plain HTTP at most a shortcut in a window of its own; over HTTPS (or on `localhost`) the installed app with its service worker, which opens the app without a connection and says that the program cannot be reached; never push messages; the asked block `installable-app` follows the answer | preference |
 | `feedback` | whether accounts can let the program play a tone, speak or show a notification of the system when one of their jobs ended (STK-02), each off until the account turns it on; the agent says plainly that Chrome on Android shows such a notification only through the service worker of `installable-app`, so over HTTPS; the asked block `feedback` follows the answer | preference; not asked when the confirmed requirements already call for it |
 | `external_access` | whether other programs are to reach the program from outside, the external API and MCP (scripts, automations, other services, AI agents); the asked block `external-access` follows the answer: "yes" keeps the external API with personal access tokens and OAuth clients, each with a role and never `admin` (UI-18), the MCP server locally and over the network (MCP) and the API reference; "no" removes all three, and the API answers only the session of the Vue app; the agent names the consequence of each answer, for "yes" that it is a door that wants HTTPS (SEC-07) | preference, asked in every planning, also when the requirements seem to answer it; the agent gives no recommendation |
-| `external_connections` | whether the program calls other services, sending them commands and reading their state over their APIs, or tells them through webhooks when something happened (UI-20); the asked block `external-connections` follows the answer: "yes" keeps the one way of calls with the page "Connections" and the webhooks; "no" removes it, and the program calls nothing outside; the agent names the consequence of each answer, for "yes" that addresses in the home network are allowed and an address without TLS carries its secret readable | preference; not asked when the confirmed requirements already call for it or `external_access` is "yes" (then derived "yes") |
 | `doc_languages` | languages of the program's documents (DOC-06): English only, English and German, or German only; the agent recommends English and German to a German-speaking user and advises against German only | expert question (the recommendation follows from the user's language) |
 | `ui_languages` | languages of the program's interface (UI-15): English always, German as a second language if wanted | preference |
 | `building_blocks` | the blocks by need (`sortable`, `dashboard`, `panes`; BLK-02) the program's functions call for, each with the function that needs it; never asked block by block: the agent lists them from the confirmed requirements and the interface concept (BLK-04); the base is always there (STK-03), the asked blocks have their own items, and blocks that turn out unused go in the closing milestone | expert question (the agent's list, confirmed with the plan) |
@@ -2103,7 +2100,7 @@ again that it already answers. Read every item fully, list it in `records/inbox-
 | idea, notes, wish list, a brief from another tool | the requirements summary; each statement confirmed there (PLN-09) |
 | data samples, exports, spreadsheets in use today | inputs and outputs (`io_definition`), edge cases, later test fixtures |
 | screenshots, a model program, a brand, a finished design | the design phase (PLN-16); images into `docs/assets/` only with consent |
-| a description of the systems at home (NAS, network, other services) | facts for `deployment_targets`, `network_access`, `working_data`, `external_connections` |
+| a description of the systems at home (NAS, network, other services) | facts for `deployment_targets`, `network_access`, `working_data` |
 | an existing program or repository | a conversion: `aquarium-conversion` (PLN-17) |
 | documents with personal data | used where needed, never in Git (PLN-15) |
 
@@ -3337,7 +3334,7 @@ What the old program does stays; how it does it becomes Aquarium's way. The area
 | a CLI (argparse, click, Typer, shell scripts) | catalog commands with the fixed verbs; `myprog <verb> <object>` | `aquarium-backend` |
 | background work (Celery, RQ, threads, `asyncio` tasks) | a job on the one queue, or a task with items | `aquarium-backend` |
 | timed work (cron on the host, APScheduler, Celery beat, a loop with `sleep`) | a `schedulable` command; the user makes the schedule | `aquarium-backend` |
-| calls to other services (requests, httpx, SDKs over HTTP) | `outgoing` with a connection set up in the app (block `external-connections`) | `aquarium-backend` |
+| calls to other services (requests, httpx, SDKs over HTTP) | `outgoing` with a connection set up in the app | `aquarium-backend` |
 | e-mail, chat or push notifications | Apprise in `platform/notify.py`, the service the user's | `aquarium-backend` |
 | calls of other programs (`subprocess`, shell-outs) | the tool runner `platform/tools.py`, one wrapper per tool | `aquarium-backend` |
 | uploads and downloads | the module `transfer` with `UploadZone`, `DownloadButton`, `ExportButton` | `aquarium-backend` |
@@ -4465,7 +4462,7 @@ so every license is possible.
 - **Backup of the working data (BAK-08).** When the user chose not to back up the working data through the program,
   `docs/backup.md` says that the external system backs them up, and what that means for a restore.
 - **The README (DOC-04).** Written from `aquarium-main/assets/templates/project-README.md`; the lines of
-  `external-access` and `external-connections` go with those blocks. The agent reads it once against the pruned
+  `external-access` go with that block. The agent reads it once against the pruned
   blocks and the plan: no feature of a pruned block, no placeholder in angle brackets.
 - **`AGENTS.md` (DOC-11).** `apply` wrote sections 1, 6 and 9. Its section 6 is a summary: the agent completes it
   with every mandatory item of the plan in short form, so that it holds all decisions without `records/`. Section 5

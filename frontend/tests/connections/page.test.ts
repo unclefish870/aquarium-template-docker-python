@@ -1,4 +1,4 @@
-// The page "Connections" (UI-20, block `external-connections`): the services with their state, setting one after the
+// The page "Connections" (UI-20): the services with their state, setting one after the
 // signed-in user's password with a plain warning without TLS, its secret on its own, checking and forgetting it; the
 // webhooks with a new one whose secret the dialog shows once until the box, a test event, and deleting after the dry
 // run.
@@ -33,6 +33,8 @@ const HOME: Connection = {
   without_tls: false,
   timeout_seconds: 30,
   changed: "2026-11-15T08:00:00+00:00",
+  kind: "http",
+  host_key: null,
 };
 const DOCS: Connection = {
   ...HOME,
@@ -63,6 +65,8 @@ const STATION_B: Connection = {
   without_tls: false,
   timeout_seconds: 30,
   changed: "2026-11-15T08:00:00+00:00",
+  kind: "http",
+  host_key: null,
 };
 const HOOK: Webhook = {
   name: "n8n",
@@ -210,6 +214,57 @@ describe("the services", () => {
         "Not an address.",
       ),
     );
+  });
+
+  it("of an SFTP server take its address with the user and its host key, and leave a private key to Docker", async () => {
+    const scans: Connection = {
+      ...HOME,
+      name: "scans",
+      need: "scans",
+      purpose: "keeps the scans",
+      auth_offered: ["password", "key"],
+      base_url: "sftp://aquarium@nas.lan/scans",
+      auth: "key",
+      secret: "docker",
+      kind: "sftp",
+    };
+    listing([scans]);
+    const sent: unknown[] = [];
+    server.use(
+      http.post("/api/v1/edit/connection", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ schema_version: 1, connection: scans, changed: true });
+      }),
+    );
+    const { wrapper } = await mountApp();
+    expect(wrapper.text()).toContain("host key missing");
+    await button(wrapper, "Set")?.trigger("click");
+    const url = await shown<HTMLInputElement>(".modal input[type=text]");
+    expect(url.value).toBe("sftp://aquarium@nas.lan/scans");
+    expect(editDialog()?.textContent).toContain(
+      "sftp://aquarium@nas.lan/scans; without password or query.",
+    );
+    typeInto(
+      editDialog()?.querySelector<HTMLInputElement>("input[spellcheck=false]") as HTMLInputElement,
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA",
+    );
+    await flushPromises();
+    (editDialog()?.querySelector("form") as HTMLFormElement).requestSubmit();
+    await confirmWith("Save");
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      name: "scans",
+      url: "sftp://aquarium@nas.lan/scans",
+      auth: "key",
+      timeout: 30,
+      host_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA",
+    });
+    await vi.waitFor(() => expect(editDialog()).toBeUndefined());
+    await button(wrapper, "Secret")?.trigger("click");
+    await vi.waitFor(() =>
+      expect(editDialog()?.textContent).toContain("only as the Docker secret connection_scans."),
+    );
+    expect(editDialog()?.querySelector("input[type=password]")).toBeNull();
   });
 
   it("get their secret on its own, sent once and never shown", async () => {

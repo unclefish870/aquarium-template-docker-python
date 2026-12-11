@@ -29,14 +29,18 @@ OTHER_WAYS = (
     "httpx",
     "aiohttp",
     "apprise",
+    "asyncssh",
+    "sshfs",
+    "webdav4",
 )
 # The other ways the program has, each to a place an administrator set: the probe of `health` asks
 # the program's own web server on the loopback; the command line speaks to its own steward over a
 # Unix socket, the watcher to each Granian of its own program over its socket, every process to the
 # scribe of its documents over its Unix socket, where the scribe listens; the one way resolves
 # names itself; its library bridges adapt `requests` and classic `httpx` through `Outgoing.relay`;
-# notifications go through Apprise to the services of `notifications` (docs/security.md names each
-# way).
+# notifications go through Apprise to the services of `notifications`; a remote area of the file
+# gateway reaches its connection's SFTP server through asyncssh and sshfs, its WebDAV server through
+# webdav4 on the httpx bridge (docs/security.md names each way).
 OWN_SERVER = {
     "src/app/modules/system/adapters/machine.py": {"http.client"},
     "src/app/entrypoints/cli/calls.py": {"http.client", "socket"},
@@ -46,6 +50,8 @@ OWN_SERVER = {
     "src/app/platform/outgoing_requests.py": {"requests"},
     "src/app/platform/outgoing_httpx.py": {"httpx"},
     "src/app/platform/notify.py": {"apprise"},
+    "src/app/platform/gateways/file_gateway/sftp.py": {"asyncssh", "sshfs"},
+    "src/app/platform/gateways/file_gateway/webdav.py": {"webdav4"},
 }
 
 

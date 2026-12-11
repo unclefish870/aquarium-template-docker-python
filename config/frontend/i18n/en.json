@@ -487,13 +487,14 @@
     },
     "edit_connection": {
       "summary": "set where a service is and how a call signs in",
-      "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. A file server the file gateway reaches over SFTP has an address sftp://user@host/folder, signs in with password or key (a private key only as the Docker secret) and trusts only the host key given with --host-key; a host key stays only with the same server. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
       "arguments": {
         "name": "the connection's name, as dir connection lists it",
-        "url": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment",
-        "auth": "how a call signs in: none, bearer, header or basic",
+        "url": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment; for SFTP sftp://user@host/folder",
+        "auth": "how a call signs in: none, bearer, header or basic; for SFTP password or key",
         "header": "the header of --auth header, for example X-Api-Key",
-        "timeout": "seconds a call may wait for its answer, 1 to 120; 30 without it"
+        "timeout": "seconds a call may wait for its answer, 1 to 120; 30 without it",
+        "host-key": "the SFTP server's public host key in one line, as ssh-keyscan shows it, for example \"ssh-ed25519 AAAA…\""
       }
     },
     "edit_connection-secret": {
@@ -918,7 +919,10 @@
       "folders": "folders",
       "atomic_rename": "atomic rename",
       "server_side_copy": "copy in place",
-      "range_reads": "range reads"
+      "range_reads": "range reads",
+      "free_space": "free space",
+      "set_times": "file times",
+      "remote": "remote storage"
     },
     "detail": {
       "volume": "{path} · {free} free",
@@ -931,7 +935,9 @@
       "connection_down": "{target} · only the commands that need it fail",
       "tool": "{version} at {path}",
       "tool_unversioned": "at {path}",
-      "connection_checking": "{target} · being checked, a later status shows the answer"
+      "connection_checking": "{target} · being checked, a later status shows the answer",
+      "volume_free_unknown": "{path} · free space not told",
+      "volume_unreachable": "{path} · not reachable · NOT writable"
     }
   },
   "audit": {
@@ -1379,7 +1385,9 @@
     "layout_needs_user": "The terminal is no user: name the user with --user.",
     "document_unknown": "This program keeps nothing of this kind.",
     "document_only_preference": "Only import preference takes this over.",
-    "approval_not_found": "No request has the ID {approval}."
+    "approval_not_found": "No request has the ID {approval}.",
+    "connection_host_key_invalid": "The host key of {connection} is not valid: --host-key only for an SFTP server, one line as ssh-keyscan shows it, for example ssh-ed25519 AAAA….",
+    "connection_secret_docker_only": "The private key of {connection} is a file: give it as the Docker secret connection_{connection}, never in the app."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -1864,7 +1872,9 @@
       "tool_unfit": "does not fit",
       "migrations_outdated": "lacks migrations: migrate external",
       "migrations_too_new": "from a newer version",
-      "connection_checking": "being checked"
+      "connection_checking": "being checked",
+      "free_unknown": "free space not told",
+      "unreachable": "not reachable"
     },
     "jobs": {
       "title": "Jobs",
@@ -2279,7 +2289,8 @@
         "secret_missing": "secret missing",
         "secret_unreadable": "secret unreadable",
         "without_tls": "without TLS",
-        "ready": "ready"
+        "ready": "ready",
+        "host_key_missing": "host key missing"
       },
       "answers": "answers in {ms} ms",
       "no_answer": "does not answer",
@@ -2325,7 +2336,11 @@
       "delete_title": "Delete the webhook",
       "delete_question": "Delete the webhook {webhook} with its deliveries?",
       "secret_once_title": "Secret of {webhook}",
-      "kept": "I gave the secret to the receiver or kept it somewhere safe."
+      "kept": "I gave the secret to the receiver or kept it somewhere safe.",
+      "host_key": "Host key",
+      "host_key_help": "The server's public host key in one line, as ssh-keyscan or known_hosts shows it, for example ssh-ed25519 AAAA…; the program trusts no other key. Changing the server forgets it.",
+      "url_help_sftp": "The server with the user and the folder, for example sftp://aquarium@nas.lan/scans; without password or query.",
+      "key_docker_only": "A private key is a file: it is given only as the Docker secret connection_{connection}."
     },
     "workbench": {
       "title": "Workbench",
@@ -2853,6 +2868,7 @@
     "reachable": "Answers: HTTP {status} in {ms} ms.",
     "unreachable": "Does not answer as expected: HTTP {status}. {reason}",
     "without_tls": "without TLS: calls and their secret travel readable on the network",
+    "host_key_missing": "host key missing: give it with --host-key",
     "created": "The connection {connection} was created.",
     "would_created": "The connection {connection} would be created.",
     "changed": "The connection {connection} was set.",
@@ -2867,7 +2883,9 @@
       "none": "no sign-in",
       "bearer": "bearer token",
       "header": "custom header",
-      "basic": "user and password"
+      "basic": "user and password",
+      "password": "password",
+      "key": "private key"
     },
     "secret": {
       "docker": "secret from Docker",

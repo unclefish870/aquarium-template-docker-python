@@ -39,7 +39,7 @@ What the old program does stays; how it does it becomes Aquarium's way. The area
 | a CLI (argparse, click, Typer, shell scripts) | catalog commands with the fixed verbs; `myprog <verb> <object>` | `aquarium-backend` |
 | background work (Celery, RQ, threads, `asyncio` tasks) | a job on the one queue, or a task with items | `aquarium-backend` |
 | timed work (cron on the host, APScheduler, Celery beat, a loop with `sleep`) | a `schedulable` command; the user makes the schedule | `aquarium-backend` |
-| calls to other services (requests, httpx, SDKs over HTTP) | `outgoing` with a connection set up in the app (block `external-connections`) | `aquarium-backend` |
+| calls to other services (requests, httpx, SDKs over HTTP) | `outgoing` with a connection set up in the app | `aquarium-backend` |
 | e-mail, chat or push notifications | Apprise in `platform/notify.py`, the service the user's | `aquarium-backend` |
 | calls of other programs (`subprocess`, shell-outs) | the tool runner `platform/tools.py`, one wrapper per tool | `aquarium-backend` |
 | uploads and downloads | the module `transfer` with `UploadZone`, `DownloadButton`, `ExportButton` | `aquarium-backend` |

@@ -34,8 +34,8 @@ answer types are PLN-05 in `aquarium-planning`.
 ## 2. The decision tree
 
 Decisions hang on each other: the kind of start decides whether a conversion follows, `external_access` decides
-`mcp_schedule_changes` and makes `external_connections` derived, `network_access` decides how much the reverse proxy
-question weighs. Keep the open decisions as a tree and ask it from the root outwards:
+`mcp_schedule_changes`, `network_access` decides how much the reverse proxy question weighs. Keep the open decisions
+as a tree and ask it from the root outwards:
 
 1. **Due questions** are the open decisions whose prerequisites are settled.
 2. **A round** takes up to three due questions (PLN-07), those that settle the most other decisions first. A question

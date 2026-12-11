@@ -203,16 +203,16 @@ message explains what to change, without an ID.
 | `proxy_not_trusted` | warning | a request named a client in `X-Forwarded-For`, but came from an address outside `web.trusted_proxies`, so the program kept that address (SEC-07); once per process and address: `client` | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
 | `account_created` | info | a user was created, on the setup page or with `new user`: `user`, its `role` | |
-| `outgoing_call` | info | a call to a service outside the program answered (UI-20): `connection`, `method`, `path` without query string, `status`, `ms`, `attempts`, and `bytes` for a streamed transfer (logged when the stream ends); never a header, the body or the secret | <!-- aquarium:block external-connections --> |
-| `outgoing_failed` | warning | a call to a service outside the program failed: the same fields (with `bytes` if a stream failed after starting) and `failure` (`status` for an error status, otherwise the kind of error) | <!-- aquarium:block external-connections --> |
-| `connection_created` | info | an administrator created a named connection for a `multiple` need with `new connection`: `connection`, `need`, `address`, `auth` | <!-- aquarium:block external-connections --> |
-| `connection_changed` | info | an administrator set a connection with `edit connection` (`need`, `address`, `auth`) or its secret (`secret=set`, never the secret): `connection` | <!-- aquarium:block external-connections --> |
-| `connection_deleted` | info | a connection's values and secret set in the app were forgotten or a named instance was deleted: `connection`, `need` | <!-- aquarium:block external-connections --> |
-| `connection_secret_unreadable` | warning | a secret kept in the app cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`): `owner` (`connection:<name>` or `webhook:<name>`); set it again | <!-- aquarium:block external-connections --> |
-| `webhook_created` | info | a webhook was created: `webhook`, `address`, `events`; never its secret | <!-- aquarium:block external-connections --> |
-| `webhook_deleted` | info | a webhook was deleted with its deliveries: `webhook` | <!-- aquarium:block external-connections --> |
-| `webhook_delivered` | info | a delivery reached its webhook: `webhook`, `event`, `delivery` (the `webhook-id`), `status`, `attempts` | <!-- aquarium:block external-connections --> |
-| `webhook_failed` | warning | a delivery failed after its last try: `webhook`, `event`, `delivery`, `status`, `error`, `attempts`; it can notify itself | <!-- aquarium:block external-connections --> |
+| `outgoing_call` | info | a call to a service outside the program answered (UI-20): `connection`, `method`, `path` without query string, `status`, `ms`, `attempts`, and `bytes` for a streamed transfer (logged when the stream ends); never a header, the body or the secret |
+| `outgoing_failed` | warning | a call to a service outside the program failed: the same fields (with `bytes` if a stream failed after starting) and `failure` (`status` for an error status, otherwise the kind of error) |
+| `connection_created` | info | an administrator created a named connection for a `multiple` need with `new connection`: `connection`, `need`, `address`, `auth` |
+| `connection_changed` | info | an administrator set a connection with `edit connection` (`need`, `address`, `auth`) or its secret (`secret=set`, never the secret): `connection` |
+| `connection_deleted` | info | a connection's values and secret set in the app were forgotten or a named instance was deleted: `connection`, `need` |
+| `connection_secret_unreadable` | warning | a secret kept in the app cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`): `owner` (`connection:<name>` or `webhook:<name>`); set it again |
+| `webhook_created` | info | a webhook was created: `webhook`, `address`, `events`; never its secret |
+| `webhook_deleted` | info | a webhook was deleted with its deliveries: `webhook` |
+| `webhook_delivered` | info | a delivery reached its webhook: `webhook`, `event`, `delivery` (the `webhook-id`), `status`, `attempts` |
+| `webhook_failed` | warning | a delivery failed after its last try: `webhook`, `event`, `delivery`, `status`, `error`, `attempts`; it can notify itself |
 | `retry_scheduled` | info | a call to the outside failed for a moment and is tried again: the working data on a share, the external database, a notification or an external program; with `call`, `attempt`, `seconds` (the pause) and `cause` (the kind of error). Whoever gives up logs its own warning or error | |
 | `external_message` | any | a message from a library, with `logger` and `msg` |
 
@@ -273,6 +273,9 @@ folder (`external_paths`) has its own check named after it, `external:<name>`: i
 healthy without it, and `health` names it as not reachable. While `serve` starts it is unhealthy; Docker's start period
 covers that. The container runs it as its Docker `HEALTHCHECK`. `/health` in the web runs the same checks without `web`.
 
+An external folder on a WebDAV or SFTP server is asked at most every half minute. `status` shows its free space as
+"free space not told" on WebDAV, and "not reachable" while its server does not answer.
+
 ## Status
 
 `status` shows version, platform, language, whether log files are on, and the free space of `/config`, `/data` and each
@@ -303,14 +306,12 @@ Before the web server it shows what the last start recorded ([data.md](data.md#d
 Granian and the base image of the program's image, then every external program with its version, its path and whether
 it is ready, missing, did not answer as expected or does not fit. A program that is not ready stops only the jobs that
 need it; the start that found it logs `tool_unusable`. `status --json` has the record under `system` and `tools`.
-<!-- aquarium:begin block external-connections -->
 
 Each single need of `connections.needs` and each named connection of a `multiple` need is listed with whether it
 answered (`connections` in `status --json`, `connection_up` and `connection_seconds` on `/metrics` per connection name);
 one that does not answer, or is not set up, never makes `health` fail. Each is asked at most every 30 seconds, eight at
 a time; a status waits 5 seconds for them, and one not done by then shows its last state or `being checked` (`reachable`
 `null`, no `connection_up` in that scrape), its answer coming with a later status.
-<!-- aquarium:end block external-connections -->
 
 ## Measurements
 

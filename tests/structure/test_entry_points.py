@@ -377,10 +377,8 @@ WEB_PARTS = {
     "role_rights",
     "connect",
     # aquarium:end block external-access
-    # aquarium:begin block external-connections
     # The worker's round of the webhooks (UI-20), every few seconds like the minute's parts.
     "deliver_webhooks",
-    # aquarium:end block external-connections
 }
 _PARTS_HINT = "use case plus catalog command, never a part handed to the web (ARC-13)"
 

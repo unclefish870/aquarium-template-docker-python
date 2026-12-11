@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The services of the page "Connections" (UI-20, block `external-connections`): each with its purpose, where it is,
+// The services of the page "Connections" (UI-20): each with its purpose, where it is,
 // how a call signs in, where its secret comes from, how far it is set up, and whether it answered its last check. The
 // buttons only say what was asked; the page acts on them. `label` names a service; the page takes its text
 // `status.connection_name.<name>`, the workbench names its demo services itself.

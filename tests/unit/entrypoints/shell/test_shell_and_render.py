@@ -250,8 +250,16 @@ BUSY_DAY = LastDay(
 QUIET_DAY = LastDay(0, None, None, 0, 0, ())
 
 
-SHARE = StorageCapabilities(Reach.SHARE, True, True, server_side_copy=False, range_reads=True)
-EVERYTHING = StorageCapabilities(Reach.LOCAL, True, True, server_side_copy=True, range_reads=True)
+SHARE = StorageCapabilities(
+    Reach.SHARE,
+    True,
+    True,
+    server_side_copy=False,
+    range_reads=True,
+    free_space=True,
+    set_times=True,
+)
+EVERYTHING = replace(SHARE, reach=Reach.LOCAL, server_side_copy=True)
 
 
 def test_status_lists_the_volumes() -> None:
@@ -281,9 +289,10 @@ def test_status_lists_the_volumes() -> None:
         "\N{HEAVY CHECK MARK} volume config  READY      /config \N{MIDDLE DOT} 2.5 MB free",
         "\N{HEAVY BALLOT X} volume data    NOT READY  /data \N{MIDDLE DOT} missing "
         "\N{MIDDLE DOT} NOT writable \N{MIDDLE DOT} mounted share: folders, atomic rename, range "
-        "reads",
+        "reads, free space, file times",
         "\N{HEAVY CHECK MARK} volume photos  READY      /mnt/p \N{MIDDLE DOT} 1.0 MB free "
-        "\N{MIDDLE DOT} local folder: folders, atomic rename, copy in place, range reads",
+        "\N{MIDDLE DOT} local folder: folders, atomic rename, copy in place, range reads, "
+        "free space, file times",
         "\N{HEAVY CHECK MARK} web            ONLINE     "
         "2 workers (2 to 3 by the load), up to 32 threads each, 41 threads now",
         "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",

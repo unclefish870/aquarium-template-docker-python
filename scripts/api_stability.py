@@ -11,15 +11,21 @@ counts. A change that oasdiff rates an error fails; one it rates a warning is sh
 Without a stable version, or when it had no OpenAPI document, there is nothing to promise yet. A
 breaking change waits for `/api/v2/`. Runs in the fast gate whenever the document changes, and in
 every full gate.
+
+`scripts/api_exceptions.toml` names breaking changes decided on purpose, each as oasdiff writes it
+(method, path, text) and bound to the stable version it is measured against; only the template
+keeps that file. Every other breaking change still fails.
 """
 
 import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 DOCUMENT = "docs/openapi.json"
+EXCEPTIONS = Path("scripts/api_exceptions.toml")
 _VERSION = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 
 
@@ -58,12 +64,21 @@ def released_document(tag: str) -> str | None:
     return shown.stdout if shown.returncode == 0 else None
 
 
-def compare(released: str, current: Path) -> int:
+def exceptions(tag: str) -> list[str]:
+    """The breaking changes decided on purpose against the stable version `tag`."""
+    if not EXCEPTIONS.is_file():
+        return []
+    decided = tomllib.loads(EXCEPTIONS.read_text(encoding="utf-8")).get(tag, {})
+    return [str(change) for change in decided.get("changes", [])]
+
+
+def compare(released: str, current: Path, ignored: list[str] | None = None) -> int:
     """Runs oasdiff on the released and the current document.
 
     Args:
         released: The released document's text.
         current: The current document.
+        ignored: Breaking changes decided on purpose, each as `METHOD /path text`.
 
     Returns:
         oasdiff's exit code: 0 without a breaking change, 1 with one.
@@ -72,6 +87,10 @@ def compare(released: str, current: Path) -> int:
         base = Path(folder) / "released.json"
         base.write_text(released, encoding="utf-8")
         command = ["breaking", str(base), str(current), "--fail-on", "ERR", "--color", "never"]
+        if ignored:
+            listed = Path(folder) / "ignored.txt"
+            listed.write_text("".join(f"{change}\n" for change in ignored), encoding="utf-8")
+            command += ["--err-ignore", str(listed)]
         done = subprocess.run(  # noqa: S603 - fixed arguments
             ["oasdiff", *command],  # noqa: S607 - oasdiff from the dev container's PATH
             check=False,
@@ -111,7 +130,13 @@ def main() -> int:
         print(f"api stability: {tag} has no {DOCUMENT}, nothing to compare")  # noqa: T201 - the script's report
         return 0
     print(f"api stability: {DOCUMENT} against {tag}")  # noqa: T201 - the script's report
-    if compare(released, Path(DOCUMENT)) != 0:
+    ignored = exceptions(tag)
+    if ignored:
+        print(  # noqa: T201 - the script's report
+            f"api stability: {len(ignored)} breaking changes against {tag} decided on purpose "
+            f"({EXCEPTIONS})"
+        )
+    if compare(released, Path(DOCUMENT), ignored) != 0:
         print(  # noqa: T201 - the script's report
             f"api stability: a breaking change against {tag}; inside v1 the API only grows, "
             "a breaking change waits for /api/v2/ (UI-18)",

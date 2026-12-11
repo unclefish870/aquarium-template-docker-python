@@ -355,7 +355,7 @@ Sanctum (DAT-01). Each world of data has exactly one tool, and nothing reaches i
 | the program's documents | Sanctum | TinyDB with smartcache, written by the Aquarium Scribe (DAT-07) | `platform/documents.py`, `platform/scribe.py` |
 | every other file on `/config` | Sanctum | `ConfigFiles` | `platform/config_files.py` |
 | the caches | Sanctum | Aquarium Halo: Halo 1, the blade cache, and Halo 2, the rack cache (DAT-18) | `platform/cache_blade.py`, `platform/cache_backend.py` |
-| files on `/data` and the external paths | gateway | the file gateway: fsspec, boltons (atomic writes), pathvalidate (names) | `platform/gateways/file_gateway/` |
+| files on `/data` and the external paths | gateway | the file gateway: fsspec, boltons (atomic writes), pathvalidate (names); webdav4, sshfs and asyncssh for a remote area | `platform/gateways/file_gateway/` |
 | an external relational database | gateway | the relational database gateway: SQLAlchemy, Alembic, psycopg (block `external-db`) | `platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` |
 | services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `platform/outgoing.py`, `platform/outgoing_requests.py`, `platform/outgoing_httpx.py` |
 | notifications | way out | Apprise (UI-16) | `platform/notify.py` |
@@ -365,7 +365,7 @@ database or another kind of storage, comes only as an adapter behind its gateway
 SQLAlchemy, an area behind the port `FileArea`. There is never a direct path, a fast path, a special case or a fallback
 beside a gateway, neither for speed nor to save work. Local storage (`/data` and mounted shares) is the file gateway's
 own adapter (fsspec to list, boltons to write atomically, a walk that never follows a link); every remote target is an
-fsspec backend behind the same port. A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
+fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
 wrappers are fine; a private
 part of a package only with its version pinned exactly and a test that turns red with another version; code is copied
 only from a small helper package that has no wheel, never from the tool of a data world.

@@ -83,7 +83,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `inbox/` | an archive a restore fetched from `/data`, checked and extracted from here, so that a restore never depends on a share that may go away meanwhile | during a restore | no |
 | `logs/` | `app.log` and `error.log` with their lock files, if `log.files` is on | `log.file_count` (5) files of `log.file_max_bytes` each | no |
 | `cache/` | the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first | no |
-| `program/connections/` | `spool/`: the events a webhook may get, one small file each, written by every process and taken by the worker, which turns them into deliveries (UI-20) | each file until the worker's next round, at most 10 000 files | yes | <!-- aquarium:block external-connections -->
+| `program/connections/` | `spool/`: the events a webhook may get, one small file each, written by every process and taken by the worker, which turns them into deliveries (UI-20) | each file until the worker's next round, at most 10 000 files | yes |
 <!-- end generated -->
 
 Temporary files a killed process left behind, the halves of an atomic write or of the volume check, are removed once
@@ -119,6 +119,11 @@ or its share leaves that part file behind. The clean-up removes such files once 
 starts and then once a day, in every folder of `/data` and of the external folders that are not read-only. It removes
 nothing else there: a file of another name stays, however old it is, also one that ends with `.part` without the
 eight digits, such as the unfinished download of a browser.
+
+An external folder on a WebDAV or SFTP server ([configuration.md](configuration.md#external-folders)) follows the same
+rules through its connection: the part file lies on the server, next to its target, and the server renames it into
+place in one step (`MOVE`, or SFTP's rename), without replacing a file that must be new. The clean-up removes old part
+files there too while the server answers, and leaves the folder alone while it is away.
 
 ## Databases
 
@@ -171,9 +176,9 @@ for pending migrations.
 | `web_signinthrottle` | core | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |
 | `web_twofactor` | core | a user's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its user | <!-- aquarium:block two-factor --> |
 | `access` | core | an access from outside of a user (UI-18): its name, role, kind (a personal access token or an OAuth client), when it was created, used last (written every five minutes at most) and expires; its token or client is a row of django-oauth-toolkit | with its user, until revoked | <!-- aquarium:block external-access --> |
-| `connection` | core | where a service the program calls is (UI-20): its unique connection name, the need it belongs to (`connections.needs`), base address, how a call signs in, its header, the secret set in the app (encrypted with a key derived from the program's secret key) and its time limit | until `del connection` | <!-- aquarium:block external-connections --> |
-| `webhook` | core | a webhook (UI-20): its name, address, events and its secret (encrypted) | until `del webhook` | <!-- aquarium:block external-connections --> |
-| `webhook_delivery` | core | one event for one webhook: its `webhook-id`, event, body, tries, state, next try and the last HTTP status; never the answer | ended ones `connections.deliveries_keep_days` (7) days; waiting ones until delivered or failed | <!-- aquarium:block external-connections --> |
+| `connection` | core | where a service the program calls is (UI-20): its unique connection name, the need it belongs to (`connections.needs`), base address, how a call signs in, its header, the secret set in the app (encrypted with a key derived from the program's secret key) and its time limit | until `del connection` |
+| `webhook` | core | a webhook (UI-20): its name, address, events and its secret (encrypted) | until `del webhook` |
+| `webhook_delivery` | core | one event for one webhook: its `webhook-id`, event, body, tries, state, next try and the last HTTP status; never the answer | ended ones `connections.deliveries_keep_days` (7) days; waiting ones until delivered or failed |
 | `oauth2_provider_*` | core | django-oauth-toolkit's tables: the OAuth clients with the hash of their secret (scrypt), and the tokens only as their SHA-256 (SEC-09) | a client with its access; a token until it expires or is revoked | <!-- aquarium:block external-access --> |
 | `undo_change` | core | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | |
 | `exclude_pattern` | program | an exclusion of the example module: its name, the glob pattern `run checksum` leaves out, the user who made it (its name only, no relation into the core database; cleared on `del user` via `AccountCleanup`) and when | until `del exclusion` | <!-- aquarium:block example -->

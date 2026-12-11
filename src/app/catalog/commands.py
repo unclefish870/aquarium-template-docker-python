@@ -25,8 +25,6 @@ from app.modules.backup import (
     RestoreReport,
     VerifyReport,
 )
-
-# aquarium:begin block external-connections
 from app.modules.connections import (
     AUTH_KINDS,
     ConnectionCheck,
@@ -37,7 +35,6 @@ from app.modules.connections import (
     WebhookReport,
 )
 
-# aquarium:end block external-connections
 # aquarium:begin block dashboard
 from app.modules.dashboard import LayoutReport
 
@@ -1015,7 +1012,6 @@ DEL_ACCESS = Command(
 )
 
 # aquarium:end block external-access
-# aquarium:begin block external-connections
 # Connections to services outside the program and webhooks (UI-20): administrators only, never
 # from outside or through MCP. Whoever sets an address decides where the program's calls go.
 _CONNECTION = Argument("name", Kind.TEXT, positional=True, required=True)
@@ -1079,11 +1075,14 @@ EDIT_CONNECTION = Command(
         Argument("auth", Kind.CHOICE, choices=AUTH_KINDS),
         Argument("header", Kind.TEXT),
         Argument("timeout", Kind.INTEGER),
+        Argument("host-key", Kind.TEXT),
     ),
     examples=(
         "edit connection home_assistant --url http://192.168.1.20:8123/api/ --auth bearer",
         "edit connection docs --url https://docs.lan/api/ --auth header --header X-Api-Key",
         "edit connection home_assistant --timeout 60",
+        "edit connection scans --url sftp://aquarium@nas.lan/scans --auth key",
+        'edit connection scans --host-key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…"',
     ),
     result=ConnectionReport,
     exit_codes=_CONNECTION_CODES,
@@ -1198,7 +1197,6 @@ RUN_WEBHOOK = Command(
     inside_only=True,  # aquarium:block external-access
 )
 
-# aquarium:end block external-connections
 # Schedules (DAT-16): a command line of the catalog and when it runs. An account
 # schedules what it may run itself and changes its own schedules; administrators and the terminal
 # every one. A schedule of a deleting command asks first, with that command's dry run.
@@ -1439,19 +1437,19 @@ COMMANDS: tuple[Command, ...] = (
     EXPORT_ACCESS,  # aquarium:block external-access
     NEW_ACCESS,  # aquarium:block external-access
     DEL_ACCESS,  # aquarium:block external-access
-    DIR_CONNECTION,  # aquarium:block external-connections
-    EXPORT_CONNECTION,  # aquarium:block external-connections
-    TYPE_CONNECTION,  # aquarium:block external-connections
-    NEW_CONNECTION,  # aquarium:block external-connections
-    EDIT_CONNECTION,  # aquarium:block external-connections
-    EDIT_CONNECTION_SECRET,  # aquarium:block external-connections
-    DEL_CONNECTION,  # aquarium:block external-connections
-    DIR_WEBHOOK,  # aquarium:block external-connections
-    EXPORT_WEBHOOK,  # aquarium:block external-connections
-    TYPE_WEBHOOK,  # aquarium:block external-connections
-    NEW_WEBHOOK,  # aquarium:block external-connections
-    DEL_WEBHOOK,  # aquarium:block external-connections
-    RUN_WEBHOOK,  # aquarium:block external-connections
+    DIR_CONNECTION,
+    EXPORT_CONNECTION,
+    TYPE_CONNECTION,
+    NEW_CONNECTION,
+    EDIT_CONNECTION,
+    EDIT_CONNECTION_SECRET,
+    DEL_CONNECTION,
+    DIR_WEBHOOK,
+    EXPORT_WEBHOOK,
+    TYPE_WEBHOOK,
+    NEW_WEBHOOK,
+    DEL_WEBHOOK,
+    RUN_WEBHOOK,
     DIR_SCHEDULE,
     EXPORT_SCHEDULE,
     NEW_SCHEDULE,

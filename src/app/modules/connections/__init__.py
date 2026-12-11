@@ -1,4 +1,4 @@
-"""Connections to services outside the program, and webhooks (UI-20, block external-connections).
+"""Connections to services outside the program, and webhooks (UI-20).
 
 What the program needs is fixed when it is built (`connections.needs` in app_config.yaml); where
 each service is and its secret belong to the installation and are set by an administrator in the

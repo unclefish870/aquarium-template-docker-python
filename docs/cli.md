@@ -1830,7 +1830,7 @@ Create a named connection for a multiple need.
 Creates a new named connection for a need marked multiple in connections.needs. The name is unique across all connections and also names its optional Docker secret connection_\<name\>. Only the ways to sign in that the need offers are allowed; every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
 
 ```text
-aquarium new connection <name> --need <text> --url <text> [--auth none|bearer|header|basic] [--header <text>] [--timeout <integer>]
+aquarium new connection <name> --need <text> --url <text> [--auth none|bearer|header|basic|password|key] [--header <text>] [--timeout <integer>]
 ```
 
 | Argument | Meaning |
@@ -1859,19 +1859,20 @@ Output with `--json`: schema version 1; `aquarium new connection --help --json` 
 
 Set where a service is and how a call signs in.
 
-Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a single need that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. A file server the file gateway reaches over SFTP has an address sftp://user@host/folder, signs in with password or key (a private key only as the Docker secret) and trusts only the host key given with --host-key; a host key stays only with the same server. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
 
 ```text
-aquarium edit connection <name> [--url <text>] [--auth none|bearer|header|basic] [--header <text>] [--timeout <integer>]
+aquarium edit connection <name> [--url <text>] [--auth none|bearer|header|basic|password|key] [--header <text>] [--timeout <integer>] [--host-key <text>]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `<name>` | the connection's name, as dir connection lists it |
-| `--url` | the base address, for example https://paperless.lan/api/; without a user, password, query or fragment |
-| `--auth` | how a call signs in: none, bearer, header or basic |
+| `--url` | the base address, for example https://paperless.lan/api/; without a user, password, query or fragment; for SFTP sftp://user@host/folder |
+| `--auth` | how a call signs in: none, bearer, header or basic; for SFTP password or key |
 | `--header` | the header of --auth header, for example X-Api-Key |
 | `--timeout` | seconds a call may wait for its answer, 1 to 120; 30 without it |
+| `--host-key` | the SFTP server's public host key in one line, as ssh-keyscan shows it, for example "ssh-ed25519 AAAA…" |
 
 Examples:
 
@@ -1879,6 +1880,8 @@ Examples:
 aquarium edit connection home_assistant --url http://192.168.1.20:8123/api/ --auth bearer
 aquarium edit connection docs --url https://docs.lan/api/ --auth header --header X-Api-Key
 aquarium edit connection home_assistant --timeout 60
+aquarium edit connection scans --url sftp://aquarium@nas.lan/scans --auth key
+aquarium edit connection scans --host-key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…"
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.

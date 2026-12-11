@@ -1,4 +1,4 @@
-"""Use cases of the webhooks (UI-20, block `external-connections`).
+"""Use cases of the webhooks (UI-20).
 
 `dir webhook`, `type webhook`, `new webhook`, `del webhook` and `run webhook` (a test delivery,
 tried once at once) belong to administrators and never come from outside. The worker process

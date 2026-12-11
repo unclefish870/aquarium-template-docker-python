@@ -16,6 +16,7 @@ dependencies = [
     "adaptive-concurrency==0.1.1",
     "alembic==1.20.1",
     "apprise==2.3.0",
+    "asyncssh==2.24.2",
     "boltons==26.2.0",
     "brotli==1.2.1",
     "cachetools==8.0.2",
@@ -34,17 +35,19 @@ dependencies = [
     "psutil==7.2.2",
     "psycopg==3.3.9",
     "pyyaml==6.0.4",
-    "requests==2.34.2",  # aquarium:block external-connections
+    "requests==2.34.2",
     "rich==15.0.0",
     "segno==1.6.6",
     "sortedcontainers==2.4.0",
     "sqlalchemy==2.1.9",
+    "sshfs==2026.11.1",
     "stamina==26.2.0",
     "starlette==1.10.0",
     "tinydb==4.9.0",
     # self-provided from the toolchain release, do not switch back to PyPI (REL-03, docs/build.md)
     "tinydb-smartcache==2.0.0",
     "tzdata==2026.6",
+    "webdav4==0.11.0",
     "whitenoise==6.12.0",
     "xmlschema==4.3.2",
 ]
@@ -218,14 +221,14 @@ DEP004 = [
     "certifi",
     "playwright",
     # Optional bridge for libraries that ship classic httpx; installed only in dev for tests (STK-06).
-    "httpx",  # aquarium:block external-connections
+    "httpx",
 ]
 DEP003 = [
     # Comes with Django: the asynchronous calls of the sessions and the MCP tools reach synchronous code through its
     # `sync_to_async` (MCP-05).
     "asgiref",
     # Comes with httpx2: async outgoing transports run the synchronous relay in a thread (UI-20).
-    "anyio",  # aquarium:block external-connections
+    "anyio",
 ]
 
 # Unused code (vulture, QUA-14) in `src/` and `scripts/`; the tests do not count as a use. Code that is used without
@@ -308,12 +311,10 @@ ignore_names = [
     "on_behalf", "reference_documents",
     "SqlForeignCatalog",  # aquarium:block example-db
     "approve", "reject", "lapse", "forgettable",  # aquarium:block example
-    # aquarium:begin block external-connections
     # outgoing library bridges offered to business module adapters (STK-06), plus transport and
     # `requests.Response` protocol hooks called by `httpx`/`httpx2`/`requests`
     "httpx2_transport", "httpx2_async_transport", "RequestsAdapter", "HttpxTransport",
     "AsyncHttpxTransport", "handle_request", "_original_response", "release_conn",
-    # aquarium:end block external-connections
 ]
 
 # Spelling (typos, QUA-14) in every text file Git knows. German texts, files of others and lock files are left out;
@@ -488,7 +489,7 @@ modules = [
     "app.modules.transfer",
     "app.modules.protection",
     "app.modules.example",  # aquarium:block example
-    "app.modules.connections",  # aquarium:block external-connections
+    "app.modules.connections",
     "app.modules.dashboard",  # aquarium:block dashboard
 ]
 

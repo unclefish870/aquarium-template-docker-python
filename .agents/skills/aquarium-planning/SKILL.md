@@ -89,7 +89,6 @@ equals, the pre-release only when the project publishes; for a pre-release the s
   | --- | --- |
   | `two-factor`, `installable-app`, `feedback` | `two_factor`, `installable_app`, `feedback` (preferences) |
   | `external-access` | `external_access`: asked in every planning, never recommended; with "yes" also `mcp_schedule_changes` |
-  | `external-connections` | `external_connections`; derived "yes" when `external_access` is "yes" |
   | `backup-encryption` | the encryption answer of `backup` |
   | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way` |
   | `sortable`, `dashboard`, `panes` | by need, listed under `building_blocks` and confirmed with the plan |

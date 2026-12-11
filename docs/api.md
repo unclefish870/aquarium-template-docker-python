@@ -338,7 +338,6 @@ the user who queued the job and administrators read it (`403` for others); `type
 `dir job --ended-after <time> --ended-before <time>` lists the jobs that ended in a span, as the status page's chart
 leads to them.
 
-<!-- aquarium:begin block external-connections -->
 ## Webhooks
 
 A webhook posts the events an administrator chose to another service (UI-20, `new webhook`). Every delivery is JSON:
@@ -373,7 +372,6 @@ An answer of 2xx counts as delivered, a redirect is not followed; any other is t
 minutes, 2, 5 and 10 hours. A webhook only sends: a service that controls the program uses the API with an access from
 outside.
 
-<!-- aquarium:end block external-connections -->
 ## Uploads and downloads
 
 Files go in and out through the module `transfer` only, never through an endpoint of a command. What a file is for, a

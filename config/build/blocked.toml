@@ -66,7 +66,7 @@ python = ["waitress", "gunicorn", "uvicorn", "flask", "fastapi"]
 
 [[blocked]]
 reason = "HTTP client twice"
-instead = "httpx2 through the one way of calls to other services (UI-20, block external-connections)"
+instead = "httpx2 through the one way of calls to other services (UI-20)"
 python = ["requests", "httpx", "aiohttp", "urllib3", "pycurl", "treq"]
 
 [[blocked]]

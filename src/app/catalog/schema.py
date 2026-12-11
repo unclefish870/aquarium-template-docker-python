@@ -11,9 +11,9 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from types import NoneType, UnionType
-from typing import Any, Literal, TypeAliasType
+from typing import Annotated, Any, Literal, TypeAliasType
 
-from app.kernel.json_value import JsonValue
+from app.kernel.json_value import GROWS, JsonValue
 
 # Any (QUA-02): a JSON Schema document nests freely, and type hints are any typing construct,
 # which the functions below inspect at runtime.
@@ -91,6 +91,8 @@ def _build(hint: Any, value: JsonValue) -> object:  # noqa: PLR0911 - one return
     if isinstance(hint, TypeAliasType):
         return _build(hint.__value__, value)
     origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if origin is Annotated:
+        return _build(args[0], value)
     if origin is UnionType or origin is typing.Union:
         return _build_union(args, value)
     if origin is Literal:
@@ -179,6 +181,8 @@ def _schema(hint: Any) -> JsonSchema:  # noqa: PLR0911 - one return per JSON typ
     if isinstance(hint, TypeAliasType):
         return _schema(hint.__value__)
     origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if origin is Annotated:
+        return _growing(_schema(args[0])) if GROWS in args[1:] else _schema(args[0])
     if origin is UnionType or origin is typing.Union:
         return {"anyOf": [_schema(arg) for arg in args]}
     if origin is Literal:
@@ -188,7 +192,7 @@ def _schema(hint: Any) -> JsonSchema:  # noqa: PLR0911 - one return per JSON typ
     if origin is Mapping or origin is dict:
         return {"type": "object", "additionalProperties": _schema(args[1])}
     if dataclasses.is_dataclass(hint):
-        hints = typing.get_type_hints(hint)
+        hints = typing.get_type_hints(hint, include_extras=True)
         return {
             "type": "object",
             "properties": {name: _schema(field_hint) for name, field_hint in hints.items()},
@@ -196,6 +200,11 @@ def _schema(hint: Any) -> JsonSchema:  # noqa: PLR0911 - one return per JSON typ
             "additionalProperties": False,
         }
     return _scalar_schema(hint)
+
+
+def _growing(schema: JsonSchema) -> JsonSchema:
+    """The schema of a set of values a later version may add to: `x-extensible-enum` (UI-18)."""
+    return {**schema, "x-extensible-enum": list(schema["enum"])}
 
 
 def _scalar_schema(hint: Any) -> JsonSchema:

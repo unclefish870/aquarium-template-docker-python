@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The webhooks of the page "Connections" (UI-20, block `external-connections`): each with its address, its events and
+// The webhooks of the page "Connections" (UI-20): each with its address, its events and
 // how its deliveries went. The buttons only say what was asked; the card acts on them.
 import { BButton } from "bootstrap-vue-next";
 import StatusBadge from "../components/StatusBadge.vue";

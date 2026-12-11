@@ -55,8 +55,7 @@ input and writes an export to standard output; it never goes through `transfer`.
 
 ## 3. Calls to another service
 
-Block `external-connections`. What the program calls is fixed when it is built; where the service is and its secret
-belong to the installation.
+What the program calls is fixed when it is built; where the service is and its secret belong to the installation.
 
 **The need** in `config/backend/app_config.yaml`:
 
