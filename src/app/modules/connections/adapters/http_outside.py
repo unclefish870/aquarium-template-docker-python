@@ -119,8 +119,8 @@ def caller_of(  # noqa: PLR0913 - what a caller may be given
 ) -> outgoing.Outgoing:
     """The caller of one connection as it is set up now: the one way of a need's adapter (UI-20).
 
-    bootstrap.py hands the adapter of a program's need a function that asks for it at each use,
-    `lambda: caller_of(connections.reach("shop", need="shop"))`, so that a changed address or
+    wiring.py hands the adapter of a program's need a function that asks for it at each use,
+    `lambda: caller_of(parts.connections.reach("shop", need="shop"))`, so that a changed address or
     secret applies at once; the adapter knows only `Outgoing`.
 
     Args:

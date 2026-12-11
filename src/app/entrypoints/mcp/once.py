@@ -4,8 +4,8 @@ The steward sends a request to `/mcp` again, with the same request ID, when it b
 (entrypoints/web/steward.py). A tool whose command changes or deletes data, or queues a job, runs
 in one transaction with its answer (platform/once_run.py): a call that comes again gets the answer
 it had, the attached export included, and runs no more. A call whose commit lost against another
-writer leaves nothing and answers 503 (`stewarded.send_again`): the steward sends it again. A tool
-that only reads runs as it comes.
+writer leaves nothing and answers 503 (`stewarded.send_again`): the steward sends it again.
+A tool that only reads runs as it comes.
 
 The SDK builds the HTTP answer from the tool's answer and the JSON-RPC request alone, so the same
 tool answer gives the same HTTP answer.
@@ -15,8 +15,8 @@ import json
 from collections.abc import Callable
 
 from app.entrypoints.application import Application
+from app.entrypoints.mcp import stewarded
 from app.entrypoints.mcp.calls import Answer, Attachment
-from app.entrypoints.web import stewarded
 from app.kernel.exit_codes import ExitCode
 from app.kernel.json_value import JsonValue
 from app.platform import request_ids

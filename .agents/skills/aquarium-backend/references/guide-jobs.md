@@ -100,7 +100,7 @@ class RemindInvoices:
   lock or a lambda over local state.
 - **Progress** is the count of items done; the CLI shows the bar, the app the job's progress. A task prints nothing.
 
-The command and the wiring:
+The command and the wiring (in `wire_invoices` of `src/app/wiring.py`):
 
 ```python
 RUN_REMINDER = Command(
@@ -111,9 +111,9 @@ RUN_REMINDER = Command(
 ```
 
 ```python
-reminder = RemindInvoices(invoices, mailer, SettingsOf(parts.live, InvoiceSettings), _now)
-tasks[reminder.name] = runs["run_reminder"] = reminder
-actions["run_reminder"] = RunJob(reminder, jobs, runner)
+reminder = RemindInvoices(invoices, mailer, SettingsOf(parts.live, InvoiceSettings), parts.now)
+parts.tasks[reminder.name] = parts.runs["run_reminder"] = reminder
+parts.actions["run_reminder"] = RunJob(reminder, parts.jobs, parts.runner)
 ```
 
 `run <task>` with `--dry-run` lists what each item would do without a job. The object of `run` is the task's name, a
@@ -122,14 +122,14 @@ noun (`checksum`, `reminder`, `import`), checked like any object type (CLI-10).
 ## 4. Before the start, at the end
 
 - **`JobStart`**: what must hold before a job of the task starts, such as its external program being there
-  (`RequireTools(directory, [sha256sum.name])`). It runs when the job is queued, so no job waits for a start that
+  (`RequireTools(parts.directory, [sha256sum.name])`). It runs when the job is queued, so no job waits for a start that
   cannot work, and again in the job process before the first item, also for `cont job`, `retry job` and a schedule's
-  run. Registered by the task's name: `starts[reminder.name] = …`. The task itself never knows what stands behind its
+  run. Registered by the task's name: `parts.starts[reminder.name] = …`. The task itself never knows what stands behind its
   ports (SEC-02).
 - **`JobEnding`**: what the task records once every item is through, failed ones too, such as a row of the run in the
   external database (`RecordChecksumRun`). It runs in the job process, not for a stopped or interrupted job (`cont job`
   calls it at its end), and never goes to the worker processes. When it fails the job stays finished and the log says
-  `job_end_not_recorded`. Registered as `endings[reminder.name] = …`.
+  `job_end_not_recorded`. Registered as `parts.endings[reminder.name] = …`.
 
 ## 5. Work that waits for a person
 

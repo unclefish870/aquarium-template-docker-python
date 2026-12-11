@@ -86,8 +86,8 @@ countries, units, tax rates, default categories, message texts, descriptions of 
 | `platform/gateways/relational_gateway/` | the only engine, sessions, Alembic revisions in `migrations/versions/` | the revisions (`scripts/external_migration.py`) |
 | `config/build/data_map.toml` | every place the program keeps something | the entry of every new place, first |
 | `config/backend/app_config.yaml` | `data.folders`, `external_paths`, `external_db.*` | a folder of `/data`, an external path |
-| `bootstrap.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `account_cleanups` | the app, the store, the cleanup |
-| `tests/structure/test_internal_stores.py` | `STORES` (bounded and cleaned) and `FIXED` (bounded by design) | every new table |
+| `wiring.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `parts.account_cleanups` | the app, the store, the cleanup |
+| `tests/support/project_stores.py` | `PROJECT_STORES` (bounded and cleaned) and `PROJECT_FIXED` (bounded by design), which `tests/structure/test_internal_stores.py` adds to Aquarium Core's | every new table |
 
 ## 4. A table, step by step
 
@@ -95,7 +95,7 @@ countries, units, tax rates, default categories, message texts, descriptions of 
 2. **Model** in `adapters/models.py`: explicit `db_table`, a primary key that is a natural key or an `AutoField`
    (the program's SQLite backend never writes `AUTOINCREMENT`, DAT-11), an index for every query path, a `CheckConstraint` for every status, number and
    yes/no column (DAT-14), an account only by its name with an index, never a `ForeignKey` into the core (DAT-03).
-3. **App:** `apps.py` with a `ProgramApp` subclass, its line in `DJANGO_APPS` of `bootstrap.py`, its owner in
+3. **App:** `apps.py` with a `ProgramApp` subclass, its line in `DJANGO_APPS` of `wiring.py`, its owner in
    `config/build/blocks.toml`.
 4. **Migration:** `scripts/dev scripts/migrations.py new <app> "<what it changes>"` writes the app's next one from
    the models, with the message as its docstring; read it before keeping it. A data migration (`--empty`, then
@@ -106,8 +106,8 @@ countries, units, tax rates, default categories, message texts, descriptions of 
    domain objects out, never a model (DAT-11, ARC-09).
 6. **Fake and contract test:** `tests/fakes/<thing>.py` and `tests/contract/test_<thing>_store_contract.py`, the same
    tests against both (QUA-09).
-7. **Bound:** the table in `STORES` with its setting or constant, its clean-up and the test, or in `FIXED` with why
-   its size is bounded (DAT-17); a clean-up that removes old rows uses `older()` and `beyond()`.
+7. **Bound:** the table in `PROJECT_STORES` with its setting or constant, its clean-up and the test, or in
+   `PROJECT_FIXED` with why its size is bounded (`tests/support/project_stores.py`) (DAT-17); a clean-up that removes old rows uses `older()` and `beyond()`.
 8. **Account cleanup** when it holds account names: an idempotent `AccountCleanup` in `account_cleanups` (DAT-03).
 9. **List and export:** a `dir <object>` pages by key (`after`, `next`) and gets its `export <object>` (DAT-06).
 10. **Docs:** `scripts/dev scripts/generate_docs.py` brings the table into `docs/data.md`.
@@ -157,8 +157,9 @@ Guide: [guide-outside.md](references/guide-outside.md).
   or into `transaction.on_commit()`); no `return`, `break` or `yield` inside a try; no open cursor
   (`QuerySet.iterator()`); no transaction across `core.sqlite` and `program.sqlite` (DAT-03, DAT-11).
 - **Caches** are copies, never the truth (DAT-18). Each kind of data has exactly one cache, fixed in
-  `DIRECTORY` of `tests/structure/test_cache.py`; a module's own tables need none (SQLite's page cache), and a new
-  kind gets its row there first. No `lru_cache` over data, no dictionary at module level that keeps records.
+  `DIRECTORY` of `tests/structure/test_cache.py`, a kind of the project's modules in `PROJECT_CACHES` or
+  `PROJECT_RACK` of `tests/support/project_stores.py`; a module's own tables need none (SQLite's page cache), and a
+  new kind gets its row there first. No `lru_cache` over data, no dictionary at module level that keeps records.
 - **Everything internal is bounded** (DAT-17): a time, a number, "with its parent" or bounded by content, and a
   clean-up in the worker's upkeep. Working data is bounded only as the user decided, by a `schedulable` command of
   the module with a dry run.
@@ -240,7 +241,7 @@ ARC-09, ARC-14 (in `aquarium-architecture`); QUA-09, QUA-13 (in `aquarium-testin
 | Redis, Memcached, `LocMemCache`, `functools.lru_cache` over records | the cache of its kind in the directory, or none (DAT-18) |
 | a second Django database for working data, Django's ORM on PostgreSQL | the relational database gateway with SQLAlchemy (DAT-13) |
 | a URL with the password, `DATABASE_URL` | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password` (DAT-13, SEC-05) |
-| a table without a clean-up "because it stays small" | `STORES` or `FIXED` with the reason (DAT-17) |
+| a table without a clean-up "because it stays small" | `PROJECT_STORES` or `PROJECT_FIXED` with the reason (DAT-17) |
 | `yaml.load`, `pickle`, `xml.etree` | `safe_load`, JSON, defusedxml (FMT-12) |
 
 ## 12. Never

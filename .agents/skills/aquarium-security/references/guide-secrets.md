@@ -26,8 +26,8 @@ it returns for the log's mask.
    (block `external-connections`): the Docker secret `connection_<name>` or the secret an administrator sets in the
    app, used by `caller_of` (`aquarium-backend`); the module adds nothing. Notifications have `notification_urls`, the
    backups `backup_password` and `backup_signing_key`, the web `web_secret_key`.
-2. **A secret of its own** is named after what it opens, lowercase with underscores, and read where `bootstrap.py`
-   wires the adapter, as `notification_urls` is; the adapter gets the value or a function that reads it when needed:
+2. **A secret of its own** is named after what it opens, lowercase with underscores, and read where `wiring.py`
+   wires the adapter, as `bootstrap.py` reads `notification_urls` for Aquarium Core; the adapter gets the value or a function that reads it when needed:
 
    ```python
    TheAdapter(..., secret=lambda: parts.secrets.read("the_secret_name"))
@@ -56,7 +56,7 @@ A secret the program must keep (set in the app, or made by it) is sealed with th
 under a key derived from the program's secret key for one purpose, bound to an owner as associated data, so that a
 sealed value copied to another row or purpose does not open.
 
-1. **One purpose per kind of secret**, wired once in `bootstrap.py`: `parts.sealer("photo-service")`. The purpose is a
+1. **One purpose per kind of secret**, wired once in `wiring.py`: `parts.sealer("photo-service")`. The purpose is a
    fixed name, never data.
 2. **The owner is the record it belongs to:** for a user's own credentials at the photo service (one of the kinds
    SEC-05 names), `f"photo_account:{name}"`. Choose what does not change while the secret
@@ -79,8 +79,8 @@ sealed value copied to another row or purpose does not open.
    ```
 
    `open` returns `None` after a restore without the secret key (`web.backup_key` off); the caller treats the secret
-   as absent, logs its own event and the user sets it again. `self._register` is `parts.registry.add`, handed in by
-   `bootstrap.py`, so that the log masks the value from now on.
+   as absent, logs its own event and the user sets it again. `self._register` is `parts.mask`, handed in by
+   `wiring.py`, so that the log masks the value from now on.
 5. **Never** a cipher of the module's own (Fernet, `AESGCM` directly): a structural test keeps symmetric encryption in
    `app.platform.sealed` and the backup's encryption.
 6. **A secret the program only compares** (a recovery code, a token it handed out) is not sealed but hashed: SHA-256 of

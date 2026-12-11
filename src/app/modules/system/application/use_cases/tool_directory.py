@@ -59,7 +59,7 @@ class RecordToolDirectory:
 class RequireTools:
     """What a job checks before it starts: its tools are there and fit.
 
-    bootstrap.py builds one per task, with the names of the tools whose wrappers the task got,
+    The wiring builds one per task, with the names of the tools whose wrappers the task got,
     and hands it to the jobs module; the task itself never knows that a tool exists (SEC-02).
 
     Args:

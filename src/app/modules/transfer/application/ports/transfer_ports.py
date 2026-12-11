@@ -2,7 +2,7 @@
 
 A purpose is the extension point for every module, the template's and an agent's: it names who
 may use it, how large a file may be and which endings it takes, and what happens with the file.
-bootstrap.py registers it; `transfer` itself never changes for a new one.
+The wiring registers it; `transfer` itself never changes for a new one.
 """
 
 from collections.abc import Callable, Iterable, Mapping

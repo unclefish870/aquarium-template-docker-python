@@ -145,8 +145,15 @@ const viewSource = (name: string | undefined) => {
   return file === undefined ? "" : readFileSync(resolve(SOURCES, file), "utf-8");
 };
 
+// A view that loads on use (`component: () => import(…)`) is loaded here for its name.
+type Named = { __name?: string };
+const view = async (component: unknown): Promise<Named | undefined> =>
+  typeof component === "function"
+    ? ((await (component as () => Promise<{ default: Named }>)()).default as Named)
+    : (component as Named | undefined);
+
 describe("every view with a list", () => {
-  it("offers its export and has the button for it (DAT-06)", () => {
+  it("offers its export and has the button for it (DAT-06)", async () => {
     const routes = createAppRouter(createMemoryHistory()).getRoutes();
     const lists = routes.filter((route) =>
       (route.meta.commands ?? []).some((name) => name.startsWith("dir")),
@@ -157,8 +164,7 @@ describe("every view with a list", () => {
       for (const name of offered.filter((command) => command.startsWith("dir"))) {
         const exported = `export${name.slice(3)}`;
         expect(offered, String(route.name)).toContain(exported);
-        const component = route.components?.default as { __name?: string } | undefined;
-        const source = viewSource(component?.__name);
+        const source = viewSource((await view(route.components?.default))?.__name);
         expect(source, String(route.name)).toMatch(
           new RegExp(`<ExportButton[^>]*:export="${exported}"`),
         );

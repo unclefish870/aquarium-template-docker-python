@@ -11,9 +11,9 @@ ARC-13 in [rules-architecture.md](rules-architecture.md). The steps of a program
 | `domain/` | its own values and rules, the kernel, the standard library | a port, a use case, the clock, I/O, Django, a path on disk |
 | `application/use_cases/` | its domain, its ports, the kernel, the standard library; with a declared dependency the other module's public interface | an adapter, the platform, Django, SQLAlchemy, a path, HTTP, `print` |
 | `application/ports/` | the domain values that cross the edge | how the adapter does it |
-| `adapters/` | its ports and domain, the kernel, the platform, libraries | a use case, the catalog, an entry point, `bootstrap.py` |
+| `adapters/` | its ports and domain, the kernel, the platform, libraries | a use case, the catalog, an entry point, `bootstrap.py`, `wiring.py` |
 | `catalog/`, `entrypoints/` | the public interfaces, the kernel; the entry points also the platform | a module's inside, a store, a business rule |
-| `bootstrap.py` | everything | nothing it should not: it builds and connects, it decides no business |
+| `bootstrap.py`, `wiring.py` | everything (`wiring.py` neither `bootstrap.py` nor an entry point) | nothing it should not: they build and connect, they decide no business |
 
 **Domain or use case?** A rule that needs only values goes into the domain: `check_name()`, `excluded()`, the state
 machine of `PendingApproval` (`approve()`, `reject()`, `lapse()` each return a new value with `replace`). A use case
@@ -97,21 +97,25 @@ adapter, a use case that parses a tool's output, a mapping `dict` in the adapter
 
 ## 4. The composition root
 
-`bootstrap.py` is the only place that creates the parts and connects them (ARC-01):
+`bootstrap.py` is the only place that creates the parts and connects them (ARC-01). The program's own modules it
+leaves to `src/app/wiring.py`, a file of the project: it builds Aquarium Core, collects the `ProjectParts` and calls
+each `wire_<module>` of `WIRINGS` with them, so a new module changes the project's file, never Core's (QUA-14).
 
 - **Adapters once, then handed in.** `exclusions = DjangoExclusionStore()`, then `ListExclusions(exclusions)`,
-  `CreateExclusion(exclusions, _now)`, `ForgetAccountExclusions(exclusions)`. A use case never builds what it needs.
-- **What changes while the program runs is handed in as a callable** and read at each use: the clock (`_now`), a
+  `CreateExclusion(exclusions, parts.now)`, `ForgetAccountExclusions(exclusions)`. A use case never builds what it
+  needs.
+- **What changes while the program runs is handed in as a callable** and read at each use: the clock (`parts.now`), a
   module's settings (`SettingsOf(parts.live, ExampleSettings)`), a caller whose address the user may change
   (`lambda: caller_of(...)`). A value read once at the start would be stale after a change in the app.
-- **Use cases under their command key:** `actions["new_exclusion"] = CreateExclusion(...)`. The catalog's tests check
+- **Use cases under their command key:** `parts.actions["new_exclusion"] = CreateExclusion(...)`. The catalog's tests check
   that every command has its use case.
-- **Registries for the extension points** (`tasks`, `starts`, `endings`, `uploads`, `downloads`, `wrappers`,
-  `parts.wired.account_cleanups`): a module joins them here, never by importing the base module (guide-modules.md
-  §5.2).
+- **Registers for the extension points** (`parts.tasks`, `starts`, `endings`, `uploads`, `downloads`, `wrappers`,
+  `account_cleanups`, `cleanups`): a module joins them in its `wire_<module>`, never by importing the base module
+  (guide-modules.md §5.2). A part `ProjectParts` lacks is a change of Aquarium Core, not a reach into `bootstrap.py`.
 - **Block markers** around everything a building block wires (guide-blocks.md).
-- **No decisions.** `bootstrap.py` reads settings to build the parts; it does not hold a business rule. A growing
-  function there gets a helper `_wire_<area>()`, as `_wire_exports`, `_wire_connections` and `_wire_schedules` show.
+- **No decisions.** `bootstrap.py` and `wiring.py` read settings to build the parts; they hold no business rule. A
+  growing function gets a helper, as `_wire_exports` and `_wire_schedules` in `bootstrap.py` and `_saved` in
+  `wiring.py` show.
 - **No state shared by all users in memory.** The program runs in several processes (CTR-15); sessions, queues,
   schedules, settings and sign-in protection are in the database. A module-level name that changes at run time is
   allowed only as a cache of data that can be read again, named with its reason in

@@ -14,7 +14,7 @@
 ---
 
 # Skill: aquarium-architecture
-> **When to use:** Where code belongs in an Aquarium program: the modular monolith (business modules with domain, application and adapters; kernel; platform), the composition root bootstrap.py, cutting modules, public interfaces, modules working together without imports, ports and their depth, import-linter contracts, one canonical pattern per concept, the error hierarchy, the Glass Wall, the Aquarium Principles as measure of a new idea, building blocks (kept, pruned, restored, markers), reviewing the structure. Use when: planning the module cut, adding or splitting a module, deciding where code goes, letting one module use another, designing a port, wiring in bootstrap.py, an import-linter contract or layout test fails, keeping, pruning or restoring a building block, editing a file with block markers, reviewing the architecture. Not for: writing a command, use case or job (aquarium-backend), tables, documents and the gateways' use (aquarium-data), the Vue app's folders (aquarium-frontend), tests and gates (aquarium-testing).
+> **When to use:** Where code belongs in an Aquarium program: the modular monolith (business modules with domain, application and adapters; kernel; platform), the composition root bootstrap.py, cutting modules, public interfaces, modules working together without imports, ports and their depth, import-linter contracts, one canonical pattern per concept, the error hierarchy, the Glass Wall, the Aquarium Principles as measure of a new idea, building blocks (kept, pruned, restored, markers), reviewing the structure. Use when: planning the module cut, adding or splitting a module, deciding where code goes, letting one module use another, designing a port, wiring in wiring.py, an import-linter contract or layout test fails, keeping, pruning or restoring a building block, editing a file with block markers, reviewing the architecture. Not for: writing a command, use case or job (aquarium-backend), tables, documents and the gateways' use (aquarium-data), the Vue app's folders (aquarium-frontend), tests and gates (aquarium-testing).
 > **Files:** `SKILL.md`, `references/rules-architecture.md`, `references/rules-blocks.md`, `references/guide-blocks.md`, `references/guide-design.md`, `references/guide-modules.md`, `references/guide-review.md`
 
 > **File:** `.agents/skills/aquarium-architecture/SKILL.md`
@@ -26,10 +26,10 @@ Every Aquarium program has the same shape, and the shape is checked, not just de
 1. **Business modules** under `src/app/modules/<name>/`, each a hexagon of `domain/`, `application/` and `adapters/`
    (ARC-01, ARC-02). A module is a business area with its own use cases and data, never a technical category (ARC-03).
 2. **Shared below, wired above.** The kernel and the platform serve every module; the catalog and the entry points
-   reach the modules only through their public interfaces; `bootstrap.py` alone knows every part and wires them
-   (ARC-04, ARC-05, ARC-13).
+   reach the modules only through their public interfaces; `bootstrap.py` alone knows every part and wires them, the
+   program's own modules through `wiring.py` (ARC-04, ARC-05, ARC-13).
 3. **Modules never import each other** unless the plan declares it. They work together through ports that
-   `bootstrap.py` fills, so each module can change its inside freely (ARC-04).
+   the wiring fills, so each module can change its inside freely (ARC-04).
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
 the map of all skills are there. How a program function is written inside this shape is in `aquarium-backend`; how
@@ -44,10 +44,12 @@ data is stored behind the ports in `aquarium-data`.
 | `modules/<m>/domain/` | values, rules, results and errors as frozen dataclasses and `AppError` subclasses | `kernel`, the standard library | the module's rules |
 | `modules/<m>/application/` | `use_cases/`, `ports/` (`Protocol`s), `settings.py` | its own `domain`, `kernel`, the standard library | every program function |
 | `modules/<m>/adapters/` | what fulfills the ports: Django models and stores, SQLAlchemy stores, file stores, tool wrappers, calls out | its ports and domain, `kernel`, `platform`, libraries | the module's I/O |
-| `modules/<m>/__init__.py` | the public interface: the names others may import, in `__all__` | – | every name `bootstrap.py` and the catalog need |
+| `modules/<m>/__init__.py` | the public interface: the names others may import, in `__all__` | – | every name `wiring.py` and the catalog need |
 | `catalog/` | every command, defined once (CLI-02) | `kernel`, public interfaces | the catalog entries |
 | `entrypoints/` | CLI, shell, web, API, MCP, the job runner, the clock; thin (ARC-13) | `catalog`, `kernel`, `platform`, what a use case returns | nothing |
-| `bootstrap.py` | the composition root: builds settings, adapters and use cases and hands them to the entry points | everything | the wiring of every use case and adapter |
+| `bootstrap.py` | the composition root of Aquarium Core: builds settings, adapters and use cases and hands them to the entry points | everything | nothing (QUA-14) |
+| `project_parts.py` | `ProjectParts`: the registers a module adds to and the parts of Core it uses | everything but `bootstrap` and `entrypoints` | nothing; a part it lacks is a change of Core |
+| `wiring.py` | the project's wiring: `wire_<module>(parts)` in `WIRINGS`, `SETTINGS`, `DJANGO_APPS`, `EXTERNAL_MODELS` | everything but `bootstrap` and `entrypoints` | the wiring of every use case and adapter of its modules |
 | `__main__.py`, `processes.py`, `stewards.py`, `scribing.py`, `watching.py` | the entries of the processes, part of the composition root | – | nothing |
 
 Domain and application import no third-party package at all
@@ -65,7 +67,7 @@ Ask in this order; the first answer that fits decides.
 | needs something from outside the module: storage, files, a tool, a service, the clock, another module | a port in `application/ports/`, named after what the module needs (§5) |
 | talks to Django, SQLite, SQLAlchemy, a file, a process, the network | an adapter in `adapters/`, behind that port |
 | takes input from a person or a program and shows a result | nothing new: the catalog entry; the entry points follow (ARC-13) |
-| creates objects and connects them | `bootstrap.py` |
+| creates objects and connects them | `bootstrap.py`; for the program's own modules `wiring.py` |
 | is a service every module needs in the same way and holds no business | already in the platform; a program uses it, never writes a second one (ARC-08) |
 | is a type every module and entry point must agree on | already in the kernel; a program's own types stay in its modules |
 | belongs to no business area | a missing business area, or code nobody needs; never `utils`, `helpers`, `common` |
@@ -85,9 +87,11 @@ The plan's module cut names it (ARC-03, PLN-10). A module that the plan does not
 4. **Domain, ports, use cases** for the first function, as `aquarium-backend` §2 walks it; the module's docstring in
    `__init__.py` says what the module is for, and `__all__` lists what others may import (ARC-04).
 5. **Tables:** with its own tables an app in `adapters/apps.py` derived from `ProgramApp`, its line in `DJANGO_APPS`
-   (`aquarium-data` §4). **Settings:** `application/settings.py` and its entry in `MODULE_SETTINGS`.
-6. **Wiring** in `bootstrap.py`: adapters built once, use cases under their command keys in `actions`, its
-   cleanups, tasks, purposes and wrappers in their registries (§4).
+   of `wiring.py` (`aquarium-data` §4). **Settings:** `application/settings.py` and its entry in `SETTINGS` of
+   `wiring.py`.
+6. **Wiring** in `src/app/wiring.py`: a function `wire_<name>(parts)` in `WIRINGS`, adapters built once, use cases
+   under their command keys in `parts.actions`, its cleanups, tasks, purposes and wrappers in their registers of
+   `ProjectParts` (§4). Never in `bootstrap.py`, which belongs to Aquarium Core (QUA-14).
 7. **Tests** mirror the code: `tests/unit/modules/<name>/`, fakes in `tests/fakes/<thing>.py`, contract tests in
    `tests/contract/` (QUA-09).
 8. **Docs:** its row in "Modules" and in "Ports and adapters" of `docs/architecture.md`.
@@ -102,8 +106,8 @@ in this order of preference:
 
 | Way | When | How |
 | --- | --- | --- |
-| **Its own port**, filled by `bootstrap.py` | a module needs something done that another module can do | the port in the consumer, named after its need (`ChangeGuard` in `example`); `bootstrap.py` hands in the provider's use case (`ProtectChange` of `protection`) |
-| **An extension point of the base**, matched by shape | the base runs a kind of work for every module: tasks, job starts and endings, account cleanups, upload and download purposes, tool wrappers | the module's class has the shape of the `Protocol` (`Task`, `AccountCleanup`) without importing it; `bootstrap.py` registers it (`tasks`, `parts.wired.account_cleanups`, `uploads`, `wrappers`) |
+| **Its own port**, filled by the wiring | a module needs something done that another module can do | the port in the consumer, named after its need (`ChangeGuard` in `example`); the wiring hands in the provider's use case (`parts.protect`, `ProtectChange` of `protection`) |
+| **An extension point of the base**, matched by shape | the base runs a kind of work for every module: tasks, job starts and endings, account cleanups, upload and download purposes, tool wrappers | the module's class has the shape of the `Protocol` (`Task`, `AccountCleanup`) without importing it; `wiring.py` registers it (`parts.tasks`, `parts.account_cleanups`, `parts.uploads`, `parts.wrappers`) |
 | **A declared dependency** | a module works with another's values themselves (an `Invoice` reads an `Order`) | the plan's module cut names it under "Depends on"; one line `ignore_imports` in the independence contract lets only the application import only the public interface; never in a cycle |
 
 A declared dependency, in `pyproject.toml`:
@@ -257,11 +261,11 @@ QUA-13 (in `aquarium-testing`); PLN-05, PLN-10 (in `aquarium-planning`); SET-03 
 | `services.py`, `managers.py`, a service layer beside the use cases | a use case per program function in `application/use_cases/` (ARC-08) |
 | `utils/`, `helpers/`, `common/`, `core/` as a module | the business area the code belongs to; shared services are already in the platform |
 | `from app.modules.orders.domain.order import Order` in another module | the public interface, and only with a declared dependency; usually a port of its own (§4) |
-| one module calling another's use case directly | a port in the caller, filled by `bootstrap.py` |
+| one module calling another's use case directly | a port in the caller, filled by the wiring |
 | an ABC for a port, a port for every class "for testability" | a `Protocol` at an edge, with a fake and a contract test (ARC-06, QUA-09) |
 | a library's or tool's terms, options or errors in a use case ("it has a good API") | the program's standard language at the port; the adapter translates (ARC-06) |
 | a `FIELD_MAP = {...}` from standard names to a tool's names in the adapter | rows of a translation table in the reference database, read by the adapter (ARC-06, DAT-15) |
-| a dependency injection container, a service locator, a registry at module level | `bootstrap.py` builds and connects everything (ARC-01) |
+| a dependency injection container, a service locator, a registry at module level | `bootstrap.py` and `wiring.py` build and connect everything (ARC-01) |
 | Pydantic models or Django models as domain objects | frozen, slotted dataclasses; models stay in the adapters (ARC-07) |
 | a module-level dict as a cache, a singleton holding state | the database, or the cache of its kind (ARC-01, DAT-18) |
 | a plugin system, an entry point group, "extensible later" | the extension points the base has; anything more waits for a requirement (ARC-02, PRI-11) |
@@ -275,7 +279,7 @@ QUA-13 (in `aquarium-testing`); PLN-05, PLN-10 (in `aquarium-planning`); SET-03 
 - A module that imports another module's inside, an undeclared or cyclic dependency between modules.
 - Business logic in the kernel, the platform, the catalog, an entry point, a model or a template.
 - A port inside a module, a port without a fake and its contract test, an adapter returning a model or a row.
-- An object made outside `bootstrap.py` that another part depends on; state for all users in a process's memory.
+- An object made outside `bootstrap.py` and `wiring.py` that another part depends on; state for all users in a process's memory.
 - A second pattern for a concept the template already has.
 - A contract, a structural test or an exception list loosened to make a gate green.
 - A file without an owner in `blocks.toml`; a block marker removed or moved by hand; a block restored from another
@@ -316,8 +320,11 @@ adapters/      persistence/ tools/ ...     implement the ports
 
 The driving side is shared by all modules: `entrypoints/` (CLI, shell, web, MCP) call use cases through the catalog
 and stay thin (ARC-13). The driven side reaches data only through the writer of `/config` and the two gateways (ARC-14).
-`bootstrap.py` is the composition root: it builds `Settings` and `AppPaths`, creates the adapters, wires them into the use cases and hands
-the result to the entry point. Only `bootstrap.py` knows every part.
+`bootstrap.py` is the composition root: it builds `Settings` and `AppPaths`, creates the adapters, wires them into the
+use cases and hands the result to the entry point. The program's own modules it wires through `src/app/wiring.py`, a
+file of the project: `bootstrap.py` hands each `wire_<module>` function the `ProjectParts` (`src/app/project_parts.py`),
+the registers a module adds to and the parts of Aquarium Core it uses, so a new module never changes a file of Aquarium
+Core (QUA-14). Only these two know every part.
 
 The program runs in several processes (UI-02, CTR-15). No state that must hold for all users lives in a process's
 memory: sessions, sign-in protection, events, the queue, schedules and settings are in the database, which is the
@@ -394,6 +401,7 @@ nobody notices until a change breaks a distant module.
 | `app.catalog` | `app.kernel`, the public interfaces of the modules |
 | `app.entrypoints.*` | `app.catalog`, `app.kernel`, `app.platform`, from the public interfaces of the modules only what a use case returns (ARC-13) |
 | `app.bootstrap` | everything |
+| `app.wiring`, `app.project_parts` | everything but `app.bootstrap` and `app.entrypoints` |
 
 Each building block brings its own contracts (BLK-03). Structural tests keep Django and SQLAlchemy in the adapters,
 the platform and the entry points (DAT-14), and each tool of the gateways in its gateway (ARC-14). A contract is never
@@ -550,7 +558,9 @@ every program would need its own handling.
 
 ```text
 src/app/
-  bootstrap.py              composition root
+  bootstrap.py              composition root of Aquarium Core
+  project_parts.py          what bootstrap.py hands the project's wiring
+  wiring.py                 the project's wiring of its own modules (a file of the project, QUA-14)
   __main__.py  processes.py  stewards.py  scribing.py  watching.py
                             the entries of the processes, part of the composition root (CTR-15)
   kernel/                   errors, exit codes, log events, Settings, AppPaths
@@ -834,8 +844,9 @@ sentence it is explained with (BLK-02), files (paths or globs), its Python packa
 dev group), tests, documentation sections, import-linter contracts, its entries in `targets.toml`, its npm packages
 and top-level keys of `package.json`, its texts (prefixes of the i18n keys), the names core files may use only on lines
 marked for it, the blocks it requires, and whether it is template-only. A structural test assigns every file of the
-repository to exactly one owner: the core (`[core]`), the project (`[project]`, added in the setup step for the
-project's own files, modules and tests), one block, an optional interface language (`[language.<code>]`), the pointer
+repository to exactly one owner: the core (`[core]`), the project (`[project]`: in the template the project's
+wiring files it starts from, `src/app/wiring.py` and its kin (QUA-14); the setup step adds the project's own files,
+modules and tests), one block, an optional interface language (`[language.<code>]`), the pointer
 file of one AI tool (`[pointer.<tool>]`, SET-05), or template-only. `playground/` is outside the manifest and
 untouched by `scripts/prune` (PLN-20).
 
@@ -973,7 +984,7 @@ AI tool, or template-only (BLK-03). Another test fails for a glob that matches n
 
 ## 6. Markers in shared files
 
-Shared files (`bootstrap.py`, `pyproject.toml`, `compose.yaml`, `Dockerfile`, the docs, Vue and TypeScript files)
+Shared files (`bootstrap.py`, `wiring.py`, `pyproject.toml`, `compose.yaml`, `Dockerfile`, the docs, Vue and TypeScript files)
 carry the parts of each block between markers. `scripts/prune` cuts exactly what the markers enclose:
 
 | Form | Where |
@@ -1015,9 +1026,9 @@ ARC-13 in [rules-architecture.md](rules-architecture.md). The steps of a program
 | `domain/` | its own values and rules, the kernel, the standard library | a port, a use case, the clock, I/O, Django, a path on disk |
 | `application/use_cases/` | its domain, its ports, the kernel, the standard library; with a declared dependency the other module's public interface | an adapter, the platform, Django, SQLAlchemy, a path, HTTP, `print` |
 | `application/ports/` | the domain values that cross the edge | how the adapter does it |
-| `adapters/` | its ports and domain, the kernel, the platform, libraries | a use case, the catalog, an entry point, `bootstrap.py` |
+| `adapters/` | its ports and domain, the kernel, the platform, libraries | a use case, the catalog, an entry point, `bootstrap.py`, `wiring.py` |
 | `catalog/`, `entrypoints/` | the public interfaces, the kernel; the entry points also the platform | a module's inside, a store, a business rule |
-| `bootstrap.py` | everything | nothing it should not: it builds and connects, it decides no business |
+| `bootstrap.py`, `wiring.py` | everything (`wiring.py` neither `bootstrap.py` nor an entry point) | nothing it should not: they build and connect, they decide no business |
 
 **Domain or use case?** A rule that needs only values goes into the domain: `check_name()`, `excluded()`, the state
 machine of `PendingApproval` (`approve()`, `reject()`, `lapse()` each return a new value with `replace`). A use case
@@ -1101,21 +1112,25 @@ adapter, a use case that parses a tool's output, a mapping `dict` in the adapter
 
 ## 4. The composition root
 
-`bootstrap.py` is the only place that creates the parts and connects them (ARC-01):
+`bootstrap.py` is the only place that creates the parts and connects them (ARC-01). The program's own modules it
+leaves to `src/app/wiring.py`, a file of the project: it builds Aquarium Core, collects the `ProjectParts` and calls
+each `wire_<module>` of `WIRINGS` with them, so a new module changes the project's file, never Core's (QUA-14).
 
 - **Adapters once, then handed in.** `exclusions = DjangoExclusionStore()`, then `ListExclusions(exclusions)`,
-  `CreateExclusion(exclusions, _now)`, `ForgetAccountExclusions(exclusions)`. A use case never builds what it needs.
-- **What changes while the program runs is handed in as a callable** and read at each use: the clock (`_now`), a
+  `CreateExclusion(exclusions, parts.now)`, `ForgetAccountExclusions(exclusions)`. A use case never builds what it
+  needs.
+- **What changes while the program runs is handed in as a callable** and read at each use: the clock (`parts.now`), a
   module's settings (`SettingsOf(parts.live, ExampleSettings)`), a caller whose address the user may change
   (`lambda: caller_of(...)`). A value read once at the start would be stale after a change in the app.
-- **Use cases under their command key:** `actions["new_exclusion"] = CreateExclusion(...)`. The catalog's tests check
+- **Use cases under their command key:** `parts.actions["new_exclusion"] = CreateExclusion(...)`. The catalog's tests check
   that every command has its use case.
-- **Registries for the extension points** (`tasks`, `starts`, `endings`, `uploads`, `downloads`, `wrappers`,
-  `parts.wired.account_cleanups`): a module joins them here, never by importing the base module (guide-modules.md
-  §5.2).
+- **Registers for the extension points** (`parts.tasks`, `starts`, `endings`, `uploads`, `downloads`, `wrappers`,
+  `account_cleanups`, `cleanups`): a module joins them in its `wire_<module>`, never by importing the base module
+  (guide-modules.md §5.2). A part `ProjectParts` lacks is a change of Aquarium Core, not a reach into `bootstrap.py`.
 - **Block markers** around everything a building block wires (guide-blocks.md).
-- **No decisions.** `bootstrap.py` reads settings to build the parts; it does not hold a business rule. A growing
-  function there gets a helper `_wire_<area>()`, as `_wire_exports`, `_wire_connections` and `_wire_schedules` show.
+- **No decisions.** `bootstrap.py` and `wiring.py` read settings to build the parts; they hold no business rule. A
+  growing function gets a helper, as `_wire_exports` and `_wire_schedules` in `bootstrap.py` and `_saved` in
+  `wiring.py` show.
 - **No state shared by all users in memory.** The program runs in several processes (CTR-15); sessions, queues,
   schedules, settings and sign-in protection are in the database. A module-level name that changes at run time is
   allowed only as a cache of data that can be read again, named with its reason in
@@ -1269,10 +1284,11 @@ Outside the module:
 | --- | --- |
 | `pyproject.toml` | `"app.modules.invoices",` in the contract "modules are independent until the plan declares a dependency" |
 | `config/build/blocks.toml` | `"src/app/modules/invoices/**"`, `"tests/unit/modules/invoices/**"`, the fake and the contract test in `[project].files` |
-| `src/app/bootstrap.py` | `"app.modules.invoices.adapters.apps.InvoicesConfig",` in `DJANGO_APPS`; `"invoices": InvoicesSettings` in `MODULE_SETTINGS` when it has settings; the store and use cases in `_wire_blocks` beside the others |
+| `src/app/wiring.py` | `wire_invoices(parts)` with the store and use cases, its name in `WIRINGS`; `"app.modules.invoices.adapters.apps.InvoicesConfig",` in `DJANGO_APPS`; `"invoices": InvoicesSettings` in `SETTINGS` when it has settings (never `bootstrap.py`, QUA-14) |
+| `src/app/entrypoints/cli/render_project.py` | its renderers in `PROJECT_RENDERERS`, the line below a `dir` in `PROJECT_FOOTERS` (`aquarium-backend`) |
 | `src/app/catalog/commands.py` | the commands (`aquarium-backend`) |
 | `config/frontend/i18n/<lang>.json` | the texts of its commands and errors, in every UI language |
-| `config/build/data_map.toml` | only a place the module adds on `/config` (`program/<module>/`), on `/data` or in the external database; its tables of `program.sqlite` get their bound in `STORES` or `FIXED` of `tests/structure/test_internal_stores.py` instead (DAT-17) |
+| `config/build/data_map.toml` | only a place the module adds on `/config` (`program/<module>/`), on `/data` or in the external database; its tables of `program.sqlite` get their bound in `PROJECT_STORES` or `PROJECT_FIXED` of `tests/support/project_stores.py` instead (DAT-17) |
 | `docs/architecture.md` | its rows in "Modules" and "Ports and adapters" |
 
 The import-linter contracts for the layers use wildcards (`app.modules.*.domain`) and bind the new module from its
@@ -1282,13 +1298,13 @@ first file; only the independence contract names each module, and a structural t
 
 `app.modules.<name>` (its `__init__.py`) is everything others may know of the module (ARC-04). It exports:
 
-- the use cases `bootstrap.py` wires and the catalog names,
+- the use cases `wiring.py` wires and the catalog names,
 - the domain values a use case returns and the errors it raises, because entry points show and translate them,
-- the ports another part fills (when `bootstrap.py` hands in a provider) and the settings dataclass,
-- constants others need, such as `ENDED_KEEP` in `example`, which `bootstrap.py` hands to the clean-up of ended
+- the ports another part fills (when the wiring hands in a provider) and the settings dataclass,
+- constants others need, such as `ENDED_KEEP` in `example`, which `wiring.py` hands to the clean-up of ended
   approvals.
 
-It does not export the adapters: `bootstrap.py` imports them from their files
+It does not export the adapters: `wiring.py` imports them from their files
 (`app.modules.example.adapters.area_files`), and nobody else needs them. It does not export helpers the use cases
 call internally.
 
@@ -1313,7 +1329,7 @@ __all__ = [
 ]
 ```
 
-Keep it small. Every name in it is a promise: changing it changes `bootstrap.py`, the catalog, the renderers, and,
+Keep it small. Every name in it is a promise: changing it changes `wiring.py`, the catalog, the renderers, and,
 through the catalog, the API (UI-18). A name that only a test wants is no reason to export it; tests reach the
 module's inside directly.
 
@@ -1323,9 +1339,9 @@ The template's own modules import nothing from each other; the independence cont
 declares a dependency. That is deliberate: a module that does not know another can be built, tested and changed on
 its own, and no cycle can ever form.
 
-### 5.1 A port of its own, filled by `bootstrap.py` (the usual way)
+### 5.1 A port of its own, filled by the wiring (the usual way)
 
-The consumer says what it needs, in its own words; `bootstrap.py` hands in the object of the other module that does
+The consumer says what it needs, in its own words; the wiring hands in the object of the other module that does
 it. `example` must make a change reversible before a job writes a file. It does not import `protection`:
 
 ```python
@@ -1338,8 +1354,8 @@ class ChangeGuard(Protocol):
 ```
 
 ```python
-# bootstrap.py
-checksum = ChecksumFiles(files, sha256sum, ProtectChange(undo_log, originals), exclusions, SettingsOf(...))
+# wiring.py, in wire_example: parts.protect is ProtectChange of module protection, built by bootstrap.py
+checksum = ChecksumFiles(files, sha256sum, parts.protect, exclusions, SettingsOf(...))
 ```
 
 `ProtectChange` (module `protection`) has the shape of `ChangeGuard`; the type checker confirms it at the wiring.
@@ -1349,14 +1365,14 @@ The consumer's tests use a fake guard; `protection` can change everything behind
 ### 5.2 An extension point of the base, matched by shape
 
 The base runs some kinds of work for every module and declares the shape it expects as a `Protocol`. A module
-implements the shape **without importing it**; `bootstrap.py` registers the object:
+implements the shape **without importing it**; `wiring.py` registers the object in `ProjectParts`:
 
-| Extension point | Shape | Registered in `bootstrap.py` |
+| Extension point | Shape | Registered in `wiring.py` |
 | --- | --- | --- |
-| batch work as a job | `Task` (`name`, `items()`, `process()`), `JobStart`, `JobEnding` (module `jobs`) | `tasks[...]`, `starts[...]`, `endings[...]` |
-| cleaning up after a deleted account | `AccountCleanup` (`name`, `forget_account()`) (module `accounts`) | `parts.wired.account_cleanups.append(...)` |
-| an upload or a download | `UploadPurpose`, `DownloadPurpose` (module `transfer`): a name, who may use it, and a callable around the module's use case | `uploads.append(UploadPurpose("files", Access.ADMIN, _saved(save)))` |
-| an external program | `ToolWrapper` (`platform/tools.py`) | `wrappers.append(...)` |
+| batch work as a job | `Task` (`name`, `items()`, `process()`), `JobStart`, `JobEnding` (module `jobs`) | `parts.tasks[...]`, `parts.starts[...]`, `parts.endings[...]` |
+| cleaning up after a deleted account | `AccountCleanup` (`name`, `forget_account()`) (module `accounts`) | `parts.account_cleanups.append(...)` |
+| an upload or a download | `UploadPurpose`, `DownloadPurpose` (module `transfer`): a name, who may use it, and a callable around the module's use case | `parts.uploads.append(UploadPurpose("files", Access.ADMIN, _saved(save)))` |
+| an external program | `ToolWrapper` (`platform/tools.py`) | `parts.wrappers.append(...)` |
 
 `ChecksumFiles` is a `Task`, `ForgetAccountExclusions` an `AccountCleanup`, and neither file imports `jobs` or
 `accounts`. This is how a module joins the program's own machinery; never by importing it.
@@ -1448,7 +1464,7 @@ whose reason no longer holds is raised with the ADR named.
 | logic in an entry point, a model, a template, a Vue page | an `if` about the business outside `domain/` and `use_cases/`; `test_entry_points.py` catches imports, not every `if` | move it into the use case or the domain (ARC-13) |
 | a shallow use case or port | `__call__` forwards to one store method; a port repeats a library's methods | merge into a deeper use case; shape the port by the caller (guide-design.md §3) |
 | understanding one concept needs many small pieces | following one command means opening eight files of two lines each | merge the pieces behind one interface |
-| a module reaching into another | an `ignore_imports` line nobody planned; a module reading another's table through Django | a port of its own, filled by `bootstrap.py` (guide-modules.md §5) |
+| a module reaching into another | an `ignore_imports` line nobody planned; a module reading another's table through Django | a port of its own, filled by the wiring (guide-modules.md §5) |
 | two modules that always change together | `git log` shows them in the same commits | they are one business area: merge, or move the shared part |
 | a second pattern for a concept | a second way to page, to call a tool, to load a file, to retry | the template's pattern (ARC-08); the variant goes |
 | a port without a fake or contract test | `tests/fakes/` and `tests/contract/` lack it | write them, or drop the port if nothing is behind it |
@@ -1517,7 +1533,7 @@ in the rule form (DOC-14, PRI-10). A gap that is not specific to the program goe
 ---
 
 # Skill: aquarium-backend
-> **When to use:** The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in bootstrap.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files and data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing).
+> **When to use:** The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in wiring.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files and data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing).
 > **Files:** `SKILL.md`, `references/rules-cli.md`, `references/rules-jobs.md`, `references/rules-server.md`, `references/guide-commands.md`, `references/guide-jobs.md`, `references/guide-outside.md`
 
 > **File:** `.agents/skills/aquarium-backend/SKILL.md`
@@ -1542,10 +1558,11 @@ tables, migrations, formats and the external database in `aquarium-data`; the vi
 | `modules/<module>/application/ports/` | `Protocol`s at the edges: a store, a tool, a service | a port only where storage, a tool or a service is behind it (ARC-06) |
 | `modules/<module>/application/settings.py` | the module's settings dataclass | a setting the user changes (§9) |
 | `modules/<module>/adapters/` | what fulfills the ports: Django models, files, tools, calls out | `aquarium-data` (stores), §8 (calls out) |
-| `modules/<module>/__init__.py` | the public interface (ARC-04) | every name the catalog and `bootstrap.py` import |
+| `modules/<module>/__init__.py` | the public interface (ARC-04) | every name the catalog and `wiring.py` import |
 | `catalog/commands.py` | every command, `COMMANDS`; `verbs.py` the verbs (`OWN`) | the catalog entry (§4) |
-| `bootstrap.py` | the composition root: every use case under its command's key | the wiring (§2 step 6) |
-| `entrypoints/cli/render.py` | `RENDERERS` (the text output per command), `FOOTERS` (the line below a `dir`) | the renderer of every command |
+| `wiring.py` | the project's wiring: `wire_<module>(parts)` puts every use case under its command's key; `SETTINGS`, `DJANGO_APPS`, `EXTERNAL_MODELS` | the wiring (§2 step 6) |
+| `bootstrap.py`, `project_parts.py` | Aquarium Core's composition root and the `ProjectParts` it hands `wiring.py` | nothing; a part `ProjectParts` lacks is a change of Core |
+| `entrypoints/cli/render_project.py` | `PROJECT_RENDERERS` (the text output per command), `PROJECT_FOOTERS` (the line below a `dir`) | the renderer of every command; `render.py` is Core's |
 | `kernel/` | errors, exit codes, paging, the requester, events | nothing for a program function |
 | `platform/` | shared services: outgoing calls, notifications, cron, tools, files | nothing; a module uses them through its adapters |
 | `entrypoints/` | CLI, shell, web, API, MCP, job runner, clock | nothing for a program function (ARC-13) |
@@ -1569,10 +1586,12 @@ The plan names the function with its ID and acceptance criteria (`aquarium-plann
    `__init__.py`.
 5. **Catalog entry** in `catalog/commands.py`, added to `COMMANDS` (§4); a `dir` gets its `export_of(...)` right
    after it (DAT-06).
-6. **Wiring** in `bootstrap.py`: `actions["new_invoice"] = CreateInvoice(store, _now)`; a module with data for an
-   account appends its cleanup to `parts.wired.account_cleanups` (DAT-03); a new task, purpose or need as §7–§8 say.
-7. **Output:** a renderer `render_invoice(report, t) -> list[str]` in `RENDERERS` under the command's key, and for a
-   `dir` a line in `FOOTERS`. No `print`, no `rich` outside the output module (CLI-12).
+6. **Wiring** in `src/app/wiring.py`, the project's file (QUA-14): `wire_invoices(parts)` in `WIRINGS` with
+   `parts.actions["new_invoice"] = CreateInvoice(store, parts.now)`; a module with data for an account appends its
+   cleanup to `parts.account_cleanups` (DAT-03); a new task, purpose or need as §7–§8 say. Never `bootstrap.py`.
+7. **Output:** a renderer `render_invoice(report, t) -> list[str]` in `PROJECT_RENDERERS` of `render_project.py` under
+   the command's key, and for a `dir` a line in `PROJECT_FOOTERS`. No `print`, no `rich` outside the output module
+   (CLI-12).
 8. **Texts** in every UI language: `command.<key>` with `summary`, `description` and `arguments.<name>`; each error
    message `error.<message_key>`; the renderer's lines below the module's own prefix (`invoices.created`); a verb
    the program adds itself: `verb.<name>` (UI-15).
@@ -1706,11 +1725,11 @@ Every job is a child process of the worker process, with a fair slot, its output
 
 - **Uploads and downloads** of the browser go only through the module `transfer`: a module registers an
   `UploadPurpose` (its `take` writes the checked file through the file gateway and answers what the browser learns) or a
-  `DownloadPurpose` in `bootstrap.py`. Never `request.FILES`, `FileResponse` or a static link (UI-19). The CLI takes a
+  `DownloadPurpose` in `parts.uploads` / `parts.downloads` of `wiring.py`. Never `request.FILES`, `FileResponse` or a static link (UI-19). The CLI takes a
   path in `/data` or standard input and writes an export to standard output.
 - **Calls to another service** (block `external-connections`): the need in `connections.needs` of `app_config.yaml`
-  with its text `status.connection_name.<need>`; `bootstrap.py` hands the adapter
-  `lambda: caller_of(connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
+  with its text `status.connection_name.<need>`; `wiring.py` hands the adapter
+  `lambda: caller_of(parts.connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
   sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. A `POST` that must not be sent
   twice carries an `Idempotency-Key`; a transfer above 10 MiB is a job (UI-20).
 - **Notifications** go through Apprise to the user's service for the events in `notifications.events` (UI-16); a
@@ -1722,7 +1741,7 @@ Guide: [guide-outside.md](references/guide-outside.md).
 
 A value the user changes is a setting (FMT-07): a frozen dataclass in `application/settings.py`, its group
 `<module>` in `config/settings/settings.xml` with keys `<module>.<name>`, labels and help as text keys, its entry in
-`MODULE_SETTINGS` of `bootstrap.py`, and the use case reads it through `SettingsOf(parts.live, InvoiceSettings)`, so a
+`SETTINGS` of `wiring.py`, and the use case reads it through `SettingsOf(parts.live, InvoiceSettings)`, so a
 change applies at once. A value only developers set goes to the section `<module>:` of `app_config.yaml`. A secret is a
 Docker secret read through the platform (SEC-05), never a setting. Never `os.environ`, `.env` or a settings class of
 a library (FMT-10, FMT-11). Reference: `ExampleSettings`.
@@ -1794,9 +1813,9 @@ DAT-03, DAT-06, DAT-11–DAT-13, FMT-07, FMT-10 (in `aquarium-data`); LOG-06, LO
 | `@app.get`, `APIRouter`, a Django view, DRF or Ninja for an endpoint | the catalog entry; the API follows (UI-18) |
 | `GET /invoices/{id}`, `PUT`, `PATCH`, `201`, `204` | `GET /api/v1/type/invoice?number=…`; every change `POST`, `del` `DELETE`; the status from the exit code |
 | `HTTPException(404)`, `sys.exit(1)`, `raise typer.Exit(1)` | an `AppError` subclass; the entry point gives code and status |
-| Pydantic models for input and output, `Depends()` | the catalog's arguments in, a frozen dataclass out; ports through `bootstrap.py` |
+| Pydantic models for input and output, `Depends()` | the catalog's arguments in, a frozen dataclass out; ports through `wiring.py` |
 | a `services.py`, logic in a view or a model's `save()` | a use case in `application/use_cases/` (ARC-08, ARC-13) |
-| Django signals (`post_save`) for follow-up work | the use case does it, or registers it in `bootstrap.py` (`account_cleanups`) |
+| Django signals (`post_save`) for follow-up work | the use case does it, or registers it in `wiring.py` (`parts.account_cleanups`) |
 | `list`, `show`, `create`, `update`, `delete`, `sync` as verbs; an alias | `dir`, `type`, `new`, `edit`, `del`, `synchronize`; one name (CLI-08, CLI-10) |
 | `--force`, `--yes/--no` pairs, `--mode copy\|move` | `--yes`; one verb per action (CLI-07, CLI-10) |
 | `offset`/`page` in a list | `--after <cursor>` and `next` (CLI-06) |
@@ -1810,9 +1829,9 @@ DAT-03, DAT-06, DAT-11–DAT-13, FMT-07, FMT-10 (in `aquarium-data`); LOG-06, LO
 | `request.FILES`, `FileResponse`, a link to a static folder | an `UploadPurpose` or `DownloadPurpose` (UI-19) |
 | pydantic-settings, `.env`, `os.environ["X"]`, values in `settings.py` | `settings.xml` or `app_config.yaml`; secrets as Docker secrets (FMT-07, SEC-05) |
 | Django admin, `createsuperuser`, `changepassword` | catalog commands; `manage` refuses them (UI-04) |
-| `print()`, `rich` in a module, an f-string message | a renderer in `RENDERERS`, texts from i18n (CLI-12, UI-15) |
+| `print()`, `rich` in a module, an f-string message | a renderer in `PROJECT_RENDERERS`, texts from i18n (CLI-12, UI-15) |
 | a dict as the result, `return None` on failure | a dataclass result; an error that names its cause |
-| `datetime.now()` in a use case | `now` handed in by `bootstrap.py` |
+| `datetime.now()` in a use case | `now` handed in by `wiring.py` (`parts.now`) |
 | WebSockets, Server-Sent Events, a `StreamingHttpResponse` for progress | polling with `after` and ETag (UI-02) |
 
 ## 14. Never
@@ -2499,7 +2518,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   return value are JSON. A program function is never a `@task` of its own.
 - A job table with a status per item: pending, done, failed with error text. Every operation per item is atomic and
   idempotent; progress is committed per batch in one transaction. A task may bring a `JobEnding` (port of `jobs`,
-  handed over in `bootstrap.py` by the task's name), which records the run once all items are through, failed ones
+  in `parts.endings` of `wiring.py` by the task's name), which records the run once all items are through, failed ones
   too, for example in the program's external database; `cont job` calls it at the end of a continued job. If it
   fails, the job stays finished and the log says `job_end_not_recorded`.
 - **Shutdown:** on SIGTERM (`docker stop`) the worker process takes no new jobs; running jobs get
@@ -2901,7 +2920,8 @@ with `Range`. Nothing else in the program takes a file from a request (`request.
 (`FileResponse`, `StreamingHttpResponse`); structural tests refuse it outside `entrypoints/web/transfer.py`, and
 `tus-js-client` outside `frontend/src/transfer/upload.ts`.
 
-A module that takes or gives files registers a **purpose** in `bootstrap.py` and leaves `transfer` as it is:
+A module that takes or gives files registers a **purpose** in `parts.uploads` or `parts.downloads` of
+`src/app/wiring.py` and leaves `transfer` as it is:
 
 | Purpose | Fields |
 | --- | --- |
@@ -3041,7 +3061,7 @@ the template's code differ, the code wins.
 
 ```text
 src/app/modules/invoices/
-  __init__.py                      the public interface: what the catalog and bootstrap.py import (ARC-04)
+  __init__.py                      the public interface: what the catalog and wiring.py import (ARC-04)
   domain/invoice.py                Invoice, InvoiceList, InvoiceReport, the errors, check_customer()
   application/ports/invoice_store.py   InvoiceStore (Protocol)
   application/use_cases/manage_invoices.py   ListInvoices, ShowInvoice, CreateInvoice, EditInvoice, DeleteInvoice
@@ -3175,7 +3195,7 @@ class EditInvoice:
 - **The version:** `version=None` is the CLI's call without a version; the API always passes `If-Match` (428 without).
   The store compares inside its write; reading the version first and writing later leaves a gap (UI-18).
 - **Data of a deleted account:** a module that keeps account names gives a cleanup class with
-  `forget_account(name) -> int` and appends it to `parts.wired.account_cleanups` in `bootstrap.py`
+  `forget_account(name) -> int` and appends it to `parts.account_cleanups` in `src/app/wiring.py`
   (`ForgetAccountExclusions`).
 - **No logging for the user.** The renderer tells the user; the log gets events of the enum where an operator needs
   them (LOG-06), never a sentence for a person.
@@ -3284,22 +3304,33 @@ the check of the call's form, so a refusal of the business shows at the top of a
 
 ## 6. The wiring
 
-In `Bootstrap._wire_blocks` (or a function `_wire_<module>` beside it, once a module has more than a few lines):
+In `src/app/wiring.py`, a file of the project (QUA-14): a function `wire_<module>` that takes the `ProjectParts`
+Aquarium Core hands over (`src/app/project_parts.py`), and its name in `WIRINGS`:
 
 ```python
-invoices = DjangoInvoiceStore()
-parts.wired.account_cleanups.append(ForgetAccountInvoices(invoices))
-actions |= {
-    "dir_invoice": ListInvoices(invoices),
-    "type_invoice": ShowInvoice(invoices),
-    "new_invoice": CreateInvoice(invoices, _now),
-    "edit_invoice": EditInvoice(invoices),
-    "del_invoice": DeleteInvoice(invoices),
-}
+def wire_invoices(parts: ProjectParts) -> None:
+    """The invoices: list, show, create, change and delete them."""
+    invoices = DjangoInvoiceStore()
+    parts.account_cleanups.append(ForgetAccountInvoices(invoices))
+    parts.actions |= {
+        "dir_invoice": ListInvoices(invoices),
+        "type_invoice": ShowInvoice(invoices),
+        "new_invoice": CreateInvoice(invoices, parts.now),
+        "edit_invoice": EditInvoice(invoices),
+        "del_invoice": DeleteInvoice(invoices),
+    }
+
+
+WIRINGS: tuple[Callable[[ProjectParts], None], ...] = (wire_invoices,)
 ```
 
+`ProjectParts` holds the registers a module adds to (`actions`, `tasks`, `runs`, `starts`, `endings`, `uploads`,
+`downloads`, `wrappers`, `account_cleanups`, `cleanups`) and the parts of Aquarium Core it uses (`paths`, `areas`,
+`live`, `secrets`, `sealer`, `jobs`, `runner`, `tools`, `protect`, `now`, …). `bootstrap.py` belongs to Aquarium Core
+and is never changed for a module; a module that needs something `ProjectParts` does not offer is a change of Core.
+
 The key is the command's `key` (`verb_object`, a hyphen stays: `dir_checksum-run`). A structural test checks that
-every command has its use case and every use case its command. Only `bootstrap.py` builds adapters and hands them in;
+every command has its use case and every use case its command. Only the wiring builds adapters and hands them in;
 no use case builds its own store, and no module imports another module's adapter.
 
 ## 7. Output and texts
@@ -3312,8 +3343,9 @@ def render_invoice(report: InvoiceReport, t: Translator) -> list[str]:
     return [t.text(f"invoices.{key}", number=report.invoice.number)]
 ```
 
-- `RENDERERS["new_invoice"] = render_invoice` (and the others); the lines go to stdout, a list's footer to stderr
-  through `FOOTERS["dir_invoice"] = _counted("footer.invoices", "invoices")`.
+- The renderer stands in `src/app/entrypoints/cli/render_project.py`, a file of the project:
+  `PROJECT_RENDERERS["new_invoice"] = render_invoice` (and the others); the lines go to stdout, a list's footer to
+  stderr through `PROJECT_FOOTERS["dir_invoice"] = counted("footer.invoices", "invoices")`. `render.py` is Core's.
 - An empty list says so in a line of its own (`invoices.none`). Times through `units.time_text`, sizes through the
   units of the output module, never by hand.
 - A dry run renders the same report with the "would" text; the CLI shows it above the question (CLI-12).
@@ -3347,7 +3379,7 @@ Its group in `config/settings/settings.xml`, between the module's markers where 
 </group>
 ```
 
-Then `"invoices": InvoiceSettings` in `MODULE_SETTINGS` and `SettingsOf(parts.live, InvoiceSettings)` into the use
+Then `"invoices": InvoiceSettings` in `SETTINGS` of `src/app/wiring.py` and `SettingsOf(parts.live, InvoiceSettings)` into the use
 case, which calls it once per run. Users change it with `set invoices.due_days 14` or on the settings page; nothing
 else writes it (FMT-10). The definition's types, scopes and limits are in `aquarium-data` (FMT-07).
 
@@ -3478,7 +3510,7 @@ class RemindInvoices:
   lock or a lambda over local state.
 - **Progress** is the count of items done; the CLI shows the bar, the app the job's progress. A task prints nothing.
 
-The command and the wiring:
+The command and the wiring (in `wire_invoices` of `src/app/wiring.py`):
 
 ```python
 RUN_REMINDER = Command(
@@ -3489,9 +3521,9 @@ RUN_REMINDER = Command(
 ```
 
 ```python
-reminder = RemindInvoices(invoices, mailer, SettingsOf(parts.live, InvoiceSettings), _now)
-tasks[reminder.name] = runs["run_reminder"] = reminder
-actions["run_reminder"] = RunJob(reminder, jobs, runner)
+reminder = RemindInvoices(invoices, mailer, SettingsOf(parts.live, InvoiceSettings), parts.now)
+parts.tasks[reminder.name] = parts.runs["run_reminder"] = reminder
+parts.actions["run_reminder"] = RunJob(reminder, parts.jobs, parts.runner)
 ```
 
 `run <task>` with `--dry-run` lists what each item would do without a job. The object of `run` is the task's name, a
@@ -3500,14 +3532,14 @@ noun (`checksum`, `reminder`, `import`), checked like any object type (CLI-10).
 ## 4. Before the start, at the end
 
 - **`JobStart`**: what must hold before a job of the task starts, such as its external program being there
-  (`RequireTools(directory, [sha256sum.name])`). It runs when the job is queued, so no job waits for a start that
+  (`RequireTools(parts.directory, [sha256sum.name])`). It runs when the job is queued, so no job waits for a start that
   cannot work, and again in the job process before the first item, also for `cont job`, `retry job` and a schedule's
-  run. Registered by the task's name: `starts[reminder.name] = …`. The task itself never knows what stands behind its
+  run. Registered by the task's name: `parts.starts[reminder.name] = …`. The task itself never knows what stands behind its
   ports (SEC-02).
 - **`JobEnding`**: what the task records once every item is through, failed ones too, such as a row of the run in the
   external database (`RecordChecksumRun`). It runs in the job process, not for a stopped or interrupted job (`cont job`
   calls it at its end), and never goes to the worker processes. When it fails the job stays finished and the log says
-  `job_end_not_recorded`. Registered as `endings[reminder.name] = …`.
+  `job_end_not_recorded`. Registered as `parts.endings[reminder.name] = …`.
 
 ## 5. Work that waits for a person
 
@@ -3571,7 +3603,7 @@ only its own part.
 
 ## 1. Uploads
 
-A module that takes files registers an `UploadPurpose` in `bootstrap.py`; the module `transfer` does the rest: pieces
+A module that takes files appends an `UploadPurpose` to `parts.uploads` in `src/app/wiring.py`; the module `transfer` does the rest: pieces
 after the tus protocol, continuing after a broken line or a reload, the free space, the size, the rights, the clean-up
 of an upload that stopped.
 
@@ -3638,12 +3670,12 @@ up on the "Connections" page or with `edit connection` and `edit connection-secr
 printer` for each instance of a `multiple` need); the status page, `status` and `/metrics` ask it every half minute.
 
 **The adapter** of the business module builds the other API's request and reads its answer; `app.platform.outgoing`
-sends it. The adapter gets a function that gives the caller of its need at each use, wired in `_wire_connections` of
-`bootstrap.py`, where `connections` is (its comment shows both forms):
+sends it. The adapter gets a function that gives the caller of its need at each use, wired in the module's
+`wire_<module>` of `src/app/wiring.py` with the `Connections` of `parts.connections`:
 
 ```python
-ShopOrders(lambda: caller_of(connections.reach("shop", need="shop")))
-PrinterQueue(lambda name: caller_of(connections.reach(name, need="printer")))   # a `multiple` need, by instance
+ShopOrders(lambda: caller_of(parts.connections.reach("shop", need="shop")))
+PrinterQueue(lambda name: caller_of(parts.connections.reach(name, need="printer")))   # a `multiple` need, by instance
 ```
 
 `caller_of` (`app.modules.connections.adapters.http_outside`) builds the `Outgoing` of the connection as it is set up
@@ -3792,8 +3824,8 @@ countries, units, tax rates, default categories, message texts, descriptions of 
 | `platform/gateways/relational_gateway/` | the only engine, sessions, Alembic revisions in `migrations/versions/` | the revisions (`scripts/external_migration.py`) |
 | `config/build/data_map.toml` | every place the program keeps something | the entry of every new place, first |
 | `config/backend/app_config.yaml` | `data.folders`, `external_paths`, `external_db.*` | a folder of `/data`, an external path |
-| `bootstrap.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `account_cleanups` | the app, the store, the cleanup |
-| `tests/structure/test_internal_stores.py` | `STORES` (bounded and cleaned) and `FIXED` (bounded by design) | every new table |
+| `wiring.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `parts.account_cleanups` | the app, the store, the cleanup |
+| `tests/support/project_stores.py` | `PROJECT_STORES` (bounded and cleaned) and `PROJECT_FIXED` (bounded by design), which `tests/structure/test_internal_stores.py` adds to Aquarium Core's | every new table |
 
 ## 4. A table, step by step
 
@@ -3801,7 +3833,7 @@ countries, units, tax rates, default categories, message texts, descriptions of 
 2. **Model** in `adapters/models.py`: explicit `db_table`, a primary key that is a natural key or an `AutoField`
    (the program's SQLite backend never writes `AUTOINCREMENT`, DAT-11), an index for every query path, a `CheckConstraint` for every status, number and
    yes/no column (DAT-14), an account only by its name with an index, never a `ForeignKey` into the core (DAT-03).
-3. **App:** `apps.py` with a `ProgramApp` subclass, its line in `DJANGO_APPS` of `bootstrap.py`, its owner in
+3. **App:** `apps.py` with a `ProgramApp` subclass, its line in `DJANGO_APPS` of `wiring.py`, its owner in
    `config/build/blocks.toml`.
 4. **Migration:** `scripts/dev scripts/migrations.py new <app> "<what it changes>"` writes the app's next one from
    the models, with the message as its docstring; read it before keeping it. A data migration (`--empty`, then
@@ -3812,8 +3844,8 @@ countries, units, tax rates, default categories, message texts, descriptions of 
    domain objects out, never a model (DAT-11, ARC-09).
 6. **Fake and contract test:** `tests/fakes/<thing>.py` and `tests/contract/test_<thing>_store_contract.py`, the same
    tests against both (QUA-09).
-7. **Bound:** the table in `STORES` with its setting or constant, its clean-up and the test, or in `FIXED` with why
-   its size is bounded (DAT-17); a clean-up that removes old rows uses `older()` and `beyond()`.
+7. **Bound:** the table in `PROJECT_STORES` with its setting or constant, its clean-up and the test, or in
+   `PROJECT_FIXED` with why its size is bounded (`tests/support/project_stores.py`) (DAT-17); a clean-up that removes old rows uses `older()` and `beyond()`.
 8. **Account cleanup** when it holds account names: an idempotent `AccountCleanup` in `account_cleanups` (DAT-03).
 9. **List and export:** a `dir <object>` pages by key (`after`, `next`) and gets its `export <object>` (DAT-06).
 10. **Docs:** `scripts/dev scripts/generate_docs.py` brings the table into `docs/data.md`.
@@ -3863,8 +3895,9 @@ Guide: [guide-outside.md](references/guide-outside.md).
   or into `transaction.on_commit()`); no `return`, `break` or `yield` inside a try; no open cursor
   (`QuerySet.iterator()`); no transaction across `core.sqlite` and `program.sqlite` (DAT-03, DAT-11).
 - **Caches** are copies, never the truth (DAT-18). Each kind of data has exactly one cache, fixed in
-  `DIRECTORY` of `tests/structure/test_cache.py`; a module's own tables need none (SQLite's page cache), and a new
-  kind gets its row there first. No `lru_cache` over data, no dictionary at module level that keeps records.
+  `DIRECTORY` of `tests/structure/test_cache.py`, a kind of the project's modules in `PROJECT_CACHES` or
+  `PROJECT_RACK` of `tests/support/project_stores.py`; a module's own tables need none (SQLite's page cache), and a
+  new kind gets its row there first. No `lru_cache` over data, no dictionary at module level that keeps records.
 - **Everything internal is bounded** (DAT-17): a time, a number, "with its parent" or bounded by content, and a
   clean-up in the worker's upkeep. Working data is bounded only as the user decided, by a `schedulable` command of
   the module with a dry run.
@@ -3946,7 +3979,7 @@ ARC-09, ARC-14 (in `aquarium-architecture`); QUA-09, QUA-13 (in `aquarium-testin
 | Redis, Memcached, `LocMemCache`, `functools.lru_cache` over records | the cache of its kind in the directory, or none (DAT-18) |
 | a second Django database for working data, Django's ORM on PostgreSQL | the relational database gateway with SQLAlchemy (DAT-13) |
 | a URL with the password, `DATABASE_URL` | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password` (DAT-13, SEC-05) |
-| a table without a clean-up "because it stays small" | `STORES` or `FIXED` with the reason (DAT-17) |
+| a table without a clean-up "because it stays small" | `PROJECT_STORES` or `PROJECT_FIXED` with the reason (DAT-17) |
 | `yaml.load`, `pickle`, `xml.etree` | `safe_load`, JSON, defusedxml (FMT-12) |
 
 ## 12. Never
@@ -4395,8 +4428,8 @@ must fit, and its label must exist in the texts.
 **Settings per module.** A key is `<section>.<name>`. The kernel's sections are the fields of `Settings`
 (`kernel/settings.py`), which stays as it is: a module or building block with settings brings its own section instead.
 
-- The module defines a frozen dataclass in `application/settings.py` (`ExampleSettings`) and `bootstrap.py` registers
-  it in `MODULE_SETTINGS` under the module's name; pruning the module removes both.
+- The module defines a frozen dataclass in `application/settings.py` (`ExampleSettings`) and `wiring.py` registers
+  it in `SETTINGS` under the module's name; pruning the module removes both.
 - Values users change stand in `<group name="<module>">` of `settings.xml`, values only developers set in the section
   `<module>:` of `config/backend/app_config.yaml`; a key stands in exactly one of the two files.
 - A use case gets its values as `SettingsOf(live, ExampleSettings)` (`platform/live_settings.py`), a callable that
@@ -4685,7 +4718,7 @@ The user data in SQLite lies in two files with a border between them:
 - No relation crosses the border: no `ForeignKey`, `OneToOneField` or `ManyToManyField` between the two. A program
   table or an external database table names an account by its name only, with an index; because deleting an account
   cannot cascade across databases, each module that stores account names registers an `AccountCleanup` use case in
-  `bootstrap.py` (`account_cleanups`). It must be idempotent: it clears or removes its references, and a second run
+  `wiring.py` (`parts.account_cleanups`). It must be idempotent: it clears or removes its references, and a second run
   changes nothing. `del user` deletes the account, retires its name (SEC-09) and keeps one row per cleanup still due
   (`web_account_cleanup`) in one transaction of `core.sqlite`; the cleanups run through `once.after_commit` after that
   commits, and a row goes once its cleanup ran. A cleanup that fails, or one a process that ended never ran, stays due:
@@ -4702,7 +4735,7 @@ The user data in SQLite lies in two files with a border between them:
 
 Structural tests hold the border (`tests/structure/test_databases.py`): every module app is in the list or a program
 app, no relation crosses, no plain `atomic()` in a program module, and every module with an account-name column in
-`program.sqlite` or the external database registers an `AccountCleanup` in `bootstrap.py`; each check is shown to find
+`program.sqlite` or the external database registers an `AccountCleanup` in `wiring.py`; each check is shown to find
 its case.
 
 **Why.** Shipped data can be replaced by every update without touching anything the user created. The frame and the
@@ -5072,7 +5105,7 @@ gateway (ARC-14, `further_targets` in PLN-05).
   timeout, the server short of resources or shutting down). Any other refusal, such as an unknown table or a missing
   permission, is a `RefusedError`, and a job is not tried again.
 - **The program's own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's
-  declarative base, each module's models listed in `EXTERNAL_MODELS` in `bootstrap.py`, so that a prune removes them
+  declarative base, each module's models listed in `EXTERNAL_MODELS` of `wiring.py`, so that a prune removes them
   cleanly. Every table has its entry in the data map with what it holds and how long (`kept`, the user's answer to
   `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without a table.
   Alembic keeps one chain of revisions; a revision is written as "expand first, remove later" (add a column, move the
@@ -5233,7 +5266,9 @@ The same holds outside the volume: what a process keeps in its memory, on the tm
 bound by number or by bytes and goes when its owner ends or its time is over, so that a program that ran for a year
 holds as much as on its first day. Every internal store has its bound and a clean-up that runs: a new table or store
 of the program's own data is added to `STORES` in `tests/structure/test_internal_stores.py` with its bound, its
-clean-up and the test that covers it, or to `FIXED` when its size is fixed by design, or the structural test fails.
+clean-up and the test that covers it, or to `FIXED` when its size is fixed by design, or the structural test fails;
+one of the project's modules goes into `PROJECT_STORES` or `PROJECT_FIXED` of `tests/support/project_stores.py`,
+which the test adds to these lists.
 
 Working data is the user's, so its bound is the user's decision, never the clean-up's: for every folder of the
 program under `/data` and every table of its own external database the plan holds whether the data may grow without
@@ -5288,7 +5323,8 @@ call. The directory:
 | the documents | their query caches and indexes | the file's inode, modification time and size | the file itself (DAT-07) |
 | every other table | SQLite's page cache | – | SQLite |
 
-A structural test holds this directory (`DIRECTORY` in `tests/structure/test_cache.py`): every key the code gives
+A structural test holds this directory (`DIRECTORY` and `RACK` in `tests/structure/test_cache.py`, the rows of the
+project's modules in `PROJECT_CACHES` and `PROJECT_RACK` of `tests/support/project_stores.py`): every key the code gives
 Halo 1 starts with a key of its row, only the modules of its rows reach Halo 2, and no row is without its code. A new
 kind of data gets its row there and here first.
 
@@ -5420,8 +5456,8 @@ class TinyDbDesigns:
         return design.at(version + 1)
 ```
 
-3. **The wiring** in `bootstrap.py`: `TinyDbDesigns(paths.documents, write_documents)`. A document per account is also
-   registered in `parts.wired.account_documents` (an `AccountDocuments`), so that `export preference` and `import
+3. **The wiring** in `wiring.py`: `TinyDbDesigns(parts.paths.documents, parts.write_documents)`. A document per
+   account is also registered in `parts.account_documents` (an `AccountDocuments`), so that `export preference` and `import
    preference` carry it and deleting the account removes it.
 4. **Tests:** a fake, the contract test against both, the conditional write that loses (`ChangedMeanwhileError`), a
    change sent twice that changes nothing more.
@@ -5508,7 +5544,7 @@ writes there only where it is not `read_only`, and holds no lock there.
 
 **The way.** A module never names a path below `/data` and never calls `open()`, `Path.read_bytes()`, `os.listdir` or
 `shutil` on working data (`test_working_data_paths.py`). Its adapter gets a `FileArea` from the wiring
-(`parts.areas[paths.data].below("<folder>")` for its own folder) and speaks to it in paths relative to the area:
+(`parts.areas[parts.paths.data].below("<folder>")` for its own folder) and speaks to it in paths relative to the area:
 
 | Need | `FileArea` |
 | --- | --- |
@@ -5541,7 +5577,7 @@ entry before the change, in a short transaction of its own (DAT-11).
 Data that grows with the input is streamed: `files_below` yields one file at a time, a CSV is read row by row, an
 answer of a service in pieces (DAT-08). What must be collected, sorted or joined goes into a temporary SQLite database,
 never into a list of everything: the use case gets `ScratchDatabases` (`app.kernel.scratch`, wired with
-`ScratchPlaces(places(paths))` of `app.platform.scratch`) and calls `filled(estimate, fill)` with the size it
+`ScratchPlaces(places(parts.paths))` of `app.platform.scratch`) and calls `filled(estimate, fill)` with the size it
 expects, then reads the database inside the `with`. The platform picks `/tmp` (three quarters of its 128 MiB stay
 free), `/config/work/` or `/data/.work/` (1 GiB or 10% of the volume stays free) before the work starts, and no file
 of the place grows past that line, give or take a MiB for each file that grows at the same time; the database's sort
@@ -5563,7 +5599,7 @@ nothing loads SQLAlchemy.
 **A table:**
 
 1. The model in `adapters/sql_models.py` on the gateway's `Base`, typed with `Mapped[...]`; the file named in
-   `EXTERNAL_MODELS` of `bootstrap.py` (between the block's markers when a block owns the module).
+   `EXTERNAL_MODELS` of `wiring.py` (between the block's markers when a block owns the module).
 2. Its entry in the data map: `name` = the table, `kind = "external-db"`, `where = "external-db"`, `kept` as the user
    decided for this data, `backup = true` (a structural test compares the entries with the models).
 3. The revision: `scripts/dev scripts/external_migration.py new "<what it changes>"` writes it into
@@ -5619,7 +5655,7 @@ the business data first, then the core (no transaction across both).
 ## 5. A foreign database
 
 A database another system owns is read, never migrated and never backed up (DAT-13). The agent adds it as a second
-`ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, and reads it with SQLAlchemy
+`ExternalDatabase`, built in `src/app/wiring.py`, with settings of its own (`foreign_db.*`) and its own Docker secret, and reads it with SQLAlchemy
 Core and reflection behind a port (`sql_foreign_catalog.py` is the reference), on PostgreSQL inside a read-only
 transaction. Its tables have no models in `EXTERNAL_MODELS` and no entries of kind `external-db`; the place is named in
 the data map as what it is.
@@ -5772,7 +5808,7 @@ by importing a constant.
 | Is it written by several processes or often? | a table (SQLite, multiwriter) |
 | Is it one nested document per subject (an account, a tool, a start), read often, replaced whole, written seldom? | a document |
 | Does it need a query across documents, a join, a sum? | a table; TinyDB is no database for that |
-| Is it bytes the program keeps for itself (a key, a generated file)? | a file under `/config/program/<module>/` through `ConfigFiles` |
+| Is it bytes the program keeps for itself (a key, a generated file)? | a file under `/config/program/<module>/` through `ConfigFiles` (`parts.files.below("program/<module>")` in `wiring.py`) |
 | Is it a definition developers keep in Git (catalog, texts, settings definition, `app_config.yaml`)? | a file in its format (FMT-01), mirrored into a table where the code queries it |
 
 A document is never the place for a value of a setting, a counter, a list that grows, or anything relational
@@ -5795,7 +5831,7 @@ backup = true
 
 `kept` is the bound for program data (DAT-17) and the user's answer to `data_retention` for working data. A place of a
 building block stands between its markers. The tables of `program.sqlite` need no entry of their own: their bound
-is in `STORES` or `FIXED`, and `docs/data.md` lists them.
+is in `PROJECT_STORES` or `PROJECT_FIXED` (`tests/support/project_stores.py`), and `docs/data.md` lists them.
 
 ## 8. Reviewing a module for misplaced data
 
@@ -5861,7 +5897,7 @@ class NumberingRule(models.Model):
   one: the account cleanup filters by it.
 - **No relation into the core** (`ForeignKey`, `OneToOneField`, `ManyToManyField` to accounts, jobs, settings): the
   name or the ID as a plain column with an index (DAT-03). Relations inside the module's own tables are allowed.
-- **Time** as `DateTimeField`, stored in UTC; the use case gets `now` from `bootstrap.py`.
+- **Time** as `DateTimeField`, stored in UTC; the use case gets `now` from the wiring (`parts.now`).
 - **No logic in the model**: no `save()` override, no signals, no properties the use case depends on. The model is
   the table; the domain object is a frozen dataclass.
 - **JSON** in a column only for a value the program never filters by; what it filters by is a column of its own.
@@ -5878,7 +5914,7 @@ class InvoicesConfig(ProgramApp):
     label = "invoices"
 ```
 
-Its line in `DJANGO_APPS` of `bootstrap.py`, the folder in `config/build/blocks.toml` under its owner.
+Its line in `DJANGO_APPS` of `src/app/wiring.py`, the folder in `config/build/blocks.toml` under its owner.
 
 The migration comes from the models:
 
@@ -5981,20 +6017,20 @@ The same knowledge as for any relational database, applied to SQLite through Dja
 
 Every table is bounded (DAT-17). Choose and record it when the table is added:
 
-| The table holds | Bound | Entry in `tests/structure/test_internal_stores.py` |
+| The table holds | Bound | Entry in `tests/support/project_stores.py` |
 | --- | --- | --- |
-| one row per thing users keep (a rule, a series, a connection) | by its content | `FIXED["numbering_rule"] = "one row per invoice series an administrator made"` |
-| one row per account | by the accounts, gone with the account | `FIXED`, and an `AccountCleanup` |
-| rows that keep coming (runs, history, states of fetches) | a time and a number, settings or constants | `STORES` with the setting or constant, the clean-up method and where it is called |
+| one row per thing users keep (a rule, a series, a connection) | by its content | `PROJECT_FIXED["numbering_rule"] = "one row per invoice series an administrator made"` |
+| one row per account | by the accounts, gone with the account | `PROJECT_FIXED`, and an `AccountCleanup` |
+| rows that keep coming (runs, history, states of fetches) | a time and a number, settings or constants | `PROJECT_STORES` with the setting or constant, the clean-up method and where it is called (`wiring.py`) |
 
 A clean-up is a method of the store (`forget_older(before)`, `cap(most)`), uses `older()` and `beyond()` from
 `platform/orm.py` for tables with a running ID (they need a field `at` and never remove the newest row), runs in the
-worker's upkeep (wired in `bootstrap.py` like `_with_ended_approvals`) and is covered by a test. A limit users may change
+worker's upkeep (a count in `parts.cleanups` of `wiring.py`, like `_ended_approvals`) and is covered by a test. A limit users may change
 is a setting of the module (`invoices.history_keep_days`, FMT-07).
 
 ## 6. Accounts and other modules
 
-- **Account names:** a module that stores them registers an `AccountCleanup` in `parts.wired.account_cleanups`
+- **Account names:** a module that stores them registers an `AccountCleanup` in `parts.account_cleanups`
   (`ForgetAccountExclusions` is the reference): idempotent, clears or removes its references, a second run changes
   nothing. `del user` runs it after its own commit and keeps it due until it ran (DAT-03).
 - **Another module's data:** never its tables. Through its public interface and a port, or a reference by key without
@@ -6010,7 +6046,7 @@ is a setting of the module (`invoices.history_keep_days`, FMT-07).
 | `tests/contract/test_<thing>_store_contract.py` | the fake and the Django store pass the same tests (`params=["fake", "real"]`; `core_database(...)` from `tests/support/databases.py` sets up both files) |
 | `tests/integration/test_django_program.py -k migrations` | models and migrations agree |
 | `tests/structure/test_databases.py` | the app lies in `program.sqlite`, no relation crosses, no plain `atomic()`, account names have their cleanup |
-| `tests/structure/test_internal_stores.py` | the table is bounded and its clean-up runs |
+| `tests/structure/test_internal_stores.py` | the table is bounded and its clean-up runs (its entry in `tests/support/project_stores.py`) |
 | `tests/structure/test_transactions.py` | every write in `retrying()`, no open cursor, no `return` in a try |
 
 The contract test covers what the use cases rely on: the page order, the errors (`…ExistsError`, `…NotFoundError`),
@@ -6040,7 +6076,8 @@ in `aquarium-ui`; the commands, the API and the jobs in `aquarium-backend`; the 
 | Place in `frontend/` | Holds | You add there |
 | --- | --- | --- |
 | `src/api/` | `generated.ts` (types, calls, Zod schemas, query `keys`, `commands`), `http.ts` (the one `fetch`), `base.ts` (`address()`) | nothing by hand; `scripts/dev scripts/generate_docs.py` writes `generated.ts` |
-| `src/app/` | `main.ts`, `App.vue`, `router.ts`, the frame (`frame/`), the base views (`views/`), their composables (`jobs.ts`, `schedules.ts` …), `form.ts`, `feedback.ts`, `polling.ts`, `rights.ts`, `session.ts` | a route; a view of the frame |
+| `src/app/` | `main.ts`, `App.vue`, `router.ts`, the frame (`frame/`), the base views (`views/`), their composables (`jobs.ts`, `schedules.ts` …), `form.ts`, `feedback.ts`, `polling.ts`, `rights.ts`, `session.ts` | nothing: Aquarium Core's; a module's routes go to `src/project/routes.ts` |
+| `src/project/routes.ts` | the project's views: `PROJECT_ROUTES`, their typed names `ProjectRouteMap`, the sidebar's `PROJECT_NAV` (a file of the project, QUA-14) | **every route of a business module** (§2) |
 | `src/<module>/` | the part of a module of the program: its views, components and one composable file, like `src/connections/` | **every view of a business module** (§2) |
 | `src/components/` | the template's own components on Tabler's parts (STK-02) | a component two modules need |
 | `src/islands/`, `src/pages/` | the islands' own bundle (sign-in, setup, signed out); the script of the Django error and maintenance pages | rarely; never code of the app (dependency-cruiser) |
@@ -6062,17 +6099,19 @@ its result type, its query key and its catalog facts. What stays (`docs/architec
    there (`use<Module>List`, like `useJobList`). A button for an existing view goes into that view. A new folder
    gets its owner in `config/build/blocks.toml`, `[project]`: `frontend/src/<module>/**` and `frontend/tests/<module>/**`
    (BLK-03; a structural test fails without it).
-2. **Route** in `src/app/router.ts`: name and path in `RouteNamedMap`, `meta.title` (a text key), `meta.needs` (the
+2. **Route** in `src/project/routes.ts`, the project's file (never `router.ts`, which belongs to Aquarium Core): name
+   and path in `ProjectRouteMap`, the route in `PROJECT_ROUTES` with `meta.title` (a text key), `meta.needs` (the
    command the role must grant) or `meta.admin`, `meta.area` below `/admin/` or `/account/`, and `meta.commands` with
-   every command the view offers, so that the command palette leads there (UI-05).
+   every command the view offers, so that the command palette leads there (UI-05); its entry in the sidebar in
+   `PROJECT_NAV`.
 3. **Reading** with `useQuery` over the generated call and its key, polled where the data changes (§3).
 4. **Changing** through the generated call with confirmation, version and feedback (§3), a form with `useForm` (§4).
 5. **States:** loading (`SkeletonLines`), empty (`EmptyState`), failed (`BAlert` with `problem()`), and the view's
    head `PageHeader` with its actions (STK-02). No view without all four.
 6. **Texts** in `config/frontend/i18n/en.json` and every UI language, app-only texts under `vue.<view>.<name>` (§9).
 7. **Tests** first, with the criterion IDs: Vitest for the view and the composable over MSW handlers, the browser
-   test for the page (`aquarium-testing`), its address in `APP_PATHS` of `tests/support/browsing.py` (the CSP, axe
-   and label checks reach only those); a new component also a workbench section (`aquarium-ui`, UI-12).
+   test for the page (`aquarium-testing`), its address in `PROJECT_PAGES` of `tests/support/project_pages.py` (the CSP,
+   axe and label checks reach only the pages listed there and in `APP_PATHS`); a new component also a workbench section (`aquarium-ui`, UI-12).
 8. **Checks:** `scripts/dev scripts/vue.py check`, `scripts/dev scripts/vue.py related <file>`, then the gate of the
    step (§11).
 
@@ -6134,7 +6173,8 @@ No program data in `localStorage`, `sessionStorage` or IndexedDB (STK-04).
 
 ## 6. Router
 
-Routes are typed: every name with its path and parameters in `RouteNamedMap`, so `vue-tsc` checks every
+Routes are typed: every name with its path and parameters in `RouteNamedMap` (the project's in `ProjectRouteMap` of
+`src/project/routes.ts`, which `router.ts` takes in), so `vue-tsc` checks every
 `{ name, params }`. Navigate by name, never by a written path. The one guard (`beforeEach`) checks `meta.admin` and
 `meta.needs` against the session; add none of your own. A view whose route has a parameter watches it
 (`watch(() => route.params.invoice, …)` or a computed key): the router reuses the component between two values. Views
@@ -6232,7 +6272,7 @@ CSP (in `aquarium-security`).
 | Options API, `this`, mixins | `<script setup>`; the build switches the Options API off |
 | reactive props destructure (`const { title } = defineProps()`) | `const props = defineProps()` and `withDefaults`, as the template's components do (ARC-08) |
 | `next()` in a navigation guard | the one guard of `router.ts`; a guard returns its answer |
-| Vue Router 4 `unplugin-vue-router` / `vue-router/auto` | Vue Router 5 built-in typed routes via `declare module "vue-router" { interface TypesConfig { RouteNamedMap: { … } } }` in `src/app/router.ts` (UI-09) |
+| Vue Router 4 `unplugin-vue-router` / `vue-router/auto` | Vue Router 5 built-in typed routes via `declare module "vue-router" { interface TypesConfig { RouteNamedMap: { … } } }` in `src/app/router.ts` (UI-09); a module's names in `ProjectRouteMap` of `src/project/routes.ts`, which `router.ts` adds |
 | Zod 3: `error.errors`, `z.ZodIssue`/`issue.type`, `z.ZodObject<any>`, default JIT | Zod 4: `z.config({ jitless: true })` (required by the strict CSP, set in `generated.ts`), `error.issues`, `z.core.$ZodIssue` with `issue.origin`, plain `z.ZodObject` |
 | TanStack Table 8: `useVueTable`, `getCoreRowModel()`, `getSortedRowModel()`, `sortingFn`, `table.getState()`, `onStateChange`, pinning `left`/`right`, `<FlexRender :render :props>` | Table 9: `useTable` with `tableFeatures({…})`, `create*RowModel()` slots, `sortFn`, `table.atoms.<slice>.get()`, one callback per slice, `start`/`end`, `<FlexRender :cell>` |
 | `.eslintrc`, `rollupOptions.output.manualChunks` | `eslint.config.js` (flat), `rolldownOptions.output.codeSplitting.groups` (Vite 8) |
@@ -6839,12 +6879,17 @@ async function submit(): Promise<void> {
 
 ## 5. Router and address
 
-**A new route** in `router.ts`, at the right place among the others:
+**A new route** in `src/project/routes.ts`, the project's file (QUA-14); `router.ts` belongs to Aquarium Core and
+takes the project's routes in. Its name and parameters in `ProjectRouteMap`:
 
 ```ts
-invoices: RouteRecordInfo<"invoices", "/invoices", NoParams, NoParams>;
-invoice: RouteRecordInfo<"invoice", "/invoices/:invoice", { invoice: string }, { invoice: string }>;
+export type ProjectRouteMap = {
+  invoices: RouteRecordInfo<"invoices", "/invoices", NoParams, NoParams>;
+  invoice: RouteRecordInfo<"invoice", "/invoices/:invoice", { invoice: string }, { invoice: string }>;
+};
 ```
+
+and the route in `PROJECT_ROUTES`, in the order it should be matched:
 
 ```ts
 {
@@ -6861,9 +6906,12 @@ invoice: RouteRecordInfo<"invoice", "/invoices/:invoice", { invoice: string }, {
 
 `meta.title` is the key of the heading and of the browser tab; `meta.needs` hides the view from a role without the
 command (the guard sends such an account to the status page); `meta.commands` lets the command palette lead to the
-view for each of them. The entry in the sidebar is in `frame/AppNav.vue`, above the entry "System" that holds the
-frame's views; a view below `/admin/` gets a tile in
-`AdminView.vue` instead and `meta.area: "admin"`, so that its head leads back (`aquarium-ui`).
+view for each of them. The entry in the sidebar is in `PROJECT_NAV` (`{ name: "invoices", title: "vue.invoices.title",
+icon: ReceiptText }`): `AppNav.vue` shows it above the entry "System" that holds the frame's views, only to an account
+whose role opens the view. A view below `/admin/` gets a tile of the administration in `PROJECT_ADMIN_TILES` instead
+(`{ name: "rates", route: "rates", icon: Percent }`, its texts under `vue.admin.tiles.rates`) and
+`meta.area: "admin"`, so that its head leads back (`aquarium-ui`). Both take only a view without parameters
+(`FixedRoutes`): `vue-tsc` refuses the detail view `invoice` there.
 
 **Parameters.** A route with a parameter reuses its component when only the parameter changes: `onMounted` runs once.
 Read the parameter in a `computed` that feeds the query's key, and the query follows by itself:
@@ -7199,7 +7247,7 @@ How to derive directions, rebuild a finished design and write tokens: [guide-des
 | screenshots of the frame, the islands and every workbench section per architecture | `tests/browser/test_screens.py` | browser tests; `--update-screenshots` after a meant change, looked at before the commit |
 | every interface row of STK-02 has a section | `frontend/tests/workbench/workbench.test.ts` | Vitest |
 
-A new view's address goes into `APP_PATHS` in `tests/support/browsing.py`, so that the CSP, console, label, name and
+A new view's address goes into `PROJECT_PAGES` in `tests/support/project_pages.py`, so that the CSP, console, label, name and
 axe checks reach it. The browser tests need `scripts/dev scripts/vue.py build` first; `scripts/gates check` runs them
 when the interface changed (`aquarium-testing`).
 
@@ -7857,5 +7905,5 @@ With reduced motion nothing slides, springs, lifts or shimmers; only a fade rema
 - [ ] Tab reaches every control in order, each with a visible focus and a name; nothing needs a pointer only.
 - [ ] Color never carries meaning alone; texts from i18n in every UI language.
 - [ ] A new component has its section, its test and its looked-at screenshot; a new view its address in
-      `APP_PATHS`.
+      `PROJECT_PAGES`.
 - [ ] `scripts/dev scripts/vue.py check` and the related Vitest tests green; the browser tests at the step's gate.

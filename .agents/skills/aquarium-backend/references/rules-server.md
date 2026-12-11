@@ -300,7 +300,8 @@ with `Range`. Nothing else in the program takes a file from a request (`request.
 (`FileResponse`, `StreamingHttpResponse`); structural tests refuse it outside `entrypoints/web/transfer.py`, and
 `tus-js-client` outside `frontend/src/transfer/upload.ts`.
 
-A module that takes or gives files registers a **purpose** in `bootstrap.py` and leaves `transfer` as it is:
+A module that takes or gives files registers a **purpose** in `parts.uploads` or `parts.downloads` of
+`src/app/wiring.py` and leaves `transfer` as it is:
 
 | Purpose | Fields |
 | --- | --- |

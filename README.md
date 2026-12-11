@@ -423,10 +423,10 @@ else is yours to choose. At the start the agent asks you, names what each option
 recommends none: the depth (`short`, `standard` or `thorough`), coverage limits on or off, mutation testing of the
 changed files or none, and further kinds of tests for your own code (property-based, browser, end-to-end). The first
 three go into `config/build/gates.toml`. More tests mean more safety, more time and more tokens; fewer tests mean a
-faster build and more risk. While a step changes only your own modules, their commands and texts, the gates leave out
-the tests of Aquarium Core, at every depth: those tests passed with the template release. A new module, a new package
-or a change to Aquarium Core itself brings them back, and the gate at the end of the milestone then takes noticeably
-longer. With GitHub, the agent also asks whether you want the GitHub CI at all; a private repository pays for it with
+faster build and more risk. While a step changes only your own part, its modules, commands, texts, pages and new
+packages, the gates leave out the tests of Aquarium Core, at every depth: those tests passed with the template release.
+Only the browser checks of every page run again when your pages change. A changed version of a package or a change to
+Aquarium Core itself brings them back, and the gate at the end of the milestone then takes about twice as long. With GitHub, the agent also asks whether you want the GitHub CI at all; a private repository pays for it with
 its free minutes. No project runs the template's hour of mutation testing over every file. The agent records what you
 decided and never changes it on its own.
 
@@ -538,7 +538,7 @@ A README can say anything. This is what stands behind the sentences above:
 
 | What | How it is checked |
 | --- | --- |
-| Layers and boundaries | 8 import contracts and the structural tests, on every commit |
+| Layers and boundaries | 9 import contracts and the structural tests, on every commit |
 | The tests themselves | mutation testing: at least 80% of the changes it makes to the code must be noticed by a test |
 | Load and memory | a load test (from the depth `standard` on) and the memory emergency mode run against the image in the full gate |
 | The API | every operation of the OpenAPI document is called with generated valid and invalid input |

@@ -3,6 +3,7 @@
 Delegates pruning logic to scripts/prune.py so tests and scripts/prune stay identical (PRI-13).
 """
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -107,3 +108,28 @@ def pruned(
     )
     prune.prune_repository(tmp_path, selection, dry_run=False, relock=False, regenerate_docs=False)
     return tmp_path
+
+
+# The fast gate's static checks of Python (QUA-03, QUA-14): a copy without some blocks passes them
+# too, or a project that left a block out finds its first gate red.
+STATIC_CHECKS = (
+    ("ruff", "check", "--no-fix", "--force-exclude", "."),
+    ("mypy",),
+    ("lint-imports", "--no-cache"),
+    ("deptry", "src", "scripts"),
+    ("vulture",),
+)
+
+
+def check_statically(root: Path) -> None:
+    """Runs the fast gate's static checks of Python in a pruned copy; each must pass there."""
+    # The dev container's paths point at the template's sources; the copy checks its own.
+    env = {**os.environ, "PYTHONPATH": f"{root / 'src'}", "MYPYPATH": f"{root / 'src'}"}
+    for command in STATIC_CHECKS:
+        program = shutil.which(command[0]) or command[0]
+        done = subprocess.run(  # noqa: S603 - the dev container's own programs, a list without shell
+            [program, *command[1:]], cwd=root, capture_output=True, text=True, check=False, env=env
+        )
+        assert done.returncode == 0, (
+            f"{' '.join(command)} in the copy:\n{done.stdout[-6000:]}\n{done.stderr[-3000:]}"
+        )

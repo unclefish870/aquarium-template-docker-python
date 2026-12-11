@@ -552,7 +552,9 @@ def _relational_gateway_findings(relative: str, names: set[str]) -> list[str]:
     gateway = (
         {name for name in names if name.startswith(_GATEWAY_MODULE)} if _GATEWAY_MODULE else set()
     )
-    if gateway and not (adapter or in_gateway or relative == "bootstrap.py"):
+    if gateway and not (
+        adapter or in_gateway or relative in {"bootstrap.py", "project_parts.py", "wiring.py"}
+    ):
         found.append(f"{relative}: {sorted(gateway)}")
     return found
 
@@ -595,12 +597,13 @@ def test_the_relational_gateway_check_finds_each_breach() -> None:
     assert _relational_gateway_findings(
         "entrypoints/web/views.py", {"app.platform.gateways.relational_gateway.health"}
     )
-    assert (
-        _relational_gateway_findings(
-            "bootstrap.py", {"app.platform.gateways.relational_gateway.health"}
+    for wiring in ("bootstrap.py", "wiring.py"):  # a foreign database of the project (DAT-13)
+        assert (
+            _relational_gateway_findings(
+                wiring, {"app.platform.gateways.relational_gateway.health"}
+            )
+            == []
         )
-        == []
-    )
     assert (
         _relational_gateway_findings(
             "modules/system/adapters/x.py", {"app.platform.gateways.relational_gateway"}
@@ -794,14 +797,19 @@ def test_the_tool_runner_is_used_only_by_the_wrappers_of_the_tools() -> None:
     """SEC-02: a tool has one wrapper, an adapter behind a port of its module.
 
     Only an adapter of a module builds the arguments and reads the output of a tool; bootstrap.py
-    hands it the runner. Domain, application, entry points and the platform never call one.
+    hands it the runner, for the program's own modules through `ProjectParts`. Domain,
+    application, entry points and the platform never call one.
     """
     runner = "app.platform.tools"
     found = []
     for path in sorted((ROOT / "src").rglob("*.py")):
         relative = path.relative_to(ROOT).as_posix()
         wrapper = relative.startswith("src/app/modules/") and "/adapters/" in relative
-        if wrapper or relative in {"src/app/bootstrap.py", "src/app/platform/tools.py"}:
+        if wrapper or relative in {
+            "src/app/bootstrap.py",
+            "src/app/project_parts.py",
+            "src/app/platform/tools.py",
+        }:
             continue
         found += [f"{relative}: {name}" for name in _absolute_imports(path) if name == runner]
     assert found == []

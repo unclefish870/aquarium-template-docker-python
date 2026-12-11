@@ -69,13 +69,13 @@ the map of all skills are there. Which tests a new command, view or table needs 
 | a migration of the program's tables | integration | `test_the_migrations_hold_every_change_of_the_models` already fails on a gap; a data migration gets its own test |
 | a function or composable of the interface | Vitest | called directly; with component context through a small host |
 | a view of the app | Vitest | `mountApp("/<path>")`, answers with `server.use(...)`, `shown(...)` for what appears late |
-| a page as the user sees it, a journey | browser, when the user chose browser tests or a criterion needs the real browser | the `page` fixture; the view's address in `APP_PATHS` (`tests/support/browsing.py`) |
+| a page as the user sees it, a journey | browser, when the user chose browser tests or a criterion needs the real browser | the `page` fixture; the view's address in `PROJECT_PAGES` (`tests/support/project_pages.py`) |
 | a rule about files, names or configuration | structural | `tests/structure/`, with a check that it finds a breach |
 | a bug | the lowest level that shows it | the test first, red with the bug's symptom; then the fix (`aquarium-debugging`) |
 
 The Schemathesis calls of every API operation, the catalog checks (parser, parity, schema, docs drift) and the checks
 of every view in the browser (CSP, console, names, axe) run by themselves; a new command or view joins them by being
-in the catalog or in `APP_PATHS`. Write the tests of the behavior; do not repeat what these check.
+in the catalog or in `PROJECT_PAGES`. Write the tests of the behavior; do not repeat what these check.
 
 ## 3. Test first, step by step
 
@@ -462,12 +462,28 @@ At every depth, `scripts/gates check` and `scripts/gates full` leave out the pyt
 a tested template release ran every test; after that only a green `full` that ran the Core tests updates it, never
 `check`, which runs a selection; without it, the setup commit's tree counts, and without that, Aquarium Core counts as
 changed. The CI takes it from the last green run on `main` (REL-06). A moved file counts under its old and its new
-path. Markdown and the registers that nearly every step changes do not count: `docs/*.md`, `AGENTS.md`,
-`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`, `config/build/blocks.toml` and
-`config/build/gates.toml`; the fast gate checks them against the code. Any other change to Aquarium Core runs its
-tests again: a new module (wired in `src/app/bootstrap.py`), a new package (`pyproject.toml`, `uv.lock`), a change to
-the kernel, a block or a script. `full` then takes noticeably longer; that is expected, the budget of `full` counts a
-run without them. The fast gate (all unit, contract and structural tests), the project's own pytest tests (owned by
+path. Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks do
+not count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
+`config/build/gates.toml`, `docs/openapi.json`, `frontend/src/api/generated.ts`,
+`THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`; the fast gate and the license audit check them against
+the code and the locks. Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`): `uv.lock` and
+`frontend/package-lock.json` when anything of a package locked before changes (its version, source, files or
+dependencies) or it goes, never for a new package of the project or the project's own version; `frontend/package.json`
+beyond the packages a project adds; `pyproject.toml` beyond the entries a project adds to its lists (dependencies,
+dependency groups, the contract "modules are independent", vulture, typos, deptry's DEP002 to DEP004, the mypy
+overrides of its own modules and of other packages) and its own version and description; `config/build/blocks.toml`
+beyond the files of `[project]`; `config/settings/settings.xml`, `config/build/data_map.toml` and
+`config/backend/app_config.yaml` beyond the groups, places and sections of the project's own modules (never one named
+like a section of Aquarium Core) and its external paths. A file counts as Aquarium Core's when `blocks.toml` gives it
+to Aquarium Core before or after the change. The project wires its modules in its own
+files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django apps,
+through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),
+`frontend/src/project/routes.ts` (the views, the sidebar and the tiles of the administration),
+`tests/support/project_pages.py` (the addresses of its pages) and `tests/support/project_stores.py` (the bounds of its
+tables and its caches); `src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its pages runs the browser checks of every page anyway
+(`tests/browser/test_interface.py`, `tests/browser/test_accessibility.py`). Any other change to Aquarium Core runs its
+tests again: a changed version of a package, a change to the kernel, a block or a script. `full` then takes noticeably
+longer; that is expected, the budget of `full` counts a run without them. The fast gate (all unit, contract and structural tests), the project's own pytest tests (owned by
 `[project]`), coverage of the project's own modules, Vitest, the audits, the image build and the end-to-end tests
 always run. Only the template itself runs every test at `thorough`.
 
@@ -493,7 +509,9 @@ browser test a template change breaks; the script decides from the diff. "Mutati
 tripled the time. "Every shipped check as a minimum no user may go below": the template would decide what is the
 user's to decide. "The agent tests as deep as it sees fit, or recommends a setting": the user would pay in time for
 checks nobody chose. "Aquarium Core's tests on every run, or at `thorough`": an unchanged Core was tested by its
-release; they would only cost the user's minutes.
+release; they would only cost the user's minutes. "Every touched file of Aquarium Core counts": nearly every step
+wired a command into `bootstrap.py`, a view into `router.ts` or added a package, so Core's tests ran almost always;
+the project's wiring has files of its own, and a register counts by Core's entries in it.
 
 > **File:** `.agents/skills/aquarium-testing/references/guide-gates.md`
 
@@ -528,13 +546,18 @@ At every depth, both `check` and `full` also compare the files of Aquarium Core 
 run (`scripts/setup apply` records the starting state from the tested template release; without the record the setup
 commit counts), the pytest tests owned by Aquarium Core are left out and coverage measures only the project's own
 modules (`[project]`). The fast gate (all unit, contract and structural tests), the project's own pytest tests, Vitest,
-the audits, the image build and the end-to-end tests always run. Markdown in `docs/`, `AGENTS.md` and the registers a
-new command, text, file or test choice changes (`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
-`config/build/blocks.toml`, `config/build/gates.toml`) do not count as a change of Aquarium Core. Any other change runs
-its tests again: a new module (`src/app/bootstrap.py`), a new package (`pyproject.toml`, `uv.lock`), a change to the
-kernel, a block or a script. `full` then takes noticeably longer than its budget; that is expected, not a defect. Only
-a green `full` that ran them updates `core-green`, never `check`. With GitHub CI the jobs take Aquarium Core's green
-state from the last green run on `main`.
+the audits, the image build and the end-to-end tests always run. Markdown in `docs/`, `AGENTS.md`, the generated files
+and the registers a new command, text, file or test choice changes (`src/app/catalog/commands.py`,
+`config/frontend/i18n/*.json`, `config/build/gates.toml`) do not count as a change of Aquarium Core. A new package,
+module in `blocks.toml`, setting group, place of the data map or section of `app_config.yaml` counts only by what it
+changes of Core's own entries (`scripts/core_changed.py`). The project's wiring files are the project's: a new module
+goes into `src/app/wiring.py`, its output into `render_project.py`, its views into `frontend/src/project/routes.ts`,
+their addresses into `tests/support/project_pages.py`, the bounds of its tables into `tests/support/project_stores.py`.
+A change to the frontend or to the pages runs the browser checks of every page (`test_interface.py`,
+`test_accessibility.py`) anyway, and the gate names them. Any other change runs Core's tests again: a changed version of
+a package, a change to the kernel, a block or a script. `full` then takes noticeably longer than its budget; that is
+expected, not a defect. Only a green `full` that ran them updates `core-green`, never `check`. With GitHub CI the jobs
+take Aquarium Core's green state from the last green run on `main`.
 
 ## 2. Reading a red gate
 
@@ -657,7 +680,8 @@ test, each for what the other cannot see:
 
 A rule of thumb: everything a view does with an answer of the API is a Vitest test; that the view and the server work
 together, and how it looks and is used, is a browser test. The browser checks of every view (CSP, console, names, axe
-in light and dark and on a phone) run by themselves once the view's address is in `APP_PATHS`.
+in light and dark and on a phone) run by themselves once the view's address is in `PROJECT_PAGES`
+(`tests/support/project_pages.py`).
 
 ## 1. What Vitest gives every test
 
@@ -768,7 +792,7 @@ added for a test.
 
 A journey through the project's own view is a browser test when the user chose browser tests at setup (QUA-14) or an
 acceptance criterion can only be proved in a real browser; otherwise its Vitest tests and the browser checks of
-`APP_PATHS` prove it. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
+every page prove it. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
 once per run, starts `serve` with Granian and its worker on a free port, sets up the first account `admin` and hands
 out:
 
@@ -809,8 +833,9 @@ def test_an_invoice_is_created_and_shown_in_the_list(page: Page) -> None:
   page. A change one makes and the other sees is the test of polling and of 412.
 - **Markers:** every browser test is `heavy`. It is also `serial` when it changes what all servers share, such as the
   built `sw.js`; then it runs alone at the end.
-- **A new view** of the app gets its address in `APP_PATHS` (`tests/support/browsing.py`); a structural test fails
-  when a view the router opens by a fixed address is missing there.
+- **A new view** of the program gets its address in `PROJECT_PAGES` (`tests/support/project_pages.py`, a file of the
+  project; `APP_PATHS` in `tests/support/browsing.py` takes it in); a structural test fails when a view the router
+  opens by a fixed address is missing there.
 
 ## 6. The look
 
@@ -819,7 +844,7 @@ a meant change of the look, write them anew with
 `scripts/dev pytest tests/browser/test_screens.py --update-screenshots`, then open every changed image before it is
 committed: a reference updated without looking makes the comparison prove nothing. An image that differs lands in
 `frontend/reports/screenshots/<architecture>/` with its changes in red. A screen of a new view joins the comparison
-when the change is meant to be watched. axe checks every view of `APP_PATHS` anyway (its color rule is left to the
+when the change is meant to be watched. axe checks every view of `APP_PATHS` and `PROJECT_PAGES` anyway (its color rule is left to the
 pixel measurement); the browser tests measure the contrast of every text of the workbench as drawn, and its focus
 rings, in pixels; the token pairs of the theme are checked by the build and the start (UI-11, UI-14, `aquarium-ui`).
 
@@ -2098,7 +2123,7 @@ A rename or a signature change that reaches past the module:
 
 - **Inside the module** (a private function, a local name): change it, mypy and the tests confirm.
 - **The module's public interface** (`__all__`): list every importer (`git grep "from app.modules.<m> import"`) and
-  change them in the same step; `bootstrap.py` and the catalog are the usual ones.
+  change them in the same step; `wiring.py` and the catalog are the usual ones.
 - **A catalog command, a setting, an API field, a text key, a table column**: not a refactoring. They are the
   program's interface or its stored data; changing them is a planned change with its migration, docs and texts
   (`aquarium-backend`, `aquarium-data`).
@@ -2171,8 +2196,8 @@ Each danger has one place in the template. A module uses it; it never builds its
 | path traversal, symbolic links, writing into `/config` or the backups | the file gateway (`platform/gateways/file_gateway/`, `safe_walk.py`) | gets a `FileArea` through its port (SEC-03, DAT-01) |
 | a call into the home network, a redirect elsewhere, a token in a log line | `platform/outgoing.py` (`Outgoing`) and its bridges | declares its need, calls through `Outgoing` (UI-20) |
 | huge or endless uploads, a file for the wrong user | `transfer` with an `UploadPurpose` and the body limits | registers a purpose with rights, size and endings (UI-19) |
-| a secret in the image, the repository, `docker inspect` | `platform/secrets.py` (`SecretsReader`) | reads it in `bootstrap.py` by name (SEC-05) |
-| a secret in clear text in the database | `platform/sealed.py` (`Sealer`, per purpose and owner) | `parts.sealer("<purpose>")` in `bootstrap.py` (SEC-05) |
+| a secret in the image, the repository, `docker inspect` | `platform/secrets.py` (`SecretsReader`) | reads it in `wiring.py` by name, `parts.secrets.read(...)` (SEC-05) |
+| a secret in clear text in the database | `platform/sealed.py` (`Sealer`, per purpose and owner) | `parts.sealer("<purpose>")` in `wiring.py` (SEC-05) |
 | a secret in the log, the audit, an event | `SecretRegistry` and the log's `SecretFilter`; `Kind.SECRET` arguments masked | registers every secret it opens (LOG-11) |
 | a call by someone who may not | the catalog (`Level`, `Grant`, `reauthenticate`), the `Requester`, the middleware | sets the flags; checks owners in the use case (§5) |
 | XSS, CSRF, host header, framing, sniffing | `entrypoints/web/protection.py`, Django's middleware, the CSP | renders text by interpolation, changes by `POST` with the token |
@@ -2449,10 +2474,10 @@ data and holds no path of data; the files a tool reads and writes it gets only f
 port of the file gateway. `test_data_worlds.py` checks every wrapper.
 
 Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
-build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper it wires to the tool
+build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in `parts.wrappers` of `wiring.py`) to the tool
 directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
 asking the tool and hashing its file are kept in the file cache, so that a start measures only tools that changed
-(DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: `bootstrap.py`
+(DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: the wiring
 names the tools of a task to the jobs module, and a job of that task is queued and started only while the directory
 says each of them is there and fits.
 
@@ -2537,7 +2562,7 @@ reaches Compose only, never the container as a file.
 
 Secrets the program itself keeps in the database (connection tokens, webhook secrets, two-factor secrets, or a user's
 credentials for an external service) are never stored in clear text and never encrypted with a copy of a module's own:
-every module uses `Sealer` (`app.platform.sealed`, wired through `parts.sealer("<purpose>")` in `bootstrap.py`). It
+every module uses `Sealer` (`app.platform.sealed`, wired through `parts.sealer("<purpose>")`, in `wiring.py` for the program's own modules). It
 derives a separate key per named purpose from the program's secret key (`web_secret_key` or `/config/web/secret_key`,
 SEC-08) with HMAC-SHA256 and encrypts with AES-256-GCM bound to the secret's owner as associated data, so that a sealed
 value copied to another row or another purpose does not open. Both text (`seal`/`open`) and raw bytes
@@ -3116,8 +3141,8 @@ it returns for the log's mask.
    (block `external-connections`): the Docker secret `connection_<name>` or the secret an administrator sets in the
    app, used by `caller_of` (`aquarium-backend`); the module adds nothing. Notifications have `notification_urls`, the
    backups `backup_password` and `backup_signing_key`, the web `web_secret_key`.
-2. **A secret of its own** is named after what it opens, lowercase with underscores, and read where `bootstrap.py`
-   wires the adapter, as `notification_urls` is; the adapter gets the value or a function that reads it when needed:
+2. **A secret of its own** is named after what it opens, lowercase with underscores, and read where `wiring.py`
+   wires the adapter, as `bootstrap.py` reads `notification_urls` for Aquarium Core; the adapter gets the value or a function that reads it when needed:
 
    ```python
    TheAdapter(..., secret=lambda: parts.secrets.read("the_secret_name"))
@@ -3146,7 +3171,7 @@ A secret the program must keep (set in the app, or made by it) is sealed with th
 under a key derived from the program's secret key for one purpose, bound to an owner as associated data, so that a
 sealed value copied to another row or purpose does not open.
 
-1. **One purpose per kind of secret**, wired once in `bootstrap.py`: `parts.sealer("photo-service")`. The purpose is a
+1. **One purpose per kind of secret**, wired once in `wiring.py`: `parts.sealer("photo-service")`. The purpose is a
    fixed name, never data.
 2. **The owner is the record it belongs to:** for a user's own credentials at the photo service (one of the kinds
    SEC-05 names), `f"photo_account:{name}"`. Choose what does not change while the secret
@@ -3169,8 +3194,8 @@ sealed value copied to another row or purpose does not open.
    ```
 
    `open` returns `None` after a restore without the secret key (`web.backup_key` off); the caller treats the secret
-   as absent, logs its own event and the user sets it again. `self._register` is `parts.registry.add`, handed in by
-   `bootstrap.py`, so that the log masks the value from now on.
+   as absent, logs its own event and the user sets it again. `self._register` is `parts.mask`, handed in by
+   `wiring.py`, so that the log masks the value from now on.
 5. **Never** a cipher of the module's own (Fernet, `AESGCM` directly): a structural test keeps symmetric encryption in
    `app.platform.sealed` and the backup's encryption.
 6. **A secret the program only compares** (a recovery code, a token it handed out) is not sealed but hashed: SHA-256 of
@@ -4839,7 +4864,7 @@ that is set, even an empty one, wins over what users stored.
 
 **A secret** (a key, a token, a password the program reads):
 
-1. The program reads it by name through `SecretsReader` in `bootstrap.py` (`aquarium-security`, guide-secrets).
+1. The program reads it by name through `parts.secrets` in `src/app/wiring.py` (`aquarium-security`, guide-secrets).
 2. `compose.yaml`: `secrets: [<name>]` at the service, and at the end `secrets: <name>: file: ./.secrets/<name>`.
 3. The file lives in `.secrets/` (`chmod 700` for the folder, `chmod 644` for the file, because Docker without Swarm
    mounts it as it is and the container's user must read it).
@@ -6209,7 +6234,7 @@ processes, and the command line is a process of its own. Every one of them may r
   with the condition in its `WHERE` (`UPDATE … SET n = n + 1`), or a version (`versioned`, If-Match).
 - **A lock in memory protects one process only.** A `threading.Lock` is right for a structure of the process itself,
   never for data other processes write.
-- **Lazy setup at the first call** happens in 32 threads at once: build it in `bootstrap.py` at the start, or guard it.
+- **Lazy setup at the first call** happens in 32 threads at once: build it at the start in the module's wiring (`src/app/wiring.py`), or guard it.
 - **Threads** in `src/` are `ProgramThread` (`kernel/threads.py`), so that their database connections are closed; a
   module starts none for its work, it uses a job with items, whose pool the program sizes.
 - **A process pool** of a job logs through a queue to its parent (`platform/parallel.py`, LOG-07); a module never
@@ -6224,7 +6249,7 @@ of the limit and takes from the caches first.
 | Cause | What it does | Instead |
 | --- | --- | --- |
 | a list of every record, a file read whole | grows with the input until the kernel ends the process | stream: iterate rows, read in pieces, write as you go (DAT-08) |
-| a module-level dict as cache | grows per request, never freed, outside every budget | Halo, with its kind in `tests/structure/test_cache.py` (DAT-18) |
+| a module-level dict as cache | grows per request, never freed, outside every budget | Halo, with its kind in `PROJECT_CACHES` of `tests/support/project_stores.py` (DAT-18) |
 | a list a job collects to sort or join | the whole input in memory | a temporary SQLite database through `ScratchDatabases` (`aquarium-data`), or the data's own table with an index |
 | `/tmp` used for a large file | `/tmp` is 128 MiB in memory | small and short-lived only; intermediate data through `ScratchDatabases`, which moves on to `/config/work/` or `/data/.work/`; the upkeep removes what an ended process left there |
 | a worker that holds references by accident (listeners, closures, a growing list in a long-lived object) | the worker's memory grows | find it with `tracemalloc` (guide-performance); the Regulator renews a worker above 768 MiB and Granian's own net at 1 GiB, which hides a leak but does not fix it |
@@ -8816,7 +8841,7 @@ the README only if its summary is no longer true.
 | `docs/faq.md` | the questions readers really ask (from the plan, the reviews, the sessions), grouped by topic; each answer two to four sentences and a link to the detail, never the detail itself | every link opens; no answer contradicts the document it links to |
 | `docs/installation.md` | first the shortest path from nothing to a running program, for a reader who never used Docker; then per chosen target (`deploy/<target>/`): requirements, volumes and their owner, ports, environment variables, secrets, the user ID, `TZ`, first start, update, rollback, removal; the Linux environment per host (CTR-01) | every step run once on that target, or marked "not tried on this target" |
 | `docs/configuration.md` | the prose around the generated table: where settings live, how to change them (`set`, the settings page), precedence, format exceptions | the generated region (§4 of the skill) |
-| `docs/architecture.md` | the modules and layers (Mermaid), ports and adapters, the data flow of each use case, the purpose table with the project's additions | the import contracts of `pyproject.toml`; the module list of `bootstrap.py` |
+| `docs/architecture.md` | the modules and layers (Mermaid), ports and adapters, the data flow of each use case, the purpose table with the project's additions | the import contracts of `pyproject.toml`; the module list of `wiring.py` |
 | `docs/data.md` | ER diagram, what lives in `/config` and `/data`, migrations, exports, external data; every table with its retention | the drift test of tables; the generated regions |
 | `docs/backup.md` | what a backup holds, where it goes, the schedule, encryption, restore into the same and a new installation, external data | a restore done once in the dev container |
 | `docs/ui.md` | the package tools the interface uses, building blocks, tokens, the program's components, the workbench, accessibility | the components in `frontend/src/components/` |

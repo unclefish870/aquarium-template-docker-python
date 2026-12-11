@@ -77,7 +77,7 @@ A rename or a signature change that reaches past the module:
 
 - **Inside the module** (a private function, a local name): change it, mypy and the tests confirm.
 - **The module's public interface** (`__all__`): list every importer (`git grep "from app.modules.<m> import"`) and
-  change them in the same step; `bootstrap.py` and the catalog are the usual ones.
+  change them in the same step; `wiring.py` and the catalog are the usual ones.
 - **A catalog command, a setting, an API field, a text key, a table column**: not a refactoring. They are the
   program's interface or its stored data; changing them is a planned change with its migration, docs and texts
   (`aquarium-backend`, `aquarium-data`).

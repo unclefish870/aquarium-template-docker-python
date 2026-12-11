@@ -436,10 +436,11 @@ andere wählst du. Zu Beginn fragt dich der Agent, nennt, was jede Option findet
 keine: die Tiefe (`short`, `standard` oder `thorough`), Abdeckungsgrenzen an oder aus, Mutationstests der geänderten
 Dateien oder keine, und weitere Testarten für deinen eigenen Code (eigenschaftsbasiert, im Browser, End-to-End). Die
 ersten drei stehen in `config/build/gates.toml`. Mehr Tests bedeuten mehr Sicherheit, mehr Zeit und mehr Tokens;
-weniger Tests bedeuten einen schnelleren Build und mehr Risiko. Solange ein Schritt nur deine eigenen Module, ihre
-Befehle und Texte ändert, lassen die Gates die Tests von Aquarium Core weg, in jeder Tiefe: Diese Tests haben mit dem
-Release des Templates bestanden. Ein neues Modul, ein neues Paket oder eine Änderung an Aquarium Core selbst holt sie
-zurück, und das Gate am Ende des Meilensteins dauert dann deutlich länger. Mit GitHub fragt der Agent außerdem, ob du
+weniger Tests bedeuten einen schnelleren Build und mehr Risiko. Solange ein Schritt nur deinen eigenen Teil ändert,
+seine Module, Befehle, Texte, Seiten und neuen Pakete, lassen die Gates die Tests von Aquarium Core weg, in jeder Tiefe:
+Diese Tests haben mit dem Release des Templates bestanden. Nur die Browserprüfungen jeder Seite laufen wieder, wenn sich
+deine Seiten ändern. Eine geänderte Version eines Pakets oder eine Änderung an Aquarium Core selbst holt sie zurück,
+und das Gate am Ende des Meilensteins dauert dann etwa doppelt so lange. Mit GitHub fragt der Agent außerdem, ob du
 die GitHub-CI überhaupt willst; ein privates Repository bezahlt sie mit seinen Freiminuten. Kein Projekt fährt die
 Stunde Mutationstests des Templates über alle Dateien. Der Agent hält fest, was du entschieden hast, und ändert es nie
 von sich aus.
@@ -552,7 +553,7 @@ Ein README kann alles behaupten. Das hier steht hinter den Sätzen oben:
 
 | Was | Wie es geprüft wird |
 | --- | --- |
-| Schichten und Grenzen | 8 Import-Verträge und die Strukturtests, bei jedem Commit |
+| Schichten und Grenzen | 9 Import-Verträge und die Strukturtests, bei jedem Commit |
 | Die Tests selbst | Mutationstests: Mindestens 80 % der Änderungen, die sie am Code vornehmen, muss ein Test bemerken |
 | Last und Speicher | ein Lasttest (ab der Tiefe `standard`) und der Notbetrieb bei Speichernot laufen im vollen Gate gegen das Image |
 | Die API | jede Operation des OpenAPI-Dokuments wird mit erzeugten gültigen und ungültigen Eingaben aufgerufen |

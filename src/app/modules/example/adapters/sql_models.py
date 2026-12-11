@@ -1,7 +1,7 @@
 """The example's table in the external database (DAT-13): what its revision builds.
 
 The reference for a module's models: each derives from `Base`, and `EXTERNAL_MODELS` in
-bootstrap.py names this file, so that a new revision compares it with the database
+wiring.py names this file, so that a new revision compares it with the database
 (scripts/external_migration.py). Only the adapters `sql_*.py` import it, inside their methods: it
 loads SQLAlchemy.
 """

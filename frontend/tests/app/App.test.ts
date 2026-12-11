@@ -8,6 +8,9 @@ import { signedOutAddress } from "../../src/app/session";
 import { answers, EVENTS, MEMBER, server, TEXTS } from "../server";
 import { mountApp, unmountAll } from "./mount";
 
+// The frame's own views: a project's views and sidebar entries are its own (project-views.test.ts).
+vi.mock("../../src/project/routes", () => ({ PROJECT_ROUTES: [], PROJECT_NAV: [] }));
+
 afterEach(() => {
   unmountAll();
   vi.useRealTimers();

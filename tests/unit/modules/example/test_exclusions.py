@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from app.entrypoints.cli import render
+from app.entrypoints.cli import render_project as render
 from app.kernel.changes import Change
 from app.kernel.errors import InvocationError
 from app.kernel.requester import TERMINAL, Requester

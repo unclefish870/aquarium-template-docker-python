@@ -57,7 +57,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   return value are JSON. A program function is never a `@task` of its own.
 - A job table with a status per item: pending, done, failed with error text. Every operation per item is atomic and
   idempotent; progress is committed per batch in one transaction. A task may bring a `JobEnding` (port of `jobs`,
-  handed over in `bootstrap.py` by the task's name), which records the run once all items are through, failed ones
+  in `parts.endings` of `wiring.py` by the task's name), which records the run once all items are through, failed ones
   too, for example in the program's external database; `cont job` calls it at the end of a continued job. If it
   fails, the job stays finished and the log says `job_end_not_recorded`.
 - **Shutdown:** on SIGTERM (`docker stop`) the worker process takes no new jobs; running jobs get

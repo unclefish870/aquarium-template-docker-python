@@ -93,10 +93,11 @@ Outside the module:
 | --- | --- |
 | `pyproject.toml` | `"app.modules.invoices",` in the contract "modules are independent until the plan declares a dependency" |
 | `config/build/blocks.toml` | `"src/app/modules/invoices/**"`, `"tests/unit/modules/invoices/**"`, the fake and the contract test in `[project].files` |
-| `src/app/bootstrap.py` | `"app.modules.invoices.adapters.apps.InvoicesConfig",` in `DJANGO_APPS`; `"invoices": InvoicesSettings` in `MODULE_SETTINGS` when it has settings; the store and use cases in `_wire_blocks` beside the others |
+| `src/app/wiring.py` | `wire_invoices(parts)` with the store and use cases, its name in `WIRINGS`; `"app.modules.invoices.adapters.apps.InvoicesConfig",` in `DJANGO_APPS`; `"invoices": InvoicesSettings` in `SETTINGS` when it has settings (never `bootstrap.py`, QUA-14) |
+| `src/app/entrypoints/cli/render_project.py` | its renderers in `PROJECT_RENDERERS`, the line below a `dir` in `PROJECT_FOOTERS` (`aquarium-backend`) |
 | `src/app/catalog/commands.py` | the commands (`aquarium-backend`) |
 | `config/frontend/i18n/<lang>.json` | the texts of its commands and errors, in every UI language |
-| `config/build/data_map.toml` | only a place the module adds on `/config` (`program/<module>/`), on `/data` or in the external database; its tables of `program.sqlite` get their bound in `STORES` or `FIXED` of `tests/structure/test_internal_stores.py` instead (DAT-17) |
+| `config/build/data_map.toml` | only a place the module adds on `/config` (`program/<module>/`), on `/data` or in the external database; its tables of `program.sqlite` get their bound in `PROJECT_STORES` or `PROJECT_FIXED` of `tests/support/project_stores.py` instead (DAT-17) |
 | `docs/architecture.md` | its rows in "Modules" and "Ports and adapters" |
 
 The import-linter contracts for the layers use wildcards (`app.modules.*.domain`) and bind the new module from its
@@ -106,13 +107,13 @@ first file; only the independence contract names each module, and a structural t
 
 `app.modules.<name>` (its `__init__.py`) is everything others may know of the module (ARC-04). It exports:
 
-- the use cases `bootstrap.py` wires and the catalog names,
+- the use cases `wiring.py` wires and the catalog names,
 - the domain values a use case returns and the errors it raises, because entry points show and translate them,
-- the ports another part fills (when `bootstrap.py` hands in a provider) and the settings dataclass,
-- constants others need, such as `ENDED_KEEP` in `example`, which `bootstrap.py` hands to the clean-up of ended
+- the ports another part fills (when the wiring hands in a provider) and the settings dataclass,
+- constants others need, such as `ENDED_KEEP` in `example`, which `wiring.py` hands to the clean-up of ended
   approvals.
 
-It does not export the adapters: `bootstrap.py` imports them from their files
+It does not export the adapters: `wiring.py` imports them from their files
 (`app.modules.example.adapters.area_files`), and nobody else needs them. It does not export helpers the use cases
 call internally.
 
@@ -137,7 +138,7 @@ __all__ = [
 ]
 ```
 
-Keep it small. Every name in it is a promise: changing it changes `bootstrap.py`, the catalog, the renderers, and,
+Keep it small. Every name in it is a promise: changing it changes `wiring.py`, the catalog, the renderers, and,
 through the catalog, the API (UI-18). A name that only a test wants is no reason to export it; tests reach the
 module's inside directly.
 
@@ -147,9 +148,9 @@ The template's own modules import nothing from each other; the independence cont
 declares a dependency. That is deliberate: a module that does not know another can be built, tested and changed on
 its own, and no cycle can ever form.
 
-### 5.1 A port of its own, filled by `bootstrap.py` (the usual way)
+### 5.1 A port of its own, filled by the wiring (the usual way)
 
-The consumer says what it needs, in its own words; `bootstrap.py` hands in the object of the other module that does
+The consumer says what it needs, in its own words; the wiring hands in the object of the other module that does
 it. `example` must make a change reversible before a job writes a file. It does not import `protection`:
 
 ```python
@@ -162,8 +163,8 @@ class ChangeGuard(Protocol):
 ```
 
 ```python
-# bootstrap.py
-checksum = ChecksumFiles(files, sha256sum, ProtectChange(undo_log, originals), exclusions, SettingsOf(...))
+# wiring.py, in wire_example: parts.protect is ProtectChange of module protection, built by bootstrap.py
+checksum = ChecksumFiles(files, sha256sum, parts.protect, exclusions, SettingsOf(...))
 ```
 
 `ProtectChange` (module `protection`) has the shape of `ChangeGuard`; the type checker confirms it at the wiring.
@@ -173,14 +174,14 @@ The consumer's tests use a fake guard; `protection` can change everything behind
 ### 5.2 An extension point of the base, matched by shape
 
 The base runs some kinds of work for every module and declares the shape it expects as a `Protocol`. A module
-implements the shape **without importing it**; `bootstrap.py` registers the object:
+implements the shape **without importing it**; `wiring.py` registers the object in `ProjectParts`:
 
-| Extension point | Shape | Registered in `bootstrap.py` |
+| Extension point | Shape | Registered in `wiring.py` |
 | --- | --- | --- |
-| batch work as a job | `Task` (`name`, `items()`, `process()`), `JobStart`, `JobEnding` (module `jobs`) | `tasks[...]`, `starts[...]`, `endings[...]` |
-| cleaning up after a deleted account | `AccountCleanup` (`name`, `forget_account()`) (module `accounts`) | `parts.wired.account_cleanups.append(...)` |
-| an upload or a download | `UploadPurpose`, `DownloadPurpose` (module `transfer`): a name, who may use it, and a callable around the module's use case | `uploads.append(UploadPurpose("files", Access.ADMIN, _saved(save)))` |
-| an external program | `ToolWrapper` (`platform/tools.py`) | `wrappers.append(...)` |
+| batch work as a job | `Task` (`name`, `items()`, `process()`), `JobStart`, `JobEnding` (module `jobs`) | `parts.tasks[...]`, `parts.starts[...]`, `parts.endings[...]` |
+| cleaning up after a deleted account | `AccountCleanup` (`name`, `forget_account()`) (module `accounts`) | `parts.account_cleanups.append(...)` |
+| an upload or a download | `UploadPurpose`, `DownloadPurpose` (module `transfer`): a name, who may use it, and a callable around the module's use case | `parts.uploads.append(UploadPurpose("files", Access.ADMIN, _saved(save)))` |
+| an external program | `ToolWrapper` (`platform/tools.py`) | `parts.wrappers.append(...)` |
 
 `ChecksumFiles` is a `Task`, `ForgetAccountExclusions` an `AccountCleanup`, and neither file imports `jobs` or
 `accounts`. This is how a module joins the program's own machinery; never by importing it.

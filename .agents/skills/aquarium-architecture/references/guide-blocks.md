@@ -80,7 +80,7 @@ AI tool, or template-only (BLK-03). Another test fails for a glob that matches n
 
 ## 6. Markers in shared files
 
-Shared files (`bootstrap.py`, `pyproject.toml`, `compose.yaml`, `Dockerfile`, the docs, Vue and TypeScript files)
+Shared files (`bootstrap.py`, `wiring.py`, `pyproject.toml`, `compose.yaml`, `Dockerfile`, the docs, Vue and TypeScript files)
 carry the parts of each block between markers. `scripts/prune` cuts exactly what the markers enclose:
 
 | Form | Where |

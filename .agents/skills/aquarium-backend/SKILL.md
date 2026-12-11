@@ -1,6 +1,6 @@
 ---
 name: aquarium-backend
-description: "The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in bootstrap.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files and data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing)."
+description: "The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in wiring.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files and data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing)."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -27,10 +27,11 @@ tables, migrations, formats and the external database in `aquarium-data`; the vi
 | `modules/<module>/application/ports/` | `Protocol`s at the edges: a store, a tool, a service | a port only where storage, a tool or a service is behind it (ARC-06) |
 | `modules/<module>/application/settings.py` | the module's settings dataclass | a setting the user changes (§9) |
 | `modules/<module>/adapters/` | what fulfills the ports: Django models, files, tools, calls out | `aquarium-data` (stores), §8 (calls out) |
-| `modules/<module>/__init__.py` | the public interface (ARC-04) | every name the catalog and `bootstrap.py` import |
+| `modules/<module>/__init__.py` | the public interface (ARC-04) | every name the catalog and `wiring.py` import |
 | `catalog/commands.py` | every command, `COMMANDS`; `verbs.py` the verbs (`OWN`) | the catalog entry (§4) |
-| `bootstrap.py` | the composition root: every use case under its command's key | the wiring (§2 step 6) |
-| `entrypoints/cli/render.py` | `RENDERERS` (the text output per command), `FOOTERS` (the line below a `dir`) | the renderer of every command |
+| `wiring.py` | the project's wiring: `wire_<module>(parts)` puts every use case under its command's key; `SETTINGS`, `DJANGO_APPS`, `EXTERNAL_MODELS` | the wiring (§2 step 6) |
+| `bootstrap.py`, `project_parts.py` | Aquarium Core's composition root and the `ProjectParts` it hands `wiring.py` | nothing; a part `ProjectParts` lacks is a change of Core |
+| `entrypoints/cli/render_project.py` | `PROJECT_RENDERERS` (the text output per command), `PROJECT_FOOTERS` (the line below a `dir`) | the renderer of every command; `render.py` is Core's |
 | `kernel/` | errors, exit codes, paging, the requester, events | nothing for a program function |
 | `platform/` | shared services: outgoing calls, notifications, cron, tools, files | nothing; a module uses them through its adapters |
 | `entrypoints/` | CLI, shell, web, API, MCP, job runner, clock | nothing for a program function (ARC-13) |
@@ -54,10 +55,12 @@ The plan names the function with its ID and acceptance criteria (`aquarium-plann
    `__init__.py`.
 5. **Catalog entry** in `catalog/commands.py`, added to `COMMANDS` (§4); a `dir` gets its `export_of(...)` right
    after it (DAT-06).
-6. **Wiring** in `bootstrap.py`: `actions["new_invoice"] = CreateInvoice(store, _now)`; a module with data for an
-   account appends its cleanup to `parts.wired.account_cleanups` (DAT-03); a new task, purpose or need as §7–§8 say.
-7. **Output:** a renderer `render_invoice(report, t) -> list[str]` in `RENDERERS` under the command's key, and for a
-   `dir` a line in `FOOTERS`. No `print`, no `rich` outside the output module (CLI-12).
+6. **Wiring** in `src/app/wiring.py`, the project's file (QUA-14): `wire_invoices(parts)` in `WIRINGS` with
+   `parts.actions["new_invoice"] = CreateInvoice(store, parts.now)`; a module with data for an account appends its
+   cleanup to `parts.account_cleanups` (DAT-03); a new task, purpose or need as §7–§8 say. Never `bootstrap.py`.
+7. **Output:** a renderer `render_invoice(report, t) -> list[str]` in `PROJECT_RENDERERS` of `render_project.py` under
+   the command's key, and for a `dir` a line in `PROJECT_FOOTERS`. No `print`, no `rich` outside the output module
+   (CLI-12).
 8. **Texts** in every UI language: `command.<key>` with `summary`, `description` and `arguments.<name>`; each error
    message `error.<message_key>`; the renderer's lines below the module's own prefix (`invoices.created`); a verb
    the program adds itself: `verb.<name>` (UI-15).
@@ -191,11 +194,11 @@ Every job is a child process of the worker process, with a fair slot, its output
 
 - **Uploads and downloads** of the browser go only through the module `transfer`: a module registers an
   `UploadPurpose` (its `take` writes the checked file through the file gateway and answers what the browser learns) or a
-  `DownloadPurpose` in `bootstrap.py`. Never `request.FILES`, `FileResponse` or a static link (UI-19). The CLI takes a
+  `DownloadPurpose` in `parts.uploads` / `parts.downloads` of `wiring.py`. Never `request.FILES`, `FileResponse` or a static link (UI-19). The CLI takes a
   path in `/data` or standard input and writes an export to standard output.
 - **Calls to another service** (block `external-connections`): the need in `connections.needs` of `app_config.yaml`
-  with its text `status.connection_name.<need>`; `bootstrap.py` hands the adapter
-  `lambda: caller_of(connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
+  with its text `status.connection_name.<need>`; `wiring.py` hands the adapter
+  `lambda: caller_of(parts.connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
   sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. A `POST` that must not be sent
   twice carries an `Idempotency-Key`; a transfer above 10 MiB is a job (UI-20).
 - **Notifications** go through Apprise to the user's service for the events in `notifications.events` (UI-16); a
@@ -207,7 +210,7 @@ Guide: [guide-outside.md](references/guide-outside.md).
 
 A value the user changes is a setting (FMT-07): a frozen dataclass in `application/settings.py`, its group
 `<module>` in `config/settings/settings.xml` with keys `<module>.<name>`, labels and help as text keys, its entry in
-`MODULE_SETTINGS` of `bootstrap.py`, and the use case reads it through `SettingsOf(parts.live, InvoiceSettings)`, so a
+`SETTINGS` of `wiring.py`, and the use case reads it through `SettingsOf(parts.live, InvoiceSettings)`, so a
 change applies at once. A value only developers set goes to the section `<module>:` of `app_config.yaml`. A secret is a
 Docker secret read through the platform (SEC-05), never a setting. Never `os.environ`, `.env` or a settings class of
 a library (FMT-10, FMT-11). Reference: `ExampleSettings`.
@@ -279,9 +282,9 @@ DAT-03, DAT-06, DAT-11–DAT-13, FMT-07, FMT-10 (in `aquarium-data`); LOG-06, LO
 | `@app.get`, `APIRouter`, a Django view, DRF or Ninja for an endpoint | the catalog entry; the API follows (UI-18) |
 | `GET /invoices/{id}`, `PUT`, `PATCH`, `201`, `204` | `GET /api/v1/type/invoice?number=…`; every change `POST`, `del` `DELETE`; the status from the exit code |
 | `HTTPException(404)`, `sys.exit(1)`, `raise typer.Exit(1)` | an `AppError` subclass; the entry point gives code and status |
-| Pydantic models for input and output, `Depends()` | the catalog's arguments in, a frozen dataclass out; ports through `bootstrap.py` |
+| Pydantic models for input and output, `Depends()` | the catalog's arguments in, a frozen dataclass out; ports through `wiring.py` |
 | a `services.py`, logic in a view or a model's `save()` | a use case in `application/use_cases/` (ARC-08, ARC-13) |
-| Django signals (`post_save`) for follow-up work | the use case does it, or registers it in `bootstrap.py` (`account_cleanups`) |
+| Django signals (`post_save`) for follow-up work | the use case does it, or registers it in `wiring.py` (`parts.account_cleanups`) |
 | `list`, `show`, `create`, `update`, `delete`, `sync` as verbs; an alias | `dir`, `type`, `new`, `edit`, `del`, `synchronize`; one name (CLI-08, CLI-10) |
 | `--force`, `--yes/--no` pairs, `--mode copy\|move` | `--yes`; one verb per action (CLI-07, CLI-10) |
 | `offset`/`page` in a list | `--after <cursor>` and `next` (CLI-06) |
@@ -295,9 +298,9 @@ DAT-03, DAT-06, DAT-11–DAT-13, FMT-07, FMT-10 (in `aquarium-data`); LOG-06, LO
 | `request.FILES`, `FileResponse`, a link to a static folder | an `UploadPurpose` or `DownloadPurpose` (UI-19) |
 | pydantic-settings, `.env`, `os.environ["X"]`, values in `settings.py` | `settings.xml` or `app_config.yaml`; secrets as Docker secrets (FMT-07, SEC-05) |
 | Django admin, `createsuperuser`, `changepassword` | catalog commands; `manage` refuses them (UI-04) |
-| `print()`, `rich` in a module, an f-string message | a renderer in `RENDERERS`, texts from i18n (CLI-12, UI-15) |
+| `print()`, `rich` in a module, an f-string message | a renderer in `PROJECT_RENDERERS`, texts from i18n (CLI-12, UI-15) |
 | a dict as the result, `return None` on failure | a dataclass result; an error that names its cause |
-| `datetime.now()` in a use case | `now` handed in by `bootstrap.py` |
+| `datetime.now()` in a use case | `now` handed in by `wiring.py` (`parts.now`) |
 | WebSockets, Server-Sent Events, a `StreamingHttpResponse` for progress | polling with `after` and ETag (UI-02) |
 
 ## 14. Never

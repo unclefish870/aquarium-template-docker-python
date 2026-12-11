@@ -24,7 +24,7 @@ writes there only where it is not `read_only`, and holds no lock there.
 
 **The way.** A module never names a path below `/data` and never calls `open()`, `Path.read_bytes()`, `os.listdir` or
 `shutil` on working data (`test_working_data_paths.py`). Its adapter gets a `FileArea` from the wiring
-(`parts.areas[paths.data].below("<folder>")` for its own folder) and speaks to it in paths relative to the area:
+(`parts.areas[parts.paths.data].below("<folder>")` for its own folder) and speaks to it in paths relative to the area:
 
 | Need | `FileArea` |
 | --- | --- |
@@ -57,7 +57,7 @@ entry before the change, in a short transaction of its own (DAT-11).
 Data that grows with the input is streamed: `files_below` yields one file at a time, a CSV is read row by row, an
 answer of a service in pieces (DAT-08). What must be collected, sorted or joined goes into a temporary SQLite database,
 never into a list of everything: the use case gets `ScratchDatabases` (`app.kernel.scratch`, wired with
-`ScratchPlaces(places(paths))` of `app.platform.scratch`) and calls `filled(estimate, fill)` with the size it
+`ScratchPlaces(places(parts.paths))` of `app.platform.scratch`) and calls `filled(estimate, fill)` with the size it
 expects, then reads the database inside the `with`. The platform picks `/tmp` (three quarters of its 128 MiB stay
 free), `/config/work/` or `/data/.work/` (1 GiB or 10% of the volume stays free) before the work starts, and no file
 of the place grows past that line, give or take a MiB for each file that grows at the same time; the database's sort
@@ -79,7 +79,7 @@ nothing loads SQLAlchemy.
 **A table:**
 
 1. The model in `adapters/sql_models.py` on the gateway's `Base`, typed with `Mapped[...]`; the file named in
-   `EXTERNAL_MODELS` of `bootstrap.py` (between the block's markers when a block owns the module).
+   `EXTERNAL_MODELS` of `wiring.py` (between the block's markers when a block owns the module).
 2. Its entry in the data map: `name` = the table, `kind = "external-db"`, `where = "external-db"`, `kept` as the user
    decided for this data, `backup = true` (a structural test compares the entries with the models).
 3. The revision: `scripts/dev scripts/external_migration.py new "<what it changes>"` writes it into
@@ -135,7 +135,7 @@ the business data first, then the core (no transaction across both).
 ## 5. A foreign database
 
 A database another system owns is read, never migrated and never backed up (DAT-13). The agent adds it as a second
-`ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, and reads it with SQLAlchemy
+`ExternalDatabase`, built in `src/app/wiring.py`, with settings of its own (`foreign_db.*`) and its own Docker secret, and reads it with SQLAlchemy
 Core and reflection behind a port (`sql_foreign_catalog.py` is the reference), on PostgreSQL inside a read-only
 transaction. Its tables have no models in `EXTERNAL_MODELS` and no entries of kind `external-db`; the place is named in
 the data map as what it is.

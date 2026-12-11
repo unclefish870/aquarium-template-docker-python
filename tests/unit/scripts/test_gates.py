@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import blocks
+from core_changed import TARGETED
 
 GATES = blocks.ROOT / "scripts" / "gates"
 # Git without the user's or the system's settings, so that only what a test sets counts.
@@ -60,7 +61,7 @@ def test_changed_since_lists_a_moved_file_under_its_old_and_its_new_path(tmp_pat
     (tmp_path / "green").write_text(_git(tmp_path, "write-tree") + "\n", encoding="utf-8")
     _git(tmp_path, "mv", "core/kernel.py", "project.py")
     tree = _git(tmp_path, "write-tree")
-    script = f'{_function("changed_since")}\nchanged_since "$1" "$2"'
+    script = f'{_function("recorded_base")}\n{_function("changed_since")}\nchanged_since "$1" "$2"'
 
     assert _bash(script, "green", tree, cwd=tmp_path, env=GIT_ENV).split() == [
         "core/kernel.py",
@@ -74,7 +75,8 @@ def test_changed_since_lists_a_moved_file_under_its_old_and_its_new_path(tmp_pat
 # changed_since answers with $CHANGED; scripts/core_changed.py reads it and ends with $STATUS.
 _STUBS = """
 changed_since() { printf '%s' "$CHANGED"; }
-python3() { cat >/dev/null; return "$STATUS"; }
+recorded_base() { echo base; }
+python3() { cat >/dev/null; printf '%s' "${ALSO:-}"; return "$STATUS"; }
 """
 
 
@@ -107,6 +109,28 @@ def test_core_tests_are_left_out_only_when_core_changed_answers_unchanged(
 
     assert output[-1] == ("left out 1" if left_out else "run")
     assert any("core_changed.py failed" in line for line in output) == (status not in {0, 1})
+
+
+def test_the_tests_core_changed_names_run_while_core_s_others_are_left_out(tmp_path: Path) -> None:
+    """QUA-14: the project's pages pass the browser checks of every page, also without Core."""
+    script = (
+        f"{_function('core_tests_needed')}\n{_STUBS}\n"
+        "core_tests_needed tree || true\n"
+        'echo "also: ${AQUARIUM_CORE_TESTS_ALSO:-none}"'
+    )
+    env = {key: value for key, value in os.environ.items() if not key.startswith("AQUARIUM_")}
+    env |= {"DEPTH": "standard", "CORE_GREEN": "core-green", "STATUS": "1"}
+    env |= {"CHANGED": "frontend/src/invoices/InvoicesView.vue\n", "ALSO": "a.py\nb.py\n"}
+
+    output = _bash(script, cwd=tmp_path, env=env).splitlines()
+
+    assert output[-3:] == [
+        "== ... except those the project's changes need: a.py b.py",
+        "also: a.py",
+        "b.py",
+    ]
+    changed = _bash(script, cwd=tmp_path, env=env | {"STATUS": "0"}).splitlines()
+    assert changed[-1] == "also: none"
 
 
 def test_the_template_itself_runs_core_s_tests_at_thorough(tmp_path: Path) -> None:
@@ -146,6 +170,39 @@ def test_core_tests_run_when_the_changes_since_cores_last_green_run_are_unknown(
         "== the changes since Aquarium Core's last green run are unknown: its tests run (QUA-14)",
         "run",
     ]
+
+
+def test_every_path_core_changed_names_browser_tests_for_starts_them_in_check(
+    tmp_path: Path,
+) -> None:
+    """QUA-14, UI-14: `check` starts the browser tests for each change that names them.
+
+    Otherwise a new page in tests/support/project_pages.py alone would pass `check` unvisited.
+    """
+    web = "\n".join(re.findall(r"^WEB\+?=.*$", GATES.read_text(encoding="utf-8"), re.M))
+    samples = {glob: glob.replace("**", "invoices/InvoicesView.vue") for glob, _tests in TARGETED}
+    script = f'{_function("touches")}\n{web}\ntouches "$1" "$WEB" && echo starts || echo never'
+    started = {
+        glob: _bash(script, path, cwd=tmp_path, env=GIT_ENV).strip()
+        for glob, path in samples.items()
+    }
+    assert started == dict.fromkeys(samples, "starts")
+
+
+def test_the_fast_gate_runs_every_test_of_aquarium_core_whatever_the_shell_set(
+    tmp_path: Path,
+) -> None:
+    """QUA-14: the fast gate never inherits the choice of a run that left Core's tests out."""
+    script = (
+        f"{_function('fast')}\n"
+        "git() { :; }\ncp() { :; }\n"
+        "pre-commit() {\n"
+        '  echo "${AQUARIUM_PROJECT_TESTS_ONLY:-all} ${AQUARIUM_CORE_TESTS_ALSO:-}"\n'
+        "}\n"
+        "fast"
+    )
+    env = GIT_ENV | {"AQUARIUM_PROJECT_TESTS_ONLY": "1", "AQUARIUM_CORE_TESTS_ALSO": "a.py"}
+    assert _bash(script, cwd=tmp_path, env=env) == "all \n"
 
 
 def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> None:
@@ -246,7 +303,8 @@ def test_changed_since_starts_at_the_setup_commit_without_a_record(tmp_path: Pat
     (project / "bill.py").write_text("value = 1\n", encoding="utf-8")
     _git(project, "add", "--all")
     tree = _git(project, "write-tree")
-    functions = f"{_function('setup_tree')}\n{_function('changed_since')}"
+    names = ("setup_tree", "recorded_base", "changed_since")
+    functions = "\n".join(_function(name) for name in names)
     script = f'{functions}\nchanged_since "$1" "$2" "${{3:-}}"'
 
     assert _bash(script, "never-recorded", tree, "setup", cwd=project, env=GIT_ENV) == "bill.py\n"

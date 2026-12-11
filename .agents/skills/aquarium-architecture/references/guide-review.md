@@ -36,7 +36,7 @@ whose reason no longer holds is raised with the ADR named.
 | logic in an entry point, a model, a template, a Vue page | an `if` about the business outside `domain/` and `use_cases/`; `test_entry_points.py` catches imports, not every `if` | move it into the use case or the domain (ARC-13) |
 | a shallow use case or port | `__call__` forwards to one store method; a port repeats a library's methods | merge into a deeper use case; shape the port by the caller (guide-design.md §3) |
 | understanding one concept needs many small pieces | following one command means opening eight files of two lines each | merge the pieces behind one interface |
-| a module reaching into another | an `ignore_imports` line nobody planned; a module reading another's table through Django | a port of its own, filled by `bootstrap.py` (guide-modules.md §5) |
+| a module reaching into another | an `ignore_imports` line nobody planned; a module reading another's table through Django | a port of its own, filled by the wiring (guide-modules.md §5) |
 | two modules that always change together | `git log` shows them in the same commits | they are one business area: merge, or move the shared part |
 | a second pattern for a concept | a second way to page, to call a tool, to load a file, to retry | the template's pattern (ARC-08); the variant goes |
 | a port without a fake or contract test | `tests/fakes/` and `tests/contract/` lack it | write them, or drop the port if nothing is behind it |

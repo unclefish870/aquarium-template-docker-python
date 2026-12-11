@@ -482,7 +482,9 @@ def test_the_granian_check_finds_a_missing_and_an_unknown_interface() -> None:
 
 
 _ROUTER = ROOT / "frontend" / "src" / "app" / "router.ts"
+_PROJECT_ROUTES = ROOT / "frontend" / "src" / "project" / "routes.ts"
 _BROWSING = ROOT / "tests" / "support" / "browsing.py"
+_PROJECT_PAGES = ROOT / "tests" / "support" / "project_pages.py"
 _APP = "/app"
 
 
@@ -492,16 +494,38 @@ def _views_without_browser_checks(router: str, browsing: str) -> list[str]:
     The browser tests check only the pages in `APP_PATHS` for the CSP, console errors, labels,
     names and axe (UI-14), so every view the router opens by a fixed address must be there.
     """
-    paths = re.findall(r'^\s*path: "(/[^"]*)"', router, re.MULTILINE)
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", router, flags=re.DOTALL)
+    paths = re.findall(r"""\bpath:\s*["'`](/[^"'`]*)["'`]""", code)
     views = {_APP + path if path != "/" else _APP + "/" for path in paths if ":" not in path}
-    found = re.search(r"^APP_PATHS = \((.*?)^\)", browsing, re.MULTILINE | re.DOTALL)
-    checked = set(re.findall(r'"(/app[^"]*)"', found[1])) if found else set()
-    return sorted(views - checked)
+    return sorted(views - _checked_pages(browsing))
+
+
+def _checked_pages(browsing: str) -> set[str]:
+    """The addresses below `/app` that `APP_PATHS` and `PROJECT_PAGES` name, however written."""
+    checked: set[str] = set()
+    for node in ast.walk(ast.parse(browsing)):
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        names = {target.id for target in targets if isinstance(target, ast.Name)}
+        if names & {"APP_PATHS", "PROJECT_PAGES"}:
+            checked |= {
+                leaf.value
+                for leaf in ast.walk(value)
+                if isinstance(leaf, ast.Constant)
+                and isinstance(leaf.value, str)
+                and leaf.value.startswith(_APP)
+            }
+    return checked
 
 
 def test_every_view_of_the_app_is_checked_in_the_browser() -> None:
-    router = _ROUTER.read_text(encoding="utf-8")
-    browsing = _BROWSING.read_text(encoding="utf-8")
+    """UI-14: the frame's views and the project's (project/routes.ts, project_pages.py)."""
+    router = "\n".join(path.read_text(encoding="utf-8") for path in (_ROUTER, _PROJECT_ROUTES))
+    browsing = "\n".join(path.read_text(encoding="utf-8") for path in (_BROWSING, _PROJECT_PAGES))
     assert _views_without_browser_checks(router, browsing) == []
 
 
@@ -509,3 +533,17 @@ def test_the_view_check_finds_a_view_the_browser_tests_miss() -> None:
     router = 'path: "/",\n  path: "/invoices",\n  path: "/invoices/:invoice",\n'
     browsing = 'APP_PATHS = (\n    "/app/",\n)\n'
     assert _views_without_browser_checks(router, browsing) == ["/app/invoices"]
+    browsing += 'PROJECT_PAGES: tuple[str, ...] = ("/app/invoices",)\n'
+    assert _views_without_browser_checks(router, browsing) == []
+
+
+def test_the_view_check_reads_routes_and_pages_however_they_are_written() -> None:
+    router = (
+        "{ path: '/rates', component: Rates },\n"
+        '  // path: "/drafts",\n'
+        '  /* path: "/old", */ {path:`/reports`}\n'
+    )
+    browsing = 'APP_PATHS = ("/app/rates",  # the rates\n    "/app/reports")\n'
+    assert _views_without_browser_checks(router, browsing) == []
+    browsing = 'PROJECT_PAGES = ("/app/rates",)  # (a comment)\nAPP_PATHS = ()\n'
+    assert _views_without_browser_checks(router, browsing) == ["/app/reports"]

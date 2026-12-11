@@ -20,8 +20,11 @@ adapters/      persistence/ tools/ ...     implement the ports
 
 The driving side is shared by all modules: `entrypoints/` (CLI, shell, web, MCP) call use cases through the catalog
 and stay thin (ARC-13). The driven side reaches data only through the writer of `/config` and the two gateways (ARC-14).
-`bootstrap.py` is the composition root: it builds `Settings` and `AppPaths`, creates the adapters, wires them into the use cases and hands
-the result to the entry point. Only `bootstrap.py` knows every part.
+`bootstrap.py` is the composition root: it builds `Settings` and `AppPaths`, creates the adapters, wires them into the
+use cases and hands the result to the entry point. The program's own modules it wires through `src/app/wiring.py`, a
+file of the project: `bootstrap.py` hands each `wire_<module>` function the `ProjectParts` (`src/app/project_parts.py`),
+the registers a module adds to and the parts of Aquarium Core it uses, so a new module never changes a file of Aquarium
+Core (QUA-14). Only these two know every part.
 
 The program runs in several processes (UI-02, CTR-15). No state that must hold for all users lives in a process's
 memory: sessions, sign-in protection, events, the queue, schedules and settings are in the database, which is the
@@ -98,6 +101,7 @@ nobody notices until a change breaks a distant module.
 | `app.catalog` | `app.kernel`, the public interfaces of the modules |
 | `app.entrypoints.*` | `app.catalog`, `app.kernel`, `app.platform`, from the public interfaces of the modules only what a use case returns (ARC-13) |
 | `app.bootstrap` | everything |
+| `app.wiring`, `app.project_parts` | everything but `app.bootstrap` and `app.entrypoints` |
 
 Each building block brings its own contracts (BLK-03). Structural tests keep Django and SQLAlchemy in the adapters,
 the platform and the entry points (DAT-14), and each tool of the gateways in its gateway (ARC-14). A contract is never
@@ -254,7 +258,9 @@ every program would need its own handling.
 
 ```text
 src/app/
-  bootstrap.py              composition root
+  bootstrap.py              composition root of Aquarium Core
+  project_parts.py          what bootstrap.py hands the project's wiring
+  wiring.py                 the project's wiring of its own modules (a file of the project, QUA-14)
   __main__.py  processes.py  stewards.py  scribing.py  watching.py
                             the entries of the processes, part of the composition root (CTR-15)
   kernel/                   errors, exit codes, log events, Settings, AppPaths

@@ -16,7 +16,7 @@ import pytest
 from mcp import ClientSession, types
 
 from app.entrypoints.mcp.http import METADATA_PATH, http_app
-from app.entrypoints.web.stewarded import StewardedAsgi
+from app.entrypoints.mcp.stewarded import StewardedAsgi
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.requester import TERMINAL

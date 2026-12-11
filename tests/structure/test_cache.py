@@ -2,7 +2,8 @@
 
 The directory of DAT-18 is `DIRECTORY` and `RACK` below: what goes to Halo 1, the blade cache,
 by the version that keeps it current and the start of its key, and which files reach Halo 2, the
-rack cache. A new kind of data gets its row here first.
+rack cache. A new kind of data gets its row here first; one of the project's modules, in
+tests/support/project_stores.py (QUA-14).
 
 diskcache unpickles in four methods of its `Disk`; the program's `SafeJSONDisk` replaces all four
 without calling them. These tests read the installed diskcache, so that an update that unpickles
@@ -18,6 +19,7 @@ from pathlib import Path
 import diskcache
 
 from blocks import ROOT
+from project_stores import PROJECT_CACHES, PROJECT_RACK
 
 _UNPICKLING = {"put", "get", "store", "fetch"}
 _PLATFORM = ROOT / "src" / "app" / "platform"
@@ -158,6 +160,7 @@ DIRECTORY = {
     ("accounts", "rights:"): "the commands of a role",  # aquarium:block external-access
     (None, "openapi:"): "the OpenAPI document per language and base",
     (None, "cache_entries:"): "what the rack cache holds, for the status",
+    **PROJECT_CACHES,  # the project's modules (tests/support/project_stores.py, QUA-14)
 }
 # Halo 2, the rack cache: the files that reach it -> what they keep there. The cache's own files
 # (`_OWN`) are its code, not its users.
@@ -167,6 +170,7 @@ RACK = {
     # aquarium:begin block external-access
     "src/app/entrypoints/web/outside/clients.py": "the registrations of MCP clients",
     # aquarium:end block external-access
+    **PROJECT_RACK,
 }
 # The generic way to Halo 1, which names no kind of data itself.
 _GENERIC = "src/app/platform/versions.py"

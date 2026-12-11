@@ -45,7 +45,7 @@ class NumberingRule(models.Model):
   one: the account cleanup filters by it.
 - **No relation into the core** (`ForeignKey`, `OneToOneField`, `ManyToManyField` to accounts, jobs, settings): the
   name or the ID as a plain column with an index (DAT-03). Relations inside the module's own tables are allowed.
-- **Time** as `DateTimeField`, stored in UTC; the use case gets `now` from `bootstrap.py`.
+- **Time** as `DateTimeField`, stored in UTC; the use case gets `now` from the wiring (`parts.now`).
 - **No logic in the model**: no `save()` override, no signals, no properties the use case depends on. The model is
   the table; the domain object is a frozen dataclass.
 - **JSON** in a column only for a value the program never filters by; what it filters by is a column of its own.
@@ -62,7 +62,7 @@ class InvoicesConfig(ProgramApp):
     label = "invoices"
 ```
 
-Its line in `DJANGO_APPS` of `bootstrap.py`, the folder in `config/build/blocks.toml` under its owner.
+Its line in `DJANGO_APPS` of `src/app/wiring.py`, the folder in `config/build/blocks.toml` under its owner.
 
 The migration comes from the models:
 
@@ -165,20 +165,20 @@ The same knowledge as for any relational database, applied to SQLite through Dja
 
 Every table is bounded (DAT-17). Choose and record it when the table is added:
 
-| The table holds | Bound | Entry in `tests/structure/test_internal_stores.py` |
+| The table holds | Bound | Entry in `tests/support/project_stores.py` |
 | --- | --- | --- |
-| one row per thing users keep (a rule, a series, a connection) | by its content | `FIXED["numbering_rule"] = "one row per invoice series an administrator made"` |
-| one row per account | by the accounts, gone with the account | `FIXED`, and an `AccountCleanup` |
-| rows that keep coming (runs, history, states of fetches) | a time and a number, settings or constants | `STORES` with the setting or constant, the clean-up method and where it is called |
+| one row per thing users keep (a rule, a series, a connection) | by its content | `PROJECT_FIXED["numbering_rule"] = "one row per invoice series an administrator made"` |
+| one row per account | by the accounts, gone with the account | `PROJECT_FIXED`, and an `AccountCleanup` |
+| rows that keep coming (runs, history, states of fetches) | a time and a number, settings or constants | `PROJECT_STORES` with the setting or constant, the clean-up method and where it is called (`wiring.py`) |
 
 A clean-up is a method of the store (`forget_older(before)`, `cap(most)`), uses `older()` and `beyond()` from
 `platform/orm.py` for tables with a running ID (they need a field `at` and never remove the newest row), runs in the
-worker's upkeep (wired in `bootstrap.py` like `_with_ended_approvals`) and is covered by a test. A limit users may change
+worker's upkeep (a count in `parts.cleanups` of `wiring.py`, like `_ended_approvals`) and is covered by a test. A limit users may change
 is a setting of the module (`invoices.history_keep_days`, FMT-07).
 
 ## 6. Accounts and other modules
 
-- **Account names:** a module that stores them registers an `AccountCleanup` in `parts.wired.account_cleanups`
+- **Account names:** a module that stores them registers an `AccountCleanup` in `parts.account_cleanups`
   (`ForgetAccountExclusions` is the reference): idempotent, clears or removes its references, a second run changes
   nothing. `del user` runs it after its own commit and keeps it due until it ran (DAT-03).
 - **Another module's data:** never its tables. Through its public interface and a port, or a reference by key without
@@ -194,7 +194,7 @@ is a setting of the module (`invoices.history_keep_days`, FMT-07).
 | `tests/contract/test_<thing>_store_contract.py` | the fake and the Django store pass the same tests (`params=["fake", "real"]`; `core_database(...)` from `tests/support/databases.py` sets up both files) |
 | `tests/integration/test_django_program.py -k migrations` | models and migrations agree |
 | `tests/structure/test_databases.py` | the app lies in `program.sqlite`, no relation crosses, no plain `atomic()`, account names have their cleanup |
-| `tests/structure/test_internal_stores.py` | the table is bounded and its clean-up runs |
+| `tests/structure/test_internal_stores.py` | the table is bounded and its clean-up runs (its entry in `tests/support/project_stores.py`) |
 | `tests/structure/test_transactions.py` | every write in `retrying()`, no open cursor, no `return` in a try |
 
 The contract test covers what the use cases rely on: the page order, the errors (`…ExistsError`, `…NotFoundError`),

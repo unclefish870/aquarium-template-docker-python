@@ -234,12 +234,17 @@ async function submit(): Promise<void> {
 
 ## 5. Router and address
 
-**A new route** in `router.ts`, at the right place among the others:
+**A new route** in `src/project/routes.ts`, the project's file (QUA-14); `router.ts` belongs to Aquarium Core and
+takes the project's routes in. Its name and parameters in `ProjectRouteMap`:
 
 ```ts
-invoices: RouteRecordInfo<"invoices", "/invoices", NoParams, NoParams>;
-invoice: RouteRecordInfo<"invoice", "/invoices/:invoice", { invoice: string }, { invoice: string }>;
+export type ProjectRouteMap = {
+  invoices: RouteRecordInfo<"invoices", "/invoices", NoParams, NoParams>;
+  invoice: RouteRecordInfo<"invoice", "/invoices/:invoice", { invoice: string }, { invoice: string }>;
+};
 ```
+
+and the route in `PROJECT_ROUTES`, in the order it should be matched:
 
 ```ts
 {
@@ -256,9 +261,12 @@ invoice: RouteRecordInfo<"invoice", "/invoices/:invoice", { invoice: string }, {
 
 `meta.title` is the key of the heading and of the browser tab; `meta.needs` hides the view from a role without the
 command (the guard sends such an account to the status page); `meta.commands` lets the command palette lead to the
-view for each of them. The entry in the sidebar is in `frame/AppNav.vue`, above the entry "System" that holds the
-frame's views; a view below `/admin/` gets a tile in
-`AdminView.vue` instead and `meta.area: "admin"`, so that its head leads back (`aquarium-ui`).
+view for each of them. The entry in the sidebar is in `PROJECT_NAV` (`{ name: "invoices", title: "vue.invoices.title",
+icon: ReceiptText }`): `AppNav.vue` shows it above the entry "System" that holds the frame's views, only to an account
+whose role opens the view. A view below `/admin/` gets a tile of the administration in `PROJECT_ADMIN_TILES` instead
+(`{ name: "rates", route: "rates", icon: Percent }`, its texts under `vue.admin.tiles.rates`) and
+`meta.area: "admin"`, so that its head leads back (`aquarium-ui`). Both take only a view without parameters
+(`FixedRoutes`): `vue-tsc` refuses the detail view `invoice` there.
 
 **Parameters.** A route with a parameter reuses its component when only the parameter changes: `onMounted` runs once.
 Read the parameter in a `computed` that feeds the query's key, and the query follows by itself:

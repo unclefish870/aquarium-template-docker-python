@@ -64,7 +64,8 @@ PLACES: dict[str, frozenset[str]] = {
 }
 FILE_GATEWAY = "src/app/platform/gateways/file_gateway/"
 RELATIONAL_GATEWAY = "src/app/platform/gateways/relational_gateway/"
-WIRING = "src/app/bootstrap.py"
+# Where the program is wired: Aquarium Core, and the project's modules (a foreign database, DAT-13).
+WIRING = ("src/app/bootstrap.py", "src/app/wiring.py")
 STEWARD = "src/app/entrypoints/web/steward.py"
 
 
@@ -321,7 +322,7 @@ def database_findings(relative: str, tree: ast.AST) -> list[str]:
             name = ast.unparse(node.func).rsplit(".", 1)[-1]
             if name in _ENGINE_MAKERS and not gateway:
                 found.append(f"{relative}:{node.lineno}: {name}")
-            if name == _GATEWAY_OF_DATABASES and not (gateway or relative == WIRING):
+            if name == _GATEWAY_OF_DATABASES and not (gateway or relative in WIRING):
                 found.append(f"{relative}:{node.lineno}: {name}")
     return found
 
@@ -341,7 +342,8 @@ def test_the_database_check_finds_each_way_around_the_gateway() -> None:
     assert database_findings(adapter, ast.parse("e = sqlalchemy.create_engine(url)\n"))
     assert database_findings(adapter, ast.parse("e = create_async_engine(url)\n"))
     assert database_findings(adapter, ast.parse("d = ExternalDatabase(settings)\n"))
-    assert database_findings(WIRING, ast.parse("d = ExternalDatabase(settings)\n")) == []
+    for wiring in WIRING:
+        assert database_findings(wiring, ast.parse("d = ExternalDatabase(settings)\n")) == []
     inside = RELATIONAL_GATEWAY + "connection.py"
     assert database_findings(inside, ast.parse("from sqlalchemy import create_engine\n")) == []
     assert database_findings(adapter, ast.parse("with database.transaction() as s: pass\n")) == []

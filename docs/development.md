@@ -153,15 +153,19 @@ full gate fail below the limits (QUA-10); `"off"` shows the coverage without a l
 the files changed since the last green mutation run; `"off"` turns the mutation gate off (QUA-11).
 
 At every depth, `check` and `full` leave out Aquarium Core's pytest tests (`core`, `block.*` and `language.*` in
-`config/build/blocks.toml`) while no file of Aquarium Core has changed since `.git/aquarium/core-green`
-(`scripts/setup apply` records the starting state; without the record the setup commit counts; a green `full` that ran
-them updates it, never `check`, which runs a selection; the CI takes it from the last green run on `main`). Coverage
-then checks only the project's own modules (`[project]`). Markdown in `docs/`, `AGENTS.md` and the registers a new
+`config/build/blocks.toml`) while no file of Aquarium Core has changed since `.git/aquarium/core-green` (`scripts/setup
+apply` records the starting state; without the record the setup commit counts; a green `full` that ran them updates it,
+never `check`, which runs a selection; the CI takes it from the last green run on `main`). Coverage then checks only the
+project's own modules (`[project]`). Markdown in `docs/`, `AGENTS.md`, the generated files and the registers a new
 command, text, file or test choice changes (`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
-`config/build/blocks.toml`, `config/build/gates.toml`) do not count as a change; a new module (`src/app/bootstrap.py`),
-a new package or any other change to Aquarium Core runs its tests again, and `full` then takes noticeably longer.
-`fast` (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits, the image build
-and the end-to-end tests always run. Only the template itself runs every test at `thorough`.
+`config/build/gates.toml`) do not count as a change. A new package, module in `config/build/blocks.toml`, setting group,
+place of the data map or section of `config/backend/app_config.yaml` counts only by what it changes of Aquarium Core's
+own entries (`scripts/core_changed.py`). A new module is wired in the project's own files: `src/app/wiring.py`,
+`src/app/entrypoints/cli/render_project.py`, `frontend/src/project/routes.ts`, `tests/support/project_pages.py` and
+`tests/support/project_stores.py`. A change to the frontend or to those pages runs the browser checks of every page
+anyway. A changed version of a package or any other change to Aquarium Core runs its tests again, and `full` then takes
+noticeably longer. `fast` (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits,
+the image build and the end-to-end tests always run. Only the template itself runs every test at `thorough`.
 
 **`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
 not yet committed:
@@ -333,10 +337,11 @@ start.
 
 | New | Where | Details |
 | --- | --- | --- |
-| a function (a command) | a use case in its module, an entry in the catalog `src/app/catalog/commands.py`, the wiring in `src/app/bootstrap.py`, the texts in `config/frontend/i18n/`, then `scripts/dev scripts/generate_docs.py` | [A new function](architecture.md#a-new-function) walks each step; the CLI, the API and the other ways get the command from the catalog |
-| a module | `src/app/modules/<name>/` with `domain/`, `application/use_cases/`, `application/ports/` and `adapters/`; its line in the contract "modules are independent" in `pyproject.toml`; its files in `[project]` of `config/build/blocks.toml`; with tables, an app in `DJANGO_APPS` of `bootstrap.py` | [Modules](architecture.md#modules) and [Layers](architecture.md#layers); a structural test fails when the module is missing from the contract |
+| a function (a command) | a use case in its module, an entry in the catalog `src/app/catalog/commands.py`, the wiring in `src/app/wiring.py`, its output in `src/app/entrypoints/cli/render_project.py`, the texts in `config/frontend/i18n/`, then `scripts/dev scripts/generate_docs.py` | [A new function](architecture.md#a-new-function) walks each step; the CLI, the API and the other ways get the command from the catalog |
+| a module | `src/app/modules/<name>/` with `domain/`, `application/use_cases/`, `application/ports/` and `adapters/`; its line in the contract "modules are independent" in `pyproject.toml`; its files in `[project]` of `config/build/blocks.toml`; its `wire_<name>` in `WIRINGS` of `src/app/wiring.py`; with tables, an app in `DJANGO_APPS` there | [Modules](architecture.md#modules) and [Layers](architecture.md#layers); a structural test fails when the module is missing from the contract |
 | an adapter | the port in `application/ports/` of the module, named after what the module needs; the adapter in `adapters/`; its fake in `tests/fakes/`; one contract test in `tests/contract/` that runs the same cases against both | [Ports and adapters](architecture.md#ports-and-adapters) |
-| tables | the models in the module's app, then `scripts/dev scripts/migrations.py new <app> "<what it changes>"` | [Migrations](data.md#migrations) |
+| tables | the models in the module's app, then `scripts/dev scripts/migrations.py new <app> "<what it changes>"`; each table's bound in `tests/support/project_stores.py` | [Migrations](data.md#migrations) |
+| a view | its folder `frontend/src/<module>/`, its route and its entry in the sidebar (below `/admin/`: its tile) in `frontend/src/project/routes.ts`, its address in `tests/support/project_pages.py` | [The interface](architecture.md#the-interface); `router.ts` and `AppNav.vue` take them in |
 <!-- aquarium:begin block example -->
 
 The module `example` shows each of these pieces in working code: domain, use case, port, adapter, fake, contract

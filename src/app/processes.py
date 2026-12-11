@@ -160,10 +160,10 @@ def web() -> WSGIApplication:
 def mcp() -> object:
     """Granian's factory of MCP over the network (MCP-05): the door and the SDK's ASGI app.
 
-    Behind MCP's steward, marked for it as a web worker is (entrypoints/web/stewarded.py).
+    Behind MCP's steward, marked for it as a web worker is (entrypoints/mcp/stewarded.py).
     """
     from app.entrypoints.mcp.http import http_app  # noqa: PLC0415 - the SDK only in this process
-    from app.entrypoints.web.stewarded import StewardedAsgi  # noqa: PLC0415 - in the block alone
+    from app.entrypoints.mcp.stewarded import StewardedAsgi  # noqa: PLC0415 - in the block alone
 
     app = _program(web=True)
     watched.follow_parent()  # never an orphan of a killed Granian (CTR-15)

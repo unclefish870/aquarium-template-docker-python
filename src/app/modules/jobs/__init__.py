@@ -1,7 +1,7 @@
 """The jobs module: the queue and resumable batch work (DAT-10).
 
 Building block `jobs`. Every long-running command is a job in one queue; the executor runs each job
-in a process of its own. Business modules provide their batch work as a `Task`; bootstrap.py wires
+in a process of its own. Business modules provide their batch work as a `Task`; wiring.py wires
 each one into its own `run <task>` command. The names below are the public interface (ARC-04).
 """
 

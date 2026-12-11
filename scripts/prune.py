@@ -638,7 +638,11 @@ def _file_orphans(name: str, content: str, identifiers: list[tuple[str, str]]) -
 
 
 def find_orphans(root: Path, manifest: dict[str, Any], pruned_blocks: set[str]) -> list[str]:
-    """Finds leftover identifiers of `pruned_blocks` in remaining core files (SET-03, QUA-13)."""
+    """Finds leftover identifiers of `pruned_blocks` in remaining files (SET-03, QUA-13).
+
+    The files of Aquarium Core and of the project, whose registers (`src/app/wiring.py`) carry
+    marked parts too.
+    """
     identifiers = [
         (identifier, name)
         for name in sorted(pruned_blocks)
@@ -646,7 +650,7 @@ def find_orphans(root: Path, manifest: dict[str, Any], pruned_blocks: set[str]) 
     ]
     if not identifiers:
         return []
-    core_globs = manifest["core"].get("files", [])
+    core_globs = [*manifest["core"].get("files", []), *manifest.get("project", {}).get("files", [])]
     found: list[str] = []
     for name in repo_files(root):
         if name in _SKIP_ORPHAN_FILES or name.startswith(
@@ -718,6 +722,42 @@ _RUFF_SUFFIXES = frozenset({".py", ".pyi"})
 _BIOME_SUFFIXES = frozenset({".cjs", ".css", ".js", ".json", ".mjs", ".ts"})
 
 
+# What tidy() asks of ruff: the imports in order, then the format.
+_RUFF_COMMANDS = (("check", "--fix-only", "--select", "I"), ("format",))
+
+
+def _ruff(root: Path) -> str | None:
+    """ruff, when the project at `root` configures it and the dev container has it."""
+    pyproject = root / "pyproject.toml"
+    text = read_text(pyproject) if pyproject.is_file() else None
+    return shutil.which("ruff") if "ruff" in tomllib.loads(text or "").get("tool", {}) else None
+
+
+def _biome(root: Path) -> str | None:
+    """Biome, when the project at `root` configures it and the dev container has it."""
+    return shutil.which("biome") if (root / "biome.json").is_file() else None
+
+
+def formatted(root: Path, name: str, text: str) -> str:
+    """`text` as tidy() would leave it as the file `name` of the project at `root`."""
+    suffix = PurePosixPath(name).suffix
+    commands: list[list[str]] = []
+    if suffix in _RUFF_SUFFIXES and (ruff := _ruff(root)):
+        commands = [
+            [ruff, *command, "--force-exclude", "--quiet", "--stdin-filename", name, "-"]
+            for command in _RUFF_COMMANDS
+        ]
+    elif suffix in _BIOME_SUFFIXES and (biome := _biome(root)):
+        commands = [[biome, "format", "--vcs-enabled=false", f"--stdin-file-path={name}"]]
+    for command in commands:
+        done = subprocess.run(  # noqa: S603 - the formatter with fixed arguments, text on stdin
+            command, cwd=root, input=text, capture_output=True, text=True, check=False
+        )
+        if done.returncode == 0 and done.stdout:
+            text = done.stdout
+    return text
+
+
 def tidy(root: Path, names: list[str]) -> None:
     """Formats changed files the way the project's checks expect them (SET-03, BLK-05).
 
@@ -732,16 +772,13 @@ def tidy(root: Path, names: list[str]) -> None:
         if (root / name).is_file() and not (root / name).is_symlink()
     ]
     python = [str(path) for path in files if path.suffix in _RUFF_SUFFIXES]
-    pyproject = root / "pyproject.toml"
-    text = read_text(pyproject) if pyproject.is_file() else None
-    tools = tomllib.loads(text or "").get("tool", {})
-    if python and "ruff" in tools and (ruff := shutil.which("ruff")):
-        for command in (["check", "--fix-only", "--select", "I"], ["format"]):
+    if python and (ruff := _ruff(root)):
+        for command in _RUFF_COMMANDS:
             subprocess.run(  # noqa: S603 - ruff with fixed arguments on the changed files
                 [ruff, *command, "--force-exclude", "--quiet", *python], cwd=root, check=False
             )
     frontend = [str(path) for path in files if path.suffix in _BIOME_SUFFIXES]
-    if frontend and (root / "biome.json").is_file() and (biome := shutil.which("biome")):
+    if frontend and (biome := _biome(root)):
         subprocess.run(  # noqa: S603 - Biome with fixed arguments on the changed files
             [
                 biome,
@@ -1062,7 +1099,15 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
     )
     _restore_manifest_sections(root, template, effective, report, dry_run=dry_run)
     present = _owners_after_restore(cur_manifest, tpl_manifest, effective)
-    _restore_marked_regions(root, template, effective, report, present, dry_run=dry_run)
+    _restore_marked_regions(
+        root,
+        template,
+        effective,
+        report,
+        present,
+        away=_still_away(cur_manifest, tpl_manifest, effective),
+        dry_run=dry_run,
+    )
     _restore_structured_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
     if not dry_run:
         if "template_only" not in cur_manifest:
@@ -1292,7 +1337,27 @@ def _owners_after_restore(
     entries += [entry for name, entry in template.get("pointer", {}).items() if name in pointers]
     if "template_only" in current and "template_only" in template:
         entries.append(template["template_only"])
+    if "project" in current and "project" in template:
+        entries.append(template["project"])
     return entries
+
+
+def _still_away(
+    current: dict[str, Any], template: dict[str, Any], effective: Selection
+) -> set[tuple[str, str]]:
+    """The markers of what the project still leaves out once the restore is done.
+
+    The blocks and languages it removed and did not ask back, and the template's own parts once
+    its setup removed them (SET-04): the restored text leaves them out, as the project's files do,
+    so that it anchors where they were and brings back nothing of them.
+    """
+    blocks = set(current.get("block", {})) | effective.blocks
+    languages = set(current.get("language", {})) | effective.languages
+    away = {("block", name) for name in template.get("block", {}) if name not in blocks}
+    away |= {("language", name) for name in template.get("language", {}) if name not in languages}
+    if "template_only" not in current:
+        away.add(TEMPLATE_MARKER)
+    return away
 
 
 def _restore_marked_regions(  # noqa: PLR0913 - mirrors the other restore passes
@@ -1302,12 +1367,15 @@ def _restore_marked_regions(  # noqa: PLR0913 - mirrors the other restore passes
     report: RestoreReport,
     present: list[dict[str, Any]],
     *,
+    away: set[tuple[str, str]],
     dry_run: bool,
 ) -> None:
     """Puts the marked regions back; a missing file comes back whole only for a present owner.
 
     A file that removing markers emptied belongs to an owner the project keeps. A file that is
-    missing because its own owner is still removed stays away (BLK-05).
+    missing because its own owner is still removed stays away (BLK-05). The template's text comes
+    without the parts in `away`, like the project's. A file that is there gets the change between
+    the template's file as pruning left it and with the parts asked for (`_merged`).
     """
     markers = effective.markers()
     if not markers:
@@ -1315,9 +1383,10 @@ def _restore_marked_regions(  # noqa: PLR0913 - mirrors the other restore passes
     for name in repo_files(template):
         if name in _SKIP_MARKER_FILES or name == MANIFEST_PATH.as_posix():
             continue
-        tpl_text = read_text(template / name)
-        if tpl_text is None:
+        raw = read_text(template / name)
+        if raw is None:
             continue
+        tpl_text = without_markers(raw, away)
         hunks = _extract_hunks(tpl_text.splitlines(keepends=True), markers)
         if not hunks:
             continue
@@ -1334,9 +1403,59 @@ def _restore_marked_regions(  # noqa: PLR0913 - mirrors the other restore passes
             report.restored_files.append(name)
             if not dry_run:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(template / name, target, follow_symlinks=False)
+                target.write_text(tpl_text, encoding="utf-8")
+                shutil.copymode(template / name, target)
             continue
+        merged = _merged(root, name, without_markers(raw, away | markers), tpl_text)
+        _update_file(target, name, merged, hunks, report, dry_run=dry_run)
+
+
+def _update_file(  # noqa: PLR0913 - one file of the restore with its report
+    target: Path,
+    name: str,
+    merged: str | None,
+    hunks: list[_Hunk],
+    report: RestoreReport,
+    *,
+    dry_run: bool,
+) -> None:
+    """Writes the merged text of a file, or places its hunks by the lines around them."""
+    if merged is None:
         _apply_file_hunks(target, name, hunks, report, dry_run=dry_run)
+    elif merged != target.read_text(encoding="utf-8"):
+        report.updated_files.append(name)
+        if not dry_run:
+            target.write_text(merged, encoding="utf-8")
+
+
+def _merged(root: Path, name: str, pruned_text: str, wanted_text: str) -> str | None:
+    """The project's file `name` with the change from `pruned_text` to `wanted_text`, or `None`.
+
+    Both texts are the template's file, formatted like the project's: as pruning left it, and
+    with the parts to restore. `git merge-file` carries the change over to the project's file
+    beside the project's own changes; when they overlap, or without Git, it is `None` and the
+    marked regions find their place by the lines around them (`_apply_file_hunks`).
+    """
+    git = shutil.which("git")
+    if git is None:
+        return None
+    with tempfile.TemporaryDirectory(prefix="aquarium-restore-") as folder:
+        sides = []
+        for side, text in (
+            ("project", (root / name).read_text(encoding="utf-8")),
+            ("pruned", formatted(root, name, pruned_text)),
+            ("template", formatted(root, name, wanted_text)),
+        ):
+            path = Path(folder) / side
+            path.write_text(text, encoding="utf-8")
+            sides.append(str(path))
+        done = subprocess.run(  # noqa: S603 - git merge-file with fixed arguments on own files
+            [git, "merge-file", "-p", "--quiet", *sides],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    return done.stdout if done.returncode == 0 else None
 
 
 def _apply_file_hunks(

@@ -51,7 +51,7 @@ files = [
     "scripts/convert", "scripts/convert.py", "scripts/current_state.py",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
     "scripts/python_audit.py", "scripts/python_mutation.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
-    "scripts/generate_docs.py", "scripts/data_map.py", "scripts/migrations.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
+    "scripts/generate_docs.py", "scripts/data_map.py", "scripts/migrations.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/project_parts.py",
     "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
     "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/sealed.py",
     "src/app/platform/secrets.py",
@@ -104,7 +104,7 @@ files = [
     "src/app/modules/system/domain/events.py", "src/app/modules/system/application/ports/event_log.py",
     "src/app/modules/system/application/use_cases/show_events.py",
     "src/app/modules/system/adapters/django_events.py",
-    "src/app/banner.txt", "src/app/platform/sizes.py", "src/app/entrypoints/cli/styled.py", "src/app/entrypoints/shell/prompt.py",
+    "src/app/platform/sizes.py", "src/app/entrypoints/cli/styled.py", "src/app/entrypoints/shell/prompt.py",
     "tests/unit/entrypoints/shell/test_shell_prompt.py", "tests/unit/platform/test_sizes.py",
     "tests/unit/modules/system/test_records.py",
     "src/app/modules/system/adapters/json_settings_documents.py",
@@ -113,7 +113,7 @@ files = [
     "src/app/modules/system/application/use_cases/transfer_settings.py",
     "tests/unit/modules/system/test_transfer_settings.py",
     "tests/unit/platform/test_settings_definition.py", "tests/conftest.py", "tests/support/blocks.py", "tests/support/documents.py", "tests/fakes/__init__.py",
-    "tests/support/databases.py", "tests/support/next_version.py", "tests/support/https_proxy.py", "tests/fakes/later/**", "tests/fakes/broken/**",
+    "tests/support/databases.py", "tests/support/stores.py", "tests/support/next_version.py", "tests/support/https_proxy.py", "tests/fakes/later/**", "tests/fakes/broken/**",
     "tests/fakes/later_program/**",
     "tests/fakes/later_job.py",
     "tests/fakes/system.py", "tests/fakes/throttle.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
@@ -627,6 +627,20 @@ files = [".cursor/rules/aquarium-*.mdc"]
 
 [pointer.aider]
 files = [".aider.conf.yml"]
+
+[project]
+# Files of the project, not Aquarium Core (BLK-03, QUA-14). The template ships these as the
+# project's own registers, the reference module in them between its markers; the setup step keeps
+# them here and adds the project's business modules, tests, frontend folders, docs and records.
+files = [
+    "src/app/wiring.py",
+    "src/app/entrypoints/cli/render_project.py",
+    "frontend/src/project/**",
+    "tests/support/project_pages.py",
+    "tests/support/project_stores.py",
+    # the banner, which the agent draws with the program's name in the setup milestone (SET-10)
+    "src/app/banner.txt",
+]
 
 [template_only]
 # removed in the setup step (SET-04): the checks and release automation of the template itself (QUA-14, REL-12),

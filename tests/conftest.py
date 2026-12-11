@@ -69,11 +69,16 @@ pytest_plugins = ["browsing"]
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Leaves out Aquarium Core tests when `AQUARIUM_PROJECT_TESTS_ONLY=1` (QUA-14)."""
+    """Leaves out Aquarium Core tests when `AQUARIUM_PROJECT_TESTS_ONLY=1` (QUA-14).
+
+    The test files in `AQUARIUM_CORE_TESTS_ALSO` (one per line) stay: scripts/core_changed.py names
+    them for the project's changes.
+    """
     if os.environ.get("AQUARIUM_PROJECT_TESTS_ONLY") != "1":
         return
     from blocks import core_owned, owner  # noqa: PLC0415 - loaded only when filtering core tests
 
+    also = set(os.environ.get("AQUARIUM_CORE_TESTS_ALSO", "").split())
     root = ROOT.resolve()
     kept: list[pytest.Item] = []
     deselected: list[pytest.Item] = []
@@ -83,7 +88,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         except ValueError:
             kept.append(item)
             continue
-        if core_owned(rel) or owner(rel) == "template_only":
+        if rel not in also and (core_owned(rel) or owner(rel) == "template_only"):
             deselected.append(item)
         else:
             kept.append(item)

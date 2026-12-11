@@ -84,7 +84,7 @@ class SettingsOf[T]:
 
     Args:
         live: The settings of the process.
-        kind: The module's settings dataclass, as registered in bootstrap.py.
+        kind: The module's settings dataclass, as registered in wiring.py.
     """
 
     def __init__(self, live: LiveSettings, kind: type[T]) -> None:

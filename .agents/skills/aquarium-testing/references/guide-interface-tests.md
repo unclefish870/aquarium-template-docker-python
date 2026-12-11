@@ -11,7 +11,8 @@ test, each for what the other cannot see:
 
 A rule of thumb: everything a view does with an answer of the API is a Vitest test; that the view and the server work
 together, and how it looks and is used, is a browser test. The browser checks of every view (CSP, console, names, axe
-in light and dark and on a phone) run by themselves once the view's address is in `APP_PATHS`.
+in light and dark and on a phone) run by themselves once the view's address is in `PROJECT_PAGES`
+(`tests/support/project_pages.py`).
 
 ## 1. What Vitest gives every test
 
@@ -122,7 +123,7 @@ added for a test.
 
 A journey through the project's own view is a browser test when the user chose browser tests at setup (QUA-14) or an
 acceptance criterion can only be proved in a real browser; otherwise its Vitest tests and the browser checks of
-`APP_PATHS` prove it. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
+every page prove it. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
 once per run, starts `serve` with Granian and its worker on a free port, sets up the first account `admin` and hands
 out:
 
@@ -163,8 +164,9 @@ def test_an_invoice_is_created_and_shown_in_the_list(page: Page) -> None:
   page. A change one makes and the other sees is the test of polling and of 412.
 - **Markers:** every browser test is `heavy`. It is also `serial` when it changes what all servers share, such as the
   built `sw.js`; then it runs alone at the end.
-- **A new view** of the app gets its address in `APP_PATHS` (`tests/support/browsing.py`); a structural test fails
-  when a view the router opens by a fixed address is missing there.
+- **A new view** of the program gets its address in `PROJECT_PAGES` (`tests/support/project_pages.py`, a file of the
+  project; `APP_PATHS` in `tests/support/browsing.py` takes it in); a structural test fails when a view the router
+  opens by a fixed address is missing there.
 
 ## 6. The look
 
@@ -173,7 +175,7 @@ a meant change of the look, write them anew with
 `scripts/dev pytest tests/browser/test_screens.py --update-screenshots`, then open every changed image before it is
 committed: a reference updated without looking makes the comparison prove nothing. An image that differs lands in
 `frontend/reports/screenshots/<architecture>/` with its changes in red. A screen of a new view joins the comparison
-when the change is meant to be watched. axe checks every view of `APP_PATHS` anyway (its color rule is left to the
+when the change is meant to be watched. axe checks every view of `APP_PATHS` and `PROJECT_PAGES` anyway (its color rule is left to the
 pixel measurement); the browser tests measure the contrast of every text of the workbench as drawn, and its focus
 rings, in pixels; the token pairs of the theme are checked by the build and the start (UI-11, UI-14, `aquarium-ui`).
 

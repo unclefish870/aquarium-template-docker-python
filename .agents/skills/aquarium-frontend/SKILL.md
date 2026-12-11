@@ -23,7 +23,8 @@ in `aquarium-ui`; the commands, the API and the jobs in `aquarium-backend`; the 
 | Place in `frontend/` | Holds | You add there |
 | --- | --- | --- |
 | `src/api/` | `generated.ts` (types, calls, Zod schemas, query `keys`, `commands`), `http.ts` (the one `fetch`), `base.ts` (`address()`) | nothing by hand; `scripts/dev scripts/generate_docs.py` writes `generated.ts` |
-| `src/app/` | `main.ts`, `App.vue`, `router.ts`, the frame (`frame/`), the base views (`views/`), their composables (`jobs.ts`, `schedules.ts` …), `form.ts`, `feedback.ts`, `polling.ts`, `rights.ts`, `session.ts` | a route; a view of the frame |
+| `src/app/` | `main.ts`, `App.vue`, `router.ts`, the frame (`frame/`), the base views (`views/`), their composables (`jobs.ts`, `schedules.ts` …), `form.ts`, `feedback.ts`, `polling.ts`, `rights.ts`, `session.ts` | nothing: Aquarium Core's; a module's routes go to `src/project/routes.ts` |
+| `src/project/routes.ts` | the project's views: `PROJECT_ROUTES`, their typed names `ProjectRouteMap`, the sidebar's `PROJECT_NAV` (a file of the project, QUA-14) | **every route of a business module** (§2) |
 | `src/<module>/` | the part of a module of the program: its views, components and one composable file, like `src/connections/` | **every view of a business module** (§2) |
 | `src/components/` | the template's own components on Tabler's parts (STK-02) | a component two modules need |
 | `src/islands/`, `src/pages/` | the islands' own bundle (sign-in, setup, signed out); the script of the Django error and maintenance pages | rarely; never code of the app (dependency-cruiser) |
@@ -45,17 +46,19 @@ its result type, its query key and its catalog facts. What stays (`docs/architec
    there (`use<Module>List`, like `useJobList`). A button for an existing view goes into that view. A new folder
    gets its owner in `config/build/blocks.toml`, `[project]`: `frontend/src/<module>/**` and `frontend/tests/<module>/**`
    (BLK-03; a structural test fails without it).
-2. **Route** in `src/app/router.ts`: name and path in `RouteNamedMap`, `meta.title` (a text key), `meta.needs` (the
+2. **Route** in `src/project/routes.ts`, the project's file (never `router.ts`, which belongs to Aquarium Core): name
+   and path in `ProjectRouteMap`, the route in `PROJECT_ROUTES` with `meta.title` (a text key), `meta.needs` (the
    command the role must grant) or `meta.admin`, `meta.area` below `/admin/` or `/account/`, and `meta.commands` with
-   every command the view offers, so that the command palette leads there (UI-05).
+   every command the view offers, so that the command palette leads there (UI-05); its entry in the sidebar in
+   `PROJECT_NAV`.
 3. **Reading** with `useQuery` over the generated call and its key, polled where the data changes (§3).
 4. **Changing** through the generated call with confirmation, version and feedback (§3), a form with `useForm` (§4).
 5. **States:** loading (`SkeletonLines`), empty (`EmptyState`), failed (`BAlert` with `problem()`), and the view's
    head `PageHeader` with its actions (STK-02). No view without all four.
 6. **Texts** in `config/frontend/i18n/en.json` and every UI language, app-only texts under `vue.<view>.<name>` (§9).
 7. **Tests** first, with the criterion IDs: Vitest for the view and the composable over MSW handlers, the browser
-   test for the page (`aquarium-testing`), its address in `APP_PATHS` of `tests/support/browsing.py` (the CSP, axe
-   and label checks reach only those); a new component also a workbench section (`aquarium-ui`, UI-12).
+   test for the page (`aquarium-testing`), its address in `PROJECT_PAGES` of `tests/support/project_pages.py` (the CSP,
+   axe and label checks reach only the pages listed there and in `APP_PATHS`); a new component also a workbench section (`aquarium-ui`, UI-12).
 8. **Checks:** `scripts/dev scripts/vue.py check`, `scripts/dev scripts/vue.py related <file>`, then the gate of the
    step (§11).
 
@@ -117,7 +120,8 @@ No program data in `localStorage`, `sessionStorage` or IndexedDB (STK-04).
 
 ## 6. Router
 
-Routes are typed: every name with its path and parameters in `RouteNamedMap`, so `vue-tsc` checks every
+Routes are typed: every name with its path and parameters in `RouteNamedMap` (the project's in `ProjectRouteMap` of
+`src/project/routes.ts`, which `router.ts` takes in), so `vue-tsc` checks every
 `{ name, params }`. Navigate by name, never by a written path. The one guard (`beforeEach`) checks `meta.admin` and
 `meta.needs` against the session; add none of your own. A view whose route has a parameter watches it
 (`watch(() => route.params.invoice, …)` or a computed key): the router reuses the component between two values. Views
@@ -215,7 +219,7 @@ CSP (in `aquarium-security`).
 | Options API, `this`, mixins | `<script setup>`; the build switches the Options API off |
 | reactive props destructure (`const { title } = defineProps()`) | `const props = defineProps()` and `withDefaults`, as the template's components do (ARC-08) |
 | `next()` in a navigation guard | the one guard of `router.ts`; a guard returns its answer |
-| Vue Router 4 `unplugin-vue-router` / `vue-router/auto` | Vue Router 5 built-in typed routes via `declare module "vue-router" { interface TypesConfig { RouteNamedMap: { … } } }` in `src/app/router.ts` (UI-09) |
+| Vue Router 4 `unplugin-vue-router` / `vue-router/auto` | Vue Router 5 built-in typed routes via `declare module "vue-router" { interface TypesConfig { RouteNamedMap: { … } } }` in `src/app/router.ts` (UI-09); a module's names in `ProjectRouteMap` of `src/project/routes.ts`, which `router.ts` adds |
 | Zod 3: `error.errors`, `z.ZodIssue`/`issue.type`, `z.ZodObject<any>`, default JIT | Zod 4: `z.config({ jitless: true })` (required by the strict CSP, set in `generated.ts`), `error.issues`, `z.core.$ZodIssue` with `issue.origin`, plain `z.ZodObject` |
 | TanStack Table 8: `useVueTable`, `getCoreRowModel()`, `getSortedRowModel()`, `sortingFn`, `table.getState()`, `onStateChange`, pinning `left`/`right`, `<FlexRender :render :props>` | Table 9: `useTable` with `tableFeatures({…})`, `create*RowModel()` slots, `sortFn`, `table.atoms.<slice>.get()`, one callback per slice, `start`/`end`, `<FlexRender :cell>` |
 | `.eslintrc`, `rollupOptions.output.manualChunks` | `eslint.config.js` (flat), `rolldownOptions.output.codeSplitting.groups` (Vite 8) |

@@ -1132,3 +1132,27 @@ def test_a_recorded_sbom_stays_without_a_release_and_without_its_file(
 
     monkeypatch.setattr(subprocess, "run", no_syft)
     assert [e["name"] for e in toolchain.sbom_entries()] == list(names.values())
+
+
+def test_add_refuses_a_source_while_the_architectures_ship_different_versions(
+    monkeypatch: pytest.MonkeyPatch, targets: Path, tmp_path: Path
+) -> None:
+    """LIC-04: one source for one version; it would leave one architecture without its source."""
+    targets.write_text(
+        HEAD
+        + _block(**_tool("ffmpeg-x", "ffmpeg", license="GPL-3.0-only", version="7.1"))
+        + _block(
+            **_tool("ffmpeg-a", "ffmpeg", license="GPL-3.0-only", version="7.0", arch="aarch64")
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path / "toolchain")
+    monkeypatch.setattr(toolchain, "open_url", lambda _: io.BytesIO(CONTENT))
+    before = targets.read_text(encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"ships the versions 7\.0, 7\.1"):
+        _add(
+            monkeypatch,
+            ["add", "--kind", "source", "--tool", "ffmpeg", "--arch", "any", "--version", "7.1",
+             "https://example.org/ffmpeg-7.1.tar.xz"],
+        )  # fmt: skip
+    assert targets.read_text(encoding="utf-8") == before
