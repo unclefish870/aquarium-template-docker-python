@@ -1,143 +1,67 @@
 """The backup of the program's own external database (BAK-02, DAT-13): export and restore.
 
-Only on PostgreSQL. Every value travels in PostgreSQL's own text form, which the input function of
-its type reads back exactly: `infinity`, the months of an `interval`, a JSON `null` beside SQL
-`NULL`, a `json` text as it was written. The export is one folder, `external/` in the archive:
+The same on all four databases, and a backup of one restores into any other, so that it is also
+the way from one database to another. Every value has a form of no database (portable.py); what the
+databases do differently while all of it is read or replaced is in replacing.py. The export is one
+folder, `external/` in the archive:
 
-- `<table>.jsonl` per table: the first line `{"columns": [...], "types": [...]}` with the type of
-  every column as `format_type` writes it, then one JSON array per row with every value as text,
-  `null` for SQL `NULL`. The server builds each line. Generated columns are left out: they are
-  computed again.
-- `sequences.json`: `last_value` and `is_called` of every sequence, read after the tables, so that
-  none is behind the rows it numbered.
-- `alembic.json`: the revisions the database recorded.
+- `<table>.jsonl` per table: the first line `{"columns": [...], "types": [...]}` with the kind of
+  every column, then one JSON array per row. Generated columns are left out: they are computed
+  again.
+- `database.json`: the dialect it came from, for a person who reads it, the revisions the database
+  recorded and the last number each table with a counter gave, read after the tables, so that none
+  is behind the rows it numbered.
 
-The export reads in one transaction `REPEATABLE READ, READ ONLY`, so that every table comes from the
-same moment, ordered by its primary key. The text of a value depends on settings of the session,
-which the export and the restore fix with `SET LOCAL`, whatever the database's own are.
+The export reads every table from the same moment, ordered by its primary key. Columns, kinds and
+keys come from the database, never from the models: before an update the tables are older.
 
-The restore replaces the database in one transaction: under the lock of the migrations it removes
-every object of the program's schema (tables, views, sequences, functions, types; never those of
-an extension), migrates to the export's revisions, empties the tables (a revision may have added
-rows), loads them in the order of their foreign keys with `OVERRIDING SYSTEM VALUE`, in batches of
-at most `BATCH_BYTES`, sets every sequence as it was and migrates to this version's revisions. The
-caller's block runs before the commit: whatever fails there rolls all of it back. The database
-belongs to the program alone; anything else in its schema goes as well.
+The restore replaces the database: it removes every object of the program's, migrates to the
+export's revisions, empties the tables (a revision may have added rows), loads them in batches,
+sets every counter as it was and migrates to this version's revisions. The caller's block runs
+before the end: whatever fails there takes all of it back. The database belongs to the program
+alone; anything else in it goes as well.
 
-Every name and type is checked against the database before a statement uses it, so that a backup
-another key signed cannot bring its own SQL along. Not covered: tables without a primary key are
-read in the order the database returns; a foreign key on its own table or a cycle of them needs
-`DEFERRABLE`; types of extensions (PostGIS) and large objects.
+Every name and kind is checked against the tables the revisions built before a statement uses it,
+so that a backup another key signed cannot bring its own SQL along. Not covered: tables without a
+primary key are read in the order the database returns. A column whose type only one database has
+is refused by its name (`external_backup_type`).
 """
 
 import json
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.kernel.errors import ConfigError, RefusedError, UnsupportedVersionError
 from app.platform.files import parse_json
 from app.platform.gateways.relational_gateway.connection import ExternalDatabase, refusal
-from app.platform.gateways.relational_gateway.dialects import LOCK_KEY, capabilities_of
 from app.platform.gateways.relational_gateway.migration import (
+    INTERRUPTED,
     VERSIONS,
+    require_whole,
     unknown_revisions,
     upgrade_on,
 )
 
 if TYPE_CHECKING:
-    from sqlalchemy import Connection
+    from sqlalchemy import Connection, Table
 
-# The statements are built from fixed text and from names and types the database gave, each name
-# quoted; a value never goes into one (see above).
-# ruff: noqa: S608
+    from app.platform.gateways.relational_gateway.portable import Column
+    from app.platform.gateways.relational_gateway.replacing import Server
 
+# The form of the export; an archive without one is from before the form of no database.
+FORMAT = 1
 TABLE_SUFFIX = ".jsonl"
-SEQUENCES = "sequences.json"
-REVISIONS = "alembic.json"
-# The most a batch of rows sends at once; a row larger than that goes alone.
-BATCH_BYTES = 16 << 20
-_ROWS_PER_FETCH = 5000
-# The settings the text of a value depends on, the same for the export and the restore.
-FIXED_SETTINGS = (
-    ("TimeZone", "UTC"),
-    ("DateStyle", "ISO, YMD"),
-    ("IntervalStyle", "postgres"),
-    ("extra_float_digits", "1"),
-    ("bytea_output", "hex"),
-)
-_ALEMBIC_TABLE = "alembic_version"
-
-# The program's objects: those in its schema that no extension brought along.
-_SCHEMA = "current_schema()::regnamespace"
-
-
-def _own(catalog: str, oid: str) -> str:
-    return (
-        "NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = "
-        f"'{catalog}'::regclass AND d.objid = {oid} AND d.deptype = 'e')"
-    )
-
-
-_TABLES = (
-    "SELECT c.relname, c.oid FROM pg_class c WHERE c.relnamespace = "
-    f"{_SCHEMA} AND c.relkind IN ('r', 'p') AND NOT c.relispartition "
-    f"AND c.relname <> '{_ALEMBIC_TABLE}' AND {_own('pg_class', 'c.oid')} ORDER BY c.relname"
-)
-_SIZE = (
-    "SELECT coalesce(sum(pg_total_relation_size(c.oid)), 0) FROM pg_class c WHERE c.relnamespace = "
-    f"{_SCHEMA} AND c.relkind IN ('r', 'p') AND {_own('pg_class', 'c.oid')}"
-)
-_COLUMNS = (
-    "SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a "
-    "WHERE a.attrelid = %s::oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = '' "
-    "ORDER BY a.attnum"
-)
-_PRIMARY_KEY = (
-    "SELECT a.attname FROM pg_index i JOIN pg_attribute a "
-    "ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey) "
-    "WHERE i.indrelid = %s::oid AND i.indisprimary "
-    "ORDER BY array_position(i.indkey::int2[], a.attnum)"
-)
-_SEQUENCES = (
-    f"SELECT c.relname FROM pg_class c WHERE c.relnamespace = {_SCHEMA} AND c.relkind = 'S' "
-    f"AND {_own('pg_class', 'c.oid')} ORDER BY c.relname"
-)
-# Foreign keys that bind the order of loading: a deferred one is checked at the commit.
-_FOREIGN_KEYS = (
-    "SELECT child.relname, parent.relname FROM pg_constraint k "
-    "JOIN pg_class child ON child.oid = k.conrelid "
-    "JOIN pg_class parent ON parent.oid = k.confrelid "
-    f"WHERE k.contype = 'f' AND k.connamespace = {_SCHEMA} AND k.conparentid = 0 "
-    "AND NOT k.condeferrable"
-)
-# What a restore removes first, in this order; CASCADE takes what depends on it along.
-_RELATIONS = (
-    "SELECT c.relkind, quote_ident(c.relname) FROM pg_class c WHERE c.relnamespace = "
-    f"{_SCHEMA} AND c.relkind IN ('v', 'm', 'r', 'p', 'f', 'S') AND {_own('pg_class', 'c.oid')}"
-)
-_RELATION_KINDS = (
-    ("v", "VIEW"),
-    ("m", "MATERIALIZED VIEW"),
-    ("r", "TABLE"),
-    ("p", "TABLE"),
-    ("f", "FOREIGN TABLE"),
-    ("S", "SEQUENCE"),
-)
-_ROUTINES = (
-    "SELECT p.prokind, p.oid::regprocedure::text FROM pg_proc p "
-    f"WHERE p.pronamespace = {_SCHEMA} AND {_own('pg_proc', 'p.oid')}"
-)
-_ROUTINE_KINDS = {"a": "AGGREGATE", "p": "PROCEDURE"}  # otherwise FUNCTION
-_TYPES = (
-    "SELECT t.typtype, t.oid::regtype::text FROM pg_type t "
-    f"WHERE t.typnamespace = {_SCHEMA} AND (t.typtype IN ('e', 'r', 'd') OR (t.typtype = 'c' "
-    "AND EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind = 'c'))) "
-    f"AND {_own('pg_type', 't.oid')}"
-)
+DATABASE = "database.json"
+# The most rows and bytes a batch sends at once; a row larger than that goes alone.
+BATCH_ROWS = 1000
+BATCH_BYTES = 4 << 20
+_ROWS_PER_FETCH = 200
+_STATEMENT_BYTES = 4096  # what a statement holds beside the values of one row
+_ESCAPED = "\\'\"\0\n\r\x1a"  # signs PyMySQL sends as two
+_MB = 1 << 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,10 +71,12 @@ class Exported:
     Attributes:
         revisions: The revisions the database recorded.
         files: The names of the files, the tables first.
+        format: The form of the export.
     """
 
     revisions: tuple[str, ...]
     files: tuple[str, ...]
+    format: int = FORMAT
 
 
 class ExternalBackup:
@@ -175,54 +101,73 @@ class ExternalBackup:
         """The database and where it is, for messages; never the user or the password."""
         return self._database.shown
 
+    def interrupted(self) -> str | None:
+        """The backup with its state from before a restore that ended halfway; `None` when whole.
+
+        Raises:
+            ExternalDatabaseUnavailableError: It cannot be reached.
+        """
+        if self._database.capabilities.transactional_ddl:
+            return None
+        from app.platform.gateways.relational_gateway import replacing  # noqa: PLC0415 - SQLAlchemy
+
+        with self._failing("external_backup_failed"), self._database.connection() as connection:
+            return replacing.interrupted(connection)
+
     def size(self) -> int:
         """The size of its tables with their indexes, as the database counts it.
 
         Raises:
             ExternalDatabaseUnavailableError: It cannot be reached.
-            ConfigError: It is no PostgreSQL database.
+            RefusedError: `external_db_interrupted`, an earlier restore ended halfway.
         """
         with self._failing("external_backup_failed"), self._database.connection() as connection:
-            self._require_backup(connection)
-            return int(connection.exec_driver_sql(_SIZE).scalar_one())
+            require_whole(connection, self.shown)
+            return _server(connection).size(connection)
 
     def export(self, folder: Path) -> Exported:
-        """Writes every table, the sequences and the revisions into an empty folder.
+        """Writes every table, the counters and the revisions into an empty folder.
 
         Raises:
             ExternalDatabaseUnavailableError: It cannot be reached.
-            ConfigError: It is no PostgreSQL database, or a table has a name no file can have.
+            ConfigError: A table has a name no file can have.
+            RefusedError: `external_backup_type`, a column has a type of one database only;
+                `external_backup_value`, a value no other database holds;
+                `external_db_interrupted`, an earlier restore ended halfway.
             AdapterError: `external_backup_failed`, the database refused a statement.
         """
         with self._failing("external_backup_failed"), self._database.connection() as connection:
-            self._require_backup(connection)
-            connection.execution_options(
-                isolation_level="REPEATABLE READ", postgresql_readonly=True
-            )
-            with connection.begin():
-                _fix_settings(connection)
+            server = _server(connection)
+            require_whole(connection, self.shown)
+            connection.rollback()  # the reading transaction of the check
+            with server.reading(connection):
                 revisions = _revisions(connection)
-                tables = _tables(connection)
-                for name, oid in tables.items():
-                    _export_table(connection, name, oid, folder / _file_name(name))
-                sequences = {
-                    name: list(
-                        connection.exec_driver_sql(
-                            f"SELECT last_value, is_called FROM {_name(name)}"
-                        ).one()
-                    )
-                    for name in _sequence_names(connection)
-                }
-        _write_json(folder / SEQUENCES, sequences)
-        _write_json(folder / REVISIONS, {"revisions": list(revisions)})
-        return Exported(revisions, (*map(_file_name, tables), SEQUENCES, REVISIONS))
+                tables = server.tables(connection)
+                for name in tables:
+                    self._export_table(connection, name, folder / _file_name(name))
+                counters = server.counters(connection)
+        document = {
+            "dialect": connection.dialect.name,
+            "revisions": list(revisions),
+            "counters": {name: last for name, last in counters.items() if last > 0},
+        }
+        text = json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False)
+        (folder / DATABASE).write_text(text + "\n", encoding="utf-8")
+        return Exported(revisions, (*map(_file_name, tables), DATABASE))
 
-    def check(self, revisions: Sequence[str]) -> None:
-        """Refuses an export with revisions this version does not know, without connecting.
+    def check(self, revisions: Sequence[str], form: int) -> None:
+        """Refuses an export this version cannot read, without connecting.
+
+        Args:
+            revisions: The revisions it was made at.
+            form: Its form, 0 for one from before forms had a number.
 
         Raises:
-            UnsupportedVersionError: `database_too_new` (exit code 6).
+            UnsupportedVersionError: `external_backup_format` for another form,
+                `database_too_new` for revisions this version does not know (exit code 6).
         """
+        if form != FORMAT:
+            raise UnsupportedVersionError("external_backup_format", database=self.shown)
         unknown = unknown_revisions(revisions, self._versions)
         if unknown:
             raise UnsupportedVersionError(
@@ -231,109 +176,159 @@ class ExternalBackup:
 
     @contextmanager
     def restore(
-        self, folder: Path, revisions: Sequence[str], tables: Sequence[str]
+        self, folder: Path, revisions: Sequence[str], tables: Sequence[str], *, safety: str
     ) -> Iterator[None]:
-        """Replaces the database with an export; committed when the block ends without an error.
+        """Replaces the database with an export; kept when the block ends without an error.
 
         Args:
             folder: The export's files.
             revisions: The revisions it was made at.
             tables: The tables it holds.
+            safety: The backup of the state before, which the database names when a restore ends
+                halfway and the old state does not come back.
 
         Raises:
             ExternalDatabaseUnavailableError: It cannot be reached.
             UnsupportedVersionError: The export comes from a newer version.
-            RefusedError: `external_backup_mismatch`, the export does not fit its revisions.
+            RefusedError: `external_backup_mismatch`, the export does not fit its revisions;
+                `external_restore_row`, a row is larger than the server takes;
+                `external_db_interrupted`, the old state did not come back.
             AdapterError: `external_restore_failed`, the database refused it.
         """
-        self.check(revisions)
+        self.check(revisions, FORMAT)
         with self._failing("external_restore_failed"), self._database.connection() as connection:
-            self._require_backup(connection)
-            with connection.begin():
-                connection.exec_driver_sql("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))
-                _fix_settings(connection)
-                _clear(connection)
+            server = _server(connection)
+            with self._half(safety), server.replacing(connection, safety):
                 for revision in revisions:
                     upgrade_on(connection, revision, self._versions)
-                found = _tables(connection)
-                self._expect("tables", sorted(found), sorted(tables))
-                if found:
-                    names = ", ".join(map(_name, found))
-                    connection.exec_driver_sql(f"TRUNCATE {names}")
-                connection.exec_driver_sql("SET CONSTRAINTS ALL DEFERRED")
-                for name in self._loading_order(connection, found):
-                    self._load(connection, name, found[name], folder / _file_name(name))
-                self._set_sequences(connection, folder / SEQUENCES)
+                found = server.tables(connection)
+                self._expect("tables", found, sorted(tables))
+                server.settle(connection)
+                self._load_all(connection, server, found, folder)
+                self._set_counters(connection, server, folder / DATABASE)
+                server.settle(connection)
                 upgrade_on(connection, "heads", self._versions)
-                # The deferred checks now, not at the commit, which follows the switch of /config.
-                connection.exec_driver_sql("SET CONSTRAINTS ALL IMMEDIATE")
+                server.settle(connection)
                 yield
 
-    def _load(self, connection: Connection, table: str, oid: int, path: Path) -> None:
-        """Inserts the rows of one table in batches, each value through its type's input."""
-        expected: dict[str, str] = dict(connection.exec_driver_sql(_COLUMNS, (oid,)).all())
-        with path.open("rb") as source:
-            try:
-                head = parse_json(source.readline().decode("utf-8"))
-                columns, types = head["columns"], head["types"]
-            except (ValueError, TypeError, KeyError) as error:
-                raise self._mismatch(f"{table}: first line") from error
-            if not _texts(columns) or not _texts(types) or len(columns) != len(types):
-                raise self._mismatch(f"{table}: first line")
-            if len(set(columns)) != len(columns):
-                raise self._mismatch(f"{table}: columns")
-            # Only names and types the database itself gave go into the statement.
-            self._expect(table, dict(zip(columns, types, strict=True)), expected)
-            names = ", ".join(map(_name, columns))
-            values = ", ".join(f"(r->>{i})::{_escaped(expected[c])}" for i, c in enumerate(columns))
-            statement = (
-                f"INSERT INTO {_name(table)} ({names}) OVERRIDING SYSTEM VALUE "
-                f"SELECT {values} FROM jsonb_array_elements(%s::jsonb) AS r"
+    def _export_table(self, connection: Connection, name: str, path: Path) -> None:
+        """Writes the first line with columns and kinds, then a line per row."""
+        from sqlalchemy import inspect, select  # noqa: PLC0415 - only with a database
+
+        from app.platform.gateways.relational_gateway import portable  # noqa: PLC0415
+
+        columns = self._columns(connection, name)
+        table = _table(name, columns)
+        keys = inspect(connection).get_pk_constraint(name)["constrained_columns"]
+        order = [column for column in table.columns if column.name in keys]
+        order.sort(key=lambda column: keys.index(column.name))
+        head = {"columns": [c.name for c in columns], "types": [c.kind for c in columns]}
+        line = portable.write_row(columns)
+        with path.open("x", encoding="utf-8", newline="\n") as out:
+            out.write(json.dumps(head, ensure_ascii=False) + "\n")
+            rows = connection.execute(
+                select(*table.columns).order_by(*order),
+                execution_options={"stream_results": True, "yield_per": _ROWS_PER_FETCH},
             )
-            batch: list[bytes] = []
-            size = 0
-            for line in source:
-                row = line.rstrip(b"\n")
-                if batch and size + len(row) > BATCH_BYTES:
-                    _insert(connection, statement, batch)
-                    batch, size = [], 0
-                batch.append(row)
-                size += len(row) + 1
-            if batch:
-                _insert(connection, statement, batch)
+            try:
+                for row in rows:
+                    out.write(line(row))
+                    out.write("\n")
+            except (ValueError, OverflowError) as error:
+                raise RefusedError(
+                    "external_backup_value", database=self.shown, table=name
+                ) from error
 
-    def _set_sequences(self, connection: Connection, path: Path) -> None:
-        """Sets every sequence exactly as it was, so that no number is given twice."""
-        states = parse_json(path.read_text(encoding="utf-8"))
-        if not isinstance(states, dict):
-            raise self._mismatch(SEQUENCES)
-        self._expect("sequences", sorted(states), _sequence_names(connection))
-        for name, state in sorted(states.items()):
-            match state:
-                case [int(last), bool(called)]:
-                    connection.exec_driver_sql(
-                        "SELECT setval(%s::regclass, %s, %s)", (_quoted(name), last, called)
-                    )
-                case _:
-                    raise self._mismatch(f"{SEQUENCES}: {name}")
-
-    def _loading_order(self, connection: Connection, tables: dict[str, int]) -> list[str]:
-        """The tables with every table a foreign key refers to before it.
+    def _columns(self, connection: Connection, name: str) -> list[Column]:
+        """The columns of a table with their kinds, without the generated ones.
 
         Raises:
-            RefusedError: `external_restore_failed`, foreign keys that are not deferrable form
-                a cycle.
+            RefusedError: `external_backup_type`, a type only this database has.
         """
-        order: TopologicalSorter[str] = TopologicalSorter({name: () for name in sorted(tables)})
-        for child, parent in connection.exec_driver_sql(_FOREIGN_KEYS):
-            if child != parent and child in tables and parent in tables:
-                order.add(child, parent)
+        from sqlalchemy import inspect  # noqa: PLC0415 - only with a database
+
+        from app.platform.gateways.relational_gateway import portable  # noqa: PLC0415
+
+        columns: list[Column] = []
+        for found in inspect(connection).get_columns(name):
+            if found.get("computed") is not None:
+                continue
+            column = portable.column_of(found["name"], found["type"], connection.dialect.name)
+            if column is None:
+                raise self._unportable(f"{name}.{found['name']}", str(found["type"]))
+            columns.append(column)
+        return columns
+
+    def _load_all(
+        self, connection: Connection, server: Server, names: Iterable[str], folder: Path
+    ) -> None:
+        with server.loading(connection):
+            for name in names:
+                self._load(connection, server, name, folder / _file_name(name))
+
+    def _load(self, connection: Connection, server: Server, name: str, path: Path) -> None:
+        """Replaces the rows of one table, batch by batch, each value through its column's type."""
+        from sqlalchemy import delete  # noqa: PLC0415 - only with a database
+
+        from app.platform.gateways.relational_gateway import portable  # noqa: PLC0415
+
+        expected = {column.name: column for column in self._columns(connection, name)}
+        most = server.most_sent(connection)
+        with path.open("rb") as source:
+            names = self._head(source.readline(), name, expected)
+            table = _table(name, [expected[column] for column in names])
+            keys = [column.key for column in table.columns]
+            read = portable.read_row([expected[column] for column in names])
+            connection.execute(delete(table))
+            batch: list[dict[str, object]] = []
+            size = 0
+            for number, line in enumerate(source, start=2):
+                try:
+                    values = read(line)
+                    batch.append(dict(zip(keys, values, strict=True)))
+                except (ValueError, TypeError, ArithmeticError) as error:
+                    raise self._mismatch(f"{name}: line {number}") from error
+                if most is not None and 2 * len(line) + _STATEMENT_BYTES > most:
+                    self._require_room(name, values, most)
+                size += len(line)
+                if len(batch) >= BATCH_ROWS or size >= BATCH_BYTES:
+                    _insert(connection, server, table, batch)
+                    batch, size = [], 0
+            if batch:
+                _insert(connection, server, table, batch)
+
+    def _head(self, line: bytes, name: str, expected: dict[str, Column]) -> list[str]:
+        """The columns of the first line; only names the database itself gave pass."""
         try:
-            return list(order.static_order())
-        except CycleError as error:
+            head = parse_json(line.decode("utf-8"))
+            columns, kinds = head["columns"], head["types"]
+        except (ValueError, TypeError, KeyError) as error:
+            raise self._mismatch(f"{name}: first line") from error
+        if not _texts(columns) or not _texts(kinds) or len(columns) != len(kinds):
+            raise self._mismatch(f"{name}: first line")
+        if len(set(columns)) != len(columns):
+            raise self._mismatch(f"{name}: columns")
+        found = dict(zip(columns, kinds, strict=True))
+        self._expect(name, found, {column.name: column.kind for column in expected.values()})
+        return list(columns)
+
+    def _require_room(self, name: str, values: list[object], most: int) -> None:
+        """Refuses a row the server would end the connection for, as if it could not be reached."""
+        if sum(map(_sent, values)) + _STATEMENT_BYTES > most:
             raise RefusedError(
-                "external_restore_failed", database=self.shown, detail="foreign keys in a cycle"
-            ) from error
+                "external_restore_row", database=self.shown, table=name, limit=most // _MB
+            )
+
+    def _set_counters(self, connection: Connection, server: Server, path: Path) -> None:
+        """Sets every counter as it was, so that no number is given twice."""
+        try:
+            counters = parse_json(path.read_text(encoding="utf-8"))["counters"]
+            valid = all(type(last) is int and last > 0 for last in counters.values())
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+            raise self._mismatch(DATABASE) from error
+        if not valid or not counters.keys() <= server.counters(connection).keys():
+            raise self._mismatch(f"{DATABASE}: counters")
+        server.set_counters(connection, counters)
 
     def _expect(self, what: str, found: object, expected: object) -> None:
         if found != expected:
@@ -342,10 +337,18 @@ class ExternalBackup:
     def _mismatch(self, detail: str) -> RefusedError:
         return RefusedError("external_backup_mismatch", database=self.shown, detail=detail)
 
-    @staticmethod
-    def _require_backup(connection: Connection) -> None:
-        if not capabilities_of(connection.dialect.name).backup:
-            raise ConfigError("external_backup_unsupported", dialect=connection.dialect.name)
+    def _unportable(self, column: str, kind: str) -> RefusedError:
+        return RefusedError("external_backup_type", database=self.shown, column=column, type=kind)
+
+    @contextmanager
+    def _half(self, safety: str) -> Iterator[None]:
+        """Names the backup to restore when neither the new state nor the old one is whole."""
+        from app.platform.gateways.relational_gateway import replacing  # noqa: PLC0415 - SQLAlchemy
+
+        try:
+            yield
+        except replacing.HalfReplacedError as error:
+            raise RefusedError(INTERRUPTED, database=self.shown, backup=safety) from error.__cause__
 
     @contextmanager
     def _failing(self, key: str) -> Iterator[None]:
@@ -355,8 +358,14 @@ class ExternalBackup:
         """
         from sqlalchemy.exc import DBAPIError  # noqa: PLC0415 - only with a database
 
+        from app.platform.gateways.relational_gateway import replacing  # noqa: PLC0415
+
         try:
             yield
+        except replacing.UnportableError as error:
+            raise self._unportable(error.name, error.kind) from error
+        except replacing.BrokenKeysError as error:
+            raise self._mismatch(f"{error}: foreign keys") from error
         except DBAPIError as error:
             if error.connection_invalidated:
                 raise self._database.unavailable() from error
@@ -364,9 +373,10 @@ class ExternalBackup:
             raise refusal(error, key, database=self.shown) from None
 
 
-def _fix_settings(connection: Connection) -> None:
-    for name, value in FIXED_SETTINGS:
-        connection.exec_driver_sql(f"SET LOCAL {name} = '{value}'")
+def _server(connection: Connection) -> Server:
+    from app.platform.gateways.relational_gateway import replacing  # noqa: PLC0415 - SQLAlchemy
+
+    return replacing.server_of(connection)
 
 
 def _revisions(connection: Connection) -> tuple[str, ...]:
@@ -375,51 +385,36 @@ def _revisions(connection: Connection) -> tuple[str, ...]:
     return tuple(sorted(MigrationContext.configure(connection).get_current_heads()))
 
 
-def _tables(connection: Connection) -> dict[str, int]:
-    """The program's tables by name, without Alembic's own and without partitions."""
-    return dict(connection.exec_driver_sql(_TABLES).all())
+def _table(name: str, columns: Sequence[Column]) -> Table:
+    """The table for a statement; its columns go by number, whatever signs their names hold."""
+    import sqlalchemy as sa  # noqa: PLC0415 - only with a database
+
+    return sa.Table(
+        name,
+        sa.MetaData(),
+        *(sa.Column(c.name, c.type, key=f"c{number}") for number, c in enumerate(columns)),
+        implicit_returning=False,
+    )
 
 
-def _sequence_names(connection: Connection) -> list[str]:
-    return list(connection.exec_driver_sql(_SEQUENCES).scalars())
+def _insert(
+    connection: Connection, server: Server, table: Table, batch: list[dict[str, object]]
+) -> None:
+    server.insert(connection, table, batch)
+    server.settle(connection)
 
 
-def _export_table(connection: Connection, table: str, oid: int, path: Path) -> None:
-    """Writes the first line with columns and types, then a line per row as the server built it."""
-    columns = connection.exec_driver_sql(_COLUMNS, (oid,)).all()
-    keys = list(connection.exec_driver_sql(_PRIMARY_KEY, (oid,)).scalars())
-    values = ", ".join(f"{_name(name)}::text" for name, _ in columns)
-    order = f" ORDER BY {', '.join(map(_name, keys))}" if keys else ""
-    # Only names the database gave, quoted.
-    query = f"SELECT array_to_json(ARRAY[{values}])::text FROM {_name(table)}{order}"
-    head = {"columns": [name for name, _ in columns], "types": [kind for _, kind in columns]}
-    with path.open("x", encoding="utf-8", newline="\n") as out:
-        out.write(json.dumps(head, ensure_ascii=False) + "\n")
-        rows = connection.exec_driver_sql(
-            query, execution_options={"stream_results": True, "yield_per": _ROWS_PER_FETCH}
-        )
-        for (line,) in rows:
-            out.write(line)
-            out.write("\n")
-
-
-def _insert(connection: Connection, statement: str, batch: list[bytes]) -> None:
-    rows = b"[" + b",".join(batch) + b"]"
-    connection.exec_driver_sql(statement, (rows.decode("utf-8"),))
-
-
-def _clear(connection: Connection) -> None:
-    """Removes every object of the program's schema that no extension brought along."""
-    relations = connection.exec_driver_sql(_RELATIONS).all()
-    for kind, what in _RELATION_KINDS:
-        for name in (name for found, name in relations if found == kind):
-            connection.exec_driver_sql(f"DROP {what} IF EXISTS {_escaped(name)} CASCADE")
-    for kind, signature in connection.exec_driver_sql(_ROUTINES).all():
-        what = _ROUTINE_KINDS.get(kind, "FUNCTION")
-        connection.exec_driver_sql(f"DROP {what} IF EXISTS {_escaped(signature)} CASCADE")
-    for kind, name in connection.exec_driver_sql(_TYPES).all():
-        what = "DOMAIN" if kind == "d" else "TYPE"
-        connection.exec_driver_sql(f"DROP {what} IF EXISTS {_escaped(name)} CASCADE")
+def _sent(value: object) -> int:
+    """The bytes a value takes in a statement of PyMySQL, which sends bytes as hexadecimal."""
+    match value:
+        case bytes():
+            return 2 * len(value)
+        case str():
+            return len(value.encode()) + sum(map(value.count, _ESCAPED))
+        case dict() | list():
+            return _sent(json.dumps(value))
+        case _:
+            return 64
 
 
 def _file_name(table: str) -> str:
@@ -435,22 +430,3 @@ def _file_name(table: str) -> str:
 
 def _texts(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
-
-
-def _quoted(name: str) -> str:
-    """An identifier as PostgreSQL quotes it, whatever characters it holds; for a parameter."""
-    return '"' + name.replace('"', '""') + '"'
-
-
-def _name(identifier: str) -> str:
-    """An identifier quoted for the text of a statement."""
-    return _escaped(_quoted(identifier))
-
-
-def _escaped(text: str) -> str:
-    """Text for a statement: the driver reads every `%` in it as the start of a placeholder."""
-    return text.replace("%", "%%")
-
-
-def _write_json(path: Path, document: object) -> None:
-    path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")

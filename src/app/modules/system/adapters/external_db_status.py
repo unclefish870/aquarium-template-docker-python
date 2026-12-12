@@ -25,13 +25,14 @@ class ExternalDatabaseConnection:
         if not self._database.configured:
             return ConnectionStatus(NAME, None, configured=False, reachable=None, seconds=None)
         check = self._database.check()
-        migrations = self._migrations.state() if check.reachable else None
+        state = self._migrations.state() if check.reachable else None
         return ConnectionStatus(
             NAME,
             self._database.shown,
             configured=True,
             reachable=check.reachable,
             seconds=check.seconds,
-            migrations=migrations,
+            migrations=None if state == "interrupted" else state,
             capabilities=self._database.capabilities,
+            restore_interrupted=state == "interrupted",
         )

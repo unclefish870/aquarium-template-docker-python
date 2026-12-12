@@ -3,43 +3,35 @@
 The contract of `ExternalDatabase`, its migrations and its column types: connection and health,
 units of work, rows created, read, changed and removed, constraints, joins, pages, values that come
 back as they were written, Alembic's upgrade with "expand first" and never a way back, and
-capabilities that hold. It runs on a SQLite file, quickly, and on each server whose variable names
-a user who may create databases called `contract_...`: `AQUARIUM_TEST_POSTGRES`,
-`AQUARIUM_TEST_MARIADB`, `AQUARIUM_TEST_MYSQL` (the end-to-end script tests/e2e/database sets them).
-Every test works in a database of its own, made through the gateway's own settings and dropped
-afterward.
+capabilities that hold. It runs on a SQLite file, quickly, and on each server whose variable is set
+(tests/support/external_databases.py); every test works in a database of its own. The backup has a
+contract of its own: tests/contract/test_external_backup_contract.py.
 """
 
 import ast
 import logging
-import os
-import secrets
 import threading
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
 from sqlalchemy import (
-    JSON,
     Boolean,
     CheckConstraint,
     Date,
-    Double,
-    Engine,
     Enum,
     ForeignKey,
     MetaData,
     Uuid,
-    create_engine,
     func,
     insert,
     inspect,
-    make_url,
     select,
     text,
     update,
@@ -49,9 +41,8 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from app.kernel import paging
 from app.kernel.databases import DatabaseCapabilities
-from app.kernel.errors import AdapterError, ConfigError, RefusedError, UnsupportedVersionError
+from app.kernel.errors import AdapterError, RefusedError, UnsupportedVersionError
 from app.kernel.events import Event
-from app.kernel.settings import ExternalDbSettings
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.relational_gateway.backup import ExternalBackup
 from app.platform.gateways.relational_gateway.connection import ExternalDatabase
@@ -71,18 +62,13 @@ from app.platform.gateways.relational_gateway.types import (
     BigNumber,
     Bytes,
     Exact,
+    FloatNumber,
+    JsonValue,
     LongText,
     ShortText,
     UtcMoment,
 )
-
-# The servers to test, each by the address of a user who may create databases; none by default.
-VARIABLES = {
-    "postgresql": "AQUARIUM_TEST_POSTGRES",
-    "mariadb": "AQUARIUM_TEST_MARIADB",
-    "mysql": "AQUARIUM_TEST_MYSQL",
-}
-SERVERS = {dialect: os.environ.get(variable, "") for dialect, variable in VARIABLES.items()}
+from external_databases import KINDS, empty_database
 
 
 class Model(DeclarativeBase):
@@ -121,12 +107,12 @@ class Sample(Model):
     content: Mapped[bytes | None] = mapped_column(Bytes())
     moment: Mapped[datetime | None] = mapped_column(UtcMoment())
     price: Mapped[Decimal | None] = mapped_column(Exact(38, 10), unique=True)
-    ratio: Mapped[float | None] = mapped_column(Double)
+    ratio: Mapped[float | None] = mapped_column(FloatNumber())
     done: Mapped[bool | None] = mapped_column(Boolean)
     day: Mapped[date | None] = mapped_column(Date)
     mood: Mapped[Mood | None] = mapped_column(Enum(Mood, native_enum=False, length=10))
     key: Mapped[UUID | None] = mapped_column(Uuid)
-    nested: Mapped[object | None] = mapped_column(JSON)
+    nested: Mapped[object | None] = mapped_column(JsonValue())
     count: Mapped[int | None] = mapped_column(BigNumber())
 
 
@@ -147,97 +133,22 @@ class Backend:
     config: Path
 
 
-SETTINGS = ExternalDbSettings(
-    host="",
-    port=0,
-    name="",
-    user="",
-    dialect="sqlite",
-    migrate="start",
-    pool_size=2,
-    max_overflow=1,
-)
 # What each database can do: transactional DDL, a lock for the migrations, the backup, changing a
 # column in place.
 EXPECTED = {
-    "sqlite": DatabaseCapabilities("sqlite", True, True, backup=False, alter_in_place=False),
+    "sqlite": DatabaseCapabilities("sqlite", True, True, backup=True, alter_in_place=False),
     "postgresql": DatabaseCapabilities("postgresql", True, True, backup=True, alter_in_place=True),
-    "mariadb": DatabaseCapabilities("mariadb", False, True, backup=False, alter_in_place=True),
-    "mysql": DatabaseCapabilities("mysql", False, True, backup=False, alter_in_place=True),
-}
-DIALECTS = {
-    "postgresql": "postgresql+psycopg",
-    "mariadb": "mariadb+pymysql",
-    "mysql": "mysql+pymysql",
+    "mariadb": DatabaseCapabilities("mariadb", False, True, backup=True, alter_in_place=True),
+    "mysql": DatabaseCapabilities("mysql", False, True, backup=True, alter_in_place=True),
 }
 
 
-@pytest.fixture(scope="module")
-def servers() -> Iterator[dict[str, Engine]]:
-    engines = {
-        name: create_engine(url, isolation_level="AUTOCOMMIT")
-        for name, url in SERVERS.items()
-        if url
-    }
-    yield engines
-    for engine in engines.values():
-        engine.dispose()
-
-
-def _on_server(
-    dialect: str, server: Engine
-) -> tuple[Callable[[], ExternalDatabase], Callable[[], None]]:
-    """A new database on the server and gateways on it, made from settings as the program does."""
-    name = f"contract_{secrets.token_hex(4)}"
-    with server.connect() as connection:
-        connection.exec_driver_sql(f"CREATE DATABASE {name}")
-    url = make_url(SERVERS[dialect])
-    settings = replace(
-        SETTINGS,
-        host=url.host or "",
-        port=url.port or 0,
-        name=name,
-        user=url.username or "",
-        dialect=DIALECTS[dialect],  # type: ignore[arg-type]  # one of the setting's choices
-    )
-
-    def gateway() -> ExternalDatabase:
-        return ExternalDatabase(settings, lambda: url.password)
-
-    def drop() -> None:
-        force = " WITH (FORCE)" if dialect == "postgresql" else ""
-        with server.connect() as connection:
-            connection.exec_driver_sql(f"DROP DATABASE IF EXISTS {name}{force}")
-
-    return gateway, drop
-
-
-@pytest.fixture(params=["sqlite", *SERVERS])
-def backend(
-    request: pytest.FixtureRequest, tmp_path: Path, servers: dict[str, Engine]
-) -> Iterator[Backend]:
+@pytest.fixture(params=KINDS)
+def backend(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Backend]:
     config = tmp_path / "config"
     config.mkdir()
-    made: list[ExternalDatabase] = []
-    drop: Callable[[], None] = lambda: None  # noqa: E731 - nothing to drop for a file
-    if request.param == "sqlite":
-        settings = replace(SETTINGS, name=str(tmp_path / "external.sqlite"))
-
-        def gateway() -> ExternalDatabase:
-            return ExternalDatabase(settings, lambda: None)
-    else:
-        if request.param not in servers:
-            pytest.skip(f"needs a server: {VARIABLES[request.param]}")
-        gateway, drop = _on_server(request.param, servers[request.param])
-
-    def another() -> ExternalDatabase:
-        made.append(gateway())
-        return made[-1]
-
-    yield Backend(another(), another, EXPECTED[request.param], config)
-    for database in made:
-        database.close()
-    drop()
+    with empty_database(request.param, tmp_path) as another:
+        yield Backend(another(), another, EXPECTED[request.param], config)
 
 
 @pytest.fixture
@@ -414,9 +325,9 @@ def test_every_constraint_refuses_a_row_that_breaks_it(
 def test_keys_and_checks_have_the_names_of_the_convention(database: ExternalDatabase) -> None:
     with database.connection() as connection:
         found = inspect(connection)
-        # MariaDB and MySQL call every primary key PRIMARY.
-        server = connection.dialect.name in {"mariadb", "mysql"}
-        assert found.get_pk_constraint("owner")["name"] == (None if server else "pk_owner")
+        # MariaDB and MySQL call every primary key PRIMARY; SQLite has no name for one that counts.
+        named = connection.dialect.name == "postgresql"
+        assert found.get_pk_constraint("owner")["name"] == ("pk_owner" if named else None)
         assert [c["name"] for c in found.get_unique_constraints("owner")] == ["uq_owner_name"]
         assert [k["name"] for k in found.get_foreign_keys("item")] == ["fk_item_owner_id_owner"]
         assert [c["name"] for c in found.get_check_constraints("item")] == [
@@ -428,6 +339,14 @@ def test_keys_and_checks_have_the_names_of_the_convention(database: ExternalData
 
 
 BERLIN = timezone(timedelta(hours=1))
+
+
+def _levels(number: int) -> object:
+    """A list in a list, so many levels deep."""
+    value: object = []
+    for _ in range(number - 1):
+        value = [value]
+    return value
 
 
 @pytest.mark.parametrize(
@@ -455,6 +374,9 @@ BERLIN = timezone(timedelta(hours=1))
         ("key", UUID("00112233-4455-6677-8899-aabbccddeeff")),
         ("nested", {"b": [1, None, 2.5, "\xe4"], "a": {"c": True}}),
         ("nested", []),
+        ("nested", 7),
+        ("nested", "7"),
+        ("nested", {"whole": [2**63 - 1, -(2**63)], "far": 1e300}),
         ("count", 2**63 - 1),
         ("count", -(2**63)),
     ],
@@ -470,6 +392,31 @@ def test_a_value_comes_back_as_it_was_written(
         assert type(getattr(row, column)) is type(value)
         others = {c.key for c in inspect(Sample).columns} - {"id", column, "nested"}
         assert {getattr(row, other) for other in others} == {None}
+
+
+def test_a_zero_never_keeps_a_minus(database: ExternalDatabase) -> None:
+    """MariaDB and SQLite lose it; a value that differs by its sign would differ by the database."""
+    with database.transaction() as session:
+        session.add(Sample(ratio=-0.0))
+    with database.transaction() as session:
+        assert str(session.scalars(select(Sample.ratio)).one()) == "0.0"
+
+
+def test_a_nested_value_of_a_hundred_levels_comes_back(database: ExternalDatabase) -> None:
+    with database.transaction() as session:
+        session.add(Sample(nested=_levels(100)))
+    with database.transaction() as session:
+        assert session.scalars(select(Sample.nested)).one() == _levels(100)
+
+
+def test_a_query_reaches_into_a_nested_value(database: ExternalDatabase) -> None:
+    with database.transaction() as session:
+        session.add_all(Sample(short=name, nested={"name": name}) for name in ("anna", "ben"))
+    with database.transaction() as session:
+        # Any (QUA-02): a path into a nested value has no type of its own.
+        nested: Any = Sample.nested
+        found = select(Sample.short).where(nested["name"].as_string() == "ben")
+        assert session.scalars(found).all() == ["ben"]
 
 
 def test_a_moment_of_any_time_zone_comes_back_in_utc(database: ExternalDatabase) -> None:
@@ -495,6 +442,15 @@ def test_a_moment_of_any_time_zone_comes_back_in_utc(database: ExternalDatabase)
         ("price", Decimal(10) ** 28),
         ("price", Decimal("NaN")),
         ("price", 0.5),
+        ("short", "half \ud83d"),  # no character of Unicode
+        ("ratio", float("nan")),
+        ("ratio", float("-inf")),
+        ("nested", {"a": [float("inf")]}),
+        ("nested", [2**63]),
+        ("nested", {"a": "null \0"}),
+        ("nested", {1: "a key that is no text"}),
+        ("nested", {"a": {3}}),
+        ("nested", _levels(101)),
     ],
 )
 def test_a_value_that_does_not_fit_is_refused_before_it_is_written(
@@ -547,6 +503,15 @@ def test_a_primary_key_of_64_bits_counts_up_by_itself(database: ExternalDatabase
         session.add(Sample(id=2**40, short="far"))
         session.flush()
     assert second == first + 1
+
+
+def test_the_number_of_a_removed_last_row_is_not_given_again(database: ExternalDatabase) -> None:
+    with database.transaction() as session:
+        last = _owner(session)
+    with database.transaction() as session:
+        session.execute(text("DELETE FROM owner"))
+    with database.transaction() as session:
+        assert _owner(session) == last + 1
 
 
 # Joins and pages
@@ -697,6 +662,8 @@ def upgrade() -> None:
         "owner",
         sa.Column("id", sa.Integer, primary_key=True),
         sa.Column("name", types.ShortText(50), nullable=False),
+        sa.Column("price", types.Exact(10, 2), nullable=True),
+        sa.Column("nested", types.JsonValue(), nullable=True),
     )
     op.create_table(
         "item",
@@ -835,12 +802,23 @@ def test_a_column_changes_in_a_table_others_refer_to(backend: Backend, tmp_path:
         backend, database, _versions(tmp_path / "v1", ("0001_owner.py", REFERRED))
     ).upgrade()
     with database.transaction() as session:
-        session.execute(text("INSERT INTO owner (id, name) VALUES (1, 'anna')"))
+        for name in ("anna", "ben", "cleo"):
+            session.execute(text("INSERT INTO owner (name) VALUES (:name)"), {"name": name})
+        session.execute(text("DELETE FROM owner WHERE name = 'cleo'"))
         session.execute(text("INSERT INTO item (id, owner_id) VALUES (1, 1)"))
+        session.execute(text("UPDATE owner SET price = 9 WHERE name = 'ben'"))
+    with database.connection() as connection:
+        before = [str(column["type"]) for column in inspect(connection).get_columns("owner")]
     _migrations(backend, database, versions).upgrade()
     with database.transaction() as session:
         assert session.execute(text("SELECT count(*) FROM item")).scalar_one() == 1
-        session.execute(text("UPDATE owner SET name = :name"), {"name": "n" * 70})
+        session.execute(text("INSERT INTO owner (name, price) VALUES (:n, 10)"), {"n": "n" * 70})
+        by_price = text("SELECT id FROM owner WHERE price IS NOT NULL ORDER BY price")
+        # 9 before 10: a number still, not a text; and the number of a removed row stays its own.
+        assert session.scalars(by_price).all() == [2, 4]
+    with database.connection() as connection:
+        after = [str(column["type"]) for column in inspect(connection).get_columns("owner")]
+    assert after[2:] == before[2:]
     with pytest.raises(RefusedError), database.transaction() as session:  # the key still holds
         session.execute(text("INSERT INTO item (id, owner_id) VALUES (2, 99)"))
 
@@ -894,10 +872,5 @@ def test_the_capabilities_hold(backend: Backend, tmp_path: Path) -> None:
         with pytest.raises(DBAPIError):  # it needs a copy of the table: `batch_alter_table`
             migrations.upgrade()
         assert migrations.schema().applied == ()  # the run is taken back as a whole
-    backup = ExternalBackup(database, versions)
-    if capabilities.backup:
-        assert backup.size() > 0
-    else:
-        with pytest.raises(ConfigError) as raised:
-            backup.size()
-        assert raised.value.message_key == "external_backup_unsupported"
+    assert capabilities.backup
+    assert ExternalBackup(database, versions).size() > 0

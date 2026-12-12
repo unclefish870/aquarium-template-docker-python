@@ -482,11 +482,12 @@ user's own backups": many users have none.
 SQLAlchemy 2 with the drivers `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5` and `PyMySQL` (MIT, pure Python), and
 Alembic for migrations. The supported databases are PostgreSQL (recommended), MariaDB from 10.11, MySQL from 8.4 and a
 SQLite file on a local disk (`docs/data.md` lists them); `DB_DIALECT` chooses one, and what they do differently is in
-`dialects.py` of the gateway, nowhere else. Every supported database meets the contract in
-`tests/contract/test_relational_gateway_contract.py` and states its `DatabaseCapabilities` (transactional DDL, a lock
-while one process migrates, the backup, changing a column in place); the program follows the capabilities, never the
-name of the dialect, and the connection line of `status` shows them. Another database comes as an adapter behind the
-gateway (ARC-14, `further_targets` in PLN-05).
+`dialects.py` of the gateway, nowhere else, except how its tables are replaced by a restore (`replacing.py`). Every
+supported database meets the contracts in `tests/contract/test_relational_gateway_contract.py` and
+`test_external_backup_contract.py` and states its `DatabaseCapabilities` (transactional DDL, a lock while one process
+migrates, the backup, changing a column in place); the program follows the capabilities, never the name of the dialect,
+and the connection line of `status` shows them. Another database comes as an adapter behind the gateway (ARC-14,
+`further_targets` in PLN-05).
 
 
 - **Connection:** from parts, never a URL with the password in it: `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`,
@@ -510,21 +511,21 @@ gateway (ARC-14, `further_targets` in PLN-05).
   deadlock, a lock, a statement timeout, the server short of resources or shutting down). Any other refusal, such as an
   unknown table or a missing permission, is a `RefusedError`, and a job is not tried again.
 - **The program's own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's
-  declarative base. Models and revisions use only the column types of the gateway's `types.py` and the few of
-  SQLAlchemy it names, never one of `sqlalchemy.dialects`: they behave the same on all four databases, refuse a value
-  that does not fit instead of cutting it, and keep an index within 768 characters; a test checks both. So one chain of
-  revisions serves every database. Each module's models are listed in `EXTERNAL_MODELS` of `wiring.py`, so that a prune
-  removes them cleanly. Every table has its entry in the data map with what it holds and how long (`kept`, the user's
-  answer to `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without
-  a table. Alembic keeps one chain of revisions; a revision is written as "expand first, remove later" (add a column,
-  move the data, drop the old one in a later version) and has no way back. PostgreSQL and SQLite run all of them in one
-  transaction and take a failed run back; on MariaDB and MySQL a changed table ends the transaction, so each revision
-  is recorded on its own, a failed run keeps those before it, and a revision there changes one table. One process
-  migrates at a time, under a lock of the database. At the start, after the SQLite files and inside the same update
-  guard (DAT-04), the program migrates with `external_db.migrate: start` where a failed run is taken back (PostgreSQL,
-  SQLite); with `command`, and always on MariaDB and MySQL, `migrate external` does it, and until then the commands
-  that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config` lets a start without
-  changes skip the connection.
+  declarative base. Models and revisions use only the column types of the gateway's `types.py` and the few of SQLAlchemy
+  it names, never one of `sqlalchemy.dialects`: they behave the same on all four databases, refuse a value that does not
+  fit (too long, not finite, nested too deep) instead of changing it, and keep an index within 768 characters; a test
+  checks both. So one chain of revisions serves every database. Each module's models are listed in `EXTERNAL_MODELS` of
+  `wiring.py`, so that a prune removes them cleanly. Every table has its entry in the data map with what it holds and
+  how long (`kept`, the user's answer to `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an
+  entry and an entry without a table. Alembic keeps one chain of revisions; a revision is written as "expand first,
+  remove later" (add a column, move the data, drop the old one in a later version) and has no way back. PostgreSQL and
+  SQLite run all of them in one transaction and take a failed run back; on MariaDB and MySQL a changed table ends the
+  transaction, so each revision is recorded on its own, a failed run keeps those before it, and a revision there changes
+  one table. One process migrates at a time, under a lock of the database. At the start, after the SQLite files and
+  inside the same update guard (DAT-04), the program migrates with `external_db.migrate: start` where a failed run is
+  taken back (PostgreSQL, SQLite); with `command`, and always on MariaDB and MySQL, `migrate external` does it, and
+  until then the commands that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config`
+  lets a start without changes skip the connection.
 - **Foreign database:** a database another system owns is read with SQLAlchemy Core and reflection behind a port
   (reference: `sql_foreign_catalog.py` of the example module). The agent adds its connection as a second
   `ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, without the check of
@@ -534,9 +535,9 @@ gateway (ARC-14, `further_targets` in PLN-05).
   adapters named `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its
   business data first, then the core: there is no transaction across both. Contract tests run against a SQLite file
   in the fast gate, the e2e test `tests/e2e/database` against real servers of all three kinds in the full gate.
-- **Backup:** the program's own database is the second part of every backup (BAK-02), on PostgreSQL; on the others a
-  backup fails with `external_backup_unsupported` instead of leaving it out, which the agent says before the user
-  chooses one. A foreign database is never in a backup.
+- **Backup:** the program's own database is the second part of every backup (BAK-02), in a form that restores into each
+  supported database, so the user may start with one and move to another (`docs/data.md`). A revision that adds what
+  only one database has would end that and fails the next backup. A foreign database is never in a backup.
 
 **Why.** External databases start in their own time, especially after a NAS reboot; a program that fails on the first
 attempt fails every morning. One gateway with one tool keeps connections, migrations and backups the same in every

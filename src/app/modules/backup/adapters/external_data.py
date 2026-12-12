@@ -43,6 +43,10 @@ class ExternalDatabasePart:
         """The database and where it is; never the user or the password."""
         return self._backup.shown
 
+    def interrupted(self) -> str | None:
+        """The backup with its state from before a restore that ended halfway, if one did."""
+        return self._backup.interrupted()
+
     def size(self) -> int:
         """The size of its tables, as the database counts it."""
         return self._backup.size()
@@ -58,17 +62,19 @@ class ExternalDatabasePart:
                 files = tuple(_entry(folder, name) for name in exported.files)
             except OSError as error:  # writing on /config failed, a full disk
                 raise AdapterError("backup_unwritable", folder=str(self._staging)) from error
-            yield ExternalSnapshot(folder, ExternalPart(exported.revisions, files))
+            yield ExternalSnapshot(folder, ExternalPart(exported.revisions, files, exported.format))
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
     def check(self, part: ExternalPart) -> None:
-        """Refuses an export with migrations this version does not know."""
-        self._backup.check(part.revisions)
+        """Refuses an export in another form or with migrations this version does not know."""
+        self._backup.check(part.revisions, part.format)
 
-    def restore(self, folder: Path, part: ExternalPart) -> AbstractContextManager[None]:
-        """Replaces the database with the export; committed when the block ends."""
-        return self._backup.restore(folder, part.revisions, part.tables)
+    def restore(
+        self, folder: Path, part: ExternalPart, *, safety: str
+    ) -> AbstractContextManager[None]:
+        """Replaces the database with the export; kept when the block ends."""
+        return self._backup.restore(folder, part.revisions, part.tables, safety=safety)
 
 
 def _entry(folder: Path, name: str) -> ManifestFile:

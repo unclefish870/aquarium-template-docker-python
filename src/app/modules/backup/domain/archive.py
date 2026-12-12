@@ -25,7 +25,7 @@ PUBLIC_KEY = "backup_signing.pub"
 # own external database, which only a program with one has (BAK-02).
 CONFIG = "config"
 EXTERNAL = "external"
-# The export holds one file per table with this suffix, beside its sequences and revisions.
+# The export holds one file per table with this suffix, beside its counters and revisions.
 TABLE_SUFFIX = ".jsonl"
 _STAMP = "%Y-%m-%dT%H-%M-%SZ"
 # A PEP 440 version has no hyphen, so `photo-sorter-1.0.0-…` never counts as a backup of `photo`.
@@ -91,12 +91,15 @@ class ExternalPart:
     Attributes:
         revisions: The migrations the database recorded when it was exported; a restore refuses
             one this version does not know.
-        files: Its files below `external/`: one `<table>.jsonl` per table, the state of the
-            sequences and the revisions.
+        files: Its files below `external/`: one `<table>.jsonl` per table, and one with the
+            counters and the revisions.
+        format: The form of the export, which a restore must know; 0 in a backup from before the
+            form that fits every database.
     """
 
     revisions: tuple[str, ...]
     files: tuple[ManifestFile, ...]
+    format: int
 
     @property
     def tables(self) -> tuple[str, ...]:
@@ -143,6 +146,7 @@ class Manifest:
             "external": None
             if self.external is None
             else {
+                "format": self.external.format,
                 "revisions": list(self.external.revisions),
                 "files": [_file_entry(f) for f in self.external.files],
             },
@@ -218,7 +222,11 @@ def _external(document: object) -> ExternalPart | None:
         return None
     if not isinstance(document, dict) or not isinstance(document["revisions"], list):
         raise TypeError
-    return ExternalPart(tuple(map(_text, document["revisions"])), _files(document["files"]))
+    return ExternalPart(
+        tuple(map(_text, document["revisions"])),
+        _files(document["files"]),
+        _number(document.get("format", 0)),
+    )
 
 
 def _sums_line(digest: str, path: str) -> str:

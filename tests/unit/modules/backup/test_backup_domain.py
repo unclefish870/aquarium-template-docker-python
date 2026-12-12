@@ -138,9 +138,9 @@ def test_the_export_of_the_external_database_is_a_second_part() -> None:
         ("0002",),
         (
             ManifestFile("ledger.jsonl", 10, "e1"),
-            ManifestFile("sequences.json", 2, "e2"),
-            ManifestFile("alembic.json", 3, "e3"),
+            ManifestFile("database.json", 2, "e2"),
         ),
+        1,
     )
     manifest = Manifest("p", "1", MOMENT, "manual", {}, (ManifestFile("a.txt", 1, "c"),), part)
     assert Manifest.from_document(json.loads(manifest.text())) == manifest
@@ -148,13 +148,15 @@ def test_the_export_of_the_external_database_is_a_second_part() -> None:
     assert [name for name, _ in manifest.members()] == [
         "config/a.txt",
         "external/ledger.jsonl",
-        "external/sequences.json",
-        "external/alembic.json",
+        "external/database.json",
     ]
     assert manifest.sha256sums(b"").endswith(
-        "c  config/a.txt\ne1  external/ledger.jsonl\ne2  external/sequences.json\n"
-        "e3  external/alembic.json\n"
+        "c  config/a.txt\ne1  external/ledger.jsonl\ne2  external/database.json\n"
     )
+    older = manifest.document()
+    older["external"].pop("format")  # a backup from before the form had a number
+    assert (read := Manifest.from_document(older).external) is not None
+    assert read.format == 0
     without = Manifest("p", "1", MOMENT, "manual", {}, ())
     assert without.document()["external"] is None
     assert Manifest.from_document(without.document()).external is None

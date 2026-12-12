@@ -282,6 +282,7 @@ describe("the status page", () => {
             reachable: true,
             seconds: 0.0042,
             migrations: "current",
+            restore_interrupted: false,
             capabilities: {
               dialect: "postgresql",
               transactional_ddl: true,
@@ -316,6 +317,7 @@ describe("the status page", () => {
             reachable: false,
             seconds: null,
             migrations: null,
+            restore_interrupted: false,
             capabilities: null,
           },
         ],
@@ -339,6 +341,7 @@ describe("the status page", () => {
             reachable: true,
             seconds: 0.003,
             migrations: "outdated",
+            restore_interrupted: false,
             capabilities: null,
           },
         ],
@@ -350,6 +353,30 @@ describe("the status page", () => {
       "lacks migrations: migrate external",
     );
     expect(card?.querySelector(".badge.bg-success-lt")).toBeNull();
+  });
+
+  it("says when a restore of the external database ended halfway", async () => {
+    server.use(
+      answers.status({
+        ...STATUS,
+        connections: [
+          {
+            name: "external_db",
+            need: null,
+            target: "aquarium on db:3306",
+            configured: true,
+            reachable: true,
+            seconds: 0.003,
+            migrations: null,
+            restore_interrupted: true,
+            capabilities: null,
+          },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#connections-title").element.closest(".card");
+    expect(card?.querySelector(".badge.bg-warning-lt")?.textContent).toContain("restore a backup");
   });
 
   it("says when the program has no external database", async () => {
@@ -365,6 +392,7 @@ describe("the status page", () => {
             reachable: null,
             seconds: null,
             migrations: null,
+            restore_interrupted: false,
             capabilities: null,
           },
         ],
@@ -394,6 +422,7 @@ describe("the status page", () => {
             reachable: true,
             seconds: 0.015,
             migrations: null,
+            restore_interrupted: false,
             capabilities: null,
           },
         ],

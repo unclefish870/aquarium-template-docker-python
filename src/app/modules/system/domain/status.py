@@ -64,6 +64,8 @@ class ConnectionStatus:
             other connections and without one set up.
         need: The need this connection belongs to when it comes from `connections.needs`; `None`
             for fixed connections such as the external database.
+        restore_interrupted: A restore of this database ended halfway, so that its tables are
+            incomplete until a backup is restored; `migrations` is `None` then.
     """
 
     name: str
@@ -74,6 +76,7 @@ class ConnectionStatus:
     migrations: Literal["current", "outdated", "too_new"] | None = None
     capabilities: DatabaseCapabilities | None = None
     need: str | None = None
+    restore_interrupted: bool = False
 
 
 @dataclass(frozen=True, slots=True)

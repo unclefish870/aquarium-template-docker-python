@@ -131,39 +131,54 @@ class ExternalData(Protocol):
         """The database and where it is, for messages; never the user or the password."""
         ...
 
+    def interrupted(self) -> str | None:
+        """The backup with its state from before a restore that ended halfway; `None` when whole.
+
+        After one it holds no state worth a backup, and that one is the only way back.
+
+        Raises:
+            AppError: It cannot be reached.
+        """
+        ...
+
     def size(self) -> int:
         """Estimates the size of its export in bytes, for the space on /config.
 
         Raises:
-            AppError: It cannot be reached, or its kind of database has no export.
+            AppError: It cannot be reached, or an earlier restore ended halfway.
         """
         ...
 
     def export(self) -> AbstractContextManager[ExternalSnapshot]:
-        """Exports every table in one reading transaction, removed when the block ends.
+        """Exports every table from the same moment, removed when the block ends.
 
         Raises:
-            AppError: It cannot be reached, or its kind of database has no export.
+            AppError: It cannot be reached, it holds something no other database can, or an
+                earlier restore ended halfway.
         """
         ...
 
     def check(self, part: ExternalPart) -> None:
-        """Refuses an export with migrations this version does not know, before anything changes.
+        """Refuses an export this version cannot read, before anything changes.
 
         Raises:
-            UnsupportedVersionError: It comes from a newer program version (exit code 6).
+            UnsupportedVersionError: It has another form, or migrations of a newer program
+                version (exit code 6).
         """
         ...
 
-    def restore(self, folder: Path, part: ExternalPart) -> AbstractContextManager[None]:
-        """Replaces the database with an export in one transaction, committed when the block ends.
+    def restore(
+        self, folder: Path, part: ExternalPart, *, safety: str
+    ) -> AbstractContextManager[None]:
+        """Replaces the database with an export of any supported one, kept when the block ends.
 
         The tables are rebuilt to the export's revisions, loaded, and migrated to this version's;
-        an error in the block rolls all of it back, so that the database stays as it was.
+        an error in the block takes all of it back, so that the database stays as it was.
 
         Args:
             folder: The export's files, extracted from the archive.
             part: What the manifest says about them.
+            safety: The backup of the state before, named where the old state cannot come back.
 
         Raises:
             AppError: It cannot be reached, or the export does not fit its revisions.

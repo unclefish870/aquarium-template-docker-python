@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from app.kernel.errors import AppError, UnsupportedVersionError
+from app.kernel.errors import AppError, RefusedError, UnsupportedVersionError
 from app.kernel.events import Event
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.relational_gateway.connection import (
@@ -37,7 +37,7 @@ from app.platform.gateways.relational_gateway.connection import (
     ExternalDatabaseOutdatedError,
     ExternalDatabaseUnavailableError,
 )
-from app.platform.gateways.relational_gateway.dialects import migration_lock
+from app.platform.gateways.relational_gateway.dialects import kept_counters, migration_lock
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -49,6 +49,7 @@ logger = logging.getLogger(__name__)
 FOLDER = Path(__file__).with_name("migrations")
 VERSIONS = FOLDER / "versions"
 STAMP = "external_db.revision"
+INTERRUPTED = "external_db_interrupted"
 # Which revisions a new one gets: `0001`, `0002`, … in the order they were made.
 FILE_TEMPLATE = "%%(rev)s_%%(slug)s"
 
@@ -138,6 +139,23 @@ def read_schema(connection: Connection, versions: Path = VERSIONS) -> Schema:
     return Schema(applied, pending, ())
 
 
+def require_whole(connection: Connection, shown: str) -> None:
+    """Refuses a database whose restore ended halfway (backup.py): only a restore helps.
+
+    Args:
+        connection: The connection to it.
+        shown: The database and where it is, for the message.
+
+    Raises:
+        RefusedError: `external_db_interrupted`, with the backup to restore.
+    """
+    from app.platform.gateways.relational_gateway import replacing  # noqa: PLC0415 - SQLAlchemy
+
+    safety = replacing.interrupted(connection)
+    if safety is not None:
+        raise RefusedError(INTERRUPTED, database=shown, backup=safety)
+
+
 def unknown_revisions(revisions: Sequence[str], versions: Path = VERSIONS) -> tuple[str, ...]:
     """The revisions this version does not know, such as those of a newer version's backup."""
     known = {revision.revision for revision in _script(versions).walk_revisions()}
@@ -155,7 +173,8 @@ def upgrade_on(connection: Connection, target: str, versions: Path = VERSIONS) -
     config = alembic_config(versions)
     config.attributes["connection"] = connection
     logging.getLogger("alembic").setLevel(logging.WARNING)  # our events say it
-    command.upgrade(config, target)
+    with kept_counters(connection):
+        command.upgrade(config, target)
 
 
 class ExternalMigrations:
@@ -199,17 +218,24 @@ class ExternalMigrations:
         Raises:
             ExternalDatabaseMissingError: No external database is set up.
             ExternalDatabaseUnavailableError: It cannot be reached.
+            RefusedError: `external_db_interrupted`, a restore of it ended halfway.
         """
         with self._database.connection(retry=retry) as connection:
+            require_whole(connection, self.shown)
             return read_schema(connection, self._versions)
 
-    def state(self) -> SchemaState | None:
-        """Whether the tables are current, with one attempt to connect; `None` when unknown."""
+    def state(self) -> SchemaState | Literal["interrupted"] | None:
+        """Whether the tables are current, with one attempt to connect; `None` when unknown.
+
+        `interrupted` when a restore of the database ended halfway.
+        """
         from sqlalchemy.exc import SQLAlchemyError  # noqa: PLC0415 - only with a database
 
         try:
             return self.schema(retry=False).state
-        except SQLAlchemyError, AppError, OSError:
+        except (SQLAlchemyError, AppError, OSError) as error:
+            if isinstance(error, AppError) and error.message_key == INTERRUPTED:
+                return "interrupted"
             return None
 
     def pending(self) -> tuple[Revision, ...]:
@@ -274,8 +300,10 @@ class ExternalMigrations:
 
         Raises:
             ExternalDatabaseOutdatedError: Migrations of this version are pending.
+            RefusedError: `external_db_interrupted`, a restore of it ended halfway.
             UnsupportedVersionError: The database comes from a newer version.
         """
+        require_whole(connection, self.shown)
         schema = read_schema(connection, self._versions)
         self._refuse_newer(schema)
         if schema.pending:

@@ -2,8 +2,8 @@
 
 PostgreSQL, MariaDB, MySQL and a SQLite file. What they do differently is here, and only here:
 the port, the oldest version of the server, the settings of a connection, the errors that may
-pass, and the lock while one process migrates. Everything else of the program acts on the
-capabilities, never on the dialect's name.
+pass, and the lock while one process migrates; how the backup reads and replaces each is in
+replacing.py. Everything else of the program acts on the capabilities, never on the dialect's name.
 
 - MariaDB and MySQL get the same session on every server, whatever its own settings say: strict
   mode (a value that does not fit is refused, never cut), UTC, InnoDB, and the isolation
@@ -21,7 +21,7 @@ Nothing here imports SQLAlchemy when it is loaded.
 import hashlib
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -106,7 +106,7 @@ DATABASES = {
             "mariadb",
             transactional_ddl=False,
             migration_lock=True,
-            backup=False,
+            backup=True,
             alter_in_place=True,
         ),
         3306,
@@ -115,7 +115,7 @@ DATABASES = {
     "mysql": Database(
         "MySQL",
         DatabaseCapabilities(
-            "mysql", transactional_ddl=False, migration_lock=True, backup=False, alter_in_place=True
+            "mysql", transactional_ddl=False, migration_lock=True, backup=True, alter_in_place=True
         ),
         3306,
         (8, 4),
@@ -126,7 +126,7 @@ DATABASES = {
             "sqlite",
             transactional_ddl=True,
             migration_lock=True,
-            backup=False,
+            backup=True,
             alter_in_place=False,
         ),
         None,
@@ -283,9 +283,48 @@ def migration_lock(connection: Connection) -> Iterator[None]:
 
 
 @contextmanager
+def kept_counters(connection: Connection) -> Iterator[None]:
+    """Keeps the last numbers SQLite gave while a migration copies tables.
+
+    The copy of a table counts on from its highest row and would give the number of a removed last
+    row again; the servers change a table in place and keep its counter.
+    """
+    if connection.dialect.name != "sqlite":
+        yield
+        return
+    before = sqlite_counters(connection)
+    yield
+    for table, last in sqlite_counters(connection).items():
+        if before.get(table, 0) > last:
+            set_sqlite_counter(connection, table, before[table])
+
+
+def sqlite_counters(connection: Connection) -> dict[str, int]:
+    """The last number of every table whose primary key counts up, 0 where none was given."""
+    tables = connection.exec_driver_sql(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%AUTOINCREMENT%'"
+    ).scalars()
+    counted = {str(name): 0 for name in tables}
+    if counted:  # only then SQLite has this table
+        found = connection.exec_driver_sql("SELECT name, seq FROM sqlite_sequence").all()
+        counted |= {name: last for name, last in found if name in counted}
+    return counted
+
+
+def set_sqlite_counter(connection: Connection, table: str, last: int) -> None:
+    """Makes the table count on after `last`."""
+    connection.exec_driver_sql("DELETE FROM sqlite_sequence WHERE name = ?", (table,))
+    connection.exec_driver_sql(
+        "INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", (table, last)
+    )
+
+
+@contextmanager
 def _named_lock(connection: Connection) -> Iterator[None]:
     database = str(connection.engine.url.database)
     name = f"aquarium-{hashlib.sha256(database.encode()).hexdigest()[:16]}"  # at most 64 signs
+    from sqlalchemy.exc import DBAPIError  # noqa: PLC0415 - only with a database
+
     given = connection.exec_driver_sql("SELECT GET_LOCK(%s, %s)", (name, LOCK_SECONDS)).scalar()
     connection.commit()  # the migrations begin their own transactions
     if given != 1:
@@ -293,9 +332,10 @@ def _named_lock(connection: Connection) -> Iterator[None]:
     try:
         yield
     finally:
-        connection.rollback()
-        connection.exec_driver_sql("SELECT RELEASE_LOCK(%s)", (name,)).close()
-        connection.commit()
+        with suppress(DBAPIError):  # with a lost connection the lock is gone too
+            connection.rollback()
+            connection.exec_driver_sql("SELECT RELEASE_LOCK(%s)", (name,)).close()
+            connection.commit()
 
 
 @contextmanager

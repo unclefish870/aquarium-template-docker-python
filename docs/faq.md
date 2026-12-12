@@ -96,9 +96,16 @@ A second styling system alongside it would mean two ways to build every screen
 Internal data, such as accounts, settings, jobs and the audit log, are what the program needs to run. They are bounded
 and belong to the container. Keeping them in SQLite means there is no second container to run, to back up and to keep
 in step. External data, the data your program works on, is another matter: it can live in files on `/data` or in an
-external database such as PostgreSQL or MariaDB, reached through a gateway. What is supported today is listed in
-[data.md](data.md#inside-and-outside).
+external database, reached through a gateway: PostgreSQL, MariaDB, MySQL or a SQLite file
+([data.md](data.md#inside-and-outside)).
 
+<!-- aquarium:begin block external-db -->
+### Can I change the external database later?
+
+Yes, and the data comes along. A backup made on one of the four databases restores into any of the others, with every
+value, key and counter. The steps are in [data.md](data.md#moving-to-another-database).
+
+<!-- aquarium:end block external-db -->
 ### Why not plain SQLite, with one writer at a time?
 
 Plain SQLite lets one connection write at a time, and every other writer waits for it. In an Aquarium program the

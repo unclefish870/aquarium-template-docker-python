@@ -35,11 +35,11 @@ Aquarium is a starting point for programs that are meant to stay: a complete web
 running in one container on your home server or NAS. It supplies the part underneath: processes that are supervised,
 data that is backed up, caches and logs that stay within bounds, and a build you can repeat.
 
-It is made for mid-sized programs. Your program is one container, and other containers can run beside it. Today that is
-a database if you want one: PostgreSQL, MariaDB or MySQL from `compose.database.yaml`, for working data in an external
-database. An archive for invoices and receipts, a tool for a photo or media collection, an inventory for your home or
-your network, a collector that fetches readings on a schedule and shows them as charts: these are only examples, and
-there is room for many more ideas.
+It is made for mid-sized programs. Your program is one container, and other containers can run beside it, such as a
+database if you want one: PostgreSQL, MariaDB or MySQL from `compose.database.yaml`, for working data in an external
+database. You can [change it later](#change-the-database-keep-the-data) and keep your data. An archive for invoices and
+receipts, a tool for a photo or media collection, an inventory for your home or your network, a collector that fetches
+readings on a schedule and shows them as charts: these are only examples, and there is room for many more ideas.
 
 For a small app, such as a simple notebook or a calendar, this stack can be more than it needs. For those a small
 version named Cove is planned. And where this stack could be too small, because the work needs a GPU, a cache server
@@ -78,6 +78,7 @@ What a container that runs for years needs, and where Aquarium has it:
 | a fit to the machine it runs on | Aquarium Core fits web workers, jobs and caches to the cores and the memory, every second | [docs/operations.md](docs/operations.md#capacity-and-memory) |
 | more than one way in | a web app, a CLI, an HTTP API and, if you want it, MCP for AI agents, all from one command catalog | [The Aquarium CLI](#the-aquarium-cli) |
 | updates you can roll back | a backup before every update; a failed migration restores the data | [docs/installation.md](docs/installation.md#updates) |
+| room to change your mind about the database | a backup of the external database restores into any of the four supported ones, with every value, key and counter | [Change the database, keep the data](#change-the-database-keep-the-data) |
 | a build you can repeat | every file pinned with its checksum, new versions wait 5 days, the container never downloads anything | [docs/build.md](docs/build.md) |
 | a way to know it still works | gates on every commit, every step and every milestone, down to mutation testing if you choose it | [Shown, not claimed](#shown-not-claimed) |
 
@@ -93,7 +94,7 @@ Aquarium brings the frame that every such program needs. Your program is what yo
 - **An HTTP API** with an OpenAPI document, generated from the same commands.
 - **Jobs and schedules.** One queue, each job in a process of its own, batch work that can stop and continue.
 - **Backup and restore.** Signed archives, a check for every archive, a restore that does not need the program
-  stopped, and a backup before every update.
+  stopped, and a backup before every update. The external database is part of it.
 - **Uploads and downloads.** Uploads come in pieces and resume after an interruption, downloads are streamed, and
   every list exports as CSV.
 - **Users and sign-in.** Three fixed roles and roles of your own, and sign-in protection that slows attackers down
@@ -114,7 +115,7 @@ packages and texts.
 | `two-factor` | sign-in with a second factor from an authenticator app, with recovery codes |
 | `backup-encryption` | backups encrypted with a password |
 | `external-access` | other programs reach yours from outside: access tokens, OAuth clients, MCP for AI agents, an API reference |
-| `external-db` | working data in an external database, for example PostgreSQL or MariaDB in a container of its own |
+| `external-db` | working data in an external database: PostgreSQL, MariaDB, MySQL or a SQLite file, with a way from each to every other |
 | `installable-app` | the web app installs from the browser, with its own icon and window |
 | `feedback` | a sound, a spoken message or a system notification when one of your jobs has ended |
 | `dashboard` | a view whose tiles each user arranges and resizes |
@@ -123,10 +124,10 @@ packages and texts.
 
 **Supported out of the box**
 
-| | Today | Coming |
-| --- | --- | --- |
-| External databases, through the relational database gateway | PostgreSQL; MariaDB; MySQL; a SQLite file on a local disk | further databases are planned |
-| Storage for working files, through the file gateway | local folders; mounted shares over SMB/CIFS or NFS, such as a NAS or a Windows share; folders on WebDAV servers, such as Nextcloud, ownCloud or a NAS; folders on SFTP servers | further kinds of storage are planned |
+| Through | Supported |
+| --- | --- |
+| The relational database gateway, for an external database | **PostgreSQL**, **MariaDB**, **MySQL** and a **SQLite** file on a local disk |
+| The file gateway, for working files | **local folders**; mounted shares over **SMB/CIFS** or **NFS**, such as a NAS or a Windows share; folders on **WebDAV** servers, such as Nextcloud, ownCloud or a NAS; folders on **SFTP** servers |
 
 This list is not a limit. A database or a kind of storage that is not on it can be added as an adapter behind its
 gateway, by fixed rules and with the same contract tests.
@@ -143,6 +144,28 @@ gateway, by fixed rules and with the same contract tests.
 </table>
 
 <sub>All pictures show the template as it ships, in its default look, filled with example data.</sub>
+
+### Change the database, keep the data
+
+Which database a program uses is often settled on the first day and then stays for good, because moving the data is
+too much work. With Aquarium you can decide again later. **A backup made on one of the four databases restores into
+any of the others.**
+
+Start with a SQLite file and no second container. Move to PostgreSQL when the program has grown. Go to MariaDB
+because your NAS already runs one, or go back. The way is the same each time:
+
+1. Make a backup.
+2. Point the settings at the new, empty database and start the container again.
+3. Restore the backup.
+
+The restore builds the tables in the new database and fills them, and your program's code stays as it is. Every value,
+every key and every counter comes back as it was. The old database is not touched, so the way back stays open. If the
+restore fails, the new database goes back to the state it had before.
+
+A backup for each database would have been the first mile. The rest of the way is in the details: each database has
+its own idea of times, exact decimals, capitals and keys that point in a circle. So a backup holds the data in a form
+that belongs to none of them, and the tests take it from each of the four into each of the four, on real servers, and
+once around through all of them. The steps in full are in [docs/data.md](docs/data.md#moving-to-another-database).
 
 ## What is fixed and what is yours
 
@@ -163,7 +186,7 @@ around your program. What the program does, and how it looks, is up to you.
   with its version in `--version` and on the About page, and with its license in `THIRD_PARTY_NOTICES.md`. The line
   `built with Aquarium` under the banner is yours to keep or remove.
 - **Where the working data lives.** In files on a volume, a NAS share or a WebDAV or SFTP server, in an external
-  database, or in both.
+  database, or in both. Which of the four databases it is, you can change later.
 - **More than the stack.** What the stack does not cover can be added: a library, a tool, a function nobody foresaw.
   The rules say how, not whether. Extensions are welcome.
 - **Your call on the rules.** In your own project you can loosen a rule or test less, at your own risk. The agent
@@ -485,7 +508,7 @@ choice.
 | Purpose | Tool | Why this one |
 | --- | --- | --- |
 | Working files | [the file gateway](docs/architecture.md#the-glass-wall), on [fsspec](https://github.com/fsspec/filesystem_spec) and [boltons](https://github.com/mahmoud/boltons) | one way to `/data`, to mounted folders and to folders on WebDAV and SFTP servers, with atomic writes |
-| An external database | [the relational database gateway](docs/architecture.md#the-glass-wall), on [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic), [psycopg](https://github.com/psycopg/psycopg) and [PyMySQL](https://github.com/PyMySQL/PyMySQL) | [PostgreSQL](https://github.com/postgres/postgres), [MariaDB](https://github.com/MariaDB/server), [MySQL](https://github.com/mysql/mysql-server) and a [SQLite](https://github.com/sqlite/sqlite) file today, more are planned; a database that is not on the list comes as an adapter behind the gateway |
+| An external database | [the relational database gateway](docs/architecture.md#the-glass-wall), on [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic), [psycopg](https://github.com/psycopg/psycopg) and [PyMySQL](https://github.com/PyMySQL/PyMySQL) | [PostgreSQL](https://github.com/postgres/postgres), [MariaDB](https://github.com/MariaDB/server), [MySQL](https://github.com/mysql/mysql-server) and a [SQLite](https://github.com/sqlite/sqlite) file, and a backup moves the data from each to every other; a database that is not on the list comes as an adapter behind the gateway |
 | Calls to other services | [httpx2](https://github.com/pydantic/httpx2) | one way out, with time limits and checks of the address |
 | Retries | [stamina](https://github.com/hynek/stamina) | bounded retries with backoff on gateways, notifications and external tools |
 | Notifications | [Apprise](https://github.com/caronc/apprise) | one library for many services |
@@ -563,6 +586,7 @@ runs. The gates run on x86-64 and on ARM64. What each level runs is described in
 | --- | --- |
 | every protection has a test | [docs/security.md](docs/security.md) |
 | a request survives the end of its worker and changes nothing twice | [`steward.py`](src/app/entrypoints/web/steward.py), [`once.py`](src/app/platform/once.py) and their tests |
+| a backup moves between all four databases and every value comes back | [`test_external_backup_contract.py`](tests/contract/test_external_backup_contract.py) |
 | nothing internal grows without a bound | [`data_map.toml`](config/build/data_map.toml), [`test_internal_stores.py`](tests/structure/test_internal_stores.py) |
 | the layers hold | the import contracts in [`pyproject.toml`](pyproject.toml), [`tests/structure`](tests/structure) |
 | the figures of the load test | [`load_test.py`](scripts/load_test.py), [docs/operations.md](docs/operations.md#load-test) |
@@ -752,7 +776,7 @@ and the documents in [`docs`](docs).
 
 **Limits you should know.** Aquarium programs compute on the CPU only, and one container works with the data of one
 installation at a time, so there is no scaling across several machines. The internal data needs a local disk.
-PostgreSQL, MariaDB, MySQL and a SQLite file are the external databases tested today, and more are planned.
+The external databases it supports are PostgreSQL, MariaDB, MySQL and a SQLite file; another one needs an adapter first.
 
 ## FAQ
 
@@ -786,8 +810,7 @@ Aquarium is planned as a family of three sizes.
 - **Reef** is the middle one. That is this template, and it will carry the name once the others exist.
 - **Atoll** will be the large one, with several containers and room for more load and for things like a GPU.
 
-Cove and Atoll are planned and do not exist yet, so nothing on this page depends on them. Further databases and kinds
-of storage for the gateways are planned as well.
+Cove and Atoll are planned and do not exist yet, so nothing on this page depends on them.
 
 ## Documentation
 

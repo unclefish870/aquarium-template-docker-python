@@ -46,10 +46,10 @@ class RestoreBackup:
     `--signed-by` confirms it; with the key from the Docker secret the preview refuses it already,
     and `--signed-by` still restores it, so that nobody is locked out of their own backup.
 
-    A backup with the program's own external database restores both parts by default (BAK-02):
-    the database in one transaction, which commits only once /config is switched, so that a
-    failure on either side leaves both as they were. `--internal-only` leaves the database as it
-    is, for when it cannot be reached or its part of the backup is not wanted.
+    A backup with the program's own external database restores both parts by default (BAK-02),
+    into whichever of the supported databases is set up: the old state goes only once /config is
+    switched, so that a failure on either side leaves both as they were. `--internal-only` leaves
+    the database as it is, for when it cannot be reached or its part of the backup is not wanted.
 
     It runs in two halves (DAT-11): first the archive is checked and extracted and the safety
     backup made while the program runs on; then the files are switched (`finish`) only where no
@@ -223,8 +223,16 @@ class RestoreBackup:
                     extra={"backup": name, "fingerprint": extracted.signer},
                 )
             self._check(folder)  # before the safety backup, which a refusal does not need
-            # The database is backed up first only when the restore replaces it.
-            safety = self._backup(reason="restore", protect=(name,), internal_only=part is None)
+            # The database is backed up first only when the restore replaces it, and never what an
+            # earlier restore left halfway: the backup made before that one holds its state.
+            before = None
+            if part is not None and self._external is not None:
+                before = self._external.interrupted()
+            safety = self._backup(
+                reason="restore",
+                protect=(name,) if before is None else (name, before),
+                internal_only=part is None or before is not None,
+            )
         except BaseException:  # also Ctrl+C: nothing is left on /config
             self._source.discard(folder)
             if loaded is not None:
@@ -286,7 +294,9 @@ class RestoreBackup:
         part = pending.part
         with ExitStack() as database:
             if part is not None and pending.loaded is not None and self._external is not None:
-                database.enter_context(self._external.restore(pending.loaded, part))
+                database.enter_context(
+                    self._external.restore(pending.loaded, part, safety=pending.safety)
+                )
             with self._switching.closed():
                 self._source.replace(pending.folder, commit=database.close)
 

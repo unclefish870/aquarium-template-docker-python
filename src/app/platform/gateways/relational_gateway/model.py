@@ -11,10 +11,10 @@ Only the adapters (`modules/*/adapters/sql_*.py`) import this file; it loads SQL
 
 from datetime import datetime
 
-from sqlalchemy import Double, MetaData
+from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
-from app.platform.gateways.relational_gateway.types import Bytes, UtcMoment
+from app.platform.gateways.relational_gateway.types import Bytes, FloatNumber, UtcMoment
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -29,4 +29,4 @@ class Base(DeclarativeBase):
     """The base of every model in the external database."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
-    type_annotation_map = {datetime: UtcMoment(), bytes: Bytes(), float: Double()}  # noqa: RUF012 - SQLAlchemy's own name
+    type_annotation_map = {datetime: UtcMoment(), bytes: Bytes(), float: FloatNumber()}  # noqa: RUF012 - SQLAlchemy's own name

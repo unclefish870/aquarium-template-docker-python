@@ -15,8 +15,8 @@
 # `POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` instead of POSTGRES_PASSWORD_FILE and loses `secrets:`
 # (`mariadb`: MARIADB_PASSWORD and MARIADB_ROOT_PASSWORD; `mysql`: MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD), and the
 # `secrets:` at the end goes; .env is never handed to the container as a whole. A server has no published port and sits
-# in a network of its own without a way out; its data stays in its volume. The program's backups export PostgreSQL's
-# (BAK-02), not yet those of the other two.
+# in a network of its own without a way out; its data stays in its volume, and every backup of the program holds it
+# (BAK-02).
 
 services:
   app:
