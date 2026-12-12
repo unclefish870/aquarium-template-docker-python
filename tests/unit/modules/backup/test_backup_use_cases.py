@@ -109,6 +109,7 @@ class Volumes:
         self.key = SigningKey(lambda: None, ConfigFiles(self.config))
         self.archives = _store(self.config, self.backups, signer=self.key)
         self.clock = Clock()
+        self.keep = keep
         self.create = CreateBackup(self.source, self.archives, PROGRAM, keep, self.clock)
         self.migrated: list[bool] = []
         self.jobs = Jobs()
@@ -118,7 +119,7 @@ class Volumes:
         """The program has its own external database from now on."""
         self.external = external
         self.create = CreateBackup(
-            self.source, self.archives, PROGRAM, 10, self.clock, external=external
+            self.source, self.archives, PROGRAM, self.keep, self.clock, external=external
         )
         return external
 
@@ -1316,7 +1317,7 @@ def test_a_backup_that_does_not_fit_on_the_config_volume_is_refused_before_any_c
 class ExternalTables:
     """The program's own external database as a fake: tables of rows, exported as JSON files.
 
-    The restore commits only when its block ends without an error, as the transaction does.
+    The restore is kept only when its block ends without an error, as the gateway does it.
     """
 
     def __init__(self, staging: Path, *, revisions: tuple[str, ...] = ("0001",)) -> None:
@@ -1329,6 +1330,12 @@ class ExternalTables:
         self.failing: Exception | None = None
         self.commit_failing: Exception | None = None
         self.restores: list[str] = []  # "committed", "rolled back" or "commit failed"
+        self.safeties: list[str] = []  # the backup of the state before, by restore
+        self.format = 1
+        self.halfway: str | None = None  # the backup with its state, once a restore ended halfway
+
+    def interrupted(self) -> str | None:
+        return self.halfway
 
     def size(self) -> int:
         if self.failing is not None:
@@ -1343,17 +1350,19 @@ class ExternalTables:
         for table, rows in self.tables.items():
             (folder / f"{table}.jsonl").write_text(json.dumps(rows), encoding="utf-8")
             names.append(f"{table}.jsonl")
-        (folder / "alembic.json").write_text(json.dumps(self.revisions), encoding="utf-8")
+        (folder / "database.json").write_text(json.dumps(self.revisions), encoding="utf-8")
         files = tuple(
             ManifestFile(n, (folder / n).stat().st_size, _digest(folder / n))
-            for n in (*names, "alembic.json")
+            for n in (*names, "database.json")
         )
         try:
-            yield ExternalSnapshot(folder, ExternalPart(self.revisions, files))
+            yield ExternalSnapshot(folder, ExternalPart(self.revisions, files, self.format))
         finally:
             shutil.rmtree(folder)
 
     def check(self, part: ExternalPart) -> None:
+        if part.format != 1:
+            raise UnsupportedVersionError("external_backup_format", database=self.shown)
         unknown = [r for r in part.revisions if r not in self.known]
         if unknown:
             raise UnsupportedVersionError(
@@ -1361,7 +1370,8 @@ class ExternalTables:
             )
 
     @contextmanager
-    def restore(self, folder: Path, part: ExternalPart) -> Iterator[None]:
+    def restore(self, folder: Path, part: ExternalPart, *, safety: str) -> Iterator[None]:
+        self.safeties.append(safety)
         loaded = {
             table: json.loads((folder / f"{table}.jsonl").read_text(encoding="utf-8"))
             for table in part.tables
@@ -1375,6 +1385,7 @@ class ExternalTables:
             self.restores.append("commit failed")
             raise self.commit_failing
         self.tables = loaded
+        self.halfway = None
         self.restores.append("committed")
 
 
@@ -1406,7 +1417,7 @@ def test_a_backup_holds_the_external_database_as_its_second_part(
         "config/settings/notes.xml",
         "external/run.jsonl",
         "external/note.jsonl",
-        "external/alembic.json",
+        "external/database.json",
     ]
     assert "  external/run.jsonl\n" in sums
     assert VerifyBackup(volumes.archives, volumes.key)(report.name).files == 5
@@ -1449,6 +1460,7 @@ def test_a_restore_brings_back_both_parts_and_commits_once_config_is_switched(
     report = volumes.restore()(name)
     assert external.tables == {"run": ["first", "second"], "note": []}
     assert external.restores == ["committed"]
+    assert external.safeties == [report.safety_backup]  # named where the old state is lost
     assert report.external_database == "aquarium on db:5432"
     safety = volumes.archives.manifest(report.safety_backup or "").external
     assert safety is not None  # the state before, with the database
@@ -1560,6 +1572,35 @@ def test_a_backup_from_a_newer_external_database_is_refused_before_anything_chan
     assert volumes.restore()(name, internal_only=True).restored
 
 
+def test_a_backup_with_the_database_in_another_form_is_refused_before_anything_changes(
+    volumes: Volumes, external: ExternalTables
+) -> None:
+    external.format = 0
+    name = volumes.create().name
+    for dry_run in (True, False):
+        with pytest.raises(UnsupportedVersionError) as raised:
+            volumes.restore()(name, dry_run=dry_run)
+        assert raised.value.message_key == "external_backup_format"
+    assert len(list(volumes.backups.iterdir())) == 1  # no safety backup either
+    assert volumes.restore()(name, internal_only=True).restored
+
+
+def test_a_database_left_halfway_is_restored_without_a_backup_of_its_half(tmp_path: Path) -> None:
+    """The backup before the first restore holds its state; one of the half would replace it."""
+    volumes = Volumes(tmp_path, keep=1)
+    external = volumes.with_external(ExternalTables(volumes.config / "outbox"))
+    before = volumes.create().name
+    chosen = volumes.create(protect=(before,)).name
+    external.halfway = before
+    external.tables = {"run": ["half"]}
+    external.failing = AdapterError("backup_unreadable", path="the half")  # no backup of it
+    report = volumes.restore()(chosen)
+    assert external.tables == {"run": ["first", "second"], "note": []}
+    assert volumes.archives.manifest(report.safety_backup or "").external is None
+    # Never removed for the new one: nothing else holds the old state of the database.
+    assert (volumes.backups / before).exists()
+
+
 def test_a_failing_switch_of_config_rolls_the_external_database_back(
     volumes: Volumes, external: ExternalTables, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1584,7 +1625,7 @@ def test_a_failing_external_restore_leaves_config_as_it_was(
         connection.execute("INSERT INTO note VALUES ('later')")
 
     @contextmanager
-    def refused(*_args: object) -> Iterator[None]:
+    def refused(*_args: object, **_named: object) -> Iterator[None]:
         if external.present:  # the database refuses the export
             raise AdapterError("external_restore_failed", database="aquarium", detail="DataError")
         yield  # pragma: no cover

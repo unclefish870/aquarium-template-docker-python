@@ -103,11 +103,14 @@ gateway is silent and nothing loads SQLAlchemy.
   `name=`, so that a later revision finds it.
 - The column types of the gateway's `types.py`, whose docstring lists them: `ShortText(n)` for text with a limit,
   `LongText()` for any other, `UtcMoment()` for every time, `Exact(precision, scale)` for money, never a float,
-  `Bytes()`, `BigNumber()`; from SQLAlchemy `Integer`, `Double`, `Boolean`, `Date`, `Uuid`, `Enum(...,
-  native_enum=False, length=...)` and `JSON`, this only for values never filtered by. Nothing from
-  `sqlalchemy.dialects`: `tests/unit/platform/test_relational_gateway_tables.py` refuses it.
-- An index holds at most 768 characters, all its columns together, and never `LongText`, `Bytes` or `JSON`; these have
-  no default in the database either.
+  `Bytes()`, `BigNumber()`, `FloatNumber()` for a measurement, `JsonValue()` for a nested value never filtered by; from
+  SQLAlchemy `Integer`, `Boolean`, `Date`, `Uuid` and `Enum(..., native_enum=False, length=...)`. Nothing from
+  `sqlalchemy.dialects`, and no `Double` or `JSON`, which each database keeps in its own way:
+  `tests/unit/platform/test_relational_gateway_tables.py` refuses them.
+- These types are also what the backup knows (BAK-02): a column of another type, a sequence of its own or an extension's
+  type in a revision fails every backup. A generated column is computed again and needs no care.
+- An index holds at most 768 characters, all its columns together, and never `LongText`, `Bytes` or `JsonValue`; these
+  have no default in the database either.
 - `NOT NULL` wherever a value is required (`Mapped[str]`, not `Mapped[str | None]`); a fixed set of values as a
   `CheckConstraint`, not a native enum type (an enum type is hard to change in a revision).
 - Every foreign key column inside the database has its index (PostgreSQL and SQLite create none), with `ON DELETE`

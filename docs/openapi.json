@@ -26700,6 +26700,9 @@
                       "type": "null"
                     }
                   ]
+                },
+                "restore_interrupted": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -26710,7 +26713,8 @@
                 "seconds",
                 "migrations",
                 "capabilities",
-                "need"
+                "need",
+                "restore_interrupted"
               ],
               "additionalProperties": false
             }

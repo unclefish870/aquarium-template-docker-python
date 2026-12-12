@@ -28,16 +28,16 @@ its own folder `program/<module>/`, with its own entry.
 
 The program supports four external databases; `DB_DIALECT` chooses one:
 
-| Database | `DB_DIALECT` | Tested against | Oldest version | Migrates | In the backup |
-| --- | --- | --- | --- | --- | --- |
-| **PostgreSQL**, the recommended one | `postgresql+psycopg` | 19.0 | – | at every start | yes |
-| **MariaDB** | `mariadb+pymysql` | 12.3 | 10.11 | with `migrate external` | no |
-| **MySQL** | `mysql+pymysql` | 9.7 | 8.4 | with `migrate external` | no |
-| **SQLite**, a file on a local disk | `sqlite` | 3 | – | at every start | no |
+| Database | `DB_DIALECT` | Tested against | Oldest version | Migrates |
+| --- | --- | --- | --- | --- |
+| **PostgreSQL**, the recommended one | `postgresql+psycopg` | 19.0 | – | at every start |
+| **MariaDB** | `mariadb+pymysql` | 12.3 | 10.11 | with `migrate external` |
+| **MySQL** | `mysql+pymysql` | 9.7 | 8.4 | with `migrate external` |
+| **SQLite**, a file on a local disk | `sqlite` | 3 | – | at every start |
 
 It holds working data in tables of the program's own, and it belongs to the program alone: a restore replaces
-everything in its schema. With a database that no backup can hold, a backup fails with `external_backup_unsupported`
-instead of leaving it out silently. How to set it up: [installation.md](installation.md#external-database).
+everything in its schema. Every backup holds it, in a form that fits all four ([backup.md](backup.md)). How to set it
+up: [installation.md](installation.md#external-database).
 
 - **Tables and revisions.** The modules' tables are SQLAlchemy models; each change of them is an Alembic revision in
   `src/app/platform/gateways/relational_gateway/migrations/versions/` (`scripts/external_migration.py` writes one from
@@ -62,7 +62,23 @@ instead of leaving it out silently. How to set it up: [installation.md](installa
   one process migrates, whether a backup exports and restores it, and whether a column changes in its table. `status`
   names the database with them, for example `postgresql: transactional DDL, migration lock, backup, columns altered in
   place`. A further database comes as an adapter behind the relational database gateway and passes the same contract
-  tests (`tests/contract/test_relational_gateway_contract.py`).
+  tests (`tests/contract/test_relational_gateway_contract.py` and `test_external_backup_contract.py`).
+
+### Moving to another database
+
+A backup of one external database restores into any other, for example from a SQLite file to PostgreSQL:
+
+1. Let no job run and stop changing data, then make a backup: `backup`. It names the archive.
+2. Set up the new, empty database and change `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the password
+   ([installation.md](installation.md#external-database)); start the container again.
+3. Restore the archive: `restore <name>`. It builds the tables in the new database, fills them and brings them to this
+   version's revisions, also on MariaDB and MySQL; `/config` comes back from the same archive.
+4. Look at the data and at `status`. The old database is unchanged: to go back, set its variables again. Remove it once
+   you need it no more.
+
+Every value comes back as it was. Only the order of texts follows the new database, and MariaDB and MySQL take no row
+larger than their `max_allowed_packet` (16 and 64 MB unless set otherwise): the restore then names the table and the
+limit (`external_restore_row`), and the new database is as it was before.
 
 <!-- aquarium:end block external-db -->
 ### What /config holds

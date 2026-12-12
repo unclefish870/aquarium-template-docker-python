@@ -995,6 +995,7 @@ export type StatusReport = {
       alter_in_place: boolean;
     } | null;
     need: string | null;
+    restore_interrupted: boolean;
   }[];
   system: {
     architecture: string;

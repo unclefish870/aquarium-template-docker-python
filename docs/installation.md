@@ -288,8 +288,8 @@ certificate. Keep the way to the server inside a network you trust.
 While the database cannot be reached, the program runs on: `status`, the status page and `/metrics` name it, `health`
 stays healthy, and only the commands that need it fail (`external_db_unavailable`, exit code `4`). A backup needs it
 ([backup.md](backup.md)): start the database before an update, so that the backup before the update can export it. Each
-backup also needs room on `/config` for the export of the database's tables. Only PostgreSQL can be exported; with
-MariaDB, MySQL or SQLite every backup fails (`external_backup_unsupported`).
+backup also needs room on `/config` for the export of the database's tables. From one database to another:
+[data.md](data.md#moving-to-another-database).
 
 <!-- aquarium:end block external-db -->
 ## Updates

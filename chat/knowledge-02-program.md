@@ -4066,11 +4066,13 @@ removing it also removes the backup before migrations.
   key only when `web.backup_key` is on (SEC-08): without it a restore keeps the key of the installation it runs on, and in
   another installation the secrets sealed with the old key cannot be opened (SEC-05),
 - with an external database of the program's own (DAT-13), that database as the **second part**: every table of the
-  program's models, its sequences and its Alembic revisions, read in one transaction `REPEATABLE READ, READ ONLY`, so
-  that all tables come from the same moment, as JSON lines in `external/` of the archive and listed in the manifest.
-  Only PostgreSQL. The database belongs to the program alone: a restore replaces everything in its schema. Not
-  covered, and named in `docs/backup.md`: tables without a primary key keep no order, a foreign key on its own table
-  or a cycle of them needs `DEFERRABLE`, types of extensions and large objects.
+  program's models, the last number each gave and its Alembic revisions, read in one transaction of one snapshot, so
+  that all tables come from the same moment, as JSON lines in `external/` of the archive and listed in the manifest
+  with the number of their form. The form is the same for every supported database: each column has one of ten kinds
+  (`portable.py` of the gateway), read and written through the column types of the gateway, so a backup of one
+  database restores into any other. A column without a kind, a sequence of its own or a value another database cannot
+  hold fails the backup by name; nothing is left out. The database belongs to the program alone: a restore replaces
+  everything in its schema.
 
 Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the file cache
 `/config/cache` and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves it alone
@@ -4175,10 +4177,15 @@ The archive is taken into `/config/inbox/` first, through the file gateway from 
 `--dry-run`) or as an upload through `transfer` (the backups page, the setup page); its signature and every checksum are
 checked there before anything changes (BAK-03). With an external database both parts are restored together, since the
 database's revisions must fit the program's; `--internal-only` (also in the API and on the backups page) restores
-`/config` alone, for when the database cannot be reached. When the backup holds an external database and none is set up
-on this installation, the preview says so instead of refusing, and a yes to it restores `/config` alone: in the
-terminal, on the backups page and on the setup page. A restore nobody was asked about (`--yes`, the API without
-`internal_only`) refuses and names the option, so that no part of a backup is ever left out unnoticed.
+`/config` alone, for when the database cannot be reached. The old state of the database goes only once `/config` is
+switched: PostgreSQL and SQLite hold the restore in one transaction, MariaDB and MySQL keep the old tables under other
+names beside the new ones and take them back after a failure. While they do, the table `aquarium_restore` names the
+safety copy; if it stays behind because the process or the server ended, every use of the database is refused with
+`external_db_interrupted` until a backup is restored, and that restore makes no copy of the half. When the backup holds
+an external database and none is set up on this installation, the preview says so instead of refusing, and a yes to it
+restores `/config` alone: in the terminal, on the backups page and on the setup page. A restore nobody was asked about
+(`--yes`, the API without `internal_only`) refuses and names the option, so that no part of a backup is ever left out
+unnoticed.
 
 A new installation restores the same way. As long as no account exists and `/data/backups` holds backups (a new
 computer, a lost `/config`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
@@ -4284,7 +4291,9 @@ and fast; immutable originals with recorded checksums make divergence after a re
 **Rule.** Tests cover: the round trip (backup, restore, identical state), error cases (damaged archive, wrong
 checksum, missing or wrong signature, another key in both modes, wrong password, newer version, running jobs, full
 disk, `/data` away), property-based tests for the manifest (QUA-12), and end-to-end tests in the container with real
-volumes; with an external database, the round trip of both parts against a real PostgreSQL (`tests/e2e/database`).
+volumes; with an external database, the round trip of both parts from each supported database into each
+(`tests/contract/test_external_backup_contract.py`, with real servers in `tests/e2e/database`), and a restore that fails
+or ends at each of its steps.
 
 **Why.** An untested backup is a hope, not a backup. The error cases are where restores fail in practice.
 
@@ -5108,11 +5117,12 @@ user's own backups": many users have none.
 SQLAlchemy 2 with the drivers `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5` and `PyMySQL` (MIT, pure Python), and
 Alembic for migrations. The supported databases are PostgreSQL (recommended), MariaDB from 10.11, MySQL from 8.4 and a
 SQLite file on a local disk (`docs/data.md` lists them); `DB_DIALECT` chooses one, and what they do differently is in
-`dialects.py` of the gateway, nowhere else. Every supported database meets the contract in
-`tests/contract/test_relational_gateway_contract.py` and states its `DatabaseCapabilities` (transactional DDL, a lock
-while one process migrates, the backup, changing a column in place); the program follows the capabilities, never the
-name of the dialect, and the connection line of `status` shows them. Another database comes as an adapter behind the
-gateway (ARC-14, `further_targets` in PLN-05).
+`dialects.py` of the gateway, nowhere else, except how its tables are replaced by a restore (`replacing.py`). Every
+supported database meets the contracts in `tests/contract/test_relational_gateway_contract.py` and
+`test_external_backup_contract.py` and states its `DatabaseCapabilities` (transactional DDL, a lock while one process
+migrates, the backup, changing a column in place); the program follows the capabilities, never the name of the dialect,
+and the connection line of `status` shows them. Another database comes as an adapter behind the gateway (ARC-14,
+`further_targets` in PLN-05).
 
 
 - **Connection:** from parts, never a URL with the password in it: `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`,
@@ -5136,21 +5146,21 @@ gateway (ARC-14, `further_targets` in PLN-05).
   deadlock, a lock, a statement timeout, the server short of resources or shutting down). Any other refusal, such as an
   unknown table or a missing permission, is a `RefusedError`, and a job is not tried again.
 - **The program's own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's
-  declarative base. Models and revisions use only the column types of the gateway's `types.py` and the few of
-  SQLAlchemy it names, never one of `sqlalchemy.dialects`: they behave the same on all four databases, refuse a value
-  that does not fit instead of cutting it, and keep an index within 768 characters; a test checks both. So one chain of
-  revisions serves every database. Each module's models are listed in `EXTERNAL_MODELS` of `wiring.py`, so that a prune
-  removes them cleanly. Every table has its entry in the data map with what it holds and how long (`kept`, the user's
-  answer to `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without
-  a table. Alembic keeps one chain of revisions; a revision is written as "expand first, remove later" (add a column,
-  move the data, drop the old one in a later version) and has no way back. PostgreSQL and SQLite run all of them in one
-  transaction and take a failed run back; on MariaDB and MySQL a changed table ends the transaction, so each revision
-  is recorded on its own, a failed run keeps those before it, and a revision there changes one table. One process
-  migrates at a time, under a lock of the database. At the start, after the SQLite files and inside the same update
-  guard (DAT-04), the program migrates with `external_db.migrate: start` where a failed run is taken back (PostgreSQL,
-  SQLite); with `command`, and always on MariaDB and MySQL, `migrate external` does it, and until then the commands
-  that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config` lets a start without
-  changes skip the connection.
+  declarative base. Models and revisions use only the column types of the gateway's `types.py` and the few of SQLAlchemy
+  it names, never one of `sqlalchemy.dialects`: they behave the same on all four databases, refuse a value that does not
+  fit (too long, not finite, nested too deep) instead of changing it, and keep an index within 768 characters; a test
+  checks both. So one chain of revisions serves every database. Each module's models are listed in `EXTERNAL_MODELS` of
+  `wiring.py`, so that a prune removes them cleanly. Every table has its entry in the data map with what it holds and
+  how long (`kept`, the user's answer to `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an
+  entry and an entry without a table. Alembic keeps one chain of revisions; a revision is written as "expand first,
+  remove later" (add a column, move the data, drop the old one in a later version) and has no way back. PostgreSQL and
+  SQLite run all of them in one transaction and take a failed run back; on MariaDB and MySQL a changed table ends the
+  transaction, so each revision is recorded on its own, a failed run keeps those before it, and a revision there changes
+  one table. One process migrates at a time, under a lock of the database. At the start, after the SQLite files and
+  inside the same update guard (DAT-04), the program migrates with `external_db.migrate: start` where a failed run is
+  taken back (PostgreSQL, SQLite); with `command`, and always on MariaDB and MySQL, `migrate external` does it, and
+  until then the commands that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config`
+  lets a start without changes skip the connection.
 - **Foreign database:** a database another system owns is read with SQLAlchemy Core and reflection behind a port
   (reference: `sql_foreign_catalog.py` of the example module). The agent adds its connection as a second
   `ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, without the check of
@@ -5160,9 +5170,9 @@ gateway (ARC-14, `further_targets` in PLN-05).
   adapters named `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its
   business data first, then the core: there is no transaction across both. Contract tests run against a SQLite file
   in the fast gate, the e2e test `tests/e2e/database` against real servers of all three kinds in the full gate.
-- **Backup:** the program's own database is the second part of every backup (BAK-02), on PostgreSQL; on the others a
-  backup fails with `external_backup_unsupported` instead of leaving it out, which the agent says before the user
-  chooses one. A foreign database is never in a backup.
+- **Backup:** the program's own database is the second part of every backup (BAK-02), in a form that restores into each
+  supported database, so the user may start with one and move to another (`docs/data.md`). A revision that adds what
+  only one database has would end that and fails the next backup. A foreign database is never in a backup.
 
 **Why.** External databases start in their own time, especially after a NAS reboot; a program that fails on the first
 attempt fails every morning. One gateway with one tool keeps connections, migrations and backups the same in every
@@ -5665,11 +5675,14 @@ gateway is silent and nothing loads SQLAlchemy.
   `name=`, so that a later revision finds it.
 - The column types of the gateway's `types.py`, whose docstring lists them: `ShortText(n)` for text with a limit,
   `LongText()` for any other, `UtcMoment()` for every time, `Exact(precision, scale)` for money, never a float,
-  `Bytes()`, `BigNumber()`; from SQLAlchemy `Integer`, `Double`, `Boolean`, `Date`, `Uuid`, `Enum(...,
-  native_enum=False, length=...)` and `JSON`, this only for values never filtered by. Nothing from
-  `sqlalchemy.dialects`: `tests/unit/platform/test_relational_gateway_tables.py` refuses it.
-- An index holds at most 768 characters, all its columns together, and never `LongText`, `Bytes` or `JSON`; these have
-  no default in the database either.
+  `Bytes()`, `BigNumber()`, `FloatNumber()` for a measurement, `JsonValue()` for a nested value never filtered by; from
+  SQLAlchemy `Integer`, `Boolean`, `Date`, `Uuid` and `Enum(..., native_enum=False, length=...)`. Nothing from
+  `sqlalchemy.dialects`, and no `Double` or `JSON`, which each database keeps in its own way:
+  `tests/unit/platform/test_relational_gateway_tables.py` refuses them.
+- These types are also what the backup knows (BAK-02): a column of another type, a sequence of its own or an extension's
+  type in a revision fails every backup. A generated column is computed again and needs no care.
+- An index holds at most 768 characters, all its columns together, and never `LongText`, `Bytes` or `JsonValue`; these
+  have no default in the database either.
 - `NOT NULL` wherever a value is required (`Mapped[str]`, not `Mapped[str | None]`); a fixed set of values as a
   `CheckConstraint`, not a native enum type (an enum type is hard to change in a revision).
 - Every foreign key column inside the database has its index (PostgreSQL and SQLite create none), with `ON DELETE`

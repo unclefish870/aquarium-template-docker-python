@@ -385,8 +385,9 @@ def _connection_row(connection: ConnectionStatus, t: Translator) -> _Row:
         return _Row(name, t.text("status.state.offline"), detail + can, False)
     milliseconds = round(connection.seconds * 1000)
     detail = t.text("status.detail.connection", target=connection.target, ms=milliseconds)
-    if connection.migrations not in {None, "current"}:
-        detail += " \N{MIDDLE DOT} " + t.text(f"status.migrations.{connection.migrations}")
+    state = "interrupted" if connection.restore_interrupted else connection.migrations
+    if state not in {None, "current"}:
+        detail += " \N{MIDDLE DOT} " + t.text(f"status.migrations.{state}")
     return _Row(name, t.text("status.state.online"), detail + can, True)
 
 

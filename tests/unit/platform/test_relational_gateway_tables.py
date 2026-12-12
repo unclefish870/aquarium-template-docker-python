@@ -22,11 +22,11 @@ from blocks import ROOT
 ALLOWED = frozenset(
     {
         types.ShortText, types.LongText, types.Bytes, types.UtcMoment, types.Exact, types.BigNumber,
-        sa.Integer, sa.Double, sa.Boolean, sa.Date, sa.Enum, sa.Uuid, sa.JSON,
+        types.FloatNumber, types.JsonValue, sa.Integer, sa.Boolean, sa.Date, sa.Enum, sa.Uuid,
     }
 )  # fmt: skip
 # No index and no default of their own on MariaDB and MySQL.
-UNBOUNDED = (types.LongText, types.Bytes, sa.JSON)
+UNBOUNDED = (types.LongText, types.Bytes, types.JsonValue)
 MOST_INDEXED = 768  # characters of an index, all its columns together: 3072 bytes
 MOST_NAME = 63  # signs of a name, PostgreSQL's limit; MariaDB and MySQL hold 64
 BAD_NAME = f"a name is in small letters, at most {MOST_NAME}"

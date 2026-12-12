@@ -39,11 +39,13 @@ removing it also removes the backup before migrations.
   key only when `web.backup_key` is on (SEC-08): without it a restore keeps the key of the installation it runs on, and in
   another installation the secrets sealed with the old key cannot be opened (SEC-05),
 - with an external database of the program's own (DAT-13), that database as the **second part**: every table of the
-  program's models, its sequences and its Alembic revisions, read in one transaction `REPEATABLE READ, READ ONLY`, so
-  that all tables come from the same moment, as JSON lines in `external/` of the archive and listed in the manifest.
-  Only PostgreSQL. The database belongs to the program alone: a restore replaces everything in its schema. Not
-  covered, and named in `docs/backup.md`: tables without a primary key keep no order, a foreign key on its own table
-  or a cycle of them needs `DEFERRABLE`, types of extensions and large objects.
+  program's models, the last number each gave and its Alembic revisions, read in one transaction of one snapshot, so
+  that all tables come from the same moment, as JSON lines in `external/` of the archive and listed in the manifest
+  with the number of their form. The form is the same for every supported database: each column has one of ten kinds
+  (`portable.py` of the gateway), read and written through the column types of the gateway, so a backup of one
+  database restores into any other. A column without a kind, a sequence of its own or a value another database cannot
+  hold fails the backup by name; nothing is left out. The database belongs to the program alone: a restore replaces
+  everything in its schema.
 
 Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the file cache
 `/config/cache` and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves it alone
@@ -148,10 +150,15 @@ The archive is taken into `/config/inbox/` first, through the file gateway from 
 `--dry-run`) or as an upload through `transfer` (the backups page, the setup page); its signature and every checksum are
 checked there before anything changes (BAK-03). With an external database both parts are restored together, since the
 database's revisions must fit the program's; `--internal-only` (also in the API and on the backups page) restores
-`/config` alone, for when the database cannot be reached. When the backup holds an external database and none is set up
-on this installation, the preview says so instead of refusing, and a yes to it restores `/config` alone: in the
-terminal, on the backups page and on the setup page. A restore nobody was asked about (`--yes`, the API without
-`internal_only`) refuses and names the option, so that no part of a backup is ever left out unnoticed.
+`/config` alone, for when the database cannot be reached. The old state of the database goes only once `/config` is
+switched: PostgreSQL and SQLite hold the restore in one transaction, MariaDB and MySQL keep the old tables under other
+names beside the new ones and take them back after a failure. While they do, the table `aquarium_restore` names the
+safety copy; if it stays behind because the process or the server ended, every use of the database is refused with
+`external_db_interrupted` until a backup is restored, and that restore makes no copy of the half. When the backup holds
+an external database and none is set up on this installation, the preview says so instead of refusing, and a yes to it
+restores `/config` alone: in the terminal, on the backups page and on the setup page. A restore nobody was asked about
+(`--yes`, the API without `internal_only`) refuses and names the option, so that no part of a backup is ever left out
+unnoticed.
 
 A new installation restores the same way. As long as no account exists and `/data/backups` holds backups (a new
 computer, a lost `/config`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
@@ -257,7 +264,9 @@ and fast; immutable originals with recorded checksums make divergence after a re
 **Rule.** Tests cover: the round trip (backup, restore, identical state), error cases (damaged archive, wrong
 checksum, missing or wrong signature, another key in both modes, wrong password, newer version, running jobs, full
 disk, `/data` away), property-based tests for the manifest (QUA-12), and end-to-end tests in the container with real
-volumes; with an external database, the round trip of both parts against a real PostgreSQL (`tests/e2e/database`).
+volumes; with an external database, the round trip of both parts from each supported database into each
+(`tests/contract/test_external_backup_contract.py`, with real servers in `tests/e2e/database`), and a restore that fails
+or ends at each of its steps.
 
 **Why.** An untested backup is a hope, not a backup. The error cases are where restores fail in practice.
 

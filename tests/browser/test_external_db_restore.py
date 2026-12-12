@@ -2,12 +2,9 @@
 
 The backups page offers to restore only /config and leave the database as it is; a new
 installation without a database restores such a backup from its setup page, once the page said
-that only /config comes back. Runs only with a PostgreSQL server: `AQUARIUM_TEST_POSTGRES` holds
-the URL of a user who may create databases; the end-to-end script tests/e2e/database sets it.
+that only /config comes back. The database is a SQLite file: the pages are the same with each.
 """
 
-import os
-import secrets
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -17,35 +14,18 @@ from typing import Any
 
 import pytest
 from playwright.sync_api import Browser, Page, expect
-from sqlalchemy import create_engine, make_url
 
 from browsing import Running, backup, serving, set_up, sign_in
+from external_databases import new_database, variables
 
-POSTGRES = os.environ.get("AQUARIUM_TEST_POSTGRES", "")
-pytestmark = [
-    pytest.mark.heavy,  # its own serve and browser, with waits that count
-    pytest.mark.skipif(not POSTGRES, reason="needs PostgreSQL: AQUARIUM_TEST_POSTGRES"),
-]
+pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
 
 @pytest.fixture
-def database() -> Iterator[dict[str, str]]:
-    """An empty database of its own, as the program's environment names it; dropped afterward."""
-    name = f"browser_{secrets.token_hex(4)}"
-    engine = create_engine(POSTGRES, isolation_level="AUTOCOMMIT")
-    with engine.connect() as connection:
-        connection.exec_driver_sql(f"CREATE DATABASE {name}")
-    url = make_url(POSTGRES)
-    yield {
-        "DB_HOST": url.host or "",
-        "DB_PORT": str(url.port or 5432),
-        "DB_NAME": name,
-        "DB_USER": url.username or "",
-        "DB_PASSWORD": url.password or "",
-    }
-    with engine.connect() as connection:
-        connection.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
-    engine.dispose()
+def database(tmp_path: Path) -> Iterator[dict[str, str]]:
+    """An empty database of its own, as the program's environment names it."""
+    with new_database("sqlite", tmp_path) as (settings, password):
+        yield variables(settings, password)
 
 
 @pytest.fixture

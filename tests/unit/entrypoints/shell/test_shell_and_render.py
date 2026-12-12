@@ -381,6 +381,9 @@ def test_status_names_the_external_database_and_whether_it_answers() -> None:
     )
     rendered = render.render_status(replace(report, connections=(instance,)), T)
     assert any("station_b (External database)" in line and "11 ms" in line for line in rendered)
+    halfway = replace(instance, name="external_db", restore_interrupted=True)
+    rendered = render.render_status(replace(report, connections=(halfway,)), T)
+    assert any("a restore of it ended halfway" in line for line in rendered)
 
 
 # aquarium:end block external-db

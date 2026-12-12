@@ -527,6 +527,7 @@ files = [
     "tests/unit/platform/test_relational_gateway_migration.py", "tests/integration/test_external_db_program.py",
     "tests/integration/test_external_db_backup.py", "tests/e2e/database", "tests/browser/test_external_db_restore.py",
     "tests/contract/test_relational_gateway_contract.py", "tests/unit/platform/test_relational_gateway_tables.py",
+    "tests/contract/test_external_backup_contract.py", "tests/support/external_databases.py",
 ]
 requirements = ["alembic", "mako", "markupsafe", "psycopg", "pymysql", "sqlalchemy", "typing-extensions"]
 toolchain = ["libpq5"]
@@ -537,9 +538,12 @@ texts = [
     "error.external_db_file_unavailable", "error.external_db_file_network", "error.external_db_path",
     "error.external_db_other_server", "error.external_db_server_old", "error.external_db_migrating",
     "error.external_db_keys_broken", "error.external_db_value", "error.external_backup_failed",
-    "error.external_backup_mismatch", "error.external_backup_unsupported", "error.external_restore_failed",
+    "error.external_backup_mismatch", "error.external_restore_failed", "error.external_db_interrupted",
+    "error.external_backup_type", "error.external_backup_value", "error.external_backup_format",
+    "error.external_restore_row",
     "error.external_table_name", "command.restore.arguments.internal-only", "command.migrate_external", "migrate_external",
     "verb.migrate", "status.migrations", "vue.status.migrations_outdated", "vue.status.migrations_too_new",
+    "vue.status.migrations_interrupted",
 ]
 identifiers = [
     "app.platform.gateways.relational_gateway", "external_db", "ExternalDatabase", "ExternalDbSettings", "db_password",

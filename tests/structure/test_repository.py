@@ -2175,12 +2175,17 @@ def test_every_status_number_and_yes_no_column_has_its_limits() -> None:
     assert missing == []
 
 
+# Files that may make a table outside the migrations: only the marker of a restore that MariaDB and
+# MySQL cannot hold in one transaction, gone again once the restore ends (BAK-04).
+_MAKES_TABLES = tuple(f"src/app/{folder}replacing.py" for folder in _GATEWAY_FOLDER)
+
+
 def test_no_table_is_created_outside_the_migrations() -> None:
     """DAT-04: the schema comes from Django's migrations alone; the reference database's SQL
     stays until it moves (B3)."""
     found = []
     for path in (ROOT / "src").rglob("*.py"):
-        if "migrations" in path.parts:
+        if "migrations" in path.parts or str(path.relative_to(ROOT)) in _MAKES_TABLES:
             continue
         if re.search(r"CREATE\s+(TABLE|INDEX)", path.read_text(encoding="utf-8"), re.IGNORECASE):
             found.append(str(path.relative_to(ROOT)))

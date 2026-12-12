@@ -144,7 +144,8 @@ const volumes = computed(() =>
 const connections = computed(() =>
   (report.data.value?.connections ?? []).map((connection) => {
     const answered = connection.reachable === true && connection.seconds !== null;
-    const behind = connection.migrations === "outdated" || connection.migrations === "too_new";
+    const state = connection.restore_interrupted ? "interrupted" : connection.migrations;
+    const behind = state !== null && state !== "current";
     const checking = connection.configured && connection.reachable === null;
     const tone: Tone =
       !connection.configured || checking ? "secondary" : !answered ? "danger" : behind ? "warning" : "success";
@@ -162,7 +163,7 @@ const connections = computed(() =>
           : !answered
           ? t("vue.status.connection_unreachable")
           : behind
-            ? t(`vue.status.migrations_${connection.migrations}`)
+            ? t(`vue.status.migrations_${state}`)
             : t("vue.status.connection_reachable", { ms: format(Math.round((connection.seconds ?? 0) * 1000)) }),
       target: connection.target,
       can: databaseText(connection.capabilities),

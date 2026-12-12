@@ -149,6 +149,7 @@ class RestoreSwitching:
 
 def _part_document(part: ExternalPart) -> dict[str, object]:
     return {
+        "format": part.format,
         "revisions": list(part.revisions),
         "files": [[f.path, f.size, f.sha256] for f in part.files],
     }
@@ -161,4 +162,5 @@ def _part(document: dict[str, object]) -> ExternalPart:
     return ExternalPart(
         tuple(str(revision) for revision in revisions),
         tuple(ManifestFile(str(f[0]), int(cast("int", f[1])), str(f[2])) for f in files),
+        int(cast("int", document["format"])),
     )

@@ -17,14 +17,16 @@ update (`/config/update/`, `update.partial/`, `update.failed`), the working data
 and data in external folders or in a database another system owns.
 <!-- aquarium:begin block external-db -->
 
-With an external database of its own ([data.md](data.md)), every backup has a second part. That works with PostgreSQL;
-with MariaDB, MySQL or a SQLite file every backup fails with `external_backup_unsupported`, so that none looks
-complete while half is missing. The second part holds all tables with their sequences and the revisions it is at, read
-in one transaction, so that every table shows the same moment. The database must be reachable: while it is away, a
-backup fails and says so, the backup before an update too, so that an update never migrates without a backup of both
-parts. The export is made on `/config` first, like the rest, and needs room there as large as the database's tables.
-Not covered: a table without a primary key keeps no order of its rows; a foreign key on its own table, or a cycle of
-them, must be `DEFERRABLE`; types of extensions (PostGIS) and large objects are not supported.
+With an external database of its own ([data.md](data.md)), every backup has a second part: all tables, the last number
+each of them gave, and the revisions it is at, every table from the same moment. Its form is the same for PostgreSQL,
+MariaDB, MySQL and a SQLite file, so a backup of one restores into any other
+([data.md](data.md#moving-to-another-database)). The database must be reachable: while it is away, a backup fails and
+says so, the backup before an update too, so that an update never migrates without a backup of both parts. The export is
+made on `/config` first, like the rest, and needs room there as large as the database's tables.
+
+What only one database has, such as a type of an extension or a sequence of its own in PostgreSQL, fails the backup with
+the name of the column (`external_backup_type`), so that none looks complete while something is missing. A table without
+a primary key keeps no order of its rows.
 <!-- aquarium:end block external-db -->
 
 ## Commands
@@ -210,6 +212,13 @@ never change in one step: when it is stopped after the database took the restore
 `/config` ended, its next start puts `/config` back as it was, while the database keeps the restored data. Then
 restore the same archive again; the backup the restore made of the state before it holds that state, if it is the one
 wanted after all.
+
+When the restore of the database fails, its old state comes back. PostgreSQL and a SQLite file do that in one
+transaction. MariaDB and MySQL cannot: there the old tables stay in the database under other names (`aquarium_old_…`)
+until the restored ones are complete, so the server needs room for both. If the program or the server is stopped in
+between, the tables are incomplete and the table `aquarium_restore` stays behind: every command that needs the database
+fails with `external_db_interrupted` and names the backup with the state before. Restore that backup, or the one you
+wanted, and the database is whole again.
 
 When the backup holds the external database but none is set up here (`DB_HOST` is empty, for example on a new
 computer), the preview says so, and a yes restores `/config` alone: in the terminal, on the backups page and on the

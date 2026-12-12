@@ -820,7 +820,8 @@
     "connection_none": "{name}: keine eingerichtet",
     "migrations": {
       "outdated": "ihren Tabellen fehlen Migrationen dieser Version: migrate external",
-      "too_new": "ihre Tabellen stammen von einer neueren Version"
+      "too_new": "ihre Tabellen stammen von einer neueren Version",
+      "interrupted": "eine Wiederherstellung brach mittendrin ab: Sicherung wiederherstellen"
     },
     "cores": "Kerne: {cores} (CPU-Quote: {quota})",
     "no_quota": "keine",
@@ -1066,7 +1067,7 @@
     "restore_preview": "{name}, angelegt von Version {version} am {created}:",
     "restore_files": "Sie holt {count, plural, one {# Datei} other {# Dateien}} zurück:",
     "restore_replaced": "Sie ersetzt oder entfernt {count, plural, one {# Datei} other {# Dateien}} auf /config. Vorher wird der jetzige Stand gesichert.",
-    "restore_external": "Sie ersetzt die externe Datenbank {database}: {count, plural, one {# Tabelle} other {# Tabellen}}, in einer Transaktion, die ein Fehler zurücknimmt; vorher wird ihr jetziger Stand gesichert.",
+    "restore_external": "Sie ersetzt die externe Datenbank {database}: {count, plural, one {# Tabelle} other {# Tabellen}}, und schlägt das fehl, kommt ihr alter Stand zurück; vorher wird ihr jetziger Stand gesichert.",
     "restore_external_kept": "Sie lässt die externe Datenbank, wie sie ist (--internal-only).",
     "restore_external_missing": "Sie enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Ein Ja stellt nur die Daten auf /config wieder her (--internal-only).",
     "restore_other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; ein Ja bestätigt ihn.",
@@ -1313,7 +1314,11 @@
     "external_db_refused": "Die externe Datenbank {database} hat eine Anweisung abgelehnt ({detail}).",
     "external_db_outdated": "Der externen Datenbank {database} {pending, plural, one {fehlt # Migration} other {fehlen # Migrationen}} dieser Version. Ein Administrator spielt sie mit migrate external ein, bei PostgreSQL und SQLite sonst der nächste Start.",
     "backup_external_missing": "Die Sicherung {name} enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Richten Sie sie ein oder stellen Sie nur die Daten auf /config wieder her: restore {name} --internal-only",
-    "external_backup_unsupported": "Die externe Datenbank kann nicht gesichert werden: Die Sicherung ihrer Tabellen braucht PostgreSQL, nicht {dialect}.",
+    "external_db_interrupted": "Eine Wiederherstellung der externen Datenbank {database} brach mittendrin ab, und ihre Tabellen sind unvollständig. Stellen Sie eine Sicherung wieder her, um sie weiter zu nutzen; ihr Stand von vor der Wiederherstellung liegt in {backup}.",
+    "external_backup_type": "Die externe Datenbank {database} kann nicht gesichert werden: {column} hat den Typ {type}, den es nur in dieser Art von Datenbank gibt. Eine Migration muss ihn in einen Typ ändern, den jede Datenbank hat.",
+    "external_backup_value": "Die externe Datenbank {database} kann nicht gesichert werden: Die Tabelle {table} enthält einen Wert, den keine andere Datenbank aufnehmen kann, etwa eine unendliche Zahl.",
+    "external_backup_format": "Der Teil der Sicherung mit der externen Datenbank stammt aus einer älteren Version und hat eine Form, die diese Version nicht liest. Stellen Sie nur /config mit --internal-only wieder her, oder stellen Sie die Sicherung mit der Version wieder her, die sie angelegt hat.",
+    "external_restore_row": "Die externe Datenbank {database} konnte nicht wiederhergestellt werden und ist wie vorher: Eine Zeile der Tabelle {table} ist größer als die {limit} MB, die der Server auf einmal annimmt. Erhöhen Sie max_allowed_packet auf dem Server, und stellen Sie erneut wieder her.",
     "external_backup_failed": "Die externe Datenbank {database} konnte nicht exportiert werden: Sie hat eine Anweisung abgelehnt ({detail}).",
     "external_restore_failed": "Die externe Datenbank {database} konnte nicht wiederhergestellt werden und ist wie vorher: Sie hat eine Anweisung abgelehnt ({detail}).",
     "external_backup_mismatch": "Der Teil der Sicherung mit der externen Datenbank {database} passt nicht zu seinen Migrationen ({detail}); die Datenbank ist wie vorher.",
@@ -1880,6 +1885,7 @@
       "tool_unfit": "passt nicht",
       "migrations_outdated": "Migrationen fehlen: migrate external",
       "migrations_too_new": "von einer neueren Version",
+      "migrations_interrupted": "eine Wiederherstellung brach mittendrin ab: Sicherung wiederherstellen",
       "connection_checking": "wird geprüft",
       "free_unknown": "freier Platz nicht gemeldet",
       "unreachable": "nicht erreichbar"

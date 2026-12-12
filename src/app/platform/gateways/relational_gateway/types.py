@@ -13,39 +13,54 @@ without a change, and a value comes back as it was written:
 | a moment, always UTC | `UtcMoment()` |
 | an exact decimal, such as money | `Exact(precision, scale)` |
 | a number that counts past two billion | `BigNumber()` |
-| whole number, number with a fraction | SQLAlchemy's `Integer`, `Double` |
-| yes or no, day | SQLAlchemy's `Boolean`, `Date` |
+| a number with a fraction, such as a measurement | `FloatNumber()` |
+| a nested value | `JsonValue()` |
+| whole number, yes or no, day, an identifier | SQLAlchemy's `Integer`, `Boolean`, `Date`, `Uuid` |
 | one of a few values | SQLAlchemy's `Enum(..., native_enum=False, length=...)` |
-| an identifier, a nested value | SQLAlchemy's `Uuid`, `JSON` |
 
 A value that does not fit is refused before it reaches the database (`external_db_value`), with
 the same error on every one. What a single database adds (arrays, `JSONB`, its own enums) stays
-out; a list is a table of its own or `JSON`. JSON keeps its values, not the order of its keys.
+out; a list is a table of its own or a `JsonValue`, which keeps its values, not the order of its
+keys.
 
 The order of texts is each database's own: PostgreSQL sorts by the language of the database, the
 others by code point. A sum of `Exact` is exact on the servers; SQLite adds with 15 digits.
 
-Only the adapters (`modules/*/adapters/sql_*.py`) and the revisions import this file; it loads
-SQLAlchemy.
+A SQLite file says too little about its columns: `Exact` and `JsonValue` have names of their own
+there, so that a table read from the file, as a migration that copies it and the backup do, has the
+same columns again. Its primary keys that count up never give a number twice, as on the servers
+(`AUTOINCREMENT`); every table made there gets it by itself.
+
+Only the adapters (`modules/*/adapters/sql_*.py`), the revisions and the gateway's migrations and
+backup import this file; it loads SQLAlchemy.
 """
 
+import math
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
+    Connection,
     DateTime,
     Dialect,
+    Double,
     Integer,
     LargeBinary,
     Numeric,
     String,
+    Table,
     Text,
     TypeDecorator,
+    event,
 )
-from sqlalchemy.dialects import mysql
+from sqlalchemy.dialects import mysql, sqlite
+from sqlalchemy.dialects.sqlite.base import ischema_names
 from sqlalchemy.exc import DontWrapMixin
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.operators import OperatorType
 from sqlalchemy.types import TypeEngine
 
@@ -58,6 +73,11 @@ from app.platform.gateways.relational_gateway.dialects import (
 
 MOST_DIGITS = 65  # MariaDB and MySQL hold no more in an exact number
 MOST_FRACTION = 30  # ... and no more after the point
+MOST_LEVELS = 100  # of a nested value on MySQL
+_WHOLE = range(-(2**63), 2**63)  # the whole numbers every database keeps digit by digit
+# The names of two kinds of columns in a SQLite file; the TEXT in them makes SQLite keep the text.
+SQLITE_EXACT = "DECIMAL_TEXT"
+SQLITE_JSON = "JSON_TEXT"
 
 
 class UnfitValueError(RefusedError, DontWrapMixin):
@@ -71,6 +91,10 @@ def _unfit(reason: str) -> UnfitValueError:
 def _text(value: str) -> str:
     if "\0" in value:  # PostgreSQL holds none
         raise _unfit("text with a null character")
+    try:
+        value.encode()
+    except UnicodeEncodeError:  # half of a pair that stands for one character
+        raise _unfit("text that is no Unicode") from None
     return value
 
 
@@ -215,7 +239,7 @@ class Exact(TypeDecorator[Decimal]):
     def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[Decimal] | TypeEngine[str]:
         """A text with the order of numbers on SQLite."""
         if dialect.name == "sqlite":
-            return dialect.type_descriptor(Text(collation=DECIMAL_COLLATION))
+            return dialect.type_descriptor(_SqliteExact(self.precision, self.scale))
         return self.impl_instance
 
     def process_bind_param(self, value: Decimal | int | None, dialect: Dialect) -> object:
@@ -276,3 +300,140 @@ class BigNumber(TypeDecorator[int]):
     def __repr__(self) -> str:
         """As a revision writes it."""
         return "BigNumber()"
+
+
+class FloatNumber(TypeDecorator[float]):
+    """A number with a fraction in 64 bits, such as a measurement; for money there is `Exact`.
+
+    What is no number and the infinite ones are refused: MariaDB and MySQL hold none of them, and
+    SQLite would keep nothing in their place.
+    """
+
+    impl = Double
+    cache_ok = True
+
+    def process_bind_param(self, value: float | None, dialect: Dialect) -> float | None:  # noqa: ARG002 - SQLAlchemy's signature
+        """Refuses a number that is not finite; a zero never keeps a minus."""
+        if value is None:
+            return None
+        number = float(value)
+        if not math.isfinite(number):
+            raise _unfit("not a finite number")
+        return number or 0.0
+
+    def __repr__(self) -> str:
+        """As a revision writes it."""
+        return "FloatNumber()"
+
+
+class JsonValue(TypeDecorator[object]):
+    """A nested value of dicts, lists, texts, numbers, `True`, `False` and `None`.
+
+    `None` as the whole value is no value (`NULL`). Refused is what one of the databases changes or
+    does not hold: a whole number beyond 64 bits, a number that is not finite, a text with a null
+    character, and more than 100 levels.
+    """
+
+    impl = JSON
+    cache_ok = True
+
+    def __init__(self) -> None:
+        super().__init__(none_as_null=True)
+
+    # Any (QUA-02): JSON holds values of every type, as SQLAlchemy declares it.
+    def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[Any]:
+        """A text on SQLite, which would turn a single number into one of its own."""
+        if dialect.name == "sqlite":
+            # Not `type_descriptor`, which takes SQLAlchemy's own column for it.
+            return _SqliteJson(none_as_null=True)
+        return self.impl_instance
+
+    def process_bind_param(self, value: object, dialect: Dialect) -> object:  # noqa: ARG002 - SQLAlchemy's signature
+        """Refuses a value that would not come back the same from every database."""
+        _check_nested(value)
+        return value
+
+    # Any (QUA-02): the type of what is compared, as SQLAlchemy declares it.
+    def coerce_compared_value(self, op: OperatorType | None, value: object) -> Any:
+        """Lets a query reach into the value (`column["key"]`)."""
+        return self.impl_instance.coerce_compared_value(op, value)
+
+    def __repr__(self) -> str:
+        """As a revision writes it."""
+        return "JsonValue()"
+
+
+def _check_nested(value: object) -> None:
+    """Level by level, so that a deep value is refused and never ends Python's own stack."""
+    level = [value]
+    for _depth in range(MOST_LEVELS + 1):
+        nested = [item for item in level if isinstance(item, dict | list | tuple)]
+        for item in level:
+            _check_item(item)
+        if not nested:
+            return
+        level = [below for item in nested for below in _below(item)]
+    raise _unfit(f"a nested value with more than {MOST_LEVELS} levels")
+
+
+def _below(item: dict[object, object] | list[object] | tuple[object, ...]) -> Iterable[object]:
+    return item.values() if isinstance(item, dict) else item
+
+
+def _check_item(item: object) -> None:
+    """Refuses one part of a nested value that a database would change; not what is below it."""
+    match item:
+        case None | bool() | list() | tuple():
+            pass
+        case str():
+            _text(item)
+        case int() | float():
+            if not (item in _WHOLE if isinstance(item, int) else math.isfinite(item)):
+                raise _unfit("a number in a nested value that is too large or not finite")
+        case dict():
+            for key in item:
+                if not isinstance(key, str):
+                    raise _unfit("a nested value with a key that is no text")
+                _text(key)
+        case _:
+            raise _unfit(f"{type(item).__name__} in a nested value")
+
+
+class _SqliteExact(Text):
+    """The column of an `Exact` in a SQLite file: its digits in its name, its order in SQLite."""
+
+    def __init__(self, precision: int, scale: int) -> None:
+        super().__init__(collation=DECIMAL_COLLATION)
+        self.precision = precision
+        self.scale = scale
+
+
+class _SqliteJson(sqlite.JSON):
+    """The column of a `JsonValue` in a SQLite file."""
+
+
+def _name_exact(element: _SqliteExact, _compiler: object, **_options: object) -> str:
+    return f"{SQLITE_EXACT}({element.precision}, {element.scale}) COLLATE {DECIMAL_COLLATION}"
+
+
+def _name_json(_element: _SqliteJson, _compiler: object, **_options: object) -> str:
+    return SQLITE_JSON
+
+
+compiles(_SqliteExact, "sqlite")(_name_exact)
+compiles(_SqliteJson, "sqlite")(_name_json)
+# What a column of these names is when SQLAlchemy reads it from a SQLite file.
+ischema_names[SQLITE_EXACT] = Exact
+ischema_names[SQLITE_JSON] = JsonValue
+
+
+def _never_twice(table: Table, connection: Connection, **_options: object) -> None:
+    """A primary key that counts up gives no number twice on SQLite either, as on the servers.
+
+    Without it SQLite gives the number of a removed last row again.
+    """
+    if connection.dialect.name == "sqlite" and table.autoincrement_column is not None:
+        table.dialect_options["sqlite"]["autoincrement"] = True
+
+
+event.listen(Table, "before_create", _never_twice)
