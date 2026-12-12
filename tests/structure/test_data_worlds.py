@@ -5,7 +5,7 @@ Each world of data has its tool, and its packages are imported only in the place
 | World | Tool | Place |
 | --- | --- | --- |
 | files on `/data` and the external paths | fsspec, boltons, pathvalidate | file gateway (DAT-01) |
-| an external relational database | SQLAlchemy, Alembic, psycopg | its gateway (DAT-13) |
+| an external relational database | SQLAlchemy, Alembic, psycopg, PyMySQL | its gateway (DAT-13) |
 | the program's documents | TinyDB with smartcache | `platform/documents.py` (DAT-07) |
 | services outside the program | httpx2 | `platform/outgoing.py` (UI-20) |
 | notifications | Apprise | `platform/notify.py` (UI-16) |
@@ -34,6 +34,7 @@ TOOLS = {
     "sqlalchemy": "the relational database gateway",
     "alembic": "the relational database gateway",
     "psycopg": "the relational database gateway",
+    "pymysql": "the relational database gateway",
     "tinydb": "the documents",
     "tinydb_smartcache": "the documents",
     "httpx2": "the one way out",
@@ -45,7 +46,7 @@ TOOLS = {
     "webdav4": "the WebDAV adapter of the file gateway",
 }
 _FILES = frozenset({"fsspec", "boltons", "pathvalidate"})
-_DATABASES = frozenset({"sqlalchemy", "alembic", "psycopg"})
+_DATABASES = frozenset({"sqlalchemy", "alembic", "psycopg", "pymysql"})
 # Where each tool may be imported: a folder ends with `/`, a pattern holds `*`.
 PLACES: dict[str, frozenset[str]] = {
     "src/app/platform/gateways/file_gateway/": _FILES,

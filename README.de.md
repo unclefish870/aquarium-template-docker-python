@@ -37,9 +37,9 @@ die in einem Container auf deinem Heimserver oder NAS läuft. Es liefert den Tei
 werden, Daten, die gesichert werden, Caches und Logs, die in ihren Grenzen bleiben, und einen Build, den du
 wiederholen kannst.
 
-Es ist für mittelgroße Programme gemacht. Dein Programm ist ein Container, und daneben können weitere Container
-laufen. Heute ist das auf Wunsch eine Datenbank: ein PostgreSQL aus `compose.database.yaml`, für Arbeitsdaten in einer
-externen Datenbank. Ein Archiv für Rechnungen und Belege, ein Werkzeug für eine Foto- oder Mediensammlung, ein
+Es ist für mittelgroße Programme gemacht. Dein Programm ist ein Container, und daneben können weitere Container laufen.
+Heute ist das auf Wunsch eine Datenbank: PostgreSQL, MariaDB oder MySQL aus `compose.database.yaml`, für Arbeitsdaten
+in einer externen Datenbank. Ein Archiv für Rechnungen und Belege, ein Werkzeug für eine Foto- oder Mediensammlung, ein
 Inventar für dein Zuhause oder dein Netzwerk, ein Sammler, der Messwerte nach Zeitplan holt und als Diagramme zeigt:
 Das sind nur Beispiele, und es ist Raum für viele weitere Ideen.
 
@@ -120,7 +120,7 @@ nicht nutzt, mit seinem Code, seinen Tests, Paketen und Texten.
 | `two-factor` | Anmeldung mit einem zweiten Faktor aus einer Authenticator-App, mit Wiederherstellungscodes |
 | `backup-encryption` | Sicherungen, die mit einem Passwort verschlüsselt sind |
 | `external-access` | andere Programme erreichen deines von außen: Zugriffstoken, OAuth-Clients, MCP für KI-Agenten, eine API-Referenz |
-| `external-db` | Arbeitsdaten in einer externen Datenbank, zum Beispiel PostgreSQL in einem eigenen Container |
+| `external-db` | Arbeitsdaten in einer externen Datenbank, zum Beispiel PostgreSQL oder MariaDB in einem eigenen Container |
 | `installable-app` | die Web-App lässt sich aus dem Browser installieren, mit eigenem Icon und Fenster |
 | `feedback` | ein Ton, eine gesprochene Meldung oder eine Systembenachrichtigung, wenn einer deiner Jobs fertig ist |
 | `dashboard` | eine Ansicht, deren Kacheln jeder Benutzer anordnet und in der Größe ändert |
@@ -131,7 +131,7 @@ nicht nutzt, mit seinem Code, seinen Tests, Paketen und Texten.
 
 | | Heute | Kommt |
 | --- | --- | --- |
-| Externe Datenbanken, über das Gateway für relationale Datenbanken | PostgreSQL | weitere Datenbanken sind geplant |
+| Externe Datenbanken, über das Gateway für relationale Datenbanken | PostgreSQL; MariaDB; MySQL; eine SQLite-Datei auf einer lokalen Platte | weitere Datenbanken sind geplant |
 | Speicher für Arbeitsdateien, über das Datei-Gateway | lokale Ordner; eingebundene Freigaben über SMB/CIFS oder NFS, etwa ein NAS oder eine Windows-Freigabe; Ordner auf WebDAV-Servern, etwa Nextcloud, ownCloud oder ein NAS; Ordner auf SFTP-Servern | weitere Arten von Speicher sind geplant |
 
 Diese Liste ist keine Grenze. Eine Datenbank oder eine Art von Speicher, die nicht darauf steht, lässt sich als Adapter
@@ -499,7 +499,7 @@ Code, wo keines passt, und eine kurze Notiz zur Wahl.
 | Zweck | Werkzeug | Warum dieses |
 | --- | --- | --- |
 | Arbeitsdateien | [das Datei-Gateway](docs/architecture.md#the-glass-wall), auf [fsspec](https://github.com/fsspec/filesystem_spec) und [boltons](https://github.com/mahmoud/boltons) | ein Weg nach `/data`, zu eingebundenen Ordnern und zu Ordnern auf WebDAV- und SFTP-Servern, mit atomarem Schreiben |
-| Eine externe Datenbank | [das Gateway für relationale Datenbanken](docs/architecture.md#the-glass-wall), auf [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic) und [psycopg](https://github.com/psycopg/psycopg) | heute [PostgreSQL](https://github.com/postgres/postgres), weitere sind geplant; eine Datenbank, die nicht auf der Liste steht, kommt als Adapter hinter das Gateway |
+| Eine externe Datenbank | [das Gateway für relationale Datenbanken](docs/architecture.md#the-glass-wall), auf [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic), [psycopg](https://github.com/psycopg/psycopg) und [PyMySQL](https://github.com/PyMySQL/PyMySQL) | heute [PostgreSQL](https://github.com/postgres/postgres), [MariaDB](https://github.com/MariaDB/server), [MySQL](https://github.com/mysql/mysql-server) und eine [SQLite](https://github.com/sqlite/sqlite)-Datei, weitere sind geplant; eine Datenbank, die nicht auf der Liste steht, kommt als Adapter hinter das Gateway |
 | Aufrufe anderer Dienste | [httpx2](https://github.com/pydantic/httpx2) | ein Weg nach draußen, mit Zeitgrenzen und Prüfungen der Adresse |
 | Wiederholungen | [stamina](https://github.com/hynek/stamina) | begrenzte Wiederholungen mit wachsenden Pausen an Gateways, Benachrichtigungen und externen Werkzeugen |
 | Benachrichtigungen | [Apprise](https://github.com/caronc/apprise) | eine Bibliothek für viele Dienste |
@@ -687,7 +687,7 @@ starten.
 | `tests/` | die Tests nach Art: `unit`, `integration`, `contract`, `structure`, `browser`, `e2e` |
 | `scripts/` | die Befehle der Tabelle oben |
 | `toolchain/` | ein lokaler Cache für die wenigen Build-Dateien ohne verlässliche Quelle; Git ignoriert ihn |
-| `Dockerfile`, `compose.yaml`, `compose.dev.yaml`, `compose.database.yaml`, `.env.example` | das Image, das Programm im Betrieb, der Dev-Container, ein PostgreSQL für den Baustein `external-db`, die Werte für deinen Rechner |
+| `Dockerfile`, `compose.yaml`, `compose.dev.yaml`, `compose.database.yaml`, `.env.example` | das Image, das Programm im Betrieb, der Dev-Container, PostgreSQL, MariaDB oder MySQL für den Baustein `external-db`, die Werte für deinen Rechner |
 | `pyproject.toml`, `uv.lock` | das Projekt, seine Python-Pakete und die Konfiguration der Werkzeuge |
 | `.devcontainer/` | der Dev-Container für Editoren |
 | `biome.json`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitignore`, `.dockerignore` | die Einstellungen der Prüfungen, der Hooks, von Git und von Docker |
@@ -772,7 +772,8 @@ Seite und die Dokumente in [`docs`](docs).
 
 **Grenzen, die du kennen solltest.** Aquarium-Programme rechnen nur auf der CPU, und ein Container arbeitet mit den
 Daten einer Installation zugleich, es gibt also keine Skalierung über mehrere Maschinen. Die internen Daten brauchen
-eine lokale Platte. PostgreSQL ist die externe Datenbank, die heute getestet ist, und weitere sind geplant.
+eine lokale Platte. PostgreSQL, MariaDB, MySQL und eine SQLite-Datei sind die externen Datenbanken, die heute getestet
+sind, und weitere sind geplant.
 
 ## FAQ
 

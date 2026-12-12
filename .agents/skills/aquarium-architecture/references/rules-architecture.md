@@ -356,7 +356,7 @@ Sanctum (DAT-01). Each world of data has exactly one tool, and nothing reaches i
 | every other file on `/config` | Sanctum | `ConfigFiles` | `platform/config_files.py` |
 | the caches | Sanctum | Aquarium Halo: Halo 1, the blade cache, and Halo 2, the rack cache (DAT-18) | `platform/cache_blade.py`, `platform/cache_backend.py` |
 | files on `/data` and the external paths | gateway | the file gateway: fsspec, boltons (atomic writes), pathvalidate (names); webdav4, sshfs and asyncssh for a remote area | `platform/gateways/file_gateway/` |
-| an external relational database | gateway | the relational database gateway: SQLAlchemy, Alembic, psycopg (block `external-db`) | `platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` |
+| an external relational database | gateway | the relational database gateway: SQLAlchemy, Alembic, psycopg, PyMySQL (block `external-db`) | `platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` |
 | services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `platform/outgoing.py`, `platform/outgoing_requests.py`, `platform/outgoing_httpx.py` |
 | notifications | way out | Apprise (UI-16) | `platform/notify.py` |
 

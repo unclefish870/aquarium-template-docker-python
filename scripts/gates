@@ -9,7 +9,8 @@
 #                                  the security gate (SEC-13), the image build, the ldd gate (CTR-10), the end-to-end
 #                                  tests of the image and the load test against it
 # aquarium:begin block external-db
-#                                  and of the relational database gateway against PostgreSQL
+#                                  and of the relational database gateway against PostgreSQL, MariaDB
+#                                  and MySQL
 # aquarium:end block external-db
 #   scripts/gates mutation [--all] milestone end: mutation testing (QUA-11) of the files changed since the last green
 #                                  mutation run, unless config/build/gates.toml turns it off; --all mutates everything,
@@ -571,7 +572,7 @@ image_gates() {
   case $DEPTH in short) LOAD_SECONDS=0 ;; standard) LOAD_SECONDS=10 ;; *) LOAD_SECONDS=30 ;; esac
   LOAD_SECONDS=$LOAD_SECONDS tests/e2e/serve "$image"
   # aquarium:begin block external-db
-  echo "== end-to-end tests of the relational database gateway against PostgreSQL"
+  echo "== end-to-end tests of the relational database gateway against PostgreSQL, MariaDB and MySQL"
   tests/e2e/database "$image"
   # aquarium:end block external-db
 }

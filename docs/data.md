@@ -26,18 +26,33 @@ its own folder `program/<module>/`, with its own entry.
 <!-- aquarium:begin block external-db -->
 ## The external database
 
-The program supports one kind of external database: **PostgreSQL** (SQLAlchemy's dialect `postgresql+psycopg`, tested
-against PostgreSQL 18). It holds working data in tables of the program's own, and it belongs to the program alone: a
-restore replaces everything in its schema. How to set it up: [installation.md](installation.md#external-database).
+The program supports four external databases; `DB_DIALECT` chooses one:
+
+| Database | `DB_DIALECT` | Tested against | Oldest version | Migrates | In the backup |
+| --- | --- | --- | --- | --- | --- |
+| **PostgreSQL**, the recommended one | `postgresql+psycopg` | 19.0 | – | at every start | yes |
+| **MariaDB** | `mariadb+pymysql` | 12.3 | 10.11 | with `migrate external` | no |
+| **MySQL** | `mysql+pymysql` | 9.7 | 8.4 | with `migrate external` | no |
+| **SQLite**, a file on a local disk | `sqlite` | 3 | – | at every start | no |
+
+It holds working data in tables of the program's own, and it belongs to the program alone: a restore replaces
+everything in its schema. With a database that no backup can hold, a backup fails with `external_backup_unsupported`
+instead of leaving it out silently. How to set it up: [installation.md](installation.md#external-database).
 
 - **Tables and revisions.** The modules' tables are SQLAlchemy models; each change of them is an Alembic revision in
   `src/app/platform/gateways/relational_gateway/migrations/versions/` (`scripts/external_migration.py` writes one from
   the models, in the dev container). A revision only goes forward and widens first: a new column comes, the data moves,
   and the old column goes in a later version, so that the previous version still runs on the data until the update.
 - **Migrations.** At every start, after the program's own databases, the program brings the external database to the
-  revisions of its version (`external_db.migrate: start`, PostgreSQL migrates in one transaction); with `command`
-  only `migrate external` does it, and until then the commands that need the database fail with
-  `external_db_outdated`. A database from a newer version is refused.
+  revisions of its version (`external_db.migrate: start`), in one transaction that a failure takes back. MariaDB and
+  MySQL cannot take back a changed table, so there, and everywhere with `command`, only `migrate external` does it, and
+  until then the commands that need the database fail with `external_db_outdated`. A run that fails there keeps the
+  revisions recorded before it, and the next run goes on after them. A database from a newer version is refused.
+- **The same on all four.** Models and revisions use only the column types of
+  `src/app/platform/gateways/relational_gateway/types.py` (a test checks it), so one chain of revisions serves every
+  database. Texts differ by capitals, accents and trailing spaces, times are in UTC, exact decimals come back digit by
+  digit, and a value that does not fit is refused (`external_db_value`), never cut. Only the order of texts is each
+  database's own.
 - **Away.** While the database cannot be reached, the program runs on: the status page, `status` and `/metrics` name
   it, `health` stays healthy, and only the commands that need it fail (exit code `4`).
 - **A database another system owns** is only read, never migrated and never backed up; the program reads its tables

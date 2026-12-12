@@ -3434,7 +3434,7 @@ package or tool to take, and its license, in `aquarium-stack`.
 | `config/build/targets.toml` | base image, uv, Python, tools, Debian snapshot and groups, every archived file with SHA-256 | `scripts/update_toolchain`, `scripts/mirror_images`; by hand only a version or a group |
 | `compose.yaml` | the program as it runs on a target: one service `app` with the hardening | the agent with every run setting (§5) |
 | `compose.dev.yaml`, `.devcontainer/` | the dev container: the stage `dev`, the source at `/app`, the host user's ID | rarely |
-| `compose.database.yaml` | with the block `external-db`: the password as a Docker secret, PostgreSQL in the profile `postgres` | the agent, with the block |
+| `compose.database.yaml` | with the block `external-db`: the password as a Docker secret, PostgreSQL, MariaDB and MySQL in the profiles `postgres`, `mariadb` and `mysql` | the agent, with the block |
 | `config/build/environment.toml`, `.env.example` | every value a user may put into `.env`, with its help, type and default | the agent, with every new variable (a test compares them with `compose.yaml`) |
 | `toolchain/` | the local cache of archived files (browser, source archive of sqlite-multiwriter, kept images); ignored by Git but its `README.md` and `.dockerignore` | `scripts/update_toolchain fetch`, which `scripts/dev` runs |
 | `deploy/<target>/` | one file per deployment target the user chose (SET-06) | the agent, in the setup step and with every run setting (§7) |
@@ -3541,7 +3541,7 @@ Skeletons per system, the translation of the Unraid XML, the test as commands, `
 | structural tests | pins equal, `.dockerignore` admits every source, labels match, environment listing matches Compose, Debian snapshot is the only source | part of `scripts/gates fast` |
 | image build | the Dockerfile builds offline after `fetch`, for this architecture | `docker compose build app` |
 | ldd gate | every bundled binary finds its libraries in the image and the dev image | part of the image gates |
-| end-to-end tests | the image starts, serves, stops cleanly; with `external-db` against PostgreSQL | `tests/e2e/run`, `serve`, `database` through the image gates |
+| end-to-end tests | the image starts, serves, stops cleanly; with `external-db` against PostgreSQL, MariaDB and MySQL | `tests/e2e/run`, `serve`, `database` through the image gates |
 | image gates | build, ldd gate, end-to-end tests, load test | `scripts/gates check` (when the change reaches the image) or `full`, on the host |
 | deployment files | §7 | by hand, per file |
 
@@ -3980,16 +3980,17 @@ Per system:
 | Docker/Compose | `deploy/compose/compose.yaml` | `docker compose up -d` | `compose.yaml` with `image:` instead of `build:`; host paths and port from `.env` as there |
 | Another system | `deploy/<target>/compose.yaml` when it takes Compose files, otherwise the system's own form, which the user shows (its import dialog or an example file) | as the user shows | the same list; what the system cannot express (for example secrets as files) the agent tells the user before writing, and `docs/installation.md` says it |
 
-**External database** (block `external-db`, DAT-13). The program's file gets `DB_HOST`, `DB_PORT`, `DB_NAME` and
-`DB_USER` as variables, and the password as the user chose (`db_password_way`, SEC-05): the file at
+**External database** (block `external-db`, DAT-13). The program's file gets `DB_DIALECT`, `DB_HOST`, `DB_PORT`,
+`DB_NAME` and `DB_USER` as variables, and the password as the user chose (`db_password_way`, SEC-05): the file at
 `/run/secrets/db_password`, or the variable `DB_PASSWORD` whose value the user enters on the system (on Unraid a
 `Config` with `Mask="true"`, in Portainer a stack variable; with plain Compose in `.env`, SEC-05). Unless the user
-already runs a server, the PostgreSQL server comes with it, from the official image by digest as in
+already runs a server, the one they chose comes with it, from the official image by digest as in
 `compose.database.yaml` (`config/build/targets.toml`): on the Compose systems as a second service in the same file, as
 there; on Unraid as a second XML, `deploy/unraid/<program>-db.xml`, with its data in `/mnt/cache/appdata/<program>-db`
 (local, like `/config`), no published port, both containers in a Docker network of their own (`Network` a custom
 network, created once) and `DB_HOST` the server's container name, and its password by the same way
-(`POSTGRES_PASSWORD_FILE` or `POSTGRES_PASSWORD`). The start test runs both containers together.
+(`POSTGRES_PASSWORD_FILE` or `POSTGRES_PASSWORD`; for MariaDB and MySQL as in `compose.database.yaml`). A SQLite file
+has no server: its folder is a mount of its own on a local disk. The start test runs both containers together.
 
 The table is the reference. If a system on the user's machine shows another menu or format, what the user sees wins:
 the agent adapts the file, the start test below proves it, and `docs/installation.md` notes the difference.
@@ -4239,13 +4240,14 @@ which is expected:
 
 ## 5. The external database
 
-With the block `external-db`, the program's file gets `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the password by
-`db_password_way`: the secret `db_password`, or the variable `DB_PASSWORD` (`Mask="true"` on Unraid, a stack variable in
-Portainer, `.env` with Compose). Unless the user already runs a server, PostgreSQL comes along, from its image by
-digest as in `compose.database.yaml`: a second service in the same Compose file, in an internal network without a
-published port; on Unraid a second file `deploy/unraid/<program>-db.xml` with its data in
+With the block `external-db`, the program's file gets `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the
+password by `db_password_way`: the secret `db_password`, or the variable `DB_PASSWORD` (`Mask="true"` on Unraid, a
+stack variable in Portainer, `.env` with Compose). Unless the user already runs a server, the one they chose comes
+along, from its image by digest as in `compose.database.yaml`: a second service in the same Compose file, in an
+internal network without a published port; on Unraid a second file `deploy/unraid/<program>-db.xml` with its data in
 `/mnt/cache/appdata/<program>-db`, both containers in a custom Docker network created once, `DB_HOST` the server's
-container name. The start test runs both together.
+container name. The start test runs both together. A SQLite file needs no second container: its folder is one more
+mount, on a local disk (on Unraid `/mnt/cache/…`, never `/mnt/user/…`), and `DB_NAME` its path in the container.
 
 ## 6. The memory limit
 
@@ -4772,8 +4774,8 @@ path in the container; `command:` and `entrypoint:` are replaced whole.
 | `stop_grace_period:` | how long `docker stop` waits after the stop signal before it kills (default 10 s) | `60s` |
 | `restart:` | `no`, `always`, `on-failure[:n]`, `unless-stopped` | `unless-stopped` |
 | `healthcheck:` | replaces the image's health check (`test`, `interval`, `timeout`, `retries`, `start_period`, `start_interval`, `disable: true`) | not set: the image's check applies; never `disable` |
-| `depends_on: {<service>: {condition: service_healthy}}` | start order: `service_started` (default), `service_healthy`, `service_completed_successfully` | the program after its PostgreSQL server in `compose.database.yaml` |
-| `profiles: [<name>]` | a service starts only with `--profile <name>` or `COMPOSE_PROFILES=<name>` in `.env` | PostgreSQL in the profile `postgres` |
+| `depends_on: {<service>: {condition: service_healthy}}` | start order: `service_started` (default), `service_healthy`, `service_completed_successfully` | the program after its database server in `compose.database.yaml` |
+| `profiles: [<name>]` | a service starts only with `--profile <name>` or `COMPOSE_PROFILES=<name>` in `.env` | PostgreSQL in the profile `postgres`, MariaDB in `mariadb`, MySQL in `mysql` |
 | `mem_limit:` | the container's memory limit | only on the user's yes (CTR-12) |
 | `x-<name>:` at the top level | an extension Compose ignores; systems read their own (`x-casaos`) | CasaOS |
 
@@ -4843,8 +4845,9 @@ container does not start. The binding rules are CTR-07, CTR-10, CTR-12 and CTR-1
 | no `command:`, no `user:` | the image starts `serve` as `10001:0` | a deployment file sets `user:` to the owner of the host folders |
 
 `compose.database.yaml` (block `external-db`) adds the password as the Docker secret `db_password` and, in the profile
-`postgres`, a PostgreSQL server by digest in an internal network with no published port. `.env` switches it on with
-`COMPOSE_FILE` and `COMPOSE_PROFILES`.
+`postgres`, `mariadb` or `mysql`, that server by digest in an internal network with no published port, always under the
+name `db`. `.env` switches it on with `COMPOSE_FILE` and `COMPOSE_PROFILES`, and names MariaDB or MySQL in
+`DB_DIALECT`.
 
 ## 2. Adding a run setting
 
@@ -6792,7 +6795,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM and sqlite-multiwriter, migrations per app (DAT-04, DAT-11, DAT-14) | the program's own information first in the database; every process writes at once, every write transaction runs again after a conflict; never plain SQLite as a fallback | base |
 | Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
 | Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14); for a remote area webdav4 on the httpx bridge (WebDAV) and sshfs with asyncssh (SFTP) (DAT-01, UI-20) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
-| External database | SQLAlchemy 2 (ORM for the program's own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
+| External database | SQLAlchemy 2 (ORM for the program's own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5`, `PyMySQL` (DAT-13) | PostgreSQL, MariaDB, MySQL, a SQLite file; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` or a file | building block `external-db` |
 | Retries on the way out | `stamina` (file gateway, relational database gateway, notifications, tool runner) | growing waits with a limit, then an error after ARC-09 | base |
 | External programs | the tool runner `platform/tools.py`, one wrapper per tool behind a port, the tool directory (SEC-02) | never `subprocess` anywhere else; a job starts only while its tools are there and fit | base |
 | Notifications to the outside | Apprise in `platform/notify.py` (UI-16) | chosen log events; the service is the user's, its URLs a Docker secret; never a client per service | base |
@@ -9397,7 +9400,7 @@ Direct dependencies are pinned exactly (`==` in `pyproject.toml`, exact versions
 time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`),
 npm packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting
 time; `scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
-project without GitHub has none. The base image, uv and PostgreSQL are not Dependabot's: their digests live in
+project without GitHub has none. The base image, uv and the database servers are not Dependabot's: their digests live in
 `config/build/targets.toml` and follow `scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are
 the dev image's own tools (`repo: local`). Dependabot pull requests receive a read-only token and change only the lock
 or pinning files; with the GitHub CI they build the dev image from those files in the CI cache without pushing an

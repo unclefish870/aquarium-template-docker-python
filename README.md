@@ -35,8 +35,8 @@ Aquarium is a starting point for programs that are meant to stay: a complete web
 running in one container on your home server or NAS. It supplies the part underneath: processes that are supervised,
 data that is backed up, caches and logs that stay within bounds, and a build you can repeat.
 
-It is made for mid-sized programs. Your program is one container, and other containers can run beside it. Today that
-is a database if you want one: a PostgreSQL container from `compose.database.yaml`, for working data in an external
+It is made for mid-sized programs. Your program is one container, and other containers can run beside it. Today that is
+a database if you want one: PostgreSQL, MariaDB or MySQL from `compose.database.yaml`, for working data in an external
 database. An archive for invoices and receipts, a tool for a photo or media collection, an inventory for your home or
 your network, a collector that fetches readings on a schedule and shows them as charts: these are only examples, and
 there is room for many more ideas.
@@ -114,7 +114,7 @@ packages and texts.
 | `two-factor` | sign-in with a second factor from an authenticator app, with recovery codes |
 | `backup-encryption` | backups encrypted with a password |
 | `external-access` | other programs reach yours from outside: access tokens, OAuth clients, MCP for AI agents, an API reference |
-| `external-db` | working data in an external database, for example PostgreSQL in a container of its own |
+| `external-db` | working data in an external database, for example PostgreSQL or MariaDB in a container of its own |
 | `installable-app` | the web app installs from the browser, with its own icon and window |
 | `feedback` | a sound, a spoken message or a system notification when one of your jobs has ended |
 | `dashboard` | a view whose tiles each user arranges and resizes |
@@ -125,7 +125,7 @@ packages and texts.
 
 | | Today | Coming |
 | --- | --- | --- |
-| External databases, through the relational database gateway | PostgreSQL | further databases are planned |
+| External databases, through the relational database gateway | PostgreSQL; MariaDB; MySQL; a SQLite file on a local disk | further databases are planned |
 | Storage for working files, through the file gateway | local folders; mounted shares over SMB/CIFS or NFS, such as a NAS or a Windows share; folders on WebDAV servers, such as Nextcloud, ownCloud or a NAS; folders on SFTP servers | further kinds of storage are planned |
 
 This list is not a limit. A database or a kind of storage that is not on it can be added as an adapter behind its
@@ -485,7 +485,7 @@ choice.
 | Purpose | Tool | Why this one |
 | --- | --- | --- |
 | Working files | [the file gateway](docs/architecture.md#the-glass-wall), on [fsspec](https://github.com/fsspec/filesystem_spec) and [boltons](https://github.com/mahmoud/boltons) | one way to `/data`, to mounted folders and to folders on WebDAV and SFTP servers, with atomic writes |
-| An external database | [the relational database gateway](docs/architecture.md#the-glass-wall), on [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic) and [psycopg](https://github.com/psycopg/psycopg) | [PostgreSQL](https://github.com/postgres/postgres) today, more are planned; a database that is not on the list comes as an adapter behind the gateway |
+| An external database | [the relational database gateway](docs/architecture.md#the-glass-wall), on [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy), [Alembic](https://github.com/sqlalchemy/alembic), [psycopg](https://github.com/psycopg/psycopg) and [PyMySQL](https://github.com/PyMySQL/PyMySQL) | [PostgreSQL](https://github.com/postgres/postgres), [MariaDB](https://github.com/MariaDB/server), [MySQL](https://github.com/mysql/mysql-server) and a [SQLite](https://github.com/sqlite/sqlite) file today, more are planned; a database that is not on the list comes as an adapter behind the gateway |
 | Calls to other services | [httpx2](https://github.com/pydantic/httpx2) | one way out, with time limits and checks of the address |
 | Retries | [stamina](https://github.com/hynek/stamina) | bounded retries with backoff on gateways, notifications and external tools |
 | Notifications | [Apprise](https://github.com/caronc/apprise) | one library for many services |
@@ -671,7 +671,7 @@ themselves.
 | `tests/` | the tests by kind: `unit`, `integration`, `contract`, `structure`, `browser`, `e2e` |
 | `scripts/` | the commands of the table above |
 | `toolchain/` | a local cache for the few build files that have no dependable source; Git ignores it |
-| `Dockerfile`, `compose.yaml`, `compose.dev.yaml`, `compose.database.yaml`, `.env.example` | the image, the program as it runs, the dev container, a PostgreSQL container for the `external-db` block, the values for your machine |
+| `Dockerfile`, `compose.yaml`, `compose.dev.yaml`, `compose.database.yaml`, `.env.example` | the image, the program as it runs, the dev container, a PostgreSQL, MariaDB or MySQL container for the `external-db` block, the values for your machine |
 | `pyproject.toml`, `uv.lock` | the project, its Python packages and the configuration of the tools |
 | `.devcontainer/` | the dev container for editors |
 | `biome.json`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitignore`, `.dockerignore` | the settings of the checks, the hooks, Git and Docker |
@@ -752,7 +752,7 @@ and the documents in [`docs`](docs).
 
 **Limits you should know.** Aquarium programs compute on the CPU only, and one container works with the data of one
 installation at a time, so there is no scaling across several machines. The internal data needs a local disk.
-PostgreSQL is the external database that is tested today, and more are planned.
+PostgreSQL, MariaDB, MySQL and a SQLite file are the external databases tested today, and more are planned.
 
 ## FAQ
 

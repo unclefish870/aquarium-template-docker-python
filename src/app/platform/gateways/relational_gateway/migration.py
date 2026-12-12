@@ -1,12 +1,16 @@
 """The migrations of the external database with Alembic (DAT-13, DAT-04).
 
 One chain of revisions in `migrations/versions/` for the program's own database; a foreign
-database is never migrated. Only forward: a revision has no way back, a failed migration is rolled
-back by the database, as all pending revisions run in one transaction.
+database is never migrated. Only forward: a revision has no way back. On PostgreSQL and SQLite,
+whose changes of tables belong to a transaction, all pending revisions run in one, and a failed
+one takes the whole run back. MariaDB and MySQL commit every change of a table at once: each
+revision is recorded as soon as it is done, and one that fails halfway leaves its first changes
+behind, so a revision for them changes one table.
 
 - At the start: after the migrations of the SQLite files, guarded by the same update (a failed
-  migration puts the SQLite files back too). Only on PostgreSQL, whose DDL is transactional, and
-  only with `external_db.migrate` at `start`; an advisory lock lets one process migrate at a time.
+  migration puts the SQLite files back too). Only where a failed run is taken back as a whole, and
+  only with `external_db.migrate` at `start`; a lock lets one process migrate at a time
+  (`dialects.migration_lock`). On MariaDB and MySQL an administrator runs `migrate external`.
   A database that is away or newer than this version does not stop the start: the status names it,
   and only the commands that need the database fail.
 - The stamp `/config/external_db.revision` records the database and the revisions it was last
@@ -20,6 +24,7 @@ back by the database, as all pending revisions run in one transaction.
 import hashlib
 import logging
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -31,8 +36,8 @@ from app.platform.gateways.relational_gateway.connection import (
     ExternalDatabase,
     ExternalDatabaseOutdatedError,
     ExternalDatabaseUnavailableError,
-    capabilities_of,
 )
+from app.platform.gateways.relational_gateway.dialects import migration_lock
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -44,8 +49,6 @@ logger = logging.getLogger(__name__)
 FOLDER = Path(__file__).with_name("migrations")
 VERSIONS = FOLDER / "versions"
 STAMP = "external_db.revision"
-# The key of PostgreSQL's advisory lock while a process migrates; any fixed number ("AQUA").
-LOCK_KEY = 0x41515541
 # Which revisions a new one gets: `0001`, `0002`, … in the order they were made.
 FILE_TEMPLATE = "%%(rev)s_%%(slug)s"
 
@@ -142,7 +145,11 @@ def unknown_revisions(revisions: Sequence[str], versions: Path = VERSIONS) -> tu
 
 
 def upgrade_on(connection: Connection, target: str, versions: Path = VERSIONS) -> None:
-    """Runs the revisions up to `target` inside the transaction the connection has begun."""
+    """Runs the revisions up to `target`.
+
+    Inside the transaction the connection has begun; without one, as on MariaDB and MySQL, each
+    revision is committed with its record.
+    """
     from alembic import command  # noqa: PLC0415 - only with a database
 
     config = alembic_config(versions)
@@ -216,7 +223,7 @@ class ExternalMigrations:
         return schema.pending
 
     def upgrade(self, before: Callable[[], object] | None = None) -> tuple[Revision, ...]:
-        """Applies every pending revision in one transaction, one process at a time.
+        """Applies every pending revision, one process at a time.
 
         Args:
             before: Makes the backup first, when revisions are pending and the database holds
@@ -246,10 +253,14 @@ class ExternalMigrations:
             before: Makes the backup first, see `upgrade`.
 
         Raises:
+            ConfigError: The database is a SQLite file on a network or FUSE file system.
             Exception: A revision failed; its transaction is rolled back, and the caller puts the
                 SQLite files of an update back.
         """
-        if not self._database.configured or not self.automatic or self._stamped():
+        if not self._database.configured:
+            return
+        self._database.require_place()
+        if not self.automatic or self._stamped():
             return
         try:
             self.upgrade(before)
@@ -274,16 +285,21 @@ class ExternalMigrations:
             )
 
     def _apply(self) -> tuple[Revision, ...]:
-        """Runs the pending revisions in one transaction under the lock.
+        """Runs the pending revisions under the lock, in one transaction where one can hold them.
 
         Another process may have migrated meanwhile: the revisions are read again once the lock
         is held.
         """
-        with self._database.connection() as connection, connection.begin():
-            if capabilities_of(connection.dialect.name).migration_lock:  # until the end
-                connection.exec_driver_sql("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))
+        whole = self._database.capabilities.transactional_ddl
+        with (
+            self._database.connection() as connection,
+            connection.begin() if whole else nullcontext(),
+            migration_lock(connection),
+        ):
             schema = read_schema(connection, self._versions)
             self._refuse_newer(schema)
+            if not whole:
+                connection.commit()  # the reading transaction; Alembic begins one per revision
             if schema.pending:
                 upgrade_on(connection, "heads", self._versions)
         for revision in schema.pending:

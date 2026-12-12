@@ -508,10 +508,10 @@ texts = [
 identifiers = ["useCues", "CuesCard", "WorkbenchCues", "vue.cues", "ui.sounds", "ui.speech", "ui.notifications"]
 
 [block.external-db]
-# the relational database gateway: the program's own external database through SQLAlchemy, psycopg and libpq
-# (DAT-13); silent and never loaded while DB_HOST is empty
+# the relational database gateway: the program's own external database through SQLAlchemy: PostgreSQL with
+# psycopg and libpq, MariaDB and MySQL with PyMySQL, a SQLite file (DAT-13); silent and never loaded without one
 kind = "asked"
-about = "The program keeps working data in an external database (PostgreSQL)."
+about = "The program keeps working data in an external database (PostgreSQL, MariaDB, MySQL or a SQLite file)."
 files = [
     "compose.database.yaml", "src/app/platform/gateways/relational_gateway/*.py",
     "src/app/platform/gateways/relational_gateway/migrations/*.py",
@@ -526,14 +526,17 @@ files = [
     "scripts/external_migration.py", "tests/unit/platform/test_relational_gateway.py",
     "tests/unit/platform/test_relational_gateway_migration.py", "tests/integration/test_external_db_program.py",
     "tests/integration/test_external_db_backup.py", "tests/e2e/database", "tests/browser/test_external_db_restore.py",
-    "tests/contract/test_relational_gateway_contract.py",
+    "tests/contract/test_relational_gateway_contract.py", "tests/unit/platform/test_relational_gateway_tables.py",
 ]
-requirements = ["alembic", "mako", "markupsafe", "psycopg", "sqlalchemy", "typing-extensions"]
+requirements = ["alembic", "mako", "markupsafe", "psycopg", "pymysql", "sqlalchemy", "typing-extensions"]
 toolchain = ["libpq5"]
 texts = [
     "settings.group.external_db", "settings.label.external_db", "settings.help.external_db",
     "status.connection_name.external_db", "error.external_db_incomplete", "error.external_db_missing",
-    "error.external_db_unavailable", "error.external_db_refused", "error.external_db_outdated", "error.external_backup_failed",
+    "error.external_db_unavailable", "error.external_db_refused", "error.external_db_outdated",
+    "error.external_db_file_unavailable", "error.external_db_file_network", "error.external_db_path",
+    "error.external_db_other_server", "error.external_db_server_old", "error.external_db_migrating",
+    "error.external_db_keys_broken", "error.external_db_value", "error.external_backup_failed",
     "error.external_backup_mismatch", "error.external_backup_unsupported", "error.external_restore_failed",
     "error.external_table_name", "command.restore.arguments.internal-only", "command.migrate_external", "migrate_external",
     "verb.migrate", "status.migrations", "vue.status.migrations_outdated", "vue.status.migrations_too_new",

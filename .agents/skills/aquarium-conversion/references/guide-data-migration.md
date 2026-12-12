@@ -10,7 +10,7 @@ tested, how the result is verified, and how the switch happens with a way back. 
 | --- | --- |
 | its own information (records, lists, settings users made) | tables in `program.sqlite`, documents, or settings: the program's data on `/config` (DAT-01) |
 | files users uploaded or the program produced | a folder on `/data` through the file gateway, or left in place as an external path |
-| a database the user also uses elsewhere | left in place as working data through the block `external-db` (PostgreSQL); another system migrates |
+| a database the user also uses elsewhere | left in place as working data through the block `external-db` (PostgreSQL, MariaDB, MySQL, a SQLite file); another system migrates |
 | accounts and roles | Django's accounts and the program's roles; see §5 |
 | logs and caches | not migrated; logs stay with the old deployment as long as the user wants them |
 

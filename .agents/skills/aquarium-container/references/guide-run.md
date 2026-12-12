@@ -24,8 +24,9 @@ container does not start. The binding rules are CTR-07, CTR-10, CTR-12 and CTR-1
 | no `command:`, no `user:` | the image starts `serve` as `10001:0` | a deployment file sets `user:` to the owner of the host folders |
 
 `compose.database.yaml` (block `external-db`) adds the password as the Docker secret `db_password` and, in the profile
-`postgres`, a PostgreSQL server by digest in an internal network with no published port. `.env` switches it on with
-`COMPOSE_FILE` and `COMPOSE_PROFILES`.
+`postgres`, `mariadb` or `mysql`, that server by digest in an internal network with no published port, always under the
+name `db`. `.env` switches it on with `COMPOSE_FILE` and `COMPOSE_PROFILES`, and names MariaDB or MySQL in
+`DB_DIALECT`.
 
 ## 2. Adding a run setting
 

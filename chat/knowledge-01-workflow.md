@@ -1134,7 +1134,7 @@ mandatory items changes (PLN-07).
 
 Weak: "Which database do you want?" (an expert question asked as a preference, with options the package already
 decides). Strong: "Your statements are files; a database adds a server to run. a) Keep them as files under `/data`
-(recommended: nothing extra to operate) b) An external PostgreSQL database c) Your own answer."
+(recommended: nothing extra to operate) b) An external database, such as PostgreSQL c) Your own answer."
 
 ## 4. Questioning in depth
 
@@ -1599,7 +1599,7 @@ and each part follows its own kind.
 | `doc_languages` | languages of the program's documents (DOC-06): English only, English and German, or German only; the agent recommends English and German to a German-speaking user and advises against German only | expert question (the recommendation follows from the user's language) |
 | `ui_languages` | languages of the program's interface (UI-15): English always, German as a second language if wanted | preference |
 | `building_blocks` | the blocks by need (`sortable`, `dashboard`, `panes`; BLK-02) the program's functions call for, each with the function that needs it; never asked block by block: the agent lists them from the confirmed requirements and the interface concept (BLK-04); the base is always there (STK-03), the asked blocks have their own items, and blocks that turn out unused go in the closing milestone | expert question (the agent's list, confirmed with the plan) |
-| `working_data` | which working data the program processes and where it lives (DAT-01, DAT-02): files under `/data` (local volume or NAS share), folders another program owns as external paths (each with its purpose and whether the program may write there, DAT-01), or an external database (recommended PostgreSQL, block `external-db`, DAT-13; a database another system owns only read); the answers decide what the setup step prunes (`external-db`, `example-db`); the internal data stays on the local `/config` volume | fact (where the data lives today), expert question (where it is kept) |
+| `working_data` | which working data the program processes and where it lives (DAT-01, DAT-02): files under `/data` (local volume or NAS share), folders another program owns as external paths (each with its purpose and whether the program may write there, DAT-01), or an external database (recommended PostgreSQL; MariaDB, MySQL or a SQLite file on a local disk when the user has or wants one, whose data no backup of the program holds; block `external-db`, DAT-13; a database another system owns only read); the answers decide what the setup step prunes (`external-db`, `example-db`); the internal data stays on the local `/config` volume | fact (where the data lives today), expert question (where it is kept) |
 | `data_retention` | how long working data stays (DAT-01, DAT-17): for every folder of the program under `/data` and every table of its own external database, whether the data may grow without end or is removed after a time or beyond a number; the user decides for their program. Removing is a scheduled job of the program (DAT-16), never the clean-up; the answer is the `kept` of the entry in the data map | expert question by the kind of data (what cannot be replaced stays, what can be made again may go); a rule that removes data explicit only: "everything as recommended" never accepts one |
 | `backup` | schedule, encryption, location of `/data` (it holds the backups, BAK-05), how strictly a backup another key signed is treated (`backup.signature`: `soft` restores it with a warning, `strict` asks for its fingerprint, BAK-03), that an external database of the program's own is the second part of every backup and needs room on `/config` (BAK-02), and whether the program also backs up the other working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |
 | `accessibility` | baseline (always) or WCAG 2.2 AA | expert question (baseline, unless the requirements name users who need more) |
@@ -1618,7 +1618,7 @@ and each part follows its own kind.
 | Key | Condition | Content | Kind |
 | --- | --- | --- | --- |
 | `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
-| `further_targets` | `working_data` names a database or a kind of storage the template does not support (DAT-01: local disks and mounted SMB or NFS shares; DAT-13: PostgreSQL) | for each such target, whether the agent adds an adapter behind its gateway (ARC-14, "Adding a target"); the agent says what the adapter takes and, when the target cannot be mapped correctly behind the gateway, that it is not built and why | fact (the user's systems), expert question (the adapter) |
+| `further_targets` | `working_data` names a database or a kind of storage the template does not support (DAT-01: local disks and mounted SMB or NFS shares; DAT-13: PostgreSQL, MariaDB, MySQL, a SQLite file) | for each such target, whether the agent adds an adapter behind its gateway (ARC-14, "Adding a target"); the agent says what the adapter takes and, when the target cannot be mapped correctly behind the gateway, that it is not built and why | fact (the user's systems), expert question (the adapter) |
 | `db_password_way` | the program keeps working data in an external database of its own (`working_data`, block `external-db`) | how the password reaches the program: as the file `db_password` or as the variable `DB_PASSWORD` (with plain Compose in `.env`); the agent names both sides (SEC-05) | preference, no recommendation; both are equal |
 | `ci` | `permissions` is "local first" or "full GitHub" | whether the project uses the GitHub CI (REL-06): on every push and pull request the check gates, on `main` and every version tag the full gates, both on GitHub's runners for each chosen architecture; the agent names what it costs: a public repository runs free, a private one draws on the account's free minutes (on GitHub Free about 2,000 a month on x86-64, REL-10); "no" removes `.github/workflows/ci.yml` in the setup step, and the gates run only on the user's machine | preference, explicit only, no recommendation |
 | `mcp_schedule_changes` | `external_access` is "yes" | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
@@ -3219,7 +3219,7 @@ tested, how the result is verified, and how the switch happens with a way back. 
 | --- | --- |
 | its own information (records, lists, settings users made) | tables in `program.sqlite`, documents, or settings: the program's data on `/config` (DAT-01) |
 | files users uploaded or the program produced | a folder on `/data` through the file gateway, or left in place as an external path |
-| a database the user also uses elsewhere | left in place as working data through the block `external-db` (PostgreSQL); another system migrates |
+| a database the user also uses elsewhere | left in place as working data through the block `external-db` (PostgreSQL, MariaDB, MySQL, a SQLite file); another system migrates |
 | accounts and roles | Django's accounts and the program's roles; see §5 |
 | logs and caches | not migrated; logs stay with the old deployment as long as the user wants them |
 
@@ -3342,7 +3342,7 @@ What the old program does stays; how it does it becomes Aquarium's way. The area
 | its own users, passwords, JWT, an auth service | Django's accounts, roles and sessions; two-factor as a block | `aquarium-security` |
 | tokens for other programs, a public API | the block `external-access`; old URLs become `/api/v1/…`, a visible change for API users | `aquarium-external-access` |
 | its own database (PostgreSQL, MySQL, MongoDB, SQLite) for the program's information | tables in `program.sqlite`, documents, or reference data; the data migrates (CNV-10) | `aquarium-data` |
-| a database the user keeps for other programs too | working data outside through the block `external-db` (PostgreSQL); another system migrates | `aquarium-data` |
+| a database the user keeps for other programs too | working data outside through the block `external-db` (PostgreSQL, MariaDB, MySQL, a SQLite file); another system migrates | `aquarium-data` |
 | JSON or pickle files, shelve, files written next to the code | tables or documents for program data; files on `/data` through the file gateway | `aquarium-data` |
 | Redis or memcached as a cache | Halo through Django's cache framework | `aquarium-data` |
 | `print`, ad-hoc logging, log files | `logging` with the module's events in logfmt; the event table | `aquarium-operations` |

@@ -93,11 +93,11 @@ A second styling system alongside it would mean two ways to build every screen
 
 ### Why SQLite inside and a database server only outside?
 
-Internal data, such as accounts, settings, jobs and the audit log, are what the program needs to run. They are
-bounded and belong to the container. Keeping them in SQLite means there is no second container to run, to back up
-and to keep in step. External data, the data your program works on, is another matter: it can live in files on
-`/data` or in an external database such as PostgreSQL, reached through a gateway. What is supported today is listed
-in [data.md](data.md#inside-and-outside).
+Internal data, such as accounts, settings, jobs and the audit log, are what the program needs to run. They are bounded
+and belong to the container. Keeping them in SQLite means there is no second container to run, to back up and to keep
+in step. External data, the data your program works on, is another matter: it can live in files on `/data` or in an
+external database such as PostgreSQL or MariaDB, reached through a gateway. What is supported today is listed in
+[data.md](data.md#inside-and-outside).
 
 ### Why not plain SQLite, with one writer at a time?
 

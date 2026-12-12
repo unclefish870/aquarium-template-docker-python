@@ -40,13 +40,9 @@ from typing import TYPE_CHECKING
 
 from app.kernel.errors import ConfigError, RefusedError, UnsupportedVersionError
 from app.platform.files import parse_json
-from app.platform.gateways.relational_gateway.connection import (
-    ExternalDatabase,
-    capabilities_of,
-    refusal,
-)
+from app.platform.gateways.relational_gateway.connection import ExternalDatabase, refusal
+from app.platform.gateways.relational_gateway.dialects import LOCK_KEY, capabilities_of
 from app.platform.gateways.relational_gateway.migration import (
-    LOCK_KEY,
     VERSIONS,
     unknown_revisions,
     upgrade_on,

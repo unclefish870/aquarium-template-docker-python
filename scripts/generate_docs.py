@@ -218,7 +218,10 @@ def _kind(setting: SettingDefinition) -> str:
         return f"whole number, {setting.allowed()}"
     if setting.type == "float":
         return f"decimal number, {setting.allowed()}"
-    return "text" if setting.pattern is None else f"text matching `{setting.pattern}`"
+    if setting.pattern is None:
+        return "text"
+    # A table of Markdown splits its cells at every bar, inside code too.
+    return f"text matching `{setting.pattern.replace('|', '\\|')}`"
 
 
 def _blocks(path: Path) -> dict[str, str]:

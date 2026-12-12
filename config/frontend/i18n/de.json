@@ -179,7 +179,7 @@
     },
     "migrate_external": {
       "summary": "die externe Datenbank migrieren",
-      "description": "Spielt die Revisionen dieser Version ein, die der externen Datenbank des Programms fehlen, alle in einer Transaktion und nach einer Sicherung; --dry-run nennt sie nur. Der Start tut das selbst, außer external_db.migrate steht auf command."
+      "description": "Spielt die Revisionen dieser Version ein, die der externen Datenbank des Programms fehlen, nach einer Sicherung; --dry-run nennt sie nur. PostgreSQL und SQLite nehmen einen gescheiterten Lauf ganz zurück; MariaDB und MySQL behalten, was vor dem Fehler fertig war. Bei PostgreSQL und SQLite tut der Start das selbst, außer external_db.migrate steht auf command."
     },
     "dir_job": {
       "summary": "die Jobs auflisten",
@@ -783,12 +783,12 @@
         "extensions": "run checksum nimmt nur Dateien mit diesen Endungen auf, ohne Punkt, zum Beispiel jpg, png; leer nimmt jede Datei auf."
       },
       "external_db": {
-        "host": "Hostname des Servers der eigenen externen Datenbank des Programms, zum Beispiel db; leer, wenn das Programm keine hat. Nur die Umgebungsvariable setzt ihn; das Passwort ist das Docker-Secret db_password.",
-        "port": "Der Port, an dem der Datenbankserver lauscht.",
-        "name": "Die Datenbank des Programms auf dem Server.",
+        "host": "Hostname des Servers der eigenen externen Datenbank des Programms, zum Beispiel db; leer, wenn das Programm keine hat, und bei SQLite. Nur die Umgebungsvariable setzt ihn; das Passwort ist das Docker-Secret db_password.",
+        "port": "Der Port, an dem der Datenbankserver lauscht; 0 nimmt den üblichen, 5432 bei PostgreSQL und 3306 bei MariaDB und MySQL.",
+        "name": "Die Datenbank des Programms auf dem Server; bei SQLite der absolute Pfad der Datei, auf einer lokalen Festplatte.",
         "user": "Der Datenbank-Benutzer, mit dem sich das Programm verbindet; ihm gehören die Tabellen des Programms, nie ein Superuser.",
-        "dialect": "Mit welcher Datenbank und welchem Treiber das Programm spricht: postgresql+psycopg für PostgreSQL.",
-        "migrate": "start migriert die Tabellen des Programms bei jedem Start, in einer Transaktion, die ein Fehler zurückrollt (nur PostgreSQL); command überlässt es einem Administrator mit migrate external."
+        "dialect": "Mit welcher Datenbank das Programm spricht: postgresql+psycopg für PostgreSQL, mariadb+pymysql für MariaDB, mysql+pymysql für MySQL oder sqlite für eine SQLite-Datei.",
+        "migrate": "start migriert die Tabellen des Programms bei jedem Start, in einer Transaktion, die ein Fehler zurückrollt (PostgreSQL und SQLite; MariaDB und MySQL warten immer auf den Befehl); command überlässt es einem Administrator mit migrate external."
       },
       "mcp": {
         "schedule_changes": "KI-Agenten dürfen über MCP Zeitpläne anlegen, ändern und löschen. Sehen können sie sie immer. Das ändert nur ein Administrator, nie ein Agent.",
@@ -1300,10 +1300,18 @@
     "upload_length_missing": "Der Upload braucht seine Größe in Upload-Length.",
     "upload_offset_missing": "Ein Stück eines Uploads braucht Upload-Offset und Content-Length.",
     "external_db_incomplete": "Die externe Datenbank braucht außer DB_HOST auch {missing}.",
-    "external_db_missing": "Dafür braucht es die externe Datenbank, aber es ist keine eingerichtet: DB_HOST ist leer.",
+    "external_db_missing": "Dafür braucht es die externe Datenbank, aber es ist keine eingerichtet: DB_HOST ist leer, und DB_DIALECT nennt keine SQLite-Datei.",
     "external_db_unavailable": "Die externe Datenbank {database} auf {host} ist nicht erreichbar. Das Programm arbeitet weiter; versuchen Sie es erneut, sobald sie wieder da ist.",
+    "external_db_file_unavailable": "Die externe Datenbank {file} lässt sich nicht öffnen: Ihr Ordner fehlt, das Programm darf dort nicht schreiben, oder die Datei ist keine SQLite-Datenbank. Das Programm arbeitet weiter.",
+    "external_db_file_network": "Die externe Datenbank {file} liegt auf einem Netzwerk- oder FUSE-Dateisystem ({type}), auf dem die Sperren von SQLite nicht halten. Legen Sie die Datei auf eine lokale Festplatte dieses Rechners, oder nehmen Sie einen Datenbankserver.",
+    "external_db_path": "Bei SQLite ist DB_NAME der absolute Pfad der Datenbankdatei, etwa /external-db/photos.sqlite, nicht {path}.",
+    "external_db_other_server": "DB_DIALECT nennt {expected}, aber der Server ist {found}. Stellen Sie DB_DIALECT auf die Datenbank, die dort läuft.",
+    "external_db_server_old": "Auf dem Server läuft {database} {found}; das Programm braucht {database} {least} oder neuer.",
+    "external_db_migrating": "Ein anderer Prozess migriert die externe Datenbank seit einer Stunde. Versuchen Sie es erneut, sobald er fertig ist.",
+    "external_db_keys_broken": "Nach der Migration der externen Datenbank fehlte Zeilen der Tabelle {table} die Zeile, auf die sie verweisen; sie wurde zurückgenommen.",
+    "external_db_value": "Die externe Datenbank kann diesen Wert nicht aufnehmen: {detail}.",
     "external_db_refused": "Die externe Datenbank {database} hat eine Anweisung abgelehnt ({detail}).",
-    "external_db_outdated": "Der externen Datenbank {database} {pending, plural, one {fehlt # Migration} other {fehlen # Migrationen}} dieser Version. Ein Administrator spielt sie mit migrate external ein, sonst der nächste Start.",
+    "external_db_outdated": "Der externen Datenbank {database} {pending, plural, one {fehlt # Migration} other {fehlen # Migrationen}} dieser Version. Ein Administrator spielt sie mit migrate external ein, bei PostgreSQL und SQLite sonst der nächste Start.",
     "backup_external_missing": "Die Sicherung {name} enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Richten Sie sie ein oder stellen Sie nur die Daten auf /config wieder her: restore {name} --internal-only",
     "external_backup_unsupported": "Die externe Datenbank kann nicht gesichert werden: Die Sicherung ihrer Tabellen braucht PostgreSQL, nicht {dialect}.",
     "external_backup_failed": "Die externe Datenbank {database} konnte nicht exportiert werden: Sie hat eine Anweisung abgelehnt ({detail}).",

@@ -5,11 +5,15 @@ What every supported database must do is in `tests/contract/test_relational_gate
 
 import os
 import socket
+import sqlite3
 import traceback
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Literal
 
+import pymysql
 import pytest
 import stamina
 from sqlalchemy import Engine, StaticPool, create_engine, event, text
@@ -18,15 +22,20 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 from app.kernel.errors import AdapterError, ConfigError, RefusedError
 from app.kernel.settings import ExternalDbSettings
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
-from app.platform import waiting_board
+from app.platform import volumes, waiting_board
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.relational_gateway.connection import (
     ATTEMPTS,
     ExternalDatabase,
     ExternalDatabaseMissingError,
     ExternalDatabaseUnavailableError,
-    capabilities_of,
     refusal,
+)
+from app.platform.gateways.relational_gateway.dialects import (
+    capabilities_of,
+    migration_lock,
+    open_sqlite,
+    require_server,
 )
 from app.platform.gateways.relational_gateway.health import ExternalDatabaseProbe
 from app.platform.gateways.relational_gateway.migration import ExternalMigrations
@@ -163,6 +172,178 @@ def test_a_refusal_is_temporary_only_when_a_later_attempt_may_pass(
         {"database": "db", "detail": "_DriverError"},
     )
     assert error.exit_code == 4
+
+
+def _of_sqlite(code: int) -> sqlite3.Error:
+    error = sqlite3.OperationalError("a message that may quote a value")
+    error.sqlite_errorcode = code
+    return error
+
+
+@pytest.mark.parametrize(
+    ("error", "temporary"),
+    [
+        (pymysql.err.OperationalError(1205, "lock wait", sqlstate="HY000"), True),
+        (pymysql.err.OperationalError(1213, "deadlock", sqlstate="40001"), True),
+        (pymysql.err.OperationalError(1290, "read-only server", sqlstate="HY000"), True),
+        (pymysql.err.OperationalError(1040, "too many connections", sqlstate="08004"), True),
+        (pymysql.err.OperationalError(2006, "server has gone away"), True),
+        (pymysql.err.OperationalError(2013, "lost connection"), True),
+        (pymysql.err.InterfaceError(0, ""), True),  # the connection is closed
+        (pymysql.err.InternalError("Packet sequence number wrong"), True),
+        (pymysql.err.IntegrityError(1062, "duplicate", sqlstate="23000"), False),
+        (pymysql.err.DataError(1406, "too long", sqlstate="22001"), False),
+        (pymysql.err.ProgrammingError(1146, "no table", sqlstate="42S02"), False),
+        (pymysql.err.OperationalError(4025, "a check failed", sqlstate="23000"), False),
+        (pymysql.err.OperationalError(3819, "a check failed", sqlstate="HY000"), False),
+        (_of_sqlite(sqlite3.SQLITE_BUSY), True),
+        (_of_sqlite(sqlite3.SQLITE_BUSY_SNAPSHOT), True),
+        (_of_sqlite(sqlite3.SQLITE_FULL), True),
+        (_of_sqlite(sqlite3.SQLITE_CONSTRAINT_UNIQUE), False),
+        (_of_sqlite(sqlite3.SQLITE_ERROR), False),  # no such table
+        (_of_sqlite(sqlite3.SQLITE_READONLY), False),
+    ],
+)
+def test_the_numbers_of_the_other_databases_tell_it_too(
+    error: Exception, *, temporary: bool
+) -> None:
+    assert refusal(DBAPIError("SELECT 1", {}, error), "key").temporary is temporary
+
+
+type Dialect = Literal["postgresql+psycopg", "mariadb+pymysql", "mysql+pymysql", "sqlite"]
+
+
+@pytest.mark.parametrize(
+    ("dialect", "port", "expected"),
+    [
+        ("postgresql+psycopg", 0, 5432),
+        ("mariadb+pymysql", 0, 3306),
+        ("mysql+pymysql", 0, 3306),
+        ("mysql+pymysql", 3307, 3307),
+    ],
+)
+def test_port_0_is_the_usual_one_of_the_database(
+    dialect: Dialect, port: int, expected: int
+) -> None:
+    settings = replace(NONE, host="db", port=port, name="aquarium", user="app", dialect=dialect)
+    database = ExternalDatabase(settings, lambda: PASSWORD)
+    try:
+        assert database.engine().url.port == expected
+        assert database.shown == f"aquarium on db:{expected}"
+    finally:
+        database.close()
+
+
+def _server(name: str, *version: int, mariadb: bool = False) -> SimpleNamespace:
+    dialect = SimpleNamespace(name=name, server_version_info=version, is_mariadb=mariadb)
+    return SimpleNamespace(dialect=dialect)
+
+
+def test_a_server_too_old_or_of_another_kind_is_refused() -> None:
+    for fitting in (
+        _server("mariadb", 10, 11, 2, mariadb=True),
+        _server("mariadb", 12, 3, 4, mariadb=True),
+        _server("mysql", 8, 4, 0),
+        _server("postgresql", 14, 1),
+        _server("sqlite", 3, 50, 0),
+    ):
+        require_server(fitting)  # type: ignore[arg-type]  # only the dialect is read
+    with pytest.raises(ConfigError) as old:
+        require_server(_server("mariadb", 10, 6, 18, mariadb=True))  # type: ignore[arg-type]
+    assert old.value.message_key == "external_db_server_old"
+    assert old.value.params == {"database": "MariaDB", "found": "10.6.18", "least": "10.11"}
+    with pytest.raises(ConfigError) as older:
+        require_server(_server("mysql", 8, 0, 44))  # type: ignore[arg-type]
+    assert older.value.params["least"] == "8.4"
+    with pytest.raises(ConfigError) as other:
+        require_server(_server("mysql", 12, 3, 4, mariadb=True))  # type: ignore[arg-type]
+    assert other.value.message_key == "external_db_other_server"
+    assert other.value.params == {"expected": "MySQL", "found": "MariaDB"}
+
+
+# A SQLite file
+
+
+@pytest.fixture
+def filed(tmp_path: Path) -> Iterator[ExternalDatabase]:
+    settings = replace(NONE, name=str(tmp_path / "photos of 2026.sqlite"), dialect="sqlite")
+    database = ExternalDatabase(settings, lambda: pytest.fail("a file has no password"))
+    yield database
+    database.close()
+
+
+def test_a_sqlite_file_needs_no_host_and_is_plain_sqlite(filed: ExternalDatabase) -> None:
+    assert filed.configured
+    assert filed.file is not None
+    assert filed.shown == str(filed.file)
+    with filed.connection() as connection:
+        mode = connection.exec_driver_sql("PRAGMA journal_mode").scalar()
+        assert mode == "delete"  # a file another program keeps stays as it is
+        with migration_lock(connection):  # the program's own is migrated, and has WAL from then on
+            pass
+    with filed.transaction() as session:
+        session.execute(text("CREATE TABLE runs (id INTEGER PRIMARY KEY)"))
+        session.execute(text("INSERT INTO runs VALUES (1)"))
+        assert session.execute(text("PRAGMA journal_mode")).scalar() == "wal"
+        assert session.execute(text("PRAGMA foreign_keys")).scalar() == 1
+        # Another program reads and writes the same file, with its locks beside it.
+        assert filed.file.with_name(filed.file.name + "-shm").is_file()
+    with sqlite3.connect(filed.file) as other:
+        assert other.execute("SELECT count(*) FROM runs").fetchone() == (1,)
+        other.execute("INSERT INTO runs VALUES (2)")
+    other.close()
+    with filed.transaction() as session:
+        assert session.execute(text("SELECT count(*) FROM runs")).scalar() == 2
+
+
+def test_a_sqlite_file_on_a_share_or_without_its_path_is_refused(
+    filed: ExternalDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filed.require_place()
+    for kind in ("nfs4", "cifs", "fuse.shfs"):
+        monkeypatch.setattr(volumes, "file_system", lambda _folder, kind=kind: kind)
+        with pytest.raises(ConfigError) as raised:
+            filed.require_place()
+        assert raised.value.message_key == "external_db_file_network"
+        assert raised.value.params == {"file": str(filed.file), "type": kind}
+        with pytest.raises(ConfigError), filed.transaction():
+            pass
+    nameless = ExternalDatabase(replace(NONE, name="aquarium", dialect="sqlite"), lambda: None)
+    with pytest.raises(ConfigError) as raised:
+        nameless.require_place()
+    assert raised.value.message_key == "external_db_path"
+
+
+@pytest.mark.parametrize("broken", ["no folder", "no database"])
+def test_a_sqlite_file_that_cannot_be_opened_is_unavailable(tmp_path: Path, broken: str) -> None:
+    file = tmp_path / ("missing/x.sqlite" if broken == "no folder" else "x.sqlite")
+    if broken == "no database":
+        file.write_text("a text of another program, long enough for a header\n" * 100)
+    database = ExternalDatabase(replace(NONE, name=str(file), dialect="sqlite"), lambda: None)
+    try:
+        with (
+            stamina.set_testing(True, attempts=1, cap=True),
+            pytest.raises(ExternalDatabaseUnavailableError) as raised,
+            database.transaction(),
+        ):
+            pass
+        assert raised.value.message_key == "external_db_file_unavailable"
+        assert raised.value.params == {"file": str(file)}
+        assert not database.check().reachable
+    finally:
+        database.close()
+
+
+def test_exact_decimals_sort_by_value_and_foreign_texts_come_last(tmp_path: Path) -> None:
+    connection = open_sqlite(tmp_path / "x.sqlite")
+    try:
+        connection.execute("CREATE TABLE p (price TEXT COLLATE aquarium_decimal)")
+        texts = ["10", "9.5", "-1", "free", "1e1", "NaN"]
+        connection.executemany("INSERT INTO p VALUES (?)", [(text,) for text in texts])
+        rows = connection.execute("SELECT price FROM p ORDER BY price, rowid").fetchall()
+        assert [row[0] for row in rows] == ["-1", "9.5", "10", "1e1", "NaN", "free"]
+    finally:
+        connection.close()
 
 
 def test_the_check_measures_the_answer(memory: ExternalDatabase) -> None:

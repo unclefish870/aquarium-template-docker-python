@@ -7,22 +7,26 @@
 Alembic compares the models (`EXTERNAL_MODELS` in wiring.py) with a database at the newest
 revision: by default a SQLite database in memory that the revisions build first, with `--url` a
 real PostgreSQL, whose types it compares more exactly. Everything runs in one transaction that is
-rolled back at the end, so that a real database stays as it was. The revision gets the next number
-(`0001`, `0002`, …) in src/app/platform/gateways/relational_gateway/migrations/versions/.
+rolled back at the end, so that a real database stays as it was; MariaDB and MySQL cannot take back
+a changed table, so they are refused. One revision serves all four databases, whichever it was
+compared with (types.py). It gets the next number (`0001`, `0002`, …) in
+src/app/platform/gateways/relational_gateway/migrations/versions/.
 
 Read and adapt every revision before it is committed: Alembic does not see a rename, and a change
 that removes or narrows comes in a later revision than the one that widens.
 """
 
 import argparse
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
 from alembic import command
-from sqlalchemy import MetaData, StaticPool, create_engine
+from sqlalchemy import Engine, MetaData, StaticPool, create_engine, make_url
 
 from app.bootstrap import EXTERNAL_MODELS
+from app.platform.gateways.relational_gateway.dialects import prepare_sqlite
 from app.platform.gateways.relational_gateway.migration import (
     VERSIONS,
     alembic_config,
@@ -38,6 +42,20 @@ def next_id(versions: Path) -> str:
     return f"{max(numbers, default=0) + 1:04d}"
 
 
+def _in_memory() -> sqlite3.Connection:
+    connection = sqlite3.connect(":memory:", check_same_thread=False)
+    prepare_sqlite(connection)
+    return connection
+
+
+def _engine(url: str | None) -> Engine:
+    if url is None:
+        return create_engine("sqlite://", creator=_in_memory, poolclass=StaticPool)
+    if make_url(url).get_backend_name() != "postgresql":
+        raise SystemExit("--url takes a PostgreSQL only; leave it out to compare with SQLite.")
+    return create_engine(url)
+
+
 def new(message: str, url: str | None, metadata: MetaData, versions: Path = VERSIONS) -> Path:
     """Writes a revision from the difference between the models and the newest revision.
 
@@ -50,7 +68,7 @@ def new(message: str, url: str | None, metadata: MetaData, versions: Path = VERS
     Returns:
         The new revision's file.
     """
-    engine = create_engine(url) if url else create_engine("sqlite://", poolclass=StaticPool)
+    engine = _engine(url)
     config = alembic_config(versions, metadata)
     try:
         with engine.connect() as connection, connection.begin() as transaction:
