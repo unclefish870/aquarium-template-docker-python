@@ -57,6 +57,7 @@ def _address(value: str) -> bool:
     return True
 
 
+DIALECTS = ("postgresql+psycopg", "mariadb+pymysql", "mysql+pymysql", "sqlite")
 TYPES: dict[str, Callable[[str], bool]] = {
     "timezone": _timezone,
     "address": _address,
@@ -69,6 +70,9 @@ TYPES: dict[str, Callable[[str], bool]] = {
     "profiles": lambda value: all(LOWER.fullmatch(part) for part in value.split(",")),
     "host": lambda value: re.fullmatch(r"[A-Za-z0-9.-]*", value) is not None,
     "name": lambda value: NAME.fullmatch(value) is not None,
+    "database": lambda value: re.fullmatch(r"[\w-]+|/[\w ./-]+", value, re.ASCII) is not None,
+    "dialect": lambda value: value in DIALECTS,
+    "usual_port": lambda value: value.isdigit() and int(value) <= 65535,
     "password": lambda value: "\n" not in value,
     "cap": lambda value: re.fullmatch(r"[0-9]{0,4}", value) is not None,
 }

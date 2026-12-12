@@ -7,7 +7,6 @@ them. Without one, `record` keeps nothing and the job goes on as before; `page` 
 `external_db_missing`, which tells the administrator what is missing.
 """
 
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.modules.example.domain.checksum_run import ChecksumRun
@@ -43,8 +42,8 @@ class SqlRunHistory:
                 files=run.files,
                 changed=run.changed,
                 failed=run.failed,
-                started=run.started.astimezone(UTC),
-                ended=run.ended.astimezone(UTC),
+                started=run.started,
+                ended=run.ended,
                 account=run.account,
             )
             session.add(row)
@@ -89,12 +88,7 @@ def _run(row: ChecksumRunRow) -> ChecksumRun:
         files=row.files,
         changed=row.changed,
         failed=row.failed,
-        started=_utc(row.started),
-        ended=_utc(row.ended),
+        started=row.started,
+        ended=row.ended,
         account=row.account,
     )
-
-
-def _utc(moment: datetime) -> datetime:
-    """SQLite gives a time back without its zone, PostgreSQL in the session's zone; both UTC."""
-    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)

@@ -1,0 +1,356 @@
+"""The four databases behind the relational database gateway, and how each is spoken to (DAT-13).
+
+PostgreSQL, MariaDB, MySQL and a SQLite file. What they do differently is here, and only here:
+the port, the oldest version of the server, the settings of a connection, the errors that may
+pass, and the lock while one process migrates. Everything else of the program acts on the
+capabilities, never on the dialect's name.
+
+- MariaDB and MySQL get the same session on every server, whatever its own settings say: strict
+  mode (a value that does not fit is refused, never cut), UTC, InnoDB, and the isolation
+  `READ COMMITTED` that PostgreSQL has by default. PyMySQL encrypts the connection by itself when
+  the server offers TLS, as libpq does; neither checks the server's certificate.
+- SQLite is a file on a local disk of this machine, also one another program uses: plain SQLite
+  with foreign keys, through SQLite's own VFS, never through sqlite-multiwriter, which keeps its
+  locks where another container does not see them (DAT-11). The migrations turn the program's own
+  file to WAL, which it then keeps; a foreign file stays as it is. A network or FUSE file system is
+  refused: its locks do not hold.
+
+Nothing here imports SQLAlchemy when it is loaded.
+"""
+
+import hashlib
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from app.kernel.databases import DatabaseCapabilities
+from app.kernel.errors import AdapterError, ConfigError
+from app.platform import retries, volumes
+
+if TYPE_CHECKING:
+    from sqlalchemy import Connection
+
+# The charset and the collation of a text on MariaDB and MySQL: by code point, with capitals,
+# accents and trailing spaces told apart, as PostgreSQL and SQLite compare (`utf8mb4_bin` would
+# take "a" and "a " for the same).
+CHARSET = "utf8mb4"
+COLLATIONS = {"mariadb": "utf8mb4_nopad_bin", "mysql": "utf8mb4_0900_bin"}
+# How a SQLite column of exact decimals compares and sorts (types.py); every connection has it.
+DECIMAL_COLLATION = "aquarium_decimal"
+# The key of PostgreSQL's advisory lock while a process migrates; any fixed number ("AQUA").
+LOCK_KEY = 0x41515541
+# How long a process waits for another one's migrations on the others; PostgreSQL waits for good.
+LOCK_SECONDS = 3600
+SQLITE_BUSY_SECONDS = 5.0  # how long a statement waits for another process's transaction
+
+_SESSION = (
+    "SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,STRICT_ALL_TABLES,"
+    "NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION', "
+    "time_zone = '+00:00', default_storage_engine = InnoDB"
+)
+
+# SQLSTATEs of a refusal a later attempt may pass: the classes connection exception, transaction
+# rollback, insufficient resources, operator intervention and system error, and a lock not
+# available.
+_PASSING_CLASSES = frozenset({"08", "40", "53", "57", "58"})
+_PASSING_STATES = frozenset({"55P03"})
+# The same on MariaDB and MySQL, which give most of them the SQLSTATE HY000 or none: no disk
+# space, no memory, a lock not given in time, a read-only server (a failover), a statement ended
+# by its time limit or an administrator, too many connections of one account.
+_PASSING_MYSQL = frozenset(
+    {1020, 1021, 1037, 1038, 1041, 1203, 1205, 1226, 1290, 1317, 1836, 1969, 3024, 4031}
+)
+_CLIENT_ERRORS = range(2000, 3000)  # the client's own: the connection is gone or was not made
+# SQLite's result codes BUSY, LOCKED, NOMEM, INTERRUPT, IOERR, FULL and PROTOCOL (a race for the
+# locks), without their extensions.
+_PASSING_SQLITE = frozenset({5, 6, 7, 9, 10, 13, 15})
+
+
+@dataclass(frozen=True, slots=True)
+class Database:
+    """One supported database.
+
+    Attributes:
+        title: Its name in messages.
+        capabilities: What it can do.
+        port: The port its server listens on by default; `None` for a file.
+        least: The oldest version of the server the program works with; `None` for any.
+    """
+
+    title: str
+    capabilities: DatabaseCapabilities
+    port: int | None
+    least: tuple[int, ...] | None = None
+
+
+# By SQLAlchemy's name of the dialect, without the driver.
+DATABASES = {
+    "postgresql": Database(
+        "PostgreSQL",
+        DatabaseCapabilities(
+            "postgresql",
+            transactional_ddl=True,
+            migration_lock=True,
+            backup=True,
+            alter_in_place=True,
+        ),
+        5432,
+    ),
+    "mariadb": Database(
+        "MariaDB",
+        DatabaseCapabilities(
+            "mariadb",
+            transactional_ddl=False,
+            migration_lock=True,
+            backup=False,
+            alter_in_place=True,
+        ),
+        3306,
+        (10, 11),
+    ),
+    "mysql": Database(
+        "MySQL",
+        DatabaseCapabilities(
+            "mysql", transactional_ddl=False, migration_lock=True, backup=False, alter_in_place=True
+        ),
+        3306,
+        (8, 4),
+    ),
+    "sqlite": Database(
+        "SQLite",
+        DatabaseCapabilities(
+            "sqlite",
+            transactional_ddl=True,
+            migration_lock=True,
+            backup=False,
+            alter_in_place=False,
+        ),
+        None,
+    ),
+}
+
+
+def capabilities_of(dialect: str) -> DatabaseCapabilities:
+    """What a database of this dialect can do, such as `postgresql` (without the driver).
+
+    A database not named here is held to nothing.
+    """
+    known = DATABASES.get(dialect)
+    return (
+        known.capabilities
+        if known is not None
+        else DatabaseCapabilities(
+            dialect,
+            transactional_ddl=False,
+            migration_lock=False,
+            backup=False,
+            alter_in_place=False,
+        )
+    )
+
+
+def may_pass(error: BaseException) -> bool:
+    """Whether a later attempt of a refused statement may pass, by the driver's error.
+
+    Args:
+        error: The driver's own error, not SQLAlchemy's.
+
+    Returns:
+        By its SQLSTATE or the number MariaDB, MySQL or SQLite gave; an error that tells neither,
+        from another driver, counts as one that may pass.
+    """
+    code = getattr(error, "sqlite_errorcode", None)
+    if isinstance(error, sqlite3.Error) and code is not None:
+        return code & 0xFF in _PASSING_SQLITE
+    state = getattr(error, "sqlstate", None)
+    if state and (state[:2] in _PASSING_CLASSES or state in _PASSING_STATES):
+        return True
+    if type(error).__module__.startswith("pymysql"):
+        number = error.args[0] if error.args else 0
+        if not isinstance(number, int) or number == 0:  # the driver lost track of the connection
+            return True
+        return number in _PASSING_MYSQL or number in _CLIENT_ERRORS
+    return not state
+
+
+def require_server(connection: Connection) -> None:
+    """Refuses a server that is another database than set, or one too old for the program.
+
+    Raises:
+        ConfigError: `external_db_other_server` or `external_db_server_old`.
+    """
+    dialect = connection.dialect
+    database = DATABASES.get(dialect.name)
+    if dialect.name == "mysql" and getattr(dialect, "is_mariadb", False):
+        raise ConfigError("external_db_other_server", expected="MySQL", found="MariaDB")
+    version = dialect.server_version_info
+    if database is None or database.least is None or not version:
+        return
+    if tuple(version[: len(database.least)]) < database.least:
+        raise ConfigError(
+            "external_db_server_old",
+            database=database.title,
+            found=_dotted(tuple(version)),
+            least=_dotted(database.least),
+        )
+
+
+def connect_args(dialect: str, timeout: int) -> dict[str, object]:
+    """What the driver of a server gets besides the address: the time limit and the session."""
+    if dialect not in COLLATIONS:
+        return {"connect_timeout": timeout}
+    return {
+        "connect_timeout": timeout,
+        "charset": CHARSET,
+        "collation": COLLATIONS[dialect],
+        "init_command": _SESSION,
+    }
+
+
+def require_local(file: Path) -> None:
+    """Refuses a SQLite file that is not on a local disk of this machine.
+
+    Raises:
+        ConfigError: The path is not absolute (`external_db_path`), or its folder is on a network
+            or FUSE file system, whose locks SQLite cannot rely on (`external_db_file_network`).
+    """
+    if not file.is_absolute():
+        raise ConfigError("external_db_path", path=str(file))
+    kind = volumes.file_system(file.parent)
+    if volumes.is_network(kind):
+        raise ConfigError("external_db_file_network", file=str(file), type=kind or "")
+
+
+def open_sqlite(file: Path) -> sqlite3.Connection:
+    """A connection to a SQLite file as every process of the gateway opens it.
+
+    Transactions hold every statement, the changes of tables too, as on PostgreSQL; a transaction
+    sees one state of the data and takes the lock for writing with its first change.
+    """
+    connection = sqlite3.connect(
+        f"{file.as_uri()}?vfs=unix",
+        uri=True,
+        timeout=SQLITE_BUSY_SECONDS,
+        check_same_thread=False,  # the pool hands it from thread to thread, never to two at once
+        autocommit=True,
+    )
+    try:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA schema_version")  # reads the file: is it a database at all?
+        prepare_sqlite(connection)
+        connection.autocommit = False
+    except BaseException:
+        connection.close()
+        raise
+    return connection
+
+
+def prepare_sqlite(connection: sqlite3.Connection) -> None:
+    """Gives a SQLite connection what the gateway's types need: the order of exact decimals."""
+    connection.create_collation(DECIMAL_COLLATION, _compare_decimals)
+
+
+@contextmanager
+def migration_lock(connection: Connection) -> Iterator[None]:
+    """Lets one process migrate at a time; the next one waits, then finds the work done.
+
+    PostgreSQL's lock ends with the transaction the caller has begun. MariaDB and MySQL hold it
+    for the session, named by the database, as each change of a table there ends the transaction;
+    SQLite's is its one lock for writing, taken at once, after the file has WAL. While SQLite
+    migrates, its foreign keys are not enforced, as a changed table is a new one that takes the old
+    one's place; they are checked before the end.
+
+    Raises:
+        AdapterError: `external_db_migrating`, another process still migrates after
+            `LOCK_SECONDS`.
+    """
+    match connection.dialect.name:
+        case "postgresql":
+            connection.exec_driver_sql("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))
+            yield
+        case "mariadb" | "mysql":
+            with _named_lock(connection):
+                yield
+        case "sqlite":
+            with _sqlite_lock(connection):
+                yield
+        case _:
+            yield
+
+
+@contextmanager
+def _named_lock(connection: Connection) -> Iterator[None]:
+    database = str(connection.engine.url.database)
+    name = f"aquarium-{hashlib.sha256(database.encode()).hexdigest()[:16]}"  # at most 64 signs
+    given = connection.exec_driver_sql("SELECT GET_LOCK(%s, %s)", (name, LOCK_SECONDS)).scalar()
+    connection.commit()  # the migrations begin their own transactions
+    if given != 1:
+        raise AdapterError("external_db_migrating")
+    try:
+        yield
+    finally:
+        connection.rollback()
+        connection.exec_driver_sql("SELECT RELEASE_LOCK(%s)", (name,)).close()
+        connection.commit()
+
+
+@contextmanager
+def _sqlite_lock(connection: Connection) -> Iterator[None]:
+    """The transaction itself, begun with the lock for writing; the caller ends it."""
+    driver = connection.connection.driver_connection
+    if not isinstance(driver, sqlite3.Connection):  # pragma: no cover - the dialect has no other
+        raise TypeError(type(driver))
+    waits = driver.execute("PRAGMA busy_timeout").fetchone()[0]
+    mode = driver.autocommit
+    driver.rollback()
+    # A pragma for foreign keys counts outside a transaction only, and `autocommit` begins none.
+    driver.autocommit = True
+    try:
+        driver.execute("PRAGMA foreign_keys = OFF")
+        driver.execute(f"PRAGMA busy_timeout = {LOCK_SECONDS * 1000}")
+        _keep_wal(driver)
+        driver.execute("BEGIN IMMEDIATE")
+        yield
+        broken = driver.execute("PRAGMA foreign_key_check").fetchall()
+        if broken:
+            raise AdapterError("external_db_keys_broken", table=str(broken[0][0]))
+        driver.execute("COMMIT")
+    finally:
+        if driver.in_transaction:
+            driver.execute("ROLLBACK")
+        driver.execute(f"PRAGMA busy_timeout = {int(waits)}")
+        driver.execute("PRAGMA foreign_keys = ON")
+        driver.autocommit = mode
+
+
+@retries.retry(on=sqlite3.OperationalError, attempts=20, timeout=SQLITE_BUSY_SECONDS)
+def _keep_wal(driver: sqlite3.Connection) -> None:
+    """Turns the file to WAL, once and for good, so that readers and a writer never wait.
+
+    When two processes do it at the same moment, SQLite refuses one at once, without waiting.
+    """
+    driver.execute("PRAGMA journal_mode = WAL")
+
+
+def _compare_decimals(left: str, right: str) -> int:
+    """Compares two numbers by their value; a text another program wrote there comes after them."""
+    first, second = _number(left), _number(right)
+    if first is None or second is None:
+        return (first is None) - (second is None) or (left > right) - (left < right)
+    return (first > second) - (first < second)
+
+
+def _number(text: str) -> Decimal | None:
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() else None
+
+
+def _dotted(version: tuple[object, ...]) -> str:
+    return ".".join(str(part) for part in version)

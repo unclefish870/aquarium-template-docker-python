@@ -233,16 +233,32 @@ folder `.secrets/` closed to other users of the host (`chmod 700`). After changi
 
 The program's own external database ([data.md](data.md)) is switched on in `.env` (copy `.env.example`):
 
-- **With the PostgreSQL server of `compose.database.yaml`:** `COMPOSE_FILE=compose.yaml:compose.database.yaml`,
-  `COMPOSE_PROFILES=postgres`, `DB_HOST=db`; `DB_NAME` and `DB_USER` name the database and its user, which the
-  server creates at its first start. The server runs with the program, without a published port, in a network of its
-  own, and keeps its data in the volume `database`.
-- **With a server you already run:** only `COMPOSE_FILE=compose.yaml:compose.database.yaml` and `DB_HOST`, `DB_PORT`,
-  `DB_NAME`, `DB_USER` of that server. Give the program a user of its own that owns its database, never a
-  superuser.
+- **With a server of `compose.database.yaml`:** `COMPOSE_FILE=compose.yaml:compose.database.yaml`, `DB_HOST=db` and
+  one of the three below; `DB_NAME` and `DB_USER` name the database and its user, which the server creates at its
+  first start. The server runs with the program, without a published port, in a network of its own, and keeps its data
+  in a volume of its own.
 
-The program migrates its tables at every start. With `DB_MIGRATE=command` it leaves that to an administrator's
-`migrate external` and refuses to work on tables of an older version until then.
+  | Server | `COMPOSE_PROFILES` | `DB_DIALECT` | Volume |
+  | --- | --- | --- | --- |
+  | PostgreSQL (recommended) | `postgres` | not needed | `database` |
+  | MariaDB | `mariadb` | `mariadb+pymysql` | `database-mariadb` |
+  | MySQL | `mysql` | `mysql+pymysql` | `database-mysql` |
+
+- **With a server you already run:** only `COMPOSE_FILE=compose.yaml:compose.database.yaml` and `DB_HOST`, `DB_NAME`,
+  `DB_USER` of that server, `DB_DIALECT` unless it is PostgreSQL, and `DB_PORT` when it listens on another port than
+  usual. MariaDB needs version 10.11 or newer, MySQL 8.4 or newer. Give the program a user of its own with every right
+  on its own database, never a superuser.
+- **With a SQLite file:** `DB_DIALECT=sqlite` and `DB_NAME` as the absolute path of the file, for example
+  `/external-db/photos.sqlite`; no host, no user, no password and no `compose.database.yaml`. Give its folder a mount
+  of its own in the service `app` of `compose.yaml`, such as `- ./external-db:/external-db`; the folder must belong to
+  the user the container runs as, because SQLite keeps two more files beside the database. It must lie on a local disk:
+  the program refuses a network share and a FUSE file system (`external_db_file_network`), so on Unraid name the disk
+  or the pool (`/mnt/cache/…`), never `/mnt/user/…`.
+
+On PostgreSQL and SQLite the program migrates its tables at every start. With `DB_MIGRATE=command` it leaves that to an
+administrator's `migrate external` and refuses to work on tables of an older version until then. On MariaDB and MySQL
+it always waits for `migrate external`, after the first start and after every update that changes a table: they cannot
+take back a migration that fails halfway.
 
 The password reaches the program in one of two ways; both are fine, choose one:
 
@@ -256,20 +272,24 @@ The password reaches the program in one of two ways; both are fine, choose one:
   `docker inspect` and the stored template show it. With Compose, `DB_PASSWORD` goes into `.env` (the only secret
   `.env` may hold; `chmod 600 .env`, never commit it), and `compose.database.yaml` takes it as its comment shows:
   `DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` for the program, `POSTGRES_PASSWORD` the same for the
-  server, the secret `db_password` removed.
+  server (the comment names the variables of MariaDB and MySQL), the secret `db_password` removed.
 
-The file wins when both are set; an empty variable counts as not set. Set the other variables (`DB_HOST`, `DB_PORT`,
-`DB_NAME`, `DB_USER`) in the same place on systems without `.env`.
+The file wins when both are set; an empty variable counts as not set. Set the other variables (`DB_DIALECT`,
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`) in the same place on systems without `.env`.
 
 Each process of the program (the web workers, the worker process, every job process) keeps up to
 `external_db.pool_size` connections open and opens up to `external_db.max_overflow` more for a moment. All of them
 together may reach processes × (`pool_size` + `max_overflow`); keep that below the server's `max_connections`
-(PostgreSQL: 100 by default), with room for other clients.
+(by default 100 on PostgreSQL, 151 on MariaDB and MySQL), with room for other clients.
+
+The connection to a server is encrypted when the server offers it, but the program does not check the server's
+certificate. Keep the way to the server inside a network you trust.
 
 While the database cannot be reached, the program runs on: `status`, the status page and `/metrics` name it, `health`
 stays healthy, and only the commands that need it fail (`external_db_unavailable`, exit code `4`). A backup needs it
 ([backup.md](backup.md)): start the database before an update, so that the backup before the update can export it. Each
-backup also needs room on `/config` for the export of the database's tables.
+backup also needs room on `/config` for the export of the database's tables. Only PostgreSQL can be exported; with
+MariaDB, MySQL or SQLite every backup fails (`external_backup_unsupported`).
 
 <!-- aquarium:end block external-db -->
 ## Updates

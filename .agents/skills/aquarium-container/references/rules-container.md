@@ -330,16 +330,17 @@ Per system:
 | Docker/Compose | `deploy/compose/compose.yaml` | `docker compose up -d` | `compose.yaml` with `image:` instead of `build:`; host paths and port from `.env` as there |
 | Another system | `deploy/<target>/compose.yaml` when it takes Compose files, otherwise the system's own form, which the user shows (its import dialog or an example file) | as the user shows | the same list; what the system cannot express (for example secrets as files) the agent tells the user before writing, and `docs/installation.md` says it |
 
-**External database** (block `external-db`, DAT-13). The program's file gets `DB_HOST`, `DB_PORT`, `DB_NAME` and
-`DB_USER` as variables, and the password as the user chose (`db_password_way`, SEC-05): the file at
+**External database** (block `external-db`, DAT-13). The program's file gets `DB_DIALECT`, `DB_HOST`, `DB_PORT`,
+`DB_NAME` and `DB_USER` as variables, and the password as the user chose (`db_password_way`, SEC-05): the file at
 `/run/secrets/db_password`, or the variable `DB_PASSWORD` whose value the user enters on the system (on Unraid a
 `Config` with `Mask="true"`, in Portainer a stack variable; with plain Compose in `.env`, SEC-05). Unless the user
-already runs a server, the PostgreSQL server comes with it, from the official image by digest as in
+already runs a server, the one they chose comes with it, from the official image by digest as in
 `compose.database.yaml` (`config/build/targets.toml`): on the Compose systems as a second service in the same file, as
 there; on Unraid as a second XML, `deploy/unraid/<program>-db.xml`, with its data in `/mnt/cache/appdata/<program>-db`
 (local, like `/config`), no published port, both containers in a Docker network of their own (`Network` a custom
 network, created once) and `DB_HOST` the server's container name, and its password by the same way
-(`POSTGRES_PASSWORD_FILE` or `POSTGRES_PASSWORD`). The start test runs both containers together.
+(`POSTGRES_PASSWORD_FILE` or `POSTGRES_PASSWORD`; for MariaDB and MySQL as in `compose.database.yaml`). A SQLite file
+has no server: its folder is a mount of its own on a local disk. The start test runs both containers together.
 
 The table is the reference. If a system on the user's machine shows another menu or format, what the user sees wins:
 the agent adapts the file, the start test below proves it, and `docs/installation.md` notes the difference.

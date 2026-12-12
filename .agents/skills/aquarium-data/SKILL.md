@@ -47,8 +47,9 @@ Decide each new piece of data with these questions, in this order, and write the
 
 Program data stays small, moves with the program and is in every backup. Working data may be large, belongs to the
 user, and is backed up as the user decided (BAK-08). Where working data lives was asked in planning (`working_data`,
-DAT-02): files under `/data` by default, an external database (PostgreSQL, block `external-db`) when the program needs
-one for them, never Django's databases. Cases and borderline examples: [guide-placement.md](references/guide-placement.md).
+DAT-02): files under `/data` by default, an external database (PostgreSQL, MariaDB, MySQL or a SQLite file, block
+`external-db`) when the program needs one for them, never Django's databases. Cases and borderline examples:
+[guide-placement.md](references/guide-placement.md).
 
 ## 2. Everything the code needs is in a database
 
@@ -239,8 +240,8 @@ ARC-09, ARC-14 (in `aquarium-architecture`); QUA-09, QUA-13 (in `aquarium-testin
 | `json.dump` to a file in `/config`, TinyDB opened in a module | `ConfigFiles`; documents through `platform/documents.py` and the Scribe (DAT-05, DAT-07) |
 | `table.insert()`, `update(increment(...))` in TinyDB | set the whole document under its ID, or delete it (DAT-07) |
 | Redis, Memcached, `LocMemCache`, `functools.lru_cache` over records | the cache of its kind in the directory, or none (DAT-18) |
-| a second Django database for working data, Django's ORM on PostgreSQL | the relational database gateway with SQLAlchemy (DAT-13) |
-| a URL with the password, `DATABASE_URL` | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password` (DAT-13, SEC-05) |
+| a second Django database for working data, Django's ORM on PostgreSQL or MariaDB | the relational database gateway with SQLAlchemy (DAT-13) |
+| a URL with the password, `DATABASE_URL` | `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password` (DAT-13, SEC-05) |
 | a table without a clean-up "because it stays small" | `PROJECT_STORES` or `PROJECT_FIXED` with the reason (DAT-17) |
 | `yaml.load`, `pickle`, `xml.etree` | `safe_load`, JSON, defusedxml (FMT-12) |
 

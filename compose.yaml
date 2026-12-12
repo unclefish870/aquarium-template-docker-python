@@ -46,10 +46,12 @@ services:
       WEB_MAX_WORKERS: ${WEB_MAX_WORKERS:-}
       JOBS_MAX_PARALLEL: ${JOBS_MAX_PARALLEL:-}
       # aquarium:begin block external-db
-      # Where the program's own external database is (DAT-13); without a host it stays silent. Its password is the
-      # Docker secret db_password of compose.database.yaml.
+      # Which database the program's own external one is and where (DAT-13); without a host it stays silent, except
+      # with DB_DIALECT=sqlite, where DB_NAME is the path of the file. Its password is the Docker secret db_password of
+      # compose.database.yaml. Port 0 is the database's usual one.
+      DB_DIALECT: ${DB_DIALECT:-postgresql+psycopg}
       DB_HOST: ${DB_HOST:-}
-      DB_PORT: ${DB_PORT:-5432}
+      DB_PORT: ${DB_PORT:-0}
       DB_NAME: ${DB_NAME:-aquarium}
       DB_USER: ${DB_USER:-aquarium}
       # start: the program migrates its tables at every start; command: only `migrate external` does.

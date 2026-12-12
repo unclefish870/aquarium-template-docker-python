@@ -61,7 +61,7 @@ mandatory items changes (PLN-07).
 
 Weak: "Which database do you want?" (an expert question asked as a preference, with options the package already
 decides). Strong: "Your statements are files; a database adds a server to run. a) Keep them as files under `/data`
-(recommended: nothing extra to operate) b) An external PostgreSQL database c) Your own answer."
+(recommended: nothing extra to operate) b) An external database, such as PostgreSQL c) Your own answer."
 
 ## 4. Questioning in depth
 

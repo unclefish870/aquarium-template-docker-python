@@ -95,13 +95,20 @@ def test_the_atomic_check_finds_each_form() -> None:
 
 
 def test_no_transaction_takes_the_lock_of_one_writer() -> None:
-    """DAT-11: multiwriter has none; `BEGIN IMMEDIATE` would only serialize the writers again."""
+    """DAT-11: multiwriter has none; `BEGIN IMMEDIATE` would only serialize the writers again.
+
+    The external database may be a plain SQLite file (DAT-13), which has that lock: one process
+    migrates it at a time.
+    """
+    plain = "src/app/platform/gateways/relational_gateway/dialects.py"
     found = [
-        str(path.relative_to(ROOT))
+        name
         for path in _sources()
-        if "BEGIN IMMEDIATE" in (text := path.read_text(encoding="utf-8"))
-        or "BEGIN EXCLUSIVE" in text
-        or "transaction_mode" in text
+        if (name := str(path.relative_to(ROOT))) != plain
+        and any(
+            lock in path.read_text(encoding="utf-8")
+            for lock in ("BEGIN IMMEDIATE", "BEGIN EXCLUSIVE", "transaction_mode")
+        )
     ]
     assert found == []
 

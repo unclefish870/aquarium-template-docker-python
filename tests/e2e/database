@@ -1,29 +1,32 @@
 #!/usr/bin/env bash
-# End-to-end tests of the relational database gateway (DAT-13) against a real PostgreSQL server: the image as it
-# ships, then the PostgreSQL tests of the test suite (tests/contract/test_relational_gateway_contract.py,
+# End-to-end tests of the relational database gateway (DAT-13) against a real server of each kind, PostgreSQL, MariaDB
+# and MySQL, and with a SQLite file: the image as it ships, then the tests of the suite that need a server
+# (tests/contract/test_relational_gateway_contract.py and test_foreign_catalog_contract.py,
 # tests/integration/test_external_db_backup.py) in the dev image.
 #
 #   tests/e2e/database <image>    on the host; scripts/gates full runs it after tests/e2e/serve
 #
-# The server is the pinned image of compose.database.yaml (config/build/targets.toml [postgres]), hardened like there,
-# in an internal network of its own without a way out. A user name of its own and a fresh random password let the
-# checks find them if they leak. Containers, network, volumes and the password file are removed at the end.
+# The servers are the pinned images of compose.database.yaml (config/build/targets.toml [postgres], [mariadb] and
+# [mysql]), hardened like there, in an internal network of their own without a way out. A user name of its own and a
+# fresh random password let the checks find them if they leak. Containers, network, volumes and the password file are
+# removed at the end.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 image=${1:?usage: tests/e2e/database <image>}
 run_id=aquarium-e2e-db-$$
 network=$run_id
-server=$run_id-server
-config=$run_id-config
-data=$run_id-data
-database=$run_id-database
+kinds=(postgres mariadb mysql sqlite)
 secrets=$(mktemp -d)
 failures=0
 cleanup() {
-  docker rm --force "$server" >/dev/null 2>&1 || true
+  local kind
+  for kind in "${kinds[@]}"; do
+    docker rm --force "$run_id-$kind" >/dev/null 2>&1 || true
+    docker volume rm --force "$run_id-$kind-config" "$run_id-$kind-data" "$run_id-$kind-database" >/dev/null 2>&1 ||
+      true
+  done
   docker network rm "$network" >/dev/null 2>&1 || true
-  docker volume rm --force "$config" "$data" "$database" >/dev/null
   rm -rf "$secrets"
 }
 trap cleanup EXIT
@@ -38,24 +41,59 @@ password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 printf '%s\n' "$password" >"$secrets/db_password"
 chmod 644 "$secrets/db_password"  # readable for the containers' users, the folder is the host user's alone
 
+server() {  # $1 = postgres, mariadb or mysql, then its own options of `docker run`
+  local kind=$1
+  shift
+  docker run -d --name "$run_id-$kind" --network "$network" --network-alias "$kind" --user 999:999 --read-only \
+    --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "$secrets/db_password:/run/secrets/db_password:ro" "$@" \
+    "$(value "$kind" image):$(value "$kind" version)@$(value "$kind" index_digest)" >/dev/null
+}
+
+answers() {  # $1 = postgres, mariadb or mysql; over TCP: while it sets the database up, it listens on its socket only
+  case $1 in
+    postgres) docker exec "$run_id-$1" pg_isready --quiet --host 127.0.0.1 --username "$user" --dbname aquarium ;;
+    mariadb) docker exec "$run_id-$1" healthcheck.sh --connect --innodb_initialized ;;
+    mysql) docker exec "$run_id-$1" mysqladmin ping --silent --host=127.0.0.1 ;;
+  esac >/dev/null 2>&1
+}
+
 docker network create --internal "$network" >/dev/null
-docker run -d --name "$server" --network "$network" --network-alias db --user 999:999 --read-only \
-  --tmpfs /tmp:size=64m --tmpfs /var/run/postgresql:size=1m --cap-drop ALL --security-opt no-new-privileges:true \
-  -e POSTGRES_DB=aquarium -e POSTGRES_USER="$user" -e POSTGRES_PASSWORD_FILE=/run/secrets/db_password \
-  -v "$secrets/db_password:/run/secrets/db_password:ro" -v "$database:/var/lib/postgresql" \
-  "$(value postgres image):$(value postgres version)@$(value postgres index_digest)" >/dev/null
-# Over TCP: while it sets the database up, the server listens on its socket only.
-for _ in $(seq 120); do
-  docker exec "$server" pg_isready --quiet --host 127.0.0.1 --username "$user" --dbname aquarium && break
-  sleep 0.5
+server postgres --tmpfs /var/run/postgresql:size=1m -v "$run_id-postgres-database:/var/lib/postgresql" \
+  -e POSTGRES_DB=aquarium -e POSTGRES_USER="$user" -e POSTGRES_PASSWORD_FILE=/run/secrets/db_password
+server mariadb --tmpfs /run/mysqld:size=1m,uid=999,gid=999 -v "$run_id-mariadb-database:/var/lib/mysql" \
+  -e MARIADB_DATABASE=aquarium -e MARIADB_USER="$user" -e MARIADB_PASSWORD_FILE=/run/secrets/db_password \
+  -e MARIADB_ROOT_PASSWORD_FILE=/run/secrets/db_password -e MARIADB_ROOT_HOST=localhost
+server mysql --tmpfs /var/run/mysqld:size=1m,uid=999,gid=999 -v "$run_id-mysql-database:/var/lib/mysql" \
+  -e MYSQL_DATABASE=aquarium -e MYSQL_USER="$user" -e MYSQL_PASSWORD_FILE=/run/secrets/db_password \
+  -e MYSQL_ROOT_PASSWORD_FILE=/run/secrets/db_password -e MYSQL_ROOT_HOST=localhost
+for kind in postgres mariadb mysql; do
+  for _ in $(seq 240); do
+    answers "$kind" && break
+    sleep 0.5
+  done
+done
+# The tests of the suite make databases of their own there; PostgreSQL's first user may do that anyway.
+for kind in mariadb mysql; do
+  # shellcheck disable=SC2016 # expanded in the container
+  docker exec -e GRANT="GRANT ALL ON \`contract\\_%\`.* TO '$user'@'%'" "$run_id-$kind" sh -c \
+    'MYSQL_PWD=$(cat /run/secrets/db_password) "$0" --user=root --execute="$GRANT"' "$kind"
 done
 
-app() {  # command…: the program in the server's network, with the password as Docker secret
+app() {  # command…: the program with the database of $kind; on a server with the password as Docker secret
+  local options=()
+  case $kind in
+    postgres) options=(-e DB_HOST=postgres) ;;
+    mariadb) options=(-e DB_HOST=mariadb -e DB_DIALECT=mariadb+pymysql) ;;
+    mysql) options=(-e DB_HOST=mysql -e DB_DIALECT=mysql+pymysql) ;;
+    sqlite) options=(-e DB_DIALECT=sqlite -e DB_NAME=/external-db/aquarium.sqlite
+      -v "$run_id-sqlite-database:/external-db") ;;
+  esac
+  [[ $kind == sqlite ]] || options+=(-e DB_NAME=aquarium -e DB_USER="$user"
+    -v "$secrets/db_password:/run/secrets/db_password:ro")
   docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
-    --network "$network" --cap-drop ALL \
-    --security-opt no-new-privileges:true -v "$config:/config" -v "$data:/data" \
-    -v "$secrets/db_password:/run/secrets/db_password:ro" -e DB_HOST=db -e DB_NAME=aquarium -e DB_USER="$user" \
-    "$image" "$@"
+    --network "$network" --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "$run_id-$kind-config:/config" -v "$run_id-$kind-data:/data" "${options[@]}" "$image" "$@"
 }
 
 check() {  # name expected-exit-code expected-output-pattern command…
@@ -72,27 +110,30 @@ check() {  # name expected-exit-code expected-output-pattern command…
 }
 
 checksum_kept() {  # the run of `run checksum` lands in the external database
-  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
+  docker run --rm --network none -v "$run_id-$kind-data:/data" --entrypoint sh "$image" -c \
     'mkdir -p /data/few && echo a > /data/few/a && echo b > /data/few/b'
   app run checksum /data/few --yes --lang en >/dev/null || return 1
   app dir checksum-run --lang en
 }
 
 nothing_in_the_log() {  # LOG-11: the log files were written and name neither password nor user
-  docker run --rm --network none -v "$config:/config:ro" --entrypoint sh "$image" -c \
+  docker run --rm --network none -v "$run_id-$kind-config:/config:ro" --entrypoint sh "$image" -c \
     'test -s /config/logs/app.log && ! grep -rqF -e "$1" -e "$2" /config/logs' check "$password" "$user"
 }
 
-postgres_tests() {  # the suite's PostgreSQL tests, none skipped
+suite() {  # the tests of the suite against the three servers, none skipped
   # The contract runs against SQLite too, which the other gates cover; SQLite cases that skip for a capability
   # SQLite lacks would count as skipped here, so they stay out.
   local output
   output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
-    -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@db/postgres" \
+    -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@postgres/postgres" \
+    -e AQUARIUM_TEST_MARIADB="mariadb+pymysql://$user:$password@mariadb/aquarium" \
+    -e AQUARIUM_TEST_MYSQL="mysql+pymysql://$user:$password@mysql/aquarium" \
     -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 --shm-size 1g -w /app \
     "$(docker compose -f compose.dev.yaml config --images dev)" \
-    pytest -q -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,db -k "not sqlite" \
-    tests/contract/test_relational_gateway_contract.py tests/integration/test_external_db_backup.py \
+    pytest -q -rs -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,postgres,mariadb,mysql \
+    -k "not sqlite" tests/contract/test_relational_gateway_contract.py \
+    tests/contract/test_foreign_catalog_contract.py tests/integration/test_external_db_backup.py \
     tests/browser/test_external_db_restore.py 2>&1) || {
     echo "$output"
     return 1
@@ -101,15 +142,27 @@ postgres_tests() {  # the suite's PostgreSQL tests, none skipped
   ! grep -q SKIPPED <<<"$output"
 }
 
-check "log files on" 0 "" app set log.files true
-check "the start migrates the external database" 0 "External database" app status --lang en
-check "run checksum keeps its run in the external database" 0 "/data/few" checksum_kept
-check "a backup takes the external database along" 0 "external database too: 1 table\." app backup --lang en
-check "the log names neither password nor user" 0 "" nothing_in_the_log
+# A folder of the host's for the file belongs to the program's user, as docs/installation.md says.
+docker run --rm --network none --user 0:0 -v "$run_id-sqlite-database:/database" --entrypoint sh "$image" -c \
+  'chown "$(stat -c %u:%g /data)" /database'
+for kind in "${kinds[@]}"; do
+  check "$kind: log files on" 0 "" app set log.files true
+  case $kind in
+    postgres | sqlite)
+      check "$kind: the start migrates the external database" 0 "External database" app status --lang en
+      ;;
+    *) check "$kind: the command migrates the external database" 0 "" app migrate external --yes --lang en ;;
+  esac
+  check "$kind: run checksum keeps its run in the external database" 0 "/data/few" checksum_kept
+  if [[ $kind == postgres ]]; then
+    check "$kind: a backup takes the external database along" 0 "external database too: 1 table\." app backup --lang en
+  fi
+  check "$kind: the log names neither password nor user" 0 "" nothing_in_the_log
+done
 # tests/browser/test_external_db_restore.py runs inside the internal network without internet access, so ensure
 # frontend/node_modules and the Vue build are ready before starting that container.
 scripts/dev python3 scripts/vue.py build
-check "the PostgreSQL tests of the suite pass against the server" 0 "[0-9]+ passed" postgres_tests
+check "the tests of the suite pass against the three servers" 0 "[0-9]+ passed" suite
 
 if ((failures > 0)); then
   echo "e2e database: $failures failed" >&2

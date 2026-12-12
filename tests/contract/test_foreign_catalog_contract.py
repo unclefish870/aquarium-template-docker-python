@@ -1,16 +1,20 @@
 """The fake and the reflecting adapter of a foreign database behave the same (QUA-09, DAT-13).
 
 The foreign database is a SQLite file the test makes as another system would; the adapter only
-reads it: no write, no table of its own, no revision.
+reads it: no write, no table of its own, no revision. Against each server whose variable is set
+(tests/e2e/database) it reads in a transaction that refuses a write.
 """
 
+import os
+import secrets
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, make_url
+from sqlalchemy.exc import DBAPIError
 
 from app.kernel.settings import ExternalDbSettings
 from app.modules.example import CatalogEntry, ForeignCatalog, ForeignTableInvalidError
@@ -91,6 +95,51 @@ def test_the_adapter_only_reads_and_leaves_the_foreign_database_as_it_was(tmp_pa
     assert sent
     assert all(s.lstrip().upper().startswith(("SELECT", "PRAGMA")) for s in sent), sent
     assert path.read_bytes() == before  # no table, no revision, no row of its own
+
+
+@pytest.mark.parametrize("server", ["POSTGRES", "MARIADB", "MYSQL"])
+def test_a_server_is_read_in_a_transaction_that_refuses_a_write(server: str) -> None:
+    address = os.environ.get(f"AQUARIUM_TEST_{server}", "")
+    if not address:
+        pytest.skip(f"needs a server: AQUARIUM_TEST_{server}")
+    name = f"contract_{secrets.token_hex(4)}"
+    admin = create_engine(address, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f"CREATE DATABASE {name}")
+    engine = create_engine(make_url(address).set(database=name))
+    database = ExternalDatabase(FOREIGN, lambda: None, engine=lambda: engine)
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE media (file_path VARCHAR(200) PRIMARY KEY, caption VARCHAR(200))"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO media VALUES ('/photos/b.jpg', 'Beach'), ('/photos/a.jpg', NULL)"
+            )
+        catalog = SqlForeignCatalog(database)
+        for _ in range(2):  # the second time with the table known and a connection of the pool
+            assert catalog.entries(1) == (CatalogEntry("/photos/a.jpg", None),)
+            assert catalog.entries(5, "/photos/a.jpg") == (CatalogEntry("/photos/b.jpg", "Beach"),)
+        writing = "INSERT INTO media VALUES ('/photos/c.jpg', NULL)"
+        event.listen(engine, "before_cursor_execute", _write_instead(writing), retval=True)
+        with pytest.raises(DBAPIError):
+            catalog.entries(None)
+    finally:
+        database.close()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f"DROP DATABASE {name}")
+        admin.dispose()
+
+
+def _write_instead(writing: str) -> Callable[..., tuple[str, object]]:
+    """Sends a write where the adapter reads, to see the transaction refuse it."""
+
+    def replaced(
+        _connection: object, _cursor: object, statement: str, parameters: object, *_: object
+    ) -> tuple[str, object]:
+        return (writing, ()) if statement.startswith("SELECT") else (statement, parameters)
+
+    return replaced
 
 
 def test_the_table_is_read_once_per_process(tmp_path: Path) -> None:

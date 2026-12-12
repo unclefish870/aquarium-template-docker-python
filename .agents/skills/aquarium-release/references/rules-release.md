@@ -69,7 +69,7 @@ Direct dependencies are pinned exactly (`==` in `pyproject.toml`, exact versions
 time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`),
 npm packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting
 time; `scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
-project without GitHub has none. The base image, uv and PostgreSQL are not Dependabot's: their digests live in
+project without GitHub has none. The base image, uv and the database servers are not Dependabot's: their digests live in
 `config/build/targets.toml` and follow `scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are
 the dev image's own tools (`repo: local`). Dependabot pull requests receive a read-only token and change only the lock
 or pinning files; with the GitHub CI they build the dev image from those files in the CI cache without pushing an

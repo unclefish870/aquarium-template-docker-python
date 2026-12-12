@@ -69,13 +69,13 @@ update, whether it needs it or not.
 
 ## DAT-02 Recommending where working data lives
 
-**Rule.** For the mandatory item `working_data` (PLN-05) the assistant asks which working data the program processes and
-recommends where it lives: files under `/data` (a local volume or a NAS share), or, when the program needs a
+**Rule.** For the mandatory item `working_data` (PLN-05) the assistant asks which working data the program processes
+and recommends where it lives: files under `/data` (a local volume or a NAS share), or, when the program needs a
 database for it, an external database, recommended PostgreSQL. The user decides. The template brings the relational
-database gateway for PostgreSQL as the block `external-db` (DAT-13); without an external database it is pruned. If the
-user chooses an external service, the assistant helps install and
-configure it; installations on the user's systems follow AUT-09. Whether the program also backs up the working data is
-offered and decided by the user (BAK-08).
+database gateway for PostgreSQL, MariaDB, MySQL and a SQLite file as the block `external-db` (DAT-13); without an
+external database it is pruned. If the user chooses an external service, the assistant helps install and configure it;
+installations on the user's systems follow AUT-09. Whether the program also backs up the working data is offered and
+decided by the user (BAK-08).
 
 **Why.** Users rarely think about where working data should live until it is too late. An active recommendation at
 planning time is cheap; moving data later is not.
@@ -479,58 +479,78 @@ user's own backups": many users have none.
 
 **Rule.** Working data in a database lives in an external one, never in Django's: Django keeps `core.sqlite` and
 `program.sqlite` (UI-04). The template brings the relational database gateway as the block `external-db` (ARC-14):
-SQLAlchemy 2 with the driver `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5`, and Alembic for migrations; PostgreSQL is
-the supported database (`docs/data.md` lists it). Every supported database meets the contract in
+SQLAlchemy 2 with the drivers `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5` and `PyMySQL` (MIT, pure Python), and
+Alembic for migrations. The supported databases are PostgreSQL (recommended), MariaDB from 10.11, MySQL from 8.4 and a
+SQLite file on a local disk (`docs/data.md` lists them); `DB_DIALECT` chooses one, and what they do differently is in
+`dialects.py` of the gateway, nowhere else. Every supported database meets the contract in
 `tests/contract/test_relational_gateway_contract.py` and states its `DatabaseCapabilities` (transactional DDL, a lock
 while one process migrates, the backup, changing a column in place); the program follows the capabilities, never the
 name of the dialect, and the connection line of `status` shows them. Another database comes as an adapter behind the
 gateway (ARC-14, `further_targets` in PLN-05).
 
 
-- **Connection:** from parts, never a URL with the password in it: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` in
-  `.env` (SEC-05), the password as the Docker secret `db_password` or the variable `DB_PASSWORD`, as the user chose
-  (SEC-05). Without `DB_HOST` the gateway is silent: nothing
-  connects, SQLAlchemy is not imported, the status says no external database is set up. The program's account is
-  never a superuser. Each process keeps a small pool (`external_db.pool_size`, `max_overflow`), checks a connection
-  before use and replaces it after 30 minutes; `docs/installation.md` sets processes × (`pool_size` + `max_overflow`)
-  against the server's `max_connections`.
+- **Connection:** from parts, never a URL with the password in it: `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`,
+  `DB_USER` in `.env` (SEC-05), the password as the Docker secret `db_password` or the variable `DB_PASSWORD`, as the
+  user chose (SEC-05). Without `DB_HOST` (or a SQLite file) the gateway is silent: nothing connects, SQLAlchemy is not
+  imported, the status says no external database is set up. The program's account is never a superuser. Each process
+  keeps a small pool (`external_db.pool_size`, `max_overflow`), checks a connection before use and replaces it after 30
+  minutes; `docs/installation.md` sets processes × (`pool_size` + `max_overflow`) against the server's
+  `max_connections`. Every connection to MariaDB and MySQL gets the same session, whatever the server's own settings:
+  strict mode, UTC, InnoDB, `READ COMMITTED`. The first connection of a process refuses a server that is too old or
+  another one than set. The connection is encrypted when the server offers it; its certificate is not checked, as
+  `docs/installation.md` says.
+- **A SQLite file** is plain SQLite through its own VFS, never sqlite-multiwriter (DAT-11), so that another program on
+  the same machine may use it too: `DB_NAME` is its absolute path, on a local disk of its own mount; a network or FUSE
+  file system is refused (DAT-05). One process writes at a time. It is for working data of one program on one machine;
+  the program's own information stays in the internal databases (DAT-03).
 - **Away is not broken:** connecting is retried with `stamina`; a database that stays away fails only the commands that
   need it (exit code 4) with an error that names host and database, never user or password. `health` stays healthy,
-  status and `/metrics` name the database's state. A refused statement names only its kind; its SQLSTATE decides
-  whether a later attempt may pass (a lost connection, a serialization failure or deadlock, a lock, a statement
-  timeout, the server short of resources or shutting down). Any other refusal, such as an unknown table or a missing
-  permission, is a `RefusedError`, and a job is not tried again.
+  status and `/metrics` name the database's state. A refused statement names only its kind; its SQLSTATE, or the number
+  of MariaDB, MySQL and SQLite, decides whether a later attempt may pass (a lost connection, a serialization failure or
+  deadlock, a lock, a statement timeout, the server short of resources or shutting down). Any other refusal, such as an
+  unknown table or a missing permission, is a `RefusedError`, and a job is not tried again.
 - **The program's own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's
-  declarative base, each module's models listed in `EXTERNAL_MODELS` of `wiring.py`, so that a prune removes them
-  cleanly. Every table has its entry in the data map with what it holds and how long (`kept`, the user's answer to
-  `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without a table.
-  Alembic keeps one chain of revisions; a revision is written as "expand first, remove later" (add a column, move the
-  data, drop the old one in a later version) and has no way back: a failed migration is rolled back by the database. At
-  the start, after the SQLite files and inside the same update guard (DAT-04), the program migrates with
-  `external_db.migrate: start` (only on PostgreSQL, under an advisory lock); with `command`, `migrate external` does it,
-  and until then the commands that need the database fail with `external_db_outdated` (exit code 6). A stamp in
-  `/config` lets a start without changes skip the connection.
+  declarative base. Models and revisions use only the column types of the gateway's `types.py` and the few of
+  SQLAlchemy it names, never one of `sqlalchemy.dialects`: they behave the same on all four databases, refuse a value
+  that does not fit instead of cutting it, and keep an index within 768 characters; a test checks both. So one chain of
+  revisions serves every database. Each module's models are listed in `EXTERNAL_MODELS` of `wiring.py`, so that a prune
+  removes them cleanly. Every table has its entry in the data map with what it holds and how long (`kept`, the user's
+  answer to `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without
+  a table. Alembic keeps one chain of revisions; a revision is written as "expand first, remove later" (add a column,
+  move the data, drop the old one in a later version) and has no way back. PostgreSQL and SQLite run all of them in one
+  transaction and take a failed run back; on MariaDB and MySQL a changed table ends the transaction, so each revision
+  is recorded on its own, a failed run keeps those before it, and a revision there changes one table. One process
+  migrates at a time, under a lock of the database. At the start, after the SQLite files and inside the same update
+  guard (DAT-04), the program migrates with `external_db.migrate: start` where a failed run is taken back (PostgreSQL,
+  SQLite); with `command`, and always on MariaDB and MySQL, `migrate external` does it, and until then the commands
+  that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config` lets a start without
+  changes skip the connection.
 - **Foreign database:** a database another system owns is read with SQLAlchemy Core and reflection behind a port
   (reference: `sql_foreign_catalog.py` of the example module). The agent adds its connection as a second
   `ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, without the check of
-  revisions; the adapter reads on PostgreSQL in a read-only transaction. A foreign database is never migrated and never
+  revisions; the adapter reads on a server in a read-only transaction. A foreign database is never migrated and never
   backed up.
 - **Where the code lives:** SQLAlchemy and Alembic only in `platform/gateways/relational_gateway/` and the modules'
   adapters named `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its
-  business data first, then the core: there is no transaction across both. Contract tests run against SQLite in memory
-  in the fast gate, the e2e test `tests/e2e/database` against a real PostgreSQL in the full gate.
-- **Backup:** the program's own database is the second part of every backup (BAK-02); a foreign one never.
+  business data first, then the core: there is no transaction across both. Contract tests run against a SQLite file
+  in the fast gate, the e2e test `tests/e2e/database` against real servers of all three kinds in the full gate.
+- **Backup:** the program's own database is the second part of every backup (BAK-02), on PostgreSQL; on the others a
+  backup fails with `external_backup_unsupported` instead of leaving it out, which the agent says before the user
+  chooses one. A foreign database is never in a backup.
 
 **Why.** External databases start in their own time, especially after a NAS reboot; a program that fails on the first
 attempt fails every morning. One gateway with one tool keeps connections, migrations and backups the same in every
 program, and a silent gateway costs a program without a database nothing.
 
-**Rejected alternatives.** "`pg8000` instead of `psycopg`": it stays the fallback for a program to which the LGPL of
-an imported library matters (LIC-02); `psycopg` uses Debian's `libpq5`, whose security updates and SBOM come with the
-other system packages (CTR-05). "`psycopg-binary`": its own copies of libpq, OpenSSL and Kerberos, outside Debian's
-updates. "Django's ORM for the external database too": Django's database is the program's own, and a second one in
-Django ties the working data to the web framework. "Migrate every database at every start": a foreign database
-belongs to another system; on databases without transactional DDL a failed migration leaves half a schema.
+**Rejected alternatives.** "`pg8000` instead of `psycopg`": it stays the fallback for a program to which the LGPL of an
+imported library matters (LIC-02); `psycopg` uses Debian's `libpq5`, whose security updates and SBOM come with the
+other system packages (CTR-05). "`mysqlclient` or MariaDB's connector instead of `PyMySQL`": a C library of another
+license and another build per architecture, for a speed these programs do not need. "`psycopg-binary`": its own copies
+of libpq, OpenSSL and Kerberos, outside Debian's updates. "Django's ORM for the external database too": Django's
+database is the program's own, and a second one in Django ties the working data to the web framework. "Migrate every
+database at every start": a foreign database belongs to another system; on databases without transactional DDL a failed
+migration leaves half a schema. "The collation `utf8mb4_bin` on MariaDB and MySQL": it takes a text with trailing
+spaces for the same as one without. "`TIMESTAMP` there": it ends in 2038 and follows the session's time zone.
 
 **Applies when.** The program keeps working data in an external database.
 

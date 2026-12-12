@@ -36,11 +36,14 @@ def test_dockerfile_uv_image_is_the_pinned_one() -> None:
 
 
 # aquarium:begin block external-db
-def test_the_postgres_image_of_compose_is_the_pinned_one() -> None:
-    pinned = _toml("config/build/targets.toml")["postgres"]
+def test_the_database_images_of_compose_are_the_pinned_ones() -> None:
+    targets = _toml("config/build/targets.toml")
     compose = (ROOT / "compose.database.yaml").read_text(encoding="utf-8")
     images = re.findall(r"^    image: (\S+)$", compose, re.MULTILINE)
-    assert images == [f"{pinned['image']}:{pinned['version']}@{pinned['index_digest']}"]
+    assert images == [
+        f"{pinned['image']}:{pinned['version']}@{pinned['index_digest']}"
+        for pinned in (targets["postgres"], targets["mariadb"], targets["mysql"])
+    ]
 
 
 # aquarium:end block external-db

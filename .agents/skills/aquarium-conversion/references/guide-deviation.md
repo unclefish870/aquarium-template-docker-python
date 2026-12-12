@@ -47,7 +47,7 @@ What the old program does stays; how it does it becomes Aquarium's way. The area
 | its own users, passwords, JWT, an auth service | Django's accounts, roles and sessions; two-factor as a block | `aquarium-security` |
 | tokens for other programs, a public API | the block `external-access`; old URLs become `/api/v1/…`, a visible change for API users | `aquarium-external-access` |
 | its own database (PostgreSQL, MySQL, MongoDB, SQLite) for the program's information | tables in `program.sqlite`, documents, or reference data; the data migrates (CNV-10) | `aquarium-data` |
-| a database the user keeps for other programs too | working data outside through the block `external-db` (PostgreSQL); another system migrates | `aquarium-data` |
+| a database the user keeps for other programs too | working data outside through the block `external-db` (PostgreSQL, MariaDB, MySQL, a SQLite file); another system migrates | `aquarium-data` |
 | JSON or pickle files, shelve, files written next to the code | tables or documents for program data; files on `/data` through the file gateway | `aquarium-data` |
 | Redis or memcached as a cache | Halo through Django's cache framework | `aquarium-data` |
 | `print`, ad-hoc logging, log files | `logging` with the module's events in logfmt; the event table | `aquarium-operations` |

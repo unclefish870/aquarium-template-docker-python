@@ -144,13 +144,14 @@ which is expected:
 
 ## 5. The external database
 
-With the block `external-db`, the program's file gets `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the password by
-`db_password_way`: the secret `db_password`, or the variable `DB_PASSWORD` (`Mask="true"` on Unraid, a stack variable in
-Portainer, `.env` with Compose). Unless the user already runs a server, PostgreSQL comes along, from its image by
-digest as in `compose.database.yaml`: a second service in the same Compose file, in an internal network without a
-published port; on Unraid a second file `deploy/unraid/<program>-db.xml` with its data in
+With the block `external-db`, the program's file gets `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the
+password by `db_password_way`: the secret `db_password`, or the variable `DB_PASSWORD` (`Mask="true"` on Unraid, a
+stack variable in Portainer, `.env` with Compose). Unless the user already runs a server, the one they chose comes
+along, from its image by digest as in `compose.database.yaml`: a second service in the same Compose file, in an
+internal network without a published port; on Unraid a second file `deploy/unraid/<program>-db.xml` with its data in
 `/mnt/cache/appdata/<program>-db`, both containers in a custom Docker network created once, `DB_HOST` the server's
-container name. The start test runs both together.
+container name. The start test runs both together. A SQLite file needs no second container: its folder is one more
+mount, on a local disk (on Unraid `/mnt/cache/…`, never `/mnt/user/…`), and `DB_NAME` its path in the container.
 
 ## 6. The memory limit
 

@@ -179,7 +179,7 @@
     },
     "migrate_external": {
       "summary": "migrate the external database",
-      "description": "Applies the revisions of this version that the program's external database lacks, all in one transaction, after a backup; --dry-run names them. The start does this itself unless external_db.migrate is command."
+      "description": "Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. PostgreSQL and SQLite take a failed run back as a whole; MariaDB and MySQL keep what was done before the failure. The start does this itself on PostgreSQL and SQLite unless external_db.migrate is command."
     },
     "dir_job": {
       "summary": "list the jobs",
@@ -783,12 +783,12 @@
         "extensions": "run checksum includes only files with these extensions, without the dot, for example jpg, png; empty includes every file."
       },
       "external_db": {
-        "host": "Host name of the server of the program's own external database, for example db; empty when the program has none. Only its environment variable sets it; the password is the Docker secret db_password.",
-        "port": "The port the database server listens on.",
-        "name": "The program's database on the server.",
+        "host": "Host name of the server of the program's own external database, for example db; empty when the program has none, and with SQLite. Only its environment variable sets it; the password is the Docker secret db_password.",
+        "port": "The port the database server listens on; 0 takes the usual one, 5432 for PostgreSQL and 3306 for MariaDB and MySQL.",
+        "name": "The program's database on the server; with SQLite the absolute path of its file, on a local disk.",
         "user": "The database user the program connects as; it owns the program's tables, never a superuser.",
-        "dialect": "Which database and driver the program speaks to: postgresql+psycopg for PostgreSQL.",
-        "migrate": "start migrates the program's tables at every start, in one transaction that a failure rolls back (PostgreSQL only); command leaves it to an administrator's migrate external."
+        "dialect": "Which database the program speaks to: postgresql+psycopg for PostgreSQL, mariadb+pymysql for MariaDB, mysql+pymysql for MySQL, or sqlite for a SQLite file.",
+        "migrate": "start migrates the program's tables at every start, in one transaction that a failure rolls back (PostgreSQL and SQLite; MariaDB and MySQL always wait for the command); command leaves it to an administrator's migrate external."
       },
       "mcp": {
         "schedule_changes": "AI agents may create, change and delete schedules through MCP. They always see them. Only an administrator changes this, never an agent.",
@@ -1300,10 +1300,18 @@
     "upload_length_missing": "The upload needs its size in Upload-Length.",
     "upload_offset_missing": "A piece of an upload needs Upload-Offset and Content-Length.",
     "external_db_incomplete": "The external database needs {missing} besides DB_HOST.",
-    "external_db_missing": "This needs the external database, but none is set up: DB_HOST is empty.",
+    "external_db_missing": "This needs the external database, but none is set up: DB_HOST is empty and DB_DIALECT names no SQLite file.",
     "external_db_unavailable": "The external database {database} on {host} cannot be reached. The program goes on; try again once it is back.",
+    "external_db_file_unavailable": "The external database {file} cannot be opened: its folder is missing, the program may not write there, or the file is no SQLite database. The program goes on.",
+    "external_db_file_network": "The external database {file} is on a network or FUSE file system ({type}), where SQLite's locks do not hold. Put the file on a local disk of this machine, or use a database server.",
+    "external_db_path": "With SQLite, DB_NAME is the absolute path of the database file, such as /external-db/photos.sqlite, not {path}.",
+    "external_db_other_server": "DB_DIALECT names {expected}, but the server is {found}. Set DB_DIALECT to the database that runs there.",
+    "external_db_server_old": "The server runs {database} {found}; the program needs {database} {least} or newer.",
+    "external_db_migrating": "Another process has been migrating the external database for an hour. Try again once it is done.",
+    "external_db_keys_broken": "The migration of the external database would leave rows of the table {table} without the row they refer to; it was taken back.",
+    "external_db_value": "The external database cannot hold this value: {detail}.",
     "external_db_refused": "The external database {database} refused a statement ({detail}).",
-    "external_db_outdated": "The external database {database} lacks {pending, plural, one {# migration} other {# migrations}} of this version. An administrator applies {pending, plural, one {it} other {them}} with migrate external, or the next start does.",
+    "external_db_outdated": "The external database {database} lacks {pending, plural, one {# migration} other {# migrations}} of this version. An administrator applies {pending, plural, one {it} other {them}} with migrate external, or the next start does on PostgreSQL and SQLite.",
     "backup_external_missing": "The backup {name} holds the external database, but none is set up here: DB_HOST is empty. Set it up, or restore only the data on /config: restore {name} --internal-only",
     "external_backup_unsupported": "The external database cannot be backed up: the backup of its tables needs PostgreSQL, not {dialect}.",
     "external_backup_failed": "The external database {database} could not be exported: it refused a statement ({detail}).",

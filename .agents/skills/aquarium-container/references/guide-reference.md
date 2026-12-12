@@ -119,8 +119,8 @@ path in the container; `command:` and `entrypoint:` are replaced whole.
 | `stop_grace_period:` | how long `docker stop` waits after the stop signal before it kills (default 10 s) | `60s` |
 | `restart:` | `no`, `always`, `on-failure[:n]`, `unless-stopped` | `unless-stopped` |
 | `healthcheck:` | replaces the image's health check (`test`, `interval`, `timeout`, `retries`, `start_period`, `start_interval`, `disable: true`) | not set: the image's check applies; never `disable` |
-| `depends_on: {<service>: {condition: service_healthy}}` | start order: `service_started` (default), `service_healthy`, `service_completed_successfully` | the program after its PostgreSQL server in `compose.database.yaml` |
-| `profiles: [<name>]` | a service starts only with `--profile <name>` or `COMPOSE_PROFILES=<name>` in `.env` | PostgreSQL in the profile `postgres` |
+| `depends_on: {<service>: {condition: service_healthy}}` | start order: `service_started` (default), `service_healthy`, `service_completed_successfully` | the program after its database server in `compose.database.yaml` |
+| `profiles: [<name>]` | a service starts only with `--profile <name>` or `COMPOSE_PROFILES=<name>` in `.env` | PostgreSQL in the profile `postgres`, MariaDB in `mariadb`, MySQL in `mysql` |
 | `mem_limit:` | the container's memory limit | only on the user's yes (CTR-12) |
 | `x-<name>:` at the top level | an extension Compose ignores; systems read their own (`x-casaos`) | CasaOS |
 

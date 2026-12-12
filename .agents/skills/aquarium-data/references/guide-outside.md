@@ -71,10 +71,11 @@ runs them in parallel only after a measurement (DAT-11).
 
 ## 4. The program's own external database
 
-With the block `external-db`, working data that needs a database lives in PostgreSQL, reached only through the
-relational database gateway (DAT-13). The user installed the server (DAT-02, AUT-09); the connection comes from
-`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password`. Without `DB_HOST` the gateway is silent and
-nothing loads SQLAlchemy.
+With the block `external-db`, working data that needs a database lives in PostgreSQL (recommended), MariaDB, MySQL or a
+SQLite file, reached only through the relational database gateway (DAT-13). The user installed the server (DAT-02,
+AUT-09); the connection comes from `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret
+`db_password`; for SQLite `DB_NAME` is the path of the file and the rest stays empty. Without `DB_HOST` or a file the
+gateway is silent and nothing loads SQLAlchemy.
 
 **A table:**
 
@@ -88,39 +89,48 @@ nothing loads SQLAlchemy.
 4. The store `adapters/sql_<thing>.py`: SQLAlchemy and the models imported inside the methods; every method one unit
    of work in `with self._database.transaction() as session:`, which commits at its end and rolls back on an error;
    domain objects out, never a row object.
-5. A fake and the contract test (against SQLite in memory in the fast gate); the e2e test against a real PostgreSQL in
-   the full gate.
+5. A fake and the contract test (against SQLite in memory in the fast gate); the e2e test against real servers in the
+   full gate.
 6. A clean-up command of the module (`schedulable`, a dry run, its limit as a setting) when the user decided the data
    goes after a time or beyond a number (DAT-17).
 
-**Schema for PostgreSQL:**
+**Schema, the same for every database:**
 
-- Primary keys as a growing integer (`Mapped[int] = mapped_column(primary_key=True)`; `BigInteger` for a table that
+- Primary keys as a growing integer (`Mapped[int] = mapped_column(primary_key=True)`; `BigNumber()` for a table that
   may pass two billion rows); a public identifier that must not be guessed is a second unique column (a UUIDv7), never a
   random UUID as the key.
 - Constraints and indexes get their names from the naming convention of `Base`; a `CheckConstraint` gets a short
   `name=`, so that a later revision finds it.
-- `Text` or `String(n)` for text, `DateTime(timezone=True)` for every time (stored as `timestamptz`, written in UTC),
-  `Numeric` for money, never a float; `JSONB` only for values never filtered by.
+- The column types of the gateway's `types.py`, whose docstring lists them: `ShortText(n)` for text with a limit,
+  `LongText()` for any other, `UtcMoment()` for every time, `Exact(precision, scale)` for money, never a float,
+  `Bytes()`, `BigNumber()`; from SQLAlchemy `Integer`, `Double`, `Boolean`, `Date`, `Uuid`, `Enum(...,
+  native_enum=False, length=...)` and `JSON`, this only for values never filtered by. Nothing from
+  `sqlalchemy.dialects`: `tests/unit/platform/test_relational_gateway_tables.py` refuses it.
+- An index holds at most 768 characters, all its columns together, and never `LongText`, `Bytes` or `JSON`; these have
+  no default in the database either.
 - `NOT NULL` wherever a value is required (`Mapped[str]`, not `Mapped[str | None]`); a fixed set of values as a
   `CheckConstraint`, not a native enum type (an enum type is hard to change in a revision).
-- Every foreign key column inside the database has its index (PostgreSQL creates none), with `ON DELETE` stated.
-  An account is a name with an index, never a relation: the accounts live in the program's core.
+- Every foreign key column inside the database has its index (PostgreSQL and SQLite create none), with `ON DELETE`
+  stated. An account is a name with an index, never a relation: the accounts live in the program's core.
 
 **Revisions:** "expand first, remove later". A version adds a column (nullable or with a default), fills it, and moves
-the code over; a later version drops the old column. A revision has no way back: a failed migration is rolled back by
-the database, and the copies of the SQLite files are put back (DAT-04). A revision that ran on a user's database is
-never changed. Never `DROP`, a type change that rewrites a large table, or a new `NOT NULL` without a default in the
-same version that still reads the old shape.
+the code over; a later version drops the old column. A revision has no way back: PostgreSQL and SQLite take a failed
+run back, and the copies of the program's own SQLite files are put back (DAT-04); MariaDB and MySQL keep what was done
+before the failure, so a revision changes one table there, and moving data is a revision of its own. A change of a
+column goes through `op.batch_alter_table`, which SQLite needs and the others take as a plain change. A revision that
+ran on a user's database is never changed. Never `DROP`, a type change that rewrites a large table, or a new `NOT NULL`
+without a default in the same version that still reads the old shape.
 
 **Queries:** the same as in `guide-tables.md` §4 (keyset paging, an index per query path, bare columns in filters, no
 query per row: `selectinload` for the many side, `joinedload` for one-to-one, or one query with `in_()`), plus:
 
 - Keep each transaction short; nothing waits for a person, a file or a service inside it. A connection idle inside a
-  transaction holds back PostgreSQL's clean-up for the whole database.
-- PostgreSQL's default isolation sees a new snapshot per statement; a unit of work that reads, decides and writes
-  either writes conditionally (`UPDATE ... WHERE state = 'waiting'`, the row count tells who won), or takes the row
-  with `with_for_update()`.
+  transaction holds back PostgreSQL's clean-up for the whole database, and on SQLite every other writer waits.
+- The isolation is `READ COMMITTED` on every server: a new snapshot per statement; a unit of work that reads, decides
+  and writes either writes conditionally (`UPDATE ... WHERE state = 'waiting'`, the row count tells who won), or takes
+  the row with `with_for_update()` (SQLite has none and needs none: one transaction writes at a time).
+- What only one database has stays out: `ON CONFLICT`, `RETURNING` in hand-written SQL, arrays, full-text search.
+  SQLAlchemy's own statements work on all four.
 - A refusal that may pass later (a lost connection, a serialization failure, a deadlock, a lock or statement timeout)
   becomes `ExternalDatabaseUnavailableError`, exit code 4: a job with `retries` runs again. Any other refusal is a
   `RefusedError` and is not tried again. The store does not retry by itself.
@@ -136,7 +146,7 @@ the business data first, then the core (no transaction across both).
 
 A database another system owns is read, never migrated and never backed up (DAT-13). The agent adds it as a second
 `ExternalDatabase`, built in `src/app/wiring.py`, with settings of its own (`foreign_db.*`) and its own Docker secret, and reads it with SQLAlchemy
-Core and reflection behind a port (`sql_foreign_catalog.py` is the reference), on PostgreSQL inside a read-only
+Core and reflection behind a port (`sql_foreign_catalog.py` is the reference), on a server inside a read-only
 transaction. Its tables have no models in `EXTERNAL_MODELS` and no entries of kind `external-db`; the place is named in
 the data map as what it is.
 

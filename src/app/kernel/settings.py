@@ -215,26 +215,27 @@ class ExternalDbSettings:
     """The program's own external database (DAT-13), behind the relational database gateway.
 
     The connection comes from the environment only; the password is the Docker secret
-    `db_password` (SEC-05). Without a host the gateway stays silent: nothing connects, and the
-    status says that no external database is set up.
+    `db_password` (SEC-05). Without a host, and without a SQLite file, the gateway stays silent:
+    nothing connects, and the status says that no external database is set up.
 
     Attributes:
-        host: The database server; empty when the program has no external database.
-        port: Its port.
-        name: The database on the server.
-        user: The account the program connects as; never a superuser.
-        dialect: The SQLAlchemy dialect and driver.
-        migrate: When the program migrates it: at every `start` (PostgreSQL only), or only on
-            `command` (`migrate external`).
+        host: The database server; empty when the program has no external database, and with
+            SQLite.
+        port: Its port; 0 for the database's usual one.
+        name: The database on the server; with SQLite the absolute path of its file.
+        user: The account the program connects as; never a superuser; unused with SQLite.
+        dialect: The database: the SQLAlchemy dialect and driver.
+        migrate: When the program migrates it: at every `start` (PostgreSQL and SQLite, where a
+            failed run is taken back), or only on `command` (`migrate external`).
         pool_size: The connections each process keeps open.
         max_overflow: The connections a process may open on top for a moment.
     """
 
     host: str
-    port: Annotated[int, AtLeast(1), AtMost(65535)]
+    port: Annotated[int, AtLeast(0), AtMost(65535)]
     name: str
     user: str
-    dialect: Literal["postgresql+psycopg"]
+    dialect: Literal["postgresql+psycopg", "mariadb+pymysql", "mysql+pymysql", "sqlite"]
     migrate: Literal["start", "command"]
     pool_size: Positive
     max_overflow: Count

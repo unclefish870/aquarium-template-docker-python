@@ -219,7 +219,7 @@ order:
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
 | `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test for the seconds of the depth ([operations.md](operations.md#load-test)) |
-| `tests/e2e/database` | the relational database gateway against a PostgreSQL server | <!-- aquarium:block external-db -->
+| `tests/e2e/database` | the relational database gateway against PostgreSQL, MariaDB, MySQL and a SQLite file | <!-- aquarium:block external-db -->
 
 **`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
 domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80% of

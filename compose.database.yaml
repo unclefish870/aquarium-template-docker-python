@@ -1,17 +1,22 @@
-# The program's own external database (DAT-13): the password as a Docker secret for the program, and, in the profile
-# `postgres`, a PostgreSQL server beside it. Switched on in .env (.env.example):
+# The program's own external database on a server (DAT-13): the password as a Docker secret for the program, and, in a
+# profile of its own, a server beside it. Switched on in .env (.env.example):
 #
 #   COMPOSE_FILE=compose.yaml:compose.database.yaml   the program reads the password; DB_HOST names the server
-#   COMPOSE_PROFILES=postgres                         and the server runs beside it: DB_HOST=db
+#   COMPOSE_PROFILES=postgres                         and PostgreSQL runs beside it: DB_HOST=db
+#   COMPOSE_PROFILES=mariadb                          or MariaDB: DB_HOST=db, DB_DIALECT=mariadb+pymysql
+#   COMPOSE_PROFILES=mysql                            or MySQL: DB_HOST=db, DB_DIALECT=mysql+pymysql
+#
+# One of them at a time: each answers to the name `db`. A SQLite file needs none of this (docs/installation.md).
 #
 # The password lives in .secrets/db_password (SEC-05). Without Swarm, Docker mounts the file as it is: it must be
 # readable for the containers' users (chmod 644), the folder .secrets/ keeps it from other users of the host
 # (chmod 700). The other way is DB_PASSWORD in .env (chmod 600, never committed); for it, `app` loses `secrets:` and
 # gets `DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` in `environment:`, `db` gets
-# `POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` instead of POSTGRES_PASSWORD_FILE and loses `secrets:`,
-# and the `secrets:` at the end goes; .env is never handed to the container as a whole. The server has no published
-# port and sits in a network of its own without a way out; its data stays in the volume `database`, and the program's
-# backups export it (BAK-02).
+# `POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` instead of POSTGRES_PASSWORD_FILE and loses `secrets:`
+# (`mariadb`: MARIADB_PASSWORD and MARIADB_ROOT_PASSWORD; `mysql`: MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD), and the
+# `secrets:` at the end goes; .env is never handed to the container as a whole. A server has no published port and sits
+# in a network of its own without a way out; its data stays in its volume. The program's backups export PostgreSQL's
+# (BAK-02), not yet those of the other two.
 
 services:
   app:
@@ -24,6 +29,12 @@ services:
       db:
         condition: service_healthy
         # Without the profile the program starts against the server DB_HOST names.
+        required: false
+      mariadb:
+        condition: service_healthy
+        required: false
+      mysql:
+        condition: service_healthy
         required: false
 
   db:
@@ -58,12 +69,87 @@ services:
     stop_grace_period: 60s
     restart: unless-stopped
 
+  mariadb:
+    profiles: [mariadb]
+    # By digest from its official image (config/build/targets.toml [mariadb]).
+    image: mariadb:12.3.4@sha256:627879448e584e4483ca080e2278c504e222324a745185b4e313a4e9a5ae3bba
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /run/mysqld:size=1m,uid=999,gid=999
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      MARIADB_DATABASE: ${DB_NAME:-aquarium}
+      MARIADB_USER: ${DB_USER:-aquarium}
+      MARIADB_PASSWORD_FILE: /run/secrets/db_password
+      # The server's root has the same password and signs in only from inside its container.
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_password
+      MARIADB_ROOT_HOST: localhost
+    secrets:
+      - db_password
+    volumes:
+      - database-mariadb:/var/lib/mysql
+    networks:
+      database:
+        aliases: [db]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+  mysql:
+    profiles: [mysql]
+    # By digest from its official image (config/build/targets.toml [mysql]).
+    image: mysql:9.7.4@sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /var/run/mysqld:size=1m,uid=999,gid=999
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      MYSQL_DATABASE: ${DB_NAME:-aquarium}
+      MYSQL_USER: ${DB_USER:-aquarium}
+      MYSQL_PASSWORD_FILE: /run/secrets/db_password
+      # The server's root has the same password and signs in only from inside its container.
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_password
+      MYSQL_ROOT_HOST: localhost
+    secrets:
+      - db_password
+    volumes:
+      - database-mysql:/var/lib/mysql
+    networks:
+      database:
+        aliases: [db]
+    healthcheck:
+      # Over TCP: while it sets the database up, the server listens on its socket only.
+      test: [CMD, mysqladmin, ping, --silent, --host=127.0.0.1]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    stop_grace_period: 60s
+    restart: unless-stopped
+
 networks:
   database:
     internal: true
 
 volumes:
   database:
+  database-mariadb:
+  database-mysql:
 
 secrets:
   db_password:

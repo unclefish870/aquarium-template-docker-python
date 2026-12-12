@@ -126,7 +126,7 @@ data has exactly one tool, and nothing reaches its data past that tool:
 | the temporary databases of large intermediate data, in `/tmp`, `/config/work/` or `/data/.work/` | Sanctum | SQLite through scratchvfs, Aquarium's extension: a VFS for each place keeps the sort files beside the database and stops every file at the place's line, give or take a MiB for each file that grows at the same time (DAT-08) | `src/app/platform/scratch.py`, `src/native/scratchvfs.c` |
 | `/data` and the external folders | gateway | the **file gateway**: fsspec, boltons for atomic writes, pathvalidate for names | `src/app/platform/gateways/file_gateway/` |
 | external folders on a file server | gateway | the **file gateway** through the server's connection: webdav4 on the one way out for WebDAV, sshfs and asyncssh for SFTP with the host checked first (STK-06) | `src/app/platform/gateways/file_gateway/remote.py`, `src/app/platform/gateways/file_gateway/webdav.py`, `src/app/platform/gateways/file_gateway/sftp.py` |
-| the external database | gateway | the **relational database gateway**: SQLAlchemy, Alembic, psycopg | `src/app/platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` | <!-- aquarium:block external-db -->
+| the external database | gateway | the **relational database gateway**: SQLAlchemy, Alembic, psycopg, PyMySQL | `src/app/platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` | <!-- aquarium:block external-db -->
 | services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `src/app/platform/outgoing.py`, `src/app/platform/outgoing_requests.py`, `src/app/platform/outgoing_httpx.py` |
 | notifications | way out | Apprise | `src/app/platform/notify.py` |
 
@@ -338,7 +338,7 @@ all of that (SET-03), and a structural test assigns every file of the repository
 | `external-access` | asked (question `external_access`) | other programs reach the program from outside: the external API with access tokens, MCP for AI agents and the API reference | <!-- aquarium:block external-access -->
 | `installable-app` | asked | the program can be installed from the browser like an app, with its own icon and window | <!-- aquarium:block installable-app -->
 | `feedback` | asked | a tone, a spoken sentence or a notification of the system when one of the user's jobs has ended | <!-- aquarium:block feedback -->
-| `external-db` | asked (question `working_data`) | the program keeps working data in an external database (PostgreSQL) | <!-- aquarium:block external-db -->
+| `external-db` | asked (question `working_data`) | the program keeps working data in an external database (PostgreSQL, MariaDB, MySQL or a SQLite file) | <!-- aquarium:block external-db -->
 | `sortable` | by need | a list the user reorders by dragging or with the keyboard | <!-- aquarium:block sortable -->
 | `dashboard` | by need | a view whose tiles the user arranges and resizes | <!-- aquarium:block dashboard -->
 | `panes` | by need | two resizable panes side by side, such as a list and its details | <!-- aquarium:block panes -->

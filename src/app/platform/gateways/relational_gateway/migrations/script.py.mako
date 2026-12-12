@@ -13,6 +13,9 @@ import sqlalchemy as sa
 % endif
 from alembic import op
 ${imports if imports else ""}
+% if "types." in (upgrades or ""):
+from app.platform.gateways.relational_gateway import types
+% endif
 revision = ${repr(up_revision)}
 down_revision = ${repr(down_revision)}
 branch_labels = ${repr(branch_labels)}

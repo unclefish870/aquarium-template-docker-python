@@ -3,7 +3,7 @@
 The reference for reading a foreign database. The other system owns its tables, so there is no
 model and no revision: the adapter reads the table's columns from the database (reflection) once
 per process, checks that the columns it needs are there, and maps them to the module's values. It
-only reads, on PostgreSQL in a read-only transaction; the program never migrates this database and
+only reads, on a server in a read-only transaction; the program never migrates this database and
 never backs it up. Its connection is an `ExternalDatabase` of its own, with settings of its own
 (`foreign_db.*`) and its own secret, and without the check of revisions (`ready`).
 """
@@ -26,7 +26,7 @@ class SqlForeignCatalog:
     Args:
         database: The connection to the foreign database.
         table: The other system's table.
-        path: Its column with the file's path.
+        path: Its column with the file's path, each one once as that database compares texts.
         title: Its column with the title.
     """
 
@@ -49,7 +49,7 @@ class SqlForeignCatalog:
         from sqlalchemy import select
 
         with self._database.connection() as connection, connection.begin():
-            if connection.dialect.name == "postgresql":  # a write would fail, not change it
+            if connection.dialect.name != "sqlite":  # a write would fail, not change it
                 connection.exec_driver_sql("SET TRANSACTION READ ONLY")
             table = self._reflected(connection)
             path, title = table.c[self._path], table.c[self._title]

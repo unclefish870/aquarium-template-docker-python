@@ -17,13 +17,14 @@ update (`/config/update/`, `update.partial/`, `update.failed`), the working data
 and data in external folders or in a database another system owns.
 <!-- aquarium:begin block external-db -->
 
-With an external database of its own ([data.md](data.md)), every backup has a second part: all its tables with their
-sequences and the revisions it is at, read in one transaction, so that every table shows the same moment. The
-database must be reachable: while it is away, a backup fails and says so, the backup before an update too, so that an
-update never migrates without a backup of both parts. The export is made on `/config` first, like the rest, and needs
-room there as large as the database's tables. Not covered: a table without a primary key keeps no order of its rows;
-a foreign key on its own table, or a cycle of them, must be `DEFERRABLE`; types of extensions (PostGIS) and large
-objects are not supported.
+With an external database of its own ([data.md](data.md)), every backup has a second part. That works with PostgreSQL;
+with MariaDB, MySQL or a SQLite file every backup fails with `external_backup_unsupported`, so that none looks
+complete while half is missing. The second part holds all tables with their sequences and the revisions it is at, read
+in one transaction, so that every table shows the same moment. The database must be reachable: while it is away, a
+backup fails and says so, the backup before an update too, so that an update never migrates without a backup of both
+parts. The export is made on `/config` first, like the rest, and needs room there as large as the database's tables.
+Not covered: a table without a primary key keeps no order of its rows; a foreign key on its own table, or a cycle of
+them, must be `DEFERRABLE`; types of extensions (PostGIS) and large objects are not supported.
 <!-- aquarium:end block external-db -->
 
 ## Commands

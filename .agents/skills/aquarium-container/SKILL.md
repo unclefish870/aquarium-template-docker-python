@@ -49,7 +49,7 @@ package or tool to take, and its license, in `aquarium-stack`.
 | `config/build/targets.toml` | base image, uv, Python, tools, Debian snapshot and groups, every archived file with SHA-256 | `scripts/update_toolchain`, `scripts/mirror_images`; by hand only a version or a group |
 | `compose.yaml` | the program as it runs on a target: one service `app` with the hardening | the agent with every run setting (§5) |
 | `compose.dev.yaml`, `.devcontainer/` | the dev container: the stage `dev`, the source at `/app`, the host user's ID | rarely |
-| `compose.database.yaml` | with the block `external-db`: the password as a Docker secret, PostgreSQL in the profile `postgres` | the agent, with the block |
+| `compose.database.yaml` | with the block `external-db`: the password as a Docker secret, PostgreSQL, MariaDB and MySQL in the profiles `postgres`, `mariadb` and `mysql` | the agent, with the block |
 | `config/build/environment.toml`, `.env.example` | every value a user may put into `.env`, with its help, type and default | the agent, with every new variable (a test compares them with `compose.yaml`) |
 | `toolchain/` | the local cache of archived files (browser, source archive of sqlite-multiwriter, kept images); ignored by Git but its `README.md` and `.dockerignore` | `scripts/update_toolchain fetch`, which `scripts/dev` runs |
 | `deploy/<target>/` | one file per deployment target the user chose (SET-06) | the agent, in the setup step and with every run setting (§7) |
@@ -156,7 +156,7 @@ Skeletons per system, the translation of the Unraid XML, the test as commands, `
 | structural tests | pins equal, `.dockerignore` admits every source, labels match, environment listing matches Compose, Debian snapshot is the only source | part of `scripts/gates fast` |
 | image build | the Dockerfile builds offline after `fetch`, for this architecture | `docker compose build app` |
 | ldd gate | every bundled binary finds its libraries in the image and the dev image | part of the image gates |
-| end-to-end tests | the image starts, serves, stops cleanly; with `external-db` against PostgreSQL | `tests/e2e/run`, `serve`, `database` through the image gates |
+| end-to-end tests | the image starts, serves, stops cleanly; with `external-db` against PostgreSQL, MariaDB and MySQL | `tests/e2e/run`, `serve`, `database` through the image gates |
 | image gates | build, ldd gate, end-to-end tests, load test | `scripts/gates check` (when the change reaches the image) or `full`, on the host |
 | deployment files | §7 | by hand, per file |
 

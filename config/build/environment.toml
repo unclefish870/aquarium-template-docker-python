@@ -54,9 +54,14 @@ type = "files"
 example = "compose.yaml:compose.database.yaml"
 
 [variable.COMPOSE_PROFILES]
-help = "postgres: a PostgreSQL server runs beside the program (needs COMPOSE_FILE above and DB_HOST=db)"
+help = "postgres, mariadb or mysql: that server runs beside the program (needs COMPOSE_FILE above and DB_HOST=db)"
 type = "profiles"
 example = "postgres"
+
+[variable.DB_DIALECT]
+help = "The external database: postgresql+psycopg, mariadb+pymysql, mysql+pymysql or sqlite (a file, DB_NAME is its path)"
+type = "dialect"
+default = "postgresql+psycopg"
 
 [variable.DB_HOST]
 help = "Host of the program's own external database; empty: none, the relational database gateway stays silent"
@@ -64,13 +69,13 @@ type = "host"
 default = ""
 
 [variable.DB_PORT]
-help = "Port of the external database"
-type = "port"
-default = "5432"
+help = "Port of the external database; 0: its usual one, 5432 for PostgreSQL, 3306 for MariaDB and MySQL"
+type = "usual_port"
+default = "0"
 
 [variable.DB_NAME]
-help = "Name of the external database"
-type = "name"
+help = "Name of the external database; with DB_DIALECT=sqlite the absolute path of its file in the container"
+type = "database"
 default = "aquarium"
 
 [variable.DB_USER]
@@ -84,7 +89,7 @@ type = "password"
 example = ""
 
 [variable.DB_MIGRATE]
-help = "start: the program migrates its tables at every start; command: only `migrate external` does"
+help = "start: the program migrates its tables at every start (PostgreSQL, SQLite); command: only `migrate external` does"
 type = "name"
 default = "start"
 # aquarium:end block external-db

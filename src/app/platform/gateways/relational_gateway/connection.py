@@ -1,10 +1,12 @@
 """The connection to the program's own external database (DAT-13), one pool per process.
 
-The connection is made of settings from the environment (`DB_HOST`, `DB_PORT`, `DB_NAME`,
-`DB_USER`, `DB_DIALECT`) and the password, the Docker secret `db_password` or the variable
-`DB_PASSWORD` as the user chose (SEC-05); the URL is built from these
-parts, never as a text with the password in it. Without a host the gateway is silent: nothing
-connects, and SQLAlchemy is never imported.
+The connection is made of settings from the environment (`DB_DIALECT`, `DB_HOST`, `DB_PORT`,
+`DB_NAME`, `DB_USER`) and the password, the Docker secret `db_password` or the variable
+`DB_PASSWORD` as the user chose (SEC-05); the URL is built from these parts, never as a text with
+the password in it. `DB_DIALECT` chooses among PostgreSQL, MariaDB, MySQL and SQLite, which is a
+file at the path in `DB_NAME` and has no host, user or password. Without a host or a file the
+gateway is silent: nothing connects, and SQLAlchemy is never imported. What the four do
+differently is in dialects.py.
 
 - Pool: `pool_size` connections per process, `max_overflow` on top for a moment, each checked
   before use and replaced after 30 minutes. A child made by `fork` drops the inherited pool
@@ -20,12 +22,14 @@ connects, and SQLAlchemy is never imported.
 - Waiting: while a statement runs or a connection is made, a web worker's thread stands on its
   waiting board, so that the steward does not count its request as one that uses the CPU
   (platform/waiting_board.py).
+- The server: the first connection of a process refuses one that is too old or another database
+  than `DB_DIALECT` says.
 - Capabilities: what the database can do follows from its dialect (`capabilities_of`); the
   migrations and the backup act on it, never on the dialect's name.
-- A refused statement: its SQLSTATE tells whether a later attempt may pass (a lost connection,
-  a serialization failure or deadlock, a lock, a statement timeout, the server short of
-  resources or shutting down); every other refusal is a `RefusedError`, and a job is not tried
-  again (DAT-10).
+- A refused statement: its SQLSTATE, or the number of MariaDB, MySQL and SQLite, tells whether a
+  later attempt may pass (a lost connection, a serialization failure or deadlock, a lock, a
+  statement timeout, the server short of resources or shutting down); every other refusal is a
+  `RefusedError`, and a job is not tried again (DAT-10).
 """
 
 import os
@@ -35,6 +39,7 @@ import weakref
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.kernel.databases import DatabaseCapabilities
@@ -42,6 +47,8 @@ from app.kernel.errors import AdapterError, AppError, ConfigError, RefusedError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import ExternalDbSettings
 from app.platform import retries, waiting_board
+from app.platform.gateways.relational_gateway import dialects
+from app.platform.gateways.relational_gateway.dialects import capabilities_of
 
 if TYPE_CHECKING:
     from sqlalchemy import URL, Connection, Engine
@@ -52,28 +59,6 @@ POOL_RECYCLE_SECONDS = 30 * 60
 CONNECT_TIMEOUT_SECONDS = 2  # one attempt to connect; a host that does not answer fails fast
 ATTEMPTS = 3
 RETRY_SECONDS = 5.0  # all attempts together
-# SQLSTATEs of a refusal a later attempt may pass: the classes connection exception, transaction
-# rollback, insufficient resources, operator intervention and system error, and a lock not
-# available.
-_PASSING_CLASSES = frozenset({"08", "40", "53", "57", "58"})
-_PASSING_STATES = frozenset({"55P03"})
-# What each database can do, by SQLAlchemy's name of its dialect. PostgreSQL is the one the program
-# supports; SQLite stands in for it in the tests, and a database not named here is held to nothing.
-_CAPABILITIES = {
-    "postgresql": DatabaseCapabilities(
-        "postgresql", transactional_ddl=True, migration_lock=True, backup=True, alter_in_place=True
-    ),
-    "sqlite": DatabaseCapabilities(
-        "sqlite", transactional_ddl=True, migration_lock=False, backup=False, alter_in_place=False
-    ),
-}
-
-
-def capabilities_of(dialect: str) -> DatabaseCapabilities:
-    """What a database of this dialect can do, such as `postgresql` (without the driver)."""
-    return _CAPABILITIES.get(dialect) or DatabaseCapabilities(
-        dialect, transactional_ddl=False, migration_lock=False, backup=False, alter_in_place=False
-    )
 
 
 class ExternalDatabaseUnavailableError(AdapterError):
@@ -109,13 +94,12 @@ def refusal(error: Exception, key: str, **params: object) -> AdapterError:
         **params: Further values for the message.
 
     Returns:
-        An `AdapterError` when a later attempt may pass, otherwise a `RefusedError`; one
-        without a SQLSTATE, from another driver, counts as one that may pass.
+        An `AdapterError` when a later attempt may pass (`dialects.may_pass`), otherwise a
+        `RefusedError`.
     """
-    orig = getattr(error, "orig", None)
-    kind = type(orig if orig is not None else error).__name__
-    state = getattr(orig, "sqlstate", None)
-    passing = not state or state[:2] in _PASSING_CLASSES or state in _PASSING_STATES
+    original = getattr(error, "orig", None) or error
+    passing = dialects.may_pass(original)
+    kind = type(original).__name__
     return (AdapterError if passing else RefusedError)(key, **params, detail=kind)
 
 
@@ -156,6 +140,8 @@ class ExternalDatabase:
         self._password = password
         self._make = engine or self._new_engine
         self._given = engine is not None
+        self._dialect = settings.dialect.partition("+")[0]
+        self._server_known = False
         self._ready = ready
         self._checked = ready is None
         self._engine: Engine | None = None
@@ -169,12 +155,19 @@ class ExternalDatabase:
     @property
     def configured(self) -> bool:
         """Whether the program has an external database."""
-        return bool(self._settings.host) or self._given
+        return bool(self._settings.host) or self._given or self.file is not None
+
+    @property
+    def file(self) -> Path | None:
+        """The SQLite file, or `None` for a database on a server."""
+        return Path(self._settings.name) if self._dialect == "sqlite" else None
 
     @property
     def shown(self) -> str:
         """The database and where it is, for messages; never the user or the password."""
-        return f"{self._settings.name} on {self._settings.host}:{self._settings.port}"
+        if self.file is not None:
+            return str(self.file)
+        return f"{self._settings.name} on {self._settings.host}:{self._port()}"
 
     @property
     def capabilities(self) -> DatabaseCapabilities:
@@ -184,7 +177,16 @@ class ExternalDatabase:
         """
         if self._given:
             return capabilities_of(self.engine().dialect.name)
-        return capabilities_of(self._settings.dialect.partition("+")[0])
+        return capabilities_of(self._dialect)
+
+    def require_place(self) -> None:
+        """Refuses a SQLite file on a network or FUSE file system, at the start of the program.
+
+        Raises:
+            ConfigError: See `dialects.require_local`.
+        """
+        if self.file is not None and not self._given:
+            dialects.require_local(self.file)
 
     def engine(self) -> Engine:
         """The engine of this process, made at the first call.
@@ -197,6 +199,7 @@ class ExternalDatabase:
             if self._engine is None:
                 if not self.configured:
                     raise ExternalDatabaseMissingError("external_db_missing")
+                self.require_place()
                 self._engine = self._make()
                 _wait_outside(self._engine)
                 _drop_after_fork(self)
@@ -267,6 +270,7 @@ class ExternalDatabase:
                 self._engine.dispose()
                 self._engine = None
             self._checked = self._ready is None
+            self._server_known = False
 
     def forget_inherited(self) -> None:
         """Drops the pool a child inherited by `fork`, leaving the parent's connections open."""
@@ -275,7 +279,7 @@ class ExternalDatabase:
             engine.dispose(close=False)
 
     def _connect(self, attempts: int = ATTEMPTS) -> Connection:
-        from sqlalchemy.exc import OperationalError  # noqa: PLC0415 - only with a database
+        from sqlalchemy.exc import DBAPIError, InvalidRequestError  # noqa: PLC0415 - only with one
 
         engine = self.engine()
 
@@ -284,17 +288,29 @@ class ExternalDatabase:
             # ..."); neither the log of a retry nor a traceback may carry it (LOG-11).
             try:
                 return engine.connect()
-            except OperationalError as error:
+            except DBAPIError as error:
                 raise _ConnectFailed(error) from None
+            except InvalidRequestError:  # SQLAlchemy: a MySQL server where MariaDB is set
+                raise ConfigError(
+                    "external_db_other_server", expected="MariaDB", found="MySQL"
+                ) from None
 
         connect = retries.retry(on=_ConnectFailed, attempts=attempts, timeout=RETRY_SECONDS)(
             attempt
         )
         try:
             with waiting_board.outside():  # connecting, the check of the pool and the tries
-                return connect()
+                connection = connect()
         except _ConnectFailed as failed:
             raise self.unavailable() from failed
+        if not self._server_known:
+            try:
+                dialects.require_server(connection)
+            except ConfigError:
+                connection.close()
+                raise
+            self._server_known = True
+        return connection
 
     def refused(self, error: Exception) -> AdapterError:
         """The error of a refused statement, naming only its kind, never the server's message."""
@@ -302,25 +318,44 @@ class ExternalDatabase:
 
     def unavailable(self) -> ExternalDatabaseUnavailableError:
         """The error of a database that cannot be reached, naming host and database only."""
+        if self.file is not None:
+            return ExternalDatabaseUnavailableError(
+                "external_db_file_unavailable", file=str(self.file)
+            )
         return ExternalDatabaseUnavailableError(
             "external_db_unavailable", database=self._settings.name, host=self._settings.host
         )
 
     def _new_engine(self) -> Engine:
-        from sqlalchemy import create_engine  # noqa: PLC0415 - only with a database
+        from sqlalchemy import QueuePool, create_engine  # noqa: PLC0415 - only with a database
 
-        settings = self._settings
-        postgresql = settings.dialect.startswith("postgresql")
+        settings, file = self._settings, self.file
+        # One pool for every database. Values of statements stay out of error messages and so out
+        # of the log (LOG-11).
+        if file is not None:
+            return create_engine(
+                "sqlite://",
+                creator=lambda: dialects.open_sqlite(file),
+                poolclass=QueuePool,
+                pool_size=settings.pool_size,
+                max_overflow=settings.max_overflow,
+                hide_parameters=True,
+            )
         return create_engine(
             self._url(),
             pool_size=settings.pool_size,
             max_overflow=settings.max_overflow,
             pool_pre_ping=True,
             pool_recycle=POOL_RECYCLE_SECONDS,
-            # Values of statements stay out of error messages and so out of the log (LOG-11).
             hide_parameters=True,
-            connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS} if postgresql else {},
+            # PostgreSQL's default, for MariaDB and MySQL too, whose own is another.
+            isolation_level="READ COMMITTED",
+            connect_args=dialects.connect_args(self._dialect, CONNECT_TIMEOUT_SECONDS),
         )
+
+    def _port(self) -> int | None:
+        """The port as set, or the usual one of the database."""
+        return self._settings.port or dialects.DATABASES[self._dialect].port
 
     def _url(self) -> URL:
         from sqlalchemy import URL  # noqa: PLC0415 - only with a database
@@ -338,7 +373,7 @@ class ExternalDatabase:
             username=settings.user,
             password=self._password(),
             host=settings.host,
-            port=settings.port,
+            port=self._port(),
             database=settings.name,
         )
 

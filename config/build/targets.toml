@@ -70,6 +70,19 @@ version = "19.0-trixie"
 # The Aquarium copy, kept with the same digest by scripts/mirror_images (SET-08).
 mirror = "ghcr.io/unclefish870/aquarium-template-docker-python/postgres"
 index_digest = "sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e"
+
+[mariadb]
+# The MariaDB server of compose.database.yaml, the same way; the newest long-term version. Without a mirror: Docker takes
+# it from the official image, and the project hands no copy of a GPL program on (LIC-04).
+image = "mariadb"
+version = "12.3.4"
+index_digest = "sha256:627879448e584e4483ca080e2278c504e222324a745185b4e313a4e9a5ae3bba"
+
+[mysql]
+# The MySQL server of compose.database.yaml, the same way, also without a mirror.
+image = "mysql"
+version = "9.7.4"
+index_digest = "sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb"
 # aquarium:end block external-db
 
 [toolchain]

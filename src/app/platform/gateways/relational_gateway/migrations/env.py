@@ -2,13 +2,14 @@
 
 The program never lets Alembic connect by itself. `migration.py` opens the connection, begins the
 one transaction of every pending revision and takes the lock, then hands the connection over as
-`connection`; Alembic joins that transaction and leaves its end to the program. `metadata` holds
+`connection`; Alembic joins that transaction and leaves its end to the program. On MariaDB and
+MySQL there is none to join, and Alembic commits after each revision. `metadata` holds
 the models' tables, which only a new revision made by autogenerate compares.
 """
 
 from alembic import context
 
-from app.platform.gateways.relational_gateway.connection import capabilities_of
+from app.platform.gateways.relational_gateway.dialects import capabilities_of
 
 config = context.config
 connection = config.attributes["connection"]
@@ -19,6 +20,8 @@ context.configure(
     # A database that cannot change a column in place (SQLite) gets a copy of the table.
     render_as_batch=not capabilities_of(connection.dialect.name).alter_in_place,
     compare_type=True,
+    # A revision names the gateway's types as `types.UtcMoment()` (script.py.mako imports them).
+    user_module_prefix="types.",
 )
 with context.begin_transaction():
     context.run_migrations()

@@ -88,10 +88,10 @@
     <setting key="external_db.host" type="string" default="" scopes="" restart="true" env="DB_HOST"
              pattern="([A-Za-z0-9.\-]+)?"
              label="settings.label.external_db.host" help="settings.help.external_db.host"/>
-    <setting key="external_db.port" type="int" default="5432" min="1" max="65535" scopes="" restart="true"
+    <setting key="external_db.port" type="int" default="0" min="0" max="65535" scopes="" restart="true"
              env="DB_PORT" label="settings.label.external_db.port" help="settings.help.external_db.port"/>
     <setting key="external_db.name" type="string" default="" scopes="" restart="true" env="DB_NAME"
-             pattern="([A-Za-z0-9_\-]+)?"
+             pattern="([A-Za-z0-9_\-]+|/[A-Za-z0-9 ._/\-]+)?"
              label="settings.label.external_db.name" help="settings.help.external_db.name"/>
     <setting key="external_db.user" type="string" default="" scopes="" restart="true" env="DB_USER"
              pattern="([A-Za-z0-9_\-]+)?"
@@ -100,6 +100,9 @@
              env="DB_DIALECT" label="settings.label.external_db.dialect"
              help="settings.help.external_db.dialect">
       <choice>postgresql+psycopg</choice>
+      <choice>mariadb+pymysql</choice>
+      <choice>mysql+pymysql</choice>
+      <choice>sqlite</choice>
     </setting>
     <setting key="external_db.migrate" type="enum" default="start" scopes="" restart="true" env="DB_MIGRATE"
              label="settings.label.external_db.migrate" help="settings.help.external_db.migrate">

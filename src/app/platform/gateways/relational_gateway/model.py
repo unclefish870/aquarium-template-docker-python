@@ -3,13 +3,18 @@
 Every model of a module derives from `Base`, so that all tables share one `MetaData`, which the
 migrations compare with the database. The naming convention gives every key, index and check a
 fixed name: without it the database names them itself, and a later migration cannot find them to
-change or remove them.
+change or remove them. A column whose type follows from its annotation gets the one that behaves
+the same on every database (types.py); a text needs its type, `ShortText(length)` or `LongText()`.
 
 Only the adapters (`modules/*/adapters/sql_*.py`) import this file; it loads SQLAlchemy.
 """
 
-from sqlalchemy import MetaData
+from datetime import datetime
+
+from sqlalchemy import Double, MetaData
 from sqlalchemy.orm import DeclarativeBase
+
+from app.platform.gateways.relational_gateway.types import Bytes, UtcMoment
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -24,3 +29,4 @@ class Base(DeclarativeBase):
     """The base of every model in the external database."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    type_annotation_map = {datetime: UtcMoment(), bytes: Bytes(), float: Double()}  # noqa: RUF012 - SQLAlchemy's own name

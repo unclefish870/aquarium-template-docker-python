@@ -82,6 +82,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | pydantic-core | 2.50.5 | python | MIT | Python runtime package | https://github.com/pydantic/pydantic/tree/main/pydantic-core | unchanged |
 | pygments | 2.21.0 | python | BSD-2-Clause | Python runtime package | https://github.com/pygments/pygments | unchanged |
 | pyjwt | 2.15.1 | python | MIT | Python runtime package | https://github.com/jpadilla/pyjwt | unchanged |
+| pymysql | 1.2.4 | python | MIT | Python runtime package | https://github.com/PyMySQL/PyMySQL | unchanged |
 | python-dateutil | 4.0.0 | python | BSD-3-Clause | Python runtime package | https://github.com/dateutil/dateutil | unchanged |
 | python-multipart | 0.0.34 | python | Apache-2.0 | Python runtime package | https://github.com/Kludex/python-multipart | unchanged |
 | pyyaml | 6.0.4 | python | MIT | Python runtime package | https://pyyaml.org/ | unchanged |

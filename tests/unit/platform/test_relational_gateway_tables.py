@@ -1,0 +1,194 @@
+"""The tables of the external database fit every database behind the gateway (DAT-13).
+
+The program may move from one to another, and a project usually tests on one only. So every
+column of a model has a type that behaves the same on all four (types.py of the gateway), an index
+stays within what MariaDB and MySQL hold, and a revision uses nothing one of them lacks.
+"""
+
+import ast
+from collections.abc import Iterable
+from pathlib import Path
+
+import pytest
+import sqlalchemy as sa
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.types import TypeEngine
+
+from app.bootstrap import EXTERNAL_MODELS
+from app.platform.gateways.relational_gateway import types
+from app.platform.gateways.relational_gateway.migration import VERSIONS, model_modules
+from blocks import ROOT
+
+ALLOWED = frozenset(
+    {
+        types.ShortText, types.LongText, types.Bytes, types.UtcMoment, types.Exact, types.BigNumber,
+        sa.Integer, sa.Double, sa.Boolean, sa.Date, sa.Enum, sa.Uuid, sa.JSON,
+    }
+)  # fmt: skip
+# No index and no default of their own on MariaDB and MySQL.
+UNBOUNDED = (types.LongText, types.Bytes, sa.JSON)
+MOST_INDEXED = 768  # characters of an index, all its columns together: 3072 bytes
+MOST_NAME = 63  # signs of a name, PostgreSQL's limit; MariaDB and MySQL hold 64
+BAD_NAME = f"a name is in small letters, at most {MOST_NAME}"
+MODULES = ROOT / "src" / "app" / "modules"
+
+
+def _unfit(tables: Iterable[sa.Table]) -> list[str]:
+    """What the tables have that one of the databases does not."""
+    return [
+        complaint
+        for table in tables
+        for complaint in (*_unfit_columns(table), *_unfit_indexes(table))
+    ]
+
+
+def _unfit_columns(table: sa.Table) -> list[str]:
+    found = [f"{table.name}: {BAD_NAME}"] if _bad_name(table.name) else []
+    for column in table.columns:
+        name, kind = f"{table.name}.{column.name}", column.type
+        if type(kind) not in ALLOWED:
+            found.append(f"{name}: {type(kind).__name__} is not a type of every database")
+        if isinstance(kind, sa.Enum) and (kind.native_enum or not kind.length):
+            found.append(f"{name}: Enum needs native_enum=False and a length")
+        if isinstance(kind, UNBOUNDED) and column.server_default is not None:
+            found.append(f"{name}: {type(kind).__name__} has no default in the database")
+        if _bad_name(column.name):
+            found.append(f"{name}: {BAD_NAME}")
+    return found
+
+
+def _bad_name(name: str) -> bool:
+    return name != name.lower() or len(name) > MOST_NAME
+
+
+def _unfit_indexes(table: sa.Table) -> list[str]:
+    found = []
+    for columns in _indexed(table):
+        names = ", ".join(column.name for column in columns)
+        if any(isinstance(column.type, UNBOUNDED) for column in columns):
+            found.append(f"{table.name} ({names}): an index over content without a limit")
+        if sum(getattr(column.type, "length", None) or 0 for column in columns) > MOST_INDEXED:
+            found.append(f"{table.name} ({names}): an index over {MOST_INDEXED} characters")
+    return found
+
+
+def _indexed(table: sa.Table) -> list[list[sa.Column[object]]]:
+    """The columns of each index, the ones a key or a unique constraint makes included."""
+    keys = (sa.PrimaryKeyConstraint, sa.UniqueConstraint, sa.ForeignKeyConstraint)
+    made = [c for c in table.constraints if isinstance(c, keys)]
+    return [list(part.columns) for part in (*made, *table.indexes) if len(part.columns)]
+
+
+def _unfit_revision(source: str) -> list[str]:
+    """What a revision has that one of the databases does not, each with its line."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if _imports_a_dialect(node):
+            found.append(f"{node.lineno}: a type of one database")  # type: ignore[attr-defined]
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        of, name = node.func.value, node.func.attr
+        if isinstance(of, ast.Name) and of.id == "sa":
+            kind = getattr(sa, name, None)
+            if isinstance(kind, type) and issubclass(kind, TypeEngine) and kind not in ALLOWED:
+                found.append(f"{node.lineno}: sa.{name} is not a type of every database")
+        if name == "add_column" and any(_required_without_default(part) for part in node.args):
+            found.append(f"{node.lineno}: a new column NOT NULL needs a server_default")
+    return found
+
+
+def _imports_a_dialect(node: ast.AST) -> bool:
+    names = []
+    if isinstance(node, ast.ImportFrom) and node.module:
+        names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+    if isinstance(node, ast.Import):
+        names = [alias.name for alias in node.names]
+    return any(name.startswith("sqlalchemy.dialects") for name in names)
+
+
+def _required_without_default(column: ast.expr) -> bool:
+    """A `Column(..., nullable=False)` without a default: PostgreSQL and SQLite refuse it in a
+    table with rows, MariaDB and MySQL fill in an empty value of their own."""
+    if not isinstance(column, ast.Call):
+        return False
+    given = {keyword.arg: keyword.value for keyword in column.keywords}
+    required = given.get("nullable")
+    return (
+        isinstance(required, ast.Constant)
+        and required.value is False
+        and "server_default" not in given
+    )
+
+
+def test_the_models_fit_every_database() -> None:
+    assert _unfit(model_modules(EXTERNAL_MODELS).tables.values()) == []
+
+
+def test_the_revisions_fit_every_database() -> None:
+    found = {
+        path.name: _unfit_revision(path.read_text(encoding="utf-8"))
+        for path in sorted(VERSIONS.glob("*.py"))
+    }
+    assert {name: lines for name, lines in found.items() if lines} == {}
+
+
+def test_no_adapter_uses_a_type_of_one_database() -> None:
+    adapters = sorted(MODULES.glob("*/adapters/sql_*.py"))
+    assert [str(path.relative_to(ROOT)) for path in adapters if _names_a_dialect(path)] == []
+
+
+def _names_a_dialect(path: Path) -> bool:
+    return any(map(_imports_a_dialect, ast.walk(ast.parse(path.read_text(encoding="utf-8")))))
+
+
+@pytest.mark.parametrize(
+    ("column", "complaint"),
+    [
+        (sa.Column("a", sa.String(20)), "x.a: String is not a type of every database"),
+        (sa.Column("a", sa.DateTime()), "x.a: DateTime is not a type of every database"),
+        (sa.Column("a", sa.Numeric(10, 2)), "x.a: Numeric is not a type of every database"),
+        (sa.Column("a", sa.Enum("b", name="k")), "x.a: Enum needs native_enum=False and a length"),
+        (
+            sa.Column("a", types.LongText(), server_default="b"),
+            "x.a: LongText has no default in the database",
+        ),
+        (sa.Column("A", sa.Integer()), "x.A: a name is in small letters, at most 63"),
+        (
+            sa.Column("a", types.LongText(), unique=True),
+            "x (a): an index over content without a limit",
+        ),
+        (sa.Column("a", types.ShortText(769), index=True), "x (a): an index over 768 characters"),
+    ],
+)
+def test_the_check_finds_each_unfit_column(column: sa.Column[object], complaint: str) -> None:
+    assert _unfit([sa.Table("x", sa.MetaData(), column)]) == [complaint]
+
+
+def test_the_check_adds_up_the_columns_of_an_index() -> None:
+    class Model(DeclarativeBase):
+        pass
+
+    half = types.ShortText(400)
+    table = sa.Table(
+        "x",
+        Model.metadata,
+        sa.Column("a", half),
+        sa.Column("b", half),
+        sa.UniqueConstraint("a", "b"),
+    )
+    assert _unfit([table]) == ["x (a, b): an index over 768 characters"]
+
+
+def test_the_check_finds_each_unfit_line_of_a_revision() -> None:
+    source = (
+        "import sqlalchemy as sa\n"
+        "from sqlalchemy.dialects import postgresql\n"
+        "op.add_column('x', sa.Column('a', sa.Integer(), nullable=False))\n"
+        "op.add_column('x', sa.Column('a', sa.Integer(), server_default='0', nullable=False))\n"
+        "op.add_column('x', sa.Column('a', sa.Text(), nullable=True))\n"
+    )
+    assert sorted(_unfit_revision(source)) == [
+        "2: a type of one database",
+        "3: a new column NOT NULL needs a server_default",
+        "5: sa.Text is not a type of every database",
+    ]
