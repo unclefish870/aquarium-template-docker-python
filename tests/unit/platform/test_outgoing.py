@@ -26,6 +26,7 @@ from app.platform.outgoing import (
     httpx2_async_transport,
     httpx2_transport,
     refused_address,
+    shown_address,
     without_tls,
 )
 from app.platform.waiting_board import BoardView, board_path
@@ -411,12 +412,33 @@ def test_the_target_never_shows_its_secret() -> None:
         "http://ha.lan/#x",
         "http://ha.lan:99999/",
         "http://ha lan/",
+        "http://user:pw@ha.lan:99999/",
+        "http://user:x/pw@ha.lan/",
+        "http://[::1",
+        "http://user:pw@[::1",
         "ha.lan",
     ],
 )
 def test_an_address_after_the_rules(url: str) -> None:
-    with pytest.raises(OutgoingRefusedError):
+    with pytest.raises(OutgoingRefusedError) as raised:
         checked_base_url(url)
+    assert raised.value.message_key == "outgoing_address_invalid"
+    assert "pw" not in repr(raised.value.params)
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        ("https://ha.lan:8123/api", "https://ha.lan:8123/api"),
+        ("https://anna:pw@ha.lan/api?token=x#y", "https://ha.lan/api"),
+        ("sftp://anna:a/b?c#d@nas.lan/scans", "sftp://nas.lan/scans"),
+        ("sftp://[::1", "sftp://[::1"),
+        ("anna:pw@ha.lan", "?"),
+        ("anna:pw://ha.lan", "?"),
+    ],
+)
+def test_an_address_is_shown_without_what_may_be_a_secret(url: str, shown: str) -> None:
+    assert shown_address(url) == shown
 
 
 def test_a_good_address_stays_as_it_is() -> None:

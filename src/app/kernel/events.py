@@ -31,6 +31,7 @@ class Event(StrEnum):
     SECRET_FROM_ENVIRONMENT = "secret_from_environment"  # noqa: S105 - an event name, no secret
     MIGRATION_APPLIED = "migration_applied"
     EXTERNAL_DB_NOT_MIGRATED = "external_db_not_migrated"  # aquarium:block external-db
+    EXTERNAL_DB_OLD_TABLES = "external_db_old_tables"  # aquarium:block external-db
     UPDATE_STARTED = "update_started"
     UPDATE_FINISHED = "update_finished"
     UPDATE_ROLLED_BACK = "update_rolled_back"

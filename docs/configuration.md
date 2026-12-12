@@ -238,8 +238,10 @@ The needs are written when the program is built, not by the person who installs 
 
 A wrong need, or an unknown event in `connections.webhook_events`, stops the start with its key.
 
-An SFTP server has an address `sftp://user@host[:port]/folder` and is ready only with its host key, which an
-administrator pins once: `ssh-keyscan nas.lan` on a machine you trust shows it, and one of its lines (for example
+An SFTP server has an address `sftp://user@host[:port]/folder`: the folder starts at the root of the server, so that
+`sftp://user@host/` is the root itself, and without anything after the host the address means the user's home. The
+`folder` of an entry of `external_paths` lies below it. The connection is ready only with the server's host key, which
+an administrator pins once: `ssh-keyscan nas.lan` on a machine you trust shows it, and one of its lines (for example
 `ssh-ed25519 AAAA…`) goes into `edit connection nas --host-key "…"` or the field on the "Connections" page. The program
 trusts no other key; another server forgets it, so that a moved address never reaches a stranger with your key.
 
@@ -293,7 +295,10 @@ external_paths:
 ```
 
 A server tells its free space only over SFTP; on WebDAV a large write is not checked against a reserve, and a file
-keeps the time the server gave it. A program never removes a whole folder there.
+keeps the time the server gave it. A program never removes a whole folder there. An SFTP server must not replace a
+file on a plain rename, as the protocol asks and OpenSSH does. On one that does (`rclone serve sftp`, for example), of
+two writers that create the same new file at the same moment the later one wins. Some servers show a folder they may
+not read as empty instead of refusing it.
 
 ## Values for Compose: .env
 

@@ -42,6 +42,7 @@ import email.utils
 import io
 import ipaddress
 import logging
+import re
 import socket
 import ssl
 import time
@@ -58,7 +59,7 @@ from collections.abc import (
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import IO, BinaryIO, Literal, cast
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 import anyio.from_thread
 import anyio.to_thread
@@ -330,9 +331,10 @@ def checked_base_url(url: str) -> str:
             a password, a query or a fragment (`outgoing_address_invalid`).
     """
     plain = url.strip()
-    parts = urlsplit(plain)
+    parts = address_parts(plain)
     if (
-        parts.scheme not in {"http", "https"}
+        parts is None
+        or parts.scheme not in {"http", "https"}
         or not parts.hostname
         or parts.username is not None
         or parts.password is not None
@@ -340,12 +342,28 @@ def checked_base_url(url: str) -> str:
         or parts.fragment
         or any(c.isspace() for c in plain)
     ):
-        raise OutgoingRefusedError("outgoing_address_invalid", address=_shown(plain))
-    try:
-        parts.port  # noqa: B018 - raises on a port that is no number
-    except ValueError:
-        raise OutgoingRefusedError("outgoing_address_invalid", address=_shown(plain)) from None
+        raise OutgoingRefusedError("outgoing_address_invalid", address=shown_address(plain))
     return plain
+
+
+def address_parts(url: str) -> SplitResult | None:
+    """The parts of an address; `None` when it has none, as with a port that is no number."""
+    try:
+        parts = urlsplit(url)
+        parts.port  # noqa: B018 - raises on a port that is no number
+    except ValueError:  # also an IPv6 address without its bracket
+        return None
+    return parts
+
+
+def shown_address(url: str) -> str:
+    """An address for a message: without a user, a password or a query, also of a broken one."""
+    scheme, separator, rest = url.partition("://")
+    if not separator or not scheme.isalnum():
+        return "?"
+    # What stands before the last @ may be a password, whatever signs it holds.
+    host_and_path = re.split(r"[?#]", rest.rpartition("@")[2], maxsplit=1)[0]
+    return f"{scheme}://{host_and_path}"
 
 
 def without_tls(url: str) -> bool:
@@ -1246,14 +1264,6 @@ class _BusyError(Exception):
 
 def _never(_error: BaseException) -> bool:
     return False
-
-
-def _shown(url: str) -> str:
-    """An address for a message: without a user, a password or a query."""
-    parts = urlsplit(url)
-    if not parts.scheme:
-        return "?"
-    return f"{parts.scheme}://{parts.netloc.rsplit('@', 1)[-1]}{parts.path}"
 
 
 def is_timeout_error(error: OutgoingError) -> bool:

@@ -205,7 +205,7 @@ a file with its recorded checksum (`intact`, `changed` or `unknown`; exit code `
 A restore brings both parts back together, because the database's revisions must fit the program's. When the database
 cannot be reached and the program has to run again at once, `restore <name> --internal-only` (on the backups page the
 check box "Only the data on /config") restores `/config` alone; the database keeps what it holds and is migrated at the
-next start.
+next start, on MariaDB and MySQL with `migrate external`.
 
 One moment remains in which a stopped program cannot bring both parts back together, because a database and files
 never change in one step: when it is stopped after the database took the restored data and before the switch of
@@ -218,12 +218,13 @@ transaction. MariaDB and MySQL cannot: there the old tables stay in the database
 until the restored ones are complete, so the server needs room for both. If the program or the server is stopped in
 between, the tables are incomplete and the table `aquarium_restore` stays behind: every command that needs the database
 fails with `external_db_interrupted` and names the backup with the state before. Restore that backup, or the one you
-wanted, and the database is whole again.
+wanted, and the database is whole again. When only the old tables could not be removed at the end, the restored data is
+complete and the log says `external_db_old_tables`: they take room until the next restore removes them.
 
-When the backup holds the external database but none is set up here (`DB_HOST` is empty, for example on a new
-computer), the preview says so, and a yes restores `/config` alone: in the terminal, on the backups page and on the
-setup page. To get the database back as well, set it up first and restore again. With `--yes` nobody is asked, so the
-restore stops and names `--internal-only`.
+When the backup holds the external database but none is set up here (`DB_HOST` is empty and `DB_DIALECT` names no SQLite
+file, for example on a new computer), the preview says so, and a yes restores `/config` alone: in the terminal, on the
+backups page and on the setup page. To get the database back as well, set it up first and restore again. With `--yes`
+nobody is asked, so the restore stops and names `--internal-only`.
 <!-- aquarium:end block external-db -->
 
 ## See also

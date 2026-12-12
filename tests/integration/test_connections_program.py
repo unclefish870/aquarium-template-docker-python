@@ -8,11 +8,13 @@ network, and the refusal is what the commands and the status show.
 import contextlib
 import io
 import json
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
+import file_servers
 from app.entrypoints.web.metrics import _connections
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
@@ -340,12 +342,15 @@ SCANS = (
 HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHNDUHDhftD11sLfzA3msu0la178O8JmXcm4C3GwsopA"
 
 
-def _remote_program(tmp_path: Path, entry: str) -> tuple[AppPaths, Cli]:
+def _remote_program(tmp_path: Path, entry: str, kind: str = "sftp") -> tuple[AppPaths, Cli]:
     from app.bootstrap import Bootstrap  # noqa: PLC0415 - the start of a copy
     from app.entrypoints.application import Terminal  # noqa: PLC0415 - the start of a copy
     from app.entrypoints.cli.run import main  # noqa: PLC0415 - the start of a copy
 
-    paths = program_with(tmp_path, "  needs: {}", SCANS)
+    needs = SCANS
+    if kind == "webdav":
+        needs = needs.replace("[password, key]", "[basic]").replace("kind: sftp", "kind: webdav")
+    paths = program_with(tmp_path, "  needs: {}", needs)
     config = paths.program / "config" / "backend" / "app_config.yaml"
     text = config.read_text(encoding="utf-8")
     config.write_text(
@@ -407,6 +412,31 @@ def test_a_remote_area_is_set_up_as_a_connection_and_never_lies_in_the_container
         True,
     )
     assert paths.data.is_dir()
+
+
+@pytest.mark.parametrize("server", file_servers.SERVERS)
+def test_the_program_reaches_a_remote_area_on_a_real_server(tmp_path: Path, server: str) -> None:
+    """Set up as an administrator does it; in the full gate through tests/e2e/storage."""
+    folder = Path(tempfile.mkdtemp(prefix="program-", dir=file_servers.served()))
+    reach = file_servers.reach(server)
+    entry = (
+        "  scans: {path: /mnt/scans, read_only: false, purpose: scans,"
+        f" connection: scans, folder: {folder.name}}}"
+    )
+    paths, cli = _remote_program(tmp_path, entry, reach.kind)
+    (paths.secrets / "connection_scans").write_text(reach.secret or "", encoding="utf-8")
+    edited = cli("edit", "connection", "scans", "--url", reach.base_url, "--auth", reach.auth)
+    assert edited.code == ExitCode.SUCCESS, edited.stderr
+    if reach.host_key is not None:
+        pinned = cli("edit", "connection", "scans", "--host-key", reach.host_key)
+        assert pinned.code == ExitCode.SUCCESS, pinned.stderr
+    status = json.loads(cli("status", "--json").stdout)
+    (connection,) = [c for c in status["connections"] if c["name"] == "scans"]
+    assert (connection["configured"], connection["reachable"]) == (True, True), connection
+    (volume,) = [v for v in status["volumes"] if v["name"] == "scans"]
+    assert (volume["files"]["reach"], volume["writable"]) == ("remote", True)
+    assert (volume["free_bytes"] > 0) is volume["files"]["free_space"]
+    assert not Path("/mnt/scans").exists()
 
 
 @pytest.mark.parametrize(

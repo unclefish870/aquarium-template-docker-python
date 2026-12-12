@@ -5874,7 +5874,7 @@
                   },
                   "url": {
                     "type": "string",
-                    "description": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment; for SFTP sftp://user@host/folder"
+                    "description": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment; for SFTP sftp://user@host/folder from the server's root, or sftp://user@host for the user's home"
                   },
                   "auth": {
                     "type": "string",

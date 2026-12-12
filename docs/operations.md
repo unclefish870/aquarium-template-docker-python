@@ -79,6 +79,7 @@ message explains what to change, without an ID.
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
 | `migration_applied` | info | a database migration was applied: `database`, and `migration` (Django's, `<app>.<name>`; the external database's revision, `0001`) or `version` (the reference database's) | |
 | `external_db_not_migrated` | warning | the start could not migrate the external database (`database`), which is `unavailable` or `too_new`; the program goes on, the commands that need it fail | <!-- aquarium:block external-db --> |
+| `external_db_old_tables` | warning | a restore of the external database on MariaDB or MySQL is complete, but the old tables it keeps meanwhile could not be removed (`tables`: how many); they take room until the next restore removes them | <!-- aquarium:block external-db --> |
 | `account_deleted` | info | a user was deleted with `del user`: `user`, `signed_out` | |
 | `account_cleanup_failed` | error | a module's cleanup hook failed after `del user` deleted an account and retired its name; the remaining cleanups still ran, and this one stays due: the worker's upkeep runs it again until it ran (logged once per process), and `status` shows it until then; notifies by default: `user`, `cleanup`, `detail` | |
 | `account_role_changed` | info | a user got another role with `edit user`: `user`, the old role `before`, the new `role`; it runs what the new role grants from its next request on | |

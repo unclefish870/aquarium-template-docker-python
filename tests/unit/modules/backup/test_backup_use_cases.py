@@ -1601,6 +1601,56 @@ def test_a_database_left_halfway_is_restored_without_a_backup_of_its_half(tmp_pa
     assert (volumes.backups / before).exists()
 
 
+def test_the_backup_a_halfway_database_names_outlives_a_restore_of_config_alone(
+    tmp_path: Path,
+) -> None:
+    """Nothing else holds the old state of the database, whatever is restored meanwhile."""
+    volumes = Volumes(tmp_path, keep=2)
+    external = volumes.with_external(ExternalTables(volumes.config / "outbox"))
+    before, chosen = volumes.create().name, volumes.create().name
+    external.halfway = before
+    for _ in range(3):
+        volumes.clock.now += timedelta(seconds=1)
+        assert volumes.restore()(chosen, internal_only=True).restored
+    assert (volumes.backups / before).exists()
+    assert external.interrupted() == before
+
+
+@pytest.mark.parametrize("away", [False, True])
+def test_the_worker_never_removes_the_backup_a_halfway_database_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, away: bool
+) -> None:
+    """Delivered or waiting; while the database does not answer, every old backup stays."""
+    volumes = Volumes(tmp_path, keep=2)
+    external = ExternalTables(volumes.config / "outbox")
+    names: list[str] = []
+    for _ in range(3):
+        volumes.clock.now += timedelta(seconds=1)
+        names.append(volumes.create(protect=names).name)
+    external.halfway = names[0]
+    if away:
+        monkeypatch.setattr(external, "interrupted", _raise_unreachable)
+    volumes.backups.chmod(0o500)
+    try:
+        for _ in range(3):
+            volumes.clock.now += timedelta(seconds=1)
+            names.append(volumes.create(protect=names).name)
+        external.halfway = names[3]
+        deliver = DeliverBackups(volumes.archives, 2, volumes.clock, external)
+        assert deliver() == ()
+        assert _waiting(volumes) == sorted(names[3:])
+        external.halfway = names[0]
+    finally:
+        volumes.backups.chmod(0o700)
+    assert deliver() == tuple(names[3:])
+    left = {path.name for path in volumes.backups.iterdir()}
+    assert left == ({*names} if away else {names[0], *names[3:]})
+
+
+def _raise_unreachable() -> str | None:
+    raise AdapterError("backup_unreadable", path="the database")
+
+
 def test_a_failing_switch_of_config_rolls_the_external_database_back(
     volumes: Volumes, external: ExternalTables, monkeypatch: pytest.MonkeyPatch
 ) -> None:

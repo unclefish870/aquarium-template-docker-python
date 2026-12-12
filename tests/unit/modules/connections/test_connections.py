@@ -1032,6 +1032,9 @@ def test_a_webdav_server_is_probed_with_propfind_through_the_one_way() -> None:
     assert (probe.reachable, probe.status) == (True, 207)
     assert (seen[0].method, str(seen[0].url)) == ("PROPFIND", "https://dav.lan/remote/scans/")
     assert seen[0].headers["depth"] == "0"
+    # Some servers only redirect a folder's address without its slash.
+    assert outside.probe(replace(reach, base_url="https://dav.lan/remote"), "").reachable
+    assert str(seen[1].url) == "https://dav.lan/remote/"
     assert (
         outside.checked_address("sftp://aquarium@nas.lan/x", "sftp") == "sftp://aquarium@nas.lan/x"
     )

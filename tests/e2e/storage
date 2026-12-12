@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# End-to-end tests of the file gateway's remote areas (DAT-01, UI-20) against a real WebDAV and a real SFTP server: the
+# contract of the file gateway (tests/contract/test_file_area_contract.py) and the program with a remote area
+# (tests/integration/test_connections_program.py) in the dev image.
+#
+#   tests/e2e/storage    on the host; scripts/gates full runs it with the gates of the image
+#
+# Both servers are `rclone serve` from the pinned image (config/build/targets.toml [rclone]), which is only here and
+# never in the program's image. They serve one folder, which the tests see as well, as the user of the tests and in an
+# internal network without a way out; password and keys are made anew. Everything is removed at the end.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+run_id=aquarium-e2e-storage-$$
+work=$(mktemp -d)
+mkdir "$work/served" "$work/secrets"
+cleanup() {
+  docker rm --force "$run_id-test" "$run_id-webdav" "$run_id-sftp" >/dev/null 2>&1 || true
+  docker network rm "$run_id" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+value() {  # $1 = key of the section [rclone] of config/build/targets.toml
+  awk -v key="$1" '/^\[/ { inside = ($0 == "[rclone]") }
+    inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' config/build/targets.toml
+}
+
+rclone=$(value image):$(value version)@$(value index_digest)
+dev=$(docker compose -f compose.dev.yaml config --images dev)
+password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
+printf '%s\n' "$password" >"$work/secrets/password"
+docker run --rm --network none --user "$(id -u):$(id -g)" -v "$work/secrets:/secrets" --entrypoint python "$dev" -c '
+import asyncssh
+for name in ("host_key", "client_key"):
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    key.write_private_key(f"/secrets/{name}")
+    key.write_public_key(f"/secrets/{name}.pub")'
+
+server() {  # $1 = webdav or sftp, then its own options
+  local kind=$1
+  shift
+  # Each listing is read anew after a millisecond, because the tests change the folder beside the server. Not 0: with
+  # it rclone never stops computing.
+  docker run -d --name "$run_id-$kind" --network "$run_id" --network-alias "$kind" --user "$(id -u):$(id -g)" \
+    --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "$work/served:/served" -v "$work/secrets:/run/secrets:ro" -e RCLONE_USER=aquarium -e RCLONE_PASS="$password" \
+    "$rclone" serve "$kind" /served --config /dev/null --dir-cache-time 1ms "$@" >/dev/null
+}
+
+docker network create --internal "$run_id" >/dev/null
+server webdav --addr :8080
+server sftp --addr :2022 --key /run/secrets/host_key --authorized-keys /run/secrets/client_key.pub
+for kind in webdav sftp; do
+  ready=false
+  for _ in $(seq 60); do
+    docker logs "$run_id-$kind" 2>&1 | grep -qE "started on|listening on" && ready=true && break
+    sleep 0.5
+  done
+  if [[ $ready == false ]]; then
+    docker logs "$run_id-$kind" >&2
+    echo "e2e storage: the $kind server did not start within 30 seconds" >&2
+    exit 1
+  fi
+done
+
+echo "== the file gateway on a WebDAV and an SFTP server"
+code=0
+output=$(docker run --rm --name "$run_id-test" --network "$run_id" --user "$(id -u):$(id -g)" \
+  -e AQUARIUM_DEV_CONTAINER=1 -e HOME=/home/dev -e AQUARIUM_TEST_WEBDAV=http://webdav:8080/ \
+  -e AQUARIUM_TEST_SFTP=sftp://aquarium@sftp:2022/ -e AQUARIUM_TEST_SERVER_SECRETS=/run/servers \
+  -e AQUARIUM_TEST_SERVED=/served \
+  -v "$work/served:/served" -v "$work/secrets:/run/servers:ro" -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 \
+  --shm-size 1g -w /app "$dev" pytest -q -rs -p no:randomly -p no:cacheprovider \
+  --allow-hosts=127.0.0.1,::1,webdav,sftp -k server tests/contract/test_file_area_contract.py \
+  tests/integration/test_connections_program.py 2>&1) || code=$?
+if ((code != 0)) || grep -q SKIPPED <<<"$output"; then
+  echo "$output"
+  echo "e2e storage: failed" >&2
+  exit 1
+fi
+tail -1 <<<"$output"
+echo "e2e storage: all passed"

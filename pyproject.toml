@@ -228,7 +228,8 @@ DEP004 = [
     "PIL",
     "certifi",
     "playwright",
-    # Optional bridge for libraries that ship classic httpx; installed only in dev for tests (STK-06).
+    # The bridge for libraries that ship classic httpx (STK-06): webdav4 brings it into the image, the dev group lists
+    # it for the tests.
     "httpx",
 ]
 DEP003 = [
@@ -274,6 +275,8 @@ ignore_names = [
     "_wait_unended", "retired_at",
     # cachetools keeps the size of a cache in this private name, without a setter (platform/cache_blade.py)
     "_Cache__maxsize",
+    # webdav4's client asks it for the address of every request (platform/gateways/file_gateway/webdav.py)
+    "join_url",
     # Django models: the classes are found through the app registry, the options of `Meta` by name
     "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
     "CommandRight", "default_permissions", "managed", "is_superuser",

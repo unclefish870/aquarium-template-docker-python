@@ -11,7 +11,7 @@ import io
 import os
 import stat
 import time
-from collections.abc import Iterator
+from collections.abc import Buffer, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,6 +22,7 @@ import asyncssh
 import httpx2
 import pytest
 import stamina
+from fsspec.exceptions import FSTimeoutError  # type: ignore[import-untyped]  # fsspec ships no types
 
 from app.kernel.errors import AdapterError, DomainError, PathNotAllowedError
 from app.kernel.files import FileExistsAlreadyError, FileMissingError, Reach
@@ -73,9 +74,12 @@ def test_health_is_asked_at_most_every_half_minute_and_a_failure_is_never_raised
     calls: list[str] = []
 
     class Counting(FolderStore):
+        def entry(self, path: str) -> RemoteEntry | None:
+            calls.append(path)
+            return super().entry(path)
+
         def entries(self, folder: str) -> list[RemoteEntry]:
-            calls.append(folder)
-            return super().entries(folder)
+            raise AssertionError(folder)  # it may hold very many
 
     store = Counting(tmp_path)
     area = _area(store, writable=True, clock=lambda: now[0])
@@ -94,6 +98,58 @@ def test_health_is_asked_at_most_every_half_minute_and_a_failure_is_never_raised
 
     unreachable = RemoteArea("external:scans", away, SFTP_LIKE, writable=True)
     assert unreachable.healthy() is False
+
+
+def test_a_part_is_healthy_before_its_folder_exists_and_never_with_a_file_in_its_place(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "taken").write_bytes(b"x")
+    area = _area(FolderStore(tmp_path), writable=True)
+    assert area.below("not/yet").healthy()
+    assert area.below("taken").healthy() is False
+    assert _area(FolderStore(tmp_path / "taken"), writable=True).healthy() is False
+
+
+def test_a_part_describes_and_cleans_up_only_itself(tmp_path: Path) -> None:
+    area = _area(FolderStore(tmp_path), writable=True)
+    area.write("in/a.txt", b"x")
+    with pytest.raises(FileMissingError):
+        area.below("later").info(".")
+    old = time.time() - 2 * DAY
+    for name in (".a.0123abcd.part", "in/.b.0123abcd.part"):
+        (tmp_path / name).write_bytes(b"x")
+        os.utime(tmp_path / name, (old, old))
+    assert area.below("in").remove_parts(time.time() - DAY) == 1
+    assert (tmp_path / ".a.0123abcd.part").exists()
+    assert area.below("later").remove_parts(time.time() - DAY) == 0
+
+
+def test_a_server_of_a_kind_that_tells_free_space_may_not_do_so(tmp_path: Path) -> None:
+    """Unknown is never taken for full, and the status shows it as unknown."""
+
+    class Untold(FolderStore):
+        def free_bytes(self) -> int | None:  # type: ignore[override]  # as a store may
+            return None
+
+    area = _area(Untold(tmp_path), writable=True, reserve=1 << 62)
+    part = area.below("in")
+    before = area.capabilities.free_space  # until it was asked
+    assert area.write("large.bin", b"x" * (2 << 20)).size == 2 << 20
+    assert area.free_bytes() == 0
+    told = (before, area.capabilities.free_space, part.capabilities.free_space)
+    assert told == (True, False, False)
+
+
+def test_an_error_names_the_file_that_lies_where_a_folder_is_wanted(tmp_path: Path) -> None:
+    area = _area(FolderStore(tmp_path), writable=True)
+    area.write("sub/a", b"x")
+    for at, path, shown in ((area, "sub/a/b/c.txt", "sub/a"), (area.below("sub"), "a/c.txt", "a")):
+        with pytest.raises(AdapterError) as raised:
+            at.write(path, b"y")
+        assert raised.value.params == {"path": shown}
+    with pytest.raises(AdapterError) as itself:
+        area.below("sub/a").write("c.txt", b"y")
+    assert itself.value.params == {"path": "."}
 
 
 def test_a_server_that_tells_no_free_space_and_takes_no_time(tmp_path: Path) -> None:
@@ -124,7 +180,7 @@ def test_a_remote_area_is_never_removed_as_a_tree_and_a_folder_is_no_file(tmp_pa
 
 def test_the_errors_of_a_server_are_the_ports(tmp_path: Path) -> None:
     class Failing(FolderStore):
-        def upload(self, path: str, pieces: Any, size: int) -> None:
+        def upload(self, path: str, pieces: Any, size: int | None) -> None:
             del pieces
             raise asyncssh.SFTPFailure(f"quota: {path} {size}")
 
@@ -154,6 +210,39 @@ def test_only_old_part_files_go_and_a_server_that_is_away_is_left_alone(tmp_path
         raise OSError("no route")
 
     assert RemoteArea("external:scans", away, SFTP_LIKE, writable=True).remove_parts(before) == 0
+
+
+def test_one_folder_or_file_a_server_refuses_does_not_end_the_clean_up(tmp_path: Path) -> None:
+    """Whatever the backend raises: its own errors are no `OSError`."""
+
+    class Refusing(FolderStore):
+        away = False
+
+        def entries(self, folder: str) -> list[RemoteEntry]:
+            if folder.endswith("closed") or self.away:
+                raise asyncssh.SFTPPermissionDenied(folder)
+            return super().entries(folder)
+
+        def entry(self, path: str) -> RemoteEntry | None:
+            if self.away:
+                raise asyncssh.SFTPConnectionLost(path)
+            return super().entry(path)
+
+        def remove(self, path: str) -> None:
+            if "kept" in path:
+                raise asyncssh.SFTPFailure(path)
+            super().remove(path)
+
+    old = time.time() - 2 * DAY
+    for name in ("a/.x.0123abcd.part", "closed/.x.0123abcd.part", "z/.kept.0123abcd.part"):
+        path = tmp_path / name
+        path.parent.mkdir()
+        path.write_bytes(b"x")
+        os.utime(path, (old, old))
+    store = Refusing(tmp_path)
+    assert _area(store, writable=True).remove_parts(time.time() - DAY) == 1
+    store.away = True
+    assert _area(store, writable=True).remove_parts(time.time() - DAY) == 0
 
 
 def test_only_the_entries_that_name_a_connection_become_remote_areas(tmp_path: Path) -> None:
@@ -212,15 +301,20 @@ def test_an_sftp_address_has_a_user_and_nothing_else(url: str) -> None:
         "sftp://a@nas.lan:port/",
         "sftp://a@/x",
         "sftp://a@nas.lan/a b",
+        "sftp://a:pw@nas.lan:port/",
+        "sftp://a:x/pw@nas.lan/",
+        "sftp://a:pw@[::1",
     ],
 )
 def test_an_sftp_address_that_breaks_the_rules_is_refused(url: str) -> None:
-    with pytest.raises(DomainError):
+    with pytest.raises(DomainError) as raised:
         sftp.checked_url(url)
+    assert "pw" not in repr(raised.value.params)
 
 
 def test_the_folder_of_an_address_and_a_host_key_the_library_reads() -> None:
     assert sftp.folder_of("sftp://a@nas.lan/scans/in%20box") == "/scans/in box"
+    assert sftp.folder_of("sftp://a@nas.lan/") == "/"
     assert sftp.folder_of("sftp://a@nas.lan") == ""
     assert sftp.checked_host_key(KEY, "scans") == KEY
     with pytest.raises(DomainError) as raised:
@@ -236,6 +330,11 @@ class _Client:
         self.folders = {"/home/scans"}
         self.links = {"/home/scans/link"}
         self.renamed: list[tuple[str, str, str]] = []
+        self.connections: list[_Connection] = []
+        self.space: int | Exception = 4096
+        self.failing: Exception | None = None  # looking something up ends with it
+        self.writing: Exception | None = None  # ... writing a piece
+        self.closing: Exception | None = None  # ... closing a written file
 
     def _attrs(self, path: str) -> SimpleNamespace:
         if path in self.links:
@@ -249,6 +348,8 @@ class _Client:
         return SimpleNamespace(permissions=mode, size=len(self.files.get(path, b"")), mtime=0)
 
     def lstat(self, path: str) -> SimpleNamespace:
+        if self.failing is not None:
+            raise self.failing
         return self._attrs(path)
 
     def readdir(self, path: str) -> list[SimpleNamespace]:
@@ -282,10 +383,15 @@ class _Client:
 
     def statvfs(self, path: str) -> SimpleNamespace:
         del path
-        return SimpleNamespace(bavail=10, frsize=4096)
+        if isinstance(self.space, Exception):
+            raise self.space
+        return SimpleNamespace(bavail=10, frsize=self.space, blocks=100)
 
     def utime(self, path: str, times: tuple[int, int]) -> None:
         del path, times
+
+    def open(self, path: str, mode: str) -> _Written | _Read:
+        return _Written(self, path) if mode == "wb" else _Read(self.files[path])
 
     def _all(self) -> set[str]:
         return self.files.keys() | self.folders | self.links
@@ -300,32 +406,81 @@ class _Written(io.BytesIO):
         super().__init__()
         self._client, self._path = client, path
 
+    def write(self, piece: Buffer) -> int:
+        if self._client.writing is not None:
+            raise self._client.writing
+        return super().write(piece)
+
     def close(self) -> None:
         self._client.files[self._path] = self.getvalue()
         super().close()
+        if self._client.closing is not None:
+            raise self._client.closing
+
+
+class _Read(io.BytesIO):
+    def read(self, size: int | None = -1, offset: int = 0) -> bytes:
+        self.seek(offset)
+        return super().read(size)
+
+
+class _Connection:
+    """A connection to the server of a client, which a test can cut."""
+
+    def __init__(self, client: _Client) -> None:
+        self._client = client
+        self.lost = False
+
+    def start_sftp_client(self) -> _Client:
+        return self._client
+
+    def is_closed(self) -> bool:
+        return self.lost
+
+    def close(self) -> None:
+        self.lost = True
 
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Client]:
     fake = _Client()
 
-    def opened(path: str, mode: str, block_size: int) -> io.BytesIO:
-        del block_size
-        if "w" in mode:
-            return _Written(fake, path)
-        return io.BytesIO(fake.files[path])
+    def connect(_target: sftp.SftpTarget, _resolve: outgoing.Resolver) -> SimpleNamespace:
+        fake.connections.append(_Connection(fake))
+        loop = SimpleNamespace(call_soon_threadsafe=lambda call: call())
+        return SimpleNamespace(loop=loop, client=fake.connections[-1])
 
-    filesystem = SimpleNamespace(
-        loop=None, client=SimpleNamespace(start_sftp_client=lambda: fake), open=opened
-    )
-    monkeypatch.setattr(sftp, "_connect", lambda _target, _resolve: filesystem)
-    monkeypatch.setattr(sftp, "sync", lambda _loop, method, *args, **_limits: method(*args))
+    def sync(_loop: object, method: Any, *args: object, timeout: float) -> object:
+        assert timeout == outgoing.READ_SECONDS  # nothing waits without a limit
+        return method(*args)
+
+    monkeypatch.setattr(sftp, "_connect", connect)
+    monkeypatch.setattr(sftp, "sync", sync)
     yield fake
 
 
-def _store(folder: str = "") -> sftp.SftpStore:
-    target = sftp.SftpTarget("scans", "sftp://aquarium@nas.lan/home", "password", "pw", KEY)
+def _store(folder: str = "", path: str = "/home") -> sftp.SftpStore:
+    target = sftp.SftpTarget("scans", f"sftp://aquarium@nas.lan{path}", "password", "pw", KEY)
     return sftp.SftpStore(target, folder)
+
+
+@pytest.mark.parametrize(
+    ("path", "folder", "itself", "file"),
+    [
+        ("", "", ".", "a.txt"),  # the user's home
+        ("", "scans", "scans", "scans/a.txt"),
+        ("/", "", "/", "/a.txt"),  # the server's root
+        ("/", "scans", "/scans", "/scans/a.txt"),
+        ("/home/", "/scans/", "/home/scans", "/home/scans/a.txt"),
+    ],
+)
+def test_an_address_means_the_home_the_root_or_a_folder(
+    client: _Client, path: str, folder: str, itself: str, file: str
+) -> None:
+    del client
+    store = _store(folder, path)
+    assert store._path(".") == itself
+    assert store._path("./a.txt") == file
 
 
 def test_the_sftp_store_never_follows_a_link_and_renames_in_one_step(client: _Client) -> None:
@@ -351,6 +506,96 @@ def test_the_sftp_store_never_follows_a_link_and_renames_in_one_step(client: _Cl
         assert file.read() == b"ew"
 
 
+def test_a_lost_connection_is_made_again_at_the_next_call(client: _Client) -> None:
+    store = _store("scans")
+    store.upload("a.txt", [b"abc"], 3)
+    assert len(client.connections) == 1
+    client.connections[0].lost = True  # the server restarted
+    assert [e.name for e in store.entries(".")] == ["a.txt"]
+    client.connections[1].lost = True
+    with store.open("a.txt", 0) as file:
+        assert file.read() == b"abc"
+    client.connections[2].lost = True
+    store.upload("b.txt", [b"b"], 1)
+    assert len(client.connections) == 4
+
+
+@pytest.mark.parametrize(
+    ("failure", "closed"),
+    [
+        (asyncssh.SFTPConnectionLost("channel closed"), True),
+        (asyncssh.SFTPNoConnection("not open"), True),
+        (FSTimeoutError(), False),  # another thread may still get its answer
+    ],
+)
+def test_a_connection_whose_sftp_channel_ended_is_made_again_too(
+    client: _Client, failure: Exception, *, closed: bool
+) -> None:
+    """The connection itself still stands then, and would be used for good."""
+    store = _store("scans")
+    client.failing = failure
+    with pytest.raises(OSError, match=r".+"):
+        store.entry(".")
+    client.failing = None
+    assert client.connections[0].lost is closed
+    assert store.entry(".") is not None
+    assert len(client.connections) == 2
+
+
+def test_a_server_that_offers_no_sftp_leaves_no_connection_open(
+    client: _Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuses(_connection: _Connection) -> None:
+        raise asyncssh.ChannelOpenError(1, "subsystem refused")
+
+    monkeypatch.setattr(_Connection, "start_sftp_client", refuses)
+    with pytest.raises(asyncssh.ChannelOpenError):
+        _store()
+    assert [connection.lost for connection in client.connections] == [True]
+
+
+def test_an_sftp_server_may_not_tell_its_free_space(client: _Client) -> None:
+    store = _store()
+    client.space = asyncssh.SFTPOpUnsupported("no statvfs")
+    assert store.free_bytes() is None
+    client.space = 0
+    assert store.free_bytes() is None
+    client.space = asyncssh.SFTPFailure("broken")
+    with pytest.raises(OSError, match="broken"):
+        store.free_bytes()
+
+
+def test_the_error_of_a_failed_upload_is_told_not_the_one_of_closing_after_it(
+    client: _Client,
+) -> None:
+    client.closing = asyncssh.SFTPFailure("closing")
+    with pytest.raises(OSError, match="closing"):
+        _store().upload(".a.part", [b"x"], 1)  # what was sent may not have arrived
+    client.writing = asyncssh.SFTPFailure("no space")
+    with pytest.raises(OSError, match="no space"):
+        _store().upload(".a.part", [b"x"], 1)
+
+
+def test_a_thread_waits_outside_while_the_server_works(
+    client: _Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The steward does not count a request whose thread waits for the server as a short one."""
+    inside: list[str] = []
+    monkeypatch.setattr(waiting_board, "entered", lambda: inside.append("in"))
+    monkeypatch.setattr(waiting_board, "left", inside.pop)
+    real = client.lstat
+    seen: list[int] = []
+
+    def lstat(path: str) -> SimpleNamespace:
+        seen.append(len(inside))
+        return real(path)
+
+    client.lstat = lstat  # type: ignore[method-assign]  # the test looks in between
+    assert _store("scans").entry(".") is not None
+    assert seen == [1]
+    assert inside == []
+
+
 def test_more_than_ten_mebibytes_go_to_sftp_only_in_jobs_and_the_cli(
     client: _Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -362,9 +607,25 @@ def test_more_than_ten_mebibytes_go_to_sftp_only_in_jobs_and_the_cli(
         store.upload(".a.part", [b"x"], outgoing.BUFFER_BYTES + 1)
     assert told.value.message_key == "outgoing_stream_in_request"
     with pytest.raises(outgoing.OutgoingRefusedError):
-        store.upload(".b.part", [piece, b"x"], 0)  # a size not told is counted
+        store.upload(".b.part", [piece, b"x"], None)  # a size not told is counted
     monkeypatch.setattr(waiting_board, "_request_worker", False)
-    store.upload(".c.part", [piece, b"x"], 0)
+    store.upload(".c.part", [piece, b"x"], None)
+
+
+def test_more_than_ten_mebibytes_come_from_sftp_only_in_jobs_and_the_cli(
+    client: _Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    content = bytes(range(256)) * 4 * (10 * 1024 + 1)
+    client.files["/home/scans/large.bin"] = content
+    area = _area(_store("scans"), writable=True)
+    with area.read("large.bin") as file:
+        assert file.read() == content
+    monkeypatch.setattr(waiting_board, "_request_worker", True)
+    with area.read("large.bin", start=1024) as file:
+        assert file.read() == content[1024:]  # exactly ten
+    with area.read("large.bin") as file, pytest.raises(outgoing.OutgoingRefusedError) as told:
+        file.read()
+    assert told.value.message_key == "outgoing_stream_in_request"
 
 
 def test_a_remote_area_on_the_sftp_store_writes_atomically(client: _Client) -> None:
@@ -388,10 +649,15 @@ class _Dav:
         self.folders = {""}
         self.seen: list[httpx2.Request] = []
         self.ranges = True
+        self.locked = 0  # how many changes are still refused because another one is under way
+        self.refuses_folders = False
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.seen.append(request)
-        path = unquote(request.url.path).removeprefix("/remote/").strip("/")
+        if self.locked and request.method in {"MOVE", "MKCOL", "DELETE"}:
+            self.locked -= 1
+            return httpx2.Response(423)
+        path = request.url.path.removeprefix("/remote/").strip("/")
         handler = getattr(self, f"_{request.method.lower()}")
         answer: httpx2.Response = handler(request, path)
         return answer
@@ -445,7 +711,7 @@ class _Dav:
         return httpx2.Response(201)
 
     def _mkcol(self, _request: httpx2.Request, path: str) -> httpx2.Response:
-        if path in self.folders or path in self.files:
+        if path in self.folders or path in self.files or self.refuses_folders:
             return httpx2.Response(405)
         if _up(path) not in self.folders:
             return httpx2.Response(409)
@@ -520,6 +786,83 @@ def test_a_webdav_area_lists_reads_ranges_moves_and_deletes(dav: tuple[_Dav, Rem
         area.info("in/missing.txt")
     assert area.healthy()
     assert area.free_bytes() == 0
+
+
+def test_a_change_a_webdav_server_refuses_as_locked_is_tried_again(
+    dav: tuple[_Dav, RemoteArea],
+) -> None:
+    server, area = dav
+    with stamina.set_testing(True, attempts=3):
+        for change in (
+            lambda: area.make_folder("in"),
+            lambda: area.write("in/a.txt", b"abc", new_only=True),
+            lambda: area.delete("in/a.txt"),
+        ):
+            server.locked = 2
+            change()
+            assert server.locked == 0
+        assert server.files == {}
+        server.locked = 3
+        with pytest.raises(AdapterError):
+            area.make_folder("later")
+
+
+@pytest.mark.parametrize("name", ["a#1.txt", "100%.txt", "a%20b.txt", "a+b;c&d=e.txt", "50%2e"])
+def test_a_webdav_name_is_never_read_as_a_part_of_an_address(
+    dav: tuple[_Dav, RemoteArea], name: str
+) -> None:
+    server, area = dav
+    area.write(f"in %41#/{name}", b"abc")
+    assert server.files == {f"scans/in %41#/{name}": b"abc"}
+    assert [str(entry.path) for entry in area.files_below()] == [f"in %41#/{name}"]
+    area.move(f"in %41#/{name}", name)
+    with area.read(name) as file:
+        assert file.read() == b"abc"
+    area.delete(name)
+    assert server.files == {}
+
+
+def test_an_empty_file_goes_to_a_webdav_server_with_its_length(
+    dav: tuple[_Dav, RemoteArea],
+) -> None:
+    """A server may refuse a body without one (411); only a stream's is not known before."""
+    server, area = dav
+    area.write("empty", b"")
+    area.write("none", iter([]))
+    sent = [r.headers for r in server.seen if r.method == "PUT"]
+    assert sent[0]["content-length"] == "0"
+    assert "transfer-encoding" not in sent[0]
+    assert server.files == {"scans/empty": b"", "scans/none": b""}
+
+
+def test_a_large_webdav_file_in_a_request_tells_that_it_needs_a_job(
+    dav: tuple[_Dav, RemoteArea], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server, area = dav
+    server.files["scans/large.bin"] = b"x" * (outgoing.BUFFER_BYTES + 1)
+    monkeypatch.setattr(waiting_board, "_request_worker", True)
+    with pytest.raises(outgoing.OutgoingRefusedError) as told, area.read("large.bin") as file:
+        file.read()
+    assert told.value.message_key == "outgoing_stream_in_request"
+
+
+def test_a_folder_a_webdav_server_only_says_exists_is_an_error(
+    dav: tuple[_Dav, RemoteArea],
+) -> None:
+    server, area = dav
+    server.refuses_folders = True
+    with pytest.raises(AdapterError) as told:
+        area.make_folder("new")
+    assert told.value.message_key == "file_unwritable"
+
+
+def test_a_webdav_server_never_lists_a_folder_that_is_only_looked_up(
+    dav: tuple[_Dav, RemoteArea],
+) -> None:
+    server, area = dav
+    area.write("in/a.txt", b"abc")
+    area.info("in")
+    assert {r.headers.get("depth") for r in server.seen if r.method == "PROPFIND"} == {"0"}
 
 
 def test_a_webdav_server_without_ranges_is_read_from_its_start(

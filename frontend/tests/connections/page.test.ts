@@ -242,7 +242,7 @@ describe("the services", () => {
     const url = await shown<HTMLInputElement>(".modal input[type=text]");
     expect(url.value).toBe("sftp://aquarium@nas.lan/scans");
     expect(editDialog()?.textContent).toContain(
-      "sftp://aquarium@nas.lan/scans; without password or query.",
+      "/ alone is the server's root, nothing after the host the user's home.",
     );
     typeInto(
       editDialog()?.querySelector<HTMLInputElement>("input[spellcheck=false]") as HTMLInputElement,
@@ -265,6 +265,8 @@ describe("the services", () => {
       expect(editDialog()?.textContent).toContain("only as the Docker secret connection_scans."),
     );
     expect(editDialog()?.querySelector("input[type=password]")).toBeNull();
+    const buttons = [...(editDialog()?.querySelectorAll(".modal-footer button") ?? [])];
+    expect(buttons.map((found) => found.textContent?.trim())).toEqual(["Close"]); // nothing to save
   });
 
   it("get their secret on its own, sent once and never shown", async () => {

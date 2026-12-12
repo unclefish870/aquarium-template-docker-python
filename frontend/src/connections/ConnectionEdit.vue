@@ -96,6 +96,8 @@ const plain = computed(() => form.url.trim().startsWith("http://"));
 // An SFTP server: an address with a user, its pinned host key, and a private key only as the Docker secret.
 const sftp = computed(() => !props.creating && props.connection?.kind === "sftp");
 const keyOnlyDocker = computed(() => props.connection?.auth === "key");
+// Its secret cannot be set here at all: the dialog only says so.
+const onlyTold = computed(() => props.secret && !props.creating && keyOnlyDocker.value);
 const urlWrong = computed(
   () => wrong.value !== undefined && wrongField.value !== "name" && wrongField.value !== "host_key",
 );
@@ -184,7 +186,7 @@ async function save(): Promise<void> {
       <p v-if="purpose" class="text-secondary mb-0">
         {{ purpose }}
       </p>
-      <template v-if="secret && !creating && keyOnlyDocker">
+      <template v-if="onlyTold">
         <BAlert :model-value="true" variant="info" class="mb-0">
           {{ t("vue.connections.key_docker_only", { connection: connection?.name ?? "" }) }}
         </BAlert>
@@ -303,9 +305,10 @@ async function save(): Promise<void> {
     </form>
     <template #footer>
       <BButton variant="outline-secondary" :disabled="busy" @click="emit('cancel')">
-        {{ t("vue.feedback.cancel") }}
+        {{ t(onlyTold ? "vue.feedback.close" : "vue.feedback.cancel") }}
       </BButton>
       <BButton
+        v-if="!onlyTold"
         type="submit"
         :form="`${id}-form`"
         variant="primary"

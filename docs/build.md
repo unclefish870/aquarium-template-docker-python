@@ -261,9 +261,14 @@ start, because `scripts/dev` builds the image again. In a project on GitHub, Dep
 Python and npm packages and the pinned GitHub Actions, grouped per ecosystem with a cooldown of 5 days; `scripts/setup
 apply` writes its settings to `.github/dependabot.yml`. With the GitHub CI, its pull requests build the dev image
 from their updated lock files in the CI cache; each is merged only after a green `scripts/gates full`, in the CI or
-on the user's machine (REL-02). The base image, uv and
-PostgreSQL follow `config/build/targets.toml` through `scripts/update_toolchain` and `scripts/mirror_images`. MariaDB
-and MySQL are pinned there too, but have no mirror and no kept file: Docker takes them from their official images.
+on the user's machine (REL-02). The base image and uv follow `config/build/targets.toml` through
+`scripts/update_toolchain` and `scripts/mirror_images`. The WebDAV and SFTP server of `tests/e2e/storage` (rclone) is
+pinned there too, but has no mirror and no kept file: Docker takes it from its official image, and only the tests use
+it.
+<!-- aquarium:begin block external-db -->
+
+PostgreSQL follows the same file with a mirror of its own; MariaDB and MySQL are pinned there like rclone.
+<!-- aquarium:end block external-db -->
 
 **Skipping the 5-day wait for one package** (a security update that cannot wait, or another deliberate decision;
 record the reason in `records/decisions.md`) uses a one-time command-line switch instead of editing `pyproject.toml`

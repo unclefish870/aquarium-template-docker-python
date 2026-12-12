@@ -6,15 +6,19 @@
 - **Replacing**: the program's objects go, the caller builds and loads new ones, and when it fails
   the database is as before. PostgreSQL and SQLite do it in one transaction. MariaDB and MySQL
   commit every change of a table at once, so the old tables stay in the database under other names
-  until the new ones are complete, and come back when anything fails. If even that fails, as when
-  the server or this process ends in between, the table `aquarium_restore` stays behind with the
-  name of the backup made before: the program then refuses to work with the database until a backup
-  is restored (`interrupted`).
+  until the new ones are complete, and come back when anything fails. Meanwhile the table
+  `aquarium_restore` holds the name of the backup made before. Removing it is the one step from
+  which on the new state counts; only then the old tables go. If the old state does not come back,
+  as when the server or this process ends in between, it stays behind: the program then refuses to
+  work with the database until a backup is restored (`interrupted`). An answer of the server may be
+  lost although it did what it was asked, so what puts the old state back looks at what is there,
+  never at what was last answered.
 - **Loading**: the foreign keys wait until every row is there, so that the order of the tables, a
   key on its own table and a cycle of them do not matter; triggers do not act on the rows.
 - **Counters**: the last number every table gave, so that no number is given twice.
 """
 
+import logging
 import re
 from collections import deque
 from collections.abc import Iterator, Mapping
@@ -27,16 +31,21 @@ from typing import TYPE_CHECKING, Any, Protocol
 from sqlalchemy import and_, column, exists, inspect, literal, select, table
 from sqlalchemy.exc import DBAPIError
 
+from app.kernel.events import Event
 from app.platform import retries
 from app.platform.gateways.relational_gateway.dialects import (
     LOCK_KEY,
+    hold_again,
     migration_lock,
+    session_of,
     set_sqlite_counter,
     sqlite_counters,
 )
 
 if TYPE_CHECKING:
     from sqlalchemy import Connection, Table
+
+logger = logging.getLogger(__name__)
 
 # The statements are built from fixed text and from names the database itself gave, each quoted.
 # ruff: noqa: S608
@@ -108,6 +117,10 @@ class HalfReplacedError(Exception):
     """The old state did not come back: the marker stays, and a backup has to be restored."""
 
 
+def _lost(error: BaseException) -> bool:
+    return isinstance(error, DBAPIError) and error.connection_invalidated
+
+
 def server_of(connection: Connection) -> Server:
     """The database behind a connection."""
     match connection.dialect.name:
@@ -120,12 +133,16 @@ def server_of(connection: Connection) -> Server:
 
 
 def interrupted(connection: Connection) -> str | None:
-    """The backup to restore when a replacement ended halfway; `None` for a whole database."""
+    """The backup to restore when a replacement ended halfway; `None` for a whole database.
+
+    A marker without a name is none: it ended before the first table was touched.
+    """
     if connection.dialect.name not in {"mariadb", "mysql"}:
         return None
     if not inspect(connection).has_table(MARKER):
         return None
-    return str(connection.exec_driver_sql(f"SELECT backup FROM {MARKER}").scalar() or "")
+    name = connection.exec_driver_sql(f"SELECT backup FROM {MARKER}").scalar()
+    return None if name is None else str(name)
 
 
 # PostgreSQL
@@ -401,20 +418,35 @@ _OTHERS = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class _Other:
+    """A trigger, view or routine, with the statement that makes it again."""
+
+    kind: str
+    name: str
+    made: str
+
+
 @dataclass(slots=True)
 class _Aside:
     """The old state while the new one is built, and what puts it back.
 
+    Everything is noted before it is changed: whether it was changed, the database tells.
+
     Attributes:
-        names: Each old table's name, by the one it has meanwhile; empty until they are renamed.
-        constraints: The keys and checks taken off each table; MySQL has their names only once
-            in a database.
-        others: The statements that make the triggers, views and routines again.
+        safety: The backup made before, which the marker names.
+        session: The connection's session on the server, which holds the lock.
+        names: Each old table's name, by the one it has meanwhile.
+        constraints: The keys and checks of each table by their names; MySQL has a name only once
+            in a database, so they are taken off.
+        others: The triggers, views and routines.
     """
 
+    safety: str
+    session: int
     names: dict[str, str] = field(default_factory=dict)
-    constraints: dict[str, list[str]] = field(default_factory=dict)
-    others: list[str] = field(default_factory=list)
+    constraints: dict[str, dict[str, str]] = field(default_factory=dict)
+    others: list[_Other] = field(default_factory=list)
 
 
 class _MysqlFamily:
@@ -462,37 +494,32 @@ class _MysqlFamily:
     def replacing(self, connection: Connection, safety: str) -> Iterator[None]:
         with migration_lock(connection):
             earlier = interrupted(connection)
-            aside = _Aside()
+            aside = _Aside(safety if earlier is None else earlier, session_of(connection))
             try:
                 if earlier is None:
-                    _run(connection, f"CREATE TABLE {MARKER} (backup VARCHAR(255) NOT NULL)")
-                    connection.exec_driver_sql(f"INSERT INTO {MARKER} VALUES (%s)", (safety,))
-                    connection.commit()
+                    _drop_old(connection)
+                    _mark(connection, safety)
                     _put_aside(connection, aside)
                 else:  # what an earlier restore left is worth nothing: nothing to put back
                     _remove_all(connection)
                 connection.commit()
                 yield
-                # The end: the marker goes last, so that it stays if the server ends in between.
-                _drop_tables(connection, [*aside.names, MARKER])
             except BaseException as error:
-                if earlier is not None:
-                    raise
-                try:
-                    _put_back(connection, aside)
-                except DBAPIError:
-                    raise HalfReplacedError from error
+                if earlier is None:
+                    _back(connection, aside, error)
                 raise
+            _finish(connection, aside, first=earlier is None)
 
     @contextmanager
     def loading(self, connection: Connection) -> Iterator[None]:
-        triggers = _take_off(connection, _OTHERS[:1])
+        triggers = _others(connection, _OTHERS[:1])
+        _take_off(connection, triggers)
         with _keys_off(connection):
             yield
             connection.commit()
         _check_keys(connection)
-        for made in triggers:
-            _run(connection, made)
+        for trigger in triggers:
+            _run(connection, trigger.made)
 
     def settle(self, connection: Connection) -> None:
         connection.commit()
@@ -518,51 +545,122 @@ def _fresh_statistics(connection: Connection) -> None:
         _run(connection, "SET SESSION information_schema_stats_expiry = 0")
 
 
+def _drop_old(connection: Connection) -> None:
+    """Removes the old tables a finished replacement left; there is no marker that wants them."""
+    with _keys_off(connection):
+        _drop_tables(connection, [t for t in _every_table(connection) if t.startswith(ASIDE)])
+    connection.commit()
+
+
+def _mark(connection: Connection, safety: str) -> None:
+    """Names the backup made before; nothing is touched until it is in the database."""
+    _run(connection, f"CREATE TABLE IF NOT EXISTS {MARKER} (backup VARCHAR(255) NOT NULL)")
+    connection.exec_driver_sql(f"INSERT INTO {MARKER} VALUES (%s)", (safety,))
+    connection.commit()
+
+
 def _put_aside(connection: Connection, aside: _Aside) -> None:
-    """Renames every table and takes everything else off, noting each step once it is done."""
-    aside.others = _take_off(connection, _OTHERS)
+    """Takes everything but the tables off and renames these, noting each step before it."""
+    aside.others = _others(connection, _OTHERS)
+    _take_off(connection, aside.others)
     tables = [name for name in _every_table(connection) if name != MARKER]
     for name in tables:
-        quoted = _quoted(connection, name)
-        made = connection.exec_driver_sql(f"SHOW CREATE TABLE {_escaped(quoted)}").one()[1]
-        found = _CONSTRAINT.findall(made)
+        found = _constraints(connection, name)
         if found:
-            drops = ", ".join(f"DROP CONSTRAINT {constraint}" for constraint, _ in found)
-            _run(connection, f"ALTER TABLE {quoted} {drops}")
-            aside.constraints[name] = [f"ADD CONSTRAINT {a} {b}" for a, b in found]
-    names = {f"{ASIDE}{number}": name for number, name in enumerate(tables)}
-    if names:
-        renames = (f"{_quoted(connection, old)} TO {new}" for new, old in names.items())
+            aside.constraints[name] = found
+            drops = ", ".join(f"DROP CONSTRAINT {constraint}" for constraint in found)
+            _run(connection, f"ALTER TABLE {_quoted(connection, name)} {drops}")
+    aside.names = {f"{ASIDE}{number}": name for number, name in enumerate(tables)}
+    if aside.names:
+        renames = (f"{_quoted(connection, old)} TO {new}" for new, old in aside.names.items())
         _run(connection, f"RENAME TABLE {', '.join(renames)}")
-        aside.names = names
 
 
+def _finish(connection: Connection, aside: _Aside, *, first: bool) -> None:
+    """Removes the marker, from where on the new state counts, then the old tables.
+
+    Args:
+        connection: The connection to the database.
+        aside: The old state.
+        first: No earlier replacement ended halfway: the old state can come back.
+
+    Raises:
+        HalfReplacedError: The server is gone: whether the marker is, nobody can tell.
+    """
+    try:
+        _drop_tables(connection, [MARKER])
+    except BaseException as error:
+        try:
+            _answering(connection, aside)
+            removed = interrupted(connection) is None
+        except DBAPIError:
+            raise HalfReplacedError from error
+        if not removed and first:
+            _back(connection, aside, error)
+        if not removed or not isinstance(error, DBAPIError):
+            raise
+    try:
+        _forget(connection, aside)
+    except DBAPIError:  # the next replacement removes them; until then they only take room
+        logger.warning(Event.EXTERNAL_DB_OLD_TABLES, extra={"tables": len(aside.names)})
+
+
+@retries.retry(on=_lost, attempts=3, timeout=BACK_SECONDS)
+def _forget(connection: Connection, aside: _Aside) -> None:
+    _answering(connection, aside)
+    _drop_old(connection)
+
+
+def _back(connection: Connection, aside: _Aside, error: BaseException) -> None:
+    """Puts the old state back after `error`.
+
+    Raises:
+        HalfReplacedError: It did not come back; the marker stays.
+    """
+    try:
+        _put_back(connection, aside)
+    except DBAPIError:
+        raise HalfReplacedError from error
+
+
+@retries.retry(on=_lost, attempts=3, timeout=BACK_SECONDS)
 def _put_back(connection: Connection, aside: _Aside) -> None:
-    """Removes what was built and gives the old tables their names, keys and checks again."""
-    _answering(connection)
+    """Removes what was built and gives the old tables their names, keys and checks again.
+
+    It goes by what the database holds, so that it may start again wherever it was stopped.
+    """
+    _answering(connection, aside)
+    if interrupted(connection) is None:  # nothing was touched yet
+        _drop_tables(connection, [MARKER])
+        return
+    there = _every_table(connection)
     with _keys_off(connection):
-        if aside.names:
-            _take_off(connection, _OTHERS)
+        if aside.names and aside.names.keys() <= {*there}:
+            _take_off(connection, _others(connection, _OTHERS))
             stay = {*aside.names, MARKER}
-            _drop_tables(connection, [t for t in _every_table(connection) if t not in stay])
+            _drop_tables(connection, [name for name in there if name not in stay])
             renames = (f"{new} TO {_quoted(connection, old)}" for new, old in aside.names.items())
             _run(connection, f"RENAME TABLE {', '.join(renames)}")
-        for name, adds in aside.constraints.items():
-            _run(connection, f"ALTER TABLE {_quoted(connection, name)} {', '.join(adds)}")
-    _make_again(connection, aside.others)
+        for name, noted in aside.constraints.items():
+            has = _constraints(connection, name)
+            adds = [f"ADD CONSTRAINT {key} {rest}" for key, rest in noted.items() if key not in has]
+            if adds:
+                _run(connection, f"ALTER TABLE {_quoted(connection, name)} {', '.join(adds)}")
+    has_others = {(other.kind, other.name) for other in _others(connection, _OTHERS)}
+    _make_again(connection, [o.made for o in aside.others if (o.kind, o.name) not in has_others])
     _drop_tables(connection, [MARKER])
     connection.commit()
 
 
 @retries.retry(on=DBAPIError, attempts=20, timeout=BACK_SECONDS)
-def _answering(connection: Connection) -> None:
-    """Waits for the server: the connection may be what failed, as when the server starts again."""
+def _answering(connection: Connection, aside: _Aside) -> None:
+    """Waits for the server and holds the lock again: the connection may be what failed."""
     connection.rollback()  # SQLAlchemy connects anew after a lost connection
-    _run(connection, "SELECT 1")
+    aside.session = hold_again(connection, aside.session)
 
 
 def _remove_all(connection: Connection) -> None:
-    _take_off(connection, _OTHERS)
+    _take_off(connection, _others(connection, _OTHERS))
     with _keys_off(connection):
         _drop_tables(connection, [t for t in _every_table(connection) if t != MARKER])
 
@@ -570,20 +668,30 @@ def _remove_all(connection: Connection) -> None:
 def _drop_tables(connection: Connection, names: list[str]) -> None:
     if names:
         listed = ", ".join(_quoted(connection, name) for name in names)
-        with _keys_off(connection):
-            _run(connection, f"DROP TABLE IF EXISTS {listed}")
+        _run(connection, f"DROP TABLE IF EXISTS {listed}")
 
 
-def _take_off(connection: Connection, kinds: tuple[tuple[str, str, int], ...]) -> list[str]:
-    """Removes the objects of these kinds and returns the statements that make them again."""
-    made: list[str] = []
+def _constraints(connection: Connection, name: str) -> dict[str, str]:
+    """The keys to other tables and the checks of a table: what follows each one's name."""
+    quoted = _escaped(_quoted(connection, name))
+    made = connection.exec_driver_sql(f"SHOW CREATE TABLE {quoted}").one()[1]
+    return dict(_CONSTRAINT.findall(made))
+
+
+def _others(connection: Connection, kinds: tuple[tuple[str, str, int], ...]) -> list[_Other]:
+    """The objects of these kinds, each with the statement that makes it again."""
+    found: list[_Other] = []
     for kind, query, position in kinds:
         for name in connection.exec_driver_sql(f"{query} = database()").scalars().all():
-            quoted = _quoted(connection, name)
-            shown = connection.exec_driver_sql(f"SHOW CREATE {kind} {_escaped(quoted)}").one()
-            _run(connection, f"DROP {kind} {quoted}")
-            made.append(str(shown[position]))
-    return made
+            quoted = _escaped(_quoted(connection, name))
+            made = connection.exec_driver_sql(f"SHOW CREATE {kind} {quoted}").one()[position]
+            found.append(_Other(kind, name, str(made)))
+    return found
+
+
+def _take_off(connection: Connection, others: list[_Other]) -> None:
+    for other in others:
+        _run(connection, f"DROP {other.kind} IF EXISTS {_quoted(connection, other.name)}")
 
 
 def _make_again(connection: Connection, statements: list[str]) -> None:
@@ -594,7 +702,9 @@ def _make_again(connection: Connection, statements: list[str]) -> None:
         try:
             _run(connection, statement)
             failed = 0
-        except DBAPIError:
+        except DBAPIError as error:
+            if _lost(error):  # no other one would be answered either
+                raise
             waiting.append(statement)
             failed += 1
             if failed == len(waiting):  # every one that is left was refused in a row
@@ -608,8 +718,9 @@ def _keys_off(connection: Connection) -> Iterator[None]:
     try:
         yield
     finally:
-        with suppress(DBAPIError):  # a lost connection had the setting with it
-            _run(connection, "SET SESSION foreign_key_checks = 1")
+        if not connection.invalidated:  # a lost connection had the setting with it
+            with suppress(DBAPIError):
+                _run(connection, "SET SESSION foreign_key_checks = 1")
 
 
 def _check_keys(connection: Connection) -> None:

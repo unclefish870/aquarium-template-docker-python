@@ -1069,7 +1069,7 @@
     "restore_replaced": "Sie ersetzt oder entfernt {count, plural, one {# Datei} other {# Dateien}} auf /config. Vorher wird der jetzige Stand gesichert.",
     "restore_external": "Sie ersetzt die externe Datenbank {database}: {count, plural, one {# Tabelle} other {# Tabellen}}, und schlägt das fehl, kommt ihr alter Stand zurück; vorher wird ihr jetziger Stand gesichert.",
     "restore_external_kept": "Sie lässt die externe Datenbank, wie sie ist (--internal-only).",
-    "restore_external_missing": "Sie enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Ein Ja stellt nur die Daten auf /config wieder her (--internal-only).",
+    "restore_external_missing": "Sie enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer, und DB_DIALECT nennt keine SQLite-Datei. Ein Ja stellt nur die Daten auf /config wieder her (--internal-only).",
     "restore_other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; ein Ja bestätigt ihn.",
     "restore_other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert; der Stand davor bleibt in einer Sicherung.",
     "other_key": "anderer Schlüssel",
@@ -1313,7 +1313,7 @@
     "external_db_value": "Die externe Datenbank kann diesen Wert nicht aufnehmen: {detail}.",
     "external_db_refused": "Die externe Datenbank {database} hat eine Anweisung abgelehnt ({detail}).",
     "external_db_outdated": "Der externen Datenbank {database} {pending, plural, one {fehlt # Migration} other {fehlen # Migrationen}} dieser Version. Ein Administrator spielt sie mit migrate external ein, bei PostgreSQL und SQLite sonst der nächste Start.",
-    "backup_external_missing": "Die Sicherung {name} enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Richten Sie sie ein oder stellen Sie nur die Daten auf /config wieder her: restore {name} --internal-only",
+    "backup_external_missing": "Die Sicherung {name} enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer, und DB_DIALECT nennt keine SQLite-Datei. Richten Sie sie ein oder stellen Sie nur die Daten auf /config wieder her: restore {name} --internal-only",
     "external_db_interrupted": "Eine Wiederherstellung der externen Datenbank {database} brach mittendrin ab, und ihre Tabellen sind unvollständig. Stellen Sie eine Sicherung wieder her, um sie weiter zu nutzen; ihr Stand von vor der Wiederherstellung liegt in {backup}.",
     "external_backup_type": "Die externe Datenbank {database} kann nicht gesichert werden: {column} hat den Typ {type}, den es nur in dieser Art von Datenbank gibt. Eine Migration muss ihn in einen Typ ändern, den jede Datenbank hat.",
     "external_backup_value": "Die externe Datenbank {database} kann nicht gesichert werden: Die Tabelle {table} enthält einen Wert, den keine andere Datenbank aufnehmen kann, etwa eine unendliche Zahl.",
@@ -1356,7 +1356,7 @@
     "registration_wait": "Diese Adresse hat in der letzten Stunde {most, plural, one {# Client} other {# Clients}} registriert; versuchen Sie es später erneut.",
     "registration_grant": "Ein MCP-Client registriert sich nur für den Autorisierungscode (grant_types authorization_code und refresh_token).",
     "registration_redirect": "Eine Rückrufadresse braucht https, oder http zu localhost oder einer Loopback-Adresse.",
-    "outgoing_address_invalid": "{address} ist keine Adresse für eine Verbindung: Sie braucht http:// oder https:// und einen Host und enthält weder Benutzer, Passwort, Query noch Fragment.",
+    "outgoing_address_invalid": "{address} ist keine Adresse für eine Verbindung: Sie beginnt mit http:// oder https:// und einem Host oder lautet für SFTP sftp://benutzer@host/ordner und enthält weder Passwort, Query noch Fragment; nur bei SFTP steht ein Benutzer darin.",
     "outgoing_host_refused": "Die Verbindung {connection} darf diesen Host nicht aufrufen: Er ist der Container selbst, die Metadaten einer Cloud oder kein Dienst.",
     "outgoing_path_invalid": "Die Verbindung {connection} bekam einen Pfad, der ihre Basis-Adresse verlässt.",
     "outgoing_redirect_refused": "Der Dienst von {connection} leitete den Aufruf auf einen anderen Host oder weg von HTTPS um; der Aufruf folgte nicht.",
@@ -1400,7 +1400,7 @@
     "document_only_preference": "Das übernimmt nur import preference.",
     "approval_not_found": "Keine Anfrage hat die ID {approval}.",
     "connection_host_key_invalid": "Der Host-Key von {connection} ist nicht gültig: --host-key nur für einen SFTP-Server, eine Zeile wie ssh-keyscan sie zeigt, zum Beispiel ssh-ed25519 AAAA….",
-    "connection_secret_docker_only": "Der private Schlüssel von {connection} ist eine Datei: Gib ihn als Docker-Secret connection_{connection} an, nie in der App."
+    "connection_secret_docker_only": "Der private Schlüssel von {connection} ist eine Datei: Geben Sie ihn als Docker-Secret connection_{connection} an, nie in der App."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -2353,7 +2353,7 @@
       "kept": "Ich habe das Geheimnis dem Empfänger gegeben oder sicher aufbewahrt.",
       "host_key": "Host-Key",
       "host_key_help": "Der öffentliche Host-Key des Servers in einer Zeile, wie ssh-keyscan oder known_hosts ihn zeigt, zum Beispiel ssh-ed25519 AAAA…; das Programm vertraut keinem anderen Schlüssel. Ein anderer Server vergisst ihn.",
-      "url_help_sftp": "Der Server mit Benutzer und Ordner, zum Beispiel sftp://aquarium@nas.lan/scans; ohne Passwort und Query.",
+      "url_help_sftp": "Der Server mit Benutzer und Ordner, zum Beispiel sftp://aquarium@nas.lan/scans; / allein ist die Wurzel des Servers, ohne etwas nach dem Host ist es das Home des Benutzers. Ohne Passwort und Query.",
       "key_docker_only": "Ein privater Schlüssel ist eine Datei: Er kommt nur als Docker-Secret connection_{connection}."
     },
     "workbench": {
@@ -2614,7 +2614,7 @@
         "disabled": "Nicht verfügbar",
         "field": "Textfeld",
         "wrong": "Feld mit Fehler",
-        "error": "Gib mindestens zwei Zeichen ein.",
+        "error": "Geben Sie mindestens zwei Zeichen ein.",
         "choice": "Liste",
         "option": "Option {number}",
         "check": "Kontrollkästchen",

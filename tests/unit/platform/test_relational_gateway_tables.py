@@ -22,7 +22,7 @@ from blocks import ROOT
 ALLOWED = frozenset(
     {
         types.ShortText, types.LongText, types.Bytes, types.UtcMoment, types.Exact, types.BigNumber,
-        types.FloatNumber, types.JsonValue, sa.Integer, sa.Boolean, sa.Date, sa.Enum, sa.Uuid,
+        types.FloatNumber, types.JsonValue, sa.Boolean, sa.Date, sa.Enum, sa.Uuid,
     }
 )  # fmt: skip
 # No index and no default of their own on MariaDB and MySQL.
@@ -145,6 +145,7 @@ def _names_a_dialect(path: Path) -> bool:
     ("column", "complaint"),
     [
         (sa.Column("a", sa.String(20)), "x.a: String is not a type of every database"),
+        (sa.Column("a", sa.Integer()), "x.a: Integer is not a type of every database"),
         (sa.Column("a", sa.DateTime()), "x.a: DateTime is not a type of every database"),
         (sa.Column("a", sa.Numeric(10, 2)), "x.a: Numeric is not a type of every database"),
         (sa.Column("a", sa.Enum("b", name="k")), "x.a: Enum needs native_enum=False and a length"),
@@ -152,7 +153,7 @@ def _names_a_dialect(path: Path) -> bool:
             sa.Column("a", types.LongText(), server_default="b"),
             "x.a: LongText has no default in the database",
         ),
-        (sa.Column("A", sa.Integer()), "x.A: a name is in small letters, at most 63"),
+        (sa.Column("A", types.BigNumber()), "x.A: a name is in small letters, at most 63"),
         (
             sa.Column("a", types.LongText(), unique=True),
             "x (a): an index over content without a limit",
@@ -183,12 +184,14 @@ def test_the_check_finds_each_unfit_line_of_a_revision() -> None:
     source = (
         "import sqlalchemy as sa\n"
         "from sqlalchemy.dialects import postgresql\n"
-        "op.add_column('x', sa.Column('a', sa.Integer(), nullable=False))\n"
-        "op.add_column('x', sa.Column('a', sa.Integer(), server_default='0', nullable=False))\n"
+        "op.add_column('x', sa.Column('a', sa.Uuid(), nullable=False))\n"
+        "op.add_column('x', sa.Column('a', sa.Boolean(), server_default='0', nullable=False))\n"
         "op.add_column('x', sa.Column('a', sa.Text(), nullable=True))\n"
+        "op.add_column('x', sa.Column('a', sa.Integer(), nullable=True))\n"
     )
     assert sorted(_unfit_revision(source)) == [
         "2: a type of one database",
         "3: a new column NOT NULL needs a server_default",
         "5: sa.Text is not a type of every database",
+        "6: sa.Integer is not a type of every database",
     ]

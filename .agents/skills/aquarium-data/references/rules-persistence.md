@@ -52,9 +52,10 @@ atomic rename, server-side copy, range reads, free space, set times), which `sta
 names the key and the path as the caller gave them. A remote area writes through a part file that the server renames
 into place in one step, never follows a link, keeps the reserve free only where the server tells its free space, keeps
 the server's time where it cannot set one, and is never removed as a tree; a server that is away makes the area
-unhealthy, never the program. The port has no `exists` and no `glob`: whether an entry is there `info` tells with its
-`FileMissingError`, and a module that looks for names filters `children` or `files_below`, so that no check can race the
-act that follows it.
+unhealthy, never the program, and the area works again as soon as the server answers. The full gate runs the contract
+against a real WebDAV and a real SFTP server (`tests/e2e/storage`). The port has no `exists` and no `glob`: whether an
+entry is there `info` tells with its `FileMissingError`, and a module that looks for names filters `children` or
+`files_below`, so that no check can race the act that follows it.
 
 
 **Why.** The program's own data is small and must move with the program (backup, restore, update). Working data is

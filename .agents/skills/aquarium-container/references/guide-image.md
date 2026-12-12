@@ -193,4 +193,4 @@ docker run --rm --network none --entrypoint sh "$image" -c 'for t in pip uv gcc 
   archive next to the unpacked tool).
 - The ldd gate (`scripts/gates`) checks every bundled ELF file in `/opt` and `/app` against the image's libraries.
 - The end-to-end tests (`tests/e2e/run`, `serve`, `database`) start the image as `compose.yaml` does; they are part of
-  the image gates and need no manual start.
+  the image gates, with `tests/e2e/storage` for the file servers, and need no manual start.

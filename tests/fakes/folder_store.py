@@ -48,7 +48,7 @@ class FolderStore:
         file.seek(start)
         return file
 
-    def upload(self, path: str, pieces: Iterable[bytes], size: int) -> None:
+    def upload(self, path: str, pieces: Iterable[bytes], size: int | None) -> None:
         """Writes a file, replacing one of that name."""
         del size
         with self._path(path).open("wb") as file:

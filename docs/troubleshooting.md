@@ -67,6 +67,7 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | every page answers 503 with two versions | an update failed and was rolled back | put the previous image back; its data is unchanged ([installation.md](installation.md#updates)) |
 | the previous version stops with exit code `6` at each start | a newer version has migrated the data | restore the backup the update made, with the previous image ([installation.md](installation.md#updates), Going back) |
 | `external_db_not_migrated` | the start could not migrate the external database, which is `unavailable` or `too_new`; the program goes on, the commands that need it fail | check its address, password and version ([installation.md](installation.md#external-database)) | <!-- aquarium:block external-db -->
+| `external_db_old_tables` | a restore of the external database on MariaDB or MySQL is complete, but tables named `aquarium_old_…` stayed behind; the program does not use them | nothing: the next restore removes them; to have their room back now, drop them yourself | <!-- aquarium:block external-db -->
 
 ## The browser and signing in
 

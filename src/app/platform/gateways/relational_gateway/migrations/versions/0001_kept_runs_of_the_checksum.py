@@ -19,12 +19,12 @@ def upgrade() -> None:
     """Adds the table of the kept runs of `run checksum`."""
     op.create_table(
         "checksum_run",
-        sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("job", sa.Integer(), nullable=False),
+        sa.Column("id", types.BigNumber(), nullable=False),
+        sa.Column("job", types.BigNumber(), nullable=False),
         sa.Column("folder", types.LongText(), nullable=False),
-        sa.Column("files", sa.Integer(), nullable=False),
-        sa.Column("changed", sa.Integer(), nullable=False),
-        sa.Column("failed", sa.Integer(), nullable=False),
+        sa.Column("files", types.BigNumber(), nullable=False),
+        sa.Column("changed", types.BigNumber(), nullable=False),
+        sa.Column("failed", types.BigNumber(), nullable=False),
         sa.Column("started", types.UtcMoment(), nullable=False),
         sa.Column("ended", types.UtcMoment(), nullable=False),
         sa.Column("account", types.ShortText(150), nullable=True),

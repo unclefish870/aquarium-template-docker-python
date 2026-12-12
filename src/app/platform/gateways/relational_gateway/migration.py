@@ -220,7 +220,7 @@ class ExternalMigrations:
             ExternalDatabaseUnavailableError: It cannot be reached.
             RefusedError: `external_db_interrupted`, a restore of it ended halfway.
         """
-        with self._database.connection(retry=retry) as connection:
+        with self._database.connection(retry=retry) as connection, self._database.refusing():
             require_whole(connection, self.shown)
             return read_schema(connection, self._versions)
 
@@ -315,15 +315,17 @@ class ExternalMigrations:
     def _apply(self) -> tuple[Revision, ...]:
         """Runs the pending revisions under the lock, in one transaction where one can hold them.
 
-        Another process may have migrated meanwhile: the revisions are read again once the lock
-        is held.
+        Another process may have migrated or restored meanwhile: the revisions are read again once
+        the lock is held.
         """
         whole = self._database.capabilities.transactional_ddl
         with (
             self._database.connection() as connection,
+            self._database.refusing(),
             connection.begin() if whole else nullcontext(),
             migration_lock(connection),
         ):
+            require_whole(connection, self.shown)
             schema = read_schema(connection, self._versions)
             self._refuse_newer(schema)
             if not whole:

@@ -9,6 +9,7 @@ the gateway's SFTP adapter, which keeps the same boundaries (STK-06).
 import ipaddress
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 from app.kernel.errors import AppError, DomainError
@@ -72,9 +73,12 @@ class HttpOutside:
         if reach.kind == "sftp":
             return self._sftp_once(reach, path)
         if reach.kind == "webdav":
+            # A folder's address ends with a slash, as the file gateway asks for it: some servers
+            # only redirect without it.
+            folder = replace(reach, base_url=f"{reach.base_url.rstrip('/')}/")
             return self._once(
                 lambda: caller_of(
-                    reach,
+                    folder,
                     transport=self._transport,
                     resolve=self._resolve,
                     attempts=1,

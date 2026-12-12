@@ -99,7 +99,7 @@ const CONNECTIONS: readonly Connection[] = [
     purpose: "Keeps the scanned logbooks on the NAS.",
     auth_offered: ["password", "key"],
     set_up: true,
-    base_url: "sftp://aquarium@nas.home.arpa/scans",
+    base_url: "sftp://scans@nas.home.arpa/logs",
     auth: "key",
     header: null,
     secret: "docker",

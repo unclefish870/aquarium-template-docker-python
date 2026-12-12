@@ -156,7 +156,7 @@ Skeletons per system, the translation of the Unraid XML, the test as commands, `
 | structural tests | pins equal, `.dockerignore` admits every source, labels match, environment listing matches Compose, Debian snapshot is the only source | part of `scripts/gates fast` |
 | image build | the Dockerfile builds offline after `fetch`, for this architecture | `docker compose build app` |
 | ldd gate | every bundled binary finds its libraries in the image and the dev image | part of the image gates |
-| end-to-end tests | the image starts, serves, stops cleanly; with `external-db` against PostgreSQL, MariaDB and MySQL | `tests/e2e/run`, `serve`, `database` through the image gates |
+| end-to-end tests | the image starts, serves, stops cleanly; the file gateway against a WebDAV and an SFTP server; with `external-db` against PostgreSQL, MariaDB and MySQL | `tests/e2e/run`, `serve`, `storage`, `database` through the image gates |
 | image gates | build, ldd gate, end-to-end tests, load test | `scripts/gates check` (when the change reaches the image) or `full`, on the host |
 | deployment files | §7 | by hand, per file |
 
