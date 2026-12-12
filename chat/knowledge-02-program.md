@@ -810,7 +810,7 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 | --- | --- | --- | --- |
 | `two-factor` | TOTP sign-in with recovery codes, QR code with `segno`, the two-factor step on the sign-in island and in the account | asked | the user chooses two-factor sign-in (`two_factor`) |
 | `backup-encryption` | AES-GCM encryption of backups with `cryptography`, password from a Docker secret | asked | the user chooses encryption (`backup`) |
-| `external-db` | the relational database gateway (DAT-13): SQLAlchemy, Alembic, `psycopg` (LGPL, LIC-02) on Debian's `libpq5`, `PyMySQL`, its revisions, `migrate external`, the second part of the backup, `compose.database.yaml` with PostgreSQL, MariaDB and MySQL in the profiles `postgres`, `mariadb` and `mysql`, the e2e test against all three | asked | the program keeps working data in an external database (`working_data`); keeping it is the user's decision for the LGPL driver |
+| `external-db` | the relational database gateway (DAT-13): SQLAlchemy, Alembic, `psycopg` (LGPL, LIC-02) on Debian's `libpq5`, `PyMySQL`, its revisions, `migrate external`, the second part of the backup, `compose.database.yaml` with PostgreSQL, MariaDB and MySQL in the profiles `postgres`, `mariadb` and `mysql`, the e2e test against all three; one block for all four databases, so that a backup can move the data between them | asked | the program keeps working data in an external database (`working_data`); keeping it is the user's decision for the LGPL driver |
 | `installable-app` | the Vue app as an installable app: the web app manifest (name, description, colors of `ui.json`, icons drawn from `icon.svg`, shortcuts), and the service worker from vite-plugin-pwa, which keeps only the app's shell, never the API, the sign-in or the error pages, and takes a new version only when the user reloads; it works only over HTTPS or on `localhost`; without the block `/app/sw.js` is a service worker that removes itself | asked | the user wants the program as an app (`installable_app`) |
 | `feedback` | tones, speech and notifications of the system through native browser APIs when one of the account's jobs ended, each opt-in per account (`ui.sounds`, `ui.speech`, `ui.notifications`) on the account's page; they follow the signals of the base (STK-02) | asked | the user wants accounts to hear or be notified when their jobs end (`feedback`) |
 | `external-access` | access from outside as one: `django-oauth-toolkit` with `jwcrypto` (LGPL, LIC-02) and its tables in the core database, the second door with `Authorization: Bearer` below `/api/v1/`, personal access tokens and OAuth clients with their catalog commands and the pages "Accesses" in the signed-in user's profile and the administration (UI-18, SEC-09), the consent island (UI-03); the MCP server, locally over stdio and over the network in a second Granian process (MCP); the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18); and the promise of no breaking change inside `v1`, held by oasdiff in the fast gate (UI-18) | asked | other programs are to reach the program from outside (`external_access`); without it the API answers only the Vue app's session, and nothing of the three is left |
@@ -2987,7 +2987,8 @@ and the one way does the rest (ARC-08):
   server that the file gateway reaches as a remote area, named by an entry of `external_paths` with `connection` and
   `folder` (DAT-01); a file server's need is never `multiple`. WebDAV signs in like a service and goes the one way
   through `routed_client` of `outgoing_httpx`, its probe a `PROPFIND` of depth 0. SFTP has an address
-  `sftp://user@host[:port]/folder` and signs in with `password` or `key`, a private key only as the Docker secret
+  `sftp://user@host[:port]/folder` (from the server's root; without a path the user's home), tells a server's free space
+  only where the server does, and signs in with `password` or `key`, a private key only as the Docker secret
   `connection_<name>`, never in the app; it trusts only the host key an administrator pins (`edit connection
   --host-key`, one line as `ssh-keyscan` shows it), without which the connection is not ready, and a host key stays
   only with the same server. SFTP cannot go the one way: its adapter in the file gateway (`sftp.py`, asyncssh and
@@ -4180,12 +4181,12 @@ database's revisions must fit the program's; `--internal-only` (also in the API 
 `/config` alone, for when the database cannot be reached. The old state of the database goes only once `/config` is
 switched: PostgreSQL and SQLite hold the restore in one transaction, MariaDB and MySQL keep the old tables under other
 names beside the new ones and take them back after a failure. While they do, the table `aquarium_restore` names the
-safety copy; if it stays behind because the process or the server ended, every use of the database is refused with
-`external_db_interrupted` until a backup is restored, and that restore makes no copy of the half. When the backup holds
-an external database and none is set up on this installation, the preview says so instead of refusing, and a yes to it
-restores `/config` alone: in the terminal, on the backups page and on the setup page. A restore nobody was asked about
-(`--yes`, the API without `internal_only`) refuses and names the option, so that no part of a backup is ever left out
-unnoticed.
+safety copy, and removing it is the one step from which the new state counts; if it stays behind because the process or
+the server ended, every use of the database is refused with `external_db_interrupted` until a backup is restored, and
+that restore makes no copy of the half. When the backup holds an external database and none is set up on this
+installation, the preview says so instead of refusing, and a yes to it restores `/config` alone: in the terminal, on the
+backups page and on the setup page. A restore nobody was asked about (`--yes`, the API without `internal_only`) refuses
+and names the option, so that no part of a backup is ever left out unnoticed.
 
 A new installation restores the same way. As long as no account exists and `/data/backups` holds backups (a new
 computer, a lost `/config`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
@@ -4687,9 +4688,10 @@ atomic rename, server-side copy, range reads, free space, set times), which `sta
 names the key and the path as the caller gave them. A remote area writes through a part file that the server renames
 into place in one step, never follows a link, keeps the reserve free only where the server tells its free space, keeps
 the server's time where it cannot set one, and is never removed as a tree; a server that is away makes the area
-unhealthy, never the program. The port has no `exists` and no `glob`: whether an entry is there `info` tells with its
-`FileMissingError`, and a module that looks for names filters `children` or `files_below`, so that no check can race the
-act that follows it.
+unhealthy, never the program, and the area works again as soon as the server answers. The full gate runs the contract
+against a real WebDAV and a real SFTP server (`tests/e2e/storage`). The port has no `exists` and no `glob`: whether an
+entry is there `info` tells with its `FileMissingError`, and a module that looks for names filters `children` or
+`files_below`, so that no check can race the act that follows it.
 
 
 **Why.** The program's own data is small and must move with the program (backup, restore, update). Working data is
@@ -5668,16 +5670,16 @@ gateway is silent and nothing loads SQLAlchemy.
 
 **Schema, the same for every database:**
 
-- Primary keys as a growing integer (`Mapped[int] = mapped_column(primary_key=True)`; `BigNumber()` for a table that
-  may pass two billion rows); a public identifier that must not be guessed is a second unique column (a UUIDv7), never a
-  random UUID as the key.
+- Primary keys as a growing integer (`Mapped[int] = mapped_column(primary_key=True)`); a public identifier that must
+  not be guessed is a second unique column (a UUIDv7), never a random UUID as the key.
 - Constraints and indexes get their names from the naming convention of `Base`; a `CheckConstraint` gets a short
   `name=`, so that a later revision finds it.
 - The column types of the gateway's `types.py`, whose docstring lists them: `ShortText(n)` for text with a limit,
   `LongText()` for any other, `UtcMoment()` for every time, `Exact(precision, scale)` for money, never a float,
-  `Bytes()`, `BigNumber()`, `FloatNumber()` for a measurement, `JsonValue()` for a nested value never filtered by; from
-  SQLAlchemy `Integer`, `Boolean`, `Date`, `Uuid` and `Enum(..., native_enum=False, length=...)`. Nothing from
-  `sqlalchemy.dialects`, and no `Double` or `JSON`, which each database keeps in its own way:
+  `Bytes()`, `BigNumber()` for every whole number (`Mapped[int]` is one), `FloatNumber()` for a measurement,
+  `JsonValue()` for a nested value of at most 30 levels, never filtered by; from SQLAlchemy `Boolean`, `Date`, `Uuid`
+  and `Enum(..., native_enum=False, length=...)`. Nothing from `sqlalchemy.dialects`, and no `Integer`, `Double` or
+  `JSON`, which each database keeps in its own way:
   `tests/unit/platform/test_relational_gateway_tables.py` refuses them.
 - These types are also what the backup knows (BAK-02): a column of another type, a sequence of its own or an extension's
   type in a revision fails every backup. A generated column is computed again and needs no care.

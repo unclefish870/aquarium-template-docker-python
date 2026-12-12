@@ -366,7 +366,8 @@ and the one way does the rest (ARC-08):
   server that the file gateway reaches as a remote area, named by an entry of `external_paths` with `connection` and
   `folder` (DAT-01); a file server's need is never `multiple`. WebDAV signs in like a service and goes the one way
   through `routed_client` of `outgoing_httpx`, its probe a `PROPFIND` of depth 0. SFTP has an address
-  `sftp://user@host[:port]/folder` and signs in with `password` or `key`, a private key only as the Docker secret
+  `sftp://user@host[:port]/folder` (from the server's root; without a path the user's home), tells a server's free space
+  only where the server does, and signs in with `password` or `key`, a private key only as the Docker secret
   `connection_<name>`, never in the app; it trusts only the host key an administrator pins (`edit connection
   --host-key`, one line as `ssh-keyscan` shows it), without which the connection is not ready, and a host key stays
   only with the same server. SFTP cannot go the one way: its adapter in the file gateway (`sftp.py`, asyncssh and

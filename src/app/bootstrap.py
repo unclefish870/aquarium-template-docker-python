@@ -942,7 +942,7 @@ class Bootstrap:
                 ),
                 output.prune,
                 lambda: (
-                    *DeliverBackups(archives, settings.backup.keep, _now)(),
+                    *DeliverBackups(archives, settings.backup.keep, _now, external)(),
                     *parts.exports.deliver_waiting(),
                 ),
                 more={"uploads": transfer[1], **project.cleanups},

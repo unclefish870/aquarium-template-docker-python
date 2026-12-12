@@ -34,6 +34,7 @@ from sqlalchemy.types import TypeEngine
 
 from app.platform.files import parse_json
 from app.platform.gateways.relational_gateway.types import (
+    WHOLE,
     BigNumber,
     Bytes,
     Exact,
@@ -184,6 +185,13 @@ def _only[T](kind: type[T]) -> Callable[[object], T]:
     return same
 
 
+def _whole(value: object) -> int:
+    number = _only(int)(value)
+    if number not in WHOLE:
+        raise ValueError("a whole number of 64 bits")
+    return number
+
+
 def _from_text[T](read: Callable[[str], T]) -> Callable[[object], T]:
     def value(text: object) -> T:
         if not isinstance(text, str):
@@ -222,7 +230,7 @@ _WRITERS: dict[str, Callable[[object], object]] = {
 }
 _READERS: dict[str, Callable[[object], object]] = {
     "text": _only(str),
-    "integer": _only(int),
+    "integer": _whole,
     "float": _float,
     "boolean": _only(bool),
     "json": lambda value: value,

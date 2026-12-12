@@ -37,7 +37,8 @@ class CreateBackup:
     The archive is made whole on /config, then delivered; while /data cannot be reached it waits
     there, the report says so, and the clean-up of old archives waits too. The waiting ones are
     bounded by `backup.keep` as well: the oldest of them go, so that /config never fills up with
-    backups that cannot leave. A program with its own
+    backups that cannot leave. The clean-up never removes the one backup that holds the state of an
+    external database whose restore ended halfway (`spared`). A program with its own
     external database backs it up in the same archive, as its second part (BAK-02): exported after
     the files of /config, since a unit of work writes its business data before the core, so that
     the export never lacks what the copy of the core refers to. Without the database at hand the
@@ -104,7 +105,7 @@ class CreateBackup:
         if version is None or not is_version(version):
             version = self._program.version
         created, name = self._free_name(version)
-        removed = tuple(old for old in self._expired(extra=(name, created)) if old not in protect)
+        removed = self._removable(name, created, protect)
         external = self._external
         if external is not None and (internal_only or not external.present):
             external = None
@@ -125,15 +126,15 @@ class CreateBackup:
                     (snapshot, exported), version, reason, created, name
                 )
                 if name != chosen:  # the clean-up counts the archive under its new name
-                    removed = tuple(
-                        old for old in self._expired(extra=(name, created)) if old not in protect
-                    )
+                    removed = self._removable(name, created, protect)
             delivered = self._archives.deliver(name)
             if delivered:
                 for old in removed:
                     self._archives.delete(old)
             else:
-                removed = drop_waiting(self._archives, self._keep, stay={name, *protect})
+                removed = drop_waiting(
+                    self._archives, self._keep, self._external, stay={name, *protect}
+                )
         except AppError as error:
             if dry_run:  # nothing was attempted
                 raise
@@ -234,16 +235,45 @@ class CreateBackup:
                 return created, str(name)
             created += timedelta(seconds=1)
 
+    def _removable(self, name: str, created: datetime, protect: Collection[str]) -> tuple[str, ...]:
+        """The archives the clean-up removes once the new one exists, without the protected."""
+        expired = self._expired(extra=(name, created))
+        return spared(self._external, tuple(old for old in expired if old not in protect))
+
     def _expired(self, *, extra: tuple[str, datetime]) -> tuple[str, ...]:
-        """The archives the clean-up removes once the new one exists."""
+        """The archives beyond `backup.keep` once the new one exists."""
         listed = {b.name: b.created for b in self._archives.list()}
         backups = [*listed.items(), extra] if extra[0] not in listed else list(listed.items())
         stays = kept(backups, self._keep) | {extra[0]}  # even with a clock that went back
         return tuple(name for name, _ in backups if name not in stays)
 
 
+def spared(external: ExternalData | None, doomed: tuple[str, ...]) -> tuple[str, ...]:
+    """What a clean-up may really remove of the archives it would.
+
+    A restore that ended halfway leaves the external database without a whole state; only the
+    backup it names holds one. While the database cannot be reached, nobody knows whether it names
+    one of them, and all of them stay until the next clean-up.
+
+    Args:
+        external: The program's own external database, if it has one.
+        doomed: The archives beyond `backup.keep`.
+    """
+    if not doomed or external is None or not external.present:
+        return doomed
+    try:
+        named = external.interrupted()
+    except AppError:
+        return ()
+    return tuple(name for name in doomed if name != named)
+
+
 def drop_waiting(
-    archives: ArchiveStore, keep: int, *, stay: Collection[str] = ()
+    archives: ArchiveStore,
+    keep: int,
+    external: ExternalData | None = None,
+    *,
+    stay: Collection[str] = (),
 ) -> tuple[str, ...]:
     """Removes the oldest archives that wait on /config beyond `backup.keep` (BAK-05).
 
@@ -254,6 +284,7 @@ def drop_waiting(
     Args:
         archives: The archives.
         keep: How many of the newest waiting backups stay (`backup.keep`).
+        external: The program's own external database, which may need one of them (`spared`).
         stay: Archives never removed: the one just written, the one being restored.
 
     Returns:
@@ -264,7 +295,7 @@ def drop_waiting(
     waiting = [(backup.name, backup.created) for backup in archives.list() if backup.waiting]
     stays = kept(waiting, keep) | set(stay)
     oldest_first = sorted(waiting, key=lambda backup: (backup[1], backup[0]))
-    dropped = tuple(name for name, _ in oldest_first if name not in stays)
+    dropped = spared(external, tuple(name for name, _ in oldest_first if name not in stays))
     for name in dropped:
         archives.drop_waiting(name)
         logger.warning(Event.BACKUP_DROPPED, extra={"backup": name, "keep": max(keep, MINIMUM)})
@@ -282,12 +313,20 @@ class DeliverBackups:
         archives: The archives.
         keep: How many of the newest backups the clean-up keeps (`backup.keep`).
         now: The current time, for what a restore left in the inbox.
+        external: The program's own external database, which may need an old backup (`spared`).
     """
 
-    def __init__(self, archives: ArchiveStore, keep: int, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self,
+        archives: ArchiveStore,
+        keep: int,
+        now: Callable[[], datetime],
+        external: ExternalData | None = None,
+    ) -> None:
         self._archives = archives
         self._keep = keep
         self._now = now
+        self._external = external
 
     def __call__(self) -> tuple[str, ...]:
         """Returns the archives delivered now."""
@@ -296,8 +335,7 @@ class DeliverBackups:
         if delivered:
             listed = [(b.name, b.created) for b in self._archives.list() if not b.waiting]
             stays = kept(listed, self._keep) | set(delivered)
-            for name, _ in listed:
-                if name not in stays:
-                    self._archives.delete(name)
-        drop_waiting(self._archives, self._keep)
+            for name in spared(self._external, tuple(n for n, _ in listed if n not in stays)):
+                self._archives.delete(name)
+        drop_waiting(self._archives, self._keep, self._external)
         return delivered

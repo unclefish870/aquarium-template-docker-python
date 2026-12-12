@@ -12,16 +12,17 @@ without a change, and a value comes back as it was written:
 | bytes | `Bytes()` |
 | a moment, always UTC | `UtcMoment()` |
 | an exact decimal, such as money | `Exact(precision, scale)` |
-| a number that counts past two billion | `BigNumber()` |
+| a whole number, also one that counts up | `BigNumber()` |
 | a number with a fraction, such as a measurement | `FloatNumber()` |
 | a nested value | `JsonValue()` |
-| whole number, yes or no, day, an identifier | SQLAlchemy's `Integer`, `Boolean`, `Date`, `Uuid` |
+| yes or no, day, an identifier | SQLAlchemy's `Boolean`, `Date`, `Uuid` |
 | one of a few values | SQLAlchemy's `Enum(..., native_enum=False, length=...)` |
 
 A value that does not fit is refused before it reaches the database (`external_db_value`), with
 the same error on every one. What a single database adds (arrays, `JSONB`, its own enums) stays
 out; a list is a table of its own or a `JsonValue`, which keeps its values, not the order of its
-keys.
+keys. SQLAlchemy's `Integer` stays out as well: it ends at two billion on the servers and not on
+SQLite. An `Enum` compares by code point everywhere, like the texts.
 
 The order of texts is each database's own: PostgreSQL sorts by the language of the database, the
 others by code point. A sum of `Exact` is exact on the servers; SQLite adds with 15 digits.
@@ -48,6 +49,7 @@ from sqlalchemy import (
     DateTime,
     Dialect,
     Double,
+    Enum,
     Integer,
     LargeBinary,
     Numeric,
@@ -73,8 +75,8 @@ from app.platform.gateways.relational_gateway.dialects import (
 
 MOST_DIGITS = 65  # MariaDB and MySQL hold no more in an exact number
 MOST_FRACTION = 30  # ... and no more after the point
-MOST_LEVELS = 100  # of a nested value on MySQL
-_WHOLE = range(-(2**63), 2**63)  # the whole numbers every database keeps digit by digit
+MOST_LEVELS = 30  # of a nested value: MariaDB 10.11 holds 31, MySQL 100
+WHOLE = range(-(2**63), 2**63)  # the whole numbers every database keeps digit by digit
 # The names of two kinds of columns in a SQLite file; the TEXT in them makes SQLite keep the text.
 SQLITE_EXACT = "DECIMAL_TEXT"
 SQLITE_JSON = "JSON_TEXT"
@@ -288,10 +290,26 @@ def _digits(number: Decimal) -> tuple[int, int]:
 
 
 class BigNumber(TypeDecorator[int]):
-    """A whole number of 64 bits, also as a primary key the database counts up itself."""
+    """A whole number of 64 bits, also as a primary key the database counts up itself.
+
+    A larger one is refused: SQLite's driver would end in an error of its own.
+    """
 
     impl = BigInteger
     cache_ok = True
+
+    def process_bind_param(self, value: int | None, dialect: Dialect) -> int | None:  # noqa: ARG002 - SQLAlchemy's signature
+        """Refuses what 64 bits do not hold, and a number with a fraction."""
+        if value is not None and not (isinstance(value, int) and value in WHOLE):
+            raise _unfit("not a whole number of 64 bits")
+        return value
+
+    # Any (QUA-02): the type of what is compared, as SQLAlchemy declares it.
+    def coerce_compared_value(self, op: OperatorType | None, value: object) -> Any:
+        """A query may compare or multiply the column with a number that has a fraction."""
+        if isinstance(value, int):
+            return self
+        return self.impl_instance.coerce_compared_value(op, value)
 
     def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[int]:
         """`INTEGER` on SQLite: it has 64 bits there, and only it counts up."""
@@ -331,7 +349,7 @@ class JsonValue(TypeDecorator[object]):
 
     `None` as the whole value is no value (`NULL`). Refused is what one of the databases changes or
     does not hold: a whole number beyond 64 bits, a number that is not finite, a text with a null
-    character, and more than 100 levels.
+    character, and more than 30 levels.
     """
 
     impl = JSON
@@ -388,7 +406,7 @@ def _check_item(item: object) -> None:
         case str():
             _text(item)
         case int() | float():
-            if not (item in _WHOLE if isinstance(item, int) else math.isfinite(item)):
+            if not (item in WHOLE if isinstance(item, int) else math.isfinite(item)):
                 raise _unfit("a number in a nested value that is too large or not finite")
         case dict():
             for key in item:
@@ -420,6 +438,16 @@ def _name_json(_element: _SqliteJson, _compiler: object, **_options: object) -> 
     return SQLITE_JSON
 
 
+# Any (QUA-02): SQLAlchemy's compiler of types, which has no type of its own to name here.
+def _name_choice(element: Enum, compiler: Any, **options: object) -> str:
+    """The texts of a choice by code point on MariaDB and MySQL, as `ShortText` has them."""
+    named = str(compiler.visit_enum(element, **options))
+    if element.native_enum:
+        return named
+    return f"{named} CHARACTER SET {CHARSET} COLLATE {COLLATIONS[compiler.dialect.name]}"
+
+
+compiles(Enum, *COLLATIONS)(_name_choice)
 compiles(_SqliteExact, "sqlite")(_name_exact)
 compiles(_SqliteJson, "sqlite")(_name_json)
 # What a column of these names is when SQLAlchemy reads it from a SQLite file.

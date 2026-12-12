@@ -6,14 +6,16 @@ the errors when the file system refuses, and capabilities that hold. Each implem
 through the `storage` fixture with the few hooks the contract needs beyond the port: an area on the
 same files read-only or with a reserve, a way to take the program's rights on an entry away, and
 what the process holds open of the files.
-Today these are the three forms of `LocalArea` and a remote area on a store that behaves like an
-SFTP server; a new implementation adds itself there and passes every test.
+Today these are the three forms of `LocalArea`, a remote area on a store that behaves like an SFTP
+server, and the same area on a real WebDAV and a real SFTP server (`support/file_servers.py`, in the
+full gate through tests/e2e/storage); a new implementation adds itself there and passes every test.
 """
 
 import hashlib
 import os
 import resource
 import stat
+import tempfile
 import threading
 import unicodedata
 from collections.abc import Callable, Iterator
@@ -24,6 +26,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+import file_servers
 from app.kernel.errors import AdapterError, PathNotAllowedError
 from app.kernel.files import (
     FileArea,
@@ -52,6 +55,10 @@ class Storage:
             writing (`writing=True`).
         held: What the process holds open of these files. Other threads of the process open and
             close descriptors of their own at any time, so the contract counts only these.
+        tells_refusals: Whether a refused right to read is told; a server may show such an entry
+            as missing and such a folder as empty, and no area can know better.
+        keeps_on_rename: Whether a rename that must not replace never does, also between two
+            writers at the same moment.
     """
 
     make: Callable[..., FileArea]
@@ -59,6 +66,8 @@ class Storage:
     reach: Reach
     forbid: Callable[..., AbstractContextManager[None]]
     held: Callable[[], list[str]]
+    tells_refusals: bool = True
+    keeps_on_rename: bool = True
 
 
 def _local(tmp_path: Path, form: str) -> Storage:
@@ -121,18 +130,53 @@ def _remote(tmp_path: Path) -> Storage:
     return Storage(make, False, Reach.REMOTE, local.forbid, local.held)
 
 
+def _served(server: str) -> Storage:
+    """A remote area in a new folder of a real server, which the tests see on the disk as well."""
+    kind = file_servers.SERVERS[server]
+    folder = Path(tempfile.mkdtemp(prefix="contract-", dir=file_servers.served()))
+    local = _local(folder, "external")
+    store = file_servers.WatchedStore(file_servers.store(server, f"{folder.name}/volume"))
+    now = [0.0]
+
+    def clock() -> float:  # each health check asks the server again
+        now[0] += HEALTH_KEPT
+        return now[0]
+
+    def make(*, writable: bool = True, reserve: int = 0) -> FileArea:
+        return RemoteArea(
+            "external:scans",
+            lambda: store,
+            kind.capabilities,
+            writable=writable,
+            reserve=reserve,
+            clock=clock,
+        )
+
+    return Storage(
+        make,
+        False,
+        Reach.REMOTE,
+        local.forbid,
+        store.held,
+        tells_refusals=kind.tells_refusals,
+        keeps_on_rename=kind.keeps_on_rename,
+    )
+
+
 FORMS = {
     "local data volume": "data",
     "local part of an area": "part",
     "local external path": "external",
     "remote area": "remote",
-}
+} | {f"server: {name}": name for name in file_servers.SERVERS}
 
 
 @pytest.fixture(params=list(FORMS.values()), ids=list(FORMS))
 def storage(request: pytest.FixtureRequest, tmp_path: Path) -> Storage:
     if request.param == "remote":
         return _remote(tmp_path)
+    if request.param in file_servers.SERVERS:
+        return _served(request.param)
     return _local(tmp_path, request.param)
 
 
@@ -201,7 +245,7 @@ def test_a_new_only_write_never_replaces_a_file(area: FileArea) -> None:
     assert _names(area) == ["code"]
 
 
-def test_of_eight_new_only_writers_exactly_one_wins(area: FileArea) -> None:
+def test_of_eight_new_only_writers_exactly_one_wins(storage: Storage, area: FileArea) -> None:
     results: list[str] = []
     start = threading.Barrier(8)
 
@@ -218,8 +262,10 @@ def test_of_eight_new_only_writers_exactly_one_wins(area: FileArea) -> None:
         thread.start()
     for thread in threads:
         thread.join()
-    assert sorted(results) == ["lost"] * 7 + ["won"]
     assert _names(area) == ["one"]
+    assert len(results) == 8
+    if storage.keeps_on_rename:
+        assert results.count("won") == 1
 
 
 def test_a_write_creates_the_folders_on_its_way(area: FileArea) -> None:
@@ -231,7 +277,8 @@ def test_a_write_creates_the_folders_on_its_way(area: FileArea) -> None:
 
 def test_a_write_gives_the_file_the_modification_time_asked_for(area: FileArea) -> None:
     area.write("a.txt", b"x", modified=MOMENT)
-    assert area.info("a.txt").modified == MOMENT
+    modified = area.info("a.txt").modified
+    assert modified == MOMENT if area.capabilities.set_times else modified > MOMENT
 
 
 # Empty and large files
@@ -262,6 +309,9 @@ def test_a_large_file_is_streamed_with_flat_memory(area: FileArea) -> None:
 def test_a_large_write_leaves_the_reserve_free(storage: Storage) -> None:
     area = storage.make(reserve=1 << 62)
     area.write("small", b"x")  # below the size that is checked
+    if not area.capabilities.free_space:  # nothing to check it against
+        assert area.write("large", b"x" * MEGABYTE).size == MEGABYTE
+        return
     with pytest.raises(AdapterError) as raised:
         area.write("large", b"x" * MEGABYTE)
     assert raised.value.message_key == "data_volume_full"
@@ -272,6 +322,20 @@ def test_a_large_write_leaves_the_reserve_free(storage: Storage) -> None:
 
 
 # Names and paths
+
+
+def test_names_that_mean_something_in_an_address_are_only_names(area: FileArea) -> None:
+    """Each is a file of its own, also beside the one its name would be as an address."""
+    names = ["100%.txt", "50%2e.txt", "a b.txt", "a%20b.txt", "a+b.txt", "n#1.txt", "n", "q&a=b;c"]
+    for name in names:
+        area.write(f"in %41#/{name}", name.encode())
+    assert _walked(area) == [f"in %41#/{name}" for name in sorted(names)]
+    for name in names:
+        assert _read(area, f"in %41#/{name}") == name.encode()
+        assert area.info(f"in %41#/{name}").size == len(name)
+        area.move(f"in %41#/{name}", f"out#%/{name}")
+    area.delete("out#%/a%20b.txt")
+    assert _walked(area) == [f"out#%/{name}" for name in sorted(names) if name != "a%20b.txt"]
 
 
 @pytest.mark.parametrize("name", ["Grüße/日本語 ✓.txt", "🐟 fish.txt", "Ελληνικά/ñ.md"])
@@ -341,18 +405,24 @@ def test_a_part_of_an_area_never_leaves_it(area: FileArea) -> None:
     assert (backups.name, backups.writable) == (area.name, area.writable)
 
 
+def test_a_part_of_an_area_describes_its_own_folder(area: FileArea) -> None:
+    area.write("file.txt", b"x")
+    for missing in ("later", "file.txt"):
+        with pytest.raises(FileMissingError):
+            area.below(missing).info(".")
+    area.make_folder("later")
+    assert area.below("later").info(".").folder
+    assert area.below("later").healthy()
+
+
 # Info and listings
 
 
 def test_info_describes_a_file_a_folder_and_the_area(area: FileArea) -> None:
     area.write("f/a.txt", b"abc", modified=MOMENT)
     file, folder, itself = area.info("f/a.txt"), area.info("f"), area.info(".")
-    assert (file.path, file.size, file.folder, file.modified) == (
-        PurePosixPath("f/a.txt"),
-        3,
-        False,
-        MOMENT,
-    )
+    assert (file.path, file.size, file.folder) == (PurePosixPath("f/a.txt"), 3, False)
+    assert file.modified == MOMENT if area.capabilities.set_times else file.modified > MOMENT
     assert (folder.path, folder.size, folder.folder) == (PurePosixPath("f"), 0, True)
     assert (itself.size, itself.folder) == (0, True)
     assert file.modified.tzinfo is not None
@@ -576,6 +646,14 @@ def refusing(area: FileArea) -> None:
 def test_without_the_right_to_read_every_read_is_the_areas_error(
     storage: Storage, area: FileArea
 ) -> None:
+    if not storage.tells_refusals:
+        with storage.forbid("closed"), storage.forbid("sealed.txt"):
+            assert _walked(area) == ["kept/b.txt", "sealed.txt"]
+            with pytest.raises((AdapterError, FileMissingError)):
+                _read(area, "closed/a.txt")
+            with pytest.raises((AdapterError, FileMissingError)):
+                _read(area, "sealed.txt")
+        return
     with storage.forbid("closed"), storage.forbid("sealed.txt"):
         for call, path in (
             (lambda: area.info("closed/a.txt"), "closed/a.txt"),
@@ -619,11 +697,16 @@ def test_an_area_that_cannot_be_opened_is_unhealthy_and_never_raises_for_it(
     storage: Storage, area: FileArea
 ) -> None:
     assert area.healthy()
+    if not storage.tells_refusals:
+        with storage.forbid("."):
+            assert area.children() == []
+        return
     with storage.forbid("."):
         with pytest.raises(AdapterError) as raised:
             area.children()
         _named(raised, "file_unreadable", ".")
-        assert area.healthy() is False
+        # A remote area only looks its folder up, which may hold very many entries.
+        assert area.healthy() is (storage.reach is Reach.REMOTE)
     assert area.healthy()
 
 
@@ -634,7 +717,7 @@ def test_the_area_tells_its_name_space_and_health(area: FileArea) -> None:
     assert area.name
     assert area.healthy()
     assert isinstance(area.free_bytes(), int)
-    assert area.free_bytes() > 0
+    assert (area.free_bytes() > 0) is area.capabilities.free_space
 
 
 def test_the_capabilities_hold(storage: Storage, area: FileArea) -> None:

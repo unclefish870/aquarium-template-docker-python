@@ -85,6 +85,13 @@ version = "9.7.4"
 index_digest = "sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb"
 # aquarium:end block external-db
 
+[rclone]
+# The WebDAV and SFTP server of tests/e2e/storage, from its official image; only there, never in the program's image and
+# without a mirror.
+image = "rclone/rclone"
+version = "1.76.0"
+index_digest = "sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466"
+
 [toolchain]
 # Where the build takes the files below (REL-01, REL-03). `from = "source"`: directly from the vendor's URL in the
 # fetch stage, checked against the SHA-256 of the entry; `from = "release"`: from the local cache toolchain/, which

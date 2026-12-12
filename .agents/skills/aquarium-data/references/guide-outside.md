@@ -96,16 +96,16 @@ gateway is silent and nothing loads SQLAlchemy.
 
 **Schema, the same for every database:**
 
-- Primary keys as a growing integer (`Mapped[int] = mapped_column(primary_key=True)`; `BigNumber()` for a table that
-  may pass two billion rows); a public identifier that must not be guessed is a second unique column (a UUIDv7), never a
-  random UUID as the key.
+- Primary keys as a growing integer (`Mapped[int] = mapped_column(primary_key=True)`); a public identifier that must
+  not be guessed is a second unique column (a UUIDv7), never a random UUID as the key.
 - Constraints and indexes get their names from the naming convention of `Base`; a `CheckConstraint` gets a short
   `name=`, so that a later revision finds it.
 - The column types of the gateway's `types.py`, whose docstring lists them: `ShortText(n)` for text with a limit,
   `LongText()` for any other, `UtcMoment()` for every time, `Exact(precision, scale)` for money, never a float,
-  `Bytes()`, `BigNumber()`, `FloatNumber()` for a measurement, `JsonValue()` for a nested value never filtered by; from
-  SQLAlchemy `Integer`, `Boolean`, `Date`, `Uuid` and `Enum(..., native_enum=False, length=...)`. Nothing from
-  `sqlalchemy.dialects`, and no `Double` or `JSON`, which each database keeps in its own way:
+  `Bytes()`, `BigNumber()` for every whole number (`Mapped[int]` is one), `FloatNumber()` for a measurement,
+  `JsonValue()` for a nested value of at most 30 levels, never filtered by; from SQLAlchemy `Boolean`, `Date`, `Uuid`
+  and `Enum(..., native_enum=False, length=...)`. Nothing from `sqlalchemy.dialects`, and no `Integer`, `Double` or
+  `JSON`, which each database keeps in its own way:
   `tests/unit/platform/test_relational_gateway_tables.py` refuses them.
 - These types are also what the backup knows (BAK-02): a column of another type, a sequence of its own or an extension's
   type in a revision fails every backup. A generated column is computed again and needs no care.

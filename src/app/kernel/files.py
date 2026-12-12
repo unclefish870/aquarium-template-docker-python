@@ -51,7 +51,8 @@ class StorageCapabilities:
             the program.
         range_reads: `read` with `start` skips what lies before, without reading it.
         free_space: The area tells its free space, so that a large write leaves the reserve;
-            without it `free_bytes` is 0 and the reserve is not checked.
+            without it `free_bytes` is 0 and the reserve is not checked. A remote area learns only
+            from the answer whether its server does.
         set_times: A write and a copy can give the file its modification time (`modified`,
             `keep_times`); without it the file gets the time of the write.
     """

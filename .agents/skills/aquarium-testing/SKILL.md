@@ -32,7 +32,7 @@ the map of all skills are there. Which tests a new command, view or table needs 
 | `tests/contract/test_<thing>_store_contract.py` | the same tests against the fake and the real adapter | the contract test of every new store |
 | `tests/integration/test_<module>_program.py` | the wired program: `cli(...)`, `web()`, real SQLite in `tmp_path` | the module's commands and calls |
 | `tests/browser/` | Playwright against a running `serve` and the built interface | a journey through a new view |
-| `tests/e2e/run`, `serve`, `database` | the image on the host: start, volumes, user IDs, load | rarely: a check the image itself must pass |
+| `tests/e2e/run`, `serve`, `storage`, `database` | the image on the host: start, volumes, user IDs, load | rarely: a check the image itself must pass |
 | `tests/structure/` | rules about the repository (QUA-13) | a rule of the project that would erode silently |
 | `tests/conftest.py`, `tests/support/` | the fixtures `paths`, `cli`, `events`, `web`; `browsing.py`, `databases.py`, `web_client.py` | a helper two test files need |
 | `frontend/tests/<path>/` | Vitest, mirroring `frontend/src/`; `server.ts` (MSW), `setup.ts`, `app/mount.ts` | a test file per view, composable and module |

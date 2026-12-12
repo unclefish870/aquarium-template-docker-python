@@ -17,13 +17,14 @@ import pymysql
 import pytest
 import stamina
 from sqlalchemy import Engine, StaticPool, create_engine, event, text
-from sqlalchemy.exc import DBAPIError, OperationalError
+from sqlalchemy.exc import DBAPIError, InvalidRequestError, OperationalError
 
 from app.kernel.errors import AdapterError, ConfigError, RefusedError
 from app.kernel.settings import ExternalDbSettings
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
 from app.platform import volumes, waiting_board
 from app.platform.config_files import ConfigFiles
+from app.platform.gateways.relational_gateway import dialects
 from app.platform.gateways.relational_gateway.connection import (
     ATTEMPTS,
     ExternalDatabase,
@@ -94,7 +95,7 @@ def test_a_connection_that_broke_off_is_unavailable(memory: ExternalDatabase) ->
         memory.transaction(),
     ):
         raise broken
-    assert raised.value.__cause__ is broken
+    assert raised.value.__cause__ is None  # it would quote the server's message (LOG-11)
     assert raised.value.exit_code == 4
 
 
@@ -261,6 +262,41 @@ def test_a_server_too_old_or_of_another_kind_is_refused() -> None:
     assert other.value.params == {"expected": "MySQL", "found": "MariaDB"}
 
 
+@pytest.mark.parametrize(
+    ("dialect", "expected"),
+    [("mariadb+pymysql", ConfigError), ("mysql+pymysql", InvalidRequestError)],
+)
+def test_only_where_mariadb_is_set_the_drivers_word_means_another_server(
+    monkeypatch: pytest.MonkeyPatch, dialect: Dialect, expected: type[Exception]
+) -> None:
+    """With another database it is a mistake of the program, never hidden as one of the setting."""
+    settings = replace(NONE, host="db", name="aquarium", user="app", dialect=dialect)
+    database = ExternalDatabase(settings, lambda: PASSWORD)
+
+    def refuses() -> None:
+        raise InvalidRequestError("MySQL version 9.7.4 is not a MariaDB variant.")
+
+    monkeypatch.setattr(database.engine(), "connect", refuses)
+    try:
+        with pytest.raises(expected), database.transaction():
+            pass
+    finally:
+        database.close()
+
+
+def test_the_check_refuses_a_server_that_is_another_than_set(
+    memory: ExternalDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The status never shows a database as reachable that the program cannot work with."""
+
+    def another(_connection: object) -> None:
+        raise ConfigError("external_db_other_server", expected="MySQL", found="MariaDB")
+
+    assert memory.check().reachable
+    monkeypatch.setattr(dialects, "require_server", another)
+    assert not memory.check().reachable
+
+
 # A SQLite file
 
 
@@ -312,6 +348,34 @@ def test_a_sqlite_file_on_a_share_or_without_its_path_is_refused(
     with pytest.raises(ConfigError) as raised:
         nameless.require_place()
     assert raised.value.message_key == "external_db_path"
+
+
+def test_a_link_to_a_sqlite_file_on_a_share_is_refused_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    share = tmp_path / "share"
+    share.mkdir()
+    (share / "x.sqlite").touch()
+    link = tmp_path / "x.sqlite"
+    link.symlink_to(share / "x.sqlite")
+    monkeypatch.setattr(volumes, "file_system", lambda at: "nfs4" if at == share else "ext4")
+    linked = ExternalDatabase(replace(NONE, name=str(link), dialect="sqlite"), lambda: None)
+    with pytest.raises(ConfigError) as raised:
+        linked.require_place()
+    assert raised.value.params == {"file": str(link), "type": "nfs4"}
+
+
+def test_a_sqlite_file_another_process_migrates_for_too_long_is_told(
+    filed: ExternalDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(dialects, "LOCK_SECONDS", 0)
+    assert filed.file is not None
+    with filed.connection() as first, migration_lock(first):
+        pass  # the file has WAL from here on
+    with filed.connection() as holding, migration_lock(holding), filed.connection() as waiting:
+        with pytest.raises(AdapterError) as raised, migration_lock(waiting):
+            pass
+        assert raised.value.message_key == "external_db_migrating"
 
 
 @pytest.mark.parametrize("broken", ["no folder", "no database"])

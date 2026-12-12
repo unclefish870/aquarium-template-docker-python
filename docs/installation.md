@@ -304,9 +304,14 @@ notices the new version itself at its start.
 
 **What happens.** The new version starts on the config volume of the previous one. It compares its version with the one
 in `/config/program.version`, makes a backup with the reason `update` ([backup.md](backup.md#before-an-update)), and
-then migrates (event `update_started`); the external database is migrated last, under the same guard
-([data.md](data.md)). Because the previous container ended cleanly, that backup holds exactly the state before the
-update.
+then migrates (event `update_started`). Because the previous container ended cleanly, that backup holds exactly the
+state before the update.
+<!-- aquarium:begin block external-db -->
+
+The external database is migrated last: on PostgreSQL and in a SQLite file by the start, under the same guard
+([data.md](data.md)). On MariaDB and MySQL, which cannot take a failed migration back, the start leaves it alone: run
+`migrate external` after the update; until then the commands that need the database fail (`external_db_outdated`).
+<!-- aquarium:end block external-db -->
 
 **When an update fails.** If a migration fails, the databases are put back as they were (`update_rolled_back`, which
 notifies), and `serve` keeps running in an emergency mode (`update_failed_mode`): every request gets 503 with a page

@@ -6,7 +6,8 @@ pass, and the lock while one process migrates; how the backup reads and replaces
 replacing.py. Everything else of the program acts on the capabilities, never on the dialect's name.
 
 - MariaDB and MySQL get the same session on every server, whatever its own settings say: strict
-  mode (a value that does not fit is refused, never cut), UTC, InnoDB, and the isolation
+  mode (a value that does not fit is refused, never cut), a 0 in a column that counts up stays 0
+  as on the others, UTC, InnoDB, and the isolation
   `READ COMMITTED` that PostgreSQL has by default. PyMySQL encrypts the connection by itself when
   the server offers TLS, as libpq does; neither checks the server's certificate.
 - SQLite is a file on a local disk of this machine, also one another program uses: plain SQLite
@@ -45,11 +46,13 @@ DECIMAL_COLLATION = "aquarium_decimal"
 LOCK_KEY = 0x41515541
 # How long a process waits for another one's migrations on the others; PostgreSQL waits for good.
 LOCK_SECONDS = 3600
+AGAIN_SECONDS = 10  # ... and for the lock it lost with its connection
 SQLITE_BUSY_SECONDS = 5.0  # how long a statement waits for another process's transaction
 
 _SESSION = (
     "SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,STRICT_ALL_TABLES,"
-    "NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION', "
+    "NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION,"
+    "NO_AUTO_VALUE_ON_ZERO', "
     "time_zone = '+00:00', default_storage_engine = InnoDB"
 )
 
@@ -220,7 +223,7 @@ def require_local(file: Path) -> None:
     """
     if not file.is_absolute():
         raise ConfigError("external_db_path", path=str(file))
-    kind = volumes.file_system(file.parent)
+    kind = volumes.file_system(file.resolve().parent)  # also behind a symbolic link
     if volumes.is_network(kind):
         raise ConfigError("external_db_file_network", file=str(file), type=kind or "")
 
@@ -319,10 +322,52 @@ def set_sqlite_counter(connection: Connection, table: str, last: int) -> None:
     )
 
 
+def session_of(connection: Connection) -> int:
+    """The number of the connection's session on MariaDB and MySQL."""
+    return int(connection.exec_driver_sql("SELECT connection_id()").scalar_one())
+
+
+def hold_again(connection: Connection, before: int) -> int:
+    """Holds the lock of `migration_lock` on MariaDB and MySQL also after a lost connection.
+
+    The server may not have noticed the loss: the old session is ended, so that its last statement
+    is over and its lock free.
+
+    Args:
+        connection: The connection, perhaps with a new session.
+        before: The session that took the lock.
+
+    Returns:
+        The session that holds it now.
+
+    Raises:
+        DBAPIError: The server does not answer, or another process took the lock and keeps it.
+    """
+    from sqlalchemy.exc import DBAPIError, OperationalError  # noqa: PLC0415 - only with a database
+
+    name, session = _lock_name(connection), session_of(connection)
+    holder = connection.exec_driver_sql("SELECT IS_USED_LOCK(%s)", (name,)).scalar()
+    if holder == session:
+        return session
+    if holder == before:
+        with suppress(DBAPIError):  # it ended meanwhile
+            connection.exec_driver_sql(f"KILL {int(before)}").close()
+    given = connection.exec_driver_sql("SELECT GET_LOCK(%s, %s)", (name, AGAIN_SECONDS)).scalar()
+    connection.commit()
+    if given != 1:
+        held = TimeoutError("another process holds the lock")
+        raise OperationalError(statement="GET_LOCK", params=None, orig=held)
+    return session
+
+
+def _lock_name(connection: Connection) -> str:
+    database = str(connection.engine.url.database)
+    return f"aquarium-{hashlib.sha256(database.encode()).hexdigest()[:16]}"  # at most 64 signs
+
+
 @contextmanager
 def _named_lock(connection: Connection) -> Iterator[None]:
-    database = str(connection.engine.url.database)
-    name = f"aquarium-{hashlib.sha256(database.encode()).hexdigest()[:16]}"  # at most 64 signs
+    name = _lock_name(connection)
     from sqlalchemy.exc import DBAPIError  # noqa: PLC0415 - only with a database
 
     given = connection.exec_driver_sql("SELECT GET_LOCK(%s, %s)", (name, LOCK_SECONDS)).scalar()
@@ -353,7 +398,7 @@ def _sqlite_lock(connection: Connection) -> Iterator[None]:
         driver.execute("PRAGMA foreign_keys = OFF")
         driver.execute(f"PRAGMA busy_timeout = {LOCK_SECONDS * 1000}")
         _keep_wal(driver)
-        driver.execute("BEGIN IMMEDIATE")
+        _begin_writing(driver)
         yield
         broken = driver.execute("PRAGMA foreign_key_check").fetchall()
         if broken:
@@ -365,6 +410,16 @@ def _sqlite_lock(connection: Connection) -> Iterator[None]:
         driver.execute(f"PRAGMA busy_timeout = {int(waits)}")
         driver.execute("PRAGMA foreign_keys = ON")
         driver.autocommit = mode
+
+
+def _begin_writing(driver: sqlite3.Connection) -> None:
+    """Takes SQLite's one lock for writing, as long as another process may migrate."""
+    try:
+        driver.execute("BEGIN IMMEDIATE")
+    except sqlite3.OperationalError as error:
+        if error.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
+            raise
+        raise AdapterError("external_db_migrating") from None
 
 
 @retries.retry(on=sqlite3.OperationalError, attempts=20, timeout=SQLITE_BUSY_SECONDS)

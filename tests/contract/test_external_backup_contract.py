@@ -7,15 +7,20 @@ is set (tests/support/external_databases.py).
 """
 
 import json
+import logging
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
+
+# Any (QUA-02): a driver's cursor and the values it was given.
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import pytest
+from pymysql.err import OperationalError as PyMySQLError
 from sqlalchemy import (
     Boolean,
     Column,
@@ -26,6 +31,7 @@ from sqlalchemy import (
     Table,
     Uuid,
     create_engine,
+    event,
     insert,
     inspect,
     select,
@@ -33,8 +39,9 @@ from sqlalchemy import (
 from sqlalchemy.exc import OperationalError
 
 from app.kernel.errors import AdapterError, RefusedError, UnsupportedVersionError
+from app.kernel.events import Event
 from app.platform.gateways.relational_gateway import backup as backup_module
-from app.platform.gateways.relational_gateway import replacing
+from app.platform.gateways.relational_gateway import dialects, replacing
 from app.platform.gateways.relational_gateway.backup import DATABASE, FORMAT, ExternalBackup
 from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 from app.platform.gateways.relational_gateway.dialects import migration_lock
@@ -50,6 +57,9 @@ from app.platform.gateways.relational_gateway.types import (
     UtcMoment,
 )
 from external_databases import KINDS, empty_database
+
+if TYPE_CHECKING:
+    from sqlalchemy import Connection
 
 FIRST = '''"""A column of every type, keys on the same table and in a circle, a generated column."""
 
@@ -418,6 +428,22 @@ def test_a_backup_goes_round_every_database_and_comes_back_the_same(
     assert _content(folder) == _content(first)
 
 
+@pytest.mark.parametrize("target", KINDS)
+def test_a_row_with_the_number_0_keeps_it(
+    place: Callable[..., Place], target: str, tmp_path: Path
+) -> None:
+    """MariaDB and MySQL would give such a row the next number, and no row may refer to it."""
+    source = place("sqlite")
+    source.migrate()
+    with source.database.transaction() as session:
+        session.execute(insert(OWNER).values(id=0, name="nobody"))
+        session.execute(insert(OWNER).values(id=1, name="anna", boss_id=0))
+    source.backup.export(tmp_path)
+    goal = place(target)
+    goal.restore(tmp_path)
+    assert [(row["id"], row["boss_id"]) for row in goal.rows()["owner"]] == [(0, None), (1, 0)]
+
+
 # The restore of one database
 
 
@@ -507,7 +533,9 @@ def test_a_failure_in_the_block_takes_all_of_it_back(
         ("owner.jsonl", lambda text: text + "{}\n"),
         ("sample.jsonl", lambda text: text.replace("2026-11-09T", "2026-11-99T", 1)),
         (DATABASE, lambda text: text.replace('"sample": 14', '"sample": "14"')),
+        (DATABASE, lambda text: text.replace('"sample": 14', f'"sample": {2**100}')),
         (DATABASE, lambda text: text.replace('"sample"', '"label"')),
+        ("owner.jsonl", lambda text: text.replace("[1,", f"[{2**100},", 1)),
     ],
 )
 def test_an_export_that_does_not_fit_its_revisions_changes_nothing(
@@ -527,6 +555,7 @@ def test_an_export_that_does_not_fit_its_revisions_changes_nothing(
     with pytest.raises(RefusedError) as raised:
         filled.restore(tmp_path)
     assert raised.value.message_key == "external_backup_mismatch"
+    assert "line " not in str(raised.value.params["detail"]) or raised.value.__cause__ is None
     assert _whole(filled) == before
 
 
@@ -750,3 +779,185 @@ def test_a_lost_connection_puts_the_old_state_back_over_a_new_one(
         other.dispose()
         raise AdapterError("external_restore_failed")
     assert _whole(halting) == before
+
+
+@contextmanager
+def _answer_lost(place: Place, start: str, *, done: bool = True) -> Iterator[None]:
+    """The first statement with this start gets no answer: the connection ends there.
+
+    Args:
+        place: The database.
+        start: How the statement begins.
+        done: The server carried it out before.
+    """
+    engine = place.database.engine()
+    waiting = [start]
+
+    def execute(cursor: Any, statement: str, parameters: Any, _context: object) -> bool:
+        if not waiting or not statement.startswith(waiting[0]):
+            return False
+        waiting.clear()
+        if done:
+            send = cursor.executemany if isinstance(parameters, list) else cursor.execute
+            send(statement, parameters or None)
+        cursor.connection._force_close()
+        raise PyMySQLError(2013, "Lost connection to MySQL server during query")
+
+    for name in ("do_execute", "do_executemany"):
+        event.listen(engine, name, execute)
+    try:
+        yield
+    finally:
+        for name in ("do_execute", "do_executemany"):
+            event.remove(engine, name, execute)
+    assert not waiting  # the statement came
+
+
+@pytest.mark.parametrize("done", [True, False])
+@pytest.mark.parametrize(
+    "start",
+    [
+        "CREATE TABLE IF NOT EXISTS aquarium_restore",
+        "INSERT INTO aquarium_restore",
+        "DROP VIEW",
+        "ALTER TABLE `sample` DROP CONSTRAINT",
+        "RENAME TABLE `",
+        "CREATE VIEW",
+        "INSERT INTO owner",
+    ],
+)
+def test_an_answer_lost_before_the_new_state_is_complete_puts_the_old_one_back(
+    halting: Place, exported: Callable[[str], Path], start: str, *, done: bool
+) -> None:
+    """Whether the server carried the statement out or not: nobody can tell from the error."""
+    before = _whole(halting)
+    with pytest.raises(AdapterError) as raised, _answer_lost(halting, start, done=done):
+        halting.restore(exported("sqlite"))
+    assert raised.value.message_key == "external_db_unavailable"
+    assert _whole(halting) == before
+    assert halting.backup.interrupted() is None
+
+
+@pytest.mark.parametrize("done", [True, False])
+def test_the_old_state_comes_back_also_when_an_answer_is_lost_on_the_way(
+    halting: Place, exported: Callable[[str], Path], *, done: bool
+) -> None:
+    for start in ("DROP TABLE", "RENAME TABLE `aq", "ALTER TABLE `owner` ADD", "CREATE VIEW"):
+        before = _whole(halting)
+        stack = halting.restoring(exported("sqlite"))
+        with pytest.raises(RuntimeError), _answer_lost(halting, start, done=done), stack:
+            raise RuntimeError
+        assert _whole(halting) == before, start
+        assert halting.backup.interrupted() is None
+
+
+@pytest.mark.parametrize("kind", ["mariadb", "mysql"])
+def test_tables_without_keys_come_back_after_a_lost_answer(
+    place: Callable[..., Place], exported: Callable[[str], Path], kind: str
+) -> None:
+    """Nothing but the names tells then that the tables stand aside."""
+    plain = place(kind)
+    plain.run("CREATE TABLE fish (id INTEGER PRIMARY KEY)", "INSERT INTO fish VALUES (7)")
+    with pytest.raises(AdapterError), _answer_lost(plain, "RENAME TABLE"):
+        plain.restore(exported("sqlite"))
+    assert plain.names() == {"fish"}
+    with plain.database.connection() as connection:
+        assert connection.exec_driver_sql("SELECT id FROM fish").scalar() == 7
+
+
+@pytest.mark.parametrize("done", [True, False])
+def test_an_answer_lost_at_the_last_step_keeps_one_state_whole(
+    halting: Place, exported: Callable[[str], Path], *, done: bool
+) -> None:
+    """Without the marker the new state counts, with it the old one; never neither."""
+    halting.run("UPDATE owner SET name = 'x' WHERE id = 1")
+    before = _whole(halting)
+    with _answer_lost(halting, "DROP TABLE IF EXISTS `aquarium_restore`", done=done):
+        if done:
+            halting.restore(exported("sqlite"))
+        else:
+            with pytest.raises(AdapterError) as raised:
+                halting.restore(exported("sqlite"))
+            assert raised.value.message_key == "external_db_unavailable"
+    assert halting.backup.interrupted() is None
+    if done:
+        assert halting.rows() == _expected()
+        assert halting.names() == {"owner", "sample", "label", "names", "alembic_version"}
+    else:
+        assert _whole(halting) == before
+
+
+def test_old_tables_that_could_not_go_are_told_and_removed_by_the_next_restore(
+    halting: Place,
+    exported: Callable[[str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def refused(*_arguments: object) -> None:
+        raise OperationalError("DROP TABLE", {}, Exception("refused"))
+
+    with monkeypatch.context() as patched, caplog.at_level(logging.WARNING):
+        patched.setattr(replacing, "_forget", refused)
+        halting.restore(exported("sqlite"))  # the new state is complete: no error
+    assert [record.msg for record in caplog.records] == [Event.EXTERNAL_DB_OLD_TABLES]
+    assert halting.rows() == _expected()
+    assert halting.backup.interrupted() is None
+    assert "aquarium_old_0" in halting.names()
+    halting.restore(exported("sqlite"))
+    assert halting.names() == {"owner", "sample", "label", "names", "alembic_version"}
+
+
+def test_a_view_that_cannot_go_leaves_every_one_as_it_was(
+    halting: Place, exported: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    halting.run("CREATE VIEW views_first AS SELECT id FROM names")
+    before = _whole(halting)
+    real = replacing._run
+    dropped: list[str] = []
+
+    def run(connection: Connection, statement: str) -> None:
+        if statement.startswith("DROP VIEW") and len(dropped) < 2:
+            dropped.append(statement)
+            if len(dropped) == 2:
+                raise OperationalError(statement, {}, Exception("refused"))
+        real(connection, statement)
+
+    monkeypatch.setattr(replacing, "_run", run)
+    with pytest.raises(AdapterError):
+        halting.restore(exported("sqlite"))
+    assert len(dropped) == 2
+    assert _whole(halting) == before
+
+
+def test_an_empty_marker_stops_nothing(halting: Place, exported: Callable[[str], Path]) -> None:
+    """The process ended between making it and writing the name: nothing was touched yet."""
+    halting.run("CREATE TABLE aquarium_restore (backup VARCHAR(255) NOT NULL)")
+    assert halting.backup.interrupted() is None
+    _require_whole(halting)
+    with pytest.raises(RuntimeError), halting.restoring(exported("sqlite")):
+        raise RuntimeError
+    assert halting.rows() == _expected()
+    halting.restore(exported("sqlite"))
+    assert halting.names() == {"owner", "sample", "label", "names", "alembic_version"}
+
+
+def test_the_lock_is_held_again_while_the_old_state_comes_back(
+    halting: Place, exported: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another process that migrates meanwhile would change tables that go away."""
+    held: list[tuple[bool, int]] = []
+    real = replacing._run
+
+    def run(connection: Connection, statement: str) -> None:
+        if statement.startswith("RENAME TABLE `aquarium_old_0`") or " TO `owner`" in statement:
+            name = dialects._lock_name(connection)
+            mine = connection.exec_driver_sql(
+                "SELECT IS_USED_LOCK(%s) = connection_id(), @@SESSION.foreign_key_checks", (name,)
+            ).one()
+            held.append((bool(mine[0]), int(mine[1])))
+        real(connection, statement)
+
+    monkeypatch.setattr(replacing, "_run", run)
+    with pytest.raises(AdapterError), _answer_lost(halting, "INSERT INTO owner"):
+        halting.restore(exported("sqlite"))
+    assert held == [(True, 0)]  # ... and no key is checked while tables change their names

@@ -1868,7 +1868,7 @@ aquarium edit connection <name> [--url <text>] [--auth none|bearer|header|basic|
 | Argument | Meaning |
 | --- | --- |
 | `<name>` | the connection's name, as dir connection lists it |
-| `--url` | the base address, for example https://paperless.lan/api/; without a user, password, query or fragment; for SFTP sftp://user@host/folder |
+| `--url` | the base address, for example https://paperless.lan/api/; without a user, password, query or fragment; for SFTP sftp://user@host/folder from the server's root, or sftp://user@host for the user's home |
 | `--auth` | how a call signs in: none, bearer, header or basic; for SFTP password or key |
 | `--header` | the header of --auth header, for example X-Api-Key |
 | `--timeout` | seconds a call may wait for its answer, 1 to 120; 30 without it |

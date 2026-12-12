@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from app.kernel.errors import ConfigError, RefusedError, UnsupportedVersionError
+from app.kernel.errors import AppError, ConfigError, RefusedError, UnsupportedVersionError
 from app.platform.files import parse_json
 from app.platform.gateways.relational_gateway.connection import ExternalDatabase, refusal
 from app.platform.gateways.relational_gateway.migration import (
@@ -62,6 +62,7 @@ _ROWS_PER_FETCH = 200
 _STATEMENT_BYTES = 4096  # what a statement holds beside the values of one row
 _ESCAPED = "\\'\"\0\n\r\x1a"  # signs PyMySQL sends as two
 _MB = 1 << 20
+_LAST = 2**63 - 1  # the highest number a counter gives
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,8 +287,9 @@ class ExternalBackup:
                 try:
                     values = read(line)
                     batch.append(dict(zip(keys, values, strict=True)))
-                except (ValueError, TypeError, ArithmeticError) as error:
-                    raise self._mismatch(f"{name}: line {number}") from error
+                except ValueError, TypeError, ArithmeticError:
+                    # without the cause, which may quote the value (LOG-11)
+                    raise self._mismatch(f"{name}: line {number}") from None
                 if most is not None and 2 * len(line) + _STATEMENT_BYTES > most:
                     self._require_room(name, values, most)
                 size += len(line)
@@ -323,7 +325,7 @@ class ExternalBackup:
         """Sets every counter as it was, so that no number is given twice."""
         try:
             counters = parse_json(path.read_text(encoding="utf-8"))["counters"]
-            valid = all(type(last) is int and last > 0 for last in counters.values())
+            valid = all(type(last) is int and 0 < last <= _LAST for last in counters.values())
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             raise self._mismatch(DATABASE) from error
         if not valid or not counters.keys() <= server.counters(connection).keys():
@@ -348,7 +350,11 @@ class ExternalBackup:
         try:
             yield
         except replacing.HalfReplacedError as error:
-            raise RefusedError(INTERRUPTED, database=self.shown, backup=safety) from error.__cause__
+            cause = error.__cause__
+            # What the server said may quote a value (LOG-11); the program's own errors do not.
+            raise RefusedError(INTERRUPTED, database=self.shown, backup=safety) from (
+                cause if isinstance(cause, AppError) else None
+            )
 
     @contextmanager
     def _failing(self, key: str) -> Iterator[None]:
@@ -367,9 +373,9 @@ class ExternalBackup:
         except replacing.BrokenKeysError as error:
             raise self._mismatch(f"{error}: foreign keys") from error
         except DBAPIError as error:
-            if error.connection_invalidated:
-                raise self._database.unavailable() from error
             # without the cause: its traceback would quote the server's message after all
+            if error.connection_invalidated:
+                raise self._database.unavailable() from None
             raise refusal(error, key, database=self.shown) from None
 
 

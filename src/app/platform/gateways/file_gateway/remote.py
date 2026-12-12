@@ -28,8 +28,8 @@ import posixpath
 import threading
 import time
 from collections.abc import Buffer, Callable, Collection, Generator, Hashable, Iterable, Iterator
-from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Protocol
@@ -99,10 +99,10 @@ class RemoteStore(Protocol):
         """A regular file opened for reading at `start`."""
         ...
 
-    def upload(self, path: str, pieces: Iterable[bytes], size: int) -> None:
+    def upload(self, path: str, pieces: Iterable[bytes], size: int | None) -> None:
         """Writes a file, replacing one of that name (only ever a part file).
 
-        `size` is the exact number of bytes, or 0 when it is not known before the end.
+        `size` is the exact number of bytes, or `None` when it is not known before the end.
         """
         ...
 
@@ -118,8 +118,11 @@ class RemoteStore(Protocol):
         """Removes one file."""
         ...
 
-    def free_bytes(self) -> int:
-        """The bytes still free for the program's user; only for a protocol with `free_space`."""
+    def free_bytes(self) -> int | None:
+        """The bytes still free for the program's user; only for a protocol with `free_space`.
+
+        `None` where this server does not tell them.
+        """
         ...
 
     def set_modified(self, path: str, when: datetime) -> None:
@@ -215,6 +218,7 @@ class RemoteArea:
         self._clock = clock
         self._prefix: tuple[str, ...] = ()
         self._health: list[tuple[float, bool]] = []
+        self._tells_space = [True]  # until this server does not; one answer for every part
 
     @property
     def name(self) -> str:
@@ -228,8 +232,12 @@ class RemoteArea:
 
     @property
     def capabilities(self) -> StorageCapabilities:
-        """What the protocol can do; a copy always passes through the program."""
-        return self._capabilities
+        """What the protocol can do; a copy always passes through the program.
+
+        `free_space` ends once the server was asked and did not tell it.
+        """
+        told = self._capabilities.free_space and self._tells_space[0]
+        return replace(self._capabilities, free_space=told)
 
     def below(self, folder: FilePath) -> RemoteArea:
         """The part of the area below a folder; its paths never leave it."""
@@ -242,13 +250,14 @@ class RemoteArea:
             clock=self._clock,
         )
         area._prefix = (*self._prefix, *safe_walk.parts(folder))
+        area._tells_space = self._tells_space
         return area
 
     def info(self, path: FilePath) -> FileInfo:
         """Describes one file or folder, `.` the area itself."""
         if str(path) and str(PurePosixPath(path)) == ".":
             with self._failing(path, "file_unreadable"):
-                found = self._backend().entry(self._server(()))
+                found = self._backend().entry(self._server(self._prefix))
             if found is None or not found.folder:
                 raise FileMissingError("folder_missing", path=str(path))
             return _info(PurePosixPath(), found)
@@ -299,7 +308,7 @@ class RemoteArea:
         if isinstance(content, bytes):
             size = len(content)
         *folders, name = self._steps(path)
-        exact = size if isinstance(content, bytes) else 0  # a stream's size is only expected
+        exact = size if isinstance(content, bytes) else None  # a stream's is only expected
         counted = _Counted(pieces)
         try:
             with self._failing(path, "file_unwritable"):
@@ -374,7 +383,7 @@ class RemoteArea:
     def free_bytes(self) -> int:
         """The bytes still free on the server; 0 where it does not tell them."""
         with self._failing(".", "file_unreadable"):
-            return self._backend().free_bytes() if self._capabilities.free_space else 0
+            return self._free(self._backend()) or 0
 
     def ensure_space(self, size: int) -> None:
         """Refuses a write of `size` bytes that would eat into the reserve, where it is known.
@@ -389,45 +398,65 @@ class RemoteArea:
         """Removes the part files that killed writes left behind in the area (DAT-17).
 
         Only files with the gateway's own part name, last changed before `before`; nothing else
-        is touched, and a read-only area is left alone.
+        is touched, and a read-only area is left alone. A folder or a file the server refuses is
+        passed over, and a server that is away is tried again in the next round.
 
         Returns:
-            How many files were removed; 0 while the server cannot be reached.
+            How many files were removed.
         """
         del skip  # another area never lies inside a remote one
         if not self._writable:
             return 0
         try:
             store = self._backend()
-            return self._remove_parts(store, (), before)
-        except AppError, OSError:
-            return 0  # away now: the next round tries again
+        except Exception:  # every failure of a server is "away"
+            return 0
+        removed, waiting = 0, [self._prefix]
+        while waiting:
+            steps = waiting.pop()
+            try:
+                entries = store.entries(self._server(steps))
+            except Exception:
+                if _looked_up(store, self._server(self._prefix)) is None:
+                    break  # away now
+                continue
+            waiting += [(*steps, item.name) for item in entries if item.folder]
+            for item in entries:
+                if not item.folder and _is_old_part(item, before):
+                    removed += _forget(store, self._server((*steps, item.name)))
+        return removed
 
     def healthy(self) -> bool:
-        """Whether the area's folder can be opened on the server; asked at most every half minute.
+        """Whether the area's folder is there on the server; asked at most every half minute.
 
-        A part whose folder does not exist yet is healthy while the area is: its first write
-        creates it.
+        It is only looked up, never listed: it may hold very many entries. A part whose folder does
+        not exist yet is healthy while the area is: its first write creates it.
         """
         now = self._clock()
         if self._health and now - self._health[0][0] < HEALTH_KEPT:
             return self._health[0][1]
         try:
             store = self._backend()
-            found = _looked_up(store, self._server(self._prefix))
-            steps = self._prefix if found is not None and found.folder else ()
-            store.entries(self._server(steps))
-            result = True
+            found = store.entry(self._server(self._prefix))
+            if found is None and self._prefix:
+                found = store.entry(self._server(()))
+            result = found is not None and found.folder
         except Exception:  # every failure of a server is "not reachable"
             result = False
         self._health[:] = [(now, result)]
         return result
 
-    def _ensure_space(self, store: RemoteStore, size: int) -> None:
+    def _free(self, store: RemoteStore) -> int | None:
+        """The bytes free on the server; `None` where the protocol or this server has no answer."""
         if not self._capabilities.free_space:
-            return
+            return None
         free = store.free_bytes()
-        if free - size < self._reserve:
+        self._tells_space[0] = free is not None
+        return free
+
+    def _ensure_space(self, store: RemoteStore, size: int) -> None:
+        free = self._free(store)
+        if free is not None and free - size < self._reserve:
             raise AdapterError(
                 "data_volume_full",
                 folder=self._name,
@@ -442,10 +471,10 @@ class RemoteArea:
             found = _looked_up(store, self._server((*done, step)))
             name = step if found is not None else new_name(step)
             if found is None:
-                with suppress(FileExistsError):  # created meanwhile
-                    store.make_folder(self._server((*done, name)))
+                _make_folder(store, self._server((*done, name)))
             elif not found.folder:
-                raise AdapterError("file_unwritable", path="/".join(done[len(self._prefix) :]))
+                shown = (*done, step)[len(self._prefix) :]
+                raise AdapterError("file_unwritable", path="/".join(shown) or ".")
             done.append(name)
 
     def _new_or_existing(self, store: RemoteStore, folders: Iterable[str], name: str) -> str:
@@ -468,19 +497,6 @@ class RemoteArea:
                 yield from self._walk(base / item.name, (*steps, item.name), shown)
             else:
                 yield _info(base / item.name, item)
-
-    def _remove_parts(self, store: RemoteStore, steps: tuple[str, ...], before: float) -> int:
-        removed = 0
-        for item in store.entries(self._server(steps)):
-            if item.folder:
-                removed += self._remove_parts(store, (*steps, item.name), before)
-            elif is_part(item.name) and item.modified.timestamp() < before:
-                try:
-                    store.remove(self._server((*steps, item.name)))
-                    removed += 1
-                except OSError:
-                    continue  # gone meanwhile
-        return removed
 
     def _steps(self, path: FilePath, *, root: bool = False) -> tuple[str, ...]:
         """The steps from the area's folder to an entry; `.` is the area itself when `root`."""
@@ -533,6 +549,8 @@ class _Window(io.RawIOBase):
             return 0
         try:
             piece = self._file.read(len(view))
+        except AppError:  # such as a transfer only a job may make
+            raise
         except Exception as error:
             raise AdapterError("file_unreadable", path=self._path) from error
         count = len(piece)
@@ -585,7 +603,7 @@ def _put(  # noqa: PLR0913 - one write and how it must end
     store: RemoteStore,
     target: str,
     pieces: Iterable[bytes],
-    size: int,
+    size: int | None,
     *,
     new_only: bool,
     path: FilePath,
@@ -615,10 +633,29 @@ def _looked_up(store: RemoteStore, path: str) -> RemoteEntry | None:
         return None
 
 
-def _forget(store: RemoteStore, part: str) -> None:
-    """Removes a part file after a failed write; one that stays goes after a day."""
-    with suppress(Exception):  # the clean-up of part files catches what stays
+def _is_old_part(item: RemoteEntry, before: float) -> bool:
+    return is_part(item.name) and item.modified.timestamp() < before
+
+
+def _make_folder(store: RemoteStore, path: str) -> None:
+    """Creates a folder that was missing; one that another writer created meanwhile is fine.
+
+    Some servers say "exists" when they may not create it (rclone over WebDAV), so it is looked up.
+    """
+    try:
+        store.make_folder(path)
+    except FileExistsError:
+        if _looked_up(store, path) is None:
+            raise
+
+
+def _forget(store: RemoteStore, part: str) -> bool:
+    """Removes a part file if the server lets it; one that stays is for the next clean-up."""
+    try:
         store.remove(part)
+    except Exception:  # gone meanwhile, refused, or the server is away
+        return False
+    return True
 
 
 def _info(path: PurePosixPath, entry: RemoteEntry) -> FileInfo:

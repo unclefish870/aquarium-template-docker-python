@@ -11,6 +11,7 @@ contract of its own: tests/contract/test_external_backup_contract.py.
 import ast
 import logging
 import threading
+import traceback
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -36,7 +37,6 @@ from sqlalchemy import (
     text,
     update,
 )
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from app.kernel import paging
@@ -402,11 +402,11 @@ def test_a_zero_never_keeps_a_minus(database: ExternalDatabase) -> None:
         assert str(session.scalars(select(Sample.ratio)).one()) == "0.0"
 
 
-def test_a_nested_value_of_a_hundred_levels_comes_back(database: ExternalDatabase) -> None:
+def test_a_nested_value_of_thirty_levels_comes_back(database: ExternalDatabase) -> None:
     with database.transaction() as session:
-        session.add(Sample(nested=_levels(100)))
+        session.add(Sample(nested=_levels(30)))
     with database.transaction() as session:
-        assert session.scalars(select(Sample.nested)).one() == _levels(100)
+        assert session.scalars(select(Sample.nested)).one() == _levels(30)
 
 
 def test_a_query_reaches_into_a_nested_value(database: ExternalDatabase) -> None:
@@ -450,7 +450,10 @@ def test_a_moment_of_any_time_zone_comes_back_in_utc(database: ExternalDatabase)
         ("nested", {"a": "null \0"}),
         ("nested", {1: "a key that is no text"}),
         ("nested", {"a": {3}}),
-        ("nested", _levels(101)),
+        ("nested", _levels(31)),
+        ("count", 2**63),
+        ("count", -(2**63) - 1),
+        ("count", 1.5),
     ],
 )
 def test_a_value_that_does_not_fit_is_refused_before_it_is_written(
@@ -479,6 +482,23 @@ def test_texts_differ_by_capitals_accents_and_trailing_spaces(database: External
         assert session.scalars(select(Sample.short).where(Sample.short == longer)).all() == []
 
 
+def test_a_choice_is_compared_by_its_capitals(database: ExternalDatabase) -> None:
+    """In a query written by hand: the type itself takes only its own values."""
+    with database.transaction() as session:
+        session.add(Sample(mood=Mood.WILD))
+    with database.transaction() as session:
+        for written, rows in (("WILD", 1), ("wild", 0), ("WILD ", 0)):
+            found = text("SELECT count(*) FROM sample WHERE mood = :mood")
+            assert session.scalar(found, {"mood": written}) == rows
+
+
+def test_a_query_compares_a_whole_number_with_a_fraction(database: ExternalDatabase) -> None:
+    with database.transaction() as session:
+        session.add_all(Sample(count=number) for number in (1, 2, 3))
+    with database.transaction() as session:
+        assert session.scalar(select(func.count()).where(Sample.count > 1.5)) == 2
+
+
 def test_exact_decimals_compare_sort_and_add_by_their_value(database: ExternalDatabase) -> None:
     prices = [Decimal(text) for text in ("10.5", "9", "-3.25", "100", "0.1", "0.2")]
     with database.transaction() as session:
@@ -503,6 +523,16 @@ def test_a_primary_key_of_64_bits_counts_up_by_itself(database: ExternalDatabase
         session.add(Sample(id=2**40, short="far"))
         session.flush()
     assert second == first + 1
+
+
+def test_a_row_may_have_the_number_0(database: ExternalDatabase) -> None:
+    """MariaDB and MySQL would give it the next number instead."""
+    with database.transaction() as session:
+        session.add(Sample(id=0, short="none"))
+        session.flush()
+        session.add(Sample(short="first"))
+    with database.transaction() as session:
+        assert session.scalars(select(Sample.id).order_by(Sample.id)).all() == [0, 1]
 
 
 def test_the_number_of_a_removed_last_row_is_not_given_again(database: ExternalDatabase) -> None:
@@ -794,6 +824,40 @@ def test_a_failed_revision_takes_back_its_run_or_keeps_what_was_recorded(
     assert [revision.id for revision in again.upgrade()] == ["0003"]
 
 
+def test_a_statement_of_a_revision_the_database_refuses_names_only_its_kind(
+    backend: Backend, tmp_path: Path
+) -> None:
+    """The server quotes the value, which an error's traceback would carry into the log."""
+    twice = """    op.execute("INSERT INTO owner (id, name) VALUES (1, 'secret value')")\n""" * 2
+    versions = _versions(tmp_path / "v", ("0001_owner.py", FIRST + twice))
+    with pytest.raises(AdapterError) as raised:
+        _migrations(backend, backend.database, versions).upgrade()
+    assert raised.value.message_key == "external_db_refused"
+    assert "secret value" not in "".join(traceback.format_exception(raised.value))
+
+
+@pytest.mark.parametrize("kind", ["mariadb", "mysql"])
+def test_a_process_that_waited_for_a_restore_which_ended_halfway_changes_nothing(
+    tmp_path: Path, kind: str
+) -> None:
+    with empty_database(kind, tmp_path) as another:
+        database = another()
+        with database.connection() as connection:
+            connection.exec_driver_sql("CREATE TABLE aquarium_restore (backup VARCHAR(255))")
+            connection.exec_driver_sql("INSERT INTO aquarium_restore VALUES ('safety.tar.gz')")
+            connection.commit()
+        migrations = ExternalMigrations(
+            database,
+            stamp=tmp_path / STAMP,
+            files=ConfigFiles(tmp_path, reserve=0),
+            versions=_versions(tmp_path / "v", ("0001_owner.py", FIRST)),
+        )
+        with pytest.raises(RefusedError) as raised:
+            migrations._apply()  # the look before the lock was passed before the restore
+        assert raised.value.message_key == "external_db_interrupted"
+        assert _tables(database) == {"aquarium_restore"}
+
+
 def test_a_column_changes_in_a_table_others_refer_to(backend: Backend, tmp_path: Path) -> None:
     """SQLite makes a new table for it: the rows that refer to the old one stay, with their key."""
     database = backend.database
@@ -869,7 +933,7 @@ def test_the_capabilities_hold(backend: Backend, tmp_path: Path) -> None:
             wide = {"name": "n" * 70}  # fits the widened column only
             session.execute(text("INSERT INTO owner (name) VALUES (:name)"), wide)
     else:
-        with pytest.raises(DBAPIError):  # it needs a copy of the table: `batch_alter_table`
+        with pytest.raises(AdapterError):  # it needs a copy of the table: `batch_alter_table`
             migrations.upgrade()
         assert migrations.schema().applied == ()  # the run is taken back as a whole
     assert capabilities.backup

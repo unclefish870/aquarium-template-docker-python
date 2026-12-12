@@ -153,12 +153,12 @@ database's revisions must fit the program's; `--internal-only` (also in the API 
 `/config` alone, for when the database cannot be reached. The old state of the database goes only once `/config` is
 switched: PostgreSQL and SQLite hold the restore in one transaction, MariaDB and MySQL keep the old tables under other
 names beside the new ones and take them back after a failure. While they do, the table `aquarium_restore` names the
-safety copy; if it stays behind because the process or the server ended, every use of the database is refused with
-`external_db_interrupted` until a backup is restored, and that restore makes no copy of the half. When the backup holds
-an external database and none is set up on this installation, the preview says so instead of refusing, and a yes to it
-restores `/config` alone: in the terminal, on the backups page and on the setup page. A restore nobody was asked about
-(`--yes`, the API without `internal_only`) refuses and names the option, so that no part of a backup is ever left out
-unnoticed.
+safety copy, and removing it is the one step from which the new state counts; if it stays behind because the process or
+the server ended, every use of the database is refused with `external_db_interrupted` until a backup is restored, and
+that restore makes no copy of the half. When the backup holds an external database and none is set up on this
+installation, the preview says so instead of refusing, and a yes to it restores `/config` alone: in the terminal, on the
+backups page and on the setup page. A restore nobody was asked about (`--yes`, the API without `internal_only`) refuses
+and names the option, so that no part of a backup is ever left out unnoticed.
 
 A new installation restores the same way. As long as no account exists and `/data/backups` holds backups (a new
 computer, a lost `/config`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore

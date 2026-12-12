@@ -248,6 +248,7 @@ files = [
     # the calls out (UI-20): outgoing.py with its bridges, the connections and webhooks, the remote areas
     "src/app/platform/outgoing.py", "src/app/platform/outgoing_requests.py", "src/app/platform/outgoing_httpx.py",
     "tests/fakes/folder_store.py", "tests/unit/platform/test_remote_area.py",
+    "tests/support/file_servers.py", "tests/e2e/storage",
     "src/app/modules/connections/**", "src/app/entrypoints/cli/render_connections.py",
     "tests/unit/modules/connections/**", "tests/unit/platform/test_outgoing.py",
     "tests/unit/platform/test_outgoing_httpx.py", "tests/unit/platform/test_outgoing_requests.py",
@@ -313,7 +314,10 @@ files = [
     "src/app/modules/example/adapters/migrations/**", "tests/fakes/files.py", "tests/fakes/exclusions.py", "tests/fakes/approvals.py",
     "tests/fakes/fingerprints.py",
     "tests/fakes/external_tables.py",
-    "tests/unit/modules/example/**", "tests/contract/test_file_store_contract.py",
+    "tests/unit/modules/example/test_area_files*.py", "tests/unit/modules/example/test_check_file.py",
+    "tests/unit/modules/example/test_checksum.py", "tests/unit/modules/example/test_cli_file_footer.py",
+    "tests/unit/modules/example/test_example_*.py", "tests/unit/modules/example/test_exclusions.py",
+    "tests/unit/modules/example/test_pending_approval.py", "tests/contract/test_file_store_contract.py",
     "tests/contract/test_exclusion_store_contract.py", "tests/contract/test_fingerprint_store_contract.py",
     "tests/contract/test_approval_store_contract.py",
     "tests/integration/test_example_program.py",
@@ -560,7 +564,7 @@ files = [
     "src/app/modules/example/adapters/sql_*.py",
     "src/app/platform/gateways/relational_gateway/migrations/versions/0001_*.py",
     "tests/contract/test_run_history_contract.py", "tests/contract/test_foreign_catalog_contract.py",
-    "tests/integration/test_example_db_program.py",
+    "tests/integration/test_example_db_program.py", "tests/unit/modules/example/test_checksum_runs.py",
 ]
 requires = ["example", "external-db"]
 texts = [

@@ -217,23 +217,34 @@ class ExternalDatabase:
             AdapterError: `external_db_refused`, the database refused a statement; it names only
                 the kind, since the server's message may quote a value (LOG-11).
         """
-        from sqlalchemy.exc import DBAPIError  # noqa: PLC0415 - only with a database
         from sqlalchemy.orm import Session  # noqa: PLC0415 - only with a database
 
-        connection = self._connect()
-        try:
+        with self.connection() as connection, self.refusing():
             if not self._checked and self._ready is not None:
                 self._ready(connection)
                 connection.commit()  # the check's reading transaction ends before the work
                 self._checked = True
             with Session(bind=connection) as session, session.begin():
                 yield session
+
+    @contextmanager
+    def refusing(self) -> Iterator[None]:
+        """Turns what the database refuses in the block into errors that name only its kind.
+
+        Never with the cause: its traceback would quote the server's message (LOG-11).
+
+        Raises:
+            ExternalDatabaseUnavailableError: The connection broke off.
+            AdapterError: `external_db_refused`, see `transaction`.
+        """
+        from sqlalchemy.exc import DBAPIError  # noqa: PLC0415 - only with a database
+
+        try:
+            yield
         except DBAPIError as error:
             if error.connection_invalidated:  # the connection broke off, not the statement
-                raise self.unavailable() from error
-            raise self.refused(error) from None  # no traceback that quotes the server
-        finally:
-            connection.close()
+                raise self.unavailable() from None
+            raise self.refused(error) from None
 
     @contextmanager
     def connection(self, *, retry: bool = True) -> Iterator[Connection]:
@@ -252,12 +263,16 @@ class ExternalDatabase:
             connection.close()
 
     def check(self) -> Check:
-        """Connects once, without trying again, and asks for an answer; never raises."""
+        """Connects once, without trying again, and asks for an answer; never raises.
+
+        A server that is another database than set, or too old, is none the program can work with.
+        """
         from sqlalchemy.exc import SQLAlchemyError  # noqa: PLC0415 - only with a database
 
         start = time.monotonic()
         try:
             with self.engine().connect() as connection:
+                dialects.require_server(connection)
                 connection.exec_driver_sql("SELECT 1").close()
         except SQLAlchemyError, AppError, OSError:
             return Check(reachable=False, seconds=None)
@@ -290,7 +305,10 @@ class ExternalDatabase:
                 return engine.connect()
             except DBAPIError as error:
                 raise _ConnectFailed(error) from None
-            except InvalidRequestError:  # SQLAlchemy: a MySQL server where MariaDB is set
+            except InvalidRequestError:
+                if self._dialect != "mariadb":
+                    raise
+                # SQLAlchemy: a MySQL server where MariaDB is set
                 raise ConfigError(
                     "external_db_other_server", expected="MariaDB", found="MySQL"
                 ) from None

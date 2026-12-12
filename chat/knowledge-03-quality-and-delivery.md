@@ -48,7 +48,7 @@ the map of all skills are there. Which tests a new command, view or table needs 
 | `tests/contract/test_<thing>_store_contract.py` | the same tests against the fake and the real adapter | the contract test of every new store |
 | `tests/integration/test_<module>_program.py` | the wired program: `cli(...)`, `web()`, real SQLite in `tmp_path` | the module's commands and calls |
 | `tests/browser/` | Playwright against a running `serve` and the built interface | a journey through a new view |
-| `tests/e2e/run`, `serve`, `database` | the image on the host: start, volumes, user IDs, load | rarely: a check the image itself must pass |
+| `tests/e2e/run`, `serve`, `storage`, `database` | the image on the host: start, volumes, user IDs, load | rarely: a check the image itself must pass |
 | `tests/structure/` | rules about the repository (QUA-13) | a rule of the project that would erode silently |
 | `tests/conftest.py`, `tests/support/` | the fixtures `paths`, `cli`, `events`, `web`; `browsing.py`, `databases.py`, `web_client.py` | a helper two test files need |
 | `frontend/tests/<path>/` | Vitest, mirroring `frontend/src/`; `server.ts` (MSW), `setup.ts`, `app/mount.ts` | a test file per view, composable and module |
@@ -3541,7 +3541,7 @@ Skeletons per system, the translation of the Unraid XML, the test as commands, `
 | structural tests | pins equal, `.dockerignore` admits every source, labels match, environment listing matches Compose, Debian snapshot is the only source | part of `scripts/gates fast` |
 | image build | the Dockerfile builds offline after `fetch`, for this architecture | `docker compose build app` |
 | ldd gate | every bundled binary finds its libraries in the image and the dev image | part of the image gates |
-| end-to-end tests | the image starts, serves, stops cleanly; with `external-db` against PostgreSQL, MariaDB and MySQL | `tests/e2e/run`, `serve`, `database` through the image gates |
+| end-to-end tests | the image starts, serves, stops cleanly; the file gateway against a WebDAV and an SFTP server; with `external-db` against PostgreSQL, MariaDB and MySQL | `tests/e2e/run`, `serve`, `storage`, `database` through the image gates |
 | image gates | build, ldd gate, end-to-end tests, load test | `scripts/gates check` (when the change reaches the image) or `full`, on the host |
 | deployment files | §7 | by hand, per file |
 
@@ -4649,7 +4649,7 @@ docker run --rm --network none --entrypoint sh "$image" -c 'for t in pip uv gcc 
   archive next to the unpacked tool).
 - The ldd gate (`scripts/gates`) checks every bundled ELF file in `/opt` and `/app` against the image's libraries.
 - The end-to-end tests (`tests/e2e/run`, `serve`, `database`) start the image as `compose.yaml` does; they are part of
-  the image gates and need no manual start.
+  the image gates, with `tests/e2e/storage` for the file servers, and need no manual start.
 
 > **File:** `.agents/skills/aquarium-container/references/guide-reference.md`
 

@@ -571,6 +571,8 @@ image_gates() {
   echo "== end-to-end tests of serve: health over HTTP, load test, memory emergency mode"
   case $DEPTH in short) LOAD_SECONDS=0 ;; standard) LOAD_SECONDS=10 ;; *) LOAD_SECONDS=30 ;; esac
   LOAD_SECONDS=$LOAD_SECONDS tests/e2e/serve "$image"
+  echo "== end-to-end tests of the file gateway against a WebDAV and an SFTP server"
+  tests/e2e/storage
   # aquarium:begin block external-db
   echo "== end-to-end tests of the relational database gateway against PostgreSQL, MariaDB and MySQL"
   tests/e2e/database "$image"
