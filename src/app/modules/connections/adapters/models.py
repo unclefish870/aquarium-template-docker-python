@@ -23,7 +23,9 @@ class Connection(models.Model):
     auth: models.TextField[str, str] = models.TextField()
     header: models.TextField[str | None, str | None] = models.TextField(null=True)
     # the secret set in the app, encrypted; NULL without one
-    sealed_secret: models.BinaryField[bytes | None, bytes | None] = models.BinaryField(null=True)
+    sealed_secret: models.BinaryField[bytes | None, bytes | memoryview | None] = models.BinaryField(
+        null=True
+    )
     timeout_seconds: models.IntegerField[int, int] = models.IntegerField()
     changed: models.DateTimeField[datetime, datetime] = models.DateTimeField()
     # the pinned host key of an SFTP server; NULL for every other kind

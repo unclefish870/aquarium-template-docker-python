@@ -50,7 +50,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | cryptography | 50.0.2 | python | Apache-2.0 OR BSD-3-Clause | Python runtime package | https://github.com/pyca/cryptography/ | unchanged |
 | defusedxml | 0.7.1 | python | PSF-2.0 | Python runtime package | https://github.com/tiran/defusedxml | unchanged |
 | diskcache | 5.6.3 | python | Apache-2.0 | Python runtime package | https://github.com/grantjenks/python-diskcache | unchanged |
-| django | 6.1.3 | python | BSD-3-Clause | Python runtime package | https://github.com/django/django | unchanged |
+| django | 6.1.4 | python | BSD-3-Clause | Python runtime package | https://github.com/django/django | unchanged |
 | django-oauth-toolkit | 3.4.1 | python | BSD-2-Clause | Python runtime package | https://github.com/django-oauth/django-oauth-toolkit | unchanged |
 | elementpath | 5.1.4 | python | MIT | Python runtime package | https://github.com/sissaschool/elementpath | unchanged |
 | fsspec | 2026.9.0 | python | BSD-3-Clause | Python runtime package | https://github.com/fsspec/filesystem_spec | unchanged |
