@@ -6,7 +6,7 @@ stays within what MariaDB and MySQL hold, and a revision uses nothing one of the
 """
 
 import ast
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import pytest
@@ -142,27 +142,36 @@ def _names_a_dialect(path: Path) -> bool:
 
 
 @pytest.mark.parametrize(
-    ("column", "complaint"),
+    ("make", "complaint"),
     [
-        (sa.Column("a", sa.String(20)), "x.a: String is not a type of every database"),
-        (sa.Column("a", sa.Integer()), "x.a: Integer is not a type of every database"),
-        (sa.Column("a", sa.DateTime()), "x.a: DateTime is not a type of every database"),
-        (sa.Column("a", sa.Numeric(10, 2)), "x.a: Numeric is not a type of every database"),
-        (sa.Column("a", sa.Enum("b", name="k")), "x.a: Enum needs native_enum=False and a length"),
+        (lambda: sa.Column("a", sa.String(20)), "x.a: String is not a type of every database"),
+        (lambda: sa.Column("a", sa.Integer()), "x.a: Integer is not a type of every database"),
+        (lambda: sa.Column("a", sa.DateTime()), "x.a: DateTime is not a type of every database"),
+        (lambda: sa.Column("a", sa.Numeric(10, 2)), "x.a: Numeric is not a type of every database"),
         (
-            sa.Column("a", types.LongText(), server_default="b"),
+            lambda: sa.Column("a", sa.Enum("b", name="k")),
+            "x.a: Enum needs native_enum=False and a length",
+        ),
+        (
+            lambda: sa.Column("a", types.LongText(), server_default="b"),
             "x.a: LongText has no default in the database",
         ),
-        (sa.Column("A", types.BigNumber()), "x.A: a name is in small letters, at most 63"),
+        (lambda: sa.Column("A", types.BigNumber()), "x.A: a name is in small letters, at most 63"),
         (
-            sa.Column("a", types.LongText(), unique=True),
+            lambda: sa.Column("a", types.LongText(), unique=True),
             "x (a): an index over content without a limit",
         ),
-        (sa.Column("a", types.ShortText(769), index=True), "x (a): an index over 768 characters"),
+        (
+            lambda: sa.Column("a", types.ShortText(769), index=True),
+            "x (a): an index over 768 characters",
+        ),
     ],
 )
-def test_the_check_finds_each_unfit_column(column: sa.Column[object], complaint: str) -> None:
-    assert _unfit([sa.Table("x", sa.MetaData(), column)]) == [complaint]
+def test_the_check_finds_each_unfit_column(
+    make: Callable[[], sa.Column[object]], complaint: str
+) -> None:
+    # Made per run: a column belongs to one table, and mutmut runs the tests twice in one process.
+    assert _unfit([sa.Table("x", sa.MetaData(), make())]) == [complaint]
 
 
 def test_the_check_adds_up_the_columns_of_an_index() -> None:
