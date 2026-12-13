@@ -3,7 +3,7 @@
 
 [project]
 name = "aquarium"
-version = "1.0.1"
+version = "1.1.0"
 description = "Rule set and template for building larger Python programs as Docker containers with any AI tool."
 readme = "README.md"
 requires-python = "==3.15.*"
