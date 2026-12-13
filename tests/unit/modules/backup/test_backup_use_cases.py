@@ -422,6 +422,16 @@ def test_a_restore_is_refused_while_jobs_run(volumes: Volumes) -> None:
     volumes.jobs = Jobs(3)
     with pytest.raises(BlockedError):
         volumes.restore()(name)
+    with pytest.raises(BlockedError):  # checking the whole archive waits too
+        volumes.restore()(name, dry_run=True)
+
+
+def test_the_preview_of_an_archive_shows_who_signed_it_while_jobs_run(volumes: Volumes) -> None:
+    """BAK-04: only reading the archive's head; the restore itself still waits for the jobs."""
+    name = volumes.create().name
+    volumes.jobs = Jobs(3)
+    preview = volumes.restore()(name, dry_run=True, verify=False)
+    assert (preview.name, preview.signer) == (name, volumes.key.fingerprint())
 
 
 def test_a_backup_from_a_newer_version_is_refused(volumes: Volumes) -> None:

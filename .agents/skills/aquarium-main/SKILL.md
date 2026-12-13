@@ -3,7 +3,7 @@ name: aquarium-main
 description: "Entry to the Aquarium skill pack for building Python programs as Docker containers from the Aquarium template: precedence, the binding rules summary, the workflow, the commands and the map of all Aquarium skills. Use when: any planning, building, reviewing, extending or updating of this project, including questions about its architecture, commands, data formats, storage, backup, security, tests, documentation, deployment targets (Unraid, TrueNAS, Synology, Portainer, CasaOS, Docker Compose), releases or the Aquarium standards themselves, and when converting an existing program or repository to Aquarium; always load it first. Not for: replacing the area skills it names; load them as well."
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
   author: "Andreas Manz [unclefish870]"
 ---
 
@@ -41,7 +41,7 @@ reasons are in the area skills (map: §7, index: [references/index.md](reference
 
 This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 
-<!-- aquarium:begin rules-summary v1.1.0 -->
+<!-- aquarium:begin rules-summary v1.1.1 -->
 1. Load the Aquarium main skill (`.agents/skills/aquarium-main/SKILL.md`) before any planning, coding, review or
    answer about this project, and the skills it names for the current phase and topic.
 2. Precedence: skill rules, then user decisions, then project rules in `AGENTS.md`, then everything else. Owner
@@ -263,6 +263,7 @@ The templates in `assets/templates/`:
 | `adr.md` | `docs/adr/<NNNN>-<slug>.md` |
 | `standards-feedback-issue.md` | the body of a feedback issue (REV-05) |
 | `project-README.md` | the project's `README.md` (DOC-04) |
+| `signpost.md` | `AGENTS.md` of the signpost on the host, for a project in WSL or a Linux VM (SET-05) |
 | `licenses/` | the project's `LICENSE`, written by `scripts/setup apply` (LIC-01, SET-09) |
 
 Records are written in the working language; headings of the templates are translated accordingly.

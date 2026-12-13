@@ -1,6 +1,6 @@
 # Aquarium Knowledge 1: Entry and Workflow
 
-> Aquarium v1.1.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.1.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Main skill, question technique, planning, conversion, setup, workflow, debugging, review and closing milestone.
 
 ## Contents
@@ -57,7 +57,7 @@ reasons are in the area skills (map: §7, index: [references/index.md](reference
 
 This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 
-<!-- aquarium:begin rules-summary v1.1.0 -->
+<!-- aquarium:begin rules-summary v1.1.1 -->
 1. Load the Aquarium main skill (`.agents/skills/aquarium-main/SKILL.md`) before any planning, coding, review or
    answer about this project, and the skills it names for the current phase and topic.
 2. Precedence: skill rules, then user decisions, then project rules in `AGENTS.md`, then everything else. Owner
@@ -279,6 +279,7 @@ The templates in `assets/templates/`:
 | `adr.md` | `docs/adr/<NNNN>-<slug>.md` |
 | `standards-feedback-issue.md` | the body of a feedback issue (REV-05) |
 | `project-README.md` | the project's `README.md` (DOC-04) |
+| `signpost.md` | `AGENTS.md` of the signpost on the host, for a project in WSL or a Linux VM (SET-05) |
 | `licenses/` | the project's `LICENSE`, written by `scripts/setup apply` (LIC-01, SET-09) |
 
 Records are written in the working language; headings of the templates are translated accordingly.
@@ -3841,7 +3842,7 @@ behind. "Keep all blocks and ignore unused ones": see PRI-11.
 **Rule.** The files listed under `[template_only]` in `blocks.toml` are removed in the setup step: the tests of the
 template itself (the matrix of pruned block combinations, its README and release checks), the workflow and script of
 the template's own releases (`standards-release.yml`, `scripts/standards_release.py`), the template's README with its
-pictures and its page on Aquarium Core, and its security policy. The template README is replaced by the project README
+pictures, its notes before the start and its page on Aquarium Core, and its security policy. The template README is replaced by the project README
 built from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
 `SECURITY.md` by the project's skeleton (SET-11, REL-11). The parts of the shipped documents in `docs/` that speak
 only about the template (how Aquarium itself is developed, the choice of a template and its variants, the checks of
@@ -3879,14 +3880,23 @@ If the user names a tool that is not listed, it is treated like the last row: `A
 instruction files and `.agents/skills/` for skills. Only when the user says the tool does not read `AGENTS.md`, and
 names the file the tool reads instead, the agent adds a pointer file there with the same content as the others (DOC-12).
 
+**A signpost on the host.** When the project lives in WSL or in a full Linux VM, an AI tool started on Windows or
+macOS opens a folder of the host and finds nothing there. The agent offers once to write a signpost folder on the host
+(suggested: `Projects\<program>` in the Windows user folder) from the template `signpost.md`: its `AGENTS.md` names the
+project's Linux path and the way to open it; beside it stand only the pointer files of the tools above and, on Windows,
+a starter for VS Code. It holds no code and no secrets and is not part of the repository. The answer goes into
+`records/decisions.md`; the agent renews the signpost when the name, the path or the tools change
+([guide-finishing.md](guide-finishing.md) §10).
+
 **Why.** Every pointer file is one more file in the repository. Only the tools the user really uses need their tool-specific
-files.
+files. The signpost costs the repository nothing and spares the user the way into WSL or the VM at every new session.
 
 **Rejected alternatives.** "Keep all pointer files, they are harmless": they clutter the repository and suggest the
 project supports tools nobody uses. "Remove all and rely on `AGENTS.md`": several tools do not read it reliably across
 all surfaces, or use their own path-hint and settings files.
 
-**Applies when.** M1-S1; again when the user starts using a new AI tool.
+**Applies when.** M1-S1; again when the user starts using a new AI tool; the signpost also once in a project in WSL or
+a Linux VM that has none.
 
 ---
 
@@ -4071,7 +4081,9 @@ the work moves into another repository, and one commit there carries it (CNV-01,
 **Rule.** The setup step ends with the gates of a milestone end green (`scripts/gates full` at the depth and with the
 options the user chose in `config/build/gates.toml`, QUA-14), including the block, orphan and pointer-file tests, the
 build for every chosen architecture and a start with `health`. What could not run on this machine is named in the
-report and in "Current state". It is one commit: `chore(setup): set up <program_name>
+report and in "Current state". The user may move that full run to the end of the first milestone (a decision in
+`records/decisions.md`): the setup step then ends with `scripts/gates check` green, and "Current state" names the full
+run as open until then. It is one commit: `chore(setup): set up <program_name>
 from Aquarium vX.Y.Z` with `Refs: M1-S1`.
 
 **Why.** A clean, green starting point means every later failure belongs to later work. One commit makes the setup
@@ -4347,6 +4359,7 @@ one commit, an honest report. The binding rules are SET-01 to SET-13 in [rules-s
 5. The files of the deployment targets (§6).
 6. The archived files and the images of the variant ([guide-decoupling.md](guide-decoupling.md)).
 7. The checks, "Current state", the commit and the report (§7 to §9).
+8. In WSL or a Linux VM, the signpost on the host, if the user wants it (§10).
 
 Every layer of the project carries the same choice: the name, the license, the languages and the kept blocks are each
 written in several files. A step that changes one place and forgets another leaves a project that contradicts itself.
@@ -4518,6 +4531,30 @@ license and owner; the variant and where the toolchain and the images now live; 
 and how each was tested; what still needs the user's permission (the image mirrors, the toolchain upload, the GitHub
 description); what was not verified and why; the next step from the plan. Each statement rests on a command run in
 this step, never on what should have happened.
+
+## 10. A signpost on the host (SET-05)
+
+When the project lives in WSL or a full Linux VM, ask once whether the user wants a signpost on Windows or macOS, so
+that an AI tool started there finds the project. Record the answer in `records/decisions.md`.
+
+- **The values, in WSL:** the distribution `echo "$WSL_DISTRO_NAME"`, the Linux path `pwd`, the path for Windows
+  Explorer `wslpath -w "$PWD"`, the Windows user folder
+  `wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')"`. Suggest the folder
+  `<user folder>\Projects\<program>` and write to it through its `/mnt/c/…` path: the signpost is a few small files;
+  the project itself never goes to `/mnt/c`.
+- **The files:** `AGENTS.md` from the template `aquarium-main/assets/templates/signpost.md`; the pointer files of the
+  user's AI tools as in the table of SET-05 (`CLAUDE.md`, `GEMINI.md`, `QWEN.md` with `@AGENTS.md`); on Windows,
+  `Open <program>.cmd` for VS Code:
+
+  ```text
+  @echo off
+  code --remote wsl+<distro> /home/<user>/projects/<program>
+  ```
+
+- **In a Linux VM:** the host name the user's SSH configuration gives the VM. The VM cannot write to the Mac: show the
+  user the content of `AGENTS.md` and the folder to save it in, or write it to a folder the VM shares with the Mac.
+- **The check:** list the signpost folder, and compare its paths with `pwd` and `wslpath -w "$PWD"`.
+- **Later:** a new name, path, distribution or AI tool renews the signpost. It is not in Git and holds no secrets.
 
 ---
 
@@ -5367,7 +5404,9 @@ everyone": users who want CI and releases would lose them.
 
 **Rule.** Push, release, registry upload and changes to repository settings happen only within what the mandatory item
 `permissions` grants, and every first publication of something new needs the user's explicit go. Publishing is
-irreversible (W4).
+irreversible (W4). The user may give a standing go for one kind of step in a scope they name (for example every
+release of the private project, or bug reports to the template's issue); the agent writes it with its scope into
+`AGENTS.md`, section "Project rules", keeps to that scope, and drops it when the user takes it back.
 
 **Why.** Once something is public, it can be copied, cached and indexed; deleting it later does not undo that.
 
@@ -6717,6 +6756,9 @@ add their own remarks. The text:
 - is shown to the user in full before sending,
 - is sent as an issue to the template repository `unclefish870/aquarium-template-docker-python`, matching the fields
   of its issue form, with `gh issue create` or a prefilled link to the form, only with the user's consent.
+
+A standing go of the user for such reports (GIT-10) replaces the question and the showing within its scope: the agent
+sends each report when it is ready, cleaned as above, and notes its link in `records/standards-feedback.md`.
 
 **Why.** Only the template owner changes the rules, but the rules improve through what projects learn. Collecting
 quietly keeps the work flowing; asking at the end keeps the user in control of what leaves their machine.

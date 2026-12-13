@@ -78,6 +78,17 @@ def test_another_process_with_the_callers_number_is_never_taken_for_it(tmp_path:
     assert restore_handover.pending(tmp_path, lock) is None
 
 
+def test_a_job_entered_again_under_a_new_number_is_the_one_its_call_waits_for(
+    tmp_path: Path,
+) -> None:
+    restore_handover.renumber_calls(tmp_path, 1, 4)  # no note yet: nothing to do
+    restore_handover.remember_call(tmp_path, "mine", 1)
+    restore_handover.remember_call(tmp_path, "other", 2)
+    restore_handover.renumber_calls(tmp_path, 1, 4)
+    assert restore_handover.job_of_call(tmp_path, "mine") == 4
+    assert restore_handover.job_of_call(tmp_path, "other") == 2
+
+
 def test_old_notes_of_calls_go_when_a_new_one_is_written(tmp_path: Path) -> None:
     restore_handover.remember_call(tmp_path, "old", 1)
     old = tmp_path / "restore-calls" / "old"

@@ -46,6 +46,8 @@ from databases import live
 from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client, web_factory
 
 if TYPE_CHECKING:
+    from django.contrib.auth.base_user import AbstractBaseUser
+    from django.http import HttpRequest
     from django.test.client import _MonkeyPatchedWSGIResponse as Response
 
 
@@ -596,6 +598,34 @@ def test_the_first_account_needs_the_code_from_the_log(
     account = account_model().objects.get()
     assert (account.username, account.is_staff, account.is_superuser) == ("anna", True, True)
     assert logged(events, Event.ACCOUNT_CREATED) == {"user": "anna", "role": "admin"}
+
+
+def test_a_setup_whose_commit_lost_keeps_the_code_for_the_request_that_comes_again(
+    web: WebFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PLN-05, DAT-11: the code is used up only with the commit that made the first account."""
+    browser = web(accounts=())
+    from django.contrib.auth import login  # noqa: PLC0415 - after Django setup
+
+    tries: list[str] = []
+
+    def lost_once(request: HttpRequest, account: AbstractBaseUser) -> None:
+        tries.append("try")
+        if len(tries) == 1:  # the account is made; the commit loses against another writer
+            busy = sqlite3.OperationalError("database is locked")
+            busy.sqlite_errorcode = 517  # SQLITE_BUSY_SNAPSHOT: the steward sends it again
+            raise busy
+        login(request, account)
+
+    monkeypatch.setattr("app.entrypoints.web.sign_in.sign_in", lost_once)
+    form = {"code": CODE, "username": "anna", "password": PASSWORD}
+    lost = browser.call("/api/v1/setup", form)
+    assert lost.status_code == 503  # the steward sends it again with the same request ID
+    assert not account_model().objects.exists()
+    assert browser.site.setup_code == CODE
+    assert browser.call("/api/v1/setup", form).json()["next"] == "/app/"
+    assert [account.username for account in account_model().objects.all()] == ["anna"]
+    assert browser.site.setup_code is None
 
 
 def test_the_setup_checks_the_code_first(web: WebFactory) -> None:

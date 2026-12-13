@@ -1,6 +1,6 @@
 # Aquarium Knowledge 2: Architecture, Backend, Data and Interface
 
-> Aquarium v1.1.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.1.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Architecture and building blocks, backend commands and jobs, persistence and backup, frontend Vue app and UI design.
 
 ## Contents
@@ -1841,7 +1841,8 @@ DAT-03, DAT-06, DAT-11–DAT-13, FMT-07, FMT-10 (in `aquarium-data`); LOG-06, LO
 - A verb outside CLI-04 and `OWN`, an alias, `--force`, a forbidden word.
 - A use case that imports Django, knows a path or HTTP, prints, or returns something other than its dataclass.
 - An exception that leaves an adapter unchanged, a swallowed error, a message that does not say what is wrong.
-- Work that may outlast a request inside the request; a job that waits for a person.
+- Work that may outlast a request inside the request; a job that waits for a person (the one exception: a session of
+  the other service that lives only in memory, DAT-10).
 - An outgoing call, an upload or a download past the one way of the program.
 - A secret on the command line, in a setting, in a log line, a result or an error.
 - Changed generated files (`docs/cli.md`, `docs/openapi.json`, `generated.ts`) by hand.
@@ -2547,6 +2548,12 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   - Reference in the example module: the state machine `pending_approval.py` (`PendingApproval`), the decision
     `DecideApproval` and its store `django_approvals.py` (table `pending_approval`), whose `change` is that one
     conditional `UPDATE`; its contract test shows that of two `approve` calls at once exactly one wins.
+  - **The one exception, a session that lives only in memory:** when the other service asks the person itself (a
+    confirmation on a device of its own) and its session cannot be resumed through a public interface of its
+    library, the job keeps that session open and asks the service in short steps until it answers or `time_limit`
+    ends. Nothing of the session is stored, pickled or handed to another process; a stop, the time limit or a
+    restart ends it, the command is never `repeatable`, and the person starts again. A decision made in the program
+    itself stays `submit` and `approve`.
 
 **Why.** Containers are stopped and restarted by updates, NAS reboots and users. One queue makes every way of starting
 work behave the same; child processes keep a crashed or runaway job from taking the web interface with it.
@@ -2603,7 +2610,8 @@ commands with secret arguments or commands that act for the one who asks).
   shows it as `held`, and `run schedule` still runs it once. `unhold schedule` lets it run from its next time after
   now; times missed while it was held are not made up.
 - The backup schedule is a preset entry (`backup`, `0 3 * * *`, held until the user unholds it), not a separate
-  mechanism (BAK-06).
+  mechanism (BAK-06). A preset entry may start active only when the plan names it as part of the program's function,
+  its command needs no personal credentials, and a second run does nothing that is already done.
 - Through MCP, schedules are listed always and changed only when `mcp.schedule_changes` allows it (MCP-02).
 - Tests: fixed cases for both daylight saving changes and property-based tests over expressions and times.
 
@@ -3576,11 +3584,24 @@ The state machine is a frozen dataclass of the domain whose methods return the n
 not allowed (`PendingApproval.approve(now)`); the store's `change` is the one conditional `UPDATE`, and its contract
 test shows that of two `approve` calls at once exactly one wins.
 
+**When the other service asks the person** (a confirmation in its own app, on its own device) and its library cannot
+resume the session through a public interface, the session lives in one job process only (DAT-10):
+
+- the command is `queued` with a `time_limit` a little above the service's own window for the confirmation, and
+  never `repeatable`: after a restart the session is gone, and the person starts again;
+- the adapter opens the session, asks the service in short steps (each one an ordinary call of its connection,
+  [guide-outside.md](guide-outside.md) §3) and closes it at the end, also after an error; the job's result says
+  what happened, a refusal of the service included;
+- nothing of the session goes into a database, a file, the cache or another process: no pickle, no copy of the
+  library's objects;
+- a stop or the time limit ends the process; the service ends its side by its own timeout, and the status page shows
+  the job as stopped.
+
 ## 6. Commands a schedule may run
 
 A schedule is the user's: a command line and a time, made with `new schedule` in the CLI, the API or the app (DAT-16).
 The program never makes a schedule in code; it offers a command and, where the plan asks for it, a preset entry
-held until the user lets it run (as the backup).
+held until the user lets it run (as the backup), or active where DAT-16 allows it (below).
 
 - Mark a command `schedulable=True` when running it at times makes sense and it acts on the program's data, not for
   the one who asks: never with a secret argument and never with `requester` (a catalog test refuses both). Work a
@@ -3589,6 +3610,12 @@ held until the user lets it run (as the backup).
   it runs without asking. Its arguments must therefore say exactly what it deletes.
 - Every run is a job of the schedules' share, with the owner's rights checked before each run; a failed run is
   reported once (`schedule_failed`), which notifies when the user chose that event (UI-16).
+- **An active preset entry** (DAT-16), for example the daily fetch of public reference data the program needs from
+  its first start: a data migration of the module, after `schedules` `0003_schedule_preset`, creates it once as
+  `src/app/modules/schedules/adapters/migrations/0002_backup_schedule.py` does, with `owner=None`, `preset=True` and
+  `held=False`, so that it depends on no account. Its command looks up what is due and skips what it already has; a
+  failed or missed run is made up by the next one. The test runs the migrations again and restarts the clock: one entry,
+  one job per due time.
 
 ## 7. Django's `@task`
 
@@ -3732,6 +3759,13 @@ class ShopOrders:
 - **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in.
 - **Long calls** are jobs: a command whose calls may take longer than a request or move more than 10 MiB is
   `queued` (DAT-10).
+- **A library with a protocol of its own** (a bank, a device, a mail server) sits behind one adapter of one named
+  need; its HTTP takes the one way through a bridge of the table above. Pin its version. Where the adapter has to use
+  parts the library does not publish, keep them in that adapter alone, with a contract test on recorded answers, so
+  that an update shows at once what changed. A session it keeps open while the person confirms at the service:
+  [guide-jobs.md](guide-jobs.md) §5.
+- **Files the service exports** (statements, reports) get a parser of their own, in a module that does not import
+  the library: a manual import then works without the service, and a change of the library leaves it alone.
 - **Tests** never reach the network: the adapter gets `lambda: caller_of(reach, transport=httpx2.MockTransport(…),
   resolve=lambda _h, _p: ("10.0.0.3",))` with a `Reach` of the test, and a contract test runs the port's cases against
   the fake and the adapter with recorded answers.

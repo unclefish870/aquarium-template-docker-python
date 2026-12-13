@@ -1632,10 +1632,15 @@ def _event_store(parts: _Parts) -> EventTable | EventWriter:
     return EventTable() if parts.options.django else EventWriter(parts.database)
 
 
-def _finish_restore(wired: _Wired, by: str) -> None:
-    """Switches a restore its job handed over to this process (BAK-04): the job's caller."""
-    if wired.app is not None and wired.switch is not None:
-        finish_restore(wired.app, by, wired.switch)
+def _finish_restore(wired: _Wired, by: str) -> int | None:
+    """Switches a restore its job handed over to this process (BAK-04): the job's caller.
+
+    Returns:
+        The job's number in the restored data, `None` when no restore was handed over.
+    """
+    if wired.app is None or wired.switch is None:
+        return None
+    return finish_restore(wired.app, by, wired.switch)
 
 
 def _handed_over(paths: AppPaths) -> Callable[[], bool]:

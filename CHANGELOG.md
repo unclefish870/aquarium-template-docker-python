@@ -2,6 +2,69 @@
 
 All notable changes to Aquarium are documented in this file.
 
+## [1.1.1] - 2026-12-13
+
+### Highlights
+
+This version fixes what a program built on Aquarium found: the setup code after a lost commit, a restore whose
+job number the backup already holds, and a setup run again after an interruption. Load it and carry out its code
+changes next.
+
+### Fixed
+
+- **The setup code outlives a lost commit:** the one-time code is used up only with the commit that made the first
+  account; when that commit is lost, the request comes again with the same code and makes exactly one account.
+- **A restore whose job number the backup holds:** the restored data may already hold the number of the running
+  restore, which then goes on under a new one. `restore` waits for that number and reports the result instead of a
+  missing job (BAK-04).
+- **The preview of an archive while a job runs:** reading who signed an archive works while a job runs; checking and
+  restoring still wait for it.
+- **Setup after an interruption:** setup checks the license inventory before it changes anything, and a run after an
+  interrupted one gives the project the same files as a single run (SET-01).
+- **The code changes of 1.0.1** name the other files of Aquarium Core as well, among them the test of the chat package;
+  those of 1.1.0 name the German texts.
+- **The API page in the browser tests:** the contrast check and the reference test see every operation, also when
+  Swagger UI draws only the visible part of a long list (UI-14).
+- **`scripts/update_toolchain`** reads the SBOM archive in the dev container and needs no `zstd` on the host.
+
+### Added
+
+- **Services that keep a live session:** the only exception to jobs that can start again, and how a module talks to
+  a service with a protocol or a file format of its own (DAT-10).
+- **A preset schedule that starts active:** for public data the program needs from its first start, owned by no
+  account, with an example and its test (DAT-16).
+- **A fifth ground to build a package from its source archive:** a static library whose license cannot be met, built
+  against the shared library of Debian instead (REL-03).
+- **One browser journey per main task,** with a partial success and what comes next, when the project chose browser
+  tests.
+- **The full run of setup at the end of the first milestone,** when the user moves it there (SET-13).
+- **A standing go:** the user may let one kind of step go ahead within a named scope, recorded in `AGENTS.md`, until
+  they withdraw it (GIT-10, REL-07, REV-05).
+- **A signpost on the host:** for a project in WSL or a Linux VM, the agent offers a small folder on Windows or macOS
+  whose `AGENTS.md` leads every AI tool started there to the project, with a starter for VS Code (SET-05).
+- **Before you start:** honest notes on time, computing power and cost for anyone new to building with AI agents, in
+  English and German, linked at the top of the README.
+
+### Code changes
+
+Carry these steps out in a project built with 1.1.0 (one built with an older version carries out the steps of each
+version in between first), as one step of their own (`fix(core): apply the code changes of Aquarium 1.1.1`). The files
+come from the tag `v1.1.1` of the template (`git -C <template checkout> show v1.1.1:<path>`, or the release's source
+archive).
+
+1. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.1.0 v1.1.1 -- src tests scripts
+   docs Dockerfile` lists them: take each changed (`M`) and new (`A`) file whose owner in `config/build/blocks.toml`
+   of `v1.1.1` is Aquarium Core, a building block the project kept, or a UI language it has. A file the project changed
+   itself: merge the change in, never overwrite it. Among them are `src/app/entrypoints/web/sign_in.py` (the setup
+   code), `src/app/entrypoints/jobs.py`, `src/app/modules/jobs/application/executor.py`,
+   `src/app/platform/restore_handover.py` and `src/app/entrypoints/cli/run.py` (the number of a restore),
+   `src/app/modules/backup/application/use_cases/restore_backup.py` (the preview), `scripts/setup.py` and
+   `scripts/update_toolchain`, and `src/app/bootstrap.py` (the project's own wiring stays in `src/app/wiring.py`).
+   `pyproject.toml` has nothing to take: its new line under `[tool.typos.files]` names a page of the template that
+   setup removes.
+2. `scripts/gates check`, then the commit with "Current state" (GIT-12). Nothing to migrate: documents, backups and
+   settings stay as they are.
+
 ## [1.1.0] - 2026-12-13
 
 ### Highlights
@@ -104,7 +167,8 @@ others follow as one step (`fix(core): apply the code changes of Aquarium 1.1.0`
      (`[mariadb]`, `[mysql]`, `[rclone]`), `config/build/environment.toml`, `config/build/blocked.toml`,
      `config/build/data_map.toml`, `config/backend/app_config.yaml` and `config/settings/settings.xml`, as in `v1.1.0`;
    - `.env.example` (`DB_DIALECT`, `DB_PORT=0`), `compose.yaml` and `compose.database.yaml`;
-   - `config/frontend/i18n/en.json` and every other language the project has: the new and changed keys of `v1.1.0`.
+   - `config/frontend/i18n/en.json` and every other language the project has (`config/frontend/i18n/de.json` when
+     it kept German): the new and changed keys of `v1.1.0`.
 
    Then `scripts/dev --no-build uv lock`, `scripts/licenses generate` and `scripts/dev python
    scripts/generate_docs.py` (it writes `docs/cli.md`, `docs/openapi.json` and `frontend/src/api/generated.ts`).
@@ -161,9 +225,9 @@ format. Load this version now and carry out its code changes next.
 
 ### Code changes
 
-Carry these steps out in a project built with 1.0.0, as one step of their own (`fix(core): replace orjson`). The
-files come from the tag `v1.0.1` of the template (`git -C <template checkout> show v1.0.1:<path>`, or the release's
-source archive).
+Carry these steps out in a project built with 1.0.0: steps 1 to 6 as one step of their own (`fix(core): replace
+orjson`), step 7 as another (`fix(core): apply the code changes of Aquarium 1.0.1`). The files come from the tag
+`v1.0.1` of the template (`git -C <template checkout> show v1.0.1:<path>`, or the release's source archive).
 
 1. Take `src/app/platform/files.py`, `src/app/platform/documents.py`, `src/app/platform/cache_blade.py`,
    `src/app/platform/scribe.py` and `src/app/kernel/program.py` from `v1.0.1`. A project that changed one of them
@@ -190,7 +254,13 @@ source archive).
 6. Mark every entry of `docs/functional-spec.md` whose function is not built yet with `- **Planned:** <step>` as its
    first line (DOC-05). Add the row "The program's own JSON" of `docs/security.md` in `v1.0.1` to the project's
    `docs/security.md`.
-7. `scripts/gates check`, then the commit with "Current state" (GIT-12). Existing documents, backups and caches stay
+7. **The other files of Aquarium Core** (template markers, the source archives of tools, the Core tests):
+   `git -C <template checkout> diff --name-status v1.0.0 v1.0.1 -- src frontend/src frontend/tests tests scripts docs
+   config Dockerfile` lists them: take each changed (`M`) and new (`A`) file whose owner in `config/build/blocks.toml`
+   of `v1.0.1` is Aquarium Core, a building block the project kept, or a UI language it has; remove the deleted ones
+   (`D`). A file the project changed itself: merge the change in, never overwrite it. Among them is
+   `tests/unit/scripts/test_chat_package.py`: without it, its expectation of 1.0.0 stops the commit.
+8. `scripts/gates check`, then the commit with "Current state" (GIT-12). Existing documents, backups and caches stay
    readable: the format is the same.
 
 ## [1.0.0] - 2026-12-09

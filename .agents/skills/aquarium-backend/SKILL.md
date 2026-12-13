@@ -3,7 +3,7 @@ name: aquarium-backend
 description: "The Python side of an Aquarium program and how its code is written: a program function as use case and catalog command, naming the command with the fixed verbs, the catalog entry and its flags, the wiring in wiring.py, CLI output and texts, errors and exit codes, the HTTP API that follows from the catalog, long work as jobs and tasks, schedules, waiting approvals, uploads and downloads through transfer, calls to other services, module settings, notifications. Use when: adding or changing a program function, a command, its arguments or result, an error message, a job, a task, a schedulable command, an upload or download, a call to another service, a setting of a module, or a backend check fails. Not for: where files and data live, tables, migrations, formats and backups (aquarium-data), the Vue app (aquarium-frontend), module boundaries and layers (aquarium-architecture), test levels and gates (aquarium-testing)."
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
   author: "Andreas Manz [unclefish870]"
 ---
 
@@ -309,7 +309,8 @@ DAT-03, DAT-06, DAT-11–DAT-13, FMT-07, FMT-10 (in `aquarium-data`); LOG-06, LO
 - A verb outside CLI-04 and `OWN`, an alias, `--force`, a forbidden word.
 - A use case that imports Django, knows a path or HTTP, prints, or returns something other than its dataclass.
 - An exception that leaves an adapter unchanged, a swallowed error, a message that does not say what is wrong.
-- Work that may outlast a request inside the request; a job that waits for a person.
+- Work that may outlast a request inside the request; a job that waits for a person (the one exception: a session of
+  the other service that lives only in memory, DAT-10).
 - An outgoing call, an upload or a download past the one way of the program.
 - A secret on the command line, in a setting, in a log line, a result or an error.
 - Changed generated files (`docs/cli.md`, `docs/openapi.json`, `generated.ts`) by hand.

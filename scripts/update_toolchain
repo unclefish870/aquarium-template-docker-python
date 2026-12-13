@@ -189,8 +189,17 @@ from_bundle() {  # $1 = name, $2 = kind, $3 = architecture, $4 = target file
     }
     mv "toolchain/.release/$tag/$archive.part" "toolchain/.release/$tag/$archive"
   fi
-  tar -xOf "toolchain/.release/$tag/$archive" "$(folder "$2")/$1" >"$4"
+  if [[ $archive == *.zst ]]; then  # the host needs no zstd: the dev container's Python reads it
+    scripts/dev --no-build python3 -c "$UNZST" "toolchain/.release/$tag/$archive" "$(folder "$2")/$1" >"$4"
+  else
+    tar -xOf "toolchain/.release/$tag/$archive" "$(folder "$2")/$1" >"$4"
+  fi
 }
+
+# One file of a .tar.zst archive to standard output, with Python's own zstd (3.14 and later).
+UNZST='import sys, tarfile
+with tarfile.open(sys.argv[1], "r:zst") as archive:
+    sys.stdout.buffer.write(archive.extractfile(sys.argv[2]).read())'
 
 fetch() {  # $1 = architecture, $2 = release (default) or sources
   local name kind sha size release arch file status loaded=0 kept=0 failed=0

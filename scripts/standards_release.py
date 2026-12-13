@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import chat_package
+import prune
 import update_standards as std
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +48,21 @@ _FRONTMATTER_VERSION = re.compile(r'^\s*version:\s*"([^"]+)"\s*$', re.MULTILINE)
 _BLOCK_VERSION = re.compile(r"<!-- aquarium:begin ([\w-]+) v([^\s>]+) -->")
 _CHANGELOG_HEADING = re.compile(r"^##\s+\[?(v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?")
 _MIGRATION_HEADING = re.compile(r"^#{2,4}\s+.*migration", re.IGNORECASE | re.MULTILINE)
+_CODE_CHANGES = re.compile(r"^### Code changes\s*$(.*?)(?=^### |\Z)", re.MULTILINE | re.DOTALL)
+# A step that has the project take every changed file of some folders: `git ... diff
+# --name-status vA vB -- <folders>` (REL-12).
+_DIFF_STEP = re.compile(r"diff --name-status v\S+ v\S+ -- ([^`]+)`")
+# What `scripts/update_standards apply` brings itself: skills, chat package, AGENTS.md (REL-12).
+_UPDATED_ALONE = (".agents/", ".claude/skills/", "chat/", "AGENTS.md")
+# Files a command writes: a step that runs the command brings them.
+_WRITTEN_BY = {
+    "THIRD_PARTY_NOTICES.md": "licenses generate",
+    "reference/seed/reference.tinydb": "licenses generate",
+    "uv.lock": "uv lock",
+    "docs/cli.md": "generate_docs.py",
+    "docs/openapi.json": "generate_docs.py",
+    "frontend/src/api/generated.ts": "generate_docs.py",
+}
 
 
 def pep440_version(version: std.SemVer) -> str:
@@ -246,11 +262,78 @@ def check_release(
         problems.extend(
             _check_highlights(changelog.name, section, release_kind(root, target, previous))
         )
+        problems.extend(_check_code_changes(root, target, previous, section))
     elif kind == "major":
         problems.append(
             f"major release {target} requires {changelog.name} with migration notes (REL-12)"
         )
     return problems
+
+
+def _check_code_changes(
+    root: Path, target: std.SemVer, previous: std.SemVer | None, section: str
+) -> list[str]:
+    """Every file of Aquarium Core changed since the last tag is in a step of `Code changes`.
+
+    A project takes code only through those steps (REL-12): a file no step names stays old in
+    it, as a test with the old version did in 1.0.1. A step names a file, runs the command that
+    writes it, or lists the changes of its folder with `git diff --name-status`.
+    """
+    before = previous or _previous_tag_version(root, target)
+    changed = (
+        None
+        if before is None
+        else _git(root, "diff", "--name-only", f"v{before}", _end_ref(root, f"v{target}"))
+    )
+    manifest_file = root / prune.MANIFEST_PATH
+    if before is None or not changed or not manifest_file.is_file():
+        return []
+    manifest = prune.load_manifest(root)
+    core = [
+        name
+        for name in changed.splitlines()
+        if prune.is_core_owned(manifest, name) and not name.startswith(_UPDATED_ALONE)
+    ]
+    end = _end_ref(root, f"v{target}")
+    core = [name for name in core if not _only_the_version(root, before, target, end, name)]
+    if not core:
+        return []
+    found = _CODE_CHANGES.search(section)
+    if found is None:
+        return [f"{target} changes Aquarium Core but has no Code changes section (REL-12)"]
+    steps = " ".join(found.group(1).split())
+    folders = [folder for step in _DIFF_STEP.finditer(steps) for folder in step.group(1).split()]
+    return [
+        f"{name} changed since v{before}, but no step of Code changes for {target} brings it "
+        "(REL-12)"
+        for name in core
+        if name not in steps
+        and _WRITTEN_BY.get(name, "\0") not in steps
+        and not any(
+            name == folder or name.startswith(f"{folder.rstrip('/')}/") for folder in folders
+        )
+    ]
+
+
+def _only_the_version(
+    root: Path, before: std.SemVer, target: std.SemVer, end: str, name: str
+) -> bool:
+    """The file changed only where it names the version of the template.
+
+    `update_standards apply` sets `[standards].version` itself, and the version in
+    `pyproject.toml` and what is written from it is the project's own: no step brings them.
+    """
+    diff = _git(root, "diff", "--unified=0", f"v{before}", end, "--", name) or ""
+    lines = diff.splitlines()
+    removed = [line[1:] for line in lines if line.startswith("-") and not line.startswith("---")]
+    added = [line[1:] for line in lines if line.startswith("+") and not line.startswith("+++")]
+    renamed = [
+        line.replace(str(before), str(target)).replace(
+            pep440_version(before), pep440_version(target)
+        )
+        for line in removed
+    ]
+    return bool(removed) and renamed == added and renamed != removed
 
 
 # The attachments of every release and what each holds (REL-01, REL-04).

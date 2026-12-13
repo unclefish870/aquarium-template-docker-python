@@ -103,6 +103,9 @@ add their own remarks. The text:
 - is sent as an issue to the template repository `unclefish870/aquarium-template-docker-python`, matching the fields
   of its issue form, with `gh issue create` or a prefilled link to the form, only with the user's consent.
 
+A standing go of the user for such reports (GIT-10) replaces the question and the showing within its scope: the agent
+sends each report when it is ready, cleaned as above, and notes its link in `records/standards-feedback.md`.
+
 **Why.** Only the template owner changes the rules, but the rules improve through what projects learn. Collecting
 quietly keeps the work flowing; asking at the end keeps the user in control of what leaves their machine.
 

@@ -176,6 +176,23 @@ def test_a_restore_job_is_entered_again_into_the_restored_data(cli: Cli, paths: 
     assert rows == [(1, "backup", "stopped", "job_restored"), (2, "restore", "finished", None)]
 
 
+def test_a_restore_whose_number_the_backup_holds_ends_under_its_new_number(
+    cli: Cli, paths: AppPaths
+) -> None:
+    """BAK-04, DAT-10: the waiting command line finds its job where the restored data put it."""
+    cli("status")
+    cli("backup")
+    name = json.loads(cli("backup", "--json").stdout)["name"]
+    with closing(live(paths.core_db)) as connection:  # a fresh installation: its job 1 is new
+        connection.execute("DELETE FROM job")
+        connection.commit()
+    restored = cli("restore", name, "--yes", "--json")
+    assert restored.code == ExitCode.SUCCESS, restored.stderr
+    assert json.loads(restored.stdout)["name"] == name
+    rows = _rows(paths, "SELECT id, command, status FROM job ORDER BY id")
+    assert rows == [(1, "backup", "finished"), (2, "backup", "stopped"), (3, "restore", "finished")]
+
+
 def test_ctrl_c_while_waiting_takes_a_waiting_job_out(cli: Cli, paths: AppPaths) -> None:
     cli("status")
     app = _program(paths)

@@ -32,6 +32,11 @@ laufen.<br>
   <a href="#faq">FAQ</a>
 </p>
 
+> **Neu beim Bauen von Software mit KI-Agenten?** Aquarium baut Programme, die jahrelang laufen sollen, und das
+> braucht Zeit: Der Agent testet viel, dein Computer hat zu tun, und auch die erste Version hat noch Fehler. Die Tests
+> helfen, sie zu finden. Lies bitte zuerst [Bevor ihr mit Aquarium beginnt](BEFORE_YOU_START.de.md): ein paar ehrliche
+> Hinweise zu Zeit, Kosten und Erwartungen.
+
 Aquarium ist ein Ausgangspunkt für Programme, die bleiben sollen: eine vollständige Web-App mit Kommandozeile und API,
 die in einem Container auf deinem Heimserver oder NAS läuft. Es liefert den Teil darunter: Prozesse, die überwacht
 werden, Daten, die gesichert werden, Caches und Logs, die in ihren Grenzen bleiben, und einen Build, den du
@@ -267,6 +272,9 @@ Der Agent liest [`AGENTS.md`](AGENTS.md), lädt die Aquarium-Skills und beginnt 
 ein neues Programm oder eine Umwandlung, wo es laufen wird, die Architektur und deine KI-Werkzeuge. Dann hört er zu,
 fragt, was noch offen ist, schreibt einen Plan und wartet auf deine Freigabe. Erst dann baut er: zuerst den
 Einrichtungsschritt, der aus dem Template dein Projekt macht, dann einen Meilenstein nach dem anderen.
+
+Unter Windows mit WSL oder mit einer Linux-VM auf dem Mac legt der Agent auf Wunsch einen Wegweiser in einen Ordner
+deiner Wahl auf Windows oder macOS, damit jedes KI-Werkzeug, das du dort startest, das Projekt findet.
 
 ### Erst einmal nur ansehen?
 
@@ -809,24 +817,14 @@ Einzelheiten: warum Django und Granian und nicht FastAPI, warum Tabler, warum SQ
 sqlite-multiwriter, warum kein Redis, kein Celery und keine WebSockets, ob es unter Windows oder macOS läuft, wie du
 ein vorhandenes Programm umwandelst, und mehr. Die Seite ist auf Englisch.
 
-## Über den Namen und über mich
+## Über den Namen
 
-Seit Jahren ist mein Spitzname in Spielen und in sozialen Medien unclefish870. Er geht auf mein Sternzeichen zurück,
-aus meiner Jugend. Der Name lag also nahe. Er passt auch zur Idee.
+Der Name geht auf einen Spitznamen aus dem Sternzeichen Fische zurück, und er passt zur Idee. Eine Docker-App ist ein
+bisschen wie ein Aquarium: ein festes Becken, das du innen einrichtest, wie du willst, mit den Fischen, die du
+auswählst. Aber das Becken muss zuerst seine Arbeit tun: dicht bleiben, die Pumpe am Laufen halten, das Wasser in
+Bewegung und die Temperatur stabil. Das ist der Teil, den Aquarium dir fertig übergibt. Was darin lebt, gehört dir.
 
-Für mich ist eine Docker-App ein bisschen wie ein Aquarium: eine feste Hülle, die du innen frei einrichten kannst,
-und du entscheidest, welche Fische darin leben. Aber ein Becken muss zuerst seine Arbeit tun. Es muss dicht sein. Es
-braucht eine Pumpe, die durchläuft, denn wenn die Pumpe ausfällt, sterben die Fische. Das Wasser muss umgewälzt
-werden, jemand muss den Sauerstoff im Blick behalten, die Temperatur muss stabil bleiben, und je nach Fischen auch
-der Salzgehalt oder die Härte und der pH-Wert.
-
-Das ist der Teil, den ich dir fertig übergeben möchte: ein Becken, das funktioniert. Was darin lebt, wofür es da ist
-und wie es innen aussieht, gehört dir.
-
-Ich bin Andreas, Entwickler und Open-Source-Fan, und mir macht Freude, was KI-Agenten möglich machen. Aquarium ist
-mein Versuch, dir die Sorge um das Fundament abzunehmen. Du baust das Programm, seine Logik und was es tut. Ich
-liefere das getestete Fundament, gemacht für die Arbeit mit Agenten, und ich betreibe es selbst seit Langem rund um
-die Uhr.
+Aquarium kommt von einem Entwickler aus der Praxis, der es selbst seit Langem rund um die Uhr betreibt.
 
 ## Wie es weitergeht
 

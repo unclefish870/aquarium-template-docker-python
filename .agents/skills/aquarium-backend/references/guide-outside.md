@@ -119,6 +119,13 @@ class ShopOrders:
 - **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in.
 - **Long calls** are jobs: a command whose calls may take longer than a request or move more than 10 MiB is
   `queued` (DAT-10).
+- **A library with a protocol of its own** (a bank, a device, a mail server) sits behind one adapter of one named
+  need; its HTTP takes the one way through a bridge of the table above. Pin its version. Where the adapter has to use
+  parts the library does not publish, keep them in that adapter alone, with a contract test on recorded answers, so
+  that an update shows at once what changed. A session it keeps open while the person confirms at the service:
+  [guide-jobs.md](guide-jobs.md) §5.
+- **Files the service exports** (statements, reports) get a parser of their own, in a module that does not import
+  the library: a manual import then works without the service, and a change of the library leaves it alone.
 - **Tests** never reach the network: the adapter gets `lambda: caller_of(reach, transport=httpx2.MockTransport(…),
   resolve=lambda _h, _p: ("10.0.0.3",))` with a `Reach` of the test, and a contract test runs the port's cases against
   the fake and the adapter with recorded answers.

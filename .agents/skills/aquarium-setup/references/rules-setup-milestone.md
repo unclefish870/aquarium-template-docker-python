@@ -100,7 +100,7 @@ behind. "Keep all blocks and ignore unused ones": see PRI-11.
 **Rule.** The files listed under `[template_only]` in `blocks.toml` are removed in the setup step: the tests of the
 template itself (the matrix of pruned block combinations, its README and release checks), the workflow and script of
 the template's own releases (`standards-release.yml`, `scripts/standards_release.py`), the template's README with its
-pictures and its page on Aquarium Core, and its security policy. The template README is replaced by the project README
+pictures, its notes before the start and its page on Aquarium Core, and its security policy. The template README is replaced by the project README
 built from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
 `SECURITY.md` by the project's skeleton (SET-11, REL-11). The parts of the shipped documents in `docs/` that speak
 only about the template (how Aquarium itself is developed, the choice of a template and its variants, the checks of
@@ -138,14 +138,23 @@ If the user names a tool that is not listed, it is treated like the last row: `A
 instruction files and `.agents/skills/` for skills. Only when the user says the tool does not read `AGENTS.md`, and
 names the file the tool reads instead, the agent adds a pointer file there with the same content as the others (DOC-12).
 
+**A signpost on the host.** When the project lives in WSL or in a full Linux VM, an AI tool started on Windows or
+macOS opens a folder of the host and finds nothing there. The agent offers once to write a signpost folder on the host
+(suggested: `Projects\<program>` in the Windows user folder) from the template `signpost.md`: its `AGENTS.md` names the
+project's Linux path and the way to open it; beside it stand only the pointer files of the tools above and, on Windows,
+a starter for VS Code. It holds no code and no secrets and is not part of the repository. The answer goes into
+`records/decisions.md`; the agent renews the signpost when the name, the path or the tools change
+([guide-finishing.md](guide-finishing.md) §10).
+
 **Why.** Every pointer file is one more file in the repository. Only the tools the user really uses need their tool-specific
-files.
+files. The signpost costs the repository nothing and spares the user the way into WSL or the VM at every new session.
 
 **Rejected alternatives.** "Keep all pointer files, they are harmless": they clutter the repository and suggest the
 project supports tools nobody uses. "Remove all and rely on `AGENTS.md`": several tools do not read it reliably across
 all surfaces, or use their own path-hint and settings files.
 
-**Applies when.** M1-S1; again when the user starts using a new AI tool.
+**Applies when.** M1-S1; again when the user starts using a new AI tool; the signpost also once in a project in WSL or
+a Linux VM that has none.
 
 ---
 
@@ -330,7 +339,9 @@ the work moves into another repository, and one commit there carries it (CNV-01,
 **Rule.** The setup step ends with the gates of a milestone end green (`scripts/gates full` at the depth and with the
 options the user chose in `config/build/gates.toml`, QUA-14), including the block, orphan and pointer-file tests, the
 build for every chosen architecture and a start with `health`. What could not run on this machine is named in the
-report and in "Current state". It is one commit: `chore(setup): set up <program_name>
+report and in "Current state". The user may move that full run to the end of the first milestone (a decision in
+`records/decisions.md`): the setup step then ends with `scripts/gates check` green, and "Current state" names the full
+run as open until then. It is one commit: `chore(setup): set up <program_name>
 from Aquarium vX.Y.Z` with `Refs: M1-S1`.
 
 **Why.** A clean, green starting point means every later failure belongs to later work. One commit makes the setup

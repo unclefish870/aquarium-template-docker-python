@@ -19,7 +19,9 @@ from blocks import ROOT, files
 README = ROOT / "README.md"
 GERMAN = ROOT / "README.de.md"
 CORE = ROOT / "AQUARIUM_CORE.md"
-PAGES = (README, GERMAN, CORE)
+BEFORE = ROOT / "BEFORE_YOU_START.md"
+BEFORE_GERMAN = ROOT / "BEFORE_YOU_START.de.md"
+PAGES = (README, GERMAN, CORE, BEFORE, BEFORE_GERMAN)
 _CODE = re.compile(r"^ *```(bash|text|python)\n(.*?)^ *```", re.MULTILINE | re.DOTALL)
 _FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 _MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -104,7 +106,12 @@ def _structure(document: str) -> dict[str, object]:
         "tables": tables,
         "code": _CODE.findall(document),
         "diagrams": document.count("```mermaid"),
-        "files": [link for link in links if not link.startswith("#") and "README" not in link],
+        # a link to the other language of a page leads to the page of its own language
+        "files": [
+            link.replace(".de.md", ".md")
+            for link in links
+            if not link.startswith("#") and "README" not in link
+        ],
         "anchors": sum(link.startswith("#") for link in links),
         "folded": document.count("<details>"),
     }
@@ -118,6 +125,15 @@ def test_the_german_readme_has_the_structure_of_the_english_one() -> None:
         assert german[part] == value, part
     assert '<a href="README.de.md">Deutsch</a>' in _readme()
     assert '<a href="README.md">English</a>' in GERMAN.read_text(encoding="utf-8")
+
+
+def test_the_german_notes_before_the_start_have_the_structure_of_the_english_ones() -> None:
+    """The page the README sends a newcomer to says the same in both languages."""
+    english = BEFORE.read_text(encoding="utf-8")
+    german = BEFORE_GERMAN.read_text(encoding="utf-8")
+    assert _structure(german) == _structure(english)
+    assert "](BEFORE_YOU_START.md)" in _readme()
+    assert "](BEFORE_YOU_START.de.md)" in GERMAN.read_text(encoding="utf-8")
 
 
 def test_the_counts_of_the_readme_are_those_of_the_repository() -> None:

@@ -139,7 +139,8 @@ class RestoreBackup:
             BackupOtherKeyError: With `strict`, another key signed it, and its fingerprint is
                 not confirmed.
             UnsupportedVersionError: It comes from a newer program version (exit code 6).
-            BlockedError: A job runs (exit code 7).
+            BlockedError: A job runs (exit code 7); not for a dry run without `verify`, which
+                only reads the archive's head.
             ConfigError: It holds an external database, but this installation has none.
         """
         if (name is None) == (from_ is None):
@@ -158,7 +159,8 @@ class RestoreBackup:
         if self._strict and (not dry_run or self._key.from_secret):
             check_signer(name, header.signer, own, signed_by)
         files = tuple(f.path for f in manifest.files)
-        self._refuse_while_jobs_run()
+        if verify or not dry_run:  # a preview of the head alone reads nothing a job changes
+            self._refuse_while_jobs_run()
         # The whole archive is checked before anything changes, so that a damaged one never
         # costs a safety backup or a clean-up (BAK-04).
         if verify or not dry_run:

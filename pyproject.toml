@@ -3,7 +3,7 @@
 
 [project]
 name = "aquarium"
-version = "1.1.0"
+version = "1.1.1"
 description = "Rule set and template for building larger Python programs as Docker containers with any AI tool."
 readme = "README.md"
 requires-python = "==3.15.*"
@@ -342,6 +342,7 @@ extend-exclude = [
     "THIRD_PARTY_NOTICES.md",
     "config/build/bundled_runtime.toml",
     "README.de.md",  # the template's README in German, removed in the setup step (SET-04)
+    "BEFORE_YOU_START.de.md",  # its notes before the start in German, removed there as well
     "config/frontend/i18n/de.json",  # aquarium:language de
     "docs/reference/",
     "frontend/package-lock.json",

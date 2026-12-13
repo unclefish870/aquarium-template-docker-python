@@ -472,6 +472,32 @@ def test_a_job_that_ended_by_itself_hands_over_to_its_caller_and_a_stopped_one_d
     assert finished == [job]  # stopped by its caller: nothing it handed over counts
 
 
+def test_run_one_answers_the_number_a_restore_gave_its_job_in_the_restored_data() -> None:
+    """BAK-04, DAT-10: the waiting command line looks there, never at another job of its number."""
+    store, processes, clock, _ = _setup(cores=3)
+    original = clock.sleep
+    job = _backup(store)
+
+    def sleep(seconds: float) -> None:
+        original(seconds)
+        if job in processes.started:
+            processes.started[job].end(0)
+
+    executor = JobExecutor(
+        store,
+        processes,
+        policies={},
+        grace=GRACE,
+        capacity=FakeCapacity(),
+        paused=lambda: False,
+        now=lambda: store.now,
+        finished=lambda _job: 7,
+        clock=clock,
+        sleep=sleep,
+    )
+    assert executor.run_one(job, lambda: False) == 7
+
+
 def test_run_one_waits_for_the_next_attempt_of_a_retried_job() -> None:
     store, processes, clock, _ = _setup()
     job = _backup(store)

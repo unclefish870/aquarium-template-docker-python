@@ -31,6 +31,11 @@
   <a href="#faq">FAQ</a>
 </p>
 
+> **New to building software with AI agents?** Aquarium builds programs that are meant to run for years, and that
+> takes time: the agent tests a lot, your computer has work to do, and the first version will still have bugs, which
+> the tests then help to find. Please read [Before you start](BEFORE_YOU_START.md) first: a few honest notes on time,
+> cost and what to expect.
+
 Aquarium is a starting point for programs that are meant to stay: a complete web app with a command line and an API,
 running in one container on your home server or NAS. It supplies the part underneath: processes that are supervised,
 data that is backed up, caches and logs that stay within bounds, and a build you can repeat.
@@ -256,6 +261,9 @@ reads [`AGENTS.md`](AGENTS.md), loads the Aquarium skills and starts with five s
 program or a conversion, where it will run, the architecture, and your AI tools. Then it listens, asks what is still
 open, writes a plan and waits for your approval. Only then does it build: first the setup step that turns the
 template into your project, then one milestone after another.
+
+On Windows with WSL, or with a Linux VM on a Mac, the agent can leave a signpost in a folder of your choice on Windows
+or macOS, so that every AI tool you start there finds the project.
 
 ### Just want to look first?
 
@@ -785,22 +793,14 @@ why Django and Granian and not FastAPI, why Tabler, why SQLite inside and why sq
 no Celery and no WebSockets, whether it runs on Windows or macOS, how to convert a program you already have, and
 more.
 
-## About the name and about me
+## About the name
 
-For years my nickname in games and on social media has been unclefish870. It goes back to my star sign, from when
-I was young. So the name was an obvious choice. It also fits the idea.
+The name goes back to a nickname from the star sign Pisces, and it fits the idea. A Docker app is a bit like an
+aquarium: a fixed tank that you arrange inside as you like, with the fish you choose. But the tank has to do its job
+first: stay watertight, keep the pump running, keep the water moving and the temperature stable. That is the part
+Aquarium hands you finished. What lives in it is yours.
 
-To me a Docker app is a bit like an aquarium: a fixed shell that you are free to arrange inside, and you decide
-which fish live in it. But a tank has to do its job first. It has to be watertight. It needs a pump that keeps
-running, because when the pump stops, the fish die. The water has to circulate, someone has to keep an eye on the
-oxygen, the temperature has to stay stable, and depending on the fish so do the salinity or the hardness and the pH.
-
-That is the part I want to hand you finished: a tank that works. What lives in it, what it is for and how it looks
-inside is yours.
-
-I am Andreas, a developer and an open source fan, and I enjoy what AI agents make possible. Aquarium is my attempt to
-take the worry about the foundation off your hands. You build the program, its logic and what it does. I supply the
-tested foundation, made for working with agents, and I have been running it 24/7 myself for a long time.
+Aquarium comes from a working developer who has been running it around the clock for a long time.
 
 ## What is next
 

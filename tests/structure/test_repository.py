@@ -1240,6 +1240,7 @@ _OTHERS_SPELLING = re.compile(r"Cancel" r"ledError|\.cancel" r"led\(\)|LICEN" r"
 _OTHERS_TEXTS = (
     "LICENSE",
     "README.de.md",
+    "BEFORE_YOU_START.de.md",
     "config/frontend/i18n/de.json",
     "config/build/debian_runtime.toml",
     "src/app/entrypoints/web/static/vendor/",

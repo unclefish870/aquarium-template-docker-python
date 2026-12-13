@@ -70,6 +70,10 @@ Compose refuses without an extra permission, so `scripts/dev --prepare` builds i
   the Ubuntu window, in the project's folder); then open the dev container.
 - **A full Linux VM on a Mac** (UTM, Parallels Desktop, VMware Fusion): the project lives in the VM; VS Code connects
   with "Remote - SSH" and opens the dev container there.
+- **A signpost on the host:** an AI tool started on Windows or macOS opens a folder there and would find nothing. On
+  request the agent writes a small signpost folder, for example `Projects\<program>` in the Windows user folder: its
+  `AGENTS.md` leads every agent started there to the project, and a double-click on `Open <program>.cmd` opens VS Code
+  in it (SET-05).
 
 ## AI tools and hooks
 

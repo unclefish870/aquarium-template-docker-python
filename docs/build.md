@@ -78,10 +78,11 @@ deleted image upstream changes nothing.
 
 By exception to installing from PyPI or npm (REL-03), a package may be archived unmodified in the attachments of the
 release (`from = "release"`) with its license files beside it when a holistic review (adoption, maintainer base, currency and
-fit to current versions — age alone is never a reason) meets one of four grounds: (1) no dependable registry or
+fit to current versions — age alone is never a reason) meets one of five grounds: (1) no dependable registry or
 official download path, (2) uncertain alpha/pre-stable foundation with minimal adoption, (3) unmaintained for at least
-three years with no maintained replacement chosen and working only with our glue code, or (4) dubious installers run
-during installation. The build takes each entry only from the local toolchain (`[tool.uv.sources]`, no fallback to
+three years with no maintained replacement chosen and working only with our glue code, (4) dubious installers run
+during installation, or (5) a wheel that links a library in statically whose license the program cannot meet in that
+form, then built from the unchanged source archive against the shared library of the Debian snapshot. The build takes each entry only from the local toolchain (`[tool.uv.sources]`, no fallback to
 the registry), while `pip-audit` still checks every package by name and version. Every package update reviews whether
 an exception can return to its registry; a structural test keeps `config/build/targets.toml`, `pyproject.toml` and
 this table in agreement.
