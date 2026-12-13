@@ -31,10 +31,11 @@
   <a href="#faq">FAQ</a>
 </p>
 
-> **New to building software with AI agents?** Aquarium builds programs that are meant to run for years, and that
-> takes time: the agent tests a lot, your computer has work to do, and the first version will still have bugs, which
-> the tests then help to find. Please read [Before you start](BEFORE_YOU_START.md) first: a few honest notes on time,
-> cost and what to expect.
+> **New to building software with AI agents?** Aquarium makes the methods of professional software development
+> available to you and builds programs that are meant to run for years. That takes time: the agent tests a lot, your
+> computer has work to do, and the first version will still have bugs, which the tests then help to find. Please read
+> [Before you start](BEFORE_YOU_START.md) first: what Aquarium opens up for you, and a few honest notes on time, cost
+> and what to expect.
 
 Aquarium is a starting point for programs that are meant to stay: a complete web app with a command line and an API,
 running in one container on your home server or NAS. It supplies the part underneath: processes that are supervised,
