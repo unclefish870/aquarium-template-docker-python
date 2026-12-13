@@ -2,6 +2,125 @@
 
 All notable changes to Aquarium are documented in this file.
 
+## [1.1.0] - 2026-12-13
+
+### Highlights
+
+The program's working data can now live in MariaDB, MySQL or a SQLite file as well as in PostgreSQL, and a backup takes
+any of the four along in one form that restores into any other: a program can start on a SQLite file and move to a
+server later. External folders can be on WebDAV and SFTP servers, behind the same file gateway as a mounted folder.
+Django 6.1.4 closes seven advisories: load this version now and carry out its security step first.
+
+### Security
+
+- **Django 6.1.4 (seven advisories, two of them high):** the high ones are SQL injection through lookups and a file
+  write through `RasterField`. Aquarium Core uses none of the affected paths, but a module of a project may, and the
+  full gates refuse 6.1.3. django-stubs and django-stubs-ext go to 6.1.3.
+
+### Added
+
+- **MariaDB, MySQL and SQLite as the external database:** `DB_DIALECT` chooses `postgresql+psycopg` (default),
+  `mariadb+pymysql` (from 10.11), `mysql+pymysql` (from 8.4) or `sqlite`, a file on a local disk (network and FUSE
+  file systems are refused). The four behave the same for a module: one contract, one chain of revisions, one list of
+  column types. MariaDB and MySQL cannot take back a changed table, so they migrate only with `migrate external`.
+  `compose.database.yaml` has the profiles `mariadb` and `mysql` beside `postgres` (DAT-02, DAT-13).
+- **Column types that come back as written:** `app.platform.gateways.relational_gateway.types` holds the types every
+  model uses (`ShortText`, `Exact`, `BigNumber`, `FloatNumber`, `JsonValue`, `Bytes` and the rest); a value that does
+  not fit is refused, never cut, and a test keeps models and revisions to them (DAT-13).
+- **Backups of every external database, and moving to another one:** the backup's second part reads each of the four
+  databases from one moment, in ten kinds of columns with one form each, and restores into any other. MariaDB and
+  MySQL keep the old tables beside the new ones and take them back after a failure; if the server or the program
+  ends in between, a marker names the backup to restore, the program refuses to work with half a database, and
+  `status` says so (`restore_interrupted`). Foreign keys on the same table and in a circle need no `DEFERRABLE` (BAK-02,
+  BAK-04, BAK-09).
+- **External folders on WebDAV and SFTP servers:** an entry of `external_paths` can name a connection to a file server
+  instead of a mounted folder. Writes are atomic through a part file, names are checked, links are refused, and the
+  health is checked every half minute. SFTP signs in with a password or a key (a key only as a Docker secret) and
+  trusts only a pinned host key; `sftp://user@host/` is the server's root, without the slash the user's home. The
+  status page and `status` show such a folder's reach `remote` and whether it knows its free space and can set the
+  times of a file (DAT-01, UI-20, STK-06).
+- **Calls to other services in every program:** the one way out, the connections with their webhooks and the remote
+  folders are part of Aquarium Core and no longer the building block `external-connections` (BLK-01, BLK-02, PLN-05).
+- **Releases on runners of the project's own:** `release.yml` builds on the runners named by `RELEASE_RUNNER_X86_64`
+  and `RELEASE_RUNNER_AARCH64`; validating the tag and publishing stay on GitHub-hosted runners (REL-07).
+
+### Changed
+
+- **`DB_PORT` defaults to 0,** the usual port of the database: 5432 for PostgreSQL, 3306 for MariaDB and MySQL.
+- **Whole numbers are `BigNumber`:** `Integer` is no longer among the allowed column types, `Mapped[int]` maps to
+  `BigNumber`, and `BigNumber` refuses what 64 bits cannot hold. `FloatNumber` and `JsonValue` replace `Double` and
+  `JSON`, which each database keeps in its own way; JSON holds up to 30 levels, as MariaDB 10.11 holds no more.
+- **The part of a backup with the external database has a new form.** This version does not read the one of 1.0, and
+  1.0 does not read the new one; `restore <name> --internal-only` restores `/config` in both directions. A column, a
+  sequence or a type that only one database has fails the backup by name instead of being left out.
+- **Answers that may grow:** the kinds of sign-in of a connection (new: `password`, `key`) and the reach of a folder
+  (new: `remote`) carry `x-extensible-enum` in the API document; a client of the API accepts values it does not know.
+- **The README** names every kind of storage the file gateway supports (local folders, mounted shares such as SMB/CIFS
+  and NFS, WebDAV, SFTP) and the four databases, and explains how to change the database and keep the data.
+
+### Fixed
+
+- **Docker access first:** `scripts/dev` stops before loading anything when the engine does not answer this user and
+  says how to check it; `scripts/doctor` names the root rights of the `docker` group too (CTR-01).
+- **A private template:** `update_standards check` names `gh release view` on the host as the way to read its
+  releases (REL-13).
+- **Connections:** an address with an open bracket is refused as invalid; the dialog for a key kept as a Docker secret
+  offers only Close.
+- **Restores of an external database** have one commit point, also after a lost answer, a new connection or a repeated
+  attempt.
+- **The workbench:** the example table fits its card.
+- **MCP with Cursor:** `docs/mcp.md` says how to keep the token so that Cursor sends it: Cursor leaves a variable whose
+  name ends in `_TOKEN` or `_KEY` unresolved.
+
+### Code changes
+
+Carry these steps out in a project built with 1.0.1 (one built with 1.0.0 carries out the steps of 1.0.1 first). The
+files come from the tag `v1.1.0` of the template (`git -C <template checkout> show v1.1.0:<path>`, or the release's
+source archive). The security step comes first, as a commit of its own (`fix(core): update Django to 6.1.4`); the
+others follow as one step (`fix(core): apply the code changes of Aquarium 1.1.0`).
+
+1. **Security: Django 6.1.4.** In `pyproject.toml`, `django==6.1.4` and in the dev group `django-stubs==6.1.3`; then
+   `scripts/dev --no-build uv lock` (it takes django-stubs-ext 6.1.3 along) and `scripts/licenses generate`. In
+   `src/app/modules/connections/adapters/models.py`, `sealed_secret` is typed
+   `models.BinaryField[bytes | None, bytes | memoryview | None]`, as the new stubs read it; every reader already turns
+   it into bytes. `scripts/gates fast`, then the commit.
+2. **Make a backup before the next steps** and keep it: once the code of step 3 is in, only `/config` of it can be
+   restored (`restore <name> --internal-only`).
+3. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.0.1 v1.1.0 -- src frontend/src
+   frontend/tests tests scripts docs .github Dockerfile` lists them: take each changed (`M`) and new (`A`) file whose
+   owner in `config/build/blocks.toml` of `v1.1.0` is Aquarium Core, a building block the project kept, or a UI
+   language it has; remove the deleted ones (`D`). A file the project changed itself: merge the change in, never
+   overwrite it. Among them are the new revision
+   `src/app/modules/connections/adapters/migrations/0003_connection_host_key.py`, which the next start applies, and
+   `src/app/bootstrap.py` (the project's own wiring stays in `src/app/wiring.py`).
+4. **A project that removed the block `external-connections`** gets it back, as it is part of Aquarium Core now: take
+   every path the block had in `config/build/blocks.toml` of `v1.0.1` (the module `connections`, the
+   `platform/outgoing*.py` files, `frontend/src/connections/` and their tests) from `v1.1.0`, with its texts.
+5. **The shared files, by hand, keeping the project's own entries:**
+   - `pyproject.toml`: the packages `asyncssh==2.24.2`, `pymysql==1.2.4`, `sshfs==2026.11.1` and `webdav4==0.11.0`;
+     `requests`, `httpx` and `anyio` without the marker of the block; the mypy override for `pymysql`, `pymysql` in
+     `DEP002`, and the new names in the vulture list, all as in `v1.1.0`;
+   - `config/build/blocks.toml`, `config/build/licenses.toml` (EPL-2.0 and asyncssh), `config/build/targets.toml`
+     (`[mariadb]`, `[mysql]`, `[rclone]`), `config/build/environment.toml`, `config/build/blocked.toml`,
+     `config/build/data_map.toml`, `config/backend/app_config.yaml` and `config/settings/settings.xml`, as in `v1.1.0`;
+   - `.env.example` (`DB_DIALECT`, `DB_PORT=0`), `compose.yaml` and `compose.database.yaml`;
+   - `config/frontend/i18n/en.json` and every other language the project has: the new and changed keys of `v1.1.0`.
+
+   Then `scripts/dev --no-build uv lock`, `scripts/licenses generate` and `scripts/dev python
+   scripts/generate_docs.py` (it writes `docs/cli.md`, `docs/openapi.json` and `frontend/src/api/generated.ts`).
+6. **The project's own models:** every column takes its type from `app.platform.gateways.relational_gateway.types`
+   (DAT-13): `BigNumber` instead of `Integer` (also for `Mapped[int]`), `FloatNumber` instead of `Double`, `JsonValue`
+   instead of `JSON`, nothing from `sqlalchemy.dialects`. A column, a sequence or a type that only PostgreSQL has
+   fails the backup; replace it with one of the list. Each change is a revision of its own (`scripts/dev
+   scripts/external_migration.py new "<what it changes>"`); `tests/unit/platform/test_relational_gateway_tables.py`
+   checks models and revisions.
+7. **Settings:** a project that set `DB_PORT` keeps its value; 0 now means the database's usual port. Code of the
+   project that reads the sign-in kind of a connection or the reach of a folder accepts the new values `password`,
+   `key` and `remote`, and values it does not know.
+8. `scripts/gates full` (it runs the file area contract against a WebDAV and an SFTP server, and with the block
+   `external-db` the database contract against MariaDB, MySQL, PostgreSQL and SQLite), then the commit with "Current
+   state" (GIT-12). Make a new backup at once: it is the first one in the new form.
+
 ## [1.0.1] - 2026-12-11
 
 ### Highlights

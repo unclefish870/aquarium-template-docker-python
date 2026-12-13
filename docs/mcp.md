@@ -258,6 +258,10 @@ Over the network with a token from the environment:
 }
 ```
 
+As of this release, Cursor leaves `${env:NAME}` unresolved when the name ends in `_TOKEN` or `_KEY` and sends the text
+as it stands, which the program answers with 401: for Cursor, keep the token in a variable whose name ends otherwise,
+such as `AQUARIUM_MCP_BEARER`, and name that one in `headers`.
+
 Over the network with the sign-in: leave out `headers`; Cursor offers the sign-in in its MCP settings.
 
 ### VS Code with GitHub Copilot
