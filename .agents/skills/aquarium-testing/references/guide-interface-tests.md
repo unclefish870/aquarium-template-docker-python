@@ -123,7 +123,10 @@ added for a test.
 
 A journey through the project's own view is a browser test when the user chose browser tests at setup (QUA-14) or an
 acceptance criterion can only be proved in a real browser; otherwise its Vitest tests and the browser checks of
-every page prove it. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
+every page prove it. With browser tests chosen, each main task of `docs/functional-spec.md` gets one journey through
+the real server from the first screen to the end the user sees, with a partial success (some items fail) and the
+page saying what comes next. Green component tests do not show that a person who does not know the technical names
+finds the way. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
 once per run, starts `serve` with Granian and its worker on a free port, sets up the first account `admin` and hands
 out:
 

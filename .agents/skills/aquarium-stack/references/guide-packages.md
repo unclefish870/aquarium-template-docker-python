@@ -97,13 +97,15 @@ fast`. A whole building block is removed with `scripts/prune <block>`, never pac
 ## 6. The self-provided exception
 
 A package normally comes from PyPI or npm. It is archived in the attachments of the release instead only after a holistic
-review (adoption, maintainers, currency, fit with current versions; age alone is never a reason) finds one of four
+review (adoption, maintainers, currency, fit with current versions; age alone is never a reason) finds one of five
 grounds, and only with the user's approval (REL-03):
 
 1. no dependable registry or official download path;
 2. an uncertain foundation (alpha or pre-stable, minimal adoption) the program still relies on;
 3. unmaintained for at least three years, no maintained replacement chosen, and working only through the program's own glue code;
-4. dubious installers run during installation.
+4. dubious installers run during installation;
+5. the registry's wheel links a library in statically whose license the program cannot meet in that form (an LGPL
+   library a user must be able to replace).
 
 It is archived unchanged as a wheel (or built from the unchanged upstream source in a disposable container when no
 wheel exists) with its license files; `[tool.uv.sources]` points only at the local file, with no fallback to the
@@ -112,6 +114,15 @@ condition; a structural test keeps the three in agreement. Fixes stay in the glu
 only as the controlled exception of STK-08 (one patch file, a local version label, an ADR). Every
 update reviews whether it can return to its registry. The template's two examples are `adaptive-concurrency` (ground
 2) and `tinydb-smartcache` (ground 3).
+
+**Built from the source archive (ground 5).** In a disposable container from the base image, without network once the
+inputs are there: the unchanged source archive from PyPI and its build backend, both checked by SHA-256, Python from
+the toolchain, and the `-dev` packages of the library from the same Debian snapshot. Build one wheel per architecture
+of `[toolchain] architectures`, check with `ldd` that it links the shared library and with one call that it imports
+and works, and keep the recipe as a script of the project. The library's runtime package goes into the group
+`runtime` of `[debian_packages]`; `scripts/update_toolchain update` then adds its Debian source packages (REL-04).
+Each entry's `source` names the source archive, its exit condition the registry's wheel that links the library as a
+shared one.
 
 ## 7. When it fails
 

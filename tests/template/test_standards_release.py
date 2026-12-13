@@ -12,6 +12,7 @@ import yaml
 
 import prune
 import standards_release as rel
+import update_standards as std
 from blocks import BLOCKS, ROOT
 
 _MARK = "aquarium"
@@ -227,6 +228,72 @@ def _released_tree(tmp_path: Path) -> Path:
     ):
         _git(tree, "commit", "-q", "--allow-empty", "-m", subject)
     return tree
+
+
+def test_every_file_of_aquarium_core_since_the_last_tag_is_in_a_step(tmp_path: Path) -> None:
+    """REL-12: a project takes code only through Code changes; a file no step brings stays old."""
+    tree = tmp_path / "tpl"
+    (tree / prune.MANIFEST_PATH).parent.mkdir(parents=True)
+    (tree / prune.MANIFEST_PATH).write_text(
+        '[core]\nfiles = ["src/**", "tests/**", "uv.lock", ".agents/**"]\n'
+        '[template_only]\nfiles = ["README.md"]\n',
+        encoding="utf-8",
+    )
+    for name in ("src/app/a.py", "src/app/b.py", "tests/test_a.py", "uv.lock", "README.md"):
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text("1\n", encoding="utf-8")
+    _git(tree, "init", "-q", "-b", "main")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "feat: first version")
+    _git(tree, "tag", "v1.0.0")
+    for name in ("src/app/a.py", "tests/test_a.py", "uv.lock", "README.md", ".agents/x/SKILL.md"):
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text("2\n", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "fix: change a")
+    version = std.parse_version("1.0.1")
+
+    def check(steps: str | None) -> list[str]:
+        section = "## [1.0.1]\n\n### Fixed\n\n- A.\n"
+        section += "" if steps is None else f"\n### Code changes\n\n{steps}\n"
+        return rel._check_code_changes(tree, version, None, section)
+
+    assert check(None) == ["1.0.1 changes Aquarium Core but has no Code changes section (REL-12)"]
+    missing = check("1. Take `src/app/a.py`; then `scripts/dev --no-build uv lock`.")
+    assert missing == [
+        "tests/test_a.py changed since v1.0.0, but no step of Code changes for 1.0.1 brings it "
+        "(REL-12)"
+    ]
+    assert check("1. Take `src/app/a.py` and `tests/test_a.py`; then `uv lock`.") == []
+    listed = "1. `git -C <template> diff --name-status v1.0.0 v1.0.1 -- src\n   tests` lists them."
+    assert check(listed) == [
+        "uv.lock changed since v1.0.0, but no step of Code changes for 1.0.1 brings it (REL-12)"
+    ]
+
+
+def test_a_file_that_changed_only_its_version_needs_no_step(tmp_path: Path) -> None:
+    """REL-12: the update sets the standards version, the project version is the project's own."""
+    tree = tmp_path / "tpl"
+    (tree / prune.MANIFEST_PATH).parent.mkdir(parents=True)
+    (tree / prune.MANIFEST_PATH).write_text(
+        '[core]\nfiles = ["pyproject.toml", "uv.lock"]\n', encoding="utf-8"
+    )
+    (tree / "pyproject.toml").write_text('name = "a"\nversion = "1.1.0"\n', encoding="utf-8")
+    (tree / "uv.lock").write_text('version = "1.1.0"\nrequires = "x"\n', encoding="utf-8")
+    _git(tree, "init", "-q", "-b", "main")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "feat: first version")
+    _git(tree, "tag", "v1.1.0")
+    (tree / "pyproject.toml").write_text('name = "a"\nversion = "1.1.1"\n', encoding="utf-8")
+    (tree / "uv.lock").write_text('version = "1.1.1"\nrequires = "y"\n', encoding="utf-8")
+    _git(tree, "commit", "-q", "-am", "chore(release): prepare v1.1.1")
+    section = "## [1.1.1]\n\n### Fixed\n\n- A.\n\n### Code changes\n\n1. Nothing else.\n"
+
+    problems = rel._check_code_changes(tree, std.parse_version("1.1.1"), None, section)
+
+    assert problems == [
+        "uv.lock changed since v1.1.0, but no step of Code changes for 1.1.1 brings it (REL-12)"
+    ]
 
 
 _LOG_110 = (

@@ -749,10 +749,14 @@ def _queued(  # noqa: PLR0913 - what the wait needs of the call
     label = output.translator.text("cli.progress_label", job=job)
     with output.progress(label) as bar, queue.interruption.watch() as interrupted:
         watch = interrupted if bar is None else _watching(queue, job, bar, interrupted)
-        ran = not queue.worker_runs() and queue.executor(level).run_one(
-            job, watch, restarted=restarted
+        ran = (
+            None
+            if queue.worker_runs()
+            else queue.executor(level).run_one(job, watch, restarted=restarted)
         )
-        ended = queue.store.get(job) if ran else _wait(app, job, watch, output)
+        if ran is not None:  # a restore's job may have a new number in the restored data
+            job = ran
+        ended = queue.store.get(job) if ran is not None else _wait(app, job, watch, output)
     if command.replaces_data and ended is not None and ended.command != command.key:
         ended = None  # the restored job table has another job of that number
     return _job_outcome(app, command, job, ended, output, as_json=as_json, hand_over=hand_over)

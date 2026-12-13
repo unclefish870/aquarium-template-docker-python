@@ -186,14 +186,15 @@ def run_job(app: Application, number: int) -> ExitCode:
     return code
 
 
-def finish_restore(app: Application, by: str, finish: Callable[[str], object | None]) -> bool:
+def finish_restore(app: Application, by: str, finish: Callable[[str], object | None]) -> int | None:
     """Switches a restore its job handed over to this process, and enters the job again (BAK-04).
 
     `serve`'s switch calls it before anything else, the caller of a job once the job's process
     ended (platform/restore_handover.py). The job table is the backup's afterward: the job is
-    entered into it again with its result. A failed switch leaves the data as it was and ends the
-    job with its error there. The job's call was audited when it ran (LOG-14); the switch is no
-    call of its own.
+    entered into it again with its result, under a new number when the backup's jobs hold its own;
+    a command line that waits for it finds it there. A failed switch leaves the data as it was
+    and ends the job with its error there. The job's call was audited when it ran (LOG-14); the
+    switch is no call of its own.
 
     Args:
         app: The wired program.
@@ -202,23 +203,23 @@ def finish_restore(app: Application, by: str, finish: Callable[[str], object | N
             none was handed over to this process.
 
     Returns:
-        Whether a restore was handed over to this process.
+        The job's number after the switch, `None` when no restore was handed over to this process.
     """
     queue = app.queue
     handover = restore_handover.read(app.paths.run)
     if queue is None or handover is None or handover.by != by:
-        return False
+        return None
     job = queue.store.get(handover.job)  # from the job table before the switch
     try:
         if finish(by) is None:
-            return False
+            return None
     except AppError as error:
         store_events()
         failure = _failed(error)
         queue.store.complete(
             handover.job, status="finished", exit_code=error.exit_code, error=failure
         )
-        return True
+        return handover.job
     except Exception:
         error_id = new_error_id()
         logger.critical(Event.UNEXPECTED_ERROR, exc_info=True, extra={"error_id": error_id})
@@ -227,11 +228,14 @@ def finish_restore(app: Application, by: str, finish: Callable[[str], object | N
         queue.store.complete(
             handover.job, status="finished", exit_code=failure.exit_code, error=failure
         )
-        return True
+        return handover.job
     store_events()
-    if job is not None:
-        queue.store.restored(job, exit_code=handover.exit_code, result=handover.result)
-    return True
+    if job is None:
+        return handover.job
+    restored = queue.store.restored(job, exit_code=handover.exit_code, result=handover.result)
+    if restored != job.id:  # the command line `serve` starts again waits for the new number
+        restore_handover.renumber_calls(app.paths.run, job.id, restored)
+    return restored
 
 
 def store_events() -> None:

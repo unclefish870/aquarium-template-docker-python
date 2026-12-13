@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+import licenses as license_tool
 import prune
 import setup as setup_tool
 from blocks import ROOT, TEMPLATE
@@ -658,6 +659,52 @@ def test_a_document_of_the_skeleton_has_the_frame(
     ]
     assert headings == [first, last]
     assert "Overview" not in (tmp_path / "SECURITY.md").read_text(encoding="utf-8")
+
+
+def test_a_setup_run_again_gives_the_project_its_files_from_the_first_run(tmp_path: Path) -> None:
+    """BLK-03, SET-01: a setup that stopped wrote the skeleton; the next run still owns it."""
+    config = setup_tool.SetupConfig(
+        name="app",
+        description="d",
+        owner="o",
+        git_variant="github",
+        repository="https://github.com/u/app",
+        publishes=True,
+        doc_languages=("en", "de"),
+    )
+    (tmp_path / setup_tool.DEPENDABOT_TEMPLATE).parent.mkdir(parents=True)
+    (tmp_path / setup_tool.DEPENDABOT_TEMPLATE).write_text("version: 2\n", encoding="utf-8")
+    first = setup_tool._ensure_doc_skeleton(tmp_path, config)
+    first += setup_tool._write_dependabot(tmp_path, config)
+    assert setup_tool._ensure_doc_skeleton(tmp_path, config) == []  # the run that comes again
+    assert setup_tool._write_dependabot(tmp_path, config) == []
+    starts = setup_tool._project_starts(tmp_path, config)
+    assert sorted(starts) == sorted(first)
+    assert {"docs/glossary.md", "SECURITY.md", ".github/dependabot.yml"} <= set(starts)
+    manifest = tmp_path / prune.MANIFEST_PATH
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / prune.MANIFEST_PATH, manifest)
+    assert setup_tool._write_project_section(tmp_path, starts, [])
+    owners = prune.load_manifest(tmp_path)
+    for rel in ("docs/ui.md", "docs/glossary.md", ".github/dependabot.yml"):
+        assert prune.file_owner(owners, rel) == "project", rel
+
+
+def test_a_setup_stops_before_any_change_when_the_license_inventory_would(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SET-01, LIC-05: missing npm packages stop it at the start, not after the prune."""
+
+    def missing(_root: Path) -> None:
+        raise license_tool.InventoryError("frontend/node_modules/vue is missing")
+
+    monkeypatch.setattr(license_tool, "collect_shipped", missing)
+    config = setup_tool.SetupConfig(
+        name="app", description="d", owner="o", git_variant="local-only", publishes=False
+    )
+    with pytest.raises(license_tool.InventoryError):
+        setup_tool.apply_setup(tmp_path, config, dry_run=False, relock=False, regenerate=True)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_the_created_documents_join_the_map_in_reading_order(tmp_path: Path) -> None:

@@ -573,6 +573,40 @@ _TOO_FAINT = """async ([png, texts]) => {
 }"""
 
 
+# aquarium:begin block external-access
+def _every_operation_drawn(page: Page) -> None:
+    """Gives the page its whole height as its window, so that Swagger UI draws every operation.
+
+    From 150 groups and operations together Swagger UI draws only those in the window; a project
+    reaches that soon (UI-14, UI-18). The count of the contract says that none is left out.
+    """
+    paths = page.request.get("/api/openapi.json").json()["paths"]
+    operations = sum(
+        isinstance(operation, dict) and "operationId" in operation
+        for path in paths.values()
+        for operation in path.values()
+    )
+    width = page.evaluate("innerWidth")
+    for _ in range(5):  # each new height may draw more, which makes the page longer again
+        height = page.evaluate("document.documentElement.scrollHeight")
+        page.set_viewport_size({"width": width, "height": height})
+        if page.evaluate("document.documentElement.scrollHeight") == height:
+            break
+    expect(page.locator(".swagger-ui .opblock")).to_have_count(operations)
+
+
+def _scrolled_to_operation(page: Page, path: str) -> None:
+    """Scrolls the reference until the operation is drawn, as a person reaches it in a long one."""
+    shown = page.locator(".opblock-summary-path").get_by_text(path, exact=True)
+    for _ in range(100):
+        if shown.count():
+            return
+        page.evaluate("window.scrollBy(0, innerHeight / 2)")
+        page.wait_for_timeout(100)
+    pytest.fail(f"{path} is never drawn")
+
+
+# aquarium:end block external-access
 def _steady_texts_and_shot(
     page: Page, *, disabled: bool = False
 ) -> tuple[list[dict[str, Any]], bytes]:
@@ -616,6 +650,10 @@ def test_every_text_of_the_workbench_keeps_its_contrast_as_drawn(
     page.goto(path)
     expect(page.locator(ready).first).to_be_visible()
     page.wait_for_load_state("networkidle")
+    # aquarium:begin block external-access
+    if path == "/app/admin/api":
+        _every_operation_drawn(page)
+    # aquarium:end block external-access
     page.evaluate("document.fonts.ready.then(() => true)")
     texts, shot = _steady_texts_and_shot(page)
     too_faint = page.evaluate(_TOO_FAINT, [base64.b64encode(shot).decode("ascii"), texts])
@@ -1198,13 +1236,16 @@ def test_the_api_reference_renders_under_the_csp_on_the_tokens(
     reference = page.locator(".api-reference")
     expect(reference).to_have_attribute("lang", "en")
     expect(reference.locator(".opblock").first).to_be_visible(timeout=15_000)
-    expect(reference.get_by_text("/api/v1/dir/job", exact=True)).to_be_visible()
-    method = reference.locator(".opblock-get .opblock-summary-method").first
+    _scrolled_to_operation(page, "/api/v1/dir/job")
+    exact = page.get_by_text("/api/v1/dir/job", exact=True)
+    job = reference.locator(".opblock-get").filter(has=exact)
+    expect(job.get_by_text("/api/v1/dir/job", exact=True)).to_be_visible()
+    method = job.locator(".opblock-summary-method")
     background = method.evaluate("element => getComputedStyle(element).backgroundColor")
     assert background == rgb(expected["color-accent"])
     # The server runs from a Git checkout, in development mode: "Try it out" is there.
-    reference.locator(".opblock-summary").first.click()
-    expect(reference.get_by_role("button", name="Try it out")).to_be_visible()
+    job.locator(".opblock-summary").click()
+    expect(job.get_by_role("button", name="Try it out")).to_be_visible()
     next(pages, None)  # closes the browser and checks the console
 
 

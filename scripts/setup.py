@@ -988,15 +988,20 @@ def _doc_text(config: SetupConfig, parts: tuple[str, str, str, str], rel: str = 
     return f"# {en_title}\n\n{part('en', '##')}\n"
 
 
-def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
-    """Creates the missing documents of DOC-03 in the chosen languages (SET-11, DOC-06, DOC-07)."""
+def _skeletons(config: SetupConfig) -> dict[str, tuple[str, str, str, str]]:
+    """The documents of DOC-03 the project starts with, by path (SET-11, DOC-07)."""
     skeletons = dict(_DOC_SKELETONS)
     if not config.does_publish():
         skeletons.pop("SECURITY.md", None)
     if "de" in config.doc_languages:
         skeletons["docs/glossary.md"] = _GLOSSARY
+    return skeletons
+
+
+def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
+    """Creates the missing documents of DOC-03 in the chosen languages (SET-11, DOC-06, DOC-07)."""
     created: list[str] = []
-    for rel, parts in skeletons.items():
+    for rel, parts in _skeletons(config).items():
         path = root / rel
         if path.is_file():
             continue
@@ -1103,6 +1108,16 @@ def _write_dependabot(root: Path, config: SetupConfig) -> list[str]:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     return [str(DEPENDABOT_PATH)]
+
+
+def _project_starts(root: Path, config: SetupConfig) -> list[str]:
+    """The files the setup writes for the project that are there, whichever run wrote them.
+
+    A setup that stopped, at the license inventory for example, and ran again finds them written
+    already; they are the project's all the same (BLK-03, SET-01).
+    """
+    written = [*_skeletons(config), str(DEPENDABOT_PATH)]
+    return [rel for rel in written if (root / rel).is_file()]
 
 
 def _add_to_map(root: Path, created: list[str]) -> bool:
@@ -1338,6 +1353,16 @@ def _fill_dry_run_report(
     return report
 
 
+def _inventory_ready(root: Path, *, needed: bool) -> None:
+    """Checks that what the license inventory reads is there, before anything changes.
+
+    A setup that stopped at the inventory, for npm packages not installed, would leave a pruned
+    tree behind (SET-01, LIC-05).
+    """
+    if needed:
+        license_tool.collect_shipped(root)
+
+
 def apply_setup(
     root: Path,
     config: SetupConfig,
@@ -1353,6 +1378,7 @@ def apply_setup(
     lists what would change and writes nothing.
     """
     config.validate()
+    _inventory_ready(root, needed=regenerate and not dry_run)
     selection = _build_prune_selection(root, config)
     report = SetupReport(
         pruned_blocks=sorted(selection.blocks),
@@ -1399,7 +1425,7 @@ def apply_setup(
     if regenerate:
         license_tool.generate(root)
         report.updated_files.extend(["THIRD_PARTY_NOTICES.md", "reference/seed/reference.tinydb"])
-    if _write_project_section(root, [*created, *dependabot], report.git_files):
+    if _write_project_section(root, _project_starts(root, config), report.git_files):
         report.updated_files.append(str(prune.MANIFEST_PATH))
     if not report.orphans:
         report.core_recorded = _record_core_green(root)

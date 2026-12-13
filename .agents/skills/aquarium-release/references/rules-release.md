@@ -138,18 +138,21 @@ come from their source, loaded in `fetch`, never at container start.
 
 **Self-provided packages.** By exception, a package that would normally come from PyPI or npm may be archived with the
 toolchain of the release (`from = "release"`) when a holistic review of adoption, maintainer base, currency and fit to
-current versions meets one of four grounds — **age alone is never a reason**:
+current versions meets one of five grounds — **age alone is never a reason**:
 
 1. no dependable registry or official download path, or pieces gathered from unofficial places;
 2. uncertain foundation (alpha or pre-stable status with minimal adoption that the program still relies on);
 3. unmaintained for at least three years with no maintained replacement chosen, **and** it works with current versions
    only through the program's own glue code;
-4. the package runs dubious installers of its own during installation.
+4. the package runs dubious installers of its own during installation;
+5. the registry's wheel links a library in statically whose license the program cannot meet in that form, such as an
+   LGPL library a user must be able to replace.
 
 Every self-provided package requires the user's approval and a license that permits redistribution (LIC-02, REL-04).
 It is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
-unmodified upstream source in a disposable container when no wheel exists) with its `LICENSE` (and `NOTICE`, if any)
-beside it. Fixes stay in the program's own glue code. The one exception is the controlled change inside a package of STK-08:
+unmodified upstream source in a disposable container when no wheel exists or for ground 5, there against the shared
+library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE`
+(and `NOTICE`, if any) beside it. Fixes stay in the program's own glue code. The one exception is the controlled change inside a package of STK-08:
 the unchanged upstream source plus one patch file from `config/build/patches/`, built in a disposable container, with a
 local version label (`1.4.2+patched.1`), a note of the change beside the license and an ADR. Its `[[file]]` entry in `targets.toml` records
 the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`) points exclusively to the local
@@ -275,7 +278,7 @@ before a release": an hour of runners for files that did not change.
 ## REL-07 Publishing a version: only when the project publishes, started for its tag
 
 **Rule.** A version is published only when `permissions` says so (publishing yes, which needs GitHub, PLN-05), and
-every time only after the user's yes (GIT-10). A project that does not publish has versions (REL-08) and no releases,
+every time only after the user's yes or within a standing go for it (GIT-10). A project that does not publish has versions (REL-08) and no releases,
 no pre-releases and no published image.
 
 Pushing a tag publishes nothing. Publishing starts the release workflow for an existing tag `vX.Y.Z` (`gh workflow run

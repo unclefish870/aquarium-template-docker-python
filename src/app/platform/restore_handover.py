@@ -157,6 +157,21 @@ def _forget_old(folder: Path, before: float) -> None:
                 note.unlink()
 
 
+def renumber_calls(run: Path, job: int, restored: int) -> None:
+    """Notes the number a restore's job got in the restored data for the calls that queued it.
+
+    The backup's jobs may hold the job's own number: it is entered again under a new one, and the
+    command line started again after the switch waits for that one.
+    """
+    folder = run / _CALLS
+    if not folder.is_dir():
+        return
+    for note in folder.iterdir():
+        with contextlib.suppress(OSError, ValueError):
+            if int(note.read_text(encoding="utf-8")) == job:
+                note.write_text(str(restored), encoding="utf-8")
+
+
 def job_of_call(run: Path, call: str) -> int | None:
     """The job a command line queued for a restore before it was started again; `None` if none."""
     try:

@@ -1,6 +1,6 @@
 # Aquarium Knowledge 3: Quality, Operations, Stack and Delivery
 
-> Aquarium v1.1.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.1.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Testing and gates, code quality, security, container and deployment, operations, stack and licenses, documentation, releases and external access.
 
 ## Contents
@@ -792,7 +792,10 @@ added for a test.
 
 A journey through the project's own view is a browser test when the user chose browser tests at setup (QUA-14) or an
 acceptance criterion can only be proved in a real browser; otherwise its Vitest tests and the browser checks of
-every page prove it. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
+every page prove it. With browser tests chosen, each main task of `docs/functional-spec.md` gets one journey through
+the real server from the first screen to the end the user sees, with a partial success (some items fail) and the
+page saying what comes next. Green component tests do not show that a person who does not know the technical names
+finds the way. The browser tests are pytest with Playwright's synchronous API. `tests/support/browsing.py` builds the interface
 once per run, starts `serve` with Granian and its worker on a free port, sets up the first account `admin` and hands
 out:
 
@@ -7594,13 +7597,15 @@ fast`. A whole building block is removed with `scripts/prune <block>`, never pac
 ## 6. The self-provided exception
 
 A package normally comes from PyPI or npm. It is archived in the attachments of the release instead only after a holistic
-review (adoption, maintainers, currency, fit with current versions; age alone is never a reason) finds one of four
+review (adoption, maintainers, currency, fit with current versions; age alone is never a reason) finds one of five
 grounds, and only with the user's approval (REL-03):
 
 1. no dependable registry or official download path;
 2. an uncertain foundation (alpha or pre-stable, minimal adoption) the program still relies on;
 3. unmaintained for at least three years, no maintained replacement chosen, and working only through the program's own glue code;
-4. dubious installers run during installation.
+4. dubious installers run during installation;
+5. the registry's wheel links a library in statically whose license the program cannot meet in that form (an LGPL
+   library a user must be able to replace).
 
 It is archived unchanged as a wheel (or built from the unchanged upstream source in a disposable container when no
 wheel exists) with its license files; `[tool.uv.sources]` points only at the local file, with no fallback to the
@@ -7609,6 +7614,15 @@ condition; a structural test keeps the three in agreement. Fixes stay in the glu
 only as the controlled exception of STK-08 (one patch file, a local version label, an ADR). Every
 update reviews whether it can return to its registry. The template's two examples are `adaptive-concurrency` (ground
 2) and `tinydb-smartcache` (ground 3).
+
+**Built from the source archive (ground 5).** In a disposable container from the base image, without network once the
+inputs are there: the unchanged source archive from PyPI and its build backend, both checked by SHA-256, Python from
+the toolchain, and the `-dev` packages of the library from the same Debian snapshot. Build one wheel per architecture
+of `[toolchain] architectures`, check with `ldd` that it links the shared library and with one call that it imports
+and works, and keep the recipe as a script of the project. The library's runtime package goes into the group
+`runtime` of `[debian_packages]`; `scripts/update_toolchain update` then adds its Debian source packages (REL-04).
+Each entry's `source` names the source archive, its exit condition the registry's wheel that links the library as a
+shared one.
 
 ## 7. When it fails
 
@@ -9469,18 +9483,21 @@ come from their source, loaded in `fetch`, never at container start.
 
 **Self-provided packages.** By exception, a package that would normally come from PyPI or npm may be archived with the
 toolchain of the release (`from = "release"`) when a holistic review of adoption, maintainer base, currency and fit to
-current versions meets one of four grounds — **age alone is never a reason**:
+current versions meets one of five grounds — **age alone is never a reason**:
 
 1. no dependable registry or official download path, or pieces gathered from unofficial places;
 2. uncertain foundation (alpha or pre-stable status with minimal adoption that the program still relies on);
 3. unmaintained for at least three years with no maintained replacement chosen, **and** it works with current versions
    only through the program's own glue code;
-4. the package runs dubious installers of its own during installation.
+4. the package runs dubious installers of its own during installation;
+5. the registry's wheel links a library in statically whose license the program cannot meet in that form, such as an
+   LGPL library a user must be able to replace.
 
 Every self-provided package requires the user's approval and a license that permits redistribution (LIC-02, REL-04).
 It is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
-unmodified upstream source in a disposable container when no wheel exists) with its `LICENSE` (and `NOTICE`, if any)
-beside it. Fixes stay in the program's own glue code. The one exception is the controlled change inside a package of STK-08:
+unmodified upstream source in a disposable container when no wheel exists or for ground 5, there against the shared
+library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE`
+(and `NOTICE`, if any) beside it. Fixes stay in the program's own glue code. The one exception is the controlled change inside a package of STK-08:
 the unchanged upstream source plus one patch file from `config/build/patches/`, built in a disposable container, with a
 local version label (`1.4.2+patched.1`), a note of the change beside the license and an ADR. Its `[[file]]` entry in `targets.toml` records
 the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`) points exclusively to the local
@@ -9606,7 +9623,7 @@ before a release": an hour of runners for files that did not change.
 ## REL-07 Publishing a version: only when the project publishes, started for its tag
 
 **Rule.** A version is published only when `permissions` says so (publishing yes, which needs GitHub, PLN-05), and
-every time only after the user's yes (GIT-10). A project that does not publish has versions (REL-08) and no releases,
+every time only after the user's yes or within a standing go for it (GIT-10). A project that does not publish has versions (REL-08) and no releases,
 no pre-releases and no published image.
 
 Pushing a tag publishes nothing. Publishing starts the release workflow for an existing tag `vX.Y.Z` (`gh workflow run

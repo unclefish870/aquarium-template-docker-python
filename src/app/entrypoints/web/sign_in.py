@@ -53,6 +53,7 @@ from app.modules.backup import BackupInfo, BackupList, RestoreReport
 from app.modules.jobs import JobState
 from app.modules.transfer import SETUP as SETUP_UPLOADER
 from app.modules.transfer import Caller, UploadNotFoundError
+from app.platform import once
 
 logger = logging.getLogger(__name__)
 
@@ -381,12 +382,19 @@ def setup(request: HttpRequest) -> HttpResponseBase:
         report = _first_account(web, values, dry_run=False)
     except DomainError as error:
         return _account_refused(web, error)
-    web.setup_code = None
-    forget_setup_code(web.app)
+    # Used up with the commit that made the account: one that lost rolls the account back, and
+    # the steward sends the request again with the same code (DAT-11).
+    once.after_commit(lambda: _setup_done(web))
     # From the database, not the process's cache: a request reads the versions once, at its first
     # look, which may come before it created the account, so the cache could still miss it (DAT-18).
     sign_in(request, account_model().objects.get(username=report.name))
     return _step(request, "done", APP)
+
+
+def _setup_done(web: Site) -> None:
+    """The first account exists: its one-time code is used up in this process and for the others."""
+    web.setup_code = None
+    forget_setup_code(web.app)
 
 
 def _first_account(web: Site, values: Values, *, dry_run: bool) -> AccountReport:

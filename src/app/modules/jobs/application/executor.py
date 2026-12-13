@@ -57,6 +57,7 @@ class _Running:
         killed: Whether SIGKILL went out.
         asked: When the stop request was read last.
         measured: When what it uses was measured last.
+        restored: The job's number in the restored data, after its restore was switched here.
     """
 
     job: QueuedJob
@@ -67,6 +68,7 @@ class _Running:
     killed: bool = False
     asked: float = 0.0
     measured: float = 0.0
+    restored: int | None = None
 
 
 class JobExecutor:
@@ -81,7 +83,8 @@ class JobExecutor:
         capacity: What the container offers now, with the stage of the emergency mode.
         paused: Tells whether a restore runs; meanwhile no job starts (BAK-04).
         finished: Runs once a job's process ended by itself: a restore the job handed over to
-            this process, the job's caller, is switched there (BAK-04).
+            this process, the job's caller, is switched there (BAK-04); returns the job's
+            number in the restored data, `None` when there was no switch.
         now: The current time, with time zone.
         clock: Monotonic seconds.
         sleep: Waits during the shutdown and for a retry.
@@ -97,7 +100,7 @@ class JobExecutor:
         capacity: Capacity,
         paused: Callable[[], bool],
         now: Callable[[], datetime],
-        finished: Callable[[int], object] = lambda _job: None,
+        finished: Callable[[int], int | None] = lambda _job: None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -207,7 +210,7 @@ class JobExecutor:
         tick: float = TICK_SECONDS,
         *,
         restarted: bool = False,
-    ) -> bool:
+    ) -> int | None:
         """Takes this job and watches it until it ends, for a CLI without `serve`.
 
         A job that fails with exit code 4 and may be retried waits for its next attempt here,
@@ -222,9 +225,10 @@ class JobExecutor:
             restarted: Whether this call is a restart of an interrupted CLI command.
 
         Returns:
-            Whether this executor ran it; `False` if another took it first.
+            The job's number once this executor ran it: a restore's job has a new one when the
+            restored data held its own (BAK-04); `None` if another took it first.
         """
-        ran = False
+        ran: _Running | None = None
         requeued = False
         while True:
             taken = self._queue.take(job)
@@ -232,7 +236,7 @@ class JobExecutor:
                 waiting = self._queue.get(job)
                 if (
                     restarted
-                    and not ran
+                    and ran is None
                     and not requeued
                     and waiting is not None
                     and waiting.state is JobState.INTERRUPTED
@@ -240,15 +244,14 @@ class JobExecutor:
                 ):
                     requeued = True
                     continue
-                if not ran or waiting is None or waiting.state is not JobState.QUEUED:
-                    return ran
+                if ran is None or waiting is None or waiting.state is not JobState.QUEUED:
+                    return _number(ran)
                 if stop():
                     self._queue.cancel(job)
-                    return ran
+                    return _number(ran)
                 self._sleep(tick)
                 continue
-            ran = True
-            entry = self._start(taken)
+            ran = entry = self._start(taken)
             while entry in self._running:
                 if stop() and entry.reason is None:
                     self._end(entry, "stop")
@@ -348,7 +351,9 @@ class JobExecutor:
         self._running.remove(entry)
         job = entry.job.id
         if entry.reason is None:  # it ended by itself: what it handed over comes first
-            self._finished(job)
+            entry.restored = self._finished(job)
+            if entry.restored is not None:  # the job table is the backup's, the job entered again
+                return
         self._learn(entry)
         if entry.reason == "shutdown":
             self._queue.interrupt(job)
@@ -375,3 +380,10 @@ class JobExecutor:
         seconds = max(0.0, self._clock() - entry.started)
         self._queue.record_usage(entry.job.id, Usage(cpu_seconds, max_rss, seconds))
         self._demands.pop(entry.job.command, None)
+
+
+def _number(ran: _Running | None) -> int | None:
+    """The number of the job `run_one` ran, as the job table knows it now; `None` if none."""
+    if ran is None:
+        return None
+    return ran.job.id if ran.restored is None else ran.restored

@@ -12,6 +12,7 @@ one commit, an honest report. The binding rules are SET-01 to SET-13 in [rules-s
 5. The files of the deployment targets (§6).
 6. The archived files and the images of the variant ([guide-decoupling.md](guide-decoupling.md)).
 7. The checks, "Current state", the commit and the report (§7 to §9).
+8. In WSL or a Linux VM, the signpost on the host, if the user wants it (§10).
 
 Every layer of the project carries the same choice: the name, the license, the languages and the kept blocks are each
 written in several files. A step that changes one place and forgets another leaves a project that contradicts itself.
@@ -183,3 +184,27 @@ license and owner; the variant and where the toolchain and the images now live; 
 and how each was tested; what still needs the user's permission (the image mirrors, the toolchain upload, the GitHub
 description); what was not verified and why; the next step from the plan. Each statement rests on a command run in
 this step, never on what should have happened.
+
+## 10. A signpost on the host (SET-05)
+
+When the project lives in WSL or a full Linux VM, ask once whether the user wants a signpost on Windows or macOS, so
+that an AI tool started there finds the project. Record the answer in `records/decisions.md`.
+
+- **The values, in WSL:** the distribution `echo "$WSL_DISTRO_NAME"`, the Linux path `pwd`, the path for Windows
+  Explorer `wslpath -w "$PWD"`, the Windows user folder
+  `wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')"`. Suggest the folder
+  `<user folder>\Projects\<program>` and write to it through its `/mnt/c/…` path: the signpost is a few small files;
+  the project itself never goes to `/mnt/c`.
+- **The files:** `AGENTS.md` from the template `aquarium-main/assets/templates/signpost.md`; the pointer files of the
+  user's AI tools as in the table of SET-05 (`CLAUDE.md`, `GEMINI.md`, `QWEN.md` with `@AGENTS.md`); on Windows,
+  `Open <program>.cmd` for VS Code:
+
+  ```text
+  @echo off
+  code --remote wsl+<distro> /home/<user>/projects/<program>
+  ```
+
+- **In a Linux VM:** the host name the user's SSH configuration gives the VM. The VM cannot write to the Mac: show the
+  user the content of `AGENTS.md` and the folder to save it in, or write it to a folder the VM shares with the Mac.
+- **The check:** list the signpost folder, and compare its paths with `pwd` and `wslpath -w "$PWD"`.
+- **Later:** a new name, path, distribution or AI tool renews the signpost. It is not in Git and holds no secrets.

@@ -85,6 +85,12 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   - Reference in the example module: the state machine `pending_approval.py` (`PendingApproval`), the decision
     `DecideApproval` and its store `django_approvals.py` (table `pending_approval`), whose `change` is that one
     conditional `UPDATE`; its contract test shows that of two `approve` calls at once exactly one wins.
+  - **The one exception, a session that lives only in memory:** when the other service asks the person itself (a
+    confirmation on a device of its own) and its session cannot be resumed through a public interface of its
+    library, the job keeps that session open and asks the service in short steps until it answers or `time_limit`
+    ends. Nothing of the session is stored, pickled or handed to another process; a stop, the time limit or a
+    restart ends it, the command is never `repeatable`, and the person starts again. A decision made in the program
+    itself stays `submit` and `approve`.
 
 **Why.** Containers are stopped and restarted by updates, NAS reboots and users. One queue makes every way of starting
 work behave the same; child processes keep a crashed or runaway job from taking the web interface with it.
@@ -141,7 +147,8 @@ commands with secret arguments or commands that act for the one who asks).
   shows it as `held`, and `run schedule` still runs it once. `unhold schedule` lets it run from its next time after
   now; times missed while it was held are not made up.
 - The backup schedule is a preset entry (`backup`, `0 3 * * *`, held until the user unholds it), not a separate
-  mechanism (BAK-06).
+  mechanism (BAK-06). A preset entry may start active only when the plan names it as part of the program's function,
+  its command needs no personal credentials, and a second run does nothing that is already done.
 - Through MCP, schedules are listed always and changed only when `mcp.schedule_changes` allows it (MCP-02).
 - Tests: fixed cases for both daylight saving changes and property-based tests over expressions and times.
 

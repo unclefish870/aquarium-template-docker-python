@@ -280,7 +280,9 @@ everyone": users who want CI and releases would lose them.
 
 **Rule.** Push, release, registry upload and changes to repository settings happen only within what the mandatory item
 `permissions` grants, and every first publication of something new needs the user's explicit go. Publishing is
-irreversible (W4).
+irreversible (W4). The user may give a standing go for one kind of step in a scope they name (for example every
+release of the private project, or bug reports to the template's issue); the agent writes it with its scope into
+`AGENTS.md`, section "Project rules", keeps to that scope, and drops it when the user takes it back.
 
 **Why.** Once something is public, it can be copied, cached and indexed; deleting it later does not undo that.
 
