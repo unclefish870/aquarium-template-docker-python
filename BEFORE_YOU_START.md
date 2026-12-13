@@ -2,18 +2,23 @@
 
 <p><b>English</b> · <a href="BEFORE_YOU_START.de.md">Deutsch</a></p>
 
-This page says honestly what to expect when you build with Aquarium. Experienced developers can skip it: they know how
-this works and would ask for exactly this care themselves. If you have not built much software so far, read it before
-you start.
+This page shows what Aquarium opens up for you and says honestly what to expect when you build with it. Experienced
+developers can skip it: they know how this works and would ask for exactly this care themselves. If you have not built
+much software so far, read it before you start.
 
 ## What Aquarium is built for
 
-Aquarium is made to give you Docker apps that are stable, tested and reliable. For a container that runs around the
-clock on your own server, care is what makes the difference.
+Aquarium is made to help you build Docker apps that are stable, tested and reliable. For a container that runs around
+the clock on your own server, care is what makes the difference, and this thoroughness is one of the great strengths of
+Aquarium.
 
-Your AI agent takes this care for you and, if you want it to, builds an application that is safe and clean. That does
-not mean the first version will be free of bugs. Do not expect it to be. Aquarium brings everything it takes to find
-those bugs systematically and fix them properly once they show up.
+Aquarium makes the methods of professional software development available to you, even if you have no experience as a
+developer: methods you might otherwise never have heard of, and so would never have asked your AI for. Mutation testing
+is one example: it changes your code on purpose in many small places and checks whether the tests notice each change.
+
+Your AI agent takes this care for you and, if you want it to, works toward an application that is safe and clean. That
+does not mean the first version will be free of bugs. Do not expect it to be. Aquarium brings everything it takes to
+find those bugs systematically and fix them properly once they show up.
 
 ## Why the build takes time and computing power
 
@@ -28,7 +33,7 @@ Testing all the time has two big advantages:
 
 In practice this means two things: the build takes much longer than you might expect at first, and your computer will
 have a lot to do now and then. Nothing breaks: the tests simply cost time and computing power. In return you get an
-application you can really rely on every day.
+application that is built to be relied on every day.
 
 ## Realistic expectations instead of hype
 
@@ -39,14 +44,14 @@ The reality is more sobering and more fascinating at the same time. AI can build
 use today, and Aquarium helps a great deal. But it takes time, often much more than you would think at first. That is
 good and right, and it is part of every serious software project, all the more when you work with AI agents.
 
-For a sense of scale: without Aquarium, the same quality would take many times the effort. And a mid-sized Docker app
-that you build today with a good agent, a current frontier model and Aquarium as its base would have taken years before
-AI, even for large teams. If you build an elaborate Docker app in a few days or weeks today, or over a few months for a
-large project, that is a huge gain. And that is the realistic time frame.
+For a sense of scale: without Aquarium, the same quality would likely take considerably more effort. And a mid-sized
+Docker app that you build today with a good agent, a current frontier model and Aquarium as its base could well have
+taken a team much longer before AI. If you build an elaborate Docker app in a few days or weeks today, or over a few
+months for a large project, that is a huge gain. And that is the realistic time frame.
 
 ## Speed or cost
 
-There is no faster way with the same level of safety. Even the strongest models need this time.
+A much faster way with the same care is hard to find: even the strongest models need this time.
 
 You can still speed things up, but only through your budget:
 
@@ -61,6 +66,9 @@ You can still speed things up, but only through your budget:
 
 Nobody should start a project with the wrong expectations. Please use Aquarium only if you choose this way knowingly.
 
-In return you get a carefully built application that is designed from day one to run stably and safely around the clock
-on your system, without doing harm there. And if the scope, the time or the effort of Aquarium is too much for you, that
-is perfectly fine. Then another template or another way is simply the right one for you.
+In return you get a carefully built application that is designed from day one with the aim of running stably and safely
+around the clock on your system, without doing harm there. And building your own software this way is a lot of fun: you
+see what you can build yourself and how thoroughly your agent goes about it.
+
+If the scope, the time or the effort of Aquarium is too much for you, that is perfectly fine. Then another template or
+another way is simply the right one for you.
