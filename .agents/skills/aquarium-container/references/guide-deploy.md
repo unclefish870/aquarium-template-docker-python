@@ -30,6 +30,7 @@ every external folder (`:ro` when read-only) · secrets as read-only files at `/
 owns the folders · `TZ`, the two caps, only names of `environment.toml` · read-only root, `tmpfs` `/tmp` 128 MiB and
 `/run/aquarium` `size=33%,mode=1777`, `shm_size` 1 GiB, all capabilities dropped, `no-new-privileges`, 60 seconds to
 stop · the image's health check · the web interface's link · restart `unless-stopped` or the system's equivalent ·
+Docker's log file at most three files of 10 MB (`json-file`), unless the system limits it itself (Unraid does) ·
 a memory limit only on a yes · the caps among the advanced settings, empty, each with one line on what it does.
 
 ## 3. Files in Compose form
@@ -70,6 +71,11 @@ services:
     ports:
       - ${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8080}:8080
     restart: unless-stopped
+    logging:                                  # Docker's log file grows without end unless limited
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
 volumes:
   config:

@@ -73,6 +73,13 @@ services:
       # 8080; a local agent uses `docker exec -i <container> aquarium mcp` and needs no port.
       # - ${HOST_BIND:-127.0.0.1}:8081:8081
       # aquarium:end block external-access
+    # Docker keeps what the program writes to stderr in a file that grows without end unless limited: at most three
+    # files of 10 MB, which `docker logs` shows. With log.files on, the program's own files rotate in /config/logs.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     restart: unless-stopped
 
 volumes:

@@ -183,10 +183,14 @@ only with the user's consent (`aquarium-main`).
 
 `scripts/doctor` runs on the host before the first build and start, not in a container. It reports `ok`, `note`,
 `warning` or `failed` per check (system, Git and Docker, kernel 5.3 for the Watcher, architecture, at least 1 GiB of
-memory, the clock, free space) with the fix for that system; it exits `1` only on a failure. The agent runs it when the
-user sets up a computer or a start fails for no visible reason, reads every warning to the user, and changes the host
-only with the user's yes (`aquarium-container` §6). The table of checks is in `docs/installation.md` "Checking a
-computer".
+memory, the clock, free space, under WSL2 the Windows drive, the limit of Docker's build cache) with the fix for that
+system; it exits `1` only on a failure. The agent runs it when the user sets up a computer or a start fails for no
+visible reason, reads every warning to the user, and changes the host only with the user's yes (`aquarium-container`
+§6). A build cache without a limit grows until the disk is full and, under WSL, stops WSL in the middle of a run: the
+agent shows the user the `daemon.json` entry doctor names, which needs `sudo` or Docker's settings, and checks it
+afterward with doctor. `scripts/doctor --space` is the part `scripts/gates` runs before heavy runs. The table of
+checks is in `docs/installation.md` "Checking a computer", the limit and how to give room back to Windows in "Disk
+space and Docker's build cache".
 
 ## 10. Commands
 

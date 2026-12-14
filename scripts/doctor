@@ -3,6 +3,8 @@
 # and what the containers need from the Docker engine. Run it on the host, not in the dev container:
 #
 #   scripts/doctor
+#   scripts/doctor --space   only the room on the disks and the limit of Docker's build cache; scripts/gates runs it
+#                            before a heavy run and stops when it fails
 #
 # For Linux (Debian, Ubuntu, Fedora, Arch and their relatives), Windows with WSL2 (x86-64 and ARM64) and macOS with
 # a Linux VM (Apple Silicon and Intel). The kernel, the architecture, the memory and the clock come from the Docker
@@ -18,10 +20,13 @@ MIN_KERNEL_MINOR=3                # the watcher needs pidfd (CTR-10)
 MIN_MEMORY=1073741824             # below 1 GiB the program does not run stably
 PROJECT_GIB=10                    # the source with the toolchain (about 5 GiB) and room to work
 ENGINE_GIB=30                     # the dev and the program image (about 3.5 GiB) and the build cache, which grows
+STOP_GIB=15                       # below this a build can fill the disk and stop WSL or the VM: the check fails
+CACHE_GIB=100                     # a build cache larger than this is worth a prune, with or without a limit
 MAX_CLOCK_SKEW=5                  # seconds; tokens, schedules and logs need the right time
 GIB=1073741824
 
 os_release=/etc/os-release
+windows_mounts=/mnt               # where WSL mounts the Windows drives
 failed=0
 warned=0
 
@@ -363,28 +368,100 @@ check_space() {
   esac
   [[ -d $engine_root ]] || local_engine=0
   if ((local_engine)) && [[ $(file_system "$engine_root") == "$system" ]]; then
-    space "$free" $((PROJECT_GIB + ENGINE_GIB)) "for the project and the Docker engine"
-    return
-  fi
-  space "$free" "$PROJECT_GIB" "for the project"
-  if ((local_engine)); then
-    space "$(free_kib "$engine_root")" "$ENGINE_GIB" "for the Docker engine ($engine_root)"
+    space "$free" $((PROJECT_GIB + ENGINE_GIB)) "for the project and the Docker engine" "$STOP_GIB"
   else
-    note "the disk of the Docker VM is not visible from here" \
-      "it needs $ENGINE_GIB GiB free for the images and the build cache"
+    space "$free" "$PROJECT_GIB" "for the project"
+    if ((local_engine)); then
+      space "$(free_kib "$engine_root")" "$ENGINE_GIB" "for the Docker engine ($engine_root)" "$STOP_GIB"
+    else
+      note "the disk of the Docker VM is not visible from here" \
+        "it needs $ENGINE_GIB GiB free for the images and the build cache"
+    fi
   fi
+  [[ $host != wsl2 ]] || check_windows_drives
 }
 
+# WSL2 and Docker Desktop keep Linux on virtual disks in files on a Windows drive. Inside, such a disk shows the
+# room it may grow to, not the room the drive still has: a full drive C: stops WSL while df inside still shows
+# hundreds of GiB free. A virtual disk grows with every file and does not shrink by itself when files go.
+check_windows_drives() {
+  local drives drive letter
+  drives=$(powershell.exe -NoProfile -NonInteractive -Command \
+    'Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss | ForEach-Object { $_.GetValue("BasePath") }' \
+    2>/dev/null | tr -d '\r' | sed -n 's/^[\\?]*\([A-Za-z]\):.*/\1/p' | tr '[:upper:]' '[:lower:]' | sort -u)
+  [[ -n $drives ]] || drives=c
+  for drive in $drives; do
+    [[ -d $windows_mounts/$drive ]] || continue
+    letter=$(printf '%s' "$drive" | tr '[:lower:]' '[:upper:]')
+    space "$(free_kib "$windows_mounts/$drive")" "$ENGINE_GIB" \
+      "on the Windows drive $letter:, where the virtual disks of WSL grow" "$STOP_GIB" \
+      "WSL's virtual disk does not give the room back by itself:" \
+      "docs/installation.md, Disk space and Docker's build cache"
+  done
+}
+
+# Free KiB against the GiB a purpose needs: ok, a warning below them, and a failure below the optional stop; any
+# further arguments are more lines of the fix.
 space() {
-  local free=$1 need=$2 purpose=$3
+  local free=$1 need=$2 purpose=$3 stop=${4:-0}
+  shift $(($# < 4 ? $# : 4))
+  local fix="make room; docker builder prune removes the build cache (the next build takes longer)"
   if [[ -z $free || $free == *[!0-9]* ]]; then
     warn "free space $purpose could not be read"
+  elif ((free < stop * 1048576)); then
+    fail "$((free / 1048576)) GiB free $purpose; below $stop GiB a build can fill the disk" "$fix" "$@"
   elif ((free < need * 1048576)); then
-    warn "$((free / 1048576)) GiB free $purpose; it needs about $need GiB" \
-      "make room; docker builder prune removes the build cache (the next build takes longer)"
+    warn "$((free / 1048576)) GiB free $purpose; it needs about $need GiB" "$fix" "$@"
   else
     ok "$((free / 1048576)) GiB free $purpose"
   fi
+}
+
+# The build cache keeps every layer of every build until BuildKit's garbage collection removes the oldest; without
+# a limit it grows until the disk is full. The limit is the Max Used Space of the builder's last rule, the one for
+# every record (the rules before it hold only some kinds of record).
+check_build_cache() {
+  local policy limit size
+  policy=$(docker buildx inspect 2>/dev/null)
+  limit=$(printf '%s\n' "$policy" | awk '
+    /^GC Policy rule#/ { rules++; limit = "-"; next }
+    rules && /^ *Max Used Space:/ { sub(/^ *Max Used Space: */, ""); limit = $0 }
+    END { if (rules) print limit }')
+  size=$(cache_gib)
+  if [[ -z $limit ]]; then
+    note "the limit of Docker's build cache could not be read${size:+ (it holds $size GiB)}" \
+      "if it has none: $(cache_fix)"
+  elif [[ $limit == - ]]; then
+    warn "Docker's build cache has no limit${size:+ (it holds $size GiB)}: it grows until the disk is full" \
+      "$(cache_fix)"
+  else
+    ok "Docker's build cache${size:+ $size GiB,} limited to $limit"
+  fi
+  if [[ -n $size ]] && ((size > CACHE_GIB)); then
+    warn "Docker's build cache holds $size GiB" \
+      "docker builder prune removes it (the next build takes longer)"
+  fi
+}
+
+# The GiB of the build cache from docker system df, which writes decimal units (7.863GB); empty when unknown.
+cache_gib() {
+  docker system df --format '{{.Type}} {{.Size}}' 2>/dev/null | awk '
+    /^Build Cache / {
+      unit = $3; sub(/^[0-9.]+/, "", unit)
+      scale = unit == "TB" ? 1e12 : unit == "GB" ? 1e9 : unit == "MB" ? 1e6 : unit == "kB" ? 1e3 : 1
+      printf "%d\n", ($3 + 0) * scale / 1073741824
+    }'
+}
+
+# Where the limit of the build cache goes: the Docker engine's daemon.json, in Docker's own settings or in the VM.
+cache_fix() {
+  local keys='"builder": {"gc": {"enabled": true, "defaultMaxUsedSpace": "50GB",'
+  keys+=' "defaultMinFreeSpace": "20GB", "defaultReservedSpace": "10GB"}}'
+  case $host:$engine_system in
+    *:*"Docker Desktop"*) echo "Docker Desktop, Settings, Docker Engine: add $keys, then Apply & restart" ;;
+    macos:*) echo "in the Docker settings of the VM (Colima: the docker: key of colima.yaml): $keys" ;;
+    *) echo "add $keys to /etc/docker/daemon.json, then: sudo systemctl restart docker" ;;
+  esac
 }
 
 # What is right but worth knowing: licenses of Docker tools, Docker modes and places that cause trouble.
@@ -427,6 +504,19 @@ main() {
   local project
   project=$(pwd -P)
   detect_host
+  if [[ ${1:-} == --space ]]; then
+    # Before a heavy run of scripts/gates: the room on the disks and the limit of the build cache. Without an engine
+    # there is nothing to build; the run then says so itself.
+    check_docker >/dev/null || return 0
+    echo "== room on the disks (scripts/doctor --space)"
+    check_space "$project"
+    check_build_cache
+    if ((failed > 0)); then
+      echo "doctor: too little room for a heavy run; make room as shown above, then run it again"
+      exit 1
+    fi
+    return 0
+  fi
   echo "doctor: checking this computer"
   check_host
   if ((failed == 0)); then
@@ -436,6 +526,7 @@ main() {
       check_engine
       check_clock
       check_space "$project"
+      check_build_cache
       check_notes "$project"
     else
       note "the other checks need the Docker engine"

@@ -16,7 +16,8 @@ How the program becomes one image, runs as one container and is developed in one
    never downloads anything (CTR-04, CTR-05). A change that needs the network anywhere else is the wrong change.
 2. **One container, the same everywhere.** `serve` as its process, `/config` local, `/data` mandatory, secrets as files
    under `/run/secrets`, read-only, no capabilities, `tmpfs` for `/tmp` and `/run/aquarium`, `shm_size: 1g`, 60 seconds
-   to stop (CTR-10, CTR-12, CTR-13). Every deployment file carries exactly these settings and is tested by starting it.
+   to stop, Docker's log file limited (CTR-10, CTR-12, CTR-13). Every deployment file carries exactly these settings
+   and is tested by starting it.
 3. **Development happens in the container.** The host needs Docker with buildx and Git; Python, uv, npm and the tools
    live in the dev image, and `scripts/dev` runs them there (CTR-01, CTR-11). Never install a tool on the host to get
    past a problem.

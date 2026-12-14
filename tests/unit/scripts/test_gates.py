@@ -415,3 +415,36 @@ def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -
         "running",
     ]
     assert "one_heavy_run" in GATES.read_text(encoding="utf-8").split("\n  full)\n", 1)[1]
+
+
+@pytest.mark.parametrize(
+    ("ci", "status", "expected"),
+    [
+        ("", 0, "doctor --space\ndoctor --space\nbuilding\n"),
+        ("", 1, "doctor --space\n"),
+        ("true", 1, "building\n"),
+    ],
+)
+def test_a_heavy_run_checks_the_room_once_and_stops_without_it(
+    tmp_path: Path, ci: str, status: int, expected: str
+) -> None:
+    """QUA-14: a full disk stops WSL or the Docker VM mid-run, so the room is checked first."""
+    (tmp_path / "scripts").mkdir()
+    doctor = tmp_path / "scripts" / "doctor"
+    doctor.write_text(f'#!/bin/sh\necho "doctor $*"\nexit {status}\n', encoding="utf-8")
+    doctor.chmod(0o755)
+    script = f"{_function('room')}\nROOM_CHECKED=0\nroom\nROOM_CHECKED=0\nroom\nroom\necho building"
+    done = subprocess.run(  # noqa: S603 - bash with a fixed script, a list without shell
+        [shutil.which("bash") or "bash", "-c", f"set -euo pipefail\n{script}"],
+        cwd=tmp_path,
+        env=GIT_ENV | {"CI": ci},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.stdout == expected
+    assert (done.returncode == 0) is (status == 0 or bool(ci))
+    text = GATES.read_text(encoding="utf-8")
+    assert "  room\n" in text.split("image_gates() {", 1)[1].split("\n}\n", 1)[0]
+    assert "one_heavy_run && room" in text.split("\n  full)\n", 1)[1]
+    assert "one_heavy_run\n      room\n" in text.split("\n  mutation)\n", 1)[1]

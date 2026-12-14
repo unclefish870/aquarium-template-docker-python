@@ -68,6 +68,12 @@ services:
       retries: 12
     stop_grace_period: 60s
     restart: unless-stopped
+    # Its log grows without end unless limited, as in compose.yaml.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
   mariadb:
     profiles: [mariadb]
@@ -104,6 +110,12 @@ services:
       retries: 24
     stop_grace_period: 60s
     restart: unless-stopped
+    # Its log grows without end unless limited, as in compose.yaml.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
   mysql:
     profiles: [mysql]
@@ -141,6 +153,12 @@ services:
       retries: 24
     stop_grace_period: 60s
     restart: unless-stopped
+    # Its log grows without end unless limited, as in compose.yaml.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
 networks:
   database:

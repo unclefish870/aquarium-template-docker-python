@@ -113,6 +113,17 @@ one_heavy_run() {
   flock 9
 }
 
+# The room on the disks and the limit of Docker's build cache before a heavy run or an image build (QUA-14): a build
+# that fills the disk stops WSL or the Docker VM in the middle of the run. scripts/doctor --space says what to free
+# and stops the run below its limit. Once per run, on the host; not in the CI, whose runner starts empty every time.
+ROOM_CHECKED=0
+room() {
+  ((ROOM_CHECKED == 0)) || return 0
+  ROOM_CHECKED=1
+  [[ -z ${CI:-} ]] || return 0
+  scripts/doctor --space
+}
+
 # The tree of every file Git would commit, uncommitted and untracked ones included, through a temporary index.
 worktree() {
   local index src tree
@@ -597,6 +608,7 @@ ldd_gate() {  # $1 = image, then the folders to check
 
 image_gates() {
   local image
+  room
   local compose=(docker compose)
   # With the images kept as files, the build takes the base image and uv from their layouts (SET-08).
   scripts/mirror_images --load
@@ -695,7 +707,7 @@ case ${1:-} in
     ;;
   full)
     tree=$(worktree)
-    inside || one_heavy_run
+    inside || { one_heavy_run && room; }
     if ((FAILED)); then
       if inside; then fast && failed_tests; else scripts/dev scripts/gates full-failed --depth "$DEPTH"; fi
       record "$GREEN" "$tree"
@@ -737,6 +749,7 @@ case ${1:-} in
   mutation)
     if ! inside; then
       one_heavy_run
+      room
       args=(mutation)
       ((MUTATION_ALL)) && args+=(--all)
       [[ -n $PART ]] && args+=(--part "$PART")

@@ -11,6 +11,8 @@ volumes, secrets, updates and the way back, a new computer, other systems and a 
 ## Logs
 
 The program logs to stderr. `docker logs <container>` and the log views of Unraid, TrueNAS and Portainer show it.
+Docker keeps it in at most three files of 10 MB (`logging:` in `compose.yaml`); without such a limit Docker's log
+file grows as long as the container runs.
 With `set log.files true`, it also writes two files to `/config/logs`: `app.log` with every event from the level in
 `log.level`, and `error.log` with warnings and errors including the full traceback. Both rotate by size
 (`log.file_max_bytes`, `log.file_count`). Every process of `serve` writes the same two files, the web workers, the

@@ -130,6 +130,10 @@ to Aquarium Core beyond its Markdown and registers runs them again, and `full` t
   gates are due: then run the same command on the host.
 - A red gate names its stage. Fix the cause, repeat that stage or test, then `check` again; never a second full run
   to see whether it was chance.
+- Before `full`, `mutation` and every image build the gates check the room (`scripts/doctor --space`) and stop below
+  15 GiB free for the engine or, under WSL2, on the Windows drive: a build that fills the disk stops WSL mid-run. Show
+  the user what it names; a prune needs the user's yes (`aquarium-security` §9), and a build cache without a limit is
+  set up as `aquarium-operations` §9 says. Never run a heavy gate around the check.
 - Single tests while working: `scripts/dev pytest tests/unit/modules/invoices`, `scripts/dev scripts/vue.py related
   src/invoices/InvoicesView.vue`. They are for the loop; `check` decides whether the step is done.
 
@@ -3414,7 +3418,8 @@ How the program becomes one image, runs as one container and is developed in one
    never downloads anything (CTR-04, CTR-05). A change that needs the network anywhere else is the wrong change.
 2. **One container, the same everywhere.** `serve` as its process, `/config` local, `/data` mandatory, secrets as files
    under `/run/secrets`, read-only, no capabilities, `tmpfs` for `/tmp` and `/run/aquarium`, `shm_size: 1g`, 60 seconds
-   to stop (CTR-10, CTR-12, CTR-13). Every deployment file carries exactly these settings and is tested by starting it.
+   to stop, Docker's log file limited (CTR-10, CTR-12, CTR-13). Every deployment file carries exactly these settings
+   and is tested by starting it.
 3. **Development happens in the container.** The host needs Docker with buildx and Git; Python, uv, npm and the tools
    live in the dev image, and `scripts/dev` runs them there (CTR-01, CTR-11). Never install a tool on the host to get
    past a problem.
@@ -4139,6 +4144,7 @@ every external folder (`:ro` when read-only) · secrets as read-only files at `/
 owns the folders · `TZ`, the two caps, only names of `environment.toml` · read-only root, `tmpfs` `/tmp` 128 MiB and
 `/run/aquarium` `size=33%,mode=1777`, `shm_size` 1 GiB, all capabilities dropped, `no-new-privileges`, 60 seconds to
 stop · the image's health check · the web interface's link · restart `unless-stopped` or the system's equivalent ·
+Docker's log file at most three files of 10 MB (`json-file`), unless the system limits it itself (Unraid does) ·
 a memory limit only on a yes · the caps among the advanced settings, empty, each with one line on what it does.
 
 ## 3. Files in Compose form
@@ -4179,6 +4185,11 @@ services:
     ports:
       - ${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8080}:8080
     restart: unless-stopped
+    logging:                                  # Docker's log file grows without end unless limited
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
 volumes:
   config:
@@ -4365,8 +4376,9 @@ nothing else (CTR-01):
 | macOS | a Linux VM | the options below, as equals |
 
 **Before the first build** `scripts/doctor` checks the host and names the fix for each failure: Docker, Compose and
-buildx, the kernel (5.3 or newer), the architecture, the memory (1 GiB at least), the clock, the free space, and notes
-on licenses, rootless Docker, SELinux and a project on a Windows drive.
+buildx, the kernel (5.3 or newer), the architecture, the memory (1 GiB at least), the clock, the free space (under
+WSL2 also on the Windows drive that holds WSL's virtual disk), the limit of the build cache, and notes on licenses,
+rootless Docker, SELinux and a project on a Windows drive.
 
 **macOS.** Which VM is a preference (PRI-09): the agent presents the options with a line each, its license and its
 consequences, and recommends none. If a Docker solution is already set up, it asks nothing and only names that
@@ -4621,8 +4633,10 @@ Never a download at the program's start, never a model hub's client in the progr
   `reference/`. Put a new step where its inputs live, so that a change of code does not run `fetch` again.
 - **No cache mounts are needed:** later stages are offline and read `/fetch`; `fetch` cleans its own caches.
 - **Seeing what happened:** `docker compose --progress=plain build app` shows each step and which are `CACHED`.
-- **Space:** the build cache grows large over time. `docker system df` shows it; `docker builder prune` and
-  `docker image prune` cost a long rebuild and need the user's yes (`aquarium-security` §9).
+- **Space:** the build cache grows with every build and has no limit until the engine's `daemon.json` sets one;
+  `scripts/doctor` warns while it is missing, and `docs/installation.md` "Disk space and Docker's build cache" shows
+  the entry. `docker system df` shows the size; `docker builder prune` and `docker image prune` cost a long rebuild
+  and need the user's yes (`aquarium-security` §9).
 - **Offline:** BuildKit asks the registry for an image pinned by digest even when Docker holds it. With the images
   kept as files (`[toolchain] images = "local"`), `scripts/mirror_images --load` unpacks them as layouts the build
   takes by the same names; `scripts/dev` and the image gates do it themselves.
@@ -5155,10 +5169,14 @@ only with the user's consent (`aquarium-main`).
 
 `scripts/doctor` runs on the host before the first build and start, not in a container. It reports `ok`, `note`,
 `warning` or `failed` per check (system, Git and Docker, kernel 5.3 for the Watcher, architecture, at least 1 GiB of
-memory, the clock, free space) with the fix for that system; it exits `1` only on a failure. The agent runs it when the
-user sets up a computer or a start fails for no visible reason, reads every warning to the user, and changes the host
-only with the user's yes (`aquarium-container` §6). The table of checks is in `docs/installation.md` "Checking a
-computer".
+memory, the clock, free space, under WSL2 the Windows drive, the limit of Docker's build cache) with the fix for that
+system; it exits `1` only on a failure. The agent runs it when the user sets up a computer or a start fails for no
+visible reason, reads every warning to the user, and changes the host only with the user's yes (`aquarium-container`
+§6). A build cache without a limit grows until the disk is full and, under WSL, stops WSL in the middle of a run: the
+agent shows the user the `daemon.json` entry doctor names, which needs `sudo` or Docker's settings, and checks it
+afterward with doctor. `scripts/doctor --space` is the part `scripts/gates` runs before heavy runs. The table of
+checks is in `docs/installation.md` "Checking a computer", the limit and how to give room back to Windows in "Disk
+space and Docker's build cache".
 
 ## 10. Commands
 
@@ -5832,8 +5850,8 @@ below; it exits `1` only on a failure.
 
 | Result | The agent |
 | --- | --- |
-| `failed` (WSL1, no Docker, Podman, an engine that does not answer, a kernel before 5.3, an architecture other than x86-64 or ARM64, less than 1 GiB of memory) | stops: the program cannot run there; explains the fix the line names and helps with it only on the user's yes |
-| `warning` (emulated images, a clock more than 5 seconds off, little free space) | tells the user what it costs (speed, wrong times in logs and schedules, a build that fails late) and the fix |
+| `failed` (WSL1, no Docker, Podman, an engine that does not answer, a kernel before 5.3, an architecture other than x86-64 or ARM64, less than 1 GiB of memory, less than 15 GiB free for the engine or on the Windows drive under WSL2) | stops: the program cannot run there; explains the fix the line names and helps with it only on the user's yes |
+| `warning` (emulated images, a clock more than 5 seconds off, little free space, a build cache without a limit or above 100 GiB) | tells the user what it costs (speed, wrong times in logs and schedules, a build that fails late, a disk that fills until WSL stops) and the fix |
 | `note` (Docker Desktop's or OrbStack's license, rootless Docker, SELinux, a project on a Windows drive under WSL) | says it once; the user decides |
 
 The checks and their thresholds are in `docs/installation.md` "Checking a computer"; setting up Docker on each host is
