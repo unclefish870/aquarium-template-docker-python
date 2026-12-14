@@ -267,13 +267,20 @@ class Exact(TypeDecorator[Decimal]):
         return f"{number:.{self.scale}f}" if dialect.name == "sqlite" else number
 
     def process_result_value(self, value: object, dialect: Dialect) -> Decimal | None:  # noqa: ARG002 - SQLAlchemy's signature
-        """Gives it back with its digits after the point; SQLite's sum is a float."""
+        """Gives it back with its digits after the point; SQLite's sum is a float.
+
+        Raises:
+            UnfitValueError: Another program wrote a text, `NaN` or an infinite number there.
+        """
         if value is None:
             return None
         try:
-            return Decimal(f"{Decimal(str(value)):.{self.scale}f}")
+            number = Decimal(str(value))
         except InvalidOperation:  # another program wrote a text there
             raise _unfit("no number in a column of exact decimals") from None
+        if not number.is_finite():  # formatting would keep NaN and Infinity as they are
+            raise _unfit("not a number")
+        return Decimal(f"{number:.{self.scale}f}")
 
     def __repr__(self) -> str:
         """As a revision writes it."""

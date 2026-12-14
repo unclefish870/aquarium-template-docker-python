@@ -46,7 +46,7 @@ server() {  # $1 = postgres, mariadb or mysql, then its own options of `docker r
   shift
   docker run -d --name "$run_id-$kind" --network "$network" --network-alias "$kind" --user 999:999 --read-only \
     --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$secrets/db_password:/run/secrets/db_password:ro" "$@" \
+    -v "$secrets/db_password:/run/secrets/db_password:ro,z" "$@" \
     "$(value "$kind" image):$(value "$kind" version)@$(value "$kind" index_digest)" >/dev/null
 }
 
@@ -90,7 +90,7 @@ app() {  # command…: the program with the database of $kind; on a server with 
       -v "$run_id-sqlite-database:/external-db") ;;
   esac
   [[ $kind == sqlite ]] || options+=(-e DB_NAME=aquarium -e DB_USER="$user"
-    -v "$secrets/db_password:/run/secrets/db_password:ro")
+    -v "$secrets/db_password:/run/secrets/db_password:ro,z")
   docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
     --network "$network" --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$run_id-$kind-config:/config" -v "$run_id-$kind-data:/data" ${options[@]+"${options[@]}"} "$image" "$@"

@@ -149,9 +149,10 @@ container; the image gates need Docker and run on the host.
 | `scripts/gates mutation` | at the end of a milestone, when `config/build/gates.toml` keeps it | – |
 
 After a red `full` and its fix, `scripts/gates full --failed` runs the fast gates and then only the Python and browser
-tests that failed on their last run, in the groups of `full`. One `full` or `mutation` runs on a machine at a time: a
+tests that failed on their last run, in the groups of `full`; it records no green state, so the next `check` tests
+every change since the last green `check` or `full`. One `check`, `full` or `mutation` runs on a machine at a time: a
 second one, from another agent, worktree or project, waits until the first has ended (with `flock`, which Linux and WSL
-have).
+have); a `check` with nothing changed ends at once.
 
 `config/build/gates.toml` holds the project's choices, asked at setup (QUA-14): the depth, the coverage limits and
 mutation testing. `check` and `full` test as deep as it says: `short` (no stress tests, properties with 50 examples, no

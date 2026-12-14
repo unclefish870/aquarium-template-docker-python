@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+from collections.abc import Collection
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from app.modules.example import (
     FileMissingError,
     SaveFile,
 )
+from app.modules.example.application.use_cases import check_after_restore
 from app.platform.i18n import Translator, load_texts
 from fakes.files import InMemoryFileStore
 from fakes.fingerprints import InMemoryFingerprintStore
@@ -206,3 +208,57 @@ def test_after_a_restore_matching_files_name_nothing(
         0,
         (),
     )
+
+
+def test_after_a_restore_a_record_outside_every_area_counts_as_missing(
+    store: InMemoryFileStore, fingerprints: InMemoryFingerprintStore
+) -> None:
+    """A folder of `external_paths` taken out of the settings never stops the whole check."""
+    _upload(_save(store, fingerprints))
+    fingerprints.put(FileFingerprint("/media/old/b.txt", HELLO, 5, NOW))
+    found = CheckAfterRestore(store, fingerprints, FOLDER)()
+    assert (found.checked, found.missing, found.changed, found.unrecorded) == (2, 1, 0, 0)
+    assert found.examples == ("/media/old/b.txt",)
+
+
+class _Counted(InMemoryFingerprintStore):
+    """The records, counting how many paths the check asks about at once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked: list[int] = []
+
+    def known(self, paths: Collection[str]) -> frozenset[str]:
+        self.asked.append(len(paths))
+        return super().known(paths)
+
+
+def test_after_a_restore_the_files_on_data_are_asked_about_a_group_at_a_time(
+    store: InMemoryFileStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DAT-08: never every path of /data in memory at once; the records answer a few at a time."""
+    monkeypatch.setattr(check_after_restore, "GROUP", 2)
+    counted = _Counted()
+    save = _save(store, counted)
+    for n in range(3):
+        _upload(save, f"file {n}".encode(), f"{n}.txt")
+    for n in range(2):
+        store.save(FOLDER / f"new{n}.txt", io.BytesIO(b"x"), 1)
+    found = CheckAfterRestore(store, counted, FOLDER)()
+    assert (found.checked, found.missing, found.changed, found.unrecorded) == (3, 0, 0, 2)
+    assert counted.asked == [2, 2, 1]
+
+
+def test_after_a_restore_the_check_stops_once_its_time_is_up(
+    store: InMemoryFileStore, fingerprints: InMemoryFingerprintStore
+) -> None:
+    """BAK-08: the program waits for the checks; one that runs out of time raises."""
+    save = _save(store, fingerprints)
+    for n in range(3):
+        _upload(save, f"file {n}".encode(), f"{n}.txt")
+    ticks = iter(range(100))
+    check = CheckAfterRestore(store, fingerprints, FOLDER, clock=lambda: float(next(ticks)))
+    with pytest.raises(TimeoutError):
+        check(until=1.5)  # two records in time, the third one late
+    in_time = CheckAfterRestore(store, fingerprints, FOLDER, clock=lambda: 0.0)(until=1.0)
+    assert (in_time.checked, in_time.missing, in_time.unrecorded) == (3, 0, 0)

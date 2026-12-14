@@ -52,7 +52,8 @@ const operation = computed(() =>
     OPERATIONS.includes(job.command),
   ),
 );
-const ended = useJobList({ status: "finished", reverse: true, limit: 20 });
+// The newest ended jobs come first: the first restore among them is the last one.
+const ended = useJobList({ status: "finished", limit: 20 });
 const lastRestore = computed(() => ended.data.value?.jobs.find((job) => job.command === "restore")?.id);
 const restored = useQuery({
   key: computed(() => keys.job({ job: lastRestore.value ?? 0 })),

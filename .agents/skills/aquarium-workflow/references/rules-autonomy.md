@@ -107,6 +107,7 @@ item of its own (PLN-19).
 | User acceptance | at milestones with a visible result / no | preference | – |
 | Independent review | per step / per milestone / only at the end | expert question | per milestone |
 | New session per milestone | yes / no | expert question | yes |
+| Helper agents at the same time (AUT-12) | none / at most two / another number the user names | expert question | at most two |
 | Step commits | agent autonomously / agent prepares, user commits | preference | – |
 | Milestone merge | agent autonomously / after the user's review / user | preference | – |
 | Playground on the agent's own initiative (PLN-20) | allowed / only after asking | preference | – |
@@ -304,3 +305,43 @@ it first makes sure it is read.
 
 **Applies when.** The final report of every autonomous build; in the other modes the log is usually empty, and the
 report says so.
+
+---
+
+## AUT-12 Several agents only where they pay off
+
+**Rule.** The agent may hand parts of the work to helper agents (sub-agents, parallel sessions, worktrees) where its
+tool offers them, within these limits:
+
+1. **Only bounded parts.** A helper gets a part with its own files and a finished interface: a module of its own, a
+   page against an existing API, the tests of a finished port. Shared files stay with the main agent: the migrations,
+   the wiring in `bootstrap.py`, the texts and translations, the command catalog, `records/` and `AGENTS.md`. Business
+   logic with calculation rules (money, periods, rounding, imports and their mapping) is built by one agent at a time,
+   never split between agents.
+2. **At most two helpers at the same time**, unless the working agreement names another number (AUT-04). Each one
+   costs tokens, memory and processor time, and every handover costs the main agent's attention.
+3. **A short written brief.** Each helper gets the step and its criterion IDs, the files it may change, the interface
+   it builds against, and that it runs only `scripts/gates fast` (QUA-14). It reads its module and the skill for its
+   part, not the whole project.
+4. **Two attempts at a red test, then back.** After two changes that do not turn the same red test green, the helper
+   stops and reports to the main agent what it suspects; the main agent decides by the ladder (AUT-06).
+5. **The main agent keeps the overview and does not review alone.** It notes in "Current state" of `AGENTS.md` which
+   helper works on which part and branch, merges the branches, runs `check` and `full` and decides; the review comes
+   from the independent reviewer (REV-02), never from the main agent that handed out the work.
+6. **Calculation rules are fixed by worked examples first.** Before any agent builds a calculation, a table of worked
+   examples (input, expected result, the rule behind it) is confirmed by the user and written as tests (QUA-10); no
+   agent changes those tests or their expected values to make its code pass (AUT-08).
+
+**Why.** Helpers pay off where parts are independent: they shorten the build without anyone losing the thread. Beyond
+that, the costs grow faster than the gain: every helper runs its own tests and tools on the same machine, the tokens
+add up, and the main agent spends its context on coordinating instead of checking. Calculation rules split between
+agents drift apart in small differences that no single agent sees, and a main agent that reviews its own handout
+misses what it overlooked while handing out.
+
+**Rejected alternatives.** "No helpers at all": independent parts would wait for each other for no reason. "As many
+helpers as the tool allows": the machine is overloaded, the token use explodes and the main agent loses the overview.
+"Every helper runs `check` or `full` for itself": several heavy runs at once slow each other down; `scripts/gates`
+lets only one of them run at a time (QUA-14). "The main agent reviews the helpers' work": it is not independent of the
+plan it made.
+
+**Applies when.** The build phase, as soon as the agent works with more than itself; in every mode.

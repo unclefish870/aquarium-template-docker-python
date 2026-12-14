@@ -386,6 +386,8 @@ class _Wired:
         accounts: The accounts, once the web is wired; the settings of scope `user` need them.
         switch: The switch of a restore its job handed over to this process (BAK-04), once the
             backup is wired.
+        switch_checked: The job's result with what the checks found on /data after that switch
+            (BAK-08).
         account_documents: What accounts keep beside their settings, each kind (FMT-07); it
             travels with their preferences and goes with a deleted account.
         account_cleanups: What goes with a deleted account (DAT-03).
@@ -398,6 +400,7 @@ class _Wired:
     accounts: DjangoAccountStore | None = None
     roles: DjangoRoleStore | None = None
     switch: Callable[[str], object | None] | None = None
+    switch_checked: Callable[[object], str | None] | None = None
     account_documents: list[AccountDocuments] = field(default_factory=list)
     account_cleanups: list[AccountCleanup] = field(default_factory=list)
     restore_checks: list[RestoreCheck] = field(default_factory=list)
@@ -900,6 +903,7 @@ class Bootstrap:
             checks=parts.wired.restore_checks,
         )
         parts.wired.switch = restore.finish_taken
+        parts.wired.switch_checked = restore.checked_result
         uploads.append(
             UploadPurpose(
                 "backup",
@@ -1645,9 +1649,9 @@ def _finish_restore(wired: _Wired, by: str) -> int | None:
     Returns:
         The job's number in the restored data, `None` when no restore was handed over.
     """
-    if wired.app is None or wired.switch is None:
+    if wired.app is None or wired.switch is None or wired.switch_checked is None:
         return None
-    return finish_restore(wired.app, by, wired.switch)
+    return finish_restore(wired.app, by, wired.switch, wired.switch_checked)
 
 
 def _handed_over(paths: AppPaths) -> Callable[[], bool]:

@@ -745,9 +745,13 @@ def test_a_backup_is_made_verified_and_restored_after_the_confirmation(
     assert not account_model().objects.filter(username="later").exists()
     ended = _get(browser, restored["Location"]).json()
     assert ended["job"]["state"] == "finished"
-    # BAK-08: the modules' checks found /data as the restored data records it.
+    # BAK-08: the checks ran once switched and found /data as the restored data records it.
     checks = ended["result"]["checks"]
-    assert [c for c in checks if c["error_id"] or c["missing"] or c["unrecorded"]] == []
+    differ = ("error_id", "missing", "changed", "unrecorded")
+    assert [c for c in checks if any(c[key] for key in differ)] == []
+    # aquarium:begin block example
+    assert [c["check"] for c in checks] == ["example"]
+    # aquarium:end block example
 
 
 def test_the_audit_log_names_the_value_before_and_after_for_administrators(

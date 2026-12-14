@@ -6,6 +6,8 @@ stays within what MariaDB and MySQL hold, and a revision uses nothing one of the
 """
 
 import ast
+import re
+import textwrap
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
@@ -80,9 +82,17 @@ def _indexed(table: sa.Table) -> list[list[sa.Column[object]]]:
 
 
 def _unfit_revision(source: str) -> list[str]:
-    """What a revision has that one of the databases does not, each with its line."""
+    """What a revision has that one of the databases does not, each with its line.
+
+    A type that only describes the old state is no new column: `existing_type=` of a change, and
+    the type of `sa.column(...)`, with which a revision reads the old values before it moves them.
+    """
+    tree = ast.parse(source)
+    described = _describing(tree)
     found = []
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(tree):
+        if id(node) in described:
+            continue
         if _imports_a_dialect(node):
             found.append(f"{node.lineno}: a type of one database")  # type: ignore[attr-defined]
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
@@ -95,6 +105,26 @@ def _unfit_revision(source: str) -> list[str]:
         if name == "add_column" and any(_required_without_default(part) for part in node.args):
             found.append(f"{node.lineno}: a new column NOT NULL needs a server_default")
     return found
+
+
+def _describing(tree: ast.AST) -> set[int]:
+    """The nodes that describe the old state of a column: `existing_type=` and `sa.column` types."""
+    described: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        parts = [k.value for k in node.keywords if k.arg == "existing_type"]
+        func = node.func
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr == "column"
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "sa"
+        ):
+            parts += node.args[1:]
+        for part in parts:
+            described.update(id(inner) for inner in ast.walk(part))
+    return described
 
 
 def _imports_a_dialect(node: ast.AST) -> bool:
@@ -172,6 +202,31 @@ def test_the_check_finds_each_unfit_column(
 ) -> None:
     # Made per run: a column belongs to one table, and mutmut runs the tests twice in one process.
     assert _unfit([sa.Table("x", sa.MetaData(), make())]) == [complaint]
+
+
+def test_a_type_that_describes_the_old_state_is_no_new_column() -> None:
+    """DAT-13: a revision reads an old column with its type and names it as the existing one."""
+    source = (
+        "old = sa.table('x', sa.column('a', sa.Numeric()))\n"
+        "batch.alter_column('a', type_=types.Exact(18, 2), existing_type=sa.Numeric())\n"
+        "batch.alter_column('a', type_=sa.Numeric(), existing_type=sa.Text())\n"
+        "op.add_column('x', sa.Column('b', sa.Numeric(), nullable=True))\n"
+    )
+    assert sorted(_unfit_revision(source)) == [
+        "3: sa.Numeric is not a type of every database",
+        "4: sa.Numeric is not a type of every database",
+    ]
+
+
+def test_the_example_revisions_of_the_skill_fit_every_database() -> None:
+    """The skill's example of moving an old column is a revision the check lets through."""
+    guide = ROOT / ".agents" / "skills" / "aquarium-data" / "references" / "guide-outside.md"
+    blocks = re.findall(r"```python\n(.*?)```", guide.read_text(encoding="utf-8"), re.S)
+    revisions = [textwrap.dedent(block) for block in blocks if "def upgrade()" in block]
+    assert revisions
+    assert {block[:40]: _unfit_revision(block) for block in revisions} == {
+        block[:40]: [] for block in revisions
+    }
 
 
 def test_the_check_adds_up_the_columns_of_an_index() -> None:

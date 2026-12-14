@@ -4601,6 +4601,7 @@ the map of all skills are there. Tests and gates are in `aquarium-testing`; the 
 | a session ends, or the user switches tools | finish or name the step, summary, its commit | §7, [guide-sessions.md](references/guide-sessions.md) §4, §5 |
 | a commit was wrong | before or after the push | [guide-git.md](references/guide-git.md) §4 |
 | variants must be compared before a decision | the playground | §8 |
+| a part of the work could go to a helper agent | bounded parts only, at most two at once, a written brief | §7, [rules-autonomy.md](references/rules-autonomy.md) AUT-12 |
 | a tool or a package is missing | the package first, then the ladder of installing | §9 |
 | the agent made an architectural mistake | the learning loop | §10 |
 
@@ -4612,8 +4613,8 @@ the map of all skills are there. Tests and gates are in `aquarium-testing`; the 
   (also the technical questions, bundled with recommendations; clearly the longest). Rules and quality are the same in
   every mode. Autonomous mode carries the deviation authority, named when the user picks it (AUT-05).
 - **The working agreement** (AUT-04): checks during the build, report pauses, user acceptance, independent review, a
-  new session per milestone, who commits, who merges, the playground on the agent's initiative, installations in the
-  dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
+  new session per milestone, helper agents at the same time (AUT-12), who commits, who merges, the playground on the
+  agent's initiative, installations in the dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
   report pauses, the acceptance, the commits and the merges.
 - **Planned stops for usage limits** (AUT-04), asked in every mode: straight through, after every milestone, every
   step, or every part of a step. At every stop the stop report (where, done, missing, estimate), then wait; it asks
@@ -4688,6 +4689,9 @@ Commands: [guide-git.md](references/guide-git.md) §3.
 - **End:** the step finished or named as uncommitted, "Current state" right, the session summary in
   `records/sessions/` committed on its own as `chore(records): …`, a short word to the user.
 - **Another tool or person** continues from the same files; nothing important lives only in the chat.
+- **Helper agents** (AUT-12) only for a part with its own files and a finished interface, at most two at once unless
+  the agreement says otherwise, each with a written brief and only `fast`; after two failed attempts at a red test
+  it reports back. Shared files and calculation rules stay with one agent; "Current state" names who works on what.
 
 Details, the table for files that disagree, the progress overview: [guide-sessions.md](references/guide-sessions.md).
 
@@ -4746,6 +4750,7 @@ project (PRI-06).
 | AUT-09 | Tools into the project by the rules, onto the machine only with consent | [rules-autonomy.md](references/rules-autonomy.md) |
 | AUT-10 | Unavoidable questions are collected for the closing milestone | [rules-autonomy.md](references/rules-autonomy.md) |
 | AUT-11 | The deviation log opens the final report | [rules-autonomy.md](references/rules-autonomy.md) |
+| AUT-12 | Helper agents only for bounded parts, at most two at once, with a brief; calculation rules by worked examples first | [rules-autonomy.md](references/rules-autonomy.md) |
 | GIT-01 | Git always | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-02 | The template commit is the base; `main` locally, milestone branches with GitHub | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-03 | With GitHub one branch per milestone, `milestone/m<n>-<slug>` | [rules-git-workflow.md](references/rules-git-workflow.md) |
@@ -4786,6 +4791,7 @@ STK-02, STK-06, STK-08, LIC-02 (in `aquarium-stack`); BLK-05, ARC-08 (in `aquari
 | stopping at every obstacle in autonomous mode | the ladder; questions only the user can answer are collected |
 | running the same red gate again "to see" | one attempt is a change; repeat only the failed stage after a fix |
 | remembering the user's answer from the chat | written into the records before the session ends |
+| a helper agent for every part, to be faster | helpers only for bounded parts, at most two at once, each with a brief (AUT-12) |
 | `pip install` or `apt install` to get going | the package, the lock file, consent; the host never without a yes |
 
 ## 14. Never
@@ -4798,6 +4804,7 @@ STK-02, STK-06, STK-08, LIC-02 (in `aquarium-stack`); BLK-05, ARC-08 (in `aquari
 - A milestone closed with a negative functional check, or merged by squash or rebase.
 - Changes the agent did not make discarded or committed without the user.
 - Something installed on the host without the user's yes in the individual case.
+- Calculation rules split between agents, or their worked examples changed to make code pass (AUT-12).
 - A skill file edited in the project (PRI-06).
 - Secrets in a commit, a message, a summary or a report.
 
@@ -4924,6 +4931,7 @@ item of its own (PLN-19).
 | User acceptance | at milestones with a visible result / no | preference | – |
 | Independent review | per step / per milestone / only at the end | expert question | per milestone |
 | New session per milestone | yes / no | expert question | yes |
+| Helper agents at the same time (AUT-12) | none / at most two / another number the user names | expert question | at most two |
 | Step commits | agent autonomously / agent prepares, user commits | preference | – |
 | Milestone merge | agent autonomously / after the user's review / user | preference | – |
 | Playground on the agent's own initiative (PLN-20) | allowed / only after asking | preference | – |
@@ -5121,6 +5129,46 @@ it first makes sure it is read.
 
 **Applies when.** The final report of every autonomous build; in the other modes the log is usually empty, and the
 report says so.
+
+---
+
+## AUT-12 Several agents only where they pay off
+
+**Rule.** The agent may hand parts of the work to helper agents (sub-agents, parallel sessions, worktrees) where its
+tool offers them, within these limits:
+
+1. **Only bounded parts.** A helper gets a part with its own files and a finished interface: a module of its own, a
+   page against an existing API, the tests of a finished port. Shared files stay with the main agent: the migrations,
+   the wiring in `bootstrap.py`, the texts and translations, the command catalog, `records/` and `AGENTS.md`. Business
+   logic with calculation rules (money, periods, rounding, imports and their mapping) is built by one agent at a time,
+   never split between agents.
+2. **At most two helpers at the same time**, unless the working agreement names another number (AUT-04). Each one
+   costs tokens, memory and processor time, and every handover costs the main agent's attention.
+3. **A short written brief.** Each helper gets the step and its criterion IDs, the files it may change, the interface
+   it builds against, and that it runs only `scripts/gates fast` (QUA-14). It reads its module and the skill for its
+   part, not the whole project.
+4. **Two attempts at a red test, then back.** After two changes that do not turn the same red test green, the helper
+   stops and reports to the main agent what it suspects; the main agent decides by the ladder (AUT-06).
+5. **The main agent keeps the overview and does not review alone.** It notes in "Current state" of `AGENTS.md` which
+   helper works on which part and branch, merges the branches, runs `check` and `full` and decides; the review comes
+   from the independent reviewer (REV-02), never from the main agent that handed out the work.
+6. **Calculation rules are fixed by worked examples first.** Before any agent builds a calculation, a table of worked
+   examples (input, expected result, the rule behind it) is confirmed by the user and written as tests (QUA-10); no
+   agent changes those tests or their expected values to make its code pass (AUT-08).
+
+**Why.** Helpers pay off where parts are independent: they shorten the build without anyone losing the thread. Beyond
+that, the costs grow faster than the gain: every helper runs its own tests and tools on the same machine, the tokens
+add up, and the main agent spends its context on coordinating instead of checking. Calculation rules split between
+agents drift apart in small differences that no single agent sees, and a main agent that reviews its own handout
+misses what it overlooked while handing out.
+
+**Rejected alternatives.** "No helpers at all": independent parts would wait for each other for no reason. "As many
+helpers as the tool allows": the machine is overloaded, the token use explodes and the main agent loses the overview.
+"Every helper runs `check` or `full` for itself": several heavy runs at once slow each other down; `scripts/gates`
+lets only one of them run at a time (QUA-14). "The main agent reviews the helpers' work": it is not independent of the
+plan it made.
+
+**Applies when.** The build phase, as soon as the agent works with more than itself; in every mode.
 
 > **File:** `.agents/skills/aquarium-workflow/references/rules-git-workflow.md`
 
@@ -5665,6 +5713,7 @@ recommendation, and "everything as recommended" covers them; preferences come as
 | user acceptance | preference | the user looks at milestones with a visible result before the version |
 | independent review | expert question | per milestone (recommended) |
 | new session per milestone | expert question | yes (recommended): a fresh context reads the records, not the memory |
+| helper agents at the same time | expert question | at most two (recommended), each on a bounded part with a written brief; none, or another number, as the user says (AUT-12) |
 | step commits | preference | agent / agent prepares, user commits; autonomous: the agent |
 | milestone merge (with GitHub) | preference | agent / after the user's review / user; autonomous: the agent |
 | playground on the agent's initiative | preference | allowed / only after asking (PLN-20) |
@@ -5795,8 +5844,9 @@ When the working agreement says so (recommended, AUT-04), every milestone starts
 ends at the milestone end with its summary; the new one starts with §1. Where the tool can start a sub-agent or a
 background session, the agent may do so for the next milestone, seeding it only with pointers: "Read `AGENTS.md`,
 section 9, and follow the skill `aquarium-workflow`." Everything else it reads from the files, so nothing is lost
-when the context is new. Agents that work in parallel leave the heavy gates to the main agent at the milestone end
-(QUA-14, "Several agents at once").
+when the context is new. Agents that work in parallel do so only on bounded parts, at most two helpers at once, each
+with a written brief (AUT-12); they leave the heavy gates to the main agent at the milestone end (QUA-14, "Several
+agents at once").
 
 ## 3. Progress, when the user asks
 

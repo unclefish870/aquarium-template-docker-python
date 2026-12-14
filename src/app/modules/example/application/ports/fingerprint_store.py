@@ -1,6 +1,6 @@
 """Port to the recorded checksums of the files that came in: a table in the program database."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from typing import Protocol
 
 from app.modules.example.domain.file_check import FileFingerprint
@@ -25,5 +25,12 @@ class FingerprintStore(Protocol):
         """Every recorded file, sorted by path and a few at a time (DAT-08).
 
         The check after a restore reads them (BAK-08).
+        """
+        ...
+
+    def known(self, paths: Collection[str]) -> frozenset[str]:
+        """Which of these paths are recorded, a few at a time from the caller (DAT-08).
+
+        The check after a restore asks it for the files it finds on /data (BAK-08).
         """
         ...

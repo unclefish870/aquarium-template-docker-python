@@ -22,7 +22,9 @@ folders=()
 cleanup() {
   ((${#containers[@]})) && docker rm --force ${containers[@]+"${containers[@]}"} >/dev/null 2>&1 || true
   # A check runs in $(…): a container it started is not in the list above, but has the run's name in front.
-  docker ps -aq --filter "name=^$run_id-" | xargs -r docker rm --force >/dev/null 2>&1 || true
+  local left=() id
+  while IFS= read -r id; do left+=("$id"); done < <(docker ps -aq --filter "name=^$run_id-" 2>/dev/null)
+  ((${#left[@]})) && docker rm --force ${left[@]+"${left[@]}"} >/dev/null 2>&1 || true
   ((${#volumes[@]})) && docker volume rm --force ${volumes[@]+"${volumes[@]}"} >/dev/null 2>&1 || true
   ((${#networks[@]})) && docker network rm ${networks[@]+"${networks[@]}"} >/dev/null 2>&1 || true
   ((${#folders[@]})) && rm -rf ${folders[@]+"${folders[@]}"} || true
@@ -399,19 +401,22 @@ start_proxied() {  # the network, the certificate, the proxies, and `serve` that
   local proxy_ip path_ip
   docker network create --internal "$proxy_network" >/dev/null
   networks+=("$proxy_network")
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=nas.example.org \
-    -addext "subjectAltName=DNS:nas.example.org,DNS:$proxy,DNS:$proxy_path" -keyout "$certificates/key.pem" \
-    -out "$certificates/cert.pem" 2>/dev/null
+  # The image's OpenSSL makes the certificate: macOS's LibreSSL may not know -addext (CTR-01).
+  docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true --user "$(id -u):$(id -g)" \
+    -v "$certificates:/certificates:z" --entrypoint openssl "$image" req -x509 -newkey ec \
+    -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=nas.example.org \
+    -addext "subjectAltName=DNS:nas.example.org,DNS:$proxy,DNS:$proxy_path" -keyout /certificates/key.pem \
+    -out /certificates/cert.pem 2>/dev/null
   chmod 755 "$certificates"  # the image's user reads them; a key of a test only
   chmod 644 "$certificates/key.pem" "$certificates/cert.pem"
   containers+=("$proxy")
   docker run -d --name "$proxy" --network "$proxy_network" --read-only --cap-drop ALL \
-    --security-opt no-new-privileges:true -v "$certificates:/certificates:ro" \
+    --security-opt no-new-privileges:true -v "$certificates:/certificates:ro,z" \
     -v "$PWD/tests/support/https_proxy.py:/https_proxy.py:ro" --entrypoint python3 "$image" \
     /https_proxy.py /certificates/cert.pem /certificates/key.pem 8443 "$proxied:8080" "$proxied:8081" >/dev/null
   containers+=("$proxy_path")
   docker run -d --name "$proxy_path" --network "$proxy_network" --read-only --cap-drop ALL \
-    --security-opt no-new-privileges:true -v "$certificates:/certificates:ro" \
+    --security-opt no-new-privileges:true -v "$certificates:/certificates:ro,z" \
     -v "$PWD/tests/support/https_proxy.py:/https_proxy.py:ro" --entrypoint python3 "$image" \
     /https_proxy.py /certificates/cert.pem /certificates/key.pem 8443 "$proxied:8080" "$proxied:8081" \
     --base-path /aquarium >/dev/null
@@ -424,7 +429,7 @@ start_proxied() {  # the network, the certificate, the proxies, and `serve` that
 
 client() {  # python code…: runs in a client container of the proxy's network, with the certificate and `call()`
   docker run --rm --read-only --network "$proxy_network" --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$certificates:/certificates:ro" -e PROXY="$proxy" -e PROXY_PATH="$proxy_path" -e APP="$proxied" \
+    -v "$certificates:/certificates:ro,z" -e PROXY="$proxy" -e PROXY_PATH="$proxy_path" -e APP="$proxied" \
     -e MCP_TOKEN="${MCP_TOKEN:-}" --entrypoint python3 "$image" -c '
 import http.client, json, os, socket, ssl, sys
 

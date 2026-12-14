@@ -380,7 +380,7 @@ and the one way does the rest (ARC-08):
   (a cloud's metadata), multicast, unspecified and reserved addresses are refused after the name is resolved; private
   networks are allowed, since home services live there.
 - **Limits always, buffered up to 10 MiB and streamed above.** Connecting 5 seconds, reading 30 (per connection up to
-  120). `call` reads buffered answers up to `MAX_BYTES` (10 MiB by default). `stream` (context manager returning
+  600). `call` reads buffered answers up to `MAX_BYTES` (10 MiB by default). `stream` (context manager returning
   `StreamedAnswer` with `status`, `headers` and `chunks()`) and `relay` (for the library bridges) buffer transfers up to
   `BUFFER_BYTES` (10 MiB) in memory with the whole-answer deadline as before; transfers above 10 MiB in either direction
   stream piece by piece without growing in memory (for chunked answers that cross 10 MiB, the buffered prefix is

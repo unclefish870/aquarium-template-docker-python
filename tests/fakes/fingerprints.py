@@ -1,6 +1,6 @@
 """Fake of the example module's fingerprint store (QUA-09); the contract test keeps it honest."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 
 from app.modules.example import FileFingerprint
 
@@ -19,3 +19,6 @@ class InMemoryFingerprintStore:
 
     def recorded(self) -> Iterator[FileFingerprint]:
         yield from (self._fingerprints[path] for path in sorted(self._fingerprints))
+
+    def known(self, paths: Collection[str]) -> frozenset[str]:
+        return frozenset(path for path in paths if path in self._fingerprints)
