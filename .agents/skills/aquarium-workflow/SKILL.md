@@ -42,6 +42,7 @@ the map of all skills are there. Tests and gates are in `aquarium-testing`; the 
 | a session ends, or the user switches tools | finish or name the step, summary, its commit | §7, [guide-sessions.md](references/guide-sessions.md) §4, §5 |
 | a commit was wrong | before or after the push | [guide-git.md](references/guide-git.md) §4 |
 | variants must be compared before a decision | the playground | §8 |
+| a part of the work could go to a helper agent | bounded parts only, at most two at once, a written brief | §7, [rules-autonomy.md](references/rules-autonomy.md) AUT-12 |
 | a tool or a package is missing | the package first, then the ladder of installing | §9 |
 | the agent made an architectural mistake | the learning loop | §10 |
 
@@ -53,8 +54,8 @@ the map of all skills are there. Tests and gates are in `aquarium-testing`; the 
   (also the technical questions, bundled with recommendations; clearly the longest). Rules and quality are the same in
   every mode. Autonomous mode carries the deviation authority, named when the user picks it (AUT-05).
 - **The working agreement** (AUT-04): checks during the build, report pauses, user acceptance, independent review, a
-  new session per milestone, who commits, who merges, the playground on the agent's initiative, installations in the
-  dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
+  new session per milestone, helper agents at the same time (AUT-12), who commits, who merges, the playground on the
+  agent's initiative, installations in the dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
   report pauses, the acceptance, the commits and the merges.
 - **Planned stops for usage limits** (AUT-04), asked in every mode: straight through, after every milestone, every
   step, or every part of a step. At every stop the stop report (where, done, missing, estimate), then wait; it asks
@@ -129,6 +130,9 @@ Commands: [guide-git.md](references/guide-git.md) §3.
 - **End:** the step finished or named as uncommitted, "Current state" right, the session summary in
   `records/sessions/` committed on its own as `chore(records): …`, a short word to the user.
 - **Another tool or person** continues from the same files; nothing important lives only in the chat.
+- **Helper agents** (AUT-12) only for a part with its own files and a finished interface, at most two at once unless
+  the agreement says otherwise, each with a written brief and only `fast`; after two failed attempts at a red test
+  it reports back. Shared files and calculation rules stay with one agent; "Current state" names who works on what.
 
 Details, the table for files that disagree, the progress overview: [guide-sessions.md](references/guide-sessions.md).
 
@@ -187,6 +191,7 @@ project (PRI-06).
 | AUT-09 | Tools into the project by the rules, onto the machine only with consent | [rules-autonomy.md](references/rules-autonomy.md) |
 | AUT-10 | Unavoidable questions are collected for the closing milestone | [rules-autonomy.md](references/rules-autonomy.md) |
 | AUT-11 | The deviation log opens the final report | [rules-autonomy.md](references/rules-autonomy.md) |
+| AUT-12 | Helper agents only for bounded parts, at most two at once, with a brief; calculation rules by worked examples first | [rules-autonomy.md](references/rules-autonomy.md) |
 | GIT-01 | Git always | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-02 | The template commit is the base; `main` locally, milestone branches with GitHub | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-03 | With GitHub one branch per milestone, `milestone/m<n>-<slug>` | [rules-git-workflow.md](references/rules-git-workflow.md) |
@@ -227,6 +232,7 @@ STK-02, STK-06, STK-08, LIC-02 (in `aquarium-stack`); BLK-05, ARC-08 (in `aquari
 | stopping at every obstacle in autonomous mode | the ladder; questions only the user can answer are collected |
 | running the same red gate again "to see" | one attempt is a change; repeat only the failed stage after a fix |
 | remembering the user's answer from the chat | written into the records before the session ends |
+| a helper agent for every part, to be faster | helpers only for bounded parts, at most two at once, each with a brief (AUT-12) |
 | `pip install` or `apt install` to get going | the package, the lock file, consent; the host never without a yes |
 
 ## 14. Never
@@ -239,6 +245,7 @@ STK-02, STK-06, STK-08, LIC-02 (in `aquarium-stack`); BLK-05, ARC-08 (in `aquari
 - A milestone closed with a negative functional check, or merged by squash or rebase.
 - Changes the agent did not make discarded or committed without the user.
 - Something installed on the host without the user's yes in the individual case.
+- Calculation rules split between agents, or their worked examples changed to make code pass (AUT-12).
 - A skill file edited in the project (PRI-06).
 - Secrets in a commit, a message, a summary or a report.
 

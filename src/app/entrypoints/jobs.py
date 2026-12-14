@@ -186,21 +186,31 @@ def run_job(app: Application, number: int) -> ExitCode:
     return code
 
 
-def finish_restore(app: Application, by: str, finish: Callable[[str], object | None]) -> int | None:
+def finish_restore(
+    app: Application,
+    by: str,
+    finish: Callable[[str], object | None],
+    checked: Callable[[object], str | None] = lambda _switched: None,
+) -> int | None:
     """Switches a restore its job handed over to this process, and enters the job again (BAK-04).
 
     `serve`'s switch calls it before anything else, the caller of a job once the job's process
     ended (platform/restore_handover.py). The job table is the backup's afterward: the job is
     entered into it again with its result, under a new number when the backup's jobs hold its own;
-    a command line that waits for it finds it there. A failed switch leaves the data as it was
-    and ends the job with its error there. The job's call was audited when it ran (LOG-14); the
-    switch is no call of its own.
+    a command line that waits for it finds it there. Only then do the modules' checks of /data run
+    (BAK-08), and their findings go into the job's result: a check that takes long or a process
+    that ends meanwhile leaves the job table as the switch left it. A failed switch leaves the data
+    as it was and ends the job with its error there; a failure after the switch, while migrating,
+    enters the job again with its error into the backup's job table, never onto another job of the
+    same number. The job's call was audited when it ran (LOG-14); the switch is no call of its own.
 
     Args:
         app: The wired program.
         by: Who this process is: `serve` or `caller`.
         finish: The restore's switch (module `backup`): the restore it switched, `None` when
             none was handed over to this process.
+        checked: The job's result with what the checks found on the switched restore, `None`
+            when it stays as it is.
 
     Returns:
         The job's number after the switch, `None` when no restore was handed over to this process.
@@ -215,30 +225,53 @@ def finish_restore(app: Application, by: str, finish: Callable[[str], object | N
         if switched is None:
             return None
     except AppError as error:
-        store_events()
-        failure = _failed(error)
-        queue.store.complete(
-            handover.job, status="finished", exit_code=error.exit_code, error=failure
-        )
-        return handover.job
+        return _failed_switch(queue.store, handover.job, job, _failed(error))
     except Exception:
         error_id = new_error_id()
         logger.critical(Event.UNEXPECTED_ERROR, exc_info=True, extra={"error_id": error_id})
         failure = JobFailure("job_unexpected", {}, ExitCode.UNEXPECTED, error_id)
-        store_events()
-        queue.store.complete(
-            handover.job, status="finished", exit_code=failure.exit_code, error=failure
-        )
-        return handover.job
+        return _failed_switch(queue.store, handover.job, job, failure)
     store_events()
     if job is None:
         return handover.job
-    # The result with what the modules' checks found on /data once switched (BAK-08).
     result = getattr(switched, "result", None) or handover.result
     restored = queue.store.restored(job, exit_code=handover.exit_code, result=result)
     if restored != job.id:  # the command line `serve` starts again waits for the new number
         restore_handover.renumber_calls(app.paths.run, job.id, restored)
+    found = checked(switched)
+    if found is not None:
+        store_events()
+        queue.store.complete(
+            restored, status="finished", exit_code=handover.exit_code, result=found
+        )
     return restored
+
+
+def _failed_switch(
+    store: QueueStore, number: int, job: QueuedJob | None, failure: JobFailure
+) -> int:
+    """Ends the job of a restore whose switch failed, in whichever job table holds it now.
+
+    A switch that failed before the files changed leaves the job table as it was, with the job in
+    it. One that failed afterward, while migrating, left the backup's job table, whose job of the
+    same number, if any, is another one: the job is entered again there, with its error.
+    """
+    store_events()
+    if job is None or _same_job(store.get(number), job):
+        store.complete(number, status="finished", exit_code=failure.exit_code, error=failure)
+        return number
+    restored = store.restored(job, exit_code=failure.exit_code, result="")
+    store.complete(restored, status="finished", exit_code=failure.exit_code, error=failure)
+    return restored
+
+
+def _same_job(found: QueuedJob | None, job: QueuedJob) -> bool:
+    """Whether the job table still holds the job read before the switch."""
+    return found is not None and (found.command, found.created, found.actor) == (
+        job.command,
+        job.created,
+        job.actor,
+    )
 
 
 def store_events() -> None:

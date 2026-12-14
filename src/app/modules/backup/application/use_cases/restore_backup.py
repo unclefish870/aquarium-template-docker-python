@@ -2,6 +2,7 @@
 
 import dataclasses
 import logging
+import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from pathlib import Path
@@ -37,6 +38,10 @@ from app.modules.backup.domain.archive import (
 
 logger = logging.getLogger(__name__)
 
+# How long the modules' checks of /data may take together after a restore (BAK-08): the program
+# waits for them before it runs again, so a check that runs out of time ends with an error ID.
+CHECK_SECONDS = 60.0
+
 
 class RestoreBackup:
     """Replaces the data with a backup, after a safety backup of the current state.
@@ -51,7 +56,8 @@ class RestoreBackup:
 
     Once switched, the checks the modules registered compare /data with the restored data
     (BAK-08): the report and the event `restore_checked` name what does not match, and the restore
-    stands all the same.
+    stands all the same. They run after the job is entered again into the restored job table
+    (`check_data`), together for at most `check_seconds`.
 
     A backup with the program's own external database restores both parts by default (BAK-02),
     into whichever of the supported databases is set up: the old state goes only once /config is
@@ -81,6 +87,8 @@ class RestoreBackup:
         gateway.
         switching: Who switches the databases, and how they stay closed meanwhile.
         checks: The modules' checks of /data against the restored data (BAK-08).
+        check_seconds: How long they may take together.
+        clock: Seconds that only go forward, for their time.
     """
 
     def __init__(  # noqa: PLR0913 - every step of BAK-04 has its port
@@ -100,6 +108,8 @@ class RestoreBackup:
         external: ExternalData | None = None,
         switching: Switching,
         checks: Sequence[RestoreCheck] = (),
+        check_seconds: float = CHECK_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._archives = archives
         self._source = source
@@ -115,6 +125,8 @@ class RestoreBackup:
         self._external = external
         self._switching = switching
         self._checks = tuple(checks)
+        self._check_seconds = check_seconds
+        self._clock = clock
 
     def __call__(  # noqa: PLR0913 - the options of `restore`
         self,
@@ -200,7 +212,8 @@ class RestoreBackup:
                 name, manifest, part, replaced=replaced, own=own, signed_by=signed_by
             )
         if self._switching.hand_over(pending, report):
-            return dataclasses.replace(report, checks=self.finish(pending))
+            self.finish(pending)
+            return dataclasses.replace(report, checks=self.check_data(pending.name))
         return report
 
     def _prepare(  # noqa: PLR0913 - what the report says about the archive
@@ -265,17 +278,15 @@ class RestoreBackup:
         pending = PendingRestore(name, folder, loaded, part, len(files), safety.name)
         return pending, self._with_external(report, manifest, part)
 
-    def finish(self, pending: PendingRestore) -> tuple[RestoreFinding, ...]:
-        """Switches the databases of a prepared restore, migrates and checks them (BAK-04, DAT-11).
+    def finish(self, pending: PendingRestore) -> None:
+        """Switches the databases of a prepared restore and migrates them (BAK-04, DAT-11).
 
         Runs only where no other process has a database open: `serve`'s switch, the job's
         caller, or the restore itself outside a job (`Switching`). The external database's part
         is loaded first and committed once /config is in place, before its old state is deleted:
         a failing switch rolls the database back, a failing commit /config. The staging folders
-        and the handover are gone afterward, also after an error.
-
-        Returns:
-            What the modules' checks found on /data (BAK-08).
+        and the handover are gone afterward, also after an error. The checks of /data follow
+        (`check_data`) once the job is entered again into the restored job table.
 
         Raises:
             AdapterError: The switch failed; the data is as before, or the next start puts it
@@ -303,14 +314,24 @@ class RestoreBackup:
             }
             | ({} if part is None else {"external_tables": len(part.tables)}),
         )
-        return self._checked(pending.name)
 
-    def _checked(self, name: str) -> tuple[RestoreFinding, ...]:
-        """Runs every registered check once; one that fails is named, and the restore stands."""
+    def check_data(self, name: str) -> tuple[RestoreFinding, ...]:
+        """Runs every registered check once, after the switch (BAK-08).
+
+        One that fails or runs out of the time the checks have together is named with an error
+        ID, and the restore stands.
+
+        Args:
+            name: The restored archive's name, for the log.
+
+        Returns:
+            What each check found on /data.
+        """
+        until = self._clock() + self._check_seconds
         found = []
         for check in self._checks:
             try:
-                compared = check()
+                compared = check(until)
                 finding = RestoreFinding(
                     check.name,
                     checked=compared.checked,
@@ -361,8 +382,8 @@ class RestoreBackup:
             by: Who this process is: `serve`'s switch (`serve`), or a job's caller (`caller`).
 
         Returns:
-            The restore it switched, its job's result with what the checks found; `None` when
-            none was handed over.
+            The restore it switched, with its job's result as the job handed it over; `None` when
+            none was handed over. `checked_result` adds the checks of /data.
 
         Raises:
             AdapterError: The switch failed, as `finish`.
@@ -371,10 +392,24 @@ class RestoreBackup:
         pending = self._switching.taken(by)
         if pending is None:
             return None
-        checks = self.finish(pending)
-        if pending.result is None or not checks:
-            return pending
-        return dataclasses.replace(pending, result=self._switching.checked(pending.result, checks))
+        self.finish(pending)
+        return pending
+
+    def checked_result(self, switched: object) -> str | None:
+        """The result of a switched restore's job with what the checks found on /data (BAK-08).
+
+        The caller runs it once the job is entered again into the restored job table, so that a
+        check that takes long or ends the process leaves the job table as the switch left it.
+
+        Args:
+            switched: The restore `finish_taken` switched.
+
+        Returns:
+            The job's result with the checks, `None` without a result or a check.
+        """
+        if not isinstance(switched, PendingRestore) or switched.result is None or not self._checks:
+            return None
+        return self._switching.checked(switched.result, self.check_data(switched.name))
 
     def _external_missing(self, manifest: Manifest, *, internal_only: bool) -> bool:
         """Whether the backup's external database is asked for, but none is set up here.

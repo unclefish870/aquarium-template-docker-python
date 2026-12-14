@@ -54,6 +54,7 @@ from app.modules.backup.adapters.local_data import LocalData
 from app.modules.backup.adapters.program_state import MaintenanceFlag, NoRunningJobs
 from app.modules.backup.adapters.switching import RestoreSwitching
 from app.modules.backup.adapters.tar_archives import TarArchiveStore
+from app.modules.backup.application.ports.backup_ports import PendingRestore
 from app.platform import locks, restore_handover
 from app.platform.config_files import ConfigFiles
 from app.platform.database import uri
@@ -129,7 +130,9 @@ class Volumes:
         )
         return external
 
-    def restore(self, *, strict: bool = False, checks: tuple[Any, ...] = ()) -> RestoreBackup:
+    def restore(
+        self, *, strict: bool = False, checks: tuple[Any, ...] = (), check_seconds: float = 60.0
+    ) -> RestoreBackup:
         return RestoreBackup(
             self.archives,
             self.source,
@@ -152,6 +155,8 @@ class Volumes:
                 decode=_decoded,
             ),
             checks=checks,
+            check_seconds=check_seconds,
+            clock=CLOCK,
         )
 
     def notes(self) -> list[str]:
@@ -180,18 +185,37 @@ class Compared:
 
 
 class Check:
-    """A registered check that answers, or fails, and counts its runs."""
+    """A registered check that answers, or fails, and counts its runs and the times it got."""
 
-    def __init__(self, name: str, answer: Compared | None) -> None:
+    def __init__(self, name: str, answer: Compared | None, *, takes: float = 0.0) -> None:
         self.name = name
         self._answer = answer
+        self._takes = takes
         self.runs = 0
+        self.until: list[float] = []
 
-    def __call__(self) -> Compared:
+    def __call__(self, until: float) -> Compared:
         self.runs += 1
+        self.until.append(until)
+        CLOCK.now += self._takes
+        if CLOCK.now > until:
+            raise TimeoutError("the time of the checks after the restore is up")
         if self._answer is None:
             raise OSError("the share is away")
         return self._answer
+
+
+class _Clock:
+    """Seconds that only go forward, which the checks above move on."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+CLOCK = _Clock()
 
 
 @pytest.fixture
@@ -1840,6 +1864,51 @@ def test_a_check_that_fails_is_named_and_the_restore_stands(
     ]
     assert record.error_id == found.error_id  # type: ignore[attr-defined]  # the event's fields
     assert record.exc_info is not None
+
+
+def test_the_checks_have_their_time_together_and_one_past_it_is_named(
+    volumes: Volumes, events: pytest.LogCaptureFixture
+) -> None:
+    """BAK-08: the program waits for the checks, so they end in time; the restore stands."""
+    name = volumes.create().name
+    slow = Check("example", Compared(3), takes=50.0)
+    late = Check("other", Compared(2), takes=20.0)
+    never = Check("third", Compared(1))
+    report = volumes.restore(checks=(slow, late, never), check_seconds=60.0)(name)
+    assert report.restored
+    assert [(f.check, f.error_id is None) for f in report.checks] == [
+        ("example", True),
+        ("other", False),  # 70 of 60 seconds
+        ("third", False),  # the time was up before it began
+    ]
+    assert slow.until == late.until == never.until  # one time for all of them
+    errors = [
+        r for r in events.records if r.msg is Event.RESTORE_CHECKED and r.levelname == "ERROR"
+    ]
+    assert [r.check for r in errors] == ["other", "third"]  # type: ignore[attr-defined]  # the event's fields
+
+
+def test_a_switched_restore_adds_the_checks_to_its_job_result_only_when_asked(
+    volumes: Volumes,
+) -> None:
+    """BAK-04: the switch enters the job again first; the checks come after (`checked_result`)."""
+    name = volumes.create().name
+    report = volumes.restore()(name, dry_run=True)
+    _code, result = _encoded(report)
+    found = Check("example", Compared(2, missing=1, examples=("/data/files/a.txt",)))
+    restore = volumes.restore(checks=(found,))
+    switched = PendingRestore(name, volumes.config, None, None, 1, "safety", result)
+    assert found.runs == 0
+    checked = restore.checked_result(switched)
+    assert checked is not None
+    assert _decoded(checked).checks == (
+        RestoreFinding(
+            "example", 2, missing=1, examples=("/data/files/a.txt",), command="check photo"
+        ),
+    )
+    assert volumes.restore().checked_result(switched) is None  # no check: the result stays
+    assert restore.checked_result(dataclasses.replace(switched, result=None)) is None
+    assert restore.checked_result(object()) is None
 
 
 def test_a_handed_over_restore_gives_its_job_the_result_with_what_the_checks_found(

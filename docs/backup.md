@@ -200,10 +200,11 @@ Once a restore is complete, each such module compares its restored records with 
 ends the restore (the command line or `serve`). The check is quick: it asks only whether each recorded file is there and
 has its size, and which files have no record, and reads none of them. The restore stands whatever the check finds and
 ends with exit code `0`; the report names, per module, how many files are missing, have another size or are not
-recorded, with up to five of them and the command that compares one file whole. The backups page shows the same
-until the next restore, and the log has `restore_checked`, as a warning when anything does not match. A difference is
-expected when `/data` changed after the backup: bring the files on `/data` back from their own backup, or keep them as
-they are and record them again through the module.
+recorded, with up to five of them and the command that compares one file whole. All checks together have one minute; a
+check that does not end in time or fails is named in the report as an error with its error ID. The backups page shows
+the same until the next restore, and the log has `restore_checked`, as a warning when anything does not match. A
+difference is expected when `/data` changed after the backup: bring the files on `/data` back from their own backup, or
+keep them as they are and record them again through the module.
 <!-- aquarium:begin block example -->
 
 In the example module, uploads to `files` record their SHA-256 in `file_fingerprint`, and `check file <path>` compares

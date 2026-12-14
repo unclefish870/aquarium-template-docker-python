@@ -428,9 +428,11 @@ class ComparedFiles(Protocol):
 class RestoreCheck(Protocol):
     """What a module registers to compare /data with the restored data (BAK-08).
 
-    It runs once the restore is switched and migrated, in the process that switched it, and only
-    reads: whether each file the module recorded is on /data with its size, and which files there
-    it does not know. It never reads a file whole, so that a restore of much data ends in time.
+    It runs once the restore is switched and migrated and its job is entered again, in the
+    process that switched it, and only reads: whether each file the module recorded is on /data
+    with its size, and which files there it does not know. It never reads a file whole, so that a
+    restore of much data ends in time, and stops with `TimeoutError` once the time the checks have
+    together is up.
     The module answers in a type of its own with the fields of `ComparedFiles`, as modules never
     import one another (ARC-04).
     """
@@ -440,8 +442,13 @@ class RestoreCheck(Protocol):
         """Identifies the check in the report and the log, the module's name."""
         ...
 
-    def __call__(self) -> ComparedFiles:
-        """Compares /data with the restored data; a failure raises."""
+    def __call__(self, until: float) -> ComparedFiles:
+        """Compares /data with the restored data; a failure raises.
+
+        Args:
+            until: When its time is up, in seconds of `time.monotonic()`; it then raises
+                `TimeoutError`.
+        """
         ...
 
 

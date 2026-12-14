@@ -114,9 +114,11 @@ def prepare() -> int:
     try:
         app = _program(preparing=True)
         try:
-            switch = getattr(app.actions.get("restore"), "finish_taken", None)
+            restore = app.actions.get("restore")
+            switch = getattr(restore, "finish_taken", None)
             if callable(switch):  # the job of a restore handed its switch over (BAK-04)
-                finish_restore(app, SERVE, switch)
+                checked = getattr(restore, "checked_result", lambda _switched: None)
+                finish_restore(app, SERVE, switch, checked)
             _serve(app).prepare(app)
         except Exception as error:
             return report_failure(

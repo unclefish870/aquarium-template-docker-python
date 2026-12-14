@@ -249,9 +249,11 @@ follows the pattern shown in the example module (`file_check.py`, `transfer_file
 - **A check after a restore:** the module registers a `RestoreCheck` in `parts.restore_checks` (`src/app/wiring.py`,
   like `CheckAfterRestore` of the example module): a `name` and a call that returns what it compared (`checked`,
   `missing`, `changed`, `unrecorded`, a few `examples`, the `command` of the full comparison). It runs once the
-  restored data is in place, in the process that ends the restore, and must be quick: whether each recorded file is
-  there and has its size, and which files have no record; never reading the files, which `check` does one at a time.
-  It changes nothing; the restore stands and ends with exit code 0 whatever it finds; the report, the backups page and
+  restored data is in place and the job is open again, in the process that ends the restore, and must be quick:
+  whether each recorded file is there and has its size, and which files have no record; never reading the files,
+  which `check` does one at a time, and asking the database for the records in groups, never one query per file. All
+  checks together have one minute: the call gets the moment it ends (`until`, of `time.monotonic()`) and raises
+  `TimeoutError` past it; a check that runs out of time or fails is named as an error of its own. It changes nothing; the restore stands and ends with exit code 0 whatever it finds; the report, the backups page and
   the event `restore_checked` (a warning when anything does not match) name the difference.
 
 **Why.** The program's own backup is worthless if the data it processes is gone. Users assume "backup" covers

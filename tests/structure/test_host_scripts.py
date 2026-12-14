@@ -24,7 +24,8 @@ BASH4 = re.compile(
 # Options only GNU's tools know, on a line that does not run in a container.
 GNU = re.compile(
     r"\bsed -[a-zA-Z]*[ir]\b|\breadlink -f\b|\brealpath\b|\bdate -d\b|\bdate --|\bstat -c\b"
-    r"|\bgrep -[a-zA-Z]*P\b|-printf\b|\bbase64 -w\b|\bxargs --"
+    r"|\bgrep -[a-zA-Z]*P\b|-printf\b|\bbase64 -w\b|\bxargs --|\bxargs\b(?: -\S+)* -[a-zA-Z0-9]*r\b"
+    r"|\bopenssl\b.*-addext\b"
 )
 IN_CONTAINER = re.compile(r"docker (?:exec|run)|\bsh -c\b|\bin_container\b|scripts/dev\b")
 # An array that may be empty: made empty, or read from a line that may hold nothing.
@@ -86,6 +87,9 @@ def test_a_host_script_runs_in_bash_3_2_with_the_bsd_tools(path: Path) -> None:
         ('index=$(realpath "$file")', "only GNU"),
         ("date -d yesterday", "only GNU"),
         ("grep -oP 'x' file", "only GNU"),
+        ("list | xargs -r docker rm", "only GNU"),
+        ("done | xargs -0 -r -n 20 gh release upload", "only GNU"),
+        ('openssl req -x509 -addext "subjectAltName=DNS:a"', "only GNU"),
         ('files=()\nrun "${files[@]}"', "may be empty"),
         ('read -ra parts <<<"$1"\nfor p in "${parts[@]}"; do :; done', "may be empty"),
     ],
@@ -106,7 +110,37 @@ def test_each_rule_finds_what_breaks_it(line: str, finds: str) -> None:
         "# mapfile in a comment",
         'echo "${size:+ $size GiB,} more"',
         "docker run --rm image sh -c \\\n  'stat -c %u /data'",
+        "docker run --rm --entrypoint openssl image req -x509 \\\n  -addext subjectAltName=DNS:a",
+        "find . -print0 | xargs -0 -n 20 rm",
     ],
 )
 def test_what_bash_3_2_and_the_bsd_tools_run_passes(line: str) -> None:
     assert _problems(line) == []
+
+
+# A folder of the host that a script makes for a run and mounts into a container: under SELinux the
+# container may use it only with the label for containers, which `:z` gives it (CTR-01).
+MADE = re.compile(r"\b([a-zA-Z_]\w*)=\$\(mktemp -d\)")
+MOUNT = re.compile(r'-v "\$(?:\{)?([a-zA-Z_]\w*)(?:\})?[^":]*:[^":]*(?::([^"]*))?"')
+
+
+def _unlabeled(text: str) -> list[str]:
+    """The mounts of folders the script made, by line, that lack `:z`."""
+    made = set(MADE.findall(text))
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        for name, options in MOUNT.findall(line):
+            if name in made and "z" not in (options or "").split(","):
+                found.append(f"{number}: {line.strip()}")
+    return found
+
+
+@pytest.mark.parametrize("path", _scripts(), ids=lambda p: str(p.relative_to(ROOT)))
+def test_a_folder_a_script_made_is_mounted_with_the_label_for_containers(path: Path) -> None:
+    assert _unlabeled(path.read_text(encoding="utf-8")) == []
+
+
+def test_a_mount_of_a_made_folder_without_the_label_is_found() -> None:
+    text = 'work=$(mktemp -d)\ndocker run -v "$work/a:/a:ro" -v "$work:/w:z" -v "$PWD:/app" image'
+    assert _unlabeled(text) == [f"2: {text.splitlines()[1]}"]
+    assert _unlabeled('work=$(mktemp -d)\ndocker run -v "$work/a:/a:ro,z" image') == []

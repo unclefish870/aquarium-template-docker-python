@@ -74,6 +74,9 @@ def _hardening_problems(name: str, service: dict[str, Any]) -> list[str]:
         "no profile of its own": bool(service.get("profiles")),
         "not read_only": service.get("read_only") is True,
         "cap_drop is not [ALL]": service.get("cap_drop") == ["ALL"],
+        "capabilities, devices or the host's process or IPC namespace added back": not any(
+            service.get(key) for key in ("cap_add", "devices", "pid", "ipc")
+        ),
         "no-new-privileges is missing": "no-new-privileges:true"
         in (service.get("security_opt") or []),
         "privileged, a published port or a network mode of its own": not (
@@ -100,6 +103,10 @@ def test_each_rule_finds_what_breaks_it() -> None:
         ("ports", ["3000:3000"]),
         ("healthcheck", None),
         ("networks", ["default"]),
+        ("cap_add", ["SYS_ADMIN"]),
+        ("devices", ["/dev/fuse"]),
+        ("pid", "host"),
+        ("ipc", "host"),
     ]
     for key, value in breaks:
         broken = copy.deepcopy(sound)

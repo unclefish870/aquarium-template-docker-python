@@ -30,7 +30,7 @@ rclone=$(value image):$(value version)@$(value index_digest)
 dev=$(docker compose -f compose.dev.yaml config --images dev)
 password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 printf '%s\n' "$password" >"$work/secrets/password"
-docker run --rm --network none --user "$(id -u):$(id -g)" -v "$work/secrets:/secrets" --entrypoint python "$dev" -c '
+docker run --rm --network none --user "$(id -u):$(id -g)" -v "$work/secrets:/secrets:z" --entrypoint python "$dev" -c '
 import asyncssh
 for name in ("host_key", "client_key"):
     key = asyncssh.generate_private_key("ssh-ed25519")
@@ -44,7 +44,8 @@ server() {  # $1 = webdav or sftp, then its own options
   # it rclone never stops computing.
   docker run -d --name "$run_id-$kind" --network "$run_id" --network-alias "$kind" --user "$(id -u):$(id -g)" \
     --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$work/served:/served" -v "$work/secrets:/run/secrets:ro" -e RCLONE_USER=aquarium -e RCLONE_PASS="$password" \
+    -v "$work/served:/served:z" -v "$work/secrets:/run/secrets:ro,z" \
+    -e RCLONE_USER=aquarium -e RCLONE_PASS="$password" \
     "$rclone" serve "$kind" /served --config /dev/null --dir-cache-time 1ms "$@" >/dev/null
 }
 
@@ -70,7 +71,7 @@ output=$(docker run --rm --name "$run_id-test" --network "$run_id" --user "$(id 
   -e AQUARIUM_DEV_CONTAINER=1 -e HOME=/home/dev -e AQUARIUM_TEST_WEBDAV=http://webdav:8080/ \
   -e AQUARIUM_TEST_SFTP=sftp://aquarium@sftp:2022/ -e AQUARIUM_TEST_SERVER_SECRETS=/run/servers \
   -e AQUARIUM_TEST_SERVED=/served \
-  -v "$work/served:/served" -v "$work/secrets:/run/servers:ro" -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 \
+  -v "$work/served:/served:z" -v "$work/secrets:/run/servers:ro,z" -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 \
   --shm-size 1g -w /app "$dev" pytest -q -rs -p no:randomly -p no:cacheprovider \
   --allow-hosts=127.0.0.1,::1,webdav,sftp -k server tests/contract/test_file_area_contract.py \
   tests/integration/test_connections_program.py 2>&1) || code=$?

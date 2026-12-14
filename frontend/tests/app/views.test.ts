@@ -968,16 +968,24 @@ describe("the backups", () => {
         error_id: "E-1A2B",
       },
     ];
+    const older = job({ id: 5, command: "restore", task: null, state: "finished", exit_code: 0 });
+    const asked: URLSearchParams[] = [];
     server.use(
-      http.get("/api/v1/dir/job", ({ request }) =>
-        HttpResponse.json({
+      http.get("/api/v1/dir/job", ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        asked.push(params);
+        // Newest first unless `reverse` asks for the oldest; with it, the older restore would come first.
+        const ended = params.get("reverse") === "true" ? [older, restore] : [restore, older];
+        return HttpResponse.json({
           schema_version: 1,
-          jobs: new URL(request.url).searchParams.get("status") === "finished" ? [restore] : [],
+          jobs: params.get("status") === "finished" ? ended : [],
           next: null,
-        }),
-      ),
-      http.get("/api/v1/jobs/:job", () =>
-        HttpResponse.json({ ...DETAILS, job: restore, result: { checks } }),
+        });
+      }),
+      http.get("/api/v1/jobs/:job", ({ params }) =>
+        Number(params.job) === restore.id
+          ? HttpResponse.json({ ...DETAILS, job: restore, result: { checks } })
+          : HttpResponse.json({ ...DETAILS, job: older, result: { checks: [] } }),
       ),
     );
     const { wrapper } = await mountApp("/backups");
@@ -993,6 +1001,10 @@ describe("the backups", () => {
     expect(wrapper.text()).toContain("scans: the check of /data failed, error ID E-1A2B");
     expect(wrapper.text()).not.toContain("notes:"); // a check that matches says nothing here
     expect(wrapper.text()).not.toContain("A backup is being restored");
+    // The newest restore wins, read from the newest ended jobs.
+    const finished = asked.filter((params) => params.get("status") === "finished");
+    expect(finished.length).toBeGreaterThan(0);
+    expect(finished.every((params) => params.get("reverse") !== "true")).toBe(true);
   });
 
   it("are for administrators only", async () => {

@@ -364,9 +364,14 @@ upload_kind() {  # $1 = release (build) or sources (REL-04), $2 = --confirm or e
     notes+=" every file."
     gh release create "$tag" -R "$REPOSITORY" --draft --latest=false --title "$tag" --notes "$notes"
   fi
+  local uploads=() start=0
   while read -r name file size sha; do
-    grep -qxF "$(asset_name "$name") $size sha256:$sha" <<<"$present" || printf '%s\0' "$file"
-  done <"$list" | xargs -0 -r -n 20 gh release upload "$tag" -R "$REPOSITORY" --clobber
+    grep -qxF "$(asset_name "$name") $size sha256:$sha" <<<"$present" || uploads+=("$file")
+  done <"$list"
+  while ((start < ${#uploads[@]})); do  # 20 at a time; without xargs -r, which macOS's xargs may lack (CTR-01)
+    gh release upload "$tag" -R "$REPOSITORY" --clobber "${uploads[@]:start:20}"
+    start=$((start + 20))
+  done
   check_assets "$tag" "$list" || {
     echo "update_toolchain: the draft $tag stays unpublished; upload --confirm continues it" >&2
     return 1

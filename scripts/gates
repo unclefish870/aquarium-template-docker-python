@@ -103,13 +103,14 @@ if ((FAILED)) && [[ ${1:-} != full || -n $PART ]]; then
 fi
 MUTATION_GREEN=$(git rev-parse --git-path aquarium/mutation-green)
 
-# Waits until no other `full` or `mutation` of this user runs on the machine; the lock goes with this process. Without
-# flock (macOS) runs are not kept apart.
+# Waits until no other `check`, `full` or `mutation` of this user runs on the machine, so that agents working side by
+# side never load it with several test runs at once; the lock goes with this process. Without flock (macOS) runs are
+# not kept apart.
 one_heavy_run() {
   command -v flock >/dev/null || return 0
   exec 9>"${TMPDIR:-/tmp}/aquarium-gates-heavy-$(id -u).lock"
   flock --nonblock 9 && return 0
-  echo "== another full or mutation run is going on on this machine: waiting until it has ended (QUA-14)"
+  echo "== another check, full or mutation run is going on on this machine: waiting until it has ended (QUA-14)"
   flock 9
 }
 
@@ -689,6 +690,7 @@ case ${1:-} in
       echo "Nothing changed since the last green gates."
       exit 0
     fi
+    inside || one_heavy_run
     if inside; then
       check_code "$changed" "$tree"
       if touches "$changed" "$IMAGE"; then
@@ -714,9 +716,10 @@ case ${1:-} in
     inside || { one_heavy_run && room; }
     if ((FAILED)); then
       if inside; then fast && failed_tests; else scripts/dev scripts/gates full-failed --depth "$DEPTH"; fi
-      record "$GREEN" "$tree"
+      # No green state: Vitest, the audits and the image gates may not have run, so the next `check` tests every
+      # change since the last green `check` or `full` (QUA-14).
       echo "The tests that failed are green. Vitest, the audits and the image gates run again by their own command" \
-        "or in the next full."
+        "or in the next full; the next check tests every change since the last green check or full."
       exit 0
     fi
     if [[ -n $PART ]]; then

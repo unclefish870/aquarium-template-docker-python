@@ -334,7 +334,7 @@ texts = [
 # Names that core-owned files may use only on marked lines (QUA-13: no orphans after pruning).
 identifiers = [
     "app.modules.example", "dir_file", "type_file", "dir file", "type file", "check_file", "check file", "run_checksum", "run checksum",
-    "ChecksumFiles", "CheckFile", "FileCheck", "SaveFile", "OpenFile", "FileToSend", "dir_exclusion", "new_exclusion", "del_exclusion",
+    "ChecksumFiles", "CheckFile", "CheckAfterRestore", "FileCheck", "SaveFile", "OpenFile", "FileToSend", "dir_exclusion", "new_exclusion", "del_exclusion",
     "dir exclusion", "new exclusion", "del exclusion", "export_file", "export file", "export_exclusion",
     "export exclusion", "ExclusionList", "ExclusionReport", "ExcludePattern", "RecordedFile", "file_fingerprint",
     "DjangoFingerprintStore", "exclude_pattern", "ExampleSettings", "ForgetAccountExclusions",
@@ -531,6 +531,7 @@ files = [
     "tests/unit/platform/test_relational_gateway_migration.py", "tests/integration/test_external_db_program.py",
     "tests/integration/test_external_db_backup.py", "tests/e2e/database", "tests/browser/test_external_db_restore.py",
     "tests/contract/test_relational_gateway_contract.py", "tests/unit/platform/test_relational_gateway_tables.py",
+    "tests/unit/platform/test_relational_gateway_types.py",
     "tests/contract/test_external_backup_contract.py", "tests/support/external_databases.py",
 ]
 requirements = ["alembic", "mako", "markupsafe", "psycopg", "pymysql", "sqlalchemy", "typing-extensions"]

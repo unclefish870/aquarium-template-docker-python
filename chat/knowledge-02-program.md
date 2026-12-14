@@ -3012,7 +3012,7 @@ and the one way does the rest (ARC-08):
   (a cloud's metadata), multicast, unspecified and reserved addresses are refused after the name is resolved; private
   networks are allowed, since home services live there.
 - **Limits always, buffered up to 10 MiB and streamed above.** Connecting 5 seconds, reading 30 (per connection up to
-  120). `call` reads buffered answers up to `MAX_BYTES` (10 MiB by default). `stream` (context manager returning
+  600). `call` reads buffered answers up to `MAX_BYTES` (10 MiB by default). `stream` (context manager returning
   `StreamedAnswer` with `status`, `headers` and `chunks()`) and `relay` (for the library bridges) buffer transfers up to
   `BUFFER_BYTES` (10 MiB) in memory with the whole-answer deadline as before; transfers above 10 MiB in either direction
   stream piece by piece without growing in memory (for chunked answers that cross 10 MiB, the buffered prefix is
@@ -3746,7 +3746,7 @@ class ShopOrders:
 | Use | When |
 | --- | --- |
 | `call(method, path, params=, json_body=, content=, headers=, idempotency_key=, accept=)` | an ordinary call; the answer is buffered up to 10 MiB |
-| `Multipart(fields, [FilePart(field, filename, bytes or file, type)])`: `content=form.to_bytes()` for `call`, `content=form` for `stream`, both with `headers=form.headers` | a form of fields and files (`multipart/form-data`), the way many services take documents; `stream` reads the files as it sends them and tries again only when every file can seek |
+| `Multipart(fields, [FilePart(field, filename, bytes or file, type)])`: `content=form.to_bytes()` for `call`, `content=form` for `stream`, both with `headers=form.headers` | a form of fields and files (`multipart/form-data`), the way many services take documents; `to_bytes()` refuses a form above 10 MiB, `stream` reads the files as it sends them and tries again only when every file can seek |
 | `stream(...)` as a context manager, `answer.chunks()` into `FileArea.write` | a transfer above 10 MiB; only in a job or the CLI (web and MCP workers refuse it) |
 | `relay`, `httpx2_transport`, `RequestsAdapter`, `HttpxTransport` | a library or SDK that brings its own HTTP client: mount the bridge so its requests take the same way (STK-06) |
 
@@ -3783,8 +3783,8 @@ shows the whole example.
 
 - **Compose:** copy `aquarium-main/assets/templates/compose.companion.yaml` to `compose.<service>.yaml` in the project
   root and change only the service: its name, profile, image, health check, `tmpfs` and, for a service that keeps
-  something such as Ollama's models, a volume of its own. The rest stays: read-only, `cap_drop: [ALL]`,
-  `no-new-privileges`, no published port, only the network `companions` without a way out, and the program waiting for
+  something such as Ollama's models, a volume of its own. The rest stays: read-only, `cap_drop: [ALL]` without
+  `cap_add`, `devices` or the host's `pid` or `ipc`, `no-new-privileges`, no published port, only the network `companions` without a way out, and the program waiting for
   it healthy with `required: false`. Add the two commented lines to `.env.example` and the service to
   `docs/installation.md` "Companion services". `tests/structure/test_companions.py` checks every such file.
 - **The image:** the version the user chose, pinned by its index digest (`docker buildx imagetools inspect
@@ -4343,9 +4343,11 @@ follows the pattern shown in the example module (`file_check.py`, `transfer_file
 - **A check after a restore:** the module registers a `RestoreCheck` in `parts.restore_checks` (`src/app/wiring.py`,
   like `CheckAfterRestore` of the example module): a `name` and a call that returns what it compared (`checked`,
   `missing`, `changed`, `unrecorded`, a few `examples`, the `command` of the full comparison). It runs once the
-  restored data is in place, in the process that ends the restore, and must be quick: whether each recorded file is
-  there and has its size, and which files have no record; never reading the files, which `check` does one at a time.
-  It changes nothing; the restore stands and ends with exit code 0 whatever it finds; the report, the backups page and
+  restored data is in place and the job is open again, in the process that ends the restore, and must be quick:
+  whether each recorded file is there and has its size, and which files have no record; never reading the files,
+  which `check` does one at a time, and asking the database for the records in groups, never one query per file. All
+  checks together have one minute: the call gets the moment it ends (`until`, of `time.monotonic()`) and raises
+  `TimeoutError` past it; a check that runs out of time or fails is named as an error of its own. It changes nothing; the restore stands and ends with exit code 0 whatever it finds; the report, the backups page and
   the event `restore_checked` (a warning when anything does not match) name the difference.
 
 **Why.** The program's own backup is worthless if the data it processes is gone. Users assume "backup" covers

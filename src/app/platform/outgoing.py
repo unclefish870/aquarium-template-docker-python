@@ -1111,6 +1111,10 @@ class Multipart(io.RawIOBase):
     after a failure when every file can seek. `call(..., content=form.to_bytes(),
     headers=form.headers)` sends a small one buffered. A companion service such as Gotenberg takes
     its documents so (UI-20).
+
+    Raises:
+        ValueError: A boundary of its own that a header or the body could not carry: at most 70
+            letters, digits and `'+_-.` (RFC 2046).
     """
 
     def __init__(
@@ -1121,6 +1125,8 @@ class Multipart(io.RawIOBase):
         boundary: str | None = None,
     ) -> None:
         super().__init__()
+        if boundary is not None and not _BOUNDARY.fullmatch(boundary):
+            raise ValueError("a boundary is 1 to 70 letters, digits and '+_-. (RFC 2046)")
         self.boundary = boundary or f"aquarium-{secrets.token_hex(16)}"
         pieces: list[bytes | FilePart] = []
         for name, value in fields.items() if isinstance(fields, Mapping) else fields:
@@ -1139,10 +1145,20 @@ class Multipart(io.RawIOBase):
         return {"Content-Type": f"multipart/form-data; boundary={self.boundary}"}
 
     def to_bytes(self) -> bytes:
-        """The whole body, for `call`; files are read to their end."""
+        """The whole body, for `call`; files are read to their end.
+
+        Raises:
+            ValueError: It holds more than `BUFFER_BYTES` (10 MiB): such a form goes with
+                `stream`, which reads it as it is sent (DAT-10).
+        """
         if self._seekable:
             self.seek(0)
-        return self.read()
+        body = bytearray()
+        while piece := self.read(_STREAM_CHUNK):
+            body += piece
+            if len(body) > BUFFER_BYTES:
+                raise ValueError("a form above 10 MiB is sent with stream, never buffered (DAT-10)")
+        return bytes(body)
 
     def readable(self) -> bool:
         """It is read from its start to its end."""
@@ -1214,6 +1230,10 @@ class Multipart(io.RawIOBase):
                 raise ValueError("a media type has no line break")
             lines.append(f"Content-Type: {content_type}")
         return ("\r\n".join(lines) + "\r\n").encode()
+
+
+# What a boundary of the caller's own may hold: a header carries it without quotes (RFC 2046).
+_BOUNDARY = re.compile(r"[0-9A-Za-z'+_.-]{1,70}")
 
 
 def _form_quoted(text: str) -> str:

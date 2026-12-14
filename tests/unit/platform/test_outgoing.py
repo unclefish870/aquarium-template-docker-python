@@ -695,13 +695,26 @@ def test_a_name_in_a_form_cannot_break_its_header() -> None:
     with pytest.raises(ValueError, match="line break"):
         Multipart(files=[FilePart("f", "x", b"", "text/plain\r\nX-Evil: 1")])
     assert Multipart().headers["Content-Type"].startswith("multipart/form-data; boundary=aquarium-")
+    for boundary in ("", "b\r\nX-Injected: 1", 'a"b', "a b", "x" * 71):
+        with pytest.raises(ValueError, match="boundary"):
+            Multipart(boundary=boundary)
+    assert Multipart(boundary="x" * 70).boundary == "x" * 70
+
+
+def test_a_form_is_buffered_up_to_ten_mib_only() -> None:
+    """DAT-10: a larger form goes with `stream`; `to_bytes` never reads it whole into memory."""
+    small = Multipart(files=[FilePart("files", "a.bin", io.BytesIO(b"x" * 1000))], boundary="b")
+    assert small.to_bytes().count(b"x" * 1000) == 1
+    big = Multipart(files=[FilePart("files", "big.bin", io.BytesIO(b"\0" * (BUFFER_BYTES + 1)))])
+    with pytest.raises(ValueError, match="10 MiB"):
+        big.to_bytes()
 
 
 def test_a_large_form_streams_its_file_and_is_sent_again_after_a_failure() -> None:
     """DAT-10: the file is read as it is sent, never whole in memory, and rewound for a retry."""
     data = os.urandom(BUFFER_BYTES + 4096)
     form = Multipart({"name": "big"}, [FilePart("files", "big.bin", io.BytesIO(data))])
-    whole = form.to_bytes()
+    whole = form.readall()
     assert data in whole
     form.seek(0)
     sent: list[bytes] = []

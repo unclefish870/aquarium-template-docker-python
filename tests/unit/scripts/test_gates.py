@@ -394,7 +394,10 @@ def test_full_failed_runs_only_the_tests_that_failed_in_the_groups_of_full(tmp_p
 
 
 def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -> None:
-    """QUA-14: `full` and `mutation` take one lock of the machine, shared by every project."""
+    """QUA-14: `check`, `full` and `mutation` take one lock of the machine, shared by every project.
+
+    Agents working side by side so never load the machine with several test runs at once (AUT-12).
+    """
     if shutil.which("flock") is None:
         pytest.skip("needs flock")
     lock = tmp_path / f"aquarium-gates-heavy-{os.getuid()}.lock"
@@ -410,11 +413,30 @@ def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -
     finally:
         holder.wait()
     assert output.splitlines() == [
-        "== another full or mutation run is going on on this machine:"
+        "== another check, full or mutation run is going on on this machine:"
         " waiting until it has ended (QUA-14)",
         "running",
     ]
-    assert "one_heavy_run" in GATES.read_text(encoding="utf-8").split("\n  full)\n", 1)[1]
+    gates = GATES.read_text(encoding="utf-8")
+    cases = gates.split("\ncase ${1:-} in\n", 1)[1]
+    branches = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))
+    assert [name for name, body in branches.items() if "one_heavy_run" in body] == [
+        "check",
+        "full",
+        "mutation",
+    ]
+    # A `check` with nothing to test ends at once, without waiting for the lock.
+    assert branches["check"].index("Nothing changed") < branches["check"].index("one_heavy_run")
+
+
+def test_only_a_green_check_or_full_records_the_green_state() -> None:
+    """QUA-14: `full --failed` runs only what failed; Vitest, audits, image gates may not run."""
+    gates = GATES.read_text(encoding="utf-8")
+    cases = gates.split("\ncase ${1:-} in\n", 1)[1]
+    full = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))["full"]
+    failed = full.split("if ((FAILED)); then", 1)[1].split("\n    fi\n", 1)[0]
+    assert 'record "$GREEN"' not in failed
+    assert 'record "$GREEN"' in full.split("if ((FAILED)); then", 1)[1].split("\n    fi\n", 1)[1]
 
 
 @pytest.mark.parametrize(

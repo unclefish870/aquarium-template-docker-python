@@ -103,7 +103,7 @@ class ShopOrders:
 | Use | When |
 | --- | --- |
 | `call(method, path, params=, json_body=, content=, headers=, idempotency_key=, accept=)` | an ordinary call; the answer is buffered up to 10 MiB |
-| `Multipart(fields, [FilePart(field, filename, bytes or file, type)])`: `content=form.to_bytes()` for `call`, `content=form` for `stream`, both with `headers=form.headers` | a form of fields and files (`multipart/form-data`), the way many services take documents; `stream` reads the files as it sends them and tries again only when every file can seek |
+| `Multipart(fields, [FilePart(field, filename, bytes or file, type)])`: `content=form.to_bytes()` for `call`, `content=form` for `stream`, both with `headers=form.headers` | a form of fields and files (`multipart/form-data`), the way many services take documents; `to_bytes()` refuses a form above 10 MiB, `stream` reads the files as it sends them and tries again only when every file can seek |
 | `stream(...)` as a context manager, `answer.chunks()` into `FileArea.write` | a transfer above 10 MiB; only in a job or the CLI (web and MCP workers refuse it) |
 | `relay`, `httpx2_transport`, `RequestsAdapter`, `HttpxTransport` | a library or SDK that brings its own HTTP client: mount the bridge so its requests take the same way (STK-06) |
 
@@ -140,8 +140,8 @@ shows the whole example.
 
 - **Compose:** copy `aquarium-main/assets/templates/compose.companion.yaml` to `compose.<service>.yaml` in the project
   root and change only the service: its name, profile, image, health check, `tmpfs` and, for a service that keeps
-  something such as Ollama's models, a volume of its own. The rest stays: read-only, `cap_drop: [ALL]`,
-  `no-new-privileges`, no published port, only the network `companions` without a way out, and the program waiting for
+  something such as Ollama's models, a volume of its own. The rest stays: read-only, `cap_drop: [ALL]` without
+  `cap_add`, `devices` or the host's `pid` or `ipc`, `no-new-privileges`, no published port, only the network `companions` without a way out, and the program waiting for
   it healthy with `required: false`. Add the two commented lines to `.env.example` and the service to
   `docs/installation.md` "Companion services". `tests/structure/test_companions.py` checks every such file.
 - **The image:** the version the user chose, pinned by its index digest (`docker buildx imagetools inspect

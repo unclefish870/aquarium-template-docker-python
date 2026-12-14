@@ -700,7 +700,8 @@ down_revision = "0001"
 def upgrade() -> None:
     op.add_column("sample", sa.Column("legacy", sa.Numeric(), nullable=True))
 '''
-# More digits than MariaDB and MySQL hold, and more than a float keeps.
+# More digits than the old column holds on MariaDB and MySQL, where `NUMERIC` without a precision
+# is `DECIMAL(10, 0)`, and more than a float keeps.
 MANY = "123456789012345678901234567890.123456789012345678901234567890"
 MANY_IN_10 = (
     "UPDATE sample SET legacy = 123456789012345678901234567890.123456789012345678901234567890"

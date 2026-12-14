@@ -4,7 +4,7 @@ A table of a program app next to the exclusions: one row per file, written with 
 that runs again whole after a conflict (DAT-11).
 """
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from typing import Any
 
 from app.modules.example.domain.file_check import FileFingerprint
@@ -43,6 +43,16 @@ class DjangoFingerprintStore:
             if len(chunk) < _CHUNK:
                 return
             after = chunk[-1].path
+
+    def known(self, paths: Collection[str]) -> frozenset[str]:
+        """Which of these paths are recorded, in one query of at most `_CHUNK` of them each."""
+        found: set[str] = set()
+        ordered = sorted(paths)
+        for start in range(0, len(ordered), _CHUNK):
+            chunk = ordered[start : start + _CHUNK]
+            with translated(PROGRAM):
+                found.update(_rows().filter(path__in=chunk).values_list("path", flat=True))
+        return frozenset(found)
 
     def put(self, fingerprint: FileFingerprint) -> None:
         """Records a file, replacing what was recorded for the same path before."""

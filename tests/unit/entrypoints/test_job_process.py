@@ -12,13 +12,14 @@ import pytest
 
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Application, StartOptions
-from app.entrypoints.jobs import run_job
-from app.kernel.errors import DomainError, RefusedError, ToolExecutionError
+from app.entrypoints.jobs import finish_restore, run_job
+from app.kernel.errors import AdapterError, DomainError, RefusedError, ToolExecutionError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.requester import TERMINAL, Requester
 from app.modules.jobs import JobFailure, JobState, QueueStore
+from app.platform import restore_handover
 from app.platform.audit import Way
 from app.platform.event_table import EventTable
 from app.platform.files import parse_json
@@ -235,3 +236,115 @@ def test_an_item_job_runs_its_items(app: Application, paths: AppPaths) -> None:
 def test_without_a_prepared_program_there_is_no_queue(app: Application) -> None:
     with pytest.raises(RuntimeError, match="queue"):
         run_job(replace(app, queue=None), 1)
+
+
+class _Switched:
+    """What a restore's switch hands back: the job's result as the job handed it over."""
+
+    def __init__(self, result: str) -> None:
+        self.result = result
+
+
+def _switch(app: Application, result: str = '{"name": "a.tar.gz"}') -> object:
+    """The switch as `finish_taken` ends it: the handover is gone, also after an error."""
+    restore_handover.remove(app.paths.run)
+    return _Switched(result)
+
+
+def _handed_over(app: Application, job: int) -> None:
+    """A restore of job `job` that waits for its switch by this process, the job's caller."""
+    restore_handover.write(
+        app.paths.run,
+        restore_handover.Handover(
+            by=restore_handover.CALLER,
+            pid=os.getpid(),
+            job=job,
+            name="a.tar.gz",
+            folder=".restore-a",
+            loaded=None,
+            part=None,
+            files=1,
+            safety="safety",
+            exit_code=0,
+            result='{"name": "a.tar.gz"}',
+        ),
+    )
+
+
+def test_a_switched_restore_is_entered_again_before_the_checks_of_data_run(
+    app: Application,
+) -> None:
+    """BAK-04, BAK-08: a check that takes long or ends the process leaves the job table whole."""
+    store = _queue(app)
+    job = _taken(app, "backup")
+    assert app.queue is not None
+    waiting = app.queue.submit(app.command_by_key("backup"), {}, requester=ANNA, way=Way.API)
+    _handed_over(app, job)
+    seen: list[tuple[int, JobState, str | None]] = []
+
+    def checked(switched: object) -> str:
+        assert isinstance(switched, _Switched)
+        entered = store.get(waiting + 1)  # the next number: the restore's own is taken
+        assert entered is not None
+        seen.append((entered.id, entered.state, entered.result))
+        return '{"name": "a.tar.gz", "checks": []}'
+
+    number = finish_restore(app, restore_handover.CALLER, lambda _by: _switch(app), checked)
+    assert number is not None
+    assert seen == [(number, JobState.FINISHED, '{"name": "a.tar.gz"}')]
+    found = store.get(number)
+    assert found is not None
+    assert (found.state, found.result) == (JobState.FINISHED, '{"name": "a.tar.gz", "checks": []}')
+    left = store.get(waiting)
+    assert left is not None
+    assert left.state is JobState.STOPPED  # nothing from the backup's time runs by itself
+
+
+def test_a_switch_that_failed_before_the_files_changed_ends_the_job_with_its_error(
+    app: Application,
+) -> None:
+    store = _queue(app)
+    job = _taken(app, "backup")
+    _handed_over(app, job)
+
+    def failing(_by: str) -> object:
+        restore_handover.remove(app.paths.run)
+        raise AdapterError("restore_failed", detail="busy")
+
+    assert finish_restore(app, restore_handover.CALLER, failing) == job
+    found = store.get(job)
+    assert found is not None
+    assert found.error is not None
+    assert found.error.key == "restore_failed"
+
+
+def test_a_switch_that_failed_after_the_files_changed_never_ends_another_job(
+    app: Application, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The backup's job table may hold another job with the restore's number: it stays as it is."""
+    store = _queue(app)
+    job = _taken(app, "backup")
+    _handed_over(app, job)
+    before = store.get(job)
+    assert before is not None
+    other = replace(before, command="verify")
+    read = store.get
+
+    def migrating(_by: str) -> object:
+        # The switch replaced the job table: the restore's number belongs to another job now.
+        monkeypatch.setattr(store, "get", lambda number: other if number == job else read(number))
+        restore_handover.remove(app.paths.run)
+        raise AdapterError("restore_failed", detail="a revision failed")
+
+    number = finish_restore(app, restore_handover.CALLER, migrating)
+    assert number is not None
+    assert number != job
+    entered = read(number)
+    assert entered is not None
+    assert (entered.command, entered.state) == ("backup", JobState.FAILED)
+    assert entered.error is not None
+    assert entered.error.key == "restore_failed"
+    other_job = read(job)  # stopped as a job of the backup's time, never with the restore's error
+    assert other_job is not None
+    assert other_job.error is not None
+    assert other_job.error.key == "job_restored"

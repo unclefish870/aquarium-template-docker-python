@@ -52,6 +52,15 @@ def test_every_record_is_listed_by_path(store: FingerprintStore) -> None:
     assert next(iter(store.recorded())) == _fingerprint("/data/files/a.txt")
 
 
+def test_the_recorded_ones_among_paths_are_known(store: FingerprintStore) -> None:
+    """BAK-08: the check after a restore asks which of the files on /data are recorded."""
+    assert store.known([]) == frozenset()
+    for name in ("a", "b"):
+        store.put(_fingerprint(f"/data/files/{name}.txt"))
+    asked = ["/data/files/b.txt", "/data/files/c.txt", "/data/files/a.txt"]
+    assert store.known(asked) == frozenset({"/data/files/a.txt", "/data/files/b.txt"})
+
+
 def test_the_records_are_read_a_chunk_at_a_time_without_losing_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -64,6 +73,8 @@ def test_the_records_are_read_a_chunk_at_a_time_without_losing_one(
     assert [f.path for f in store.recorded()] == [f"/data/files/{n}.txt" for n in range(4)]
     store.put(_fingerprint("/data/files/4.txt"))  # a third chunk with one row
     assert [f.path for f in store.recorded()] == [f"/data/files/{n}.txt" for n in range(5)]
+    asked = [f"/data/files/{n}.txt" for n in range(7)]  # four queries of two paths at most
+    assert store.known(asked) == frozenset(asked[:5])
 
 
 def test_the_rows_lie_in_the_program_database(tmp_path: Path) -> None:

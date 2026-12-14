@@ -182,15 +182,15 @@ check "every .pyc of Python, the packages and the program is unchecked-hash" 0 "
 as_nobody_on_bind_mounts() {  # Unraid's shares belong to nobody:users (99:100); the program runs as that user there
   local base code=0
   base=$(mktemp -d)
-  docker run --rm --network none --user 0:0 -v "$base:/b" --entrypoint sh "$image" -c \
+  docker run --rm --network none --user 0:0 -v "$base:/b:z" --entrypoint sh "$image" -c \
     'mkdir /b/config /b/data && chown 99:100 /b/config /b/data && chmod 770 /b/config /b/data'
   bound() {
     docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
-      --network none --cap-drop ALL \
-      --security-opt no-new-privileges:true --user 99:100 -v "$base/config:/config" -v "$base/data:/data" "$image" "$@"
+      --network none --cap-drop ALL --security-opt no-new-privileges:true --user 99:100 \
+      -v "$base/config:/config:z" -v "$base/data:/data:z" "$image" "$@"
   }
   { bound set log.files true >/dev/null && bound backup >/dev/null && bound dir backup --lang en; } || code=$?
-  docker run --rm --network none --user 0:0 -v "$base:/b" --entrypoint rm "$image" -rf /b/config /b/data
+  docker run --rm --network none --user 0:0 -v "$base:/b:z" --entrypoint rm "$image" -rf /b/config /b/data
   rmdir "$base"
   return "$code"
 }
