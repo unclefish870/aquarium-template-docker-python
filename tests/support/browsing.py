@@ -50,6 +50,9 @@ DIFFERENCES = ROOT / "frontend" / "reports" / "screenshots" / platform.machine()
 # as changed when more than this share of its pixels did: anti-aliasing stays below both.
 PIXEL_TOLERANCE = 24
 SHARE_TOLERANCE = 0.001
+# How far before the present `stop_the_clock` starts the page's clock: more than a slow machine
+# needs between two calls of Playwright.
+_CLOCK_LEAD_SECONDS = 10
 # Every view of the app; the workbench first, which loads the most.
 APP_PATHS = (
     "/app/styleguide",
@@ -197,11 +200,13 @@ def stop_the_clock(page: Page) -> None:
     """Fakes the timers of the page and holds them at the present moment.
 
     `clock.install()` alone lets the time run on, as Playwright resumes the clock it installs: on a
-    slow machine the page signed out would go on to the sign-in while the test looks at it. Only
-    `clock.run_for()` and the like move the time on after this.
+    slow machine the page signed out would go on to the sign-in while the test looks at it. The
+    clock starts a little before the present, as `pause_at()` only moves it forward: started at the
+    present, the time it ran on before `pause_at()` put the present behind it ("Cannot fast-forward
+    to the past"). Only `clock.run_for()` and the like move the time on after this.
     """
     now = time.time()
-    page.clock.install(time=now)
+    page.clock.install(time=now - _CLOCK_LEAD_SECONDS)
     page.clock.pause_at(now)
 
 

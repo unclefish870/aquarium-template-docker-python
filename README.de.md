@@ -32,11 +32,9 @@ laufen.<br>
   <a href="#faq">FAQ</a>
 </p>
 
-> **Neu beim Bauen von Software mit KI-Agenten?** Aquarium macht dir die Methoden professioneller Softwareentwicklung
-> zugänglich und baut Programme, die jahrelang laufen sollen. Das braucht Zeit: Der Agent testet viel, dein Computer hat
-> zu tun, und auch die erste Version hat noch Fehler. Die Tests helfen, sie zu finden. Lies bitte zuerst
-> [Bevor ihr mit Aquarium beginnt](BEFORE_YOU_START.de.md): was Aquarium dir eröffnet, und ein paar ehrliche Hinweise zu
-> Zeit, Kosten und Erwartungen.
+> **Neu beim Bauen von Software mit KI-Agenten?** Aquarium bringt die Methoden professioneller Softwareentwicklung in
+> dein Projekt, deshalb kann der Bau etwas umfangreicher werden, als du vielleicht erwartest. [Bevor ihr mit Aquarium
+> beginnt](BEFORE_YOU_START.de.md) zeigt, was dir das bringt und was dich erwartet.
 
 Aquarium ist ein Ausgangspunkt für Programme, die bleiben sollen: eine vollständige Web-App mit Kommandozeile und API,
 die in einem Container auf deinem Heimserver oder NAS läuft. Es liefert den Teil darunter: Prozesse, die überwacht

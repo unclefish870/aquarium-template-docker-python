@@ -14,13 +14,15 @@ Commands:
   section in the changelog entry. The highlights stay within the kind of the release: a patch
   at most two sentences and no picture, a minor two pictures, a major and the first release
   three.
-- `notes --version <ver> [--previous <ver>] [--changelog <path>] [--output <path>]`:
+- `notes --version <ver> [--previous <ver>] [--changelog <path>] [--output <path>]
+  [--without-github]`:
   writes the release page: banner, kind, highlights, the changes, new contributors, the full
   changelog link, update instructions, attachments and how to verify them. The first release
   takes its short list from the changelog entry; every later one lists the commits since the
   previous release by kind, each with its author and pull request (or short hash), asking
-  GitHub through `gh api` (signed in, or `GH_TOKEN`); without an answer, the author's name.
-  No emojis.
+  GitHub through `gh api` (signed in, or `GH_TOKEN`). A commit GitHub names no account or pull
+  request for stops the page with an error that names it; only `--without-github` lets such a
+  line name the author and the short hash instead. No emojis.
 """
 
 from __future__ import annotations
@@ -714,20 +716,45 @@ def release_kind(root: Path, target: std.SemVer, previous: std.SemVer | None) ->
     return determine_release_kind(root, target, previous)
 
 
-def render_release_notes(
+def _on_github(commits: list[Commit], github: GitHub, *, without_github: bool) -> list[Commit]:
+    """The commits with their accounts and pull requests; stops the page where one is missing.
+
+    Without them a line names the author and the short hash, which a release page must not: the
+    account and the pull request are how a reader finds the change and the one who made it.
+    """
+    commits = [
+        Commit(c.sha, c.author, c.subject, c.breaking, *github.commit(c.sha)) for c in commits
+    ]
+    missing = [c for c in commits if c.login is None or c.pull is None]
+    if without_github or not missing:
+        return commits
+    lines = "; ".join(
+        f"{c.sha[:7]} {c.subject} ({'no account' if c.login is None else 'no pull request'})"
+        for c in missing
+    )
+    raise ValueError(
+        f"GitHub names no account or pull request for {len(missing)} of {len(commits)} commits: "
+        f"{lines}. Is `gh` signed in on this machine (or GH_TOKEN set), and did every change come "
+        "through a pull request? --without-github writes the author and the short hash instead."
+    )
+
+
+def render_release_notes(  # noqa: PLR0913 - the release, where it comes from, and GitHub
     root: Path,
     raw_version: str,
     *,
     raw_previous: str | None = None,
     changelog_path: Path | None = None,
     github: GitHub | None = None,
+    without_github: bool = False,
 ) -> str:
     """The page of an Aquarium release (REL-12): its changes, its attachments, how to check them.
 
     The first release shows the short list of its changelog entry; every later one lists the
     commits since the previous release, each with its author and pull request (or short hash),
-    welcomes new contributors and links the full comparison. Without Git or GitHub the page
-    falls back to the changelog entry and the author's name.
+    welcomes new contributors and links the full comparison. Without Git the page falls back to
+    the changelog entry. A commit without an account or a pull request on GitHub raises
+    `ValueError`, unless `without_github` lets its line name the author and the short hash.
     """
     target = std.parse_version(raw_version)
     previous = std.parse_version(raw_previous) if raw_previous else None
@@ -756,9 +783,7 @@ def render_release_notes(
     if older is not None and commits is not None:
         head = tag if end == tag else (_git(root, "rev-parse", "HEAD") or "").strip()
         github = github or GhCli(slug, older.tag, head or None)
-        commits = [
-            Commit(c.sha, c.author, c.subject, c.breaking, *github.commit(c.sha)) for c in commits
-        ]
+        commits = _on_github(commits, github, without_github=without_github)
         written = _written_sections(changes)
         changes = "\n\n".join(
             part for part in (written, render_changes(commits, repository)) if part
@@ -850,6 +875,11 @@ def _parser() -> argparse.ArgumentParser:
         cmd.add_argument("--changelog", type=Path, default=None, help="path to CHANGELOG.md")
         if name == "notes":
             cmd.add_argument("--output", type=Path, default=None, help="write notes to file")
+            cmd.add_argument(
+                "--without-github",
+                action="store_true",
+                help="name the author and short hash where GitHub names no account or pull request",
+            )
     return parser
 
 
@@ -874,6 +904,7 @@ def main(argv: list[str] | None = None) -> int:
             args.version,
             raw_previous=args.previous,
             changelog_path=args.changelog,
+            without_github=args.without_github,
         )
     except ValueError as error:
         sys.stderr.write(f"standards_release: {error}\n")
