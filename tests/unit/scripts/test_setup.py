@@ -735,6 +735,40 @@ def test_the_created_documents_join_the_map_in_reading_order(tmp_path: Path) -> 
     assert not setup_tool._add_to_map(tmp_path, created)
 
 
+def test_a_setup_run_again_completes_the_map_with_the_documents_of_the_first_run(
+    tmp_path: Path,
+) -> None:
+    """DOC-03, SET-01: a setup that stopped after the skeleton, before the map, left the map
+    unchanged; the next run finds the documents there, and the dry run and the run add the rows."""
+    config = setup_tool.SetupConfig(
+        name="app", description="d", owner="o", git_variant="local-only", publishes=False
+    )
+    map_path = tmp_path / setup_tool.MAP_PATH
+    map_path.parent.mkdir(parents=True)
+    unchanged = (
+        "# Documentation\n\n| Document | What it answers |\n| --- | --- |\n"
+        "| [faq.md](faq.md) | a |\n| [architecture.md](architecture.md) | b |\n"
+    )
+    map_path.write_text(unchanged, encoding="utf-8")
+    assert setup_tool._ensure_doc_skeleton(tmp_path, config)  # the run that stopped
+
+    def dry_run_updates() -> list[str]:
+        report = setup_tool._fill_dry_run_report(
+            tmp_path, config, setup_tool.SetupReport(), {}, regenerate=False
+        )
+        return report.updated_files
+
+    assert str(setup_tool.MAP_PATH) in dry_run_updates()
+    assert map_path.read_text(encoding="utf-8") == unchanged
+    assert setup_tool._ensure_doc_skeleton(tmp_path, config) == []  # the run that comes again
+    assert setup_tool._complete_map(tmp_path, config)
+    text = map_path.read_text(encoding="utf-8")
+    for name in ("user-guide.md", "functional-spec.md", "ui.md", "licensing.md", "adr/"):
+        assert text.count(f"| [{name}]({name}) |") == 1, name
+    assert not setup_tool._complete_map(tmp_path, config)
+    assert str(setup_tool.MAP_PATH) not in dry_run_updates()
+
+
 def _copy_archived(repo: Path, *, small_only: bool) -> list[str]:
     """Copies the archived toolchain files the setup keeps in Git; returns their paths."""
     targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))

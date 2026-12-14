@@ -779,7 +779,12 @@ def _watching(
 def _wait(
     app: Application, job: int, interrupted: Callable[[], bool], output: Output
 ) -> QueuedJob | None:
-    """Waits until the worker process of `serve` has run the job."""
+    """Waits until the worker process of `serve` has run the job.
+
+    A restore's job hands its switch over to `serve`, which ends the job's process first: the job
+    then looks interrupted until the switch enters it again. The command line waits on, and `serve`
+    ends it too and starts it again before the switch (platform/restore_handover.py).
+    """
     queue = app.queue
     assert queue is not None  # noqa: S101 - checked by the caller
     started = time.monotonic()
@@ -787,8 +792,12 @@ def _wait(
     attempt = 1
     while True:
         found = queue.store.get(job)
-        if found is None or found.settled(queue.store.running()):
+        settled = found is None or found.settled(queue.store.running())
+        if settled and not _switch_to_come(app, job):
             return found
+        if found is None:
+            time.sleep(_WAIT_SECONDS)
+            continue
         if found.attempt > attempt:  # it failed and waits for its next attempt
             attempt = found.attempt
             output.message("cli.job_retry", job=job, attempt=attempt)
@@ -801,6 +810,12 @@ def _wait(
             noted = True
             output.message("cli.job_waiting", job=job)
         time.sleep(_WAIT_SECONDS)
+
+
+def _switch_to_come(app: Application, job: int) -> bool:
+    """Whether `serve` is still to switch the restore the job handed over (BAK-04)."""
+    handover = restore_handover.pending(app.paths.run, app.paths.instance_lock)
+    return handover is not None and handover.job == job
 
 
 def _job_outcome(  # noqa: PLR0913 - what showing the job needs

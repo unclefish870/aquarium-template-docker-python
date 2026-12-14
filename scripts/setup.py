@@ -1120,15 +1120,28 @@ def _project_starts(root: Path, config: SetupConfig) -> list[str]:
     return [rel for rel in written if (root / rel).is_file()]
 
 
-def _add_to_map(root: Path, created: list[str]) -> bool:
-    """Adds the row of each created document of `docs/` to the map, in reading order (DOC-03)."""
+def _complete_map(root: Path, config: SetupConfig, *, write: bool = True) -> bool:
+    """Gives every document of the skeleton its row in the map, whichever run created it.
+
+    A setup that stopped after the skeleton and before the map finds the documents there when it
+    runs again; their rows are missing all the same (DOC-03, SET-01). The dry run asks the same
+    with `write` off, so that it names the map exactly when the run changes it.
+    """
+    return _add_to_map(root, list(_skeletons(config)), write=write)
+
+
+def _add_to_map(root: Path, documents: list[str], *, write: bool = True) -> bool:
+    """Adds the missing row of each document of `docs/` to the map, in reading order (DOC-03).
+
+    Returns whether a row was missing; with `write` off, the map stays as it is.
+    """
     path = root / MAP_PATH
     if not path.is_file():
         return False
     lines = path.read_text(encoding="utf-8").split("\n")
     rank = {name: index for index, name in enumerate(_MAP_ORDER)}
     added = False
-    for rel in created:
+    for rel in documents:
         if not rel.startswith("docs/"):
             continue
         name = rel.removeprefix("docs/")
@@ -1142,7 +1155,7 @@ def _add_to_map(root: Path, created: list[str]) -> bool:
         at = later[0] if later else rows[-1][0] + 1
         lines.insert(at, f"| [{name}]({name}) | {_MAP_ROWS[name]} |")
         added = True
-    if added:
+    if added and write:
         path.write_text("\n".join(lines), encoding="utf-8")
     return added
 
@@ -1345,7 +1358,7 @@ def _fill_dry_run_report(
         and (rel != "SECURITY.md" or config.does_publish())
         and (rel != "docs/glossary.md" or "de" in config.doc_languages)
     )
-    if (root / MAP_PATH).is_file() and any(rel.startswith("docs/") for rel in report.created_files):
+    if _complete_map(root, config, write=False):
         report.updated_files.append(str(MAP_PATH))
     report.updated_files.append(str(prune.MANIFEST_PATH))
     if regenerate:
@@ -1416,7 +1429,7 @@ def apply_setup(
         report.updated_files.append(".gitignore")
     created = _ensure_doc_skeleton(root, config)
     report.created_files.extend(created)
-    if _add_to_map(root, created):
+    if _complete_map(root, config):
         report.updated_files.append(str(MAP_PATH))
     report.created_files.extend(
         _complete_records(root, include_conversion=config.start_kind in {"convert", "extend"})

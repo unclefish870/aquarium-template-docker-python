@@ -307,12 +307,14 @@ class CallSteward:
         """Gives up the calls whose process ended without a word `LOST_SECONDS` ago.
 
         A call no process runs now, announced and not started yet or between two starts, is
-        watched by the process that announced it.
+        watched by the process that announced it. So is a call whose process ended while its
+        announcer lives: the announcer reports the end, and while a restore's switch runs it asks
+        again until the switch is over, however long that takes (BAK-04).
         """
         now = self._clock()
         for key, call in list(self.calls.items()):
-            watched = call.pid if call.pid is not None else call.parent
-            if watched is None or self._alive(watched):
+            watched = [pid for pid in (call.pid, call.parent) if pid is not None]
+            if not watched or any(self._alive(pid) for pid in watched):
                 call.gone_since = None
                 continue
             if call.gone_since is None:
