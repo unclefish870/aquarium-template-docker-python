@@ -107,7 +107,7 @@ in this order of preference:
 | Way | When | How |
 | --- | --- | --- |
 | **Its own port**, filled by the wiring | a module needs something done that another module can do | the port in the consumer, named after its need (`ChangeGuard` in `example`); the wiring hands in the provider's use case (`parts.protect`, `ProtectChange` of `protection`) |
-| **An extension point of the base**, matched by shape | the base runs a kind of work for every module: tasks, job starts and endings, account cleanups, upload and download purposes, tool wrappers | the module's class has the shape of the `Protocol` (`Task`, `AccountCleanup`) without importing it; `wiring.py` registers it (`parts.tasks`, `parts.account_cleanups`, `parts.uploads`, `parts.wrappers`) |
+| **An extension point of the base**, matched by shape | the base runs a kind of work for every module: tasks, job starts and endings, account cleanups, checks after a restore, upload and download purposes, tool wrappers | the module's class has the shape of the `Protocol` (`Task`, `AccountCleanup`, `RestoreCheck`) without importing it; `wiring.py` registers it (`parts.tasks`, `parts.account_cleanups`, `parts.restore_checks`, `parts.uploads`, `parts.wrappers`) |
 | **A declared dependency** | a module works with another's values themselves (an `Invoice` reads an `Order`) | the plan's module cut names it under "Depends on"; one line `ignore_imports` in the independence contract lets only the application import only the public interface; never in a cycle |
 
 A declared dependency, in `pyproject.toml`:
@@ -3353,7 +3353,7 @@ WIRINGS: tuple[Callable[[ProjectParts], None], ...] = (wire_invoices,)
 ```
 
 `ProjectParts` holds the registers a module adds to (`actions`, `tasks`, `runs`, `starts`, `endings`, `uploads`,
-`downloads`, `wrappers`, `account_cleanups`, `cleanups`) and the parts of Aquarium Core it uses (`paths`, `areas`,
+`downloads`, `wrappers`, `account_cleanups`, `restore_checks`, `cleanups`) and the parts of Aquarium Core it uses (`paths`, `areas`,
 `live`, `secrets`, `sealer`, `jobs`, `runner`, `tools`, `protect`, `now`, …). `bootstrap.py` belongs to Aquarium Core
 and is never changed for a module; a module that needs something `ProjectParts` does not offer is a change of Core.
 
@@ -3906,7 +3906,7 @@ countries, units, tax rates, default categories, message texts, descriptions of 
 | `platform/gateways/relational_gateway/` | the only engine, sessions, Alembic revisions in `migrations/versions/` | the revisions (`scripts/external_migration.py`) |
 | `config/build/data_map.toml` | every place the program keeps something | the entry of every new place, first |
 | `config/backend/app_config.yaml` | `data.folders`, `external_paths`, `external_db.*` | a folder of `/data`, an external path |
-| `wiring.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `parts.account_cleanups` | the app, the store, the cleanup |
+| `wiring.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `parts.account_cleanups`, `parts.restore_checks` | the app, the store, the cleanup, the check after a restore |
 | `tests/support/project_stores.py` | `PROJECT_STORES` (bounded and cleaned) and `PROJECT_FIXED` (bounded by design), which `tests/structure/test_internal_stores.py` adds to Aquarium Core's | every new table |
 
 ## 4. A table, step by step
@@ -3929,6 +3929,7 @@ countries, units, tax rates, default categories, message texts, descriptions of 
 7. **Bound:** the table in `PROJECT_STORES` with its setting or constant, its clean-up and the test, or in
    `PROJECT_FIXED` with why its size is bounded (`tests/support/project_stores.py`) (DAT-17); a clean-up that removes old rows uses `older()` and `beyond()`.
 8. **Account cleanup** when it holds account names: an idempotent `AccountCleanup` in `account_cleanups` (DAT-03).
+   **Check after a restore** when it records files on `/data`: a quick `RestoreCheck` in `restore_checks` (BAK-08).
 9. **List and export:** a `dir <object>` pages by key (`after`, `next`) and gets its `export <object>` (DAT-06).
 10. **Docs:** `scripts/dev scripts/generate_docs.py` brings the table into `docs/data.md`.
 
@@ -4339,10 +4340,18 @@ follows the pattern shown in the example module (`file_check.py`, `transfer_file
   database record if an earlier import ended before writing it); different bytes under an existing name are refused.
 - **A `check` command (CLI-04):** reads the file and compares its SHA-256 with the recorded one, reporting `intact`,
   `changed` or `unknown` (exit code 5 unless `intact`).
+- **A check after a restore:** the module registers a `RestoreCheck` in `parts.restore_checks` (`src/app/wiring.py`,
+  like `CheckAfterRestore` of the example module): a `name` and a call that returns what it compared (`checked`,
+  `missing`, `changed`, `unrecorded`, a few `examples`, the `command` of the full comparison). It runs once the
+  restored data is in place, in the process that ends the restore, and must be quick: whether each recorded file is
+  there and has its size, and which files have no record; never reading the files, which `check` does one at a time.
+  It changes nothing; the restore stands and ends with exit code 0 whatever it finds; the report, the backups page and
+  the event `restore_checked` (a warning when anything does not match) name the difference.
 
 **Why.** The program's own backup is worthless if the data it processes is gone. Users assume "backup" covers
 everything unless they are told otherwise. Recording immutable originals with their SHA-256 makes any mismatch between
-the restored database and `/data` visible instead of silent.
+the restored database and `/data` visible instead of silent, and the check after a restore names it at once, before
+anyone works on data that no longer fits.
 
 **Rejected alternatives.** "External data is the user's business": then the user must at least be asked. "Pack `/data`
 into the program's own backup": working data can be large and lives on `/data` so that backups of `/config` stay small

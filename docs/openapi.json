@@ -24497,6 +24497,59 @@
           },
           "external_missing": {
             "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "check": {
+                  "type": "string"
+                },
+                "checked": {
+                  "type": "integer"
+                },
+                "missing": {
+                  "type": "integer"
+                },
+                "changed": {
+                  "type": "integer"
+                },
+                "unrecorded": {
+                  "type": "integer"
+                },
+                "examples": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "command": {
+                  "type": "string"
+                },
+                "error_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "check",
+                "checked",
+                "missing",
+                "changed",
+                "unrecorded",
+                "examples",
+                "command",
+                "error_id"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -24514,7 +24567,8 @@
           "external",
           "external_database",
           "external_tables",
-          "external_missing"
+          "external_missing",
+          "checks"
         ],
         "additionalProperties": false
       },

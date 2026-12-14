@@ -648,6 +648,16 @@ export type RestoreReport = {
   external_database: string | null;
   external_tables: string[];
   external_missing: boolean;
+  checks: {
+    check: string;
+    checked: number;
+    missing: number;
+    changed: number;
+    unrecorded: number;
+    examples: string[];
+    command: string;
+    error_id: string | null;
+  }[];
 };
 
 export type RestoreState = {

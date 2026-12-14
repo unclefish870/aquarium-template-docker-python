@@ -150,6 +150,7 @@ message explains what to change, without an ID.
 | `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | |
 | `backup_dropped` | warning | a backup that waited on `/config` for `/data` was removed, because more than `backup.keep` waited and it was the oldest: `backup`, `keep` | |
 | `backup_restored` | info | a backup was restored: `backup`, `files`, `safety_backup` | |
+| `restore_checked` | info, warning | once a backup was restored, one module's check compared its restored records with what `/data` holds: `backup`, `check`, `checked`, `missing`, `changed`, `unrecorded`; a warning when anything does not match, an error with its stack and `error_id` when the check failed, while the restore stands (BAK-08) | |
 | `backup_other_key` | warning | a restored backup was signed by another key than this installation's (`backup.signature: soft`): `backup`, `fingerprint`; expected after setting up anew, otherwise a sign that someone changed it | |
 | `outbox_waiting` | warning | a backup or export made on `/config` could not be delivered to `/data` yet, for example while a NAS share is away; the worker tries again in its clean-up round: `kind`, `file`, `detail` | |
 | `outbox_delivered` | info | a waiting backup or export reached `/data` and was read back: `kind`, `file` | |

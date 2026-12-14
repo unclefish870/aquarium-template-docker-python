@@ -1076,6 +1076,10 @@
     "restored": "Restored {name}: {files, plural, one {# file} other {# files}}.",
     "safety": "The state before the restore is in {name}.",
     "restored_external": "The external database {database} was replaced: {count, plural, one {# table} other {# tables}}.",
+    "checked_match": "{check}: /data matches the restored data, {count, plural, one {# recorded file} other {# recorded files}}.",
+    "checked_differs": "{check}: /data does not match the restored data: {missing} missing, {changed} of another size, {unrecorded} not recorded, of {count, plural, one {# recorded file} other {# recorded files}}. The backup holds the data as it was then; /data is backed up on its own.",
+    "checked_command": "{command} <path> reads a file whole and compares it with its record.",
+    "checked_failed": "{check}: the check of /data failed, error ID {error_id}; the restore stands.",
     "more": "… and {count} more"
   },
   "notification": {

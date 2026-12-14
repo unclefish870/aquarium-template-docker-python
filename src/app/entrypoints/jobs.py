@@ -211,7 +211,8 @@ def finish_restore(app: Application, by: str, finish: Callable[[str], object | N
         return None
     job = queue.store.get(handover.job)  # from the job table before the switch
     try:
-        if finish(by) is None:
+        switched = finish(by)
+        if switched is None:
             return None
     except AppError as error:
         store_events()
@@ -232,7 +233,9 @@ def finish_restore(app: Application, by: str, finish: Callable[[str], object | N
     store_events()
     if job is None:
         return handover.job
-    restored = queue.store.restored(job, exit_code=handover.exit_code, result=handover.result)
+    # The result with what the modules' checks found on /data once switched (BAK-08).
+    result = getattr(switched, "result", None) or handover.result
+    restored = queue.store.restored(job, exit_code=handover.exit_code, result=result)
     if restored != job.id:  # the command line `serve` starts again waits for the new number
         restore_handover.renumber_calls(app.paths.run, job.id, restored)
     return restored

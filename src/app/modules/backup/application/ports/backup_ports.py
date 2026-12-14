@@ -1,6 +1,6 @@
 """Ports of the backup module (BAK)."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -14,6 +14,7 @@ from app.modules.backup.domain.archive import (
     ExternalPart,
     Manifest,
     ManifestFile,
+    RestoreFinding,
     RestoreReport,
 )
 
@@ -378,6 +379,7 @@ class PendingRestore:
         part: That part, `None` when the restore leaves the external database as it is.
         files: How many files the backup restores.
         safety: The name of the safety backup made just before.
+        result: The job's result as JSON text, as the job handed it over; `None` outside a job.
     """
 
     name: str
@@ -386,6 +388,61 @@ class PendingRestore:
     part: ExternalPart | None
     files: int
     safety: str
+    result: str | None = None
+
+
+class ComparedFiles(Protocol):
+    """What a module's check found on /data, in the module's own type (`RestoreFinding`)."""
+
+    @property
+    def checked(self) -> int:
+        """How many recorded files it compared."""
+        ...
+
+    @property
+    def missing(self) -> int:
+        """Recorded files that are not on /data."""
+        ...
+
+    @property
+    def changed(self) -> int:
+        """Recorded files whose size differs."""
+        ...
+
+    @property
+    def unrecorded(self) -> int:
+        """Files on /data the restored data does not know."""
+        ...
+
+    @property
+    def examples(self) -> Sequence[str]:
+        """A few of the paths it found."""
+        ...
+
+    @property
+    def command(self) -> str:
+        """The command that reads a file whole; empty for none."""
+        ...
+
+
+class RestoreCheck(Protocol):
+    """What a module registers to compare /data with the restored data (BAK-08).
+
+    It runs once the restore is switched and migrated, in the process that switched it, and only
+    reads: whether each file the module recorded is on /data with its size, and which files there
+    it does not know. It never reads a file whole, so that a restore of much data ends in time.
+    The module answers in a type of its own with the fields of `ComparedFiles`, as modules never
+    import one another (ARC-04).
+    """
+
+    @property
+    def name(self) -> str:
+        """Identifies the check in the report and the log, the module's name."""
+        ...
+
+    def __call__(self) -> ComparedFiles:
+        """Compares /data with the restored data; a failure raises."""
+        ...
 
 
 class Switching(Protocol):
@@ -413,6 +470,15 @@ class Switching(Protocol):
 
         Args:
             by: Who this process is: `serve`'s switch, or the caller of a job.
+        """
+        ...
+
+    def checked(self, result: str, checks: tuple[RestoreFinding, ...]) -> str:
+        """The job's result as it handed it over, with what the checks found once switched.
+
+        Args:
+            result: The job's result as JSON text, from the handover.
+            checks: What the modules' checks found (BAK-08).
         """
         ...
 

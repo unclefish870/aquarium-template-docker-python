@@ -1,5 +1,6 @@
 """Port to the recorded checksums of the files that came in: a table in the program database."""
 
+from collections.abc import Iterator
 from typing import Protocol
 
 from app.modules.example.domain.file_check import FileFingerprint
@@ -17,5 +18,12 @@ class FingerprintStore(Protocol):
 
         Only a file that was just written is put: an older record of the same path belonged to a
         file that is gone.
+        """
+        ...
+
+    def recorded(self) -> Iterator[FileFingerprint]:
+        """Every recorded file, sorted by path and a few at a time (DAT-08).
+
+        The check after a restore reads them (BAK-08).
         """
         ...

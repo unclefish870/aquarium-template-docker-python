@@ -6,6 +6,8 @@
 // time: while one waits or runs, the buttons wait too, and the page says which. A backup from elsewhere, such as
 // another computer, is uploaded here and then restored the same way; each backup downloads (module `transfer`).
 // A backup with the program's external database replaces it too; the dialog offers to leave it as it is (BAK-02).
+// After a restore, the page names what the modules' checks found on /data that does not match the restored data
+// (BAK-08): the newest restore among the jobs that ended, until another one comes.
 import { Archive } from "@lucide/vue";
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton } from "bootstrap-vue-next";
@@ -16,6 +18,7 @@ import {
   commands,
   dirBackup,
   exportBackup,
+  job as jobStatus,
   keys,
   type RestoreReport,
   restore,
@@ -49,6 +52,17 @@ const operation = computed(() =>
     OPERATIONS.includes(job.command),
   ),
 );
+const ended = useJobList({ status: "finished", reverse: true, limit: 20 });
+const lastRestore = computed(() => ended.data.value?.jobs.find((job) => job.command === "restore")?.id);
+const restored = useQuery({
+  key: computed(() => keys.job({ job: lastRestore.value ?? 0 })),
+  query: ({ signal }) => jobStatus({ job: lastRestore.value ?? 0 }, { signal }),
+  enabled: computed(() => lastRestore.value !== undefined),
+});
+const differs = computed(() => {
+  const result = restored.data.value?.result as Partial<RestoreReport> | null | undefined;
+  return (result?.checks ?? []).filter((found) => found.error_id !== null || found.missing + found.changed + found.unrecorded > 0);
+});
 const sending = ref(false);
 const busy = computed(() => sending.value || operation.value !== undefined);
 
@@ -155,6 +169,35 @@ function uploaded(result: Record<string, string>): void {
     <RouterLink :to="{ name: 'job', params: { job: operation.id } }">
       {{ t("vue.jobs.title_of", { job: operation.id, what: operation.command }) }}
     </RouterLink>
+  </BAlert>
+  <BAlert
+    v-for="found in differs"
+    :key="found.check"
+    :model-value="true"
+    variant="warning"
+  >
+    <template v-if="found.error_id !== null">
+      {{ t("backup.checked_failed", { check: found.check, error_id: found.error_id }) }}
+    </template>
+    <template v-else>
+      {{
+        t("backup.checked_differs", {
+          check: found.check,
+          missing: found.missing,
+          changed: found.changed,
+          unrecorded: found.unrecorded,
+          count: found.checked,
+        })
+      }}
+      <ul class="mb-0">
+        <li v-for="path in found.examples" :key="path">
+          <code>{{ path }}</code>
+        </li>
+      </ul>
+      <template v-if="found.command">
+        {{ t("backup.checked_command", { command: found.command }) }}
+      </template>
+    </template>
   </BAlert>
   <BAlert v-if="list.error.value !== null" :model-value="true" variant="danger">
     {{ t("vue.backups.failed") }} {{ problem(list.error.value, t) }}

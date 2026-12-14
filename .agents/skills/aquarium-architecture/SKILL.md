@@ -95,7 +95,7 @@ in this order of preference:
 | Way | When | How |
 | --- | --- | --- |
 | **Its own port**, filled by the wiring | a module needs something done that another module can do | the port in the consumer, named after its need (`ChangeGuard` in `example`); the wiring hands in the provider's use case (`parts.protect`, `ProtectChange` of `protection`) |
-| **An extension point of the base**, matched by shape | the base runs a kind of work for every module: tasks, job starts and endings, account cleanups, upload and download purposes, tool wrappers | the module's class has the shape of the `Protocol` (`Task`, `AccountCleanup`) without importing it; `wiring.py` registers it (`parts.tasks`, `parts.account_cleanups`, `parts.uploads`, `parts.wrappers`) |
+| **An extension point of the base**, matched by shape | the base runs a kind of work for every module: tasks, job starts and endings, account cleanups, checks after a restore, upload and download purposes, tool wrappers | the module's class has the shape of the `Protocol` (`Task`, `AccountCleanup`, `RestoreCheck`) without importing it; `wiring.py` registers it (`parts.tasks`, `parts.account_cleanups`, `parts.restore_checks`, `parts.uploads`, `parts.wrappers`) |
 | **A declared dependency** | a module works with another's values themselves (an `Invoice` reads an `Order`) | the plan's module cut names it under "Depends on"; one line `ignore_imports` in the independence contract lets only the application import only the public interface; never in a cycle |
 
 A declared dependency, in `pyproject.toml`:

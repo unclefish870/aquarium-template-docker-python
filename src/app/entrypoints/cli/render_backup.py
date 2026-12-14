@@ -5,6 +5,7 @@ from app.modules.backup import (
     BackupInfo,
     BackupList,
     BackupReport,
+    RestoreFinding,
     RestoreReport,
     VerifyReport,
 )
@@ -129,6 +130,30 @@ def render_restore(report: RestoreReport, t: Translator) -> list[str]:
         )
     if report.other_key:
         lines.append(t.text("backup.restore_other_key_soft", fingerprint=report.signer))
+    for finding in report.checks:
+        lines += _restore_checked(finding, t)
+    return lines
+
+
+def _restore_checked(finding: RestoreFinding, t: Translator) -> list[str]:
+    """What one module's check found on /data once the backup was restored (BAK-08)."""
+    if finding.error_id is not None:
+        return [t.text("backup.checked_failed", check=finding.check, error_id=finding.error_id)]
+    if finding.matches:
+        return [t.text("backup.checked_match", check=finding.check, count=finding.checked)]
+    lines = [
+        t.text(
+            "backup.checked_differs",
+            check=finding.check,
+            missing=finding.missing,
+            changed=finding.changed,
+            unrecorded=finding.unrecorded,
+            count=finding.checked,
+        )
+    ]
+    lines += [f"  {path}" for path in finding.examples]
+    if finding.command:
+        lines.append(t.text("backup.checked_command", command=finding.command))
     return lines
 
 

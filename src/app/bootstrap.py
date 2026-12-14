@@ -20,7 +20,7 @@ from pathlib import Path
 from app import wiring
 from app.catalog.commands import COMMANDS, DIR_BACKUP, EXPORT_SETTING, RESTORE
 from app.catalog.rights import grantable, granted, requester_for
-from app.catalog.schema import to_json
+from app.catalog.schema import from_json, to_json
 from app.catalog.table import columns, page
 from app.entrypoints.application import Application, Session, StartOptions
 from app.entrypoints.cli.calls import SCHEDULE, announced, calls_of
@@ -114,6 +114,7 @@ from app.modules.backup import (
     ExternalData,
     ListBackups,
     RestoreBackup,
+    RestoreCheck,
     RestoreReport,
     RunningJobs,
     VerifyBackup,
@@ -387,6 +388,8 @@ class _Wired:
             backup is wired.
         account_documents: What accounts keep beside their settings, each kind (FMT-07); it
             travels with their preferences and goes with a deleted account.
+        account_cleanups: What goes with a deleted account (DAT-03).
+        restore_checks: What compares /data with a restored backup's data (BAK-08).
     """
 
     app: Application | None = None
@@ -397,6 +400,7 @@ class _Wired:
     switch: Callable[[str], object | None] | None = None
     account_documents: list[AccountDocuments] = field(default_factory=list)
     account_cleanups: list[AccountCleanup] = field(default_factory=list)
+    restore_checks: list[RestoreCheck] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -762,6 +766,7 @@ class Bootstrap:
             downloads=downloads,
             wrappers=wrappers,
             account_cleanups=parts.wired.account_cleanups,
+            restore_checks=parts.wired.restore_checks,
             account_documents=parts.wired.account_documents,
             cleanups={},
             paths=paths,
@@ -827,6 +832,7 @@ class Bootstrap:
             (paths.core_db, paths.program_db),
             close=django_setup.close_connections,
             encode=_restore_result,
+            decode=_restore_report,
             job=parts.options.job,
             held=(writers_lock(paths.locks),),  # no document is written meanwhile
         )
@@ -891,6 +897,7 @@ class Bootstrap:
             check=DjangoInterface.check_restored,
             external=external,
             switching=switch,
+            checks=parts.wired.restore_checks,
         )
         parts.wired.switch = restore.finish_taken
         uploads.append(
@@ -1653,6 +1660,11 @@ def _restore_result(report: RestoreReport) -> tuple[int, str]:
     code = report.exit_status() if isinstance(report, ExitStatus) else ExitCode.SUCCESS
     result = json.dumps(to_json(report, RESTORE.schema_version), separators=(",", ":"))
     return int(code), result
+
+
+def _restore_report(result: str) -> RestoreReport:
+    """The report of a restore's job again from its result, as `_restore_result` wrote it."""
+    return from_json(RestoreReport, parse_json(result))
 
 
 def _restoring(parts: _Parts) -> Callable[[], bool]:

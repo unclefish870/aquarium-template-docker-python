@@ -2,9 +2,10 @@
 
 `bootstrap.py` builds Aquarium Core and then calls each function of `WIRINGS` with the
 `ProjectParts`: a module's commands go into `parts.actions` under their catalog keys, its tasks,
-uploads, downloads, tool wrappers, account cleanups and clean-ups into their registers. Its
-settings class goes into `SETTINGS`, its Django app into `DJANGO_APPS`, the model file of its tables
-in the external database into `EXTERNAL_MODELS`. One function per module, named `wire_<module>`.
+uploads, downloads, tool wrappers, account cleanups, restore checks and clean-ups into their
+registers. Its settings class goes into `SETTINGS`, its Django app into `DJANGO_APPS`, the model
+file of its tables in the external database into `EXTERNAL_MODELS`. One function per module, named
+`wire_<module>`.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from collections.abc import Callable
 # aquarium:begin block example
 from app.modules.example import (
     ENDED_KEEP,
+    CheckAfterRestore,
     CheckFile,
     ChecksumFiles,
     CreateExclusion,
@@ -39,6 +41,7 @@ from app.modules.example.adapters.sql_run_history import SqlRunHistory  # aquari
 from app.modules.jobs import RunJob
 from app.modules.system import RequireTools
 from app.modules.transfer import Access, Caller, Download, DownloadPurpose, TakenFile, UploadPurpose
+from app.platform.data_volume import MARKER
 from app.platform.live_settings import SettingsOf
 
 # aquarium:end block example
@@ -54,6 +57,10 @@ def wire_example(parts: ProjectParts) -> None:
     actions |= {"dir_file": ListFiles(files), "type_file": ShowFile(files)}
     fingerprints = DjangoFingerprintStore()
     actions["check_file"] = CheckFile(files, fingerprints)
+    shared = parts.paths.data / "files"
+    parts.restore_checks.append(
+        CheckAfterRestore(files, fingerprints, shared, ignored=[shared / MARKER])
+    )
     exclusions = DjangoExclusionStore()
     parts.account_cleanups.append(ForgetAccountExclusions(exclusions))
     actions |= {
@@ -61,7 +68,6 @@ def wire_example(parts: ProjectParts) -> None:
         "new_exclusion": CreateExclusion(exclusions, parts.now),
         "del_exclusion": DeleteExclusion(exclusions),
     }
-    shared = parts.paths.data / "files"
     save = SaveFile(files, shared, fingerprints, parts.now)
     parts.uploads.append(UploadPurpose("files", Access.ADMIN, _saved(save)))
     parts.downloads.append(DownloadPurpose("files", Access.ADMIN, _sent(OpenFile(files, shared))))

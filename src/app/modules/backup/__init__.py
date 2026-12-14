@@ -10,11 +10,13 @@ the public interface (ARC-04).
 from app.modules.backup.application.ports.backup_ports import (
     ArchiveFile,
     ArchiveStore,
+    ComparedFiles,
     DataSource,
     ExternalData,
     ExternalSnapshot,
     Maintenance,
     OwnKey,
+    RestoreCheck,
     RunningJobs,
     Snapshot,
 )
@@ -35,6 +37,7 @@ from app.modules.backup.domain.archive import (
     ExternalPart,
     Manifest,
     ManifestFile,
+    RestoreFinding,
     RestoreReport,
     VerifyReport,
 )
@@ -52,6 +55,7 @@ __all__ = [
     "BackupNotFoundError",
     "BackupOtherKeyError",
     "BackupReport",
+    "ComparedFiles",
     "CreateBackup",
     "DataSource",
     "DeliverBackups",
@@ -64,6 +68,8 @@ __all__ = [
     "ManifestFile",
     "OwnKey",
     "RestoreBackup",
+    "RestoreCheck",
+    "RestoreFinding",
     "RestoreReport",
     "RunningJobs",
     "Snapshot",

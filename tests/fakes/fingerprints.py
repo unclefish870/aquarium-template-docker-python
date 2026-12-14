@@ -1,5 +1,7 @@
 """Fake of the example module's fingerprint store (QUA-09); the contract test keeps it honest."""
 
+from collections.abc import Iterator
+
 from app.modules.example import FileFingerprint
 
 
@@ -14,3 +16,6 @@ class InMemoryFingerprintStore:
 
     def put(self, fingerprint: FileFingerprint) -> None:
         self._fingerprints[fingerprint.path] = fingerprint
+
+    def recorded(self) -> Iterator[FileFingerprint]:
+        yield from (self._fingerprints[path] for path in sorted(self._fingerprints))

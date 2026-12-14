@@ -49,6 +49,31 @@ class FileFingerprint:
     recorded: datetime
 
 
+# How many paths the check after a restore names at most.
+RECORD_EXAMPLES = 5
+
+
+@dataclass(frozen=True, slots=True)
+class FilesAgainstRecords:
+    """The recorded files against /data after a restore, compared quickly (BAK-08).
+
+    Attributes:
+        checked: How many recorded files were compared.
+        missing: Recorded files that are not on /data.
+        changed: Recorded files whose size differs, or that are a folder now.
+        unrecorded: Files in /data/files that nothing records.
+        examples: The first few paths of those, at most `RECORD_EXAMPLES`.
+        command: The command that reads a file whole and compares its SHA-256.
+    """
+
+    checked: int
+    missing: int
+    changed: int
+    unrecorded: int
+    examples: tuple[str, ...]
+    command: str = "check file"
+
+
 @dataclass(frozen=True, slots=True)
 class FileCheck:
     """The result of `check file`.

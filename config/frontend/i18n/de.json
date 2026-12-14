@@ -1076,6 +1076,10 @@
     "restored": "{name} wiederhergestellt: {files, plural, one {# Datei} other {# Dateien}}.",
     "safety": "Der Stand vor der Wiederherstellung liegt in {name}.",
     "restored_external": "Die externe Datenbank {database} wurde ersetzt: {count, plural, one {# Tabelle} other {# Tabellen}}.",
+    "checked_match": "{check}: /data passt zu den wiederhergestellten Daten, {count, plural, one {# erfasste Datei} other {# erfasste Dateien}}.",
+    "checked_differs": "{check}: /data passt nicht zu den wiederhergestellten Daten: {missing} fehlen, {changed} mit anderer Größe, {unrecorded} nicht erfasst, von {count, plural, one {# erfassten Datei} other {# erfassten Dateien}}. Die Sicherung enthält die Daten von damals; /data wird eigens gesichert.",
+    "checked_command": "{command} <Pfad> liest eine Datei ganz und vergleicht sie mit ihrem Eintrag.",
+    "checked_failed": "{check}: die Prüfung von /data ist fehlgeschlagen, Fehler-ID {error_id}; die Wiederherstellung bleibt bestehen.",
     "more": "… und {count} weitere"
   },
   "notification": {

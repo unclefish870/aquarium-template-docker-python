@@ -6,6 +6,7 @@ its own process.
 """
 
 import contextlib
+import dataclasses
 import logging
 import os
 import time
@@ -15,7 +16,12 @@ from typing import cast
 
 from app.kernel import background
 from app.modules.backup.application.ports.backup_ports import PendingRestore
-from app.modules.backup.domain.archive import ExternalPart, ManifestFile, RestoreReport
+from app.modules.backup.domain.archive import (
+    ExternalPart,
+    ManifestFile,
+    RestoreFinding,
+    RestoreReport,
+)
 from app.platform import locks, multiwriter, restore_handover
 from app.platform.restore_handover import CALLER, SERVE, Handover
 
@@ -35,6 +41,7 @@ class RestoreSwitching:
         databases: The databases the switch replaces, which stay closed meanwhile.
         close: Closes this process's connections to them.
         encode: The job's exit code and result as JSON text, from the report.
+        decode: The report again from that JSON text.
         job: The job this process runs, `None` outside a job.
         sleep: Waits while `serve` is to end this process.
         held: Lock files the switch holds exclusively once the databases are closed: the writers
@@ -50,6 +57,7 @@ class RestoreSwitching:
         *,
         close: Callable[[], None],
         encode: Callable[[RestoreReport], tuple[int, str]],
+        decode: Callable[[str], RestoreReport],
         job: int | None = None,
         sleep: Callable[[float], None] = time.sleep,
         held: Sequence[Path] = (),
@@ -60,6 +68,7 @@ class RestoreSwitching:
         self._databases = tuple(databases)
         self._close = close
         self._encode = encode
+        self._decode = decode
         self._job = job
         self._sleep = sleep
         self._held = tuple(held)
@@ -114,7 +123,13 @@ class RestoreSwitching:
             None if handover.part is None else _part(handover.part),
             handover.files,
             handover.safety,
+            handover.result,
         )
+
+    def checked(self, result: str, checks: tuple[RestoreFinding, ...]) -> str:
+        """The job's result as it handed it over, with what the checks found once switched."""
+        report = dataclasses.replace(self._decode(result), checks=checks)
+        return self._encode(report)[1]
 
     @contextlib.contextmanager
     def closed(self) -> Iterator[None]:
