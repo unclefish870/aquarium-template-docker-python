@@ -8,6 +8,7 @@ network, and the refusal is what the commands and the status show.
 import contextlib
 import io
 import json
+import re
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -19,7 +20,7 @@ from app.entrypoints.web.metrics import _connections
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.modules.system import ConnectionStatus
-from conftest import Run, program_with
+from conftest import ROOT, Run, program_with
 from databases import live
 
 type Cli = Callable[..., Run]
@@ -29,6 +30,16 @@ NEED = (
     '    home_assistant: {purpose: "switches the lights", auth: [bearer, none], probe: "api/"}'
 )
 TOKEN = "geheim-token-4711"
+# The needs of app_config.yaml, empty in the template and the project's own services in a program.
+_NEEDS = re.compile(r"^  needs:[^\n]*(?:\n {4}[^\n]*)*", re.MULTILINE)
+
+
+def _program_with_needs(folder: Path, needs: str) -> AppPaths:
+    """A copy of the program whose needs are only `needs`, whatever needs the program has."""
+    config = (ROOT / "config" / "backend" / "app_config.yaml").read_text(encoding="utf-8")
+    entry = _NEEDS.search(config)
+    assert entry is not None
+    return program_with(folder, entry.group(0), needs)
 
 
 def _name_needs(paths: AppPaths, names: dict[str, str]) -> None:
@@ -46,7 +57,7 @@ def _name_needs(paths: AppPaths, names: dict[str, str]) -> None:
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
     """The program with one need and its name on the status page."""
-    paths = program_with(tmp_path, "  needs: {}", NEED)
+    paths = _program_with_needs(tmp_path, NEED)
     _name_needs(paths, {"home_assistant": "Home Assistant"})
     return paths
 
@@ -138,7 +149,7 @@ def test_a_need_without_its_status_text_stops_the_start(tmp_path: Path) -> None:
     from app.entrypoints.application import StartOptions  # noqa: PLC0415 - the start of a copy
     from app.kernel.errors import ConfigError  # noqa: PLC0415 - the start of a copy
 
-    paths = program_with(tmp_path, "  needs: {}", NEED)
+    paths = _program_with_needs(tmp_path, NEED)
     with pytest.raises(ConfigError) as stopped:
         Bootstrap(paths, {}).start(StartOptions(None, None, check_volume=False))
     assert "status.connection_name.home_assistant" in str(stopped.value.params)
@@ -187,7 +198,7 @@ def _multiple_program(tmp_path: Path) -> tuple[AppPaths, Cli]:
         '    weather: {purpose: "fetches the weather reports", auth: [none, bearer],'
         ' probe: "", multiple: true}'
     )
-    paths = program_with(tmp_path, "  needs: {}", needs)
+    paths = _program_with_needs(tmp_path, needs)
     _name_needs(paths, {"home_assistant": "Home Assistant", "weather": "Weather"})
 
     def cli(*args: str, stdin: str = "") -> Run:
@@ -350,7 +361,7 @@ def _remote_program(tmp_path: Path, entry: str, kind: str = "sftp") -> tuple[App
     needs = SCANS
     if kind == "webdav":
         needs = needs.replace("[password, key]", "[basic]").replace("kind: sftp", "kind: webdav")
-    paths = program_with(tmp_path, "  needs: {}", needs)
+    paths = _program_with_needs(tmp_path, needs)
     config = paths.program / "config" / "backend" / "app_config.yaml"
     text = config.read_text(encoding="utf-8")
     config.write_text(

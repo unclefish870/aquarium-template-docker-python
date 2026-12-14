@@ -124,6 +124,41 @@ column goes through `op.batch_alter_table`, which SQLite needs and the others ta
 ran on a user's database is never changed. Never `DROP`, a type change that rewrites a large table, or a new `NOT NULL`
 without a default in the same version that still reads the old shape.
 
+- **Old columns into the gateway's types.** A column of an older version that one database keeps in its own way, such
+  as PostgreSQL's `NUMERIC` without precision for money, moves to `Exact(precision, scale)` in a revision of its own.
+  The backup before that migration reads such a `NUMERIC` digit by digit and refuses `NaN` or an infinite number with
+  the column's name (`external_backup_value`); it moves to another database only after the revision. The revision reads
+  every value in its own transaction first and refuses the run, naming the row, when one does not fit the new type
+  exactly; PostgreSQL would round it in silence:
+
+  ```python
+  def upgrade() -> None:
+      booking = sa.table("booking", sa.column("id"), sa.column("amount", sa.Numeric()))
+      for row_id, amount in op.get_bind().execute(sa.select(booking.c.id, booking.c.amount)):
+          with decimal.localcontext(prec=100):  # Python's own 28 digits would round a long one
+              unfit = amount is not None and (
+                  not amount.is_finite() or amount != round(amount, 2) or abs(amount) >= 10**16
+              )
+          if unfit:
+              raise ValueError(f"booking {row_id}: the amount does not fit Exact(18, 2)")
+      with op.batch_alter_table("booking") as batch:
+          batch.alter_column("amount", type_=types.Exact(18, 2), existing_type=sa.Numeric())
+  ```
+
+  Test it with values at the edge: the most digits, a cent behind a large amount, one digit too many.
+- **Code of the project's own around Alembic.** A check or a read before the revisions (an old state, a count) ends
+  its transaction itself, `commit()` or `rollback()`, before Alembic starts: on MariaDB and MySQL a transaction left
+  open swallows the stamps Alembic writes, and the next start runs the revisions again. Such code runs on every kind
+  of database in `tests/e2e/database`.
+- **Parallel branches.** Each branch that makes a revision takes the next number on its own, so two branches can make
+  the same number with different changes; `tests/unit/platform/test_relational_gateway_tables.py` refuses two files
+  with one number, a lost `down_revision` and more than one head. Before the merge, the branch merged later gives its
+  revisions that ran on no real database the next free numbers and points the first at the other branch's last one;
+  the chain stays one line. When both already ran on real databases, each keeps its number of its own and a merge
+  revision joins them (`down_revision = ("<one>", "<other>")`, an empty `upgrade()`). Then upgrade a copy of each
+  starting state to the new head and restore a backup of each into a fresh database, on every kind the program
+  supports.
+
 **Queries:** the same as in `guide-tables.md` §4 (keyset paging, an index per query path, bare columns in filters, no
 query per row: `selectinload` for the many side, `joinedload` for one-to-one, or one query with `in_()`), plus:
 
@@ -134,6 +169,10 @@ query per row: `selectinload` for the many side, `joinedload` for one-to-one, or
   the row with `with_for_update()` (SQLite has none and needs none: one transaction writes at a time).
 - What only one database has stays out: `ON CONFLICT`, `RETURNING` in hand-written SQL, arrays, full-text search.
   SQLAlchemy's own statements work on all four.
+- A sum of money or of any other `Exact` column is `exact_sum(column)` from `types.py`, never `func.sum`: SQLite adds
+  with floats of 15 digits and loses the cents behind a large amount. It works in `group_by` like any aggregate.
+- A `Uuid` is never a key to sort, page or compare by: each database orders it its own way (MariaDB's native UUIDs by
+  other bytes than Python). Pages go by the growing integer key or a column of the order the user sees.
 - A refusal that may pass later (a lost connection, a serialization failure, a deadlock, a lock or statement timeout)
   becomes `ExternalDatabaseUnavailableError`, exit code 4: a job with `retries` runs again. Any other refusal is a
   `RefusedError` and is not tried again. The store does not retry by itself.

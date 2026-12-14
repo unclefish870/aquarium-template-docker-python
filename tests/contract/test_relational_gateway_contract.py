@@ -67,6 +67,7 @@ from app.platform.gateways.relational_gateway.types import (
     LongText,
     ShortText,
     UtcMoment,
+    exact_sum,
 )
 from external_databases import KINDS, empty_database
 
@@ -512,6 +513,33 @@ def test_exact_decimals_compare_sort_and_add_by_their_value(database: ExternalDa
     with pytest.raises(RefusedError), database.transaction() as session:
         session.add(Sample(price=Decimal("9.00")))  # the same number as 9
         session.flush()
+
+
+def test_the_sum_of_exact_decimals_keeps_every_cent(database: ExternalDatabase) -> None:
+    """SQLite's own SUM adds floats with 15 digits: there the cent behind a large amount is lost."""
+    prices = [Decimal("1234567890123456.78"), Decimal("0.01"), Decimal("-0.0000000001"), None]
+    groups = [1, 2, 2, 2]
+    with database.transaction() as session:
+        assert session.scalar(select(exact_sum(Sample.price))) is None  # no row, no sum
+        session.add_all(
+            Sample(price=price, count=group, short=str(n))
+            for n, (price, group) in enumerate(zip(prices, groups, strict=True))
+        )
+    with database.transaction() as session:
+        total = session.scalar(select(exact_sum(Sample.price)))
+        by_size = session.execute(
+            select(Sample.count, exact_sum(Sample.price))
+            .group_by(Sample.count)
+            .order_by(Sample.count)
+        ).all()
+    assert total == Decimal("1234567890123456.7899999999")
+    assert str(total) == "1234567890123456.7899999999"
+    assert [tuple(row) for row in by_size] == [
+        (1, Decimal("1234567890123456.78")),
+        (2, Decimal("0.0099999999")),
+    ]
+    with pytest.raises(TypeError, match="Exact"):
+        exact_sum(Sample.count)
 
 
 def test_a_primary_key_of_64_bits_counts_up_by_itself(database: ExternalDatabase) -> None:

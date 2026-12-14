@@ -143,10 +143,13 @@ source archive). The security step comes first, as a commit of its own (`fix(cor
 others follow as one step (`fix(core): apply the code changes of Aquarium 1.1.0`).
 
 1. **Security: Django 6.1.4.** In `pyproject.toml`, `django==6.1.4` and in the dev group `django-stubs==6.1.3`; then
-   `scripts/dev --no-build uv lock` (it takes django-stubs-ext 6.1.3 along) and `scripts/licenses generate`. In
+   `scripts/dev --no-build uv lock --upgrade-package django-stubs --upgrade-package django-stubs-ext` (a plain
+   `uv lock` keeps the older django-stubs-ext of an existing lockfile) and `scripts/licenses generate`.
+   `grep -A1 -E '^name = "django-stubs(-ext)?"$' uv.lock` shows 6.1.3 for both. In
    `src/app/modules/connections/adapters/models.py`, `sealed_secret` is typed
    `models.BinaryField[bytes | None, bytes | memoryview | None]`, as the new stubs read it; every reader already turns
-   it into bytes. `scripts/gates fast`, then the commit.
+   it into bytes. The project's own nullable `BinaryField` columns take the same type. `scripts/gates fast`, then the
+   commit.
 2. **Make a backup before the next steps** and keep it: once the code of step 3 is in, only `/config` of it can be
    restored (`restore <name> --internal-only`).
 3. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.0.1 v1.1.0 -- src frontend/src
@@ -155,7 +158,11 @@ others follow as one step (`fix(core): apply the code changes of Aquarium 1.1.0`
    language it has; remove the deleted ones (`D`). A file the project changed itself: merge the change in, never
    overwrite it. Among them are the new revision
    `src/app/modules/connections/adapters/migrations/0003_connection_host_key.py`, which the next start applies, and
-   `src/app/bootstrap.py` (the project's own wiring stays in `src/app/wiring.py`).
+   `src/app/bootstrap.py` (the project's own wiring stays in `src/app/wiring.py`). A project that still wires its own
+   parts in `src/app/bootstrap.py` moves them into `src/app/wiring.py` first; `tests/structure/test_databases.py` and
+   `tests/structure/test_repository.py` check that wiring and run in step 8. The markers of the block
+   `external-connections` are gone in `v1.1.0`: remove them from the project's own files too, its translated manuals
+   included.
 4. **A project that removed the block `external-connections`** gets it back, as it is part of Aquarium Core now: take
    every path the block had in `config/build/blocks.toml` of `v1.0.1` (the module `connections`, the
    `platform/outgoing*.py` files, `frontend/src/connections/` and their tests) from `v1.1.0`, with its texts.

@@ -680,10 +680,124 @@ def test_an_infinite_number_is_refused_and_not_left_out(
     source.run("UPDATE sample SET ratio = 9e999 WHERE id = 10")
     with pytest.raises(RefusedError) as raised:
         source.backup.export(tmp_path)
-    assert (raised.value.message_key, raised.value.params["table"]) == (
+    found = raised.value
+    assert (found.message_key, found.params["table"], found.params["column"]) == (
         "external_backup_value",
         "sample",
+        "ratio",
     )
+
+
+LEGACY = '''"""Money of an older version: NUMERIC without precision, as each database makes it."""
+
+import sqlalchemy as sa
+from alembic import op
+
+revision = "0002"
+down_revision = "0001"
+
+
+def upgrade() -> None:
+    op.add_column("sample", sa.Column("legacy", sa.Numeric(), nullable=True))
+'''
+# More digits than MariaDB and MySQL hold, and more than a float keeps.
+MANY = "123456789012345678901234567890.123456789012345678901234567890"
+MANY_IN_10 = (
+    "UPDATE sample SET legacy = 123456789012345678901234567890.123456789012345678901234567890"
+    " WHERE id = 10"
+)
+
+
+@pytest.fixture(scope="module")
+def legacy(
+    place: Callable[..., Place], tmp_path_factory: pytest.TempPathFactory
+) -> Callable[[str], Place]:
+    """Makes a database of a kind with the contract's rows and the old column `sample.legacy`."""
+    folder = tmp_path_factory.mktemp("versions-legacy")
+    for name, text in (("0001_first.py", FIRST), ("0002_legacy.py", LEGACY)):
+        (folder / name).write_text(text, encoding="utf-8")
+
+    def make(kind: str) -> Place:
+        made = place(kind)
+        old = Place(
+            kind, made.database, made.another, ExternalBackup(made.database, folder), folder
+        )
+        old.migrate()
+        old.fill()
+        return old
+
+    return make
+
+
+def _legacy_values(place: Place) -> list[object]:
+    with place.database.connection() as connection:
+        found = connection.exec_driver_sql("SELECT legacy FROM sample ORDER BY id")
+        return list(found.scalars())
+
+
+def test_an_old_numeric_without_precision_goes_digit_by_digit(
+    legacy: Callable[[str], Place], tmp_path: Path
+) -> None:
+    """The backup before the migration that gives the column one of the gateway's types passes."""
+    source = legacy("postgresql")
+    source.run(
+        MANY_IN_10,
+        "UPDATE sample SET legacy = 0.01 WHERE id = 11",
+    )
+    source.backup.export(tmp_path)
+    # Lines end with "\n" alone: a text may hold other breaks, which JSON keeps as they are.
+    lines = (tmp_path / "sample.jsonl").read_text(encoding="utf-8").split("\n")
+    head = json.loads(lines[0])
+    assert head["types"][head["columns"].index("legacy")] == "decimal"
+    assert f'"{MANY}"' in lines[1]
+    target = legacy("postgresql")
+    target.restore(tmp_path)
+    assert _legacy_values(target) == [Decimal(MANY), Decimal("0.01"), None, None]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE sample SET legacy = 'NaN' WHERE id = 11",
+        "UPDATE sample SET legacy = 'Infinity' WHERE id = 11",
+    ],
+)
+def test_a_value_no_other_database_holds_is_refused_with_its_column(
+    legacy: Callable[[str], Place], tmp_path: Path, statement: str
+) -> None:
+    source = legacy("postgresql")
+    source.run(statement)
+    with pytest.raises(RefusedError) as raised:
+        source.backup.export(tmp_path)
+    found = raised.value
+    assert (found.message_key, found.params["table"], found.params["column"]) == (
+        "external_backup_value",
+        "sample",
+        "legacy",
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "key"),
+    [
+        ("sqlite", "external_backup_type"),
+        ("mariadb", "external_db_value"),
+        ("mysql", "external_db_value"),
+    ],
+)
+def test_an_old_numeric_goes_nowhere_it_would_lose_a_digit(
+    legacy: Callable[[str], Place], tmp_path: Path, kind: str, key: str
+) -> None:
+    """Into another database only after its column has one of the gateway's types: never rounded."""
+    source = legacy("postgresql")
+    source.run(MANY_IN_10)
+    source.backup.export(tmp_path)
+    target = legacy(kind)
+    before = target.rows()
+    with pytest.raises(RefusedError) as raised:
+        target.restore(tmp_path)
+    assert raised.value.message_key == key
+    assert target.rows() == before
 
 
 def test_another_form_or_a_newer_revision_is_refused_before_connecting(

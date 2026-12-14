@@ -16,7 +16,10 @@ gateway (types.py), which reads and writes the value, and one form in the file:
 | `uuid` | with its hyphens |
 
 `null` is SQL's `NULL` in every kind. A column of any other type has no kind: the backup refuses it
-by name instead of leaving it out.
+by name instead of leaving it out. One exception keeps an update possible: PostgreSQL's `NUMERIC`
+without precision, which an older version may have made for money, is a `decimal` read digit by
+digit, so that the backup before the migration that gives it one of the gateway's types passes. A
+value no other database holds (`NaN`, an infinite number) stops the backup with its column's name.
 """
 
 import base64
@@ -53,6 +56,18 @@ _MICROSECONDS = 6
 type _AnyType = TypeEngine[Any]
 
 
+class ValueWithoutKindError(ValueError):
+    """A value no other database holds, such as a number that is not finite.
+
+    Attributes:
+        column: The name of its column.
+    """
+
+    def __init__(self, column: str) -> None:
+        super().__init__(column)
+        self.column = column
+
+
 @dataclass(frozen=True, slots=True)
 class Column:
     """One column of a table as the backup moves it.
@@ -78,6 +93,8 @@ def column_of(name: str, found: TypeEngine[object], dialect: str) -> Column | No
     """
     if isinstance(found, sa.DateTime) and not _in_utc(found, dialect):
         return None
+    if dialect == "postgresql" and _unbounded_decimal(found):
+        return Column(name, "decimal", sa.Numeric(asdecimal=True))
     known = _kind(found)
     return None if known is None else Column(name, *known)
 
@@ -118,6 +135,15 @@ def _kind(found: TypeEngine[object]) -> tuple[str, _AnyType] | None:  # noqa: C9
             return None
 
 
+def _unbounded_decimal(found: TypeEngine[object]) -> bool:
+    """PostgreSQL's `NUMERIC` without precision: as many digits as a value has."""
+    return (
+        isinstance(found, sa.Numeric)
+        and not isinstance(found, sa.Float)
+        and found.precision is None
+    )
+
+
 def _in_utc(found: sa.DateTime, dialect: str) -> bool:
     """Whether the column is a moment of the gateway and keeps it to the microsecond."""
     match dialect:
@@ -139,20 +165,35 @@ def _exact(found: sa.Numeric[Decimal]) -> tuple[str, _AnyType] | None:
 def write_row(columns: Iterable[Column]) -> Callable[[Iterable[object]], str]:
     """Makes the function that turns a row, as the types read it, into its line.
 
-    It raises `ValueError` for a value no kind has, such as a number that is not finite.
+    It raises `ValueWithoutKindError` with the column of a value no kind has, such as a number
+    that is not finite.
     """
-    writers = [_WRITERS.get(column.kind) for column in columns]
+    named = [(column.name, _WRITERS.get(column.kind)) for column in columns]
 
     def line(row: Iterable[object]) -> str:
-        values = [
-            value if value is None or writer is None else writer(value)
-            for writer, value in zip(writers, row, strict=True)
-        ]
-        return json.dumps(
-            values, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
-        )
+        values = []
+        for (name, writer), value in zip(named, row, strict=True):
+            try:
+                values.append(value if value is None or writer is None else writer(value))
+            except (ValueError, OverflowError) as error:
+                raise ValueWithoutKindError(name) from error
+        try:
+            return _dumped(values)
+        except ValueError:  # a float that is not finite, also one inside a nested value
+            for (name, _writer), value in zip(named, values, strict=True):
+                try:
+                    _dumped(value)
+                except ValueError:
+                    raise ValueWithoutKindError(name) from None
+            raise
 
     return line
+
+
+def _dumped(value: object) -> str:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
 
 
 def read_row(columns: Iterable[Column]) -> Callable[[bytes], list[object]]:
@@ -214,6 +255,13 @@ def _decimal(text: str) -> Decimal:
     return Decimal(text)
 
 
+def _decimal_text(value: object) -> str:
+    """The digits of an exact decimal; `NaN` and an infinite number have none."""
+    if not isinstance(value, Decimal) or not value.is_finite():
+        raise ValueError("a finite decimal")
+    return f"{value:f}"
+
+
 def _float(value: object) -> float:
     if type(value) not in (int, float):
         raise ValueError("a number")
@@ -225,7 +273,7 @@ _WRITERS: dict[str, Callable[[object], object]] = {
     "bytes": lambda value: base64.b64encode(value).decode("ascii"),  # type: ignore[arg-type]
     "moment": lambda value: value.astimezone(UTC).isoformat(timespec="microseconds"),  # type: ignore[attr-defined]
     "date": lambda value: value.isoformat(),  # type: ignore[attr-defined]
-    "decimal": lambda value: f"{value:f}",
+    "decimal": _decimal_text,
     "uuid": str,
 }
 _READERS: dict[str, Callable[[object], object]] = {

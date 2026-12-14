@@ -515,14 +515,18 @@ and the connection line of `status` shows them. Another database comes as an ada
   declarative base. Models and revisions use only the column types of the gateway's `types.py` and the few of SQLAlchemy
   it names, never one of `sqlalchemy.dialects`: they behave the same on all four databases, refuse a value that does not
   fit (too long, not finite, nested too deep) instead of changing it, and keep an index within 768 characters; a test
-  checks both. So one chain of revisions serves every database. Each module's models are listed in `EXTERNAL_MODELS` of
+  checks both. So one chain of revisions serves every database. A sum of `Exact` is `exact_sum`, never `func.sum`,
+  which adds with 15 digits on SQLite; a `Uuid` is never a key to sort, page or compare by, as each database orders it
+  its own way. Each module's models are listed in `EXTERNAL_MODELS` of
   `wiring.py`, so that a prune removes them cleanly. Every table has its entry in the data map with what it holds and
   how long (`kept`, the user's answer to `data_retention`; DAT-01, DAT-17); a structural test refuses a table without an
   entry and an entry without a table. Alembic keeps one chain of revisions; a revision is written as "expand first,
   remove later" (add a column, move the data, drop the old one in a later version) and has no way back. PostgreSQL and
   SQLite run all of them in one transaction and take a failed run back; on MariaDB and MySQL a changed table ends the
   transaction, so each revision is recorded on its own, a failed run keeps those before it, and a revision there changes
-  one table. One process migrates at a time, under a lock of the database. At the start, after the SQLite files and
+  one table. Each revision has a number of its own and the chain one head; branches that made revisions in parallel are
+  joined before the merge (`guide-outside.md`), and a structural test refuses two files with one number. One process
+  migrates at a time, under a lock of the database. At the start, after the SQLite files and
   inside the same update guard (DAT-04), the program migrates with `external_db.migrate: start` where a failed run is
   taken back (PostgreSQL, SQLite); with `command`, and always on MariaDB and MySQL, `migrate external` does it, and
   until then the commands that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config`

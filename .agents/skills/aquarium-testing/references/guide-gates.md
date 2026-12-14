@@ -12,6 +12,8 @@ how it offers checks beyond the minimum. The binding rules are QUA-10, QUA-11 an
 | a step is done | `scripts/gates check` | green: the step may count as done and be committed |
 | every commit | `scripts/gates fast`, run by the pre-commit hook | never `--no-verify` |
 | a milestone ends, a release, the closing milestone | `scripts/gates full`, then `scripts/gates mutation` when `config/build/gates.toml` says `mutation = "changed"` | the milestone report names both results, or that the project left mutation testing off |
+| `full` was red and the failure is fixed | `scripts/gates full --failed`, or the failed stage's own command | only what failed runs again, never the whole `full` for one fix |
+| a helper agent works beside the main agent | only `scripts/gates fast`, through the commit hook | the main agent merges and runs `full` once at the milestone end (QUA-14) |
 
 Run the gates on the host. In the dev container `check` and `full` run the code part only and end with exit code 3
 when the image gates are due; then run the same command on the host. Without Docker on the host the image gates

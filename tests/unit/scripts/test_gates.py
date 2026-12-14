@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -228,6 +230,11 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
             ["mutation", "--part", "unknown"],
             "part unknown is not python, python-K/N, frontend or frontend-K/N",
         ),
+        (["check", "--failed"], "--failed is only valid with full, without --part"),
+        (
+            ["full", "--part", "tests", "--failed"],
+            "--failed is only valid with full, without --part",
+        ),
     ],
 )
 def test_gates_rejects_invalid_part_options(args: list[str], expected_error: str) -> None:
@@ -354,3 +361,57 @@ def test_a_project_without_an_earlier_state_records_it_and_mutates_nothing(tmp_p
         (project / ".git" / "aquarium" / "mutation-green").read_text(encoding="utf-8").strip()
     )
     assert recorded == _git(project, "rev-parse", "HEAD^{tree}")
+
+
+def test_full_failed_runs_only_the_tests_that_failed_in_the_groups_of_full(tmp_path: Path) -> None:
+    """QUA-14: after a red `full` and its fix, only what failed runs again, each in its group."""
+    script = (
+        'profile() { echo standard; }\ndeep() { echo "$1"; }\nHEAVY_WORKERS=2\n'
+        'selected_tests() { shift; echo "pytest ${*:2}"; }\n'
+        f"{_function('failed_tests')}\nfailed_tests"
+    )
+    assert _bash(script, cwd=tmp_path, env=GIT_ENV) == "== no test failed on its last run\n"
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").touch()
+    cache = tmp_path / ".pytest_cache" / "v" / "cache"
+    cache.mkdir(parents=True)
+    failed = {
+        "tests/test_a.py::test_x[1]": True,
+        "tests/test_a.py::test_y": True,
+        "tests/gone.py::test_z": True,  # its file is gone: pytest would refuse the whole run
+    }
+    (cache / "lastfailed").write_text(json.dumps(failed), encoding="utf-8")
+    lines = _bash(script, cwd=tmp_path, env=GIT_ENV).splitlines()
+    ids = "tests/test_a.py::test_x[1] tests/test_a.py::test_y"
+    assert lines == [
+        "== the 2 tests that failed on their last run: in parallel",
+        f"pytest -n auto -m not serial and not heavy {ids}",
+        "== ... those with their own serve and browser or a build of the interface, 2 at a time",
+        f"pytest -n 2 -m heavy and not serial {ids}",
+        "== ... those that need the machine or a shared file for themselves, one at a time",
+        f"pytest -m serial {ids}",
+    ]
+
+
+def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -> None:
+    """QUA-14: `full` and `mutation` take one lock of the machine, shared by every project."""
+    if shutil.which("flock") is None:
+        pytest.skip("needs flock")
+    lock = tmp_path / f"aquarium-gates-heavy-{os.getuid()}.lock"
+    script = f"{_function('one_heavy_run')}\none_heavy_run\necho running"
+    env = GIT_ENV | {"TMPDIR": str(tmp_path)}
+    assert _bash(script, cwd=tmp_path, env=env) == "running\n"
+    holder = subprocess.Popen(  # noqa: S603 - flock holds the lock file the gates use
+        ["flock", str(lock), "sleep", "1"],  # noqa: S607 - flock from PATH
+    )
+    try:
+        time.sleep(0.2)
+        output = _bash(script, cwd=tmp_path, env=env)
+    finally:
+        holder.wait()
+    assert output.splitlines() == [
+        "== another full or mutation run is going on on this machine:"
+        " waiting until it has ended (QUA-14)",
+        "running",
+    ]
+    assert "one_heavy_run" in GATES.read_text(encoding="utf-8").split("\n  full)\n", 1)[1]
