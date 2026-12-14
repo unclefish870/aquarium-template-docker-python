@@ -24,7 +24,7 @@ app() {  # [docker run options --] command…
   fi
   docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
     --network none --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$config:/config" -v "$data:/data" "${options[@]}" "$image" "$@"
+    -v "$config:/config" -v "$data:/data" ${options[@]+"${options[@]}"} "$image" "$@"
 }
 
 exists() {  # path: whether the file exists in the config volume

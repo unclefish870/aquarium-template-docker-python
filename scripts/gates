@@ -265,7 +265,7 @@ touches() {
   [[ $1 == '*' ]] && return 0
   read -ra patterns <<<"$2"  # split on spaces, never expanded to file names
   while IFS= read -r path; do
-    for pattern in "${patterns[@]}"; do
+    for pattern in ${patterns[@]+"${patterns[@]}"}; do
       # shellcheck disable=SC2053  # the pattern is a glob on purpose
       [[ $path == $pattern ]] && return 0
     done
@@ -278,7 +278,7 @@ matching() {
   local path pattern patterns
   read -ra patterns <<<"$2"
   while IFS= read -r path; do
-    for pattern in "${patterns[@]}"; do
+    for pattern in ${patterns[@]+"${patterns[@]}"}; do
       # shellcheck disable=SC2053
       if [[ $path == $pattern ]]; then echo "$path"; break; fi
     done
@@ -352,7 +352,7 @@ check_code() {  # $1 = changed paths, $2 = tree
   fi
   if ((${#serial[@]})); then
     echo "== the tests that need the machine or a shared file for themselves: ${serial[*]}"
-    selected_tests pytest -q -m "$(deep serial)" "${serial[@]}"
+    selected_tests pytest -q -m "$(deep serial)" ${serial[@]+"${serial[@]}"}
   fi
   unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
 }
@@ -410,12 +410,12 @@ full_pytest() {  # $1 = tree, $2 = core_ran (1 or 0), remaining args passed to p
   if [[ $COVERAGE == off ]]; then limit=(); wording="shown, no limit (config/build/gates.toml)"; fi
   if ((core_ran)); then
     echo "== coverage of kernel, domain and application, $wording (QUA-10)"
-    coverage report --include="$CORE" "${limit[@]}" --skip-covered
+    coverage report --include="$CORE" ${limit[@]+"${limit[@]}"} --skip-covered
   else
     include=$(python3 scripts/core_changed.py --project-coverage-include)
     if [[ -n $include ]]; then
       echo "== coverage of the project's modules (domain and application), $wording (QUA-10)"
-      coverage report --include="$include" "${limit[@]}" --skip-covered
+      coverage report --include="$include" ${limit[@]+"${limit[@]}"} --skip-covered
     else
       echo "== coverage: no domain or application code in the project's modules yet; Aquarium Core was checked on" \
         "its last green run (QUA-10)"
@@ -426,8 +426,8 @@ full_pytest() {  # $1 = tree, $2 = core_ran (1 or 0), remaining args passed to p
 # The tests that failed on their last run, as pytest's cache keeps them, in the groups of `full`. Named one by one:
 # `--last-failed` would run a whole group that holds none of them.
 failed_tests() {
-  local ids=()
-  mapfile -t ids < <(python3 -c 'import json, pathlib, sys
+  local ids=() id
+  while IFS= read -r id; do ids+=("$id"); done < <(python3 -c 'import json, pathlib, sys
 cache = pathlib.Path(".pytest_cache/v/cache/lastfailed")
 failed = json.loads(cache.read_text(encoding="utf-8")) if cache.is_file() else {}
 sys.stdout.writelines(f"{test}\n" for test in sorted(failed) if pathlib.Path(test.split("::")[0]).exists())')
@@ -436,12 +436,13 @@ sys.stdout.writelines(f"{test}\n" for test in sorted(failed) if pathlib.Path(tes
     return 0
   fi
   echo "== the ${#ids[@]} tests that failed on their last run: in parallel"
-  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n auto -m "$(deep "not serial and not heavy")" "${ids[@]}"
+  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n auto -m "$(deep "not serial and not heavy")" \
+    ${ids[@]+"${ids[@]}"}
   echo "== ... those with their own serve and browser or a build of the interface, $HEAVY_WORKERS at a time"
   HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" \
-    "${ids[@]}"
+    ${ids[@]+"${ids[@]}"}
   echo "== ... those that need the machine or a shared file for themselves, one at a time"
-  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -m "$(deep serial)" "${ids[@]}"
+  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -m "$(deep serial)" ${ids[@]+"${ids[@]}"}
 }
 
 full_browser() {  # $1 = tree
@@ -495,13 +496,15 @@ mutation() {
       | grep -v '/application/ports/' || true)
     typescript=$(matching "$changed" 'frontend/src/*.ts' | sed 's|^frontend/||')
   fi
-  local status=0 names=()
+  local status=0 names=() name
   if [[ -z $PART || $PART == python || $PART == python-* ]]; then
     if [[ $python == '*' ]]; then
       if [[ $PART == python-* ]]; then
-        mapfile -t names < <(python3 scripts/python_mutation.py shard "${PART#python-}")
+        while IFS= read -r name; do
+          names+=("$name")
+        done < <(python3 scripts/python_mutation.py shard "${PART#python-}")
         if ((${#names[@]})); then
-          mutmut_score --report mutants-shard.json "${names[@]}" || status=1
+          mutmut_score --report mutants-shard.json ${names[@]+"${names[@]}"} || status=1
         else
           echo "== mutation testing of the Python code: no mutated file in shard ${PART#python-}"
         fi
@@ -523,7 +526,7 @@ mutation() {
         fi
       done <<<"$python"
       if ((${#names[@]})); then
-        mutmut_score "${names[@]}" || status=1
+        mutmut_score ${names[@]+"${names[@]}"} || status=1
       else
         echo "== mutation testing of the Python code: no mutated file changed"
       fi
@@ -537,11 +540,11 @@ mutation() {
         if [[ $PART == frontend-* ]]; then
           shard_args+=(--shard "${PART#frontend-}" --report frontend/reports/mutation-shard.json)
         fi
-        python3 scripts/vue.py mutation "${shard_args[@]}" || status=1
+        python3 scripts/vue.py mutation ${shard_args[@]+"${shard_args[@]}"} || status=1
       else
         local files=()
         while IFS= read -r path; do [[ -f frontend/$path ]] && files+=("$path"); done <<<"$typescript"
-        if ((${#files[@]})); then python3 scripts/vue.py mutation "${files[@]}" || status=1; fi
+        if ((${#files[@]})); then python3 scripts/vue.py mutation ${files[@]+"${files[@]}"} || status=1; fi
       fi
     else
       echo "== mutation testing of the interface: no mutated file changed"
@@ -693,8 +696,9 @@ case ${1:-} in
         exit 3
       fi
     else
-      mapfile -t paths <<<"$changed"
-      scripts/dev scripts/gates check-code --depth "$DEPTH" "$tree" "${paths[@]}"
+      paths=()
+      while IFS= read -r path; do paths+=("$path"); done <<<"$changed"
+      scripts/dev scripts/gates check-code --depth "$DEPTH" "$tree" ${paths[@]+"${paths[@]}"}
       if touches "$changed" "$IMAGE"; then image_gates; fi
     fi
     record "$GREEN" "$tree"

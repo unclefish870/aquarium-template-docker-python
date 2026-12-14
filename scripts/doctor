@@ -481,8 +481,8 @@ check_notes() {
   esac
   case " $engine_security " in
     *" name=selinux "*)
-      warn "SELinux is on in Docker: the containers may be refused the project folder (\"Permission denied\")" \
-        "label the folder for containers: chcon -Rt container_file_t \"$project\""
+      note "SELinux is on in Docker: the dev container labels the project itself (:z); a folder of the host for" \
+        "/config or /data needs the label once: chcon -Rt container_file_t <folder>"
       ;;
   esac
   check_project_path "$project"
