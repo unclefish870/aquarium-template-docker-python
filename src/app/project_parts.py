@@ -15,6 +15,7 @@ from pathlib import Path
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Settings
 from app.modules.accounts import AccountCleanup
+from app.modules.backup import RestoreCheck
 from app.modules.connections import Connections
 from app.modules.jobs import JobEnding, JobRunner, JobStart, Task
 from app.modules.jobs.adapters.django_jobs import DjangoJobStore
@@ -48,6 +49,7 @@ class ProjectParts:
         downloads: What may be downloaded (module `transfer`, UI-19).
         wrappers: The wrappers of external programs, recorded in the tool directory (DAT-07).
         account_cleanups: What goes with a deleted account (DAT-03).
+        restore_checks: What compares /data with the data a restore brought back (BAK-08).
         account_documents: What accounts keep beside their settings (FMT-07).
         cleanups: What the clean-up removes each round, by the name its count is shown under
             (DAT-17): each returns how many it removed.
@@ -80,6 +82,7 @@ class ProjectParts:
     downloads: list[DownloadPurpose]
     wrappers: list[ToolWrapper]
     account_cleanups: list[AccountCleanup]
+    restore_checks: list[RestoreCheck]
     account_documents: list[AccountDocuments]
     cleanups: dict[str, Callable[[], int]]
     paths: AppPaths

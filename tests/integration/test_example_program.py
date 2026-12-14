@@ -15,6 +15,7 @@ from conftest import Run
 from databases import live
 
 type Cli = Callable[..., Run]
+RECORDED = "2026-10-22T09:30:00+00:00"
 
 
 def test_the_example_lists_and_shows_files(cli: Cli, paths: AppPaths) -> None:
@@ -154,3 +155,47 @@ def test_check_file_compares_a_file_with_its_recorded_sha256(cli: Cli, paths: Ap
 
     assert cli("check", "file", str(folder)).code == ExitCode.INPUT
     assert cli("check", "file", "/etc/passwd").code == ExitCode.INPUT
+
+
+def _record(paths: AppPaths, file: Path) -> None:
+    """The example module's record of a file that came in, as if it had been written then."""
+    with closing(live(paths.program_db)) as connection, connection:
+        connection.execute(
+            "INSERT INTO file_fingerprint (path, sha256, size, recorded) VALUES (?, ?, ?, ?)",
+            (str(file), "0" * 64, file.stat().st_size, RECORDED),
+        )
+
+
+def test_a_restore_names_what_data_holds_against_the_restored_records(
+    cli: Cli, paths: AppPaths
+) -> None:
+    """BAK-08: the restore stands, and each module's check says what /data lacks or adds."""
+    assert cli("status").code == ExitCode.SUCCESS  # the start sets up the program database
+    files = paths.data / "files"
+    files.mkdir(exist_ok=True)
+    kept, lost = files / "kept.txt", files / "lost.txt"
+    kept.write_text("kept", encoding="utf-8")
+    lost.write_text("lost", encoding="utf-8")
+    _record(paths, kept)
+    _record(paths, lost)
+    name = json.loads(cli("backup", "--json").stdout)["name"]
+    lost.unlink()
+    (files / "new.txt").write_text("new", encoding="utf-8")
+    run = cli("restore", name, "--yes")
+    assert run.code == ExitCode.SUCCESS, run.stderr
+    assert "1 missing, 0 of another size, 1 not recorded, of 2 recorded files." in run.stdout
+    assert f"  {lost}" in run.stdout
+    assert "check file <path>" in run.stdout
+    again = json.loads(cli("restore", name, "--yes", "--json").stdout)
+    assert again["checks"] == [
+        {
+            "check": "example",
+            "checked": 2,
+            "missing": 1,
+            "changed": 0,
+            "unrecorded": 1,
+            "examples": [str(lost), str(files / "new.txt")],
+            "command": "check file",
+            "error_id": None,
+        }
+    ]

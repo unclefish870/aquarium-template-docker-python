@@ -85,6 +85,7 @@ class Event(StrEnum):
     BACKUP_DROPPED = "backup_dropped"  # a waiting backup beyond `backup.keep` was removed
     BACKUP_RESTORED = "backup_restored"
     BACKUP_OTHER_KEY = "backup_other_key"
+    RESTORE_CHECKED = "restore_checked"  # what /data holds against the restored data (BAK-08)
     OUTBOX_WAITING = "outbox_waiting"  # a backup or export waits for the data volume
     OUTBOX_DELIVERED = "outbox_delivered"
     UPLOAD_STARTED = "upload_started"

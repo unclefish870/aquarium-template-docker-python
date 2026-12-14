@@ -87,7 +87,7 @@ countries, units, tax rates, default categories, message texts, descriptions of 
 | `platform/gateways/relational_gateway/` | the only engine, sessions, Alembic revisions in `migrations/versions/` | the revisions (`scripts/external_migration.py`) |
 | `config/build/data_map.toml` | every place the program keeps something | the entry of every new place, first |
 | `config/backend/app_config.yaml` | `data.folders`, `external_paths`, `external_db.*` | a folder of `/data`, an external path |
-| `wiring.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `parts.account_cleanups` | the app, the store, the cleanup |
+| `wiring.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `parts.account_cleanups`, `parts.restore_checks` | the app, the store, the cleanup, the check after a restore |
 | `tests/support/project_stores.py` | `PROJECT_STORES` (bounded and cleaned) and `PROJECT_FIXED` (bounded by design), which `tests/structure/test_internal_stores.py` adds to Aquarium Core's | every new table |
 
 ## 4. A table, step by step
@@ -110,6 +110,7 @@ countries, units, tax rates, default categories, message texts, descriptions of 
 7. **Bound:** the table in `PROJECT_STORES` with its setting or constant, its clean-up and the test, or in
    `PROJECT_FIXED` with why its size is bounded (`tests/support/project_stores.py`) (DAT-17); a clean-up that removes old rows uses `older()` and `beyond()`.
 8. **Account cleanup** when it holds account names: an idempotent `AccountCleanup` in `account_cleanups` (DAT-03).
+   **Check after a restore** when it records files on `/data`: a quick `RestoreCheck` in `restore_checks` (BAK-08).
 9. **List and export:** a `dir <object>` pages by key (`after`, `next`) and gets its `export <object>` (DAT-06).
 10. **Docs:** `scripts/dev scripts/generate_docs.py` brings the table into `docs/data.md`.
 

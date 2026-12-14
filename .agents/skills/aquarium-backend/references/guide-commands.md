@@ -275,7 +275,7 @@ WIRINGS: tuple[Callable[[ProjectParts], None], ...] = (wire_invoices,)
 ```
 
 `ProjectParts` holds the registers a module adds to (`actions`, `tasks`, `runs`, `starts`, `endings`, `uploads`,
-`downloads`, `wrappers`, `account_cleanups`, `cleanups`) and the parts of Aquarium Core it uses (`paths`, `areas`,
+`downloads`, `wrappers`, `account_cleanups`, `restore_checks`, `cleanups`) and the parts of Aquarium Core it uses (`paths`, `areas`,
 `live`, `secrets`, `sealer`, `jobs`, `runner`, `tools`, `protect`, `now`, …). `bootstrap.py` belongs to Aquarium Core
 and is never changed for a module; a module that needs something `ProjectParts` does not offer is a change of Core.
 

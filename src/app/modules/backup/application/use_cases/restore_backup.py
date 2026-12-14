@@ -2,12 +2,12 @@
 
 import dataclasses
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from pathlib import Path
 from typing import BinaryIO
 
-from app.kernel.errors import BlockedError, ConfigError, InvocationError
+from app.kernel.errors import BlockedError, ConfigError, InvocationError, new_error_id
 from app.kernel.events import Event
 from app.kernel.program import ProgramInfo
 from app.modules.backup.application.ports.backup_ports import (
@@ -17,15 +17,18 @@ from app.modules.backup.application.ports.backup_ports import (
     Maintenance,
     OwnKey,
     PendingRestore,
+    RestoreCheck,
     RunningJobs,
     Switching,
 )
 from app.modules.backup.application.use_cases.create_backup import CreateBackup
 from app.modules.backup.application.use_cases.show_backups import archive_name
 from app.modules.backup.domain.archive import (
+    RESTORE_EXAMPLES,
     BackupDamagedError,
     ExternalPart,
     Manifest,
+    RestoreFinding,
     RestoreReport,
     check_restorable,
     check_signer,
@@ -45,6 +48,10 @@ class RestoreBackup:
     the way. `strict` needs the fingerprint confirmed: the preview shows it, and a yes or
     `--signed-by` confirms it; with the key from the Docker secret the preview refuses it already,
     and `--signed-by` still restores it, so that nobody is locked out of their own backup.
+
+    Once switched, the checks the modules registered compare /data with the restored data
+    (BAK-08): the report and the event `restore_checked` name what does not match, and the restore
+    stands all the same.
 
     A backup with the program's own external database restores both parts by default (BAK-02),
     into whichever of the supported databases is set up: the old state goes only once /config is
@@ -73,6 +80,7 @@ class RestoreBackup:
         external: The program's own external database; `None` without the relational database
         gateway.
         switching: Who switches the databases, and how they stay closed meanwhile.
+        checks: The modules' checks of /data against the restored data (BAK-08).
     """
 
     def __init__(  # noqa: PLR0913 - every step of BAK-04 has its port
@@ -91,6 +99,7 @@ class RestoreBackup:
         check: Callable[[Path], object] = lambda _folder: None,
         external: ExternalData | None = None,
         switching: Switching,
+        checks: Sequence[RestoreCheck] = (),
     ) -> None:
         self._archives = archives
         self._source = source
@@ -105,6 +114,7 @@ class RestoreBackup:
         self._migrate = migrate
         self._external = external
         self._switching = switching
+        self._checks = tuple(checks)
 
     def __call__(  # noqa: PLR0913 - the options of `restore`
         self,
@@ -190,7 +200,7 @@ class RestoreBackup:
                 name, manifest, part, replaced=replaced, own=own, signed_by=signed_by
             )
         if self._switching.hand_over(pending, report):
-            self.finish(pending)
+            return dataclasses.replace(report, checks=self.finish(pending))
         return report
 
     def _prepare(  # noqa: PLR0913 - what the report says about the archive
@@ -255,14 +265,17 @@ class RestoreBackup:
         pending = PendingRestore(name, folder, loaded, part, len(files), safety.name)
         return pending, self._with_external(report, manifest, part)
 
-    def finish(self, pending: PendingRestore) -> None:
-        """Switches the databases of a prepared restore and migrates them (BAK-04, DAT-11).
+    def finish(self, pending: PendingRestore) -> tuple[RestoreFinding, ...]:
+        """Switches the databases of a prepared restore, migrates and checks them (BAK-04, DAT-11).
 
         Runs only where no other process has a database open: `serve`'s switch, the job's
         caller, or the restore itself outside a job (`Switching`). The external database's part
         is loaded first and committed once /config is in place, before its old state is deleted:
         a failing switch rolls the database back, a failing commit /config. The staging folders
         and the handover are gone afterward, also after an error.
+
+        Returns:
+            What the modules' checks found on /data (BAK-08).
 
         Raises:
             AdapterError: The switch failed; the data is as before, or the next start puts it
@@ -290,6 +303,45 @@ class RestoreBackup:
             }
             | ({} if part is None else {"external_tables": len(part.tables)}),
         )
+        return self._checked(pending.name)
+
+    def _checked(self, name: str) -> tuple[RestoreFinding, ...]:
+        """Runs every registered check once; one that fails is named, and the restore stands."""
+        found = []
+        for check in self._checks:
+            try:
+                compared = check()
+                finding = RestoreFinding(
+                    check.name,
+                    checked=compared.checked,
+                    missing=compared.missing,
+                    changed=compared.changed,
+                    unrecorded=compared.unrecorded,
+                    examples=tuple(compared.examples)[:RESTORE_EXAMPLES],
+                    command=compared.command,
+                )
+            except Exception as error:
+                finding = RestoreFinding(check.name, error_id=new_error_id())
+                logger.error(
+                    Event.RESTORE_CHECKED,
+                    exc_info=error,
+                    extra={"backup": name, "check": check.name, "error_id": finding.error_id},
+                )
+            else:
+                logger.log(
+                    logging.INFO if finding.matches else logging.WARNING,
+                    Event.RESTORE_CHECKED,
+                    extra={
+                        "backup": name,
+                        "check": finding.check,
+                        "checked": finding.checked,
+                        "missing": finding.missing,
+                        "changed": finding.changed,
+                        "unrecorded": finding.unrecorded,
+                    },
+                )
+            found.append(finding)
+        return tuple(found)
 
     def _replace(self, pending: PendingRestore) -> None:
         """The external part loaded, /config switched while no process has a database open."""
@@ -309,16 +361,20 @@ class RestoreBackup:
             by: Who this process is: `serve`'s switch (`serve`), or a job's caller (`caller`).
 
         Returns:
-            The restore it switched, `None` when none was handed over.
+            The restore it switched, its job's result with what the checks found; `None` when
+            none was handed over.
 
         Raises:
             AdapterError: The switch failed, as `finish`.
             BlockedError: As `finish`.
         """
         pending = self._switching.taken(by)
-        if pending is not None:
-            self.finish(pending)
-        return pending
+        if pending is None:
+            return None
+        checks = self.finish(pending)
+        if pending.result is None or not checks:
+            return pending
+        return dataclasses.replace(pending, result=self._switching.checked(pending.result, checks))
 
     def _external_missing(self, manifest: Manifest, *, internal_only: bool) -> bool:
         """Whether the backup's external database is asked for, but none is set up here.

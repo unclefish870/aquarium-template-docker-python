@@ -703,6 +703,7 @@ describe("the backups", () => {
       external_database: null,
       external_tables: [],
       external_missing: false,
+      checks: [],
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -751,6 +752,7 @@ describe("the backups", () => {
       external_database: "aquarium on db:5432",
       external_tables: ["ledger", "note"],
       external_missing: false,
+      checks: [],
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -814,6 +816,7 @@ describe("the backups", () => {
       external_database: null,
       external_tables: [],
       external_missing: true,
+      checks: [],
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -859,6 +862,7 @@ describe("the backups", () => {
       external_database: null,
       external_tables: [],
       external_missing: false,
+      checks: [],
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -896,6 +900,7 @@ describe("the backups", () => {
       external_database: null,
       external_tables: [],
       external_missing: false,
+      checks: [],
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -921,6 +926,73 @@ describe("the backups", () => {
     const { wrapper } = await mountApp("/backups");
     expect(wrapper.text()).toContain("A backup is being verified:");
     expect(button(wrapper, "Back up now")?.attributes("disabled")).toBeDefined();
+  });
+
+  it("name what /data holds against the data of the last restore, with a few files", async () => {
+    const restore = job({
+      id: 12,
+      command: "restore",
+      task: null,
+      state: "finished",
+      exit_code: 0,
+    });
+    const checks: RestoreReport["checks"] = [
+      {
+        check: "photos",
+        checked: 3,
+        missing: 1,
+        changed: 0,
+        unrecorded: 1,
+        examples: ["/data/files/a.jpg", "/data/files/new.jpg"],
+        command: "check photo",
+        error_id: null,
+      },
+      {
+        check: "notes",
+        checked: 2,
+        missing: 0,
+        changed: 0,
+        unrecorded: 0,
+        examples: [],
+        command: "",
+        error_id: null,
+      },
+      {
+        check: "scans",
+        checked: 0,
+        missing: 0,
+        changed: 0,
+        unrecorded: 0,
+        examples: [],
+        command: "",
+        error_id: "E-1A2B",
+      },
+    ];
+    server.use(
+      http.get("/api/v1/dir/job", ({ request }) =>
+        HttpResponse.json({
+          schema_version: 1,
+          jobs: new URL(request.url).searchParams.get("status") === "finished" ? [restore] : [],
+          next: null,
+        }),
+      ),
+      http.get("/api/v1/jobs/:job", () =>
+        HttpResponse.json({ ...DETAILS, job: restore, result: { checks } }),
+      ),
+    );
+    const { wrapper } = await mountApp("/backups");
+    await vi.waitFor(() => expect(wrapper.text()).toContain("photos: /data does not match"));
+    expect(wrapper.text()).toContain(
+      "1 missing, 0 of another size, 1 not recorded, of 3 recorded files",
+    );
+    expect(wrapper.findAll(".alert-warning li code").map((code) => code.text())).toEqual([
+      "/data/files/a.jpg",
+      "/data/files/new.jpg",
+    ]);
+    expect(wrapper.text()).toContain("check photo <path> reads a file whole");
+    expect(wrapper.text()).toContain("scans: the check of /data failed, error ID E-1A2B");
+    expect(wrapper.text()).not.toContain("notes:"); // a check that matches says nothing here
+    expect(wrapper.text()).not.toContain("A backup is being restored");
   });
 
   it("are for administrators only", async () => {

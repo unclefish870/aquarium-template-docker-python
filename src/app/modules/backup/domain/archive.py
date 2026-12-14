@@ -443,6 +443,45 @@ class VerifyReport:
         return ExitCode.INPUT if self.problems else ExitCode.SUCCESS
 
 
+# How many paths a check after a restore names at most (BAK-08).
+RESTORE_EXAMPLES = 5
+
+
+@dataclass(frozen=True, slots=True)
+class RestoreFinding:
+    """What one module's check found on /data after a restore (BAK-08).
+
+    A backup holds /config and the program's own database as one state, while /data is backed up
+    on its own: after a restore, the two may no longer match. A module that records files of /data
+    registers a check that compares them quickly, by whether each file is there and its size;
+    reading them whole is a command of the module's own, which the report names.
+
+    Attributes:
+        check: The check's name, the module's.
+        checked: How many recorded files it compared.
+        missing: Recorded files that are not on /data.
+        changed: Recorded files whose size differs.
+        unrecorded: Files on /data the restored data does not know.
+        examples: A few of the paths it found, at most `RESTORE_EXAMPLES`.
+        command: The module's command that reads a file whole; empty for none.
+        error_id: The check itself failed, with this error ID in the log; the restore stands.
+    """
+
+    check: str
+    checked: int = 0
+    missing: int = 0
+    changed: int = 0
+    unrecorded: int = 0
+    examples: tuple[str, ...] = ()
+    command: str = ""
+    error_id: str | None = None
+
+    @property
+    def matches(self) -> bool:
+        """Whether /data matches the restored data, as far as this check sees."""
+        return self.error_id is None and not (self.missing or self.changed or self.unrecorded)
+
+
 @dataclass(frozen=True, slots=True)
 class RestoreReport:
     """The result of `restore`, or its preview.
@@ -467,6 +506,8 @@ class RestoreReport:
         external_missing: The backup holds an external database, but this installation has none
             set up. The preview says so, and a yes restores only /config (`--internal-only`); the
             restore itself never leaves the database out unasked.
+        checks: What the modules' checks found on /data once it was restored (BAK-08); empty in a
+            preview and without a registered check.
     """
 
     name: str
@@ -483,6 +524,7 @@ class RestoreReport:
     external_database: str | None = None
     external_tables: tuple[str, ...] = ()
     external_missing: bool = False
+    checks: tuple[RestoreFinding, ...] = ()
 
     def confirmed(self) -> dict[str, object]:
         """What a yes to this preview adds to the restore (CLI-07).

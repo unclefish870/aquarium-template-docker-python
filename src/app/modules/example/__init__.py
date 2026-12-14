@@ -23,6 +23,7 @@ from app.modules.example.application.ports.fingerprint_store import FingerprintS
 from app.modules.example.application.ports.foreign_catalog import ForeignCatalog
 from app.modules.example.application.ports.run_history import RunHistory
 from app.modules.example.application.settings import ExampleSettings
+from app.modules.example.application.use_cases.check_after_restore import CheckAfterRestore
 from app.modules.example.application.use_cases.check_file import CheckFile
 from app.modules.example.application.use_cases.checksum_files import ChecksumFiles
 from app.modules.example.application.use_cases.checksum_runs import (
@@ -53,7 +54,12 @@ from app.modules.example.domain.exclusion import (
     ExclusionNotFoundError,
     ExclusionReport,
 )
-from app.modules.example.domain.file_check import CheckStatus, FileCheck, FileFingerprint
+from app.modules.example.domain.file_check import (
+    CheckStatus,
+    FileCheck,
+    FileFingerprint,
+    FilesAgainstRecords,
+)
 from app.modules.example.domain.file_entry import (
     FileEntry,
     FileList,
@@ -79,6 +85,7 @@ __all__ = [
     "ApprovalStore",
     "CatalogEntry",
     "ChangeGuard",
+    "CheckAfterRestore",
     "CheckFile",
     "CheckStatus",
     "ChecksumFiles",
@@ -102,6 +109,7 @@ __all__ = [
     "FileMissingError",
     "FileStore",
     "FileToSend",
+    "FilesAgainstRecords",
     "FingerprintStore",
     "ForeignCatalog",
     "ForeignTableInvalidError",

@@ -4,11 +4,15 @@ A table of a program app next to the exclusions: one row per file, written with 
 that runs again whole after a conflict (DAT-11).
 """
 
+from collections.abc import Iterator
 from typing import Any
 
 from app.modules.example.domain.file_check import FileFingerprint
 from app.platform.orm import retrying, translated
 from app.platform.routers import PROGRAM
+
+# How many rows `recorded` reads at a time.
+_CHUNK = 500
 
 # Django is imported inside the functions, once it is set up in this process.
 # ruff: noqa: PLC0415
@@ -22,6 +26,23 @@ class DjangoFingerprintStore:
         with translated(PROGRAM):
             row = _rows().filter(path=path).first()
         return None if row is None else _fingerprint(row)
+
+    def recorded(self) -> Iterator[FileFingerprint]:
+        """Every recorded file, sorted by path, read `_CHUNK` rows at a time (DAT-08).
+
+        Each chunk is one query after the last path: no cursor stays open while the caller works
+        on the rows.
+        """
+        after = ""
+        while True:
+            with translated(PROGRAM):
+                chunk = tuple(
+                    map(_fingerprint, _rows().filter(path__gt=after).order_by("path")[:_CHUNK])
+                )
+            yield from chunk
+            if len(chunk) < _CHUNK:
+                return
+            after = chunk[-1].path
 
     def put(self, fingerprint: FileFingerprint) -> None:
         """Records a file, replacing what was recorded for the same path before."""

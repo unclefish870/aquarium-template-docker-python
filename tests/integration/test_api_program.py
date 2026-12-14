@@ -743,6 +743,11 @@ def test_a_backup_is_made_verified_and_restored_after_the_confirmation(
     browser.wait()
     # The connection of this thread stays open; its next use opens the restored file (DAT-14).
     assert not account_model().objects.filter(username="later").exists()
+    ended = _get(browser, restored["Location"]).json()
+    assert ended["job"]["state"] == "finished"
+    # BAK-08: the modules' checks found /data as the restored data records it.
+    checks = ended["result"]["checks"]
+    assert [c for c in checks if c["error_id"] or c["missing"] or c["unrecorded"]] == []
 
 
 def test_the_audit_log_names_the_value_before_and_after_for_administrators(

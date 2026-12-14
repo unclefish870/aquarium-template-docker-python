@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.modules.example import FileFingerprint, FingerprintStore
+from app.modules.example.adapters import django_fingerprints
 from app.modules.example.adapters.django_fingerprints import DjangoFingerprintStore
 from databases import core_database, live, program_beside
 from fakes.fingerprints import InMemoryFingerprintStore
@@ -40,6 +41,29 @@ def test_recording_a_path_again_replaces_the_record(store: FingerprintStore) -> 
     store.put(_fingerprint("/data/files/b.txt"))
     assert store.get("/data/files/a.txt") == _fingerprint(digest="b" * 64)
     assert store.get("/data/files/b.txt") == _fingerprint("/data/files/b.txt")
+
+
+def test_every_record_is_listed_by_path(store: FingerprintStore) -> None:
+    """BAK-08: the check after a restore walks every record, sorted, a few at a time."""
+    assert list(store.recorded()) == []
+    for name in ("c", "a", "b"):
+        store.put(_fingerprint(f"/data/files/{name}.txt"))
+    assert [f.path for f in store.recorded()] == [f"/data/files/{n}.txt" for n in "abc"]
+    assert next(iter(store.recorded())) == _fingerprint("/data/files/a.txt")
+
+
+def test_the_records_are_read_a_chunk_at_a_time_without_losing_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each chunk is a query of its own after the last path; a full last chunk ends too."""
+    core_database(tmp_path / "core.sqlite", tmp_path)
+    monkeypatch.setattr(django_fingerprints, "_CHUNK", 2)
+    store = DjangoFingerprintStore()
+    for n in range(4):  # two full chunks: the last one is followed by an empty query
+        store.put(_fingerprint(f"/data/files/{n}.txt"))
+    assert [f.path for f in store.recorded()] == [f"/data/files/{n}.txt" for n in range(4)]
+    store.put(_fingerprint("/data/files/4.txt"))  # a third chunk with one row
+    assert [f.path for f in store.recorded()] == [f"/data/files/{n}.txt" for n in range(5)]
 
 
 def test_the_rows_lie_in_the_program_database(tmp_path: Path) -> None:

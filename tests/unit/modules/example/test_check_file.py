@@ -12,6 +12,7 @@ from app.kernel.errors import PathNotAllowedError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.files import FileExistsAlreadyError
 from app.modules.example import (
+    CheckAfterRestore,
     CheckFile,
     CheckStatus,
     FileEntry,
@@ -156,3 +157,52 @@ def test_check_file_shows_the_verdict_and_the_checksums_that_differ(
     assert changed[1].startswith("The file is not the original")
     assert changed[2].startswith(f"Recorded: {HELLO}")
     assert changed[3].startswith("Now:")
+
+
+def test_after_a_restore_the_recorded_files_are_compared_with_data_quickly(
+    store: InMemoryFileStore, fingerprints: InMemoryFingerprintStore
+) -> None:
+    """BAK-08: the records come back with the database, /data stays as it is; nothing is read."""
+    save = _save(store, fingerprints)
+    _upload(save)  # recorded and there: matches
+    _upload(save, b"later", "b.txt")
+    fingerprints.put(FileFingerprint(str(FOLDER / "b.txt"), HELLO, 99, NOW))  # another size then
+    fingerprints.put(FileFingerprint(str(FOLDER / "gone.txt"), HELLO, 5, NOW))  # not on /data
+    store.save(FOLDER / "new.txt", io.BytesIO(b"x"), 1)  # came after the backup: unrecorded
+    check = CheckAfterRestore(store, fingerprints, FOLDER)
+    assert check.name == "example"
+    found = check()
+    assert (found.checked, found.missing, found.changed, found.unrecorded) == (3, 1, 1, 1)
+    assert found.examples == (
+        str(FOLDER / "b.txt"),
+        str(FOLDER / "gone.txt"),
+        str(FOLDER / "new.txt"),
+    )
+    assert found.command == "check file"
+    assert store.contents[FILE] == b"hello"  # read nothing, changed nothing
+
+
+def test_after_a_restore_the_examples_stop_at_five_and_a_missing_folder_has_no_files(
+    store: InMemoryFileStore, fingerprints: InMemoryFingerprintStore
+) -> None:
+    for n in range(7):
+        fingerprints.put(FileFingerprint(f"/data/files/{n}.txt", HELLO, 5, NOW))
+    found = CheckAfterRestore(store, fingerprints, Path("/data/none"))()
+    assert (found.checked, found.missing, found.unrecorded) == (7, 7, 0)
+    assert found.examples == tuple(f"/data/files/{n}.txt" for n in range(5))
+
+
+def test_after_a_restore_matching_files_name_nothing(
+    store: InMemoryFileStore, fingerprints: InMemoryFingerprintStore
+) -> None:
+    """The program's own marker file in the folder is never an unrecorded file."""
+    _upload(_save(store, fingerprints))
+    store.save(FOLDER / ".aquarium", io.BytesIO(b"marker"), 6)
+    found = CheckAfterRestore(store, fingerprints, FOLDER, ignored=[FOLDER / ".aquarium"])()
+    assert (found.checked, found.missing, found.changed, found.unrecorded, found.examples) == (
+        1,
+        0,
+        0,
+        0,
+        (),
+    )

@@ -1,8 +1,10 @@
 """Backup, verify, list and restore on temporary volumes (backup module, BAK-02 to BAK-09)."""
 
+import dataclasses
 import hashlib
 import io
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -11,6 +13,7 @@ import threading
 import zlib
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from app.catalog.schema import from_json, to_json
 from app.kernel.errors import (
     AdapterError,
     BlockedError,
@@ -41,6 +45,7 @@ from app.modules.backup import (
     ListBackups,
     ManifestFile,
     RestoreBackup,
+    RestoreFinding,
     RestoreReport,
     VerifyBackup,
 )
@@ -49,12 +54,13 @@ from app.modules.backup.adapters.local_data import LocalData
 from app.modules.backup.adapters.program_state import MaintenanceFlag, NoRunningJobs
 from app.modules.backup.adapters.switching import RestoreSwitching
 from app.modules.backup.adapters.tar_archives import TarArchiveStore
-from app.platform import locks
+from app.platform import locks, restore_handover
 from app.platform.config_files import ConfigFiles
 from app.platform.database import uri
 from app.platform.file_cache import FileCache
 from app.platform.gateways.file_gateway import LocalArea
 from app.platform.outbox import Outbox
+from app.platform.restore_handover import CALLER, Handover
 from app.platform.signing import KEY_FILE, SigningKey
 from conftest import logged
 
@@ -123,7 +129,7 @@ class Volumes:
         )
         return external
 
-    def restore(self, *, strict: bool = False) -> RestoreBackup:
+    def restore(self, *, strict: bool = False, checks: tuple[Any, ...] = ()) -> RestoreBackup:
         return RestoreBackup(
             self.archives,
             self.source,
@@ -142,13 +148,50 @@ class Volumes:
                 self.config / "locks" / ".instance.lock",
                 (self.database,),
                 close=lambda: None,
-                encode=lambda _report: (0, "{}"),
+                encode=_encoded,
+                decode=_decoded,
             ),
+            checks=checks,
         )
 
     def notes(self) -> list[str]:
         with closing(sqlite3.connect(self.database)) as connection, connection:
             return [row[0] for row in connection.execute("SELECT text FROM note")]
+
+
+def _encoded(report: RestoreReport) -> tuple[int, str]:
+    return 0, json.dumps(to_json(report, 1))
+
+
+def _decoded(result: str) -> RestoreReport:
+    return from_json(RestoreReport, json.loads(result))
+
+
+@dataclass(frozen=True)
+class Compared:
+    """A module's answer in its own type, with the fields of `ComparedFiles`."""
+
+    checked: int = 2
+    missing: int = 0
+    changed: int = 0
+    unrecorded: int = 0
+    examples: tuple[str, ...] = ()
+    command: str = "check photo"
+
+
+class Check:
+    """A registered check that answers, or fails, and counts its runs."""
+
+    def __init__(self, name: str, answer: Compared | None) -> None:
+        self.name = name
+        self._answer = answer
+        self.runs = 0
+
+    def __call__(self) -> Compared:
+        self.runs += 1
+        if self._answer is None:
+            raise OSError("the share is away")
+        return self._answer
 
 
 @pytest.fixture
@@ -755,7 +798,8 @@ def test_the_switch_holds_the_writers_locks_only_while_the_databases_are_closed(
         lock.parent / ".instance.lock",
         (tmp_path / "core.sqlite",),
         close=lambda: None,
-        encode=lambda _report: (0, "{}"),
+        encode=_encoded,
+        decode=_decoded,
         held=(lock,),
     )
     assert not locks.is_held(lock)
@@ -1747,3 +1791,82 @@ def test_a_failing_commit_of_the_external_database_puts_config_back(
     assert external.tables == {"run": ["later"]}
     assert volumes.notes() == before
     assert [p.name for p in volumes.config.glob(".restore-*")] == []
+
+
+def test_the_checks_compare_data_once_restored_and_name_what_does_not_match(
+    volumes: Volumes, events: pytest.LogCaptureFixture
+) -> None:
+    """BAK-08: /data is backed up on its own; after a restore the report names what differs."""
+    name = volumes.create().name
+    paths = tuple(f"/data/files/{n}.txt" for n in range(7))
+    differs = Check("example", Compared(5, missing=1, changed=2, unrecorded=4, examples=paths))
+    matches = Check("other", Compared(3))
+    preview = volumes.restore(checks=(differs, matches))(name, dry_run=True)
+    assert preview.checks == ()
+    assert differs.runs == 0  # a preview changes and checks nothing
+    report = volumes.restore(checks=(differs, matches))(name)
+    assert report.restored
+    assert report.checks == (
+        RestoreFinding("example", 5, 1, 2, 4, paths[:5], "check photo"),
+        RestoreFinding("other", 3, command="check photo"),
+    )
+    assert not report.checks[0].matches
+    assert report.checks[1].matches
+    records = [r for r in events.records if r.msg is Event.RESTORE_CHECKED]
+    assert [(r.levelname, r.check) for r in records] == [  # type: ignore[attr-defined]  # the event's fields
+        ("WARNING", "example"),
+        ("INFO", "other"),
+    ]
+    assert records[0].missing == 1  # type: ignore[attr-defined]  # the event's fields
+    assert records[0].unrecorded == 4  # type: ignore[attr-defined]  # the event's fields
+
+
+def test_a_check_that_fails_is_named_and_the_restore_stands(
+    volumes: Volumes, events: pytest.LogCaptureFixture
+) -> None:
+    name = volumes.create().name
+    failing, after = Check("example", None), Check("other", Compared())
+    report = volumes.restore(checks=(failing, after))(name)
+    assert report.restored
+    assert volumes.notes() == ["kept"]
+    (found, other) = report.checks
+    assert found.check == "example"
+    assert found.error_id is not None
+    assert not found.matches
+    assert other.matches
+    assert after.runs == 1  # the next check runs all the same
+    (record,) = [
+        r for r in events.records if r.msg is Event.RESTORE_CHECKED and r.levelname == "ERROR"
+    ]
+    assert record.error_id == found.error_id  # type: ignore[attr-defined]  # the event's fields
+    assert record.exc_info is not None
+
+
+def test_a_handed_over_restore_gives_its_job_the_result_with_what_the_checks_found(
+    volumes: Volumes,
+) -> None:
+    """BAK-04: the job's result is written before the switch; the switch adds the checks."""
+    name = volumes.create().name
+    report = volumes.restore()(name, dry_run=True)
+    switching = RestoreSwitching(
+        volumes.config,
+        volumes.config.parent / "run",
+        volumes.config / "locks" / ".instance.lock",
+        (volumes.database,),
+        close=lambda: None,
+        encode=_encoded,
+        decode=_decoded,
+    )
+    _code, result = _encoded(report)
+    found = (RestoreFinding("example", 2, missing=1, examples=("/data/files/a.txt",)),)
+    assert _decoded(switching.checked(result, found)) == dataclasses.replace(report, checks=found)
+    run = volumes.config.parent / "run"
+    run.mkdir(exist_ok=True)
+    folder = volumes.source.staging()
+    restore_handover.write(
+        run,
+        Handover(CALLER, os.getpid(), 4, name, folder.name, None, None, 2, "safety", 0, result, ""),
+    )
+    taken = switching.taken(CALLER)
+    assert taken is not None
+    assert taken.result == result
