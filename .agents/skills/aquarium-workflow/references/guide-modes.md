@@ -40,7 +40,7 @@ recommendation, and "everything as recommended" covers them; preferences come as
 | user acceptance | preference | the user looks at milestones with a visible result before the version |
 | independent review | expert question | per milestone (recommended) |
 | new session per milestone | expert question | yes (recommended): a fresh context reads the records, not the memory |
-| helper agents at the same time | expert question | at most two (recommended), each on a bounded part with a written brief; none, or another number, as the user says (AUT-12) |
+| single-agent or multi-agent mode | mandatory question, preference | asked in every mode, autonomous included, never recommended: alone, or with helper agents on bounded parts (at most two at once, or the number the user names); with it the trade in plain words: faster through parallel work, but considerably more tokens, higher costs and the rate and usage limits reached much sooner; no helper before the answer (AUT-04, AUT-12) |
 | step commits | preference | agent / agent prepares, user commits; autonomous: the agent |
 | milestone merge (with GitHub) | preference | agent / after the user's review / user; autonomous: the agent |
 | playground on the agent's initiative | preference | allowed / only after asking (PLN-20) |

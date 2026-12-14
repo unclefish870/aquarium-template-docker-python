@@ -83,7 +83,7 @@ the same ID (DOC-05).
 | User acceptance | <…> |
 | Independent review | <…> |
 | New session per milestone | <…> |
-| Helper agents at the same time | <none / at most two / …> |
+| Single-agent or multi-agent mode | <single agent / multi-agent, at most two helpers at the same time / multi-agent, … helpers> |
 | Step commits | <…> |
 | Milestone merge | <…> |
 | Playground on the agent's own initiative | <allowed / only after asking> |

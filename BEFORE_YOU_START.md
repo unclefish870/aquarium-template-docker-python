@@ -60,6 +60,14 @@ lever:
 - **Relaxed with a subscription:** if you take your time, Aquarium works well with the usual subscriptions of Claude,
   ChatGPT or Gemini. When a window is used up, you wait until it resets. When the weekly limit is not enough, you take
   a break and go on the next week.
+- **Without token costs on a local model:** Aquarium also works with a language model that runs on your own computer,
+  in an AI tool that can use one. You need no API budget and pay nothing per token. In return, the work can take
+  considerably longer, and on more complex tasks the agent may go around in circles: then you stop it, correct it or
+  start it again yourself. With strong cloud models this happens much more rarely, often not at all.
+
+When the plan is written, your agent also asks whether it works alone or with several agents at once. Several agents
+are faster because they work on parts side by side, but they use considerably more tokens, cost more and reach the
+limits of a subscription much sooner. You decide, and your agent starts the mode you chose.
 
 ## A last word
 

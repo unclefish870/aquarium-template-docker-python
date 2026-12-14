@@ -118,8 +118,9 @@ lower case by default. What that means for development is in [development.md](de
 Ubuntu, Fedora, Arch and their relatives), Windows with WSL2 and macOS with a Linux VM. The kernel, the architecture,
 the memory and the clock come from the Docker engine, since on macOS and with Docker Desktop the containers run in a VM
 and the VM is what counts. Every line says `ok`, `note`, `warning` or `failed`, with the fix for this system below a
-warning or a failure; it exits with `1` only when a check failed. `scripts/doctor --space` checks only the room and the
-build cache; `scripts/gates` runs it before `full`, `mutation` and every image build and stops when it fails.
+warning or a failure; it exits with `1` only when a check failed. `scripts/doctor --space` checks only the room, the
+build cache, WSL's virtual disk and the project's leftovers in Docker; `scripts/gates` runs it before `full`,
+`mutation` and every image build and stops when it fails.
 
 | Check | Fails or warns when |
 | --- | --- |
@@ -132,6 +133,8 @@ build cache; `scripts/gates` runs it before `full`, `mutation` and every image b
 | space | less than 10 GiB free for the project, 30 GiB for the Docker engine, 40 GiB when both share one file system (warning); less than 15 GiB for the engine (failed) |
 | Windows drive | under WSL2, less than 30 GiB free on the Windows drive that holds WSL's virtual disks (warning), less than 15 GiB (failed): inside WSL, `df` shows the room the virtual disk may grow to, not what the drive has |
 | build cache | Docker's build cache has no limit (warning), or holds more than 100 GiB (warning) |
+| virtual disk | under WSL2, `ext4.vhdx` is more than 50 GiB larger than what it holds (warning: only diskpart gives the room back); on a Mac a note that the disk of the Docker VM does not shrink by itself |
+| the project in Docker | an image, container, volume or network of the project is past its expiry date (warning, with the command that removes it); see [Leftovers in Docker](#leftovers-in-docker) |
 | notes | the license of Docker Desktop or OrbStack, rootless Docker, SELinux in Docker, a project on a Windows drive under WSL |
 
 ## Disk space and Docker's build cache
@@ -190,6 +193,26 @@ Docker Desktop keeps its data on a virtual disk below `%LOCALAPPDATA%\Docker\wsl
 the same way. WSL can also give room back by itself with a sparse virtual disk (`wsl --manage <distribution>
 --set-sparse true`), but Microsoft turned that off in WSL 2 for possible data loss and offers it again only as an
 experiment; keep to the steps above.
+
+**Not only on Windows.** The limit and the room hold on every computer that builds. On Linux with the Docker Engine the
+cache lies directly on the disk: what Docker removes comes back at once, but without a limit the cache fills the disk
+all the same. On a Mac the Docker VM (Colima, Docker Desktop, OrbStack, Rancher Desktop) keeps its disk in a file that
+grows like WSL's and does not give the room back by itself: after a prune, use the disk settings of the tool to shrink
+it, or let the tool create the VM's disk anew when nothing in it needs to stay.
+
+### Leftovers in Docker
+
+Everything of the project in Docker has an expiry date, and `scripts/doctor` checks each one on every run (CTR-17):
+
+| Class | What | Valid |
+| --- | --- | --- |
+| pinned | an image whose digest `config/build/targets.toml` pins | as long as it is pinned |
+| own | the project's dev and program images and its Compose containers, volumes and networks | as long as they are the current ones |
+| disposable | what a test run left behind (`aquarium-e2e-*`) | 7 days |
+| expired at once | an older image of a pinned repository, an older build, a nameless build replaced by a newer one | – |
+
+An expired item comes as a warning with the command that removes it; nothing is removed by doctor itself. Docker
+objects of other programs on the same computer are only counted, never named or touched.
 
 **Logs.** Docker also keeps what a container writes in a log file that grows as long as the container runs.
 `compose.yaml` and every other Compose file of the program limit it to three files of 10 MB.

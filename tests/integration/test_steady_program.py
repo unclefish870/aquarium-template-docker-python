@@ -17,7 +17,6 @@ import os
 import random
 import re
 import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -35,6 +34,7 @@ from app.kernel.paths import PATHS_VARIABLE, AppPaths
 from conftest import ROOT
 from databases import live
 from load_test import EXPECTED, Browser, _change_setting
+from ports import free_port
 
 # The warm-up, then the time measured, and how often it is sampled.
 WARM_SECONDS = 20.0
@@ -112,19 +112,13 @@ class Serving:
     process: subprocess.Popen[bytes]
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
-
-
 @pytest.fixture
 def serving(tmp_path: Path) -> Iterator[Serving]:
     folders = {name: tmp_path / name for name in ("config", "backups", "secrets", "data")}
     for folder in folders.values():
         folder.mkdir()
-    ports = [_free_port()]
-    ports.append(_free_port())  # aquarium:block external-access
+    ports = [free_port()]
+    ports.append(free_port())  # aquarium:block external-access
     paths = {"program": str(ROOT), **{name: str(path) for name, path in folders.items()}}
     python_path = os.pathsep.join(filter(None, [str(STEADY), os.environ.get("PYTHONPATH")]))
     environ = {

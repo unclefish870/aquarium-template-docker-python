@@ -83,8 +83,9 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 10. Git always. Without GitHub the work happens on `main`; with GitHub one branch per milestone, merged through a
     pull request with a merge commit. One atomic commit per step with green check gates, tests and documentation.
     Commit messages by GIT-08: Conventional Commits in English, imperative, subject at most 50 characters (72 hard),
-    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behavior. (GIT-01–GIT-09,
-    QUA-15)
+    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behavior. With GitHub every
+    merged branch is deleted on GitHub and locally. A run that turns red while no branch is open is fixed at once: on
+    `main` without GitHub, on a branch `fix/<slug>` with GitHub. (GIT-01–GIT-09, GIT-13, QUA-15)
 11. Every milestone ends with its version by SemVer, derived from the commits, and a tag `vX.Y.Z`, also when nobody
     asks for it. A tag publishes nothing. Push, release, registry and repository settings only with permission;
     releases and pre-releases (alpha, beta, rc) only in a project that publishes, where the user chooses for every
@@ -93,7 +94,9 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     asks nothing during the build; guided asks facts, preferences, forks of content or structure and the important
     decisions (W1–W7), and decides everything technical itself and logs it; expert also asks technical questions,
     bundled and with a recommendation. In every mode the user also chooses planned stops for usage limits; every stop
-    ends with a short report. The block list applies in every mode. (AUT-01–AUT-04, AUT-08, PRI-09)
+    ends with a short report. In every mode the user also chooses single-agent or multi-agent mode, told first that
+    several agents are faster but use far more tokens, cost more and reach limits sooner; no helper agent before the
+    answer. The block list applies in every mode. (AUT-01–AUT-04, AUT-08, AUT-12, PRI-09)
 13. The image brings everything: the build installs only what the lock files and `targets.toml` pin, with checksums and
     5 days of waiting time for new versions; only `fetch` has network; the container never downloads. On the host and
     in the development environment install only with consent and only if the project cannot do it otherwise. The host
@@ -1255,7 +1258,10 @@ questions per round does not apply here.
 3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
    other. The template brings no files for them; the agent writes them in the setup step (CTR-12, SET-06).
 4. **Architecture**: x86-64 only, ARM64 only, or both. A preference: the three as equals with their consequences, plus how to find out what the devices use; no recommendation.
-5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05).
+5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05). Say with
+   it, plainly, that a local model works too: no API budget and no token cost, but slower, and on complex tasks the
+   agent may go around in circles and need to be stopped, corrected or restarted, far more often than with strong
+   cloud models (PLN-02).
 
 Working language and kind of start are preferences, targets and tools are facts: no recommendation on them (PRI-09).
 With a question tool that shows four questions of four options, for example: the language alone first; then kind of
@@ -1502,7 +1508,11 @@ PLN-07 says when the tool shows fewer questions or options than they need.
    build time and a second CI runner. The assistant adds one sentence on how the user finds out what their devices use,
    as help for the choice, not as a recommendation.
 5. **AI tools** (`ai_tools`, fact, multiple choice): every AI tool the user works with. The answer decides which
-   pointer files stay (SET-05).
+   pointer files stay (SET-05). With the question the assistant says in one or two sentences, without glossing over
+   it, that Aquarium also works with a local model (a language model on the user's own computer, in a tool that can
+   use one): there is no API budget and no running token cost, but the work can take considerably longer, and on more
+   complex tasks the agent may go around in circles, so that the user has to stop it, correct it or start it again,
+   which happens with strong cloud models much more rarely or not at all. A local model changes no rule and no check.
 
 The kinds follow PRI-09: no recommendation on the language, the kind of start, the targets, the architecture or the
 tools.
@@ -3581,7 +3591,8 @@ the map of all skills are there. The plan and its mandatory items are in `aquari
    planning records, nothing else; changes the agent did not make are named and left alone. Work on `main` (local
    only, local first) or on `milestone/m1-<slug>` (full GitHub) (GIT-02, GIT-03). `scripts/doctor` on the host: a
    failure is fixed first, and a build cache without a limit is set up now with the user (`aquarium-operations` §9),
-   before the builds of the setup fill the disk.
+   before the builds of the setup fill the disk; expired items of the project in Docker (CTR-17) are shown to the
+   user and removed with their yes.
 2. **Check the start (SET-02):** `scripts/setup check --plan records/plan.md`. It finds a remote to the template, a
    damaged `[standards]`, an open mandatory item and a block table that contradicts the answers. The conditions it
    cannot see (data changed, further targets, notifications, data amount) the agent checks against PLN-05.
@@ -4613,12 +4624,15 @@ the map of all skills are there. Tests and gates are in `aquarium-testing`; the 
   (also the technical questions, bundled with recommendations; clearly the longest). Rules and quality are the same in
   every mode. Autonomous mode carries the deviation authority, named when the user picks it (AUT-05).
 - **The working agreement** (AUT-04): checks during the build, report pauses, user acceptance, independent review, a
-  new session per milestone, helper agents at the same time (AUT-12), who commits, who merges, the playground on the
-  agent's initiative, installations in the dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
+  new session per milestone, who commits, who merges, the playground on the agent's initiative, installations in the
+  dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
   report pauses, the acceptance, the commits and the merges.
 - **Planned stops for usage limits** (AUT-04), asked in every mode: straight through, after every milestone, every
   step, or every part of a step. At every stop the stop report (where, done, missing, estimate), then wait; it asks
   nothing. Near the tool's limit the agent stops at the next resumable point even without an agreed stop.
+- **Single-agent or multi-agent mode** (AUT-04, AUT-12) is asked in planning in every mode, never recommended, with
+  the trade: faster through parallel work, but considerably more tokens, higher costs and the rate and usage limits
+  reached much sooner. No helper before the answer or in single-agent mode.
 - **A change** of the mode or the agreement takes one sentence of the user's; it goes into the plan and the decisions.
 
 Wording for the user and the stop report: [guide-modes.md](references/guide-modes.md).
@@ -4663,6 +4677,10 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
   to deviate under all six criteria of AUT-07 with an ADR; then the criterion counts as not met and the rest goes on.
   The block list is never crossed (AUT-08); questions only the user can answer are collected (AUT-10), and the final
   report opens with the deviation log (AUT-11).
+- **A red run outside an open branch** (`full`, `mutation` or any other test run after a milestone end or an
+  update) is fixed at once (GIT-13): without GitHub directly on `main` with a commit `fix: …`; with GitHub on a branch
+  `fix/<slug>` from `main`, the red run again until everything is green, then commit, pull request, merge, and the
+  branch deleted on GitHub and locally.
 - **An attempt** is a change with its result written down, not the same red run repeated. A gate is never weakened, a
   test never deleted to turn green.
 
@@ -4675,7 +4693,8 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).
 3. **The version step** as the last commit: `chore(version): set version X.Y.Z` (GIT-07, `aquarium-release` §3).
 4. **Without GitHub:** the annotated tag on `main`. **With GitHub:** push, pull request, CI green, "Create a merge
-   commit", the tag on the merge commit, the branch deleted; within `permissions` (GIT-07, GIT-10).
+   commit", the tag on the merge commit, the branch deleted on GitHub and locally, also after the user's merge;
+   within `permissions` (GIT-07, GIT-09, GIT-10).
 5. **Stop** where the report pauses, the user acceptance or the planned stops say; a new session for the next
    milestone when the agreement says so.
 
@@ -4689,8 +4708,8 @@ Commands: [guide-git.md](references/guide-git.md) §3.
 - **End:** the step finished or named as uncommitted, "Current state" right, the session summary in
   `records/sessions/` committed on its own as `chore(records): …`, a short word to the user.
 - **Another tool or person** continues from the same files; nothing important lives only in the chat.
-- **Helper agents** (AUT-12) only for a part with its own files and a finished interface, at most two at once unless
-  the agreement says otherwise, each with a written brief and only `fast`; after two failed attempts at a red test
+- **Helper agents** (AUT-12) only in multi-agent mode, only for a part with its own files and a finished interface, at
+  most two at once unless the user named another number, each with a written brief and only `fast`; after two failed attempts at a red test
   it reports back. Shared files and calculation rules stay with one agent; "Current state" names who works on what.
 
 Details, the table for files that disagree, the progress overview: [guide-sessions.md](references/guide-sessions.md).
@@ -4759,10 +4778,11 @@ project (PRI-06).
 | GIT-06 | The correction loop stops after three rounds or a plan change | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-07 | Milestone end: the version step and tag; with GitHub the merge commit | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-08 | Commit messages: Conventional Commits, 50/72, English, `Refs:` | [rules-git-workflow.md](references/rules-git-workflow.md) |
-| GIT-09 | Three variants: local only, local first, full GitHub | [rules-git-workflow.md](references/rules-git-workflow.md) |
+| GIT-09 | Three variants: local only, local first, full GitHub; every merged branch deleted on GitHub and locally | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-10 | Push and publish only within `permissions`; a first publication needs the user's go | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-11 | Branch protection on GitHub, set with permission | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-12 | Every step, milestone and session ends resumable | [rules-git-workflow.md](references/rules-git-workflow.md) |
+| GIT-13 | A red run outside an open branch is fixed at once: on `main` without GitHub, on `fix/<slug>` with GitHub | [rules-git-workflow.md](references/rules-git-workflow.md) |
 
 Close by: PRI-06, PRI-09, PRI-15 (in `aquarium-main`); PLN-05, PLN-10, PLN-13, PLN-20 (in `aquarium-planning`);
 QUA-10, QUA-11, QUA-14 (in `aquarium-testing`); QUA-15 (in `aquarium-code-quality`); DOC-09, DOC-11, DOC-14 (in
@@ -4923,6 +4943,13 @@ ones that were not.
 with equal options and count only when the user chooses. The scope is not part of the agreement; it is a mandatory
 item of its own (PLN-19).
 
+**Single-agent or multi-agent mode** is asked explicitly before the build, in every mode, and never derived: the agent
+asks whether it works alone or with helper agents (AUT-12) and explains the choice in plain words with the question:
+several agents work on independent parts at the same time, so the build gets faster; in return they use considerably
+more tokens, cost considerably more (API budget), and reach the rate limits and the usage limits of a subscription
+much sooner, so that the work may stop until a limit resets. Until the user has answered, the agent starts no helper;
+after the answer it works in the chosen mode. The user may change it at any time with one sentence.
+
 | Question | Options | Kind | Recommendation |
 | --- | --- | --- | --- |
 | Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `full` at the milestone end); the options come from `testing`, not asked twice |
@@ -4931,7 +4958,7 @@ item of its own (PLN-19).
 | User acceptance | at milestones with a visible result / no | preference | – |
 | Independent review | per step / per milestone / only at the end | expert question | per milestone |
 | New session per milestone | yes / no | expert question | yes |
-| Helper agents at the same time (AUT-12) | none / at most two / another number the user names | expert question | at most two |
+| Single-agent or multi-agent mode (AUT-12) | single agent / multi-agent with at most two helpers at the same time / multi-agent with another number the user names | mandatory question, preference | – : asked in every mode, autonomous included, with the gain and the costs; never covered by "everything as recommended" |
 | Step commits | agent autonomously / agent prepares, user commits | preference | – |
 | Milestone merge | agent autonomously / after the user's review / user | preference | – |
 | Playground on the agent's own initiative (PLN-20) | allowed / only after asking | preference | – |
@@ -4975,7 +5002,9 @@ work has a better answer that the rules know. Fixing all of it up front avoids f
 
 **Rejected alternatives.** "Fixed rhythm for everyone": a beginner and an expert need different checkpoints. "Agree on
 these points ad hoc": unclear expectations turn into frustration mid-build. "A recommendation on every point": pauses,
-commits and merges depend on the user's time and trust, not on expertise (PRI-09).
+commits and merges depend on the user's time and trust, not on expertise (PRI-09). "Helper agents as an expert
+question with a recommendation": speed against tokens, budget and limits is the user's trade, not a question of
+expertise, and a user who only took the recommendation would meet the costs without having chosen them.
 
 **Applies when.** Planning; the agreement then applies throughout the build.
 
@@ -5134,15 +5163,18 @@ report says so.
 
 ## AUT-12 Several agents only where they pay off
 
-**Rule.** The agent may hand parts of the work to helper agents (sub-agents, parallel sessions, worktrees) where its
-tool offers them, within these limits:
+**Rule.** Whether the agent works alone (single-agent mode) or with helper agents (multi-agent mode: sub-agents,
+parallel sessions, worktrees, where its tool offers them) is the user's choice in planning (AUT-04): asked explicitly
+with the gain (faster through parallel work) and the costs (considerably more tokens, higher costs, rate limits and
+usage limits reached much sooner), never decided by the agent. Before the answer, and in single-agent mode, there are no
+helpers. In multi-agent mode these limits hold:
 
 1. **Only bounded parts.** A helper gets a part with its own files and a finished interface: a module of its own, a
    page against an existing API, the tests of a finished port. Shared files stay with the main agent: the migrations,
    the wiring in `bootstrap.py`, the texts and translations, the command catalog, `records/` and `AGENTS.md`. Business
    logic with calculation rules (money, periods, rounding, imports and their mapping) is built by one agent at a time,
    never split between agents.
-2. **At most two helpers at the same time**, unless the working agreement names another number (AUT-04). Each one
+2. **At most two helpers at the same time**, unless the user named another number with the mode (AUT-04). Each one
    costs tokens, memory and processor time, and every handover costs the main agent's attention.
 3. **A short written brief.** Each helper gets the step and its criterion IDs, the files it may change, the interface
    it builds against, and that it runs only `scripts/gates fast` (QUA-14). It reads its module and the skill for its
@@ -5168,15 +5200,16 @@ helpers as the tool allows": the machine is overloaded, the token use explodes a
 lets only one of them run at a time (QUA-14). "The main agent reviews the helpers' work": it is not independent of the
 plan it made.
 
-**Applies when.** The build phase, as soon as the agent works with more than itself; in every mode.
+**Applies when.** The question in planning; the build phase, as soon as the agent works with more than itself; in every
+mode.
 
 > **File:** `.agents/skills/aquarium-workflow/references/rules-git-workflow.md`
 
 # Git workflow (GIT)
 
 How work is recorded in Git: one commit per step, a version at the end of every milestone, milestone branches and
-merges only with GitHub, commit messages, the three working variants and the resumable state after every step and
-milestone. Load this file when writing the plan, during the
+merges only with GitHub, commit messages, the three working variants, the resumable state after every step and
+milestone, and the fix of a red run outside an open branch. Load this file when writing the plan, during the
 build and in the closing milestone.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
@@ -5300,7 +5333,8 @@ should know. A fix that changes the plan is a plan change, which the user approv
 2. **Without GitHub:** the annotated tag on that commit on `main`: `git tag -a vX.Y.Z -m "M2: <milestone title>"`.
 3. **With GitHub:** the branch through a pull request with the method "Create a merge commit" (GIT-09), then the
    annotated tag on the merge commit; the milestone branch is deleted, locally and on GitHub. The tag is pushed with
-   the branch (GIT-10); pushing a tag publishes nothing (REL-07).
+   the branch (GIT-10); pushing a tag publishes nothing (REL-07). Whoever merges, the agent then deletes the branch on
+   GitHub, if the merge left it there, and locally (GIT-09).
 
 **Why.** A version per milestone makes every approved state findable and comparable by its number, also for a user
 who never publishes. The merge commit groups a milestone on GitHub while keeping every step commit; locally the tag
@@ -5439,6 +5473,11 @@ few lines; the project's own script needs nothing.
 | Local first, then GitHub | as local only until the closing milestone; then the finished result goes up (FIN-10), and from then on every further development works as in "full GitHub" |
 | Full GitHub | local and online from the start: push the milestone branch, pull request, merge with "Create a merge commit" when the CI is green, then update the local `main` and tag it |
 
+**Every branch is deleted after its merge.** With GitHub, as soon as a branch is merged (a milestone branch, a fix
+branch of GIT-13 or any other), the agent deletes it on GitHub and locally, also when the user merged it:
+`git push origin --delete <branch>` when the merge left it on GitHub, then `git switch main`, `git pull --ff-only`
+and `git branch -d <branch>`. Its commits are in `main`; a branch left behind only hides which work is still open.
+
 Whether versions are also published (releases, pre-releases, the image in `ghcr.io`) is a separate choice in
 `permissions`, only with GitHub (REL-07, REL-08). Every variant has the same step commits and the same versions.
 
@@ -5446,7 +5485,8 @@ Whether versions are also published (releases, pre-releases, the image in `ghcr.
 variant, so the history reads the same; only the way to `main` differs.
 
 **Rejected alternatives.** "GitHub for everyone": some programs are private and stay on one machine. "Local for
-everyone": users who want CI and releases would lose them.
+everyone": users who want CI and releases would lose them. "Delete merged branches now and then": they pile up, and
+nobody can tell any more which of them still carry open work.
 
 ---
 
@@ -5520,12 +5560,42 @@ separate commit": a crash between the two commits leaves a state that does not m
 
 **Applies when.** Every step, every milestone and every session.
 
+---
+
+## GIT-13 A red run outside an open branch is fixed at once
+
+**Rule.** When `scripts/gates full`, `scripts/gates mutation` or any other run of the tests turns red while no branch
+of the work is open (after a milestone end, after an update, or a run the user asked for), the agent fixes it at once
+and does not leave it for a later milestone:
+
+| Variant | The way of the fix |
+| --- | --- |
+| Local only, and local first until the upload | directly on `main`, without a branch: fix the cause, run the red stage again, then the run that was red; when everything is green, one commit `fix: …` (GIT-04, GIT-08) |
+| Full GitHub, and local first after the upload | at once a branch `fix/<slug>` from the current `main`, for example `fix/backup-timeout`; fix the cause there, run the red stage again, then the run that was red; when everything is green, one commit `fix: …`, push, pull request, merge with "Create a merge commit" when the CI is green, then the branch is deleted on GitHub and locally (GIT-09) |
+
+A run that turns red on an open branch (a milestone branch, or a fix branch that is still open) is fixed on that
+branch, by the correction loop (GIT-06) or the escalation ladder (AUT-06). The fix gets no version of its own: the next
+version takes it in (REL-08). Commits, pushes and merges follow the working agreement and `permissions` like every
+other change (AUT-04, GIT-10).
+
+**Why.** A red run on `main` means that the state everybody builds on is broken. Fixed at once, the cause is still
+fresh and the next milestone, update or release starts from a green `main`; left for later, the next work is built on
+the error and hides it. On GitHub the fix goes the way every other change goes, so the CI checks it before it reaches
+`main`.
+
+**Rejected alternatives.** "Note it and fix it in the next milestone": the next milestone starts on a red base, and
+its own failures can no longer be told apart from the old one. "Fix it on `main` also with GitHub": the fix would reach
+`main` before the CI has checked it (GIT-02). "A fix branch also without GitHub": on one machine it adds a merge and
+nothing else (GIT-02).
+
+**Applies when.** Every red run of the tests while no branch of the work is open.
+
 > **File:** `.agents/skills/aquarium-workflow/references/guide-git.md`
 
 # Git in practice
 
 Writing the messages, working on `main` or on a milestone branch, correcting mistakes, and the milestone end in Git.
-The binding rules are GIT-01 to GIT-12 in [rules-git-workflow.md](rules-git-workflow.md); the version number, the
+The binding rules are GIT-01 to GIT-13 in [rules-git-workflow.md](rules-git-workflow.md); the version number, the
 changelog and the tag are in `aquarium-release`; the commands that lose work are in `aquarium-security` §9.
 
 ## 1. Writing a message (GIT-08)
@@ -5626,6 +5696,10 @@ git push origin v0.2.0
 git branch -d milestone/m2-invoices    # if it is still there; -d refuses unmerged work
 ```
 
+When the user merges on GitHub instead, the agent deletes the branch afterward all the same:
+`git push origin --delete milestone/m2-invoices` if it is still on GitHub, then `git switch main`, `git pull
+--ff-only` and `git branch -d milestone/m2-invoices`. Every merged branch goes, a fix branch as well (GIT-09).
+
 Always "Create a merge commit" (`--merge`), never squash or rebase: the step commits stay, and the merge commit
 groups them. The merge is done by whom the working agreement says (agent, after the user's review, or the user).
 A push, a pull request and the tag's push are within what `permissions` grants; the first publication of something
@@ -5713,7 +5787,7 @@ recommendation, and "everything as recommended" covers them; preferences come as
 | user acceptance | preference | the user looks at milestones with a visible result before the version |
 | independent review | expert question | per milestone (recommended) |
 | new session per milestone | expert question | yes (recommended): a fresh context reads the records, not the memory |
-| helper agents at the same time | expert question | at most two (recommended), each on a bounded part with a written brief; none, or another number, as the user says (AUT-12) |
+| single-agent or multi-agent mode | mandatory question, preference | asked in every mode, autonomous included, never recommended: alone, or with helper agents on bounded parts (at most two at once, or the number the user names); with it the trade in plain words: faster through parallel work, but considerably more tokens, higher costs and the rate and usage limits reached much sooner; no helper before the answer (AUT-04, AUT-12) |
 | step commits | preference | agent / agent prepares, user commits; autonomous: the agent |
 | milestone merge (with GitHub) | preference | agent / after the user's review / user; autonomous: the agent |
 | playground on the agent's initiative | preference | allowed / only after asking (PLN-20) |

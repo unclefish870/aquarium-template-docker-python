@@ -114,7 +114,7 @@ files = [
     "src/app/modules/system/application/use_cases/transfer_settings.py",
     "tests/unit/modules/system/test_transfer_settings.py",
     "tests/unit/platform/test_settings_definition.py", "tests/conftest.py", "tests/support/blocks.py", "tests/support/documents.py", "tests/fakes/__init__.py",
-    "tests/support/databases.py", "tests/support/stores.py", "tests/support/next_version.py", "tests/support/https_proxy.py", "tests/fakes/later/**", "tests/fakes/broken/**",
+    "tests/support/databases.py", "tests/support/stores.py", "tests/support/next_version.py", "tests/support/https_proxy.py", "tests/support/ports.py", "tests/fakes/later/**", "tests/fakes/broken/**",
     "tests/fakes/later_program/**",
     "tests/fakes/later_job.py",
     "tests/fakes/system.py", "tests/fakes/throttle.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",

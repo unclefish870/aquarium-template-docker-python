@@ -44,7 +44,10 @@ questions per round does not apply here.
 3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
    other. The template brings no files for them; the agent writes them in the setup step (CTR-12, SET-06).
 4. **Architecture**: x86-64 only, ARM64 only, or both. A preference: the three as equals with their consequences, plus how to find out what the devices use; no recommendation.
-5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05).
+5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05). Say with
+   it, plainly, that a local model works too: no API budget and no token cost, but slower, and on complex tasks the
+   agent may go around in circles and need to be stopped, corrected or restarted, far more often than with strong
+   cloud models (PLN-02).
 
 Working language and kind of start are preferences, targets and tools are facts: no recommendation on them (PRI-09).
 With a question tool that shows four questions of four options, for example: the language alone first; then kind of

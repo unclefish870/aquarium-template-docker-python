@@ -14,8 +14,9 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 import https_proxy
-from browsing import PASSWORD, Running, backup, free_port, serving
+from browsing import PASSWORD, Running, backup, serving
 from conftest import PROGRAM_NAME
+from ports import free_port
 
 BASE = "/aquarium"
 # A certificate of one day for localhost, made by openssl of the dev container.

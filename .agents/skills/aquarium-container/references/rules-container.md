@@ -448,3 +448,37 @@ target, and a program that is never published still has to reach the user's own 
 that name.
 
 **Applies when.** Every version.
+
+---
+
+## CTR-17 Everything of the project in Docker has an expiry date
+
+**Rule.** Nothing of the project stays in Docker unchecked. `scripts/doctor` (and `scripts/doctor --space`, which
+`scripts/gates` runs before every heavy run) holds every image, container, volume and network of the project to an
+expiry date:
+
+| Class | What | Valid |
+| --- | --- | --- |
+| pinned | an image whose digest `config/build/targets.toml` pins (base image, uv, the database servers, the test servers) | as long as it is pinned there |
+| own | the project's dev and program images (`<project>-dev:latest`, `<project>-app:latest`) and the containers, volumes and networks of its Compose project | as long as they are the current ones |
+| disposable | what a test run left behind (`aquarium-e2e-*`) | 7 days after it was made |
+| expired at once | an older image of a pinned repository, an older build of the project, a nameless build of the program replaced by a newer one | – |
+
+The same holds for the room Docker takes on every system, not only under WSL: the build cache has a limit (50 GB in
+`daemon.json` or Docker's settings), the disk keeps room free, and a virtual disk that grows and does not give room
+back by itself (WSL's `ext4.vhdx`, the disk file of the Docker VM on a Mac) is shrunk when it holds far less than its
+size. On Linux with the Docker Engine there is no virtual disk: what Docker removes comes back at once, but the limit
+and the expiry dates hold all the same. doctor names each expired item with the command that removes it and only
+reports. The agent shows the user every warning, removes an item only after the user's yes, and never touches Docker
+objects of other programs on the machine: doctor counts them and names none.
+
+**Why.** Every build leaves layers, every aborted test run leaves containers and networks, and every new pin leaves the
+old image behind. Without a date nobody looks at them again, until the disk is full and WSL or the VM stops in the
+middle of a run. A date per class lets the check name exactly what may go, and keeps it to the project's own objects.
+
+**Rejected alternatives.** "`docker system prune` now and then": it removes the objects of other programs on the same
+machine as well and leaves the pinned images to be fetched again. "Remove expired items automatically": a removal is
+the user's decision on their machine (AUT-09). "Only under WSL": the build cache and the virtual disk of a Mac grow
+the same way, and a Linux disk fills up as well.
+
+**Applies when.** Setting up a computer, before every heavy run of the gates, and whenever doctor runs.

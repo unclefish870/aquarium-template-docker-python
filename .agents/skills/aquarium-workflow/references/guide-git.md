@@ -1,7 +1,7 @@
 # Git in practice
 
 Writing the messages, working on `main` or on a milestone branch, correcting mistakes, and the milestone end in Git.
-The binding rules are GIT-01 to GIT-12 in [rules-git-workflow.md](rules-git-workflow.md); the version number, the
+The binding rules are GIT-01 to GIT-13 in [rules-git-workflow.md](rules-git-workflow.md); the version number, the
 changelog and the tag are in `aquarium-release`; the commands that lose work are in `aquarium-security` §9.
 
 ## 1. Writing a message (GIT-08)
@@ -101,6 +101,10 @@ git tag -a v0.2.0 -m "M2: Invoices"   # on the merge commit, now the tip of main
 git push origin v0.2.0
 git branch -d milestone/m2-invoices    # if it is still there; -d refuses unmerged work
 ```
+
+When the user merges on GitHub instead, the agent deletes the branch afterward all the same:
+`git push origin --delete milestone/m2-invoices` if it is still on GitHub, then `git switch main`, `git pull
+--ff-only` and `git branch -d milestone/m2-invoices`. Every merged branch goes, a fix branch as well (GIT-09).
 
 Always "Create a merge commit" (`--merge`), never squash or rebase: the step commits stay, and the merge commit
 groups them. The merge is done by whom the working agreement says (agent, after the user's review, or the user).

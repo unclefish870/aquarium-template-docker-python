@@ -19,7 +19,7 @@ ARCH = 'PRETTY_NAME="Arch Linux"\nID=arch\n'
 MINT = 'PRETTY_NAME="Linux Mint 22"\nID=linuxmint\nID_LIKE="ubuntu debian"\n'
 # The real tools the script uses besides the stubs; the PATH holds nothing else, so no Docker of the
 # test machine.
-TOOLS = ("awk", "cat", "dirname", "mktemp", "rm", "sed", "sort", "tr")
+TOOLS = ("awk", "cat", "dirname", "ls", "mktemp", "rm", "sed", "sort", "tr")
 # The builder's garbage collection as docker buildx inspect shows it: a limit on the last rule, the
 # one for every record, or none there (the first rule, for a few kinds of record, always has one).
 GC_FIRST = (
@@ -41,7 +41,9 @@ STUBS = {
     "date": 'echo "$NOW"\n',
     "git": "echo 'git version 2.47.0'\n",
     "powershell.exe": (
-        'case "$*" in *Lxss*) [ -n "$WSL_BASES" ] || exit 1\n'
+        'case "$*" in *DistributionName*) [ -n "$WSL_DISKS" ] || exit 1\n'
+        '  for disk in $WSL_DISKS; do printf "%s\\r\\n" "$disk"; done; exit 0 ;;\n'
+        '  *Lxss*) [ -n "$WSL_BASES" ] || exit 1\n'
         '  for base in $WSL_BASES; do printf "%s\\r\\n" "$base"; done; exit 0 ;; esac\n'
         '[ -n "$WINDOWS_NOW" ] || exit 1\nprintf "%s\\r\\n" "$WINDOWS_NOW"\n'
     ),
@@ -49,6 +51,7 @@ STUBS = {
         'case "$2" in\n'
         '  "$ENGINE_ROOT") line="$ENGINE_DEVICE 1 1 $ENGINE_KIB 1% /e" ;;\n'
         '  "$WINDOWS_MOUNTS"/*) line="C: 1 1 $WINDOWS_KIB 1% /w" ;;\n'
+        '  /) line="/dev/sdc 1 $ROOT_USED_KIB 1 1% /" ;;\n'
         '  *) line="/dev/disk 1 1 $PROJECT_KIB 1% /p" ;;\n'
         "esac\n"
         'printf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n%s\\n" "$line"\n'
@@ -65,6 +68,12 @@ STUBS = {
         '          if [ "$2" = inspect ]; then printf "%s" "$BUILDX_INSPECT"\n'
         '          else echo "github.com/docker/buildx v0.29.1 a1b2c3"; fi ;;\n'
         '  system) printf "Images 3.5GB\\nBuild Cache %s\\n" "$BUILD_CACHE" ;;\n'
+        '  image) case "$*" in *dangling*) printf "%s" "$DANGLING" ;;\n'
+        '    *) printf "%s" "$IMAGES" ;; esac ;;\n'
+        '  ps) printf "%s" "$CONTAINERS" ;;\n'
+        '  volume) if [ "$2" = inspect ]; then echo "$VOLUME_MADE"\n'
+        '          else printf "%s" "$VOLUMES"; fi ;;\n'
+        '  network) printf "%s" "$NETWORKS" ;;\n'
         "esac\n"
     ),
 }
@@ -93,6 +102,11 @@ def wsl(tmp_path: Path) -> dict[str, str]:
         "WINDOWS_KIB": str(200 * GIB_KIB),
         "WINDOWS_MOUNTS": str(tmp_path / "mnt"),
         "WSL_BASES": r"C:\Users\me\AppData\Local\wsl\{ecfcdd67}",
+        "WSL_DISTRO_NAME": "Ubuntu",
+        "WSL_DISKS": r"Debian|C:\Users\me\AppData\Local\wsl\{0a1b2c3d} "
+        r"Ubuntu|C:\Users\me\AppData\Local\wsl\{ecfcdd67}",
+        "VHDX_GIB": "60",
+        "ROOT_USED_KIB": str(40 * GIB_KIB),
         "BUILDX_INSPECT": LIMITED,
         "BUILD_CACHE": "7.863GB",
         "DOCKER_CLIENT": "Docker version 29.1.0, build 1a2b3c4",
@@ -144,6 +158,11 @@ def doctor(
     (tmp_path / "engine").mkdir()
     for drive in ("c", "d"):
         (tmp_path / "mnt" / drive).mkdir(parents=True)
+    if env.get("VHDX_GIB"):
+        disk = tmp_path / "mnt" / "c" / "Users" / "me" / "AppData" / "Local" / "wsl" / "{ecfcdd67}"
+        disk.mkdir(parents=True)
+        with (disk / "ext4.vhdx").open("wb") as sparse:
+            sparse.truncate(int(env["VHDX_GIB"]) * 1024**3)
     shutil.copy(ROOT / "scripts" / "doctor", project / "scripts" / "doctor")
     for name, body in STUBS.items():
         if name not in drop:
@@ -182,6 +201,11 @@ def test_a_healthy_wsl_computer_is_ready(tmp_path: Path) -> None:
         "ok       200 GiB free on the Windows drive C:, where the virtual disks of WSL grow" in out
     )
     assert "ok       Docker's build cache 7 GiB, limited to 50GiB" in out
+    assert "ok       WSL's virtual disk 60 GiB, 40 GiB of it in use" in out
+    assert (
+        "ok       Docker of this project: 0 pinned image(s), 0 of its own; 0 of other programs"
+        in out
+    )
     assert out.endswith("doctor: ready\nexit 0"), out
 
 
@@ -506,3 +530,121 @@ def test_the_engine_time_is_read_in_every_offset(epoch: int, hours: int, minutes
         check=True,
     )
     assert int(done.stdout) == epoch
+
+
+PINNED = "sha256:" + "a" * 64
+OLDER = "sha256:" + "b" * 64
+TARGETS = f"""[base_image]
+name = "debian"
+mirror = "ghcr.io/owner/project/debian"
+index_digest = "{PINNED}"
+
+[postgres]
+image = "postgres"
+index_digest = "sha256:{"c" * 64}"
+"""
+
+
+def listed(epoch: int) -> str:
+    """A time as docker ls writes it."""
+    zone = timezone(timedelta(hours=1))
+    return datetime.fromtimestamp(epoch, tz=zone).strftime("%Y-%m-%d %H:%M:%S +0100 CET")
+
+
+def test_every_docker_object_of_the_project_is_held_to_its_expiry_date(tmp_path: Path) -> None:
+    """CTR-17: pinned and own stay; older pins, builds and old leftovers named; others untouched."""
+    build = tmp_path / "project" / "config" / "build"
+    build.mkdir(parents=True)
+    (build / "targets.toml").write_text(TARGETS, encoding="utf-8")
+    day = 86_400
+    images = "\n".join(
+        [
+            f"i1|debian|trixie-slim|{PINNED}|261MB|{listed(NOW - 30 * day)}",
+            f"i2|ghcr.io/owner/project/debian|<none>|{PINNED}|261MB|{listed(NOW - 30 * day)}",
+            f"i3|debian|13-slim|{OLDER}|120MB|{listed(NOW - 40 * day)}",
+            f"i4|project-dev|latest|<none>|2.8GB|{listed(NOW)}",
+            f"i5|project-app|latest|<none>|612MB|{listed(NOW)}",
+            f"i6|project-app|old|<none>|611MB|{listed(NOW - 9 * day)}",
+            f"i7|nginx|latest|sha256:{'d' * 64}|50MB|{listed(NOW - 99 * day)}",
+        ]
+    )
+    env = linux(tmp_path) | {
+        "IMAGES": images,
+        "DANGLING": "f00d|600MB",
+        "CONTAINERS": "\n".join(
+            [
+                f"project-dev-run-1|exited|{listed(NOW - day)}|project",
+                f"aquarium-e2e-serve-41-web|exited|{listed(NOW - 8 * day)}|",
+                f"aquarium-e2e-db-77-postgres|running|{listed(NOW - day)}|",
+                f"jellyfin|running|{listed(NOW - 99 * day)}|jellyfin",
+            ]
+        ),
+        "VOLUMES": "project_config|project\naquarium-e2e-old|\nmedia|jellyfin",
+        "VOLUME_MADE": rfc3339(NOW - 10 * day),
+        "NETWORKS": "\n".join(
+            [
+                f"bridge|{listed(NOW - 99 * day)}|",
+                f"project_default|{listed(NOW)}|project",
+                f"aquarium-e2e-db-77|{listed(NOW - 2 * day)}|",
+            ]
+        ),
+    }
+    out = doctor(tmp_path, env)
+    assert (
+        "warning  image debian:13-slim (120MB): an older debian that "
+        "config/build/targets.toml no longer pins" in out
+    )
+    assert "docker image rm debian:13-slim" in out
+    assert "warning  image project-app:old (611MB): an older build of this project (CTR-17)" in out
+    assert (
+        "warning  image f00d (600MB): a build of this program "
+        "without a name, replaced by a newer one" in out
+    )
+    assert (
+        "container aquarium-e2e-serve-41-web, left by a test run, expired 1 day(s) ago (CTR-17)"
+        in out
+    )
+    assert "docker rm -f aquarium-e2e-serve-41-web" in out
+    assert (
+        "note     container aquarium-e2e-db-77-postgres, left by a test run, expires in 6 day(s)"
+        in out
+    )
+    assert "volume aquarium-e2e-old, left by a test run, expired 3 day(s) ago (CTR-17)" in out
+    assert "note     network aquarium-e2e-db-77, left by a test run, expires in 5 day(s)" in out
+    assert (
+        "ok       Docker of this project: 2 pinned image(s), 5 of "
+        "its own; 3 of other programs, not touched" in out
+    )
+    for other in ("nginx", "jellyfin", "media"):
+        assert other not in out, other
+    assert out.endswith("doctor: ready, with 5 warning(s)\nexit 0"), out
+
+
+def test_a_wsl_disk_far_larger_than_its_content_warns(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"VHDX_GIB": "120"})
+    assert (
+        "warning  WSL's virtual disk is 120 GiB on drive C: but "
+        "holds 40 GiB: 80 GiB only diskpart gives back" in out
+    )
+    assert "Giving the room back to Windows" in out
+    space = doctor(
+        tmp_path / "space", wsl(tmp_path / "space") | {"VHDX_GIB": "120"}, args=("--space",)
+    )
+    assert "80 GiB only diskpart gives back" in space
+    assert space.endswith("exit 0"), space
+
+
+def test_a_wsl_disk_that_cannot_be_found_gets_a_note(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"WSL_DISTRO_NAME": "Fedora"})
+    assert (
+        "note     the virtual disk of WSL could not be found; it "
+        "grows and does not give room back by itself" in out
+    )
+
+
+def test_a_mac_hears_that_the_vm_disk_does_not_shrink(tmp_path: Path) -> None:
+    out = doctor(tmp_path, mac(tmp_path))
+    assert (
+        "the Docker VM keeps its disk in a file on this Mac; it "
+        "grows and does not give room back by itself" in out
+    )

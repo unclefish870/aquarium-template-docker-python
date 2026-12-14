@@ -415,10 +415,10 @@ criteria, has the plan reviewed in a fresh context, and waits for your approval.
 first, one commit per step, green gates before it moves on. You choose how much it asks along the way: `autonomous`,
 `guided` or `expert`.
 
-**The rule set.** 23 skills hold 300 rules. Every rule has an ID, a reason, the alternatives that were rejected and
-why, and when it applies. An agent that is tempted to do it differently can read why not. It does not carry all of
-them at once: it loads the skills that belong to the phase and the topic at hand. The entry is
-[`AGENTS.md`](AGENTS.md), the skills are in [`.agents/skills`](.agents/skills).
+**The rule set.** There are specific skills and rules for each area of Aquarium. Every rule has an ID, a reason, the
+alternatives that were rejected and why, and when it applies. An agent that is tempted to do it differently can read why
+not. It does not carry all of them at once: it loads the skills that belong to the phase and the topic at hand. The
+entry is [`AGENTS.md`](AGENTS.md), the skills are in [`.agents/skills`](.agents/skills).
 
 **Guardrails that make a wrong path fail.** Rules alone are only a hope. These checks make them hold:
 

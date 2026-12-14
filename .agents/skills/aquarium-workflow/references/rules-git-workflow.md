@@ -1,8 +1,8 @@
 # Git workflow (GIT)
 
 How work is recorded in Git: one commit per step, a version at the end of every milestone, milestone branches and
-merges only with GitHub, commit messages, the three working variants and the resumable state after every step and
-milestone. Load this file when writing the plan, during the
+merges only with GitHub, commit messages, the three working variants, the resumable state after every step and
+milestone, and the fix of a red run outside an open branch. Load this file when writing the plan, during the
 build and in the closing milestone.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when**; a rule without **Applies when** always applies (PRI-10).
@@ -126,7 +126,8 @@ should know. A fix that changes the plan is a plan change, which the user approv
 2. **Without GitHub:** the annotated tag on that commit on `main`: `git tag -a vX.Y.Z -m "M2: <milestone title>"`.
 3. **With GitHub:** the branch through a pull request with the method "Create a merge commit" (GIT-09), then the
    annotated tag on the merge commit; the milestone branch is deleted, locally and on GitHub. The tag is pushed with
-   the branch (GIT-10); pushing a tag publishes nothing (REL-07).
+   the branch (GIT-10); pushing a tag publishes nothing (REL-07). Whoever merges, the agent then deletes the branch on
+   GitHub, if the merge left it there, and locally (GIT-09).
 
 **Why.** A version per milestone makes every approved state findable and comparable by its number, also for a user
 who never publishes. The merge commit groups a milestone on GitHub while keeping every step commit; locally the tag
@@ -265,6 +266,11 @@ few lines; the project's own script needs nothing.
 | Local first, then GitHub | as local only until the closing milestone; then the finished result goes up (FIN-10), and from then on every further development works as in "full GitHub" |
 | Full GitHub | local and online from the start: push the milestone branch, pull request, merge with "Create a merge commit" when the CI is green, then update the local `main` and tag it |
 
+**Every branch is deleted after its merge.** With GitHub, as soon as a branch is merged (a milestone branch, a fix
+branch of GIT-13 or any other), the agent deletes it on GitHub and locally, also when the user merged it:
+`git push origin --delete <branch>` when the merge left it on GitHub, then `git switch main`, `git pull --ff-only`
+and `git branch -d <branch>`. Its commits are in `main`; a branch left behind only hides which work is still open.
+
 Whether versions are also published (releases, pre-releases, the image in `ghcr.io`) is a separate choice in
 `permissions`, only with GitHub (REL-07, REL-08). Every variant has the same step commits and the same versions.
 
@@ -272,7 +278,8 @@ Whether versions are also published (releases, pre-releases, the image in `ghcr.
 variant, so the history reads the same; only the way to `main` differs.
 
 **Rejected alternatives.** "GitHub for everyone": some programs are private and stay on one machine. "Local for
-everyone": users who want CI and releases would lose them.
+everyone": users who want CI and releases would lose them. "Delete merged branches now and then": they pile up, and
+nobody can tell any more which of them still carry open work.
 
 ---
 
@@ -345,3 +352,33 @@ at the end of each milestone": an interruption in the middle of a milestone lose
 separate commit": a crash between the two commits leaves a state that does not match the code.
 
 **Applies when.** Every step, every milestone and every session.
+
+---
+
+## GIT-13 A red run outside an open branch is fixed at once
+
+**Rule.** When `scripts/gates full`, `scripts/gates mutation` or any other run of the tests turns red while no branch
+of the work is open (after a milestone end, after an update, or a run the user asked for), the agent fixes it at once
+and does not leave it for a later milestone:
+
+| Variant | The way of the fix |
+| --- | --- |
+| Local only, and local first until the upload | directly on `main`, without a branch: fix the cause, run the red stage again, then the run that was red; when everything is green, one commit `fix: …` (GIT-04, GIT-08) |
+| Full GitHub, and local first after the upload | at once a branch `fix/<slug>` from the current `main`, for example `fix/backup-timeout`; fix the cause there, run the red stage again, then the run that was red; when everything is green, one commit `fix: …`, push, pull request, merge with "Create a merge commit" when the CI is green, then the branch is deleted on GitHub and locally (GIT-09) |
+
+A run that turns red on an open branch (a milestone branch, or a fix branch that is still open) is fixed on that
+branch, by the correction loop (GIT-06) or the escalation ladder (AUT-06). The fix gets no version of its own: the next
+version takes it in (REL-08). Commits, pushes and merges follow the working agreement and `permissions` like every
+other change (AUT-04, GIT-10).
+
+**Why.** A red run on `main` means that the state everybody builds on is broken. Fixed at once, the cause is still
+fresh and the next milestone, update or release starts from a green `main`; left for later, the next work is built on
+the error and hides it. On GitHub the fix goes the way every other change goes, so the CI checks it before it reaches
+`main`.
+
+**Rejected alternatives.** "Note it and fix it in the next milestone": the next milestone starts on a red base, and
+its own failures can no longer be told apart from the old one. "Fix it on `main` also with GitHub": the fix would reach
+`main` before the CI has checked it (GIT-02). "A fix branch also without GitHub": on one machine it adds a merge and
+nothing else (GIT-02).
+
+**Applies when.** Every red run of the tests while no branch of the work is open.

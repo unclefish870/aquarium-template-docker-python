@@ -133,7 +133,11 @@ to Aquarium Core beyond its Markdown and registers runs them again, and `full` t
 - Before `full`, `mutation` and every image build the gates check the room (`scripts/doctor --space`) and stop below
   15 GiB free for the engine or, under WSL2, on the Windows drive: a build that fills the disk stops WSL mid-run. Show
   the user what it names; a prune needs the user's yes (`aquarium-security` §9), and a build cache without a limit is
-  set up as `aquarium-operations` §9 says. Never run a heavy gate around the check.
+  set up as `aquarium-operations` §9 says. Never run a heavy gate around the check. The same check names the
+  project's expired items in Docker (CTR-17) and a virtual disk far larger than its content: read them to the user,
+  remove only with their yes.
+- A run that turns red while no branch of the work is open is fixed at once (GIT-13): without GitHub on `main`, with
+  GitHub on a branch `fix/<slug>`, the red run again until green, then commit, pull request and merge.
 - Single tests while working: `scripts/dev pytest tests/unit/modules/invoices`, `scripts/dev scripts/vue.py related
   src/invoices/InvoicesView.vue`. They are for the loop; `check` decides whether the step is done.
 
@@ -3613,6 +3617,7 @@ on the system (CTR-14). Publishing needs the user's yes every time (GIT-10); the
 | CTR-12 | One file per deployment target by a fixed list, each tested by starting it; the memory limit only on request |
 | CTR-13 | `/config` local and checked, `/data` mandatory with markers, secrets under `/run/secrets`, any user ID |
 | CTR-14 | Delivery: the Dockerfile; with publishing the `ghcr.io` image, without the local `localhost/<program>`; a `.tar` per version |
+| CTR-17 | Everything of the project in Docker has an expiry date; doctor names what expired, the user decides; never other programs' objects |
 
 All in [rules-container.md](references/rules-container.md). Close by: SEC-05, SEC-06, SEC-10 (in `aquarium-security`);
 CTR-15, CTR-16, LOG (in `aquarium-operations`); DAT-05, DAT-11, DAT-18 (in `aquarium-data`); SET-06, SET-07, SET-08
@@ -4119,6 +4124,40 @@ target, and a program that is never published still has to reach the user's own 
 that name.
 
 **Applies when.** Every version.
+
+---
+
+## CTR-17 Everything of the project in Docker has an expiry date
+
+**Rule.** Nothing of the project stays in Docker unchecked. `scripts/doctor` (and `scripts/doctor --space`, which
+`scripts/gates` runs before every heavy run) holds every image, container, volume and network of the project to an
+expiry date:
+
+| Class | What | Valid |
+| --- | --- | --- |
+| pinned | an image whose digest `config/build/targets.toml` pins (base image, uv, the database servers, the test servers) | as long as it is pinned there |
+| own | the project's dev and program images (`<project>-dev:latest`, `<project>-app:latest`) and the containers, volumes and networks of its Compose project | as long as they are the current ones |
+| disposable | what a test run left behind (`aquarium-e2e-*`) | 7 days after it was made |
+| expired at once | an older image of a pinned repository, an older build of the project, a nameless build of the program replaced by a newer one | – |
+
+The same holds for the room Docker takes on every system, not only under WSL: the build cache has a limit (50 GB in
+`daemon.json` or Docker's settings), the disk keeps room free, and a virtual disk that grows and does not give room
+back by itself (WSL's `ext4.vhdx`, the disk file of the Docker VM on a Mac) is shrunk when it holds far less than its
+size. On Linux with the Docker Engine there is no virtual disk: what Docker removes comes back at once, but the limit
+and the expiry dates hold all the same. doctor names each expired item with the command that removes it and only
+reports. The agent shows the user every warning, removes an item only after the user's yes, and never touches Docker
+objects of other programs on the machine: doctor counts them and names none.
+
+**Why.** Every build leaves layers, every aborted test run leaves containers and networks, and every new pin leaves the
+old image behind. Without a date nobody looks at them again, until the disk is full and WSL or the VM stops in the
+middle of a run. A date per class lets the check name exactly what may go, and keeps it to the project's own objects.
+
+**Rejected alternatives.** "`docker system prune` now and then": it removes the objects of other programs on the same
+machine as well and leaves the pinned images to be fetched again. "Remove expired items automatically": a removal is
+the user's decision on their machine (AUT-09). "Only under WSL": the build cache and the virtual disk of a Mac grow
+the same way, and a Linux disk fills up as well.
+
+**Applies when.** Setting up a computer, before every heavy run of the gates, and whenever doctor runs.
 
 > **File:** `.agents/skills/aquarium-container/references/guide-deploy.md`
 
@@ -5184,9 +5223,15 @@ system; it exits `1` only on a failure. The agent runs it when the user sets up 
 visible reason, reads every warning to the user, and changes the host only with the user's yes (`aquarium-container`
 §6). A build cache without a limit grows until the disk is full and, under WSL, stops WSL in the middle of a run: the
 agent shows the user the `daemon.json` entry doctor names, which needs `sudo` or Docker's settings, and checks it
-afterward with doctor. `scripts/doctor --space` is the part `scripts/gates` runs before heavy runs. The table of
-checks is in `docs/installation.md` "Checking a computer", the limit and how to give room back to Windows in "Disk
-space and Docker's build cache".
+afterward with doctor. Everything of the project in Docker has an expiry date (CTR-17): pinned images while
+`targets.toml` pins them, the project's own images and Compose objects while current, a test run's leftovers
+(`aquarium-e2e-*`) for 7 days, older pins and builds at once. doctor names each expired item with its command, and
+under WSL2 a virtual disk far larger than what it holds; the agent reads them to the user, removes only after the
+user's yes, and never touches Docker objects of other programs. These limits hold on Linux and macOS as well, not only
+under WSL: the build cache needs its limit everywhere, and the disk file of a Mac's Docker VM does not shrink by
+itself either. `scripts/doctor --space` is the part `scripts/gates` runs before heavy runs. The table of checks is in
+`docs/installation.md` "Checking a computer", the limit and how to give room back in "Disk space and Docker's build
+cache", the classes in "Leftovers in Docker".
 
 ## 10. Commands
 

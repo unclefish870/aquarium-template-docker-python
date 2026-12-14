@@ -208,6 +208,7 @@ on the system (CTR-14). Publishing needs the user's yes every time (GIT-10); the
 | CTR-12 | One file per deployment target by a fixed list, each tested by starting it; the memory limit only on request |
 | CTR-13 | `/config` local and checked, `/data` mandatory with markers, secrets under `/run/secrets`, any user ID |
 | CTR-14 | Delivery: the Dockerfile; with publishing the `ghcr.io` image, without the local `localhost/<program>`; a `.tar` per version |
+| CTR-17 | Everything of the project in Docker has an expiry date; doctor names what expired, the user decides; never other programs' objects |
 
 All in [rules-container.md](references/rules-container.md). Close by: SEC-05, SEC-06, SEC-10 (in `aquarium-security`);
 CTR-15, CTR-16, LOG (in `aquarium-operations`); DAT-05, DAT-11, DAT-18 (in `aquarium-data`); SET-06, SET-07, SET-08

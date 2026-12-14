@@ -117,7 +117,11 @@ to Aquarium Core beyond its Markdown and registers runs them again, and `full` t
 - Before `full`, `mutation` and every image build the gates check the room (`scripts/doctor --space`) and stop below
   15 GiB free for the engine or, under WSL2, on the Windows drive: a build that fills the disk stops WSL mid-run. Show
   the user what it names; a prune needs the user's yes (`aquarium-security` §9), and a build cache without a limit is
-  set up as `aquarium-operations` §9 says. Never run a heavy gate around the check.
+  set up as `aquarium-operations` §9 says. Never run a heavy gate around the check. The same check names the
+  project's expired items in Docker (CTR-17) and a virtual disk far larger than its content: read them to the user,
+  remove only with their yes.
+- A run that turns red while no branch of the work is open is fixed at once (GIT-13): without GitHub on `main`, with
+  GitHub on a branch `fix/<slug>`, the red run again until green, then commit, pull request and merge.
 - Single tests while working: `scripts/dev pytest tests/unit/modules/invoices`, `scripts/dev scripts/vue.py related
   src/invoices/InvoicesView.vue`. They are for the loop; `check` decides whether the step is done.
 

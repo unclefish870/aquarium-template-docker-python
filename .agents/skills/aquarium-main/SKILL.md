@@ -67,8 +67,9 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 10. Git always. Without GitHub the work happens on `main`; with GitHub one branch per milestone, merged through a
     pull request with a merge commit. One atomic commit per step with green check gates, tests and documentation.
     Commit messages by GIT-08: Conventional Commits in English, imperative, subject at most 50 characters (72 hard),
-    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behavior. (GIT-01–GIT-09,
-    QUA-15)
+    a body only for the why, `Refs:`. A refactoring is a step of its own that changes no behavior. With GitHub every
+    merged branch is deleted on GitHub and locally. A run that turns red while no branch is open is fixed at once: on
+    `main` without GitHub, on a branch `fix/<slug>` with GitHub. (GIT-01–GIT-09, GIT-13, QUA-15)
 11. Every milestone ends with its version by SemVer, derived from the commits, and a tag `vX.Y.Z`, also when nobody
     asks for it. A tag publishes nothing. Push, release, registry and repository settings only with permission;
     releases and pre-releases (alpha, beta, rc) only in a project that publishes, where the user chooses for every
@@ -77,7 +78,9 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     asks nothing during the build; guided asks facts, preferences, forks of content or structure and the important
     decisions (W1–W7), and decides everything technical itself and logs it; expert also asks technical questions,
     bundled and with a recommendation. In every mode the user also chooses planned stops for usage limits; every stop
-    ends with a short report. The block list applies in every mode. (AUT-01–AUT-04, AUT-08, PRI-09)
+    ends with a short report. In every mode the user also chooses single-agent or multi-agent mode, told first that
+    several agents are faster but use far more tokens, cost more and reach limits sooner; no helper agent before the
+    answer. The block list applies in every mode. (AUT-01–AUT-04, AUT-08, AUT-12, PRI-09)
 13. The image brings everything: the build installs only what the lock files and `targets.toml` pin, with checksums and
     5 days of waiting time for new versions; only `fetch` has network; the container never downloads. On the host and
     in the development environment install only with consent and only if the project cannot do it otherwise. The host
