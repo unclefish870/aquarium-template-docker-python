@@ -24,7 +24,8 @@ alone; anything else in it goes as well.
 Every name and kind is checked against the tables the revisions built before a statement uses it,
 so that a backup another key signed cannot bring its own SQL along. Not covered: tables without a
 primary key are read in the order the database returns. A column whose type only one database has
-is refused by its name (`external_backup_type`).
+is refused by its name (`external_backup_type`), and a value no other database holds by the name of
+its column (`external_backup_value`).
 """
 
 import json
@@ -235,10 +236,12 @@ class ExternalBackup:
                 for row in rows:
                     out.write(line(row))
                     out.write("\n")
-            except (ValueError, OverflowError) as error:
+            except portable.ValueWithoutKindError as error:
                 raise RefusedError(
-                    "external_backup_value", database=self.shown, table=name
+                    "external_backup_value", database=self.shown, table=name, column=error.column
                 ) from error
+            finally:
+                rows.close()  # PostgreSQL's cursor on the server stays open after a stop otherwise
 
     def _columns(self, connection: Connection, name: str) -> list[Column]:
         """The columns of a table with their kinds, without the generated ones.

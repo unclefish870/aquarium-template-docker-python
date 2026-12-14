@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end tests of the relational database gateway (DAT-13) against a real server of each kind, PostgreSQL, MariaDB
-# and MySQL, and with a SQLite file: the image as it ships, then the tests of the suite that need a server
-# (tests/contract/test_relational_gateway_contract.py, test_external_backup_contract.py and
-# test_foreign_catalog_contract.py, tests/integration/test_external_db_backup.py) in the dev image.
+# and MySQL, and with a SQLite file: the image as it ships, then the tests of the suite that need a server (the
+# contracts of the gateway and of the external backup, tests/integration/test_external_db_backup.py) in the dev image.
+# It takes nothing for granted that a project may not have: its own tables, encrypted backups or none, the example.
 #
 #   tests/e2e/database <image>    on the host; scripts/gates full runs it after tests/e2e/serve
 #
@@ -109,20 +109,26 @@ check() {  # name expected-exit-code expected-output-pattern command…
   fi
 }
 
+newest_backup() {  # the name of the newest backup, encrypted (.tar.gz.enc) or not
+  docker run --rm --network none -v "$run_id-$kind-data:/data:ro" --entrypoint sh "$image" -c \
+    'ls -t /data/backups/*.tar.gz /data/backups/*.tar.gz.enc 2>/dev/null | head -n 1 | xargs basename'
+}
+
+restored() {  # the newest backup goes back into the database
+  local name
+  name=$(newest_backup) || return 1
+  [[ -n $name ]] || return 1
+  app restore "$name" --yes --lang en >/dev/null
+}
+# aquarium:begin block example-db
+
 checksum_kept() {  # the run of `run checksum` lands in the external database
   docker run --rm --network none -v "$run_id-$kind-data:/data" --entrypoint sh "$image" -c \
     'mkdir -p /data/few && echo a > /data/few/a && echo b > /data/few/b'
   app run checksum /data/few --yes --lang en >/dev/null || return 1
   app dir checksum-run --lang en
 }
-
-restored() {  # the newest backup goes back into the database, and the kept run is there again
-  local name
-  name=$(docker run --rm --network none -v "$run_id-$kind-data:/data:ro" --entrypoint sh "$image" -c \
-    'ls -t /data/backups/*.tar.gz | head -n 1 | xargs basename') || return 1
-  app restore "$name" --yes --lang en >/dev/null || return 1
-  app dir checksum-run --lang en
-}
+# aquarium:end block example-db
 
 nothing_in_the_log() {  # LOG-11: the log files were written and name neither password nor user
   docker run --rm --network none -v "$run_id-$kind-config:/config:ro" --entrypoint sh "$image" -c \
@@ -132,7 +138,13 @@ nothing_in_the_log() {  # LOG-11: the log files were written and name neither pa
 suite() {  # the tests of the suite against the three servers, none skipped
   # What runs on a SQLite file alone is in the other gates too and stays out; a backup that moves between a file and a
   # server runs only here.
-  local output
+  local output tests=(
+    tests/contract/test_relational_gateway_contract.py tests/contract/test_external_backup_contract.py
+    # aquarium:begin block example-db
+    tests/contract/test_foreign_catalog_contract.py
+    # aquarium:end block example-db
+    tests/integration/test_external_db_backup.py
+  )
   output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
     -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@postgres/postgres" \
     -e AQUARIUM_TEST_MARIADB="mariadb+pymysql://$user:$password@mariadb/aquarium" \
@@ -140,9 +152,7 @@ suite() {  # the tests of the suite against the three servers, none skipped
     -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 --shm-size 1g -w /app \
     "$(docker compose -f compose.dev.yaml config --images dev)" \
     pytest -q -rs -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,postgres,mariadb,mysql \
-    -k "postgresql or mariadb or mysql or not sqlite" tests/contract/test_relational_gateway_contract.py \
-    tests/contract/test_external_backup_contract.py tests/contract/test_foreign_catalog_contract.py \
-    tests/integration/test_external_db_backup.py 2>&1) || {
+    -k "postgresql or mariadb or mysql or not sqlite" "${tests[@]}" 2>&1) || {
     echo "$output"
     return 1
   }
@@ -161,9 +171,15 @@ for kind in "${kinds[@]}"; do
       ;;
     *) check "$kind: the command migrates the external database" 0 "" app migrate external --yes --lang en ;;
   esac
+  # aquarium:begin block example-db
   check "$kind: run checksum keeps its run in the external database" 0 "/data/few" checksum_kept
-  check "$kind: a backup takes the external database along" 0 "external database too: 1 table\." app backup --lang en
-  check "$kind: a restore brings the external database back" 0 "/data/few" restored
+  # aquarium:end block example-db
+  check "$kind: a backup takes the external database along" 0 "external database too: [0-9]+ tables?\." \
+    app backup --lang en
+  check "$kind: a restore of the newest backup succeeds" 0 "" restored
+  # aquarium:begin block example-db
+  check "$kind: the restore brings the kept run back" 0 "/data/few" app dir checksum-run --lang en
+  # aquarium:end block example-db
   check "$kind: the log names neither password nor user" 0 "" nothing_in_the_log
 done
 check "the tests of the suite pass against the three servers" 0 "[0-9]+ passed" suite

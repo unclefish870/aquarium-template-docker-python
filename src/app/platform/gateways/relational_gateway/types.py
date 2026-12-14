@@ -25,7 +25,10 @@ keys. SQLAlchemy's `Integer` stays out as well: it ends at two billion on the se
 SQLite. An `Enum` compares by code point everywhere, like the texts.
 
 The order of texts is each database's own: PostgreSQL sorts by the language of the database, the
-others by code point. A sum of `Exact` is exact on the servers; SQLite adds with 15 digits.
+others by code point. A sum of `Exact` is `exact_sum(column)`, exact on every database; SQL's
+`func.sum` adds with 15 digits on SQLite and loses cents behind large amounts. The order of a
+`Uuid` is each database's own too (MariaDB sorts its native UUIDs by other bytes than Python): an
+identifier is never a key to sort, page or compare by.
 
 A SQLite file says too little about its columns: `Exact` and `JsonValue` have names of their own
 there, so that a table read from the file, as a migration that copies it and the backup do, has the
@@ -63,6 +66,9 @@ from sqlalchemy.dialects import mysql, sqlite
 from sqlalchemy.dialects.sqlite.base import ischema_names
 from sqlalchemy.exc import DontWrapMixin
 from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.orm import QueryableAttribute
+from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.sql.operators import OperatorType
 from sqlalchemy.types import TypeEngine
 
@@ -71,6 +77,7 @@ from app.platform.gateways.relational_gateway.dialects import (
     CHARSET,
     COLLATIONS,
     DECIMAL_COLLATION,
+    DECIMAL_SUM,
 )
 
 MOST_DIGITS = 65  # MariaDB and MySQL hold no more in an exact number
@@ -271,6 +278,44 @@ class Exact(TypeDecorator[Decimal]):
     def __repr__(self) -> str:
         """As a revision writes it."""
         return f"Exact({self.precision}, {self.scale})"
+
+
+class _ExactSum(FunctionElement[Decimal | None]):
+    """`SUM` of an `Exact` column; on SQLite the gateway's own sum of exact decimals."""
+
+    inherit_cache = True
+    name = "exact_sum"
+
+    def __init__(self, column: ColumnElement[Any]) -> None:
+        super().__init__(column)
+        self.type = column.type
+
+
+@compiles(_ExactSum)
+def _sum(element: _ExactSum, compiler: Any, **options: object) -> str:
+    return f"SUM({compiler.process(element.clauses, **options)})"
+
+
+@compiles(_ExactSum, "sqlite")
+def _sum_on_sqlite(element: _ExactSum, compiler: Any, **options: object) -> str:
+    return f"{DECIMAL_SUM}({compiler.process(element.clauses, **options)})"
+
+
+def exact_sum(
+    column: ColumnElement[Any] | QueryableAttribute[Any],
+) -> ColumnElement[Decimal | None]:
+    """The sum of an `Exact` column, digit by digit on every database, `None` without a row.
+
+    For every sum of exact decimals, such as money, in place of `func.sum`: SQLite's own `SUM`
+    adds them as floats with 15 digits.
+
+    Raises:
+        TypeError: The column is no `Exact`.
+    """
+    element = column.expression if isinstance(column, QueryableAttribute) else column
+    if not isinstance(element.type, Exact):
+        raise TypeError(f"exact_sum needs a column of Exact, not {element.type!r}")
+    return _ExactSum(element)
 
 
 def _digits(number: Decimal) -> tuple[int, int]:

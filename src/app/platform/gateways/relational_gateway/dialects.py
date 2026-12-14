@@ -24,7 +24,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -42,6 +42,8 @@ CHARSET = "utf8mb4"
 COLLATIONS = {"mariadb": "utf8mb4_nopad_bin", "mysql": "utf8mb4_0900_bin"}
 # How a SQLite column of exact decimals compares and sorts (types.py); every connection has it.
 DECIMAL_COLLATION = "aquarium_decimal"
+# The sum of exact decimals on SQLite, whose own SUM adds them as floats with 15 digits.
+DECIMAL_SUM = "aquarium_decimal_sum"
 # The key of PostgreSQL's advisory lock while a process migrates; any fixed number ("AQUA").
 LOCK_KEY = 0x41515541
 # How long a process waits for another one's migrations on the others; PostgreSQL waits for good.
@@ -253,8 +255,9 @@ def open_sqlite(file: Path) -> sqlite3.Connection:
 
 
 def prepare_sqlite(connection: sqlite3.Connection) -> None:
-    """Gives a SQLite connection what the gateway's types need: the order of exact decimals."""
+    """Gives a SQLite connection what the gateway's types need: order and sum of exact decimals."""
     connection.create_collation(DECIMAL_COLLATION, _compare_decimals)
+    connection.create_aggregate(DECIMAL_SUM, 1, _DecimalSum)  # type: ignore[arg-type]  # typeshed knows only aggregates of int
 
 
 @contextmanager
@@ -437,6 +440,33 @@ def _compare_decimals(left: str, right: str) -> int:
     if first is None or second is None:
         return (first is None) - (second is None) or (left > right) - (left < right)
     return (first > second) - (first < second)
+
+
+class _DecimalSum:
+    """SQLite's aggregate `aquarium_decimal_sum`: adds exact decimals digit by digit.
+
+    Like SQL's `SUM`, it leaves out `NULL` and gives `NULL` for no number at all. A text another
+    program wrote there stops the query instead of counting as 0.
+    """
+
+    # Room for many sums of the most digits a column has (65): no digit is ever rounded away.
+    _CONTEXT = Context(prec=200)
+
+    def __init__(self) -> None:
+        self.total: Decimal | None = None
+
+    def step(self, value: object) -> None:
+        """Adds one value of the column."""
+        if value is None:
+            return
+        number = _number(str(value))
+        if number is None:
+            raise ValueError("no number in a column of exact decimals")
+        self.total = number if self.total is None else self._CONTEXT.add(self.total, number)
+
+    def finalize(self) -> str | None:
+        """The sum as a text, which the column's type reads back as a decimal."""
+        return None if self.total is None else f"{self.total:f}"
 
 
 def _number(text: str) -> Decimal | None:

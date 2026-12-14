@@ -6,7 +6,7 @@ stays within what MariaDB and MySQL hold, and a revision uses nothing one of the
 """
 
 import ast
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 import pytest
@@ -203,4 +203,83 @@ def test_the_check_finds_each_unfit_line_of_a_revision() -> None:
         "3: a new column NOT NULL needs a server_default",
         "5: sa.Text is not a type of every database",
         "6: sa.Integer is not a type of every database",
+    ]
+
+
+def _links(source: str) -> tuple[object, object]:
+    """The `revision` and `down_revision` a revision assigns."""
+    found: dict[str, object] = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+            if isinstance(target, ast.Name) and target.id in {"revision", "down_revision"}:
+                found[target.id] = ast.literal_eval(node.value)
+    return found.get("revision"), found.get("down_revision")
+
+
+def _chain_problems(revisions: Mapping[str, tuple[object, object]]) -> list[str]:
+    """What breaks the one chain of revisions, by file name (DAT-13).
+
+    Two branches that each made a revision get the same next number: after the merge two files
+    carry it, and a database that ran the one would count as having run the other. A merge
+    revision, whose `down_revision` names both, joins two chains into one again.
+    """
+    problems = []
+    owners: dict[object, list[str]] = {}
+    for name, (revision, _down) in revisions.items():
+        owners.setdefault(revision, []).append(name)
+        if name.partition("_")[0] != revision:
+            problems.append(f"{name}: its name does not start with its revision {revision!r}")
+    problems += [
+        f"revision {revision!r} in more than one file: {', '.join(names)}"
+        for revision, names in owners.items()
+        if len(names) > 1
+    ]
+    below: set[object] = set()
+    for name, (_revision, down) in revisions.items():
+        parents = down if isinstance(down, tuple) else (down,)
+        below.update(parents)
+        problems += [
+            f"{name}: its down_revision {parent!r} is no revision"
+            for parent in parents
+            if parent is not None and parent not in owners
+        ]
+    heads = sorted(str(revision) for revision in owners if revision not in below)
+    if len(heads) > 1:
+        problems.append(f"more than one head: {', '.join(heads)}; a merge revision joins them")
+    return problems
+
+
+def test_the_revisions_are_one_chain_with_a_number_each() -> None:
+    revisions = {
+        path.name: _links(path.read_text(encoding="utf-8"))
+        for path in sorted(VERSIONS.glob("[0-9]*.py"))
+    }
+    assert _chain_problems(revisions) == []
+
+
+def test_the_check_finds_twice_the_same_number_a_lost_parent_and_two_heads() -> None:
+    assert _links('revision = "0002"\ndown_revision = ("0001", "0003")\nx = 1\n') == (
+        "0002",
+        ("0001", "0003"),
+    )
+    merged = {
+        "0001_a.py": ("0001", None),
+        "0002_b.py": ("0002", "0001"),
+        "0003_c.py": ("0003", "0001"),
+        "0004_join.py": ("0004", ("0002", "0003")),
+    }
+    assert _chain_problems(merged) == []
+    assert _chain_problems({}) == []
+    parallel = {
+        "0001_a.py": ("0001", None),
+        "0002_left.py": ("0002", "0001"),
+        "0002_right.py": ("0002", "0001"),
+        "0003_x.py": ("0004", "0009"),
+    }
+    assert _chain_problems(parallel) == [
+        "0003_x.py: its name does not start with its revision '0004'",
+        "revision '0002' in more than one file: 0002_left.py, 0002_right.py",
+        "0003_x.py: its down_revision '0009' is no revision",
+        "more than one head: 0002, 0004; a merge revision joins them",
     ]

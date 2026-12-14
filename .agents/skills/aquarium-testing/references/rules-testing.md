@@ -201,6 +201,14 @@ the same thing, never dropped from the gate. The CI runs the same script, when t
 PLN-05 `ci`); the agent does not wait for its mutation job (QUA-11). A gate is never weakened to turn it green
 (AUT-08). `playground/` is excluded from every gate except gitleaks (PLN-20).
 
+**Several agents at once** (sub-agents, parallel sessions, worktrees) share one machine, and each heavy run takes all
+of it. A helper agent runs only `fast`, through the commit hook, and hands its branch over. The main agent merges the
+branches into the milestone and runs `full` once at the milestone end, and `mutation` when the project chose it, which
+mutates only the files changed since its last green run. When `full` is red, the main agent alone fixes it, one
+failure after the other, and runs only what failed again: `scripts/gates full --failed` for the Python and browser
+tests, the failed stage's own command for Vitest, an audit or the image gates; never the whole `full` for one fix. One
+`full` or `mutation` runs on a machine at a time: `scripts/gates` makes a second one wait for the first.
+
 **The minimum every project keeps:** the gate levels `fast`, `check` and `full` as above, run when the table says; a
 test for every acceptance criterion, written first and named by its ID (QUA-10); the contract test of every port
 (ARC-06); and Aquarium Core's own tests whenever Aquarium Core changed (below). Everything else about the project's own

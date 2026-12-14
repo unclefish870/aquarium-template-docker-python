@@ -38,7 +38,8 @@ When the working agreement says so (recommended, AUT-04), every milestone starts
 ends at the milestone end with its summary; the new one starts with §1. Where the tool can start a sub-agent or a
 background session, the agent may do so for the next milestone, seeding it only with pointers: "Read `AGENTS.md`,
 section 9, and follow the skill `aquarium-workflow`." Everything else it reads from the files, so nothing is lost
-when the context is new.
+when the context is new. Agents that work in parallel leave the heavy gates to the main agent at the milestone end
+(QUA-14, "Several agents at once").
 
 ## 3. Progress, when the user asks
 

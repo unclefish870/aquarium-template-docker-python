@@ -3,18 +3,21 @@
 What every supported database must do is in `tests/contract/test_relational_gateway_contract.py`.
 """
 
+import contextlib
 import os
 import socket
 import sqlite3
 import traceback
 from collections.abc import Iterator
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
 
 import pymysql
 import pytest
+import sqlalchemy as sa
 import stamina
 from sqlalchemy import Engine, StaticPool, create_engine, event, text
 from sqlalchemy.exc import DBAPIError, InvalidRequestError, OperationalError
@@ -24,7 +27,7 @@ from app.kernel.settings import ExternalDbSettings
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
 from app.platform import volumes, waiting_board
 from app.platform.config_files import ConfigFiles
-from app.platform.gateways.relational_gateway import dialects
+from app.platform.gateways.relational_gateway import dialects, portable
 from app.platform.gateways.relational_gateway.connection import (
     ATTEMPTS,
     ExternalDatabase,
@@ -496,3 +499,51 @@ def test_the_probe_and_the_status_ask_the_database(memory: ExternalDatabase) -> 
 def test_the_base_names_every_key_and_index() -> None:
     convention = Base.metadata.naming_convention
     assert {"ix", "uq", "ck", "fk", "pk"} <= set(convention)
+
+
+def test_the_sum_of_exact_decimals_on_sqlite_keeps_every_digit_and_refuses_other_text() -> None:
+    with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+        dialects.prepare_sqlite(connection)
+        connection.execute("CREATE TABLE money (amount TEXT)")
+        total = f"SELECT {dialects.DECIMAL_SUM}(amount) FROM money"  # noqa: S608 - a name of the gateway
+        assert connection.execute(total).fetchone() == (None,)  # no row, no sum, as SUM gives
+        many = "9" * 60 + ".25"  # more digits than Python's own 28
+        rows = [(many,), ("0.75",), (None,), ("-1",)]
+        connection.executemany("INSERT INTO money VALUES (?)", rows)
+        assert connection.execute(total).fetchone() == ("9" * 60 + ".00",)
+        connection.execute("INSERT INTO money VALUES ('abc')")
+        with pytest.raises(sqlite3.OperationalError):
+            connection.execute(total).fetchone()
+
+
+def test_a_row_names_the_column_of_a_value_no_other_database_holds() -> None:
+    columns = [
+        portable.Column("amount", "decimal", sa.Numeric()),
+        portable.Column("ratio", "float", sa.Double()),
+        portable.Column("extra", "json", sa.JSON()),
+    ]
+    line = portable.write_row(columns)
+    assert line([Decimal("0.10"), 1.5, {"a": [1]}]) == '["0.10",1.5,{"a":[1]}]'
+    for row, column in (
+        ([Decimal("NaN"), None, None], "amount"),
+        ([Decimal("-Infinity"), None, None], "amount"),
+        ([None, float("inf"), None], "ratio"),
+        ([None, None, {"a": [float("nan")]}], "extra"),
+    ):
+        with pytest.raises(portable.ValueWithoutKindError) as raised:
+            line(row)
+        assert raised.value.column == column
+
+
+@pytest.mark.parametrize(
+    ("dialect", "kind"),
+    [("postgresql", "decimal"), ("sqlite", None), ("mysql", None)],
+)
+def test_a_numeric_without_precision_is_a_decimal_on_postgresql_only(
+    dialect: str, kind: str | None
+) -> None:
+    found = portable.column_of("amount", sa.NUMERIC(), dialect)
+    assert (found.kind if found else None) == kind
+    double = portable.column_of("ratio", sa.DOUBLE_PRECISION(), dialect)
+    assert double is not None
+    assert double.kind == "float"

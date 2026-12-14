@@ -43,6 +43,7 @@ up: [installation.md](installation.md#external-database).
   `src/app/platform/gateways/relational_gateway/migrations/versions/` (`scripts/external_migration.py` writes one from
   the models, in the dev container). A revision only goes forward and widens first: a new column comes, the data moves,
   and the old column goes in a later version, so that the previous version still runs on the data until the update.
+  Each revision has a number of its own and the chain one head; a test refuses two files with one number.
 - **Migrations.** At every start, after the program's own databases, the program brings the external database to the
   revisions of its version (`external_db.migrate: start`), in one transaction that a failure takes back. MariaDB and
   MySQL cannot take back a changed table, so there, and everywhere with `command`, only `migrate external` does it, and
@@ -51,8 +52,9 @@ up: [installation.md](installation.md#external-database).
 - **The same on all four.** Models and revisions use only the column types of
   `src/app/platform/gateways/relational_gateway/types.py` (a test checks it), so one chain of revisions serves every
   database. Texts differ by capitals, accents and trailing spaces, times are in UTC, exact decimals come back digit by
-  digit, and a value that does not fit is refused (`external_db_value`), never cut. Only the order of texts is each
-  database's own.
+  digit, and a value that does not fit is refused (`external_db_value`), never cut. A sum of exact decimals goes
+  through `exact_sum` of `types.py`, as SQLite's own sum adds with 15 digits. Only the order of texts and of
+  identifiers (UUIDs) is each database's own: the program never sorts or pages by an identifier.
 - **Away.** While the database cannot be reached, the program runs on: the status page, `status` and `/metrics` name
   it, `health` stays healthy, and only the commands that need it fail (exit code `4`).
 - **A database another system owns** is only read, never migrated and never backed up; the program reads its tables
