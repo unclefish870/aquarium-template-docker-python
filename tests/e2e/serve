@@ -20,12 +20,12 @@ volumes=()
 networks=()
 folders=()
 cleanup() {
-  ((${#containers[@]})) && docker rm --force "${containers[@]}" >/dev/null 2>&1 || true
+  ((${#containers[@]})) && docker rm --force ${containers[@]+"${containers[@]}"} >/dev/null 2>&1 || true
   # A check runs in $(…): a container it started is not in the list above, but has the run's name in front.
   docker ps -aq --filter "name=^$run_id-" | xargs -r docker rm --force >/dev/null 2>&1 || true
-  ((${#volumes[@]})) && docker volume rm --force "${volumes[@]}" >/dev/null 2>&1 || true
-  ((${#networks[@]})) && docker network rm "${networks[@]}" >/dev/null 2>&1 || true
-  ((${#folders[@]})) && rm -rf "${folders[@]}" || true
+  ((${#volumes[@]})) && docker volume rm --force ${volumes[@]+"${volumes[@]}"} >/dev/null 2>&1 || true
+  ((${#networks[@]})) && docker network rm ${networks[@]+"${networks[@]}"} >/dev/null 2>&1 || true
+  ((${#folders[@]})) && rm -rf ${folders[@]+"${folders[@]}"} || true
 }
 trap cleanup EXIT
 
@@ -624,13 +624,15 @@ check "below a base path the OAuth metadata at the root name it, MCP answers the
 # aquarium:end block external-access
 
 memory_short() {  # CTR-16: above 85% of the limit the caches give first, then a minute later stage 1
-  local container=$1 limit program parts
+  local container=$1 limit program parts value
   limit=$(docker exec "$container" cat /sys/fs/cgroup/memory.max)
   # The program counts what the container cannot give back, `anon` and `shmem` (CTR-16), not the page cache and not
   # what the kernel holds. The ballast takes exactly that share to 90%, well above the 85% of the stage whatever the
   # page cache holds at that moment (it differs from run to run); the kernel gives the page cache back before it
   # ends a process, and its own memory of a few percent still leaves room below the limit.
-  mapfile -t parts < <(docker exec "$container" sed -n 's/^\(anon\|shmem\) //p' /sys/fs/cgroup/memory.stat)
+  parts=()
+  while read -r value; do parts+=("$value"); done < <(docker exec "$container" sed -n 's/^\(anon\|shmem\) //p' \
+    /sys/fs/cgroup/memory.stat)
   program=$((parts[0] + parts[1]))
   # Touched pages count. The program grows while it waits for the stage, so the ballast follows it: it holds `anon`
   # and `shmem` of the whole container at 90%, in chunks of 8 MiB it maps and gives back, until it is ended (else the

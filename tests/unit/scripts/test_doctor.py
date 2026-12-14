@@ -451,11 +451,11 @@ def test_the_space_mode_checks_only_the_room_and_stops_below_it(tmp_path: Path) 
     assert out == "exit 0"
 
 
-def test_rootless_docker_and_selinux_warn(tmp_path: Path) -> None:
+def test_rootless_docker_warns_and_selinux_gets_a_note(tmp_path: Path) -> None:
     security = "name=seccomp,profile=builtin name=rootless name=selinux name=cgroupns"
     out = doctor(tmp_path, linux(tmp_path) | {"ENGINE_SECURITY": security}, FEDORA)
     assert "warning  rootless Docker" in out
-    assert "warning  SELinux is on in Docker" in out
+    assert "note     SELinux is on in Docker: the dev container labels the project itself" in out
     assert "chcon -Rt container_file_t" in out
 
 
@@ -506,13 +506,3 @@ def test_the_engine_time_is_read_in_every_offset(epoch: int, hours: int, minutes
         check=True,
     )
     assert int(done.stdout) == epoch
-
-
-def test_it_uses_nothing_newer_than_the_bash_of_macos() -> None:
-    """macOS ships bash 3.2: no bash 4 builtins, case conversions, fall-throughs or redirections."""
-    text = (ROOT / "scripts" / "doctor").read_text(encoding="utf-8")
-    bash4 = (
-        r"mapfile|readarray|declare -[AnlU]|local -[An]|\$\{[^}]*(,,|\^\^)\}"
-        r"|;;&|;&|\|&|&>>|coproc|\[-1\]"
-    )
-    assert not re.findall(bash4, text)

@@ -18,7 +18,9 @@ services:
       AQUARIUM_DEV_CONTAINER: "1"
       HOME: /home/dev
     volumes:
-      - .:/app
+      # :z lets the container use the project under SELinux (Fedora, RHEL), which otherwise refuses it ("Permission
+      # denied"); Docker gives the folder a label every container may share. Without SELinux, Docker ignores it.
+      - .:/app:z
     # The agent's secrets stay out of reach of development packages (SEC-06, CTR-11); scripts/dev creates the folder.
     # The rack cache of the program's own `serve` (scripts/vue.py dev) on its tmpfs, as in compose.yaml (DAT-18).
     tmpfs:

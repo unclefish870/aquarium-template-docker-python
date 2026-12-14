@@ -226,6 +226,12 @@ With `compose.yaml`, both are named Docker volumes, `<project>_config` and `<pro
 folder's name or `COMPOSE_PROJECT_NAME`. `CONFIG_PATH` and `DATA_PATH` in `.env` put them in folders of the host
 instead, for example `DATA_PATH=/mnt/nas/aquarium`.
 
+Under SELinux (Fedora, RHEL and their relatives), a container may use a folder of the host only with a label for
+containers; named volumes need nothing. Give the folder of `CONFIG_PATH` or `DATA_PATH` that label once with
+`chcon -Rt container_file_t <folder>`. `compose.yaml` does not add `:z` to these mounts on purpose: Docker would relabel
+the folder at every start, which a network share does not allow, so the container would not start. The dev container's
+project folder has `:z` (`compose.dev.yaml`), as it is always a local folder of your own.
+
 A backup is made whole on `/config` first, in `/config/outbox/`, and only then copied to `/data/backups` and read back;
 the newest one stays on `/config` as a local copy ([data.md](data.md)). So `/config` needs room for the data about three
 times over: the snapshot, the new archive and the local copy, less after compression. A backup checks the free space

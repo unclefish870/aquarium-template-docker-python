@@ -3691,6 +3691,13 @@ On the host only Docker (with buildx) and Git are needed; development runs in th
 A `python3` of 3.9 or newer on the host is optional: the post-edit hooks of the agent tools and the `commit-msg` hook
 use it when it is there, and otherwise skip or run in the dev container; only `scripts/finish secrets` needs it, as
 `.secrets/` is hidden in the container (SEC-06).
+
+The host scripts (every Bash script in `scripts/`, the Git hooks, `tests/e2e/`) run in the host's own bash, on macOS
+bash 3.2 with the BSD tools: nothing newer than bash 3.2 (no `mapfile`, associative arrays, case conversions or
+`[[ -v ]]`), an array that may be empty expanded as `${name[@]+"${name[@]}"}` (bash 3.2 ends on an empty one under
+`set -u`), no option only GNU's tools know (`sed -i`, `realpath`, `date -d`, `stat -c`, `grep -P`) outside a container;
+`tests/structure/test_host_scripts.py` holds them to it. Under SELinux the dev container's project mount carries `:z`.
+
 The agent may help set up the platform; system-wide installations, for example with Homebrew, happen only with the
 user's explicit consent (AUT-09).
 

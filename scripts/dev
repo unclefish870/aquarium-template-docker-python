@@ -75,7 +75,7 @@ if [[ ${1:-} == --paths ]]; then
     fi
     rewritten+=("$prefix$value")
   done
-  set -- "${rewritten[@]}"
+  set -- ${rewritten[@]+"${rewritten[@]}"}
 fi
 if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
   exec "${@:-bash}"
@@ -148,10 +148,10 @@ fi
 # A Git worktree keeps its Git data in the main repository's Git folder, outside the source.
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
 if [[ -n $common && $common != "$root"/* ]]; then
-  options+=(-v "$common:$common")
+  options+=(-v "$common:$common:z")  # :z as for the project in compose.dev.yaml (SELinux)
 fi
 while IFS= read -r mount; do
-  [[ -z $mount ]] || options+=(-v "$mount:$mount")
+  [[ -z $mount ]] || options+=(-v "$mount:$mount:z")
 done <<<"$mounts"
 # An amend, seen by scripts/hooks/pre-commit on the host, for the current-state hook (GIT-12).
 if [[ -n ${AQUARIUM_COMMIT:-} ]]; then
@@ -166,7 +166,7 @@ if [[ -n ${PRE_COMMIT_HOME:-} && -d $PRE_COMMIT_HOME ]]; then
 fi
 # git commit -a and git commit <paths> stage into a temporary index; the hooks must see that one.
 if [[ -n ${GIT_INDEX_FILE:-} ]]; then
-  index=$(realpath "$GIT_INDEX_FILE")
+  index=$(cd "$(dirname "$GIT_INDEX_FILE")" && pwd -P)/$(basename "$GIT_INDEX_FILE")
   [[ $index != "$root"/* ]] || index=/app/${index#"$root"/}
   options+=(-e "GIT_INDEX_FILE=$index")
 fi

@@ -93,7 +93,7 @@ app() {  # command…: the program with the database of $kind; on a server with 
     -v "$secrets/db_password:/run/secrets/db_password:ro")
   docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
     --network "$network" --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$run_id-$kind-config:/config" -v "$run_id-$kind-data:/data" "${options[@]}" "$image" "$@"
+    -v "$run_id-$kind-config:/config" -v "$run_id-$kind-data:/data" ${options[@]+"${options[@]}"} "$image" "$@"
 }
 
 check() {  # name expected-exit-code expected-output-pattern command…
