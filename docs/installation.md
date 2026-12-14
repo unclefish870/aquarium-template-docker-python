@@ -292,6 +292,16 @@ backup also needs room on `/config` for the export of the database's tables. Fro
 [data.md](data.md#moving-to-another-database).
 
 <!-- aquarium:end block external-db -->
+## Companion services
+
+A program may use services of other vendors that run beside it in containers of their own, such as Gotenberg for
+PDF files ([architecture.md](architecture.md#companion-services)). Each has its file `compose.<service>.yaml` and its
+profile, switched on in `.env` like the database: `COMPOSE_FILE=compose.yaml:compose.<service>.yaml` and
+`COMPOSE_PROFILES=<service>` (several joined with `:` and `,`). Such a service publishes no port and reaches nothing
+outside; the program waits for it at its start, but starts without it, and `status` shows its connection as not
+reachable then. Set the connection's address to the service's name, such as `http://gotenberg:3000/`. Its data is not
+the program's: the program's backup leaves it out.
+
 ## Updates
 
 **Updating.** Start the new image as a new container on the same volumes. With the `compose.yaml` of this repository,

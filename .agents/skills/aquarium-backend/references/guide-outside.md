@@ -103,6 +103,7 @@ class ShopOrders:
 | Use | When |
 | --- | --- |
 | `call(method, path, params=, json_body=, content=, headers=, idempotency_key=, accept=)` | an ordinary call; the answer is buffered up to 10 MiB |
+| `Multipart(fields, [FilePart(field, filename, bytes or file, type)])`: `content=form.to_bytes()` for `call`, `content=form` for `stream`, both with `headers=form.headers` | a form of fields and files (`multipart/form-data`), the way many services take documents; `stream` reads the files as it sends them and tries again only when every file can seek |
 | `stream(...)` as a context manager, `answer.chunks()` into `FileArea.write` | a transfer above 10 MiB; only in a job or the CLI (web and MCP workers refuse it) |
 | `relay`, `httpx2_transport`, `RequestsAdapter`, `HttpxTransport` | a library or SDK that brings its own HTTP client: mount the bridge so its requests take the same way (STK-06) |
 
@@ -129,6 +130,33 @@ class ShopOrders:
 - **Tests** never reach the network: the adapter gets `lambda: caller_of(reach, transport=httpx2.MockTransport(…),
   resolve=lambda _h, _p: ("10.0.0.3",))` with a `Reach` of the test, and a contract test runs the port's cases against
   the fake and the adapter with recorded answers.
+
+### A companion service
+
+A container of another vendor beside the program that offers a service through its API (Gotenberg for PDF files, Apache
+Tika for the text of documents, Ollama for a language model) is a **companion service**: a connection of a need like
+any other, never a building block, a gateway or a part of the program. `docs/architecture.md` "Companion services"
+shows the whole example.
+
+- **Compose:** copy `aquarium-main/assets/templates/compose.companion.yaml` to `compose.<service>.yaml` in the project
+  root and change only the service: its name, profile, image, health check, `tmpfs` and, for a service that keeps
+  something such as Ollama's models, a volume of its own. The rest stays: read-only, `cap_drop: [ALL]`,
+  `no-new-privileges`, no published port, only the network `companions` without a way out, and the program waiting for
+  it healthy with `required: false`. Add the two commented lines to `.env.example` and the service to
+  `docs/installation.md` "Companion services". `tests/structure/test_companions.py` checks every such file.
+- **The image:** the version the user chose, pinned by its index digest (`docker buildx imagetools inspect
+  <image>:<version>`), and the same `image`, `version` and `index_digest` as a section of its own in
+  `config/build/targets.toml`, where the package round finds it (a structural test keeps both equal). It is not
+  mirrored: Docker takes it from its vendor, and the project hands no copy on, so it stays out of
+  `THIRD_PARTY_NOTICES.md` like the database servers. Tell the user its license before it is chosen, and a language
+  model's license for every model the program loads, and name both in `docs/licensing.md`.
+- **The connection:** a need with its `probe` (Gotenberg `health`, Tika `tika`, Ollama `api/version`), whose base
+  address is the service's name, `http://<service>:<port>/`; `localhost` is the program's own container, and plain
+  `http` is right inside the network of the companions. `status` and the status page show whether it answers.
+- **Calls:** in jobs whenever one may take longer than a request (rendering, reading a large document, a model's
+  answer); the connection's time limit goes up to 600 seconds. Documents go as a `Multipart` form.
+- **Its data is not the program's:** nothing of the service goes into the program's backup; a model or a cache it
+  keeps comes back on its own after a restore.
 
 ## 4. Webhooks
 

@@ -260,6 +260,9 @@ ignore_names = [
     # later attempt would not change (ARC-09, DAT-10), and the catalog's mark of a command that may be called again
     # (read by MCP's hints); and whether a process serves requests, which limits the time of an outgoing call there
     "mask", "seal", "RefusedError", "idempotent", "is_request_worker",
+    # the form of fields and files for a call to another service, such as a companion service (UI-20): the adapter of
+    # the first module that sends one uses it
+    "Multipart",
     # Django: named as a text in its settings, or looked up by a fixed name
     "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware", "RackCache",
     "allow_relation", "db_for_read", "db_for_write", "process_exception", "process_view", "csrf_failure",

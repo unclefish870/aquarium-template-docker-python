@@ -213,11 +213,11 @@ def test_a_secret_and_a_time_limit_after_their_rules() -> None:
         with pytest.raises(DomainError):
             checked_secret(auth, secret, "x")  # type: ignore[arg-type]
     assert checked_timeout(None, "x") == 30
-    assert checked_timeout(120, "x") == 120
+    assert checked_timeout(600, "x") == 600  # a companion service may compute minutes
     with pytest.raises(DomainError):
         checked_timeout(0, "x")
     with pytest.raises(DomainError):
-        checked_timeout(121, "x")
+        checked_timeout(601, "x")
 
 
 def test_the_summary_says_where_the_secret_comes_from() -> None:

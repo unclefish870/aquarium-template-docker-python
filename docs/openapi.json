@@ -5895,7 +5895,7 @@
                   "timeout": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "seconds a call may wait for its answer, 1 to 120; 30 without it"
+                    "description": "seconds a call may wait for its answer, 1 to 600; 30 without it"
                   },
                   "host_key": {
                     "type": "string",
@@ -12647,7 +12647,7 @@
                   "timeout": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "seconds a call may wait for its answer, 1 to 120; 30 without it"
+                    "description": "seconds a call may wait for its answer, 1 to 600; 30 without it"
                   },
                   "dry_run": {
                     "type": "boolean",

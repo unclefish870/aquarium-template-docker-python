@@ -41,9 +41,11 @@ data that is backed up, caches and logs that stay within bounds, and a build you
 
 It is made for mid-sized programs. Your program is one container, and other containers can run beside it, such as a
 database if you want one: PostgreSQL, MariaDB or MySQL from `compose.database.yaml`, for working data in an external
-database. You can [change it later](#change-the-database-keep-the-data) and keep your data. An archive for invoices and
-receipts, a tool for a photo or media collection, an inventory for your home or your network, a collector that fetches
-readings on a schedule and shows them as charts: these are only examples, and there is room for many more ideas.
+database. You can [change it later](#change-the-database-keep-the-data) and keep your data. Services of other vendors
+can run beside it as well, such as Gotenberg for PDF files or Ollama for a language model; the program calls them
+through their API ([companion services](docs/architecture.md#companion-services)). An archive for invoices and receipts,
+a tool for a photo or media collection, an inventory for your home or your network, a collector that fetches readings on
+a schedule and shows them as charts: these are only examples, and there is room for many more ideas.
 
 For a small app, such as a simple notebook or a calendar, this stack can be more than it needs. For those a small
 version named Cove is planned. And where this stack could be too small, because the work needs a GPU, a cache server
