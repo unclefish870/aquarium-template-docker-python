@@ -358,6 +358,9 @@ caller from `src/app/wiring.py`, asked at each use so that a changed address or 
   with `outgoing_stream_in_request`). A job streams a large download straight into the file gateway without buffering it
   in memory: `with caller.stream("GET", "archive") as answer: area.write("archive.bin", answer.chunks())`
   (`FileArea.write` writes atomically via a `.part` file, checks the disk reserve and renames on completion).
+- **`Multipart`** for a form of fields and files (`multipart/form-data`), as many services take documents: it reads
+  its files as it is sent, so `stream(..., content=form, headers=form.headers)` sends a large one piece by piece and
+  tries it again when every file can seek; `call(..., content=form.to_bytes(), headers=form.headers)` sends a small one.
 - **`Outgoing.relay` and the three library bridges (STK-06)** for protocol or SDK libraries with their own HTTP client:
   - `httpx2_transport(caller)` / `httpx2_async_transport(caller)` (`src/app/platform/outgoing.py`) for `httpx2` clients;
   - `RequestsAdapter(caller)` (`src/app/platform/outgoing_requests.py`) mounted on `"https://"` and `"http://"` of a
@@ -366,6 +369,54 @@ caller from `src/app/wiring.py`, asked at each use so that a changed address or 
   - `HttpxTransport(caller)` / `AsyncHttpxTransport(caller)` (`src/app/platform/outgoing_httpx.py`, imported only by
     module adapters whose library brings classic `httpx` into the image; with `httpx`, client `verify`, `cert` and
     `proxy` options do not take effect when a custom `transport=` is set, so `Outgoing`'s checks always apply).
+
+### Companion services
+
+A companion service is a container of another vendor that runs beside the program and offers a service through its
+API: Gotenberg turns HTML and office documents into PDF, Apache Tika reads the text of documents, Ollama runs a language
+model. The program calls it as a connection of a need, through `outgoing`, and never manages it; it is no building
+block and no gateway. Its Compose file `compose.<service>.yaml` comes from the template in the skill `aquarium-main`
+(`assets/templates/compose.companion.yaml`): a profile of its own, the image pinned by digest and named again in
+`config/build/targets.toml`, read-only without privileges, no published port, a network without a way out, and a
+health check the program waits for without needing it (`tests/structure/test_companions.py` holds every such file to
+that). Its data is not the program's and stays out of the program's backup.
+
+With Gotenberg as the example (tried with 8.40.0, Chromium and LibreOffice): its image in
+`config/build/targets.toml`, the same as in `compose.gotenberg.yaml`, the need in `config/backend/app_config.yaml`
+and the adapter of the module:
+
+```toml
+[gotenberg]
+# The Gotenberg of compose.gotenberg.yaml by digest (CTR-02); not mirrored, Docker takes it from its vendor.
+image = "gotenberg/gotenberg"
+version = "8.40.0"
+index_digest = "sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996"
+```
+
+```yaml
+connections:
+  needs:
+    pdf: {purpose: "turns the letters into PDF", auth: [none], probe: "health"}
+```
+
+```python
+class PdfRenderer:
+    """Adapter: HTML into PDF through Gotenberg (need `pdf`)."""
+
+    def __init__(self, caller: Callable[[], Outgoing]) -> None:
+        self._caller = caller
+
+    def render(self, html: bytes) -> bytes:
+        form = Multipart(files=[FilePart("files", "index.html", html, "text/html")])
+        answer = self._caller().call(
+            "POST", "forms/chromium/convert/html", content=form.to_bytes(), headers=form.headers
+        )
+        return answer.body
+```
+
+The administrator sets the connection's address to `http://gotenberg:3000/`, the service's name in the network of the
+companions (`localhost` is the program's own container). Rendering may take long: the command that renders is a job,
+and the connection's time limit may go up to 600 seconds.
 
 ## Purpose table
 

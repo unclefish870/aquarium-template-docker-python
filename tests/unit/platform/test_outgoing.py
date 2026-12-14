@@ -4,7 +4,7 @@ import io
 import logging
 import os
 import time
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Buffer, Callable, Iterator
 from pathlib import Path
 
 import anyio
@@ -18,6 +18,8 @@ from app.platform.log import context_fields
 from app.platform.outgoing import (
     BUFFER_BYTES,
     Answer,
+    FilePart,
+    Multipart,
     Outgoing,
     OutgoingError,
     OutgoingRefusedError,
@@ -659,6 +661,101 @@ def test_upload_streaming_rewinds_files_but_not_iterators() -> None:
     answer = caller_it.relay("PUT", "http://ha.lan:8123/api/blob", content=gen)
     assert answer.status == 503
     assert seen_iter == [4096]
+
+
+def test_a_form_with_fields_and_files_goes_as_multipart_form_data() -> None:
+    """UI-20: a companion service such as Gotenberg takes its documents as a form (RFC 7578)."""
+    form = Multipart(
+        {"paperWidth": "8.27"},
+        [FilePart("files", "index.html", b"<p>Hi</p>", "text/html")],
+        boundary="b0undary",
+    )
+    expected = (
+        b"--b0undary\r\n"
+        b'Content-Disposition: form-data; name="paperWidth"\r\n\r\n8.27\r\n'
+        b"--b0undary\r\n"
+        b'Content-Disposition: form-data; name="files"; filename="index.html"\r\n'
+        b"Content-Type: text/html\r\n\r\n<p>Hi</p>\r\n"
+        b"--b0undary--\r\n"
+    )
+    caller, seen = _caller(lambda _r: httpx2.Response(200, content=b"%PDF"))
+    answer = caller.call(
+        "POST", "forms/chromium/convert/html", content=form.to_bytes(), headers=form.headers
+    )
+    assert answer.body == b"%PDF"
+    (request,) = seen
+    assert request.headers["content-type"] == "multipart/form-data; boundary=b0undary"
+    assert request.read() == expected
+    assert form.to_bytes() == expected  # it reads again from its start
+
+
+def test_a_name_in_a_form_cannot_break_its_header() -> None:
+    form = Multipart(files=[FilePart('a"b', 'x\r\ny".txt', b"")], boundary="b")
+    assert b'name="a%22b"; filename="x%0D%0Ay%22.txt"' in form.to_bytes()
+    with pytest.raises(ValueError, match="line break"):
+        Multipart(files=[FilePart("f", "x", b"", "text/plain\r\nX-Evil: 1")])
+    assert Multipart().headers["Content-Type"].startswith("multipart/form-data; boundary=aquarium-")
+
+
+def test_a_large_form_streams_its_file_and_is_sent_again_after_a_failure() -> None:
+    """DAT-10: the file is read as it is sent, never whole in memory, and rewound for a retry."""
+    data = os.urandom(BUFFER_BYTES + 4096)
+    form = Multipart({"name": "big"}, [FilePart("files", "big.bin", io.BytesIO(data))])
+    whole = form.to_bytes()
+    assert data in whole
+    form.seek(0)
+    sent: list[bytes] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.read())
+        return httpx2.Response(503 if len(sent) == 1 else 200)
+
+    caller, _ = _caller(handler, attempts=3)
+    with caller.stream("PUT", "upload", content=form, headers=form.headers) as answer:
+        assert answer.status == 200
+    assert sent == [whole, whole]
+    assert form.seek(10) == 10
+    assert form.read(20) == whole[10:30]
+    assert form.seek(-5, io.SEEK_END) == len(whole) - 5
+    assert form.read() == whole[-5:]
+
+
+class _Pipe(io.RawIOBase):
+    """A file that cannot seek, like a pipe."""
+
+    def __init__(self, data: bytes) -> None:
+        super().__init__()
+        self._data = data
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Buffer) -> int:
+        view = memoryview(buffer).cast("B")
+        piece, self._data = self._data[: len(view)], self._data[len(view) :]
+        view[: len(piece)] = piece
+        return len(piece)
+
+
+def test_a_form_with_a_file_that_cannot_seek_is_sent_once() -> None:
+    form = Multipart(files=[FilePart("files", "p.bin", io.BufferedReader(_Pipe(b"pipe")))])
+    assert not form.seekable()
+    with pytest.raises(io.UnsupportedOperation):
+        form.seek(0)
+    sent: list[bytes] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.read())
+        return httpx2.Response(503)
+
+    caller, _ = _caller(handler, attempts=3)
+    with (
+        pytest.raises(OutgoingError),
+        caller.stream("PUT", "upload", content=form, headers=form.headers),
+    ):
+        pass
+    (body,) = sent  # tried once: the file cannot start again
+    assert b"\r\n\r\npipe\r\n" in body
 
 
 def test_streams_above_threshold_are_refused_in_web_and_mcp_workers() -> None:

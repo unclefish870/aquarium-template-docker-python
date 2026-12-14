@@ -482,7 +482,7 @@
         "url": "die Basis-Adresse, zum Beispiel https://api.station.example/; ohne Benutzer, Passwort, Query oder Fragment",
         "auth": "wie sich ein Aufruf anmeldet: none, bearer, header oder basic",
         "header": "der Header von --auth header, zum Beispiel X-Api-Key",
-        "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 120; ohne Angabe 30"
+        "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 600; ohne Angabe 30"
       }
     },
     "edit_connection": {
@@ -493,7 +493,7 @@
         "url": "die Basis-Adresse, zum Beispiel https://paperless.lan/api/; ohne Benutzer, Passwort, Query oder Fragment; für SFTP sftp://benutzer@host/ordner",
         "auth": "wie sich ein Aufruf anmeldet: none, bearer, header oder basic; für SFTP password oder key",
         "header": "der Header von --auth header, zum Beispiel X-Api-Key",
-        "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 120; ohne Angabe 30",
+        "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 600; ohne Angabe 30",
         "host-key": "der öffentliche Host-Key des SFTP-Servers in einer Zeile, wie ssh-keyscan ihn zeigt, zum Beispiel \"ssh-ed25519 AAAA…\""
       }
     },
@@ -2333,7 +2333,7 @@
       "header": "Header",
       "header_help": "Der Header, der den Schlüssel trägt, zum Beispiel X-Api-Key.",
       "timeout": "Zeitlimit in Sekunden",
-      "timeout_help": "Wie lange ein Aufruf auf seine Antwort warten darf, 1 bis 120.",
+      "timeout_help": "Wie lange ein Aufruf auf seine Antwort warten darf, 1 bis 600.",
       "save": "Speichern",
       "webhooks": "Webhooks",
       "webhooks_about": "Ein Webhook schickt gewählte Ereignisse an einen anderen Dienst, signiert nach Standard Webhooks. Er sendet nur; er öffnet keine Tür ins Programm.",

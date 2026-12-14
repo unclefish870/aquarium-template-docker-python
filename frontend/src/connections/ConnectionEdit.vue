@@ -298,7 +298,7 @@ async function save(): Promise<void> {
             v-model.number="form.timeout"
             type="number"
             min="1"
-            max="120"
+            max="600"
           />
         </BFormGroup>
       </template>

@@ -1,0 +1,57 @@
+# A companion service (UI-20): a container of another vendor beside the program, which the program calls through its
+# API as a connection of `outgoing`, never as a part of its own. Copied to compose.<service>.yaml in the project root
+# and switched on in .env (.env.example):
+#
+#   COMPOSE_FILE=compose.yaml:compose.<service>.yaml     the program joins the network of its companions
+#   COMPOSE_PROFILES=<service>                           and the service runs beside it
+#
+# Several files and profiles are joined with ":" and ","; compose.database.yaml goes the same way. The program reaches
+# the service by its name, `http://<service>:<port>/`, as the base address of its connection (`localhost` is the
+# program's own container). Gotenberg, which turns HTML and office documents into PDF, is the example here.
+#
+# The service publishes no port, sits in a network without a way out, and runs read-only without privileges: a
+# service that renders other people's documents needs neither the internet nor a way to the host. Its image is pinned
+# by digest (CTR-02) and named again in config/build/targets.toml (a forced duplicate a structural test keeps equal);
+# it is not mirrored, Docker takes it from its vendor. Its data is not the program's: nothing of it goes into the
+# program's backup.
+
+services:
+  app:
+    networks:
+      - default
+      - companions
+    depends_on:
+      gotenberg:
+        condition: service_healthy
+        # Without the profile the program starts all the same; its connection then shows as not reachable.
+        required: false
+
+  gotenberg:
+    profiles: [gotenberg]
+    # Pinned by version and index digest, the same in config/build/targets.toml [gotenberg]. Tried as it stands with
+    # 8.40.0 (Chromium and LibreOffice, read-only, without a way out); for another version or service take its digest
+    # from `docker buildx imagetools inspect <image>:<version> --format '{{json .Manifest.Digest}}'`. Chromium's tries
+    # to reach Google's update service show in its log as blocked: that is the network without a way out at work.
+    image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+      - /home/gotenberg:size=64m,uid=1001,gid=1001
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    networks:
+      - companions
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://localhost:3000/health]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+networks:
+  companions:
+    internal: true

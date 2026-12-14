@@ -1840,7 +1840,7 @@ aquarium new connection <name> --need <text> --url <text> [--auth none|bearer|he
 | `--url` | the base address, for example https://api.station.example/; without a user, password, query or fragment |
 | `--auth` | how a call signs in: none, bearer, header or basic |
 | `--header` | the header of --auth header, for example X-Api-Key |
-| `--timeout` | seconds a call may wait for its answer, 1 to 120; 30 without it |
+| `--timeout` | seconds a call may wait for its answer, 1 to 600; 30 without it |
 
 Examples:
 
@@ -1871,7 +1871,7 @@ aquarium edit connection <name> [--url <text>] [--auth none|bearer|header|basic|
 | `--url` | the base address, for example https://paperless.lan/api/; without a user, password, query or fragment; for SFTP sftp://user@host/folder from the server's root, or sftp://user@host for the user's home |
 | `--auth` | how a call signs in: none, bearer, header or basic; for SFTP password or key |
 | `--header` | the header of --auth header, for example X-Api-Key |
-| `--timeout` | seconds a call may wait for its answer, 1 to 120; 30 without it |
+| `--timeout` | seconds a call may wait for its answer, 1 to 600; 30 without it |
 | `--host-key` | the SFTP server's public host key in one line, as ssh-keyscan shows it, for example "ssh-ed25519 AAAA…" |
 
 Examples:

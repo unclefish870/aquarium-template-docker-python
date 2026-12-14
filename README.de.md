@@ -43,10 +43,12 @@ wiederholen kannst.
 
 Es ist für mittelgroße Programme gemacht. Dein Programm ist ein Container, und daneben können weitere Container laufen,
 auf Wunsch etwa eine Datenbank: PostgreSQL, MariaDB oder MySQL aus `compose.database.yaml`, für Arbeitsdaten in einer
-externen Datenbank. Du kannst sie [später wechseln](#datenbank-wechseln-daten-behalten) und behältst deine Daten. Ein
-Archiv für Rechnungen und Belege, ein Werkzeug für eine Foto- oder Mediensammlung, ein Inventar für dein Zuhause oder
-dein Netzwerk, ein Sammler, der Messwerte nach Zeitplan holt und als Diagramme zeigt: Das sind nur Beispiele, und es
-ist Raum für viele weitere Ideen.
+externen Datenbank. Du kannst sie [später wechseln](#datenbank-wechseln-daten-behalten) und behältst deine Daten. Ebenso
+können Dienste anderer Hersteller mitlaufen, etwa Gotenberg für PDF-Dateien oder Ollama für ein Sprachmodell; das
+Programm ruft sie über ihre API auf ([Begleitdienste](docs/architecture.md#companion-services)). Ein Archiv für
+Rechnungen und Belege, ein Werkzeug für eine Foto- oder Mediensammlung, ein Inventar für dein Zuhause oder dein
+Netzwerk, ein Sammler, der Messwerte nach Zeitplan holt und als Diagramme zeigt: Das sind nur Beispiele, und es ist Raum
+für viele weitere Ideen.
 
 Für eine kleine App, etwa ein einfaches Notizbuch oder einen Kalender, kann dieser Stack mehr sein, als sie braucht.
 Dafür ist eine kleine Version namens Cove geplant. Und wo dieser Stack zu klein sein könnte, weil die Arbeit eine GPU,

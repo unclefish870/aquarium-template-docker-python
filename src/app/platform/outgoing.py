@@ -29,6 +29,11 @@ keeps it so), and it holds what makes a call safe, so that no adapter has to rem
   against the connection's own certificate authority for a service with a self-signed one; never
   switched off. The environment is not read (`trust_env=False`): no proxy, no `.netrc`.
 
+A form (`multipart/form-data`) of fields and files is a `Multipart`: a file that reads its parts as
+it is sent, for `stream`, or its bytes for `call`. A companion service, a container of another
+vendor beside the program such as Gotenberg, is a connection like any other: its address is its
+service name, and its calls that take long are jobs.
+
 For protocol or SDK libraries that speak through `httpx2` (or `requests` / `httpx` via
 `outgoing_requests.py` / `outgoing_httpx.py`, STK-06), `Outgoing.relay` and the transports
 `httpx2_transport` / `httpx2_async_transport` route every request through the same protections.
@@ -43,12 +48,14 @@ import io
 import ipaddress
 import logging
 import re
+import secrets
 import socket
 import ssl
 import time
 from collections import deque
 from collections.abc import (
     AsyncIterator,
+    Buffer,
     Callable,
     Collection,
     Iterable,
@@ -97,7 +104,7 @@ ATTEMPTS = 3
 # The time limits: connecting, and reading, writing and the pool, unless the connection sets them.
 CONNECT_SECONDS = 5.0
 READ_SECONDS = 30.0
-MOST_SECONDS = 120.0
+MOST_SECONDS = 600.0  # the most a connection may set: a companion service may compute minutes
 # In a web or MCP request the watcher gives the answer 10 seconds to begin; a call outside gets at
 # most this much of them in all, its tries and waits included, and at most this long to connect.
 # What takes longer is a job (DAT-10).
@@ -1068,6 +1075,167 @@ def _read_buffered(response: httpx2.Response, max_bytes: int, deadline: float) -
         if time.monotonic() > deadline:
             raise httpx2.ReadTimeout("the whole answer took too long")
     return bytes(body)
+
+
+@dataclass(frozen=True, slots=True)
+class FilePart:
+    """A file of a `multipart/form-data` body.
+
+    Attributes:
+        field: The form field it goes in, such as `files`.
+        filename: The name the service sees.
+        content: Its bytes, or a file opened for reading in binary; read as the body is sent.
+        content_type: Its media type.
+    """
+
+    field: str
+    filename: str
+    content: bytes | IO[bytes]
+    content_type: str = "application/octet-stream"
+
+
+@dataclass(slots=True)
+class _Segment:
+    """A piece of a multipart body: bytes, or a file from `start` for `length` bytes."""
+
+    data: bytes | IO[bytes]
+    start: int = 0
+    length: int | None = None
+
+
+class Multipart(io.RawIOBase):
+    """A `multipart/form-data` body (RFC 7578) of fields and files, the form many services take.
+
+    The body is a file that reads its parts as it is sent, so that a large file never lies in
+    memory whole: `stream(..., content=form, headers=form.headers)` sends it, and tries it again
+    after a failure when every file can seek. `call(..., content=form.to_bytes(),
+    headers=form.headers)` sends a small one buffered. A companion service such as Gotenberg takes
+    its documents so (UI-20).
+    """
+
+    def __init__(
+        self,
+        fields: Mapping[str, str] | Sequence[tuple[str, str]] = (),
+        files: Sequence[FilePart] = (),
+        *,
+        boundary: str | None = None,
+    ) -> None:
+        super().__init__()
+        self.boundary = boundary or f"aquarium-{secrets.token_hex(16)}"
+        pieces: list[bytes | FilePart] = []
+        for name, value in fields.items() if isinstance(fields, Mapping) else fields:
+            pieces.append(self._head(name) + b"\r\n" + value.encode() + b"\r\n")
+        for part in files:
+            pieces.append(self._head(part.field, part.filename, part.content_type) + b"\r\n")
+            pieces.extend((part, b"\r\n"))
+        pieces.append(f"--{self.boundary}--\r\n".encode())
+        self._segments = _segments(pieces)
+        self._seekable = all(s.length is not None for s in self._segments)
+        self._index = self._local = self._position = 0
+
+    @property
+    def headers(self) -> dict[str, str]:
+        """The header that names the body's form and its boundary."""
+        return {"Content-Type": f"multipart/form-data; boundary={self.boundary}"}
+
+    def to_bytes(self) -> bytes:
+        """The whole body, for `call`; files are read to their end."""
+        if self._seekable:
+            self.seek(0)
+        return self.read()
+
+    def readable(self) -> bool:
+        """It is read from its start to its end."""
+        return True
+
+    def seekable(self) -> bool:
+        """Whether it can start again: every file of it can seek."""
+        return self._seekable
+
+    def tell(self) -> int:
+        """How far it has been read."""
+        return self._position
+
+    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
+        """Goes to a place in the body; only when every file can seek."""
+        if not self._seekable:
+            raise io.UnsupportedOperation("a file of the form cannot seek")
+        total = sum(s.length or 0 for s in self._segments)
+        base = {io.SEEK_SET: 0, io.SEEK_CUR: self._position, io.SEEK_END: total}[whence]
+        target = min(max(0, base + offset), total)
+        self._index, self._local, self._position = len(self._segments), 0, target
+        before = 0
+        for index, segment in enumerate(self._segments):
+            if target < before + (segment.length or 0):
+                self._index, self._local = index, target - before
+                if not isinstance(segment.data, bytes):
+                    segment.data.seek(segment.start + self._local)
+                break
+            before += segment.length or 0
+        return target
+
+    def readinto(self, buffer: Buffer) -> int:
+        """Reads the next bytes of the body into `buffer`; 0 at its end."""
+        view = memoryview(buffer).cast("B")
+        while self._index < len(self._segments):
+            segment = self._segments[self._index]
+            wanted = len(view)
+            if segment.length is not None:
+                wanted = min(wanted, segment.length - self._local)
+            if isinstance(segment.data, bytes):
+                piece = segment.data[self._local : self._local + wanted]
+            else:
+                piece = segment.data.read(wanted) if wanted else b""
+            if not piece:
+                self._next_segment()
+                continue
+            view[: len(piece)] = piece
+            self._local += len(piece)
+            self._position += len(piece)
+            return len(piece)
+        return 0
+
+    def _next_segment(self) -> None:
+        """Goes on to the next piece; a file that can seek starts at its place."""
+        self._index, self._local = self._index + 1, 0
+        if self._index < len(self._segments) and self._seekable:
+            following = self._segments[self._index]
+            if not isinstance(following.data, bytes):
+                following.data.seek(following.start)
+
+    def _head(self, name: str, filename: str | None = None, content_type: str = "") -> bytes:
+        """The lines that open a part."""
+        disposition = f'form-data; name="{_form_quoted(name)}"'
+        if filename is not None:
+            disposition += f'; filename="{_form_quoted(filename)}"'
+        lines = [f"--{self.boundary}", f"Content-Disposition: {disposition}"]
+        if content_type:
+            if any(c in content_type for c in "\r\n"):
+                raise ValueError("a media type has no line break")
+            lines.append(f"Content-Type: {content_type}")
+        return ("\r\n".join(lines) + "\r\n").encode()
+
+
+def _form_quoted(text: str) -> str:
+    """A name or file name in a part's header, as browsers write it (WHATWG, RFC 7578 §4.2)."""
+    return text.replace('"', "%22").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _segments(pieces: Sequence[bytes | FilePart]) -> list[_Segment]:
+    """The body's pieces, bytes run together, each file with its place when it can seek."""
+    segments: list[_Segment] = []
+    for piece in pieces:
+        data = piece if isinstance(piece, bytes) else piece.content
+        if isinstance(data, bytes):
+            last = segments[-1].data if segments else None
+            if isinstance(last, bytes):
+                segments[-1] = _Segment(last + data, 0, len(last) + len(data))
+            else:
+                segments.append(_Segment(data, 0, len(data)))
+        else:
+            seekable, start, length = _file_range(data)
+            segments.append(_Segment(data, start, length if seekable else None))
+    return segments
 
 
 def _declared_length(headers: Sequence[tuple[str, str]]) -> int | None:

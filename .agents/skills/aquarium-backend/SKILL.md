@@ -201,6 +201,9 @@ Every job is a child process of the worker process, with a fair slot, its output
   `lambda: caller_of(parts.connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
   sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. A `POST` that must not be sent
   twice carries an `Idempotency-Key`; a transfer above 10 MiB is a job (UI-20).
+- **A companion service** (UI-20), a container of another vendor beside the program such as Gotenberg, is such a call:
+  `compose.<service>.yaml` from the template `compose.companion.yaml` of `aquarium-main`, its image pinned in
+  `targets.toml`, its address the service's name; documents go as a `Multipart` form, long calls in jobs.
 - **Notifications** go through Apprise to the user's service for the events in `notifications.events` (UI-16); a
   module that reports something new adds an event to the event enum (LOG-06) and offers it there.
 
@@ -324,4 +327,4 @@ DAT-03, DAT-06, DAT-11–DAT-13, FMT-07, FMT-10 (in `aquarium-data`); LOG-06, LO
 | [references/rules-jobs.md](references/rules-jobs.md) | a job, a task, retries, time limits, waiting approvals, schedules |
 | [references/guide-commands.md](references/guide-commands.md) | writing a module's commands: domain, use cases, catalog, wiring, renderer, texts, tests, error messages |
 | [references/guide-jobs.md](references/guide-jobs.md) | a queued command, a task with items, `JobStart`/`JobEnding`, a waiting approval, a schedulable command |
-| [references/guide-outside.md](references/guide-outside.md) | an upload or download purpose, a call to another service, a webhook event, a notification |
+| [references/guide-outside.md](references/guide-outside.md) | an upload or download purpose, a call to another service or a companion service beside the program, a form with files, a webhook event, a notification |

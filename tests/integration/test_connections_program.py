@@ -138,6 +138,19 @@ def test_wrong_input_is_refused(cli: Cli) -> None:
     assert way.code == ExitCode.INPUT
 
 
+def test_a_companion_service_may_take_ten_minutes_and_no_more(cli: Cli, paths: AppPaths) -> None:
+    """UI-20: the domain and the table both allow 600 seconds, the time a model may compute."""
+    long = cli(
+        "edit", "connection", "home_assistant", "--url", "http://ha.lan/", "--timeout", "600"
+    )
+    assert long.code == ExitCode.SUCCESS, long.stderr
+    with contextlib.closing(live(paths.core_db)) as connection:
+        stored = connection.execute("SELECT timeout_seconds FROM connection").fetchone()
+    assert stored == (600,)
+    longer = cli("edit", "connection", "home_assistant", "--timeout", "601")
+    assert longer.code == ExitCode.INPUT
+
+
 def test_del_connection_forgets_it(cli: Cli) -> None:
     _set_up(cli)
     assert cli("del", "connection", "home_assistant", "--yes").code == ExitCode.SUCCESS

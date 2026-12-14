@@ -8,6 +8,7 @@ from datetime import datetime
 
 from django.db import models
 
+from app.modules.connections.domain.connection import TIMEOUT_MOST
 from app.platform.constraints import between, one_of
 
 AUTH_KINDS = ("none", "bearer", "header", "basic", "password", "key")
@@ -37,7 +38,7 @@ class Connection(models.Model):
         db_table = "connection"
         constraints = (
             one_of("connection", "auth", AUTH_KINDS),
-            between("connection", "timeout_seconds", 1, 120),
+            between("connection", "timeout_seconds", 1, TIMEOUT_MOST),
         )
         indexes = (models.Index(fields=("need",), name="connection_need"),)
 

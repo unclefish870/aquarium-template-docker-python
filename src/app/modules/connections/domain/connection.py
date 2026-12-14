@@ -56,7 +56,7 @@ _RESERVED_HEADERS = frozenset(
 )
 # The limits of a connection's time limit, in seconds; the default is the platform's.
 TIMEOUT_DEFAULT = 30
-TIMEOUT_MOST = 120
+TIMEOUT_MOST = 600  # a companion service such as a language model may compute minutes (UI-20)
 
 
 @dataclass(frozen=True, slots=True)
@@ -402,7 +402,7 @@ def checked_timeout(seconds: int | None, name: str) -> int:
     """The time limit of a connection, the default without one.
 
     Raises:
-        DomainError: It lies outside 1 to 120 seconds (`connection_timeout_invalid`).
+        DomainError: It lies outside 1 to `TIMEOUT_MOST` seconds (`connection_timeout_invalid`).
     """
     chosen = TIMEOUT_DEFAULT if seconds is None else seconds
     if not 1 <= chosen <= TIMEOUT_MOST:
