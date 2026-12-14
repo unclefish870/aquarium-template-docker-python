@@ -87,8 +87,8 @@ below; it exits `1` only on a failure.
 
 | Result | The agent |
 | --- | --- |
-| `failed` (WSL1, no Docker, Podman, an engine that does not answer, a kernel before 5.3, an architecture other than x86-64 or ARM64, less than 1 GiB of memory) | stops: the program cannot run there; explains the fix the line names and helps with it only on the user's yes |
-| `warning` (emulated images, a clock more than 5 seconds off, little free space) | tells the user what it costs (speed, wrong times in logs and schedules, a build that fails late) and the fix |
+| `failed` (WSL1, no Docker, Podman, an engine that does not answer, a kernel before 5.3, an architecture other than x86-64 or ARM64, less than 1 GiB of memory, less than 15 GiB free for the engine or on the Windows drive under WSL2) | stops: the program cannot run there; explains the fix the line names and helps with it only on the user's yes |
+| `warning` (emulated images, a clock more than 5 seconds off, little free space, a build cache without a limit or above 100 GiB) | tells the user what it costs (speed, wrong times in logs and schedules, a build that fails late, a disk that fills until WSL stops) and the fix |
 | `note` (Docker Desktop's or OrbStack's license, rootless Docker, SELinux, a project on a Windows drive under WSL) | says it once; the user decides |
 
 The checks and their thresholds are in `docs/installation.md` "Checking a computer"; setting up Docker on each host is

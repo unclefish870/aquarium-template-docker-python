@@ -19,7 +19,19 @@ ARCH = 'PRETTY_NAME="Arch Linux"\nID=arch\n'
 MINT = 'PRETTY_NAME="Linux Mint 22"\nID=linuxmint\nID_LIKE="ubuntu debian"\n'
 # The real tools the script uses besides the stubs; the PATH holds nothing else, so no Docker of the
 # test machine.
-TOOLS = ("awk", "cat", "dirname", "mktemp", "rm", "tr")
+TOOLS = ("awk", "cat", "dirname", "mktemp", "rm", "sed", "sort", "tr")
+# The builder's garbage collection as docker buildx inspect shows it: a limit on the last rule, the
+# one for every record, or none there (the first rule, for a few kinds of record, always has one).
+GC_FIRST = (
+    "GC Policy rule#0:\n All:            false\n"
+    " Filters:        type==source.local type==exec.cachemount\n Max Used Space: 1.382GiB\n"
+)
+LIMITED = (
+    f"Name: default\nDriver: docker\n{GC_FIRST}"
+    "GC Policy rule#1:\n All:            true\n Reserved Space: 10GiB\n"
+    " Max Used Space: 50GiB\n Min Free Space: 20GiB\n"
+)
+UNLIMITED = f"{GC_FIRST}GC Policy rule#1:\n All:            true\n Reserved Space: 10GiB\n"
 
 STUBS = {
     "uname": (
@@ -28,10 +40,17 @@ STUBS = {
     "sw_vers": "echo 15.1\n",
     "date": 'echo "$NOW"\n',
     "git": "echo 'git version 2.47.0'\n",
-    "powershell.exe": '[ -n "$WINDOWS_NOW" ] || exit 1\nprintf "%s\\r\\n" "$WINDOWS_NOW"\n',
+    "powershell.exe": (
+        'case "$*" in *Lxss*) [ -n "$WSL_BASES" ] || exit 1\n'
+        '  for base in $WSL_BASES; do printf "%s\\r\\n" "$base"; done; exit 0 ;; esac\n'
+        '[ -n "$WINDOWS_NOW" ] || exit 1\nprintf "%s\\r\\n" "$WINDOWS_NOW"\n'
+    ),
     "df": (
-        'if [ "$2" = "$ENGINE_ROOT" ]; then line="$ENGINE_DEVICE 1 1 $ENGINE_KIB 1% /e"\n'
-        'else line="/dev/disk 1 1 $PROJECT_KIB 1% /p"; fi\n'
+        'case "$2" in\n'
+        '  "$ENGINE_ROOT") line="$ENGINE_DEVICE 1 1 $ENGINE_KIB 1% /e" ;;\n'
+        '  "$WINDOWS_MOUNTS"/*) line="C: 1 1 $WINDOWS_KIB 1% /w" ;;\n'
+        '  *) line="/dev/disk 1 1 $PROJECT_KIB 1% /p" ;;\n'
+        "esac\n"
         'printf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n%s\\n" "$line"\n'
     ),
     "docker": (
@@ -43,7 +62,9 @@ STUBS = {
         '          "$ENGINE_SECURITY" ;;\n'
         '  compose) [ -z "$NO_COMPOSE" ] || exit 1; echo v2.40.3 ;;\n'
         '  buildx) [ -z "$NO_BUILDX" ] || exit 1\n'
-        '          echo "github.com/docker/buildx v0.29.1 a1b2c3" ;;\n'
+        '          if [ "$2" = inspect ]; then printf "%s" "$BUILDX_INSPECT"\n'
+        '          else echo "github.com/docker/buildx v0.29.1 a1b2c3"; fi ;;\n'
+        '  system) printf "Images 3.5GB\\nBuild Cache %s\\n" "$BUILD_CACHE" ;;\n'
         "esac\n"
     ),
 }
@@ -69,6 +90,11 @@ def wsl(tmp_path: Path) -> dict[str, str]:
         "PROJECT_KIB": str(200 * GIB_KIB),
         "ENGINE_KIB": str(200 * GIB_KIB),
         "ENGINE_DEVICE": "/dev/disk",
+        "WINDOWS_KIB": str(200 * GIB_KIB),
+        "WINDOWS_MOUNTS": str(tmp_path / "mnt"),
+        "WSL_BASES": r"C:\Users\me\AppData\Local\wsl\{ecfcdd67}",
+        "BUILDX_INSPECT": LIMITED,
+        "BUILD_CACHE": "7.863GB",
         "DOCKER_CLIENT": "Docker version 29.1.0, build 1a2b3c4",
         "ENGINE_VERSION": "29.1.0",
         "ENGINE_KERNEL": "6.6.87.2-microsoft-standard-WSL2",
@@ -104,13 +130,20 @@ def linux(tmp_path: Path) -> dict[str, str]:
 
 
 def doctor(
-    tmp_path: Path, env: dict[str, str], os_release: str = UBUNTU, *, drop: tuple[str, ...] = ()
+    tmp_path: Path,
+    env: dict[str, str],
+    os_release: str = UBUNTU,
+    *,
+    drop: tuple[str, ...] = (),
+    args: tuple[str, ...] = (),
 ) -> str:
     """Run a copy of scripts/doctor against stubs: its output, the exit status as the last line."""
     project, tools = tmp_path / "project", tmp_path / "bin"
     (project / "scripts").mkdir(parents=True)
     tools.mkdir()
     (tmp_path / "engine").mkdir()
+    for drive in ("c", "d"):
+        (tmp_path / "mnt" / drive).mkdir(parents=True)
     shutil.copy(ROOT / "scripts" / "doctor", project / "scripts" / "doctor")
     for name, body in STUBS.items():
         if name not in drop:
@@ -125,10 +158,12 @@ def doctor(
         [
             bash,
             "-c",
-            'source "$1" && os_release=$2 && main',
+            'source "$1" && os_release=$2 && windows_mounts=$3 && shift 3 && main "$@"',
             "-",
             project / "scripts" / "doctor",
             release,
+            tmp_path / "mnt",
+            *args,
         ],
         env=env | {"PATH": str(tools), "TMPDIR": str(tmp_path)},
         capture_output=True,
@@ -143,6 +178,10 @@ def test_a_healthy_wsl_computer_is_ready(tmp_path: Path) -> None:
     assert "ok       Windows with WSL2 (Ubuntu 24.04.3 LTS), x86-64" in out
     assert "ok       clock, the same as Windows" in out
     assert "ok       200 GiB free for the project and the Docker engine" in out
+    assert (
+        "ok       200 GiB free on the Windows drive C:, where the virtual disks of WSL grow" in out
+    )
+    assert "ok       Docker's build cache 7 GiB, limited to 50GiB" in out
     assert out.endswith("doctor: ready\nexit 0"), out
 
 
@@ -310,17 +349,106 @@ def test_without_windows_interop_the_wsl_clock_gets_a_note(tmp_path: Path) -> No
 def test_little_space_warns_for_project_and_engine_apart(tmp_path: Path) -> None:
     env = linux(tmp_path) | {
         "PROJECT_KIB": str(4 * GIB_KIB),
-        "ENGINE_KIB": str(12 * GIB_KIB),
+        "ENGINE_KIB": str(20 * GIB_KIB),
         "ENGINE_DEVICE": "/e",
     }
     out = doctor(tmp_path, env)
     assert "warning  4 GiB free for the project; it needs about 10 GiB" in out
     assert (
-        f"warning  12 GiB free for the Docker engine ({tmp_path / 'engine'}); it needs about 30 GiB"
+        f"warning  20 GiB free for the Docker engine ({tmp_path / 'engine'}); it needs about 30 GiB"
         in out
     )
     assert "docker builder prune" in out
+    assert "Windows drive" not in out
     assert out.endswith("ready, with 2 warning(s)\nexit 0")
+
+
+def test_below_the_stop_the_engine_space_fails(tmp_path: Path) -> None:
+    out = doctor(tmp_path, linux(tmp_path) | {"PROJECT_KIB": str(14 * GIB_KIB)})
+    assert "failed   14 GiB free for the project and the Docker engine; below 15 GiB" in out
+    assert out.endswith("exit 1")
+
+
+def test_a_full_windows_drive_fails_although_wsl_shows_room(tmp_path: Path) -> None:
+    """WSL's virtual disk shows the room it may grow to; drive C: holds what it really has."""
+    out = doctor(tmp_path, wsl(tmp_path) | {"WINDOWS_KIB": str(4 * GIB_KIB)})
+    assert "ok       200 GiB free for the project and the Docker engine" in out
+    assert "failed   4 GiB free on the Windows drive C:" in out
+    assert "does not give the room back by itself" in out
+    assert out.endswith("exit 1")
+    out = doctor(tmp_path / "2", wsl(tmp_path / "2") | {"WINDOWS_KIB": str(20 * GIB_KIB)})
+    assert "warning  20 GiB free on the Windows drive C:, where the" in out
+    assert "WSL grow; it needs about 30 GiB" in out
+    assert out.endswith("exit 0")
+
+
+@pytest.mark.parametrize(
+    ("bases", "drives"),
+    [
+        (r"\\?\D:\wsl\ubuntu C:\Users\me\AppData\Local\wsl\{x}", ["C:", "D:"]),
+        ("", ["C:"]),
+    ],
+)
+def test_the_windows_drives_come_from_where_wsl_keeps_its_disks(
+    tmp_path: Path, bases: str, drives: list[str]
+) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"WSL_BASES": bases})
+    assert re.findall(r"on the Windows drive (\w:)", out) == drives
+
+
+@pytest.mark.parametrize(
+    ("system", "fix"),
+    [
+        ("Ubuntu 24.04.3 LTS", "to /etc/docker/daemon.json, then: sudo systemctl restart docker"),
+        ("Docker Desktop", "Docker Desktop, Settings, Docker Engine: add"),
+    ],
+)
+def test_a_build_cache_without_a_limit_warns_with_the_right_keys(
+    tmp_path: Path, system: str, fix: str
+) -> None:
+    env = wsl(tmp_path) | {
+        "BUILDX_INSPECT": UNLIMITED,
+        "BUILD_CACHE": "728.6GB",
+        "ENGINE_SYSTEM": system,
+    }
+    out = doctor(tmp_path, env)
+    assert "warning  Docker's build cache has no limit (it holds 678 GiB)" in out
+    assert fix in out
+    assert '"defaultMaxUsedSpace": "50GB"' in out
+    assert "defaultKeepStorage" not in out
+    assert "warning  Docker's build cache holds 678 GiB" in out
+    assert out.endswith("ready, with 2 warning(s)\nexit 0")
+
+
+@pytest.mark.parametrize(
+    ("size", "gib"), [("1.2TB", 1117), ("512MB", 0), ("0B", 0), ("101.5GB", 94)]
+)
+def test_the_size_of_the_build_cache_is_read_in_every_unit(
+    tmp_path: Path, size: str, gib: int
+) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"BUILD_CACHE": size})
+    assert f"ok       Docker's build cache {gib} GiB, limited to 50GiB" in out
+    assert ("holds" in out) is (gib > 100)
+
+
+def test_an_unreadable_limit_gets_a_note(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"BUILDX_INSPECT": "Name: default\n"})
+    assert "note     the limit of Docker's build cache could not be read (it holds 7 GiB)" in out
+    assert out.endswith("doctor: ready\nexit 0")
+
+
+def test_the_space_mode_checks_only_the_room_and_stops_below_it(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path), args=("--space",))
+    assert out.startswith("== room on the disks (scripts/doctor --space)\n")
+    assert "kernel" not in out
+    assert "Docker's build cache 7 GiB" in out
+    assert out.endswith("exit 0")
+    full = wsl(tmp_path / "2") | {"WINDOWS_KIB": str(3 * GIB_KIB)}
+    out = doctor(tmp_path / "2", full, args=("--space",))
+    assert "doctor: too little room for a heavy run" in out
+    assert out.endswith("exit 1")
+    out = doctor(tmp_path / "3", wsl(tmp_path / "3") | {"INFO_ERROR": "down"}, args=("--space",))
+    assert out == "exit 0"
 
 
 def test_rootless_docker_and_selinux_warn(tmp_path: Path) -> None:

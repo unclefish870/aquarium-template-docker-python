@@ -152,8 +152,10 @@ Never a download at the program's start, never a model hub's client in the progr
   `reference/`. Put a new step where its inputs live, so that a change of code does not run `fetch` again.
 - **No cache mounts are needed:** later stages are offline and read `/fetch`; `fetch` cleans its own caches.
 - **Seeing what happened:** `docker compose --progress=plain build app` shows each step and which are `CACHED`.
-- **Space:** the build cache grows large over time. `docker system df` shows it; `docker builder prune` and
-  `docker image prune` cost a long rebuild and need the user's yes (`aquarium-security` §9).
+- **Space:** the build cache grows with every build and has no limit until the engine's `daemon.json` sets one;
+  `scripts/doctor` warns while it is missing, and `docs/installation.md` "Disk space and Docker's build cache" shows
+  the entry. `docker system df` shows the size; `docker builder prune` and `docker image prune` cost a long rebuild
+  and need the user's yes (`aquarium-security` §9).
 - **Offline:** BuildKit asks the registry for an image pinned by digest even when Docker holds it. With the images
   kept as files (`[toolchain] images = "local"`), `scripts/mirror_images --load` unpacks them as layouts the build
   takes by the same names; `scripts/dev` and the image gates do it themselves.

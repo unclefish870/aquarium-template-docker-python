@@ -45,7 +45,9 @@ the map of all skills are there. The plan and its mandatory items are in `aquari
 
 1. **Before.** The plan carries the user's approval (PLN-14). `git status` and the history: the template commit, the
    planning records, nothing else; changes the agent did not make are named and left alone. Work on `main` (local
-   only, local first) or on `milestone/m1-<slug>` (full GitHub) (GIT-02, GIT-03).
+   only, local first) or on `milestone/m1-<slug>` (full GitHub) (GIT-02, GIT-03). `scripts/doctor` on the host: a
+   failure is fixed first, and a build cache without a limit is set up now with the user (`aquarium-operations` §9),
+   before the builds of the setup fill the disk.
 2. **Check the start (SET-02):** `scripts/setup check --plan records/plan.md`. It finds a remote to the template, a
    damaged `[standards]`, an open mandatory item and a block table that contradicts the answers. The conditions it
    cannot see (data changed, further targets, notifications, data amount) the agent checks against PLN-05.

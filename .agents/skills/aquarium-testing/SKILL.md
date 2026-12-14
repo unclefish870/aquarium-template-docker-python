@@ -114,6 +114,10 @@ to Aquarium Core beyond its Markdown and registers runs them again, and `full` t
   gates are due: then run the same command on the host.
 - A red gate names its stage. Fix the cause, repeat that stage or test, then `check` again; never a second full run
   to see whether it was chance.
+- Before `full`, `mutation` and every image build the gates check the room (`scripts/doctor --space`) and stop below
+  15 GiB free for the engine or, under WSL2, on the Windows drive: a build that fills the disk stops WSL mid-run. Show
+  the user what it names; a prune needs the user's yes (`aquarium-security` §9), and a build cache without a limit is
+  set up as `aquarium-operations` §9 says. Never run a heavy gate around the check.
 - Single tests while working: `scripts/dev pytest tests/unit/modules/invoices`, `scripts/dev scripts/vue.py related
   src/invoices/InvoicesView.vue`. They are for the loop; `check` decides whether the step is done.
 

@@ -15,8 +15,9 @@ nothing else (CTR-01):
 | macOS | a Linux VM | the options below, as equals |
 
 **Before the first build** `scripts/doctor` checks the host and names the fix for each failure: Docker, Compose and
-buildx, the kernel (5.3 or newer), the architecture, the memory (1 GiB at least), the clock, the free space, and notes
-on licenses, rootless Docker, SELinux and a project on a Windows drive.
+buildx, the kernel (5.3 or newer), the architecture, the memory (1 GiB at least), the clock, the free space (under
+WSL2 also on the Windows drive that holds WSL's virtual disk), the limit of the build cache, and notes on licenses,
+rootless Docker, SELinux and a project on a Windows drive.
 
 **macOS.** Which VM is a preference (PRI-09): the agent presents the options with a line each, its license and its
 consequences, and recommends none. If a Docker solution is already set up, it asks nothing and only names that

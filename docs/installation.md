@@ -2,11 +2,11 @@
 
 ## Overview
 
-For everyone who installs the program: the shortest path from a computer without Docker to a running program first,
-then the Linux environment of each kind of computer, the check of a computer, the volumes and their owner, ports,
-the values in `.env`, the time zone, secrets, updates and the way back, a move to a new computer, removal, other
-systems such as a NAS, and a reverse proxy with HTTPS. Running it day by day (logs, jobs, status, capacity) is in
-[operations.md](operations.md); every setting is in [configuration.md](configuration.md).
+For everyone who installs the program: the shortest path from a computer without Docker to a running program first, then
+the Linux environment of each kind of computer, the check of a computer, disk space and Docker's build cache, the
+volumes and their owner, ports, the values in `.env`, the time zone, secrets, updates and the way back, a move to a new
+computer, removal, other systems such as a NAS, and a reverse proxy with HTTPS. Running it day by day (logs, jobs,
+status, capacity) is in [operations.md](operations.md); every setting is in [configuration.md](configuration.md).
 
 ## From nothing to a running program
 
@@ -118,7 +118,8 @@ lower case by default. What that means for development is in [development.md](de
 Ubuntu, Fedora, Arch and their relatives), Windows with WSL2 and macOS with a Linux VM. The kernel, the architecture,
 the memory and the clock come from the Docker engine, since on macOS and with Docker Desktop the containers run in a VM
 and the VM is what counts. Every line says `ok`, `note`, `warning` or `failed`, with the fix for this system below a
-warning or a failure; it exits with `1` only when a check failed.
+warning or a failure; it exits with `1` only when a check failed. `scripts/doctor --space` checks only the room and the
+build cache; `scripts/gates` runs it before `full`, `mutation` and every image build and stops when it fails.
 
 | Check | Fails or warns when |
 | --- | --- |
@@ -128,8 +129,70 @@ warning or a failure; it exits with `1` only when a check failed.
 | architecture | the engine is neither x86-64 nor ARM64 (failed); the engine differs from the computer, so the images run emulated (warning) |
 | memory | the engine has less than 1 GiB: below it, the program does not run stably (failed) |
 | clock | the engine's clock is more than 5 seconds off the computer's, or under WSL off Windows' (warning) |
-| space | less than 10 GiB free for the project, 30 GiB for the Docker engine, 40 GiB when both share one file system (warning) |
+| space | less than 10 GiB free for the project, 30 GiB for the Docker engine, 40 GiB when both share one file system (warning); less than 15 GiB for the engine (failed) |
+| Windows drive | under WSL2, less than 30 GiB free on the Windows drive that holds WSL's virtual disks (warning), less than 15 GiB (failed): inside WSL, `df` shows the room the virtual disk may grow to, not what the drive has |
+| build cache | Docker's build cache has no limit (warning), or holds more than 100 GiB (warning) |
 | notes | the license of Docker Desktop or OrbStack, rootless Docker, SELinux in Docker, a project on a Windows drive under WSL |
+
+## Disk space and Docker's build cache
+
+Every build leaves its layers in Docker's build cache, so the next build is fast. Docker removes old ones only when
+the cache has a limit, and a fresh Docker Engine has none: over weeks of building, the cache grows to hundreds of GiB
+until the disk is full. On Windows, WSL then stops in the middle of a run, because WSL's virtual disk lives in a file
+on drive C: and grows with it. Set the limit once on every computer that builds; `scripts/doctor` warns while it is
+missing.
+
+**Setting the limit.** The Docker engine reads it from its `daemon.json`:
+
+```json
+{ "builder": { "gc": { "enabled": true, "defaultMaxUsedSpace": "50GB", "defaultMinFreeSpace": "20GB", "defaultReservedSpace": "10GB" } } }
+```
+
+`defaultMaxUsedSpace` is the most the cache may hold, `defaultMinFreeSpace` makes Docker clean up as soon as the disk
+has less free, and `defaultReservedSpace` is what it always keeps. Older guides name `defaultKeepStorage`: newer Docker
+engines read it only as the room to keep, not as a limit.
+
+| Docker | Where the limit goes |
+| --- | --- |
+| Docker Engine (Linux, WSL2) | `/etc/docker/daemon.json`; when the file exists, add the `"builder"` entry to it instead of replacing it. Then `sudo systemctl restart docker` |
+| Docker Desktop | Settings, Docker Engine: add the `"builder"` entry, then Apply & restart |
+| Colima | `colima start --edit`, the same entry under the key `docker:` |
+
+`docker buildx inspect` shows the rules: the last one, for every record, names `Max Used Space: 50GiB`.
+
+**Making room now.** `docker system df` shows what Docker uses. `docker builder prune -a` removes the build cache
+(the next build takes longer), `docker image prune` the images no container uses. Projects that are gone may leave
+volumes behind: `docker volume ls`, then `docker volume rm <name>` for each you are sure of.
+
+**Giving the room back to Windows.** WSL's virtual disk (`ext4.vhdx`) grows with every file and does not shrink when
+files go, so drive C: stays full after a prune. To shrink it:
+
+1. Close VS Code (every window) and every terminal of WSL; VS Code would start WSL again at once.
+2. Open PowerShell as administrator and find the disk:
+
+   ```powershell
+   Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss | Get-ItemProperty | Select-Object DistributionName, BasePath
+   ```
+
+   The file is `ext4.vhdx` in the `BasePath` of the distribution.
+3. `wsl --shutdown`, then `wsl -l -v` must show the distribution as `Stopped`.
+4. `diskpart`, and in its window, with the path of step 2:
+
+   ```text
+   select vdisk file="<BasePath>\ext4.vhdx"
+   attach vdisk readonly
+   compact vdisk
+   detach vdisk
+   exit
+   ```
+
+Docker Desktop keeps its data on a virtual disk below `%LOCALAPPDATA%\Docker\wsl`; quit Docker Desktop and shrink it
+the same way. WSL can also give room back by itself with a sparse virtual disk (`wsl --manage <distribution>
+--set-sparse true`), but Microsoft turned that off in WSL 2 for possible data loss and offers it again only as an
+experiment; keep to the steps above.
+
+**Logs.** Docker also keeps what a container writes in a log file that grows as long as the container runs.
+`compose.yaml` and every other Compose file of the program limit it to three files of 10 MB.
 
 ## Volumes
 
