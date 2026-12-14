@@ -188,9 +188,15 @@ system; it exits `1` only on a failure. The agent runs it when the user sets up 
 visible reason, reads every warning to the user, and changes the host only with the user's yes (`aquarium-container`
 §6). A build cache without a limit grows until the disk is full and, under WSL, stops WSL in the middle of a run: the
 agent shows the user the `daemon.json` entry doctor names, which needs `sudo` or Docker's settings, and checks it
-afterward with doctor. `scripts/doctor --space` is the part `scripts/gates` runs before heavy runs. The table of
-checks is in `docs/installation.md` "Checking a computer", the limit and how to give room back to Windows in "Disk
-space and Docker's build cache".
+afterward with doctor. Everything of the project in Docker has an expiry date (CTR-17): pinned images while
+`targets.toml` pins them, the project's own images and Compose objects while current, a test run's leftovers
+(`aquarium-e2e-*`) for 7 days, older pins and builds at once. doctor names each expired item with its command, and
+under WSL2 a virtual disk far larger than what it holds; the agent reads them to the user, removes only after the
+user's yes, and never touches Docker objects of other programs. These limits hold on Linux and macOS as well, not only
+under WSL: the build cache needs its limit everywhere, and the disk file of a Mac's Docker VM does not shrink by
+itself either. `scripts/doctor --space` is the part `scripts/gates` runs before heavy runs. The table of checks is in
+`docs/installation.md` "Checking a computer", the limit and how to give room back in "Disk space and Docker's build
+cache", the classes in "Leftovers in Docker".
 
 ## 10. Commands
 

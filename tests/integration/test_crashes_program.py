@@ -14,7 +14,6 @@ import logging
 import multiprocessing
 import os
 import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -46,6 +45,7 @@ from conftest import ROOT
 from databases import live
 from fakes.documents import send
 from load_test import PASSWORD, Browser
+from ports import free_port
 
 # Writers that queue behind SQLite's write lock fill the workers' short places without burning
 # every CPU core on a 4-core host (which would legitimately trigger `cpu_full` before `web-4`).
@@ -100,22 +100,17 @@ class Serving:
         return (self.config / "web" / "setup_code").read_text(encoding="ascii").strip()
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
-
-
 @pytest.fixture(scope="module")
 def serving(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Serving]:
     root = tmp_path_factory.mktemp("crashes")
     folders = {name: root / name for name in ("config", "backups", "secrets", "data")}
     for folder in folders.values():
         folder.mkdir()
-    port = _free_port()
+    port = free_port()
     paths = {"program": str(ROOT), **{name: str(path) for name, path in folders.items()}}
     environ = {**os.environ, PATHS_VARIABLE: json.dumps(paths)}
     command = [sys.executable, str(ROOT / "tests" / "support" / "serving.py"), str(port)]
+    command.append(str(free_port()))  # aquarium:block external-access
     process = subprocess.Popen(command, env=environ)  # noqa: S603 - the test's own script
     try:
         serving = Serving(

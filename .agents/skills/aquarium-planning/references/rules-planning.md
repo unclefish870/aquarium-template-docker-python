@@ -61,7 +61,11 @@ PLN-07 says when the tool shows fewer questions or options than they need.
    build time and a second CI runner. The assistant adds one sentence on how the user finds out what their devices use,
    as help for the choice, not as a recommendation.
 5. **AI tools** (`ai_tools`, fact, multiple choice): every AI tool the user works with. The answer decides which
-   pointer files stay (SET-05).
+   pointer files stay (SET-05). With the question the assistant says in one or two sentences, without glossing over
+   it, that Aquarium also works with a local model (a language model on the user's own computer, in a tool that can
+   use one): there is no API budget and no running token cost, but the work can take considerably longer, and on more
+   complex tasks the agent may go around in circles, so that the user has to stop it, correct it or start it again,
+   which happens with strong cloud models much more rarely or not at all. A local model changes no rule and no check.
 
 The kinds follow PRI-09: no recommendation on the language, the kind of start, the targets, the architecture or the
 tools.

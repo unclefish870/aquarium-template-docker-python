@@ -63,6 +63,16 @@ Budget:
 - **Entspannt mit dem Abo:** Wer sich Zeit lässt, kommt mit den üblichen Abos von Claude, ChatGPT oder Gemini gut
   zurecht. Ist ein Zeitfenster aufgebraucht, wartet man, bis es zurückgesetzt wird. Reicht das Wochenlimit nicht, macht
   man Pause und arbeitet in der nächsten Woche weiter.
+- **Ohne Token-Kosten mit einem lokalen Modell:** Aquarium läuft auch mit einem Sprachmodell, das auf eurem eigenen
+  Rechner arbeitet, in einem KI-Werkzeug, das eines nutzen kann. Ihr braucht kein API-Budget und zahlt nichts pro
+  Token. Dafür kann die Arbeit deutlich länger dauern, und bei komplexeren Aufgaben kann sich der Agent im Kreis
+  drehen: Dann stoppt ihr ihn selbst, korrigiert ihn oder startet ihn neu. Mit starken Cloud-Modellen kommt das
+  deutlich seltener vor, oft gar nicht.
+
+Wenn der Plan entsteht, fragt euch euer Agent außerdem, ob er allein oder mit mehreren Agenten zugleich arbeiten soll.
+Mehrere Agenten sind schneller, weil sie an Teilen nebeneinander arbeiten, verbrauchen aber deutlich mehr Tokens,
+kosten mehr und erreichen die Grenzen eines Abos viel früher. Ihr entscheidet, und euer Agent startet den gewählten
+Modus.
 
 ## Zum Schluss
 

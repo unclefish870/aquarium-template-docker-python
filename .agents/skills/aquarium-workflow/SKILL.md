@@ -54,12 +54,15 @@ the map of all skills are there. Tests and gates are in `aquarium-testing`; the 
   (also the technical questions, bundled with recommendations; clearly the longest). Rules and quality are the same in
   every mode. Autonomous mode carries the deviation authority, named when the user picks it (AUT-05).
 - **The working agreement** (AUT-04): checks during the build, report pauses, user acceptance, independent review, a
-  new session per milestone, helper agents at the same time (AUT-12), who commits, who merges, the playground on the
-  agent's initiative, installations in the dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
+  new session per milestone, who commits, who merges, the playground on the agent's initiative, installations in the
+  dev environment. Expert questions with a recommendation, preferences as equals; autonomous mode derives the
   report pauses, the acceptance, the commits and the merges.
 - **Planned stops for usage limits** (AUT-04), asked in every mode: straight through, after every milestone, every
   step, or every part of a step. At every stop the stop report (where, done, missing, estimate), then wait; it asks
   nothing. Near the tool's limit the agent stops at the next resumable point even without an agreed stop.
+- **Single-agent or multi-agent mode** (AUT-04, AUT-12) is asked in planning in every mode, never recommended, with
+  the trade: faster through parallel work, but considerably more tokens, higher costs and the rate and usage limits
+  reached much sooner. No helper before the answer or in single-agent mode.
 - **A change** of the mode or the agreement takes one sentence of the user's; it goes into the plan and the decisions.
 
 Wording for the user and the stop report: [guide-modes.md](references/guide-modes.md).
@@ -104,6 +107,10 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
   to deviate under all six criteria of AUT-07 with an ADR; then the criterion counts as not met and the rest goes on.
   The block list is never crossed (AUT-08); questions only the user can answer are collected (AUT-10), and the final
   report opens with the deviation log (AUT-11).
+- **A red run outside an open branch** (`full`, `mutation` or any other test run after a milestone end or an
+  update) is fixed at once (GIT-13): without GitHub directly on `main` with a commit `fix: …`; with GitHub on a branch
+  `fix/<slug>` from `main`, the red run again until everything is green, then commit, pull request, merge, and the
+  branch deleted on GitHub and locally.
 - **An attempt** is a change with its result written down, not the same red run repeated. A gate is never weakened, a
   test never deleted to turn green.
 
@@ -116,7 +123,8 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).
 3. **The version step** as the last commit: `chore(version): set version X.Y.Z` (GIT-07, `aquarium-release` §3).
 4. **Without GitHub:** the annotated tag on `main`. **With GitHub:** push, pull request, CI green, "Create a merge
-   commit", the tag on the merge commit, the branch deleted; within `permissions` (GIT-07, GIT-10).
+   commit", the tag on the merge commit, the branch deleted on GitHub and locally, also after the user's merge;
+   within `permissions` (GIT-07, GIT-09, GIT-10).
 5. **Stop** where the report pauses, the user acceptance or the planned stops say; a new session for the next
    milestone when the agreement says so.
 
@@ -130,8 +138,8 @@ Commands: [guide-git.md](references/guide-git.md) §3.
 - **End:** the step finished or named as uncommitted, "Current state" right, the session summary in
   `records/sessions/` committed on its own as `chore(records): …`, a short word to the user.
 - **Another tool or person** continues from the same files; nothing important lives only in the chat.
-- **Helper agents** (AUT-12) only for a part with its own files and a finished interface, at most two at once unless
-  the agreement says otherwise, each with a written brief and only `fast`; after two failed attempts at a red test
+- **Helper agents** (AUT-12) only in multi-agent mode, only for a part with its own files and a finished interface, at
+  most two at once unless the user named another number, each with a written brief and only `fast`; after two failed attempts at a red test
   it reports back. Shared files and calculation rules stay with one agent; "Current state" names who works on what.
 
 Details, the table for files that disagree, the progress overview: [guide-sessions.md](references/guide-sessions.md).
@@ -200,10 +208,11 @@ project (PRI-06).
 | GIT-06 | The correction loop stops after three rounds or a plan change | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-07 | Milestone end: the version step and tag; with GitHub the merge commit | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-08 | Commit messages: Conventional Commits, 50/72, English, `Refs:` | [rules-git-workflow.md](references/rules-git-workflow.md) |
-| GIT-09 | Three variants: local only, local first, full GitHub | [rules-git-workflow.md](references/rules-git-workflow.md) |
+| GIT-09 | Three variants: local only, local first, full GitHub; every merged branch deleted on GitHub and locally | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-10 | Push and publish only within `permissions`; a first publication needs the user's go | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-11 | Branch protection on GitHub, set with permission | [rules-git-workflow.md](references/rules-git-workflow.md) |
 | GIT-12 | Every step, milestone and session ends resumable | [rules-git-workflow.md](references/rules-git-workflow.md) |
+| GIT-13 | A red run outside an open branch is fixed at once: on `main` without GitHub, on `fix/<slug>` with GitHub | [rules-git-workflow.md](references/rules-git-workflow.md) |
 
 Close by: PRI-06, PRI-09, PRI-15 (in `aquarium-main`); PLN-05, PLN-10, PLN-13, PLN-20 (in `aquarium-planning`);
 QUA-10, QUA-11, QUA-14 (in `aquarium-testing`); QUA-15 (in `aquarium-code-quality`); DOC-09, DOC-11, DOC-14 (in

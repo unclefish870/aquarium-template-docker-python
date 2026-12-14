@@ -27,7 +27,6 @@ from browsing import (
     PASSWORD,
     Running,
     backup,
-    free_port,
     rgb,
     run,
     serving,
@@ -36,6 +35,7 @@ from browsing import (
     watched,
 )
 from conftest import PROGRAM_NAME, ROOT, program_with
+from ports import free_port
 
 pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 

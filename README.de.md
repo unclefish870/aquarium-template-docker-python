@@ -428,10 +428,11 @@ Abnahmekriterien auf, lässt den Plan in einem frischen Kontext prüfen und wart
 Schritt für Schritt: zuerst ein Test, ein Commit je Schritt, grüne Gates, bevor es weitergeht. Du wählst, wie viel er
 unterwegs fragt: `autonomous`, `guided` oder `expert`.
 
-**Das Regelwerk.** 23 Skills enthalten 300 Regeln. Jede Regel hat eine ID, eine Begründung, die verworfenen
-Alternativen mit ihrem Grund und die Angabe, wann sie gilt. Ein Agent, der es anders machen möchte, kann nachlesen,
-warum nicht. Er trägt nicht alle auf einmal mit sich: Er lädt die Skills, die zur Phase und zum Thema gehören. Der
-Einstieg ist [`AGENTS.md`](AGENTS.md), die Skills liegen in [`.agents/skills`](.agents/skills).
+**Das Regelwerk.** Für die einzelnen Bereiche von Aquarium gibt es eigene Skills und Regeln. Jede Regel hat eine ID,
+eine Begründung, die verworfenen Alternativen mit ihrem Grund und die Angabe, wann sie gilt. Ein Agent, der es anders
+machen möchte, kann nachlesen, warum nicht. Er trägt nicht alle auf einmal mit sich: Er lädt die Skills, die zur Phase
+und zum Thema gehören. Der Einstieg ist [`AGENTS.md`](AGENTS.md), die Skills liegen in
+[`.agents/skills`](.agents/skills).
 
 **Leitplanken, an denen ein falscher Weg scheitert.** Regeln allein sind nur eine Hoffnung. Diese Prüfungen sorgen
 dafür, dass sie halten:

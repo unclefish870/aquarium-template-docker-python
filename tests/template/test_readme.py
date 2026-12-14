@@ -27,7 +27,6 @@ _FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 _MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)\)")
 _HTML_LINK = re.compile(r'(?:href|src|srcset)="([^"]+)"')
 _HEADING = re.compile(r"^#{1,6} +(.+?) *$", re.MULTILINE)
-_RULE = re.compile(r"^## [A-Z]{2,3}-\d+ ", re.MULTILINE)
 _TEST = re.compile(r"^(?:async )?def test_", re.MULTILINE)
 _CASE = re.compile(r"^\s*(?:it|test)(?:\.each\([^)]*\))?\(", re.MULTILINE)
 _CLAIM = re.compile(
@@ -138,12 +137,9 @@ def test_the_german_notes_before_the_start_have_the_structure_of_the_english_one
 
 def test_the_counts_of_the_readme_are_those_of_the_repository() -> None:
     readme = _readme()
-    skills = list((ROOT / ".agents/skills").glob("aquarium-*/SKILL.md"))
-    rules = sum(
-        len(_RULE.findall(path.read_text(encoding="utf-8")))
-        for path in (ROOT / ".agents/skills").glob("*/references/rules-*.md")
-    )
-    assert f"{len(skills)} skills hold {rules} rules" in readme
+    assert "There are specific skills and rules for each area of Aquarium." in readme
+    # the numbers of skills and rules change too often to be named
+    assert re.search(r"\b\d+ (?:skills|rules)\b", readme) is None
 
     assert f"There are {len(FIXED)} of them" in readme  # the fixed verbs of CLI-04
 

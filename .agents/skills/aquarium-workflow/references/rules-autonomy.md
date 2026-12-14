@@ -99,6 +99,13 @@ ones that were not.
 with equal options and count only when the user chooses. The scope is not part of the agreement; it is a mandatory
 item of its own (PLN-19).
 
+**Single-agent or multi-agent mode** is asked explicitly before the build, in every mode, and never derived: the agent
+asks whether it works alone or with helper agents (AUT-12) and explains the choice in plain words with the question:
+several agents work on independent parts at the same time, so the build gets faster; in return they use considerably
+more tokens, cost considerably more (API budget), and reach the rate limits and the usage limits of a subscription
+much sooner, so that the work may stop until a limit resets. Until the user has answered, the agent starts no helper;
+after the answer it works in the chosen mode. The user may change it at any time with one sentence.
+
 | Question | Options | Kind | Recommendation |
 | --- | --- | --- | --- |
 | Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `full` at the milestone end); the options come from `testing`, not asked twice |
@@ -107,7 +114,7 @@ item of its own (PLN-19).
 | User acceptance | at milestones with a visible result / no | preference | – |
 | Independent review | per step / per milestone / only at the end | expert question | per milestone |
 | New session per milestone | yes / no | expert question | yes |
-| Helper agents at the same time (AUT-12) | none / at most two / another number the user names | expert question | at most two |
+| Single-agent or multi-agent mode (AUT-12) | single agent / multi-agent with at most two helpers at the same time / multi-agent with another number the user names | mandatory question, preference | – : asked in every mode, autonomous included, with the gain and the costs; never covered by "everything as recommended" |
 | Step commits | agent autonomously / agent prepares, user commits | preference | – |
 | Milestone merge | agent autonomously / after the user's review / user | preference | – |
 | Playground on the agent's own initiative (PLN-20) | allowed / only after asking | preference | – |
@@ -151,7 +158,9 @@ work has a better answer that the rules know. Fixing all of it up front avoids f
 
 **Rejected alternatives.** "Fixed rhythm for everyone": a beginner and an expert need different checkpoints. "Agree on
 these points ad hoc": unclear expectations turn into frustration mid-build. "A recommendation on every point": pauses,
-commits and merges depend on the user's time and trust, not on expertise (PRI-09).
+commits and merges depend on the user's time and trust, not on expertise (PRI-09). "Helper agents as an expert
+question with a recommendation": speed against tokens, budget and limits is the user's trade, not a question of
+expertise, and a user who only took the recommendation would meet the costs without having chosen them.
 
 **Applies when.** Planning; the agreement then applies throughout the build.
 
@@ -310,15 +319,18 @@ report says so.
 
 ## AUT-12 Several agents only where they pay off
 
-**Rule.** The agent may hand parts of the work to helper agents (sub-agents, parallel sessions, worktrees) where its
-tool offers them, within these limits:
+**Rule.** Whether the agent works alone (single-agent mode) or with helper agents (multi-agent mode: sub-agents,
+parallel sessions, worktrees, where its tool offers them) is the user's choice in planning (AUT-04): asked explicitly
+with the gain (faster through parallel work) and the costs (considerably more tokens, higher costs, rate limits and
+usage limits reached much sooner), never decided by the agent. Before the answer, and in single-agent mode, there are no
+helpers. In multi-agent mode these limits hold:
 
 1. **Only bounded parts.** A helper gets a part with its own files and a finished interface: a module of its own, a
    page against an existing API, the tests of a finished port. Shared files stay with the main agent: the migrations,
    the wiring in `bootstrap.py`, the texts and translations, the command catalog, `records/` and `AGENTS.md`. Business
    logic with calculation rules (money, periods, rounding, imports and their mapping) is built by one agent at a time,
    never split between agents.
-2. **At most two helpers at the same time**, unless the working agreement names another number (AUT-04). Each one
+2. **At most two helpers at the same time**, unless the user named another number with the mode (AUT-04). Each one
    costs tokens, memory and processor time, and every handover costs the main agent's attention.
 3. **A short written brief.** Each helper gets the step and its criterion IDs, the files it may change, the interface
    it builds against, and that it runs only `scripts/gates fast` (QUA-14). It reads its module and the skill for its
@@ -344,4 +356,5 @@ helpers as the tool allows": the machine is overloaded, the token use explodes a
 lets only one of them run at a time (QUA-14). "The main agent reviews the helpers' work": it is not independent of the
 plan it made.
 
-**Applies when.** The build phase, as soon as the agent works with more than itself; in every mode.
+**Applies when.** The question in planning; the build phase, as soon as the agent works with more than itself; in every
+mode.

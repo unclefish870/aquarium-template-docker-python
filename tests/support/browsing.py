@@ -14,7 +14,6 @@ import os
 import platform
 import re
 import signal
-import socket
 import subprocess
 import sys
 import time
@@ -31,6 +30,7 @@ from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from app.entrypoints.web.theme import Theme, load_theme
 from app.kernel.paths import PATHS_VARIABLE
+from ports import free_port
 from project_pages import PROJECT_PAGES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -139,13 +139,6 @@ def _wait_until_it_answers(base: str, serving: subprocess.Popen[bytes]) -> None:
             time.sleep(0.2)
 
 
-def free_port() -> int:
-    """A port no program listens on now."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
-
-
 def environ(
     config: Path, data: Path, program: Path = ROOT, variables: Mapping[str, str] | None = None
 ) -> dict[str, str]:
@@ -167,6 +160,7 @@ def serving(
     """
     port = free_port()
     command = [sys.executable, str(ROOT / "tests" / "support" / "serving.py"), str(port)]
+    command.append(str(free_port()))  # aquarium:block external-access
     # The test's own script.
     process = subprocess.Popen(command, env=environ(config, data, program, variables))  # noqa: S603
     base = f"http://127.0.0.1:{port}"

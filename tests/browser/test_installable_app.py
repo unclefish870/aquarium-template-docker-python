@@ -20,8 +20,9 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 import https_proxy
-from browsing import ROOT, Running, free_port, serving, set_up, stop_the_clock, watched
+from browsing import ROOT, Running, serving, set_up, stop_the_clock, watched
 from conftest import PROGRAM_NAME
+from ports import free_port
 
 pytestmark = pytest.mark.serial  # changes the built sw.js, which every serve shares, for a moment
 
