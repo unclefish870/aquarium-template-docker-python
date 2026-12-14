@@ -215,6 +215,32 @@ def test_a_call_whose_announcer_ended_before_its_process_ran_is_given_up(places:
     assert steward.counts.lost == {"ended": 1}
 
 
+def test_a_call_whose_process_ended_waits_for_its_living_announcer(places: Places) -> None:
+    """BAK-04, DAT-11: `serve` ended the call's process for a restore's switch; its parent asks
+    to start it again and gets 503 until the switch is over, however long that takes. The call
+    stays while the parent lives, and goes once the parent is gone too."""
+    clock = _Clock()
+    alive = {7: True, 40: True}
+    steward = CallSteward(places, clock=clock, alive=lambda pid: alive[pid])
+    key = steward.begin(
+        {"kind": COMMAND, "what": "restore", "pid": 7, "parent": 40, "restartable": True}
+    )
+    alive[7] = False
+    for _ in range(3):  # a long switch
+        steward.sweep()
+        clock.now += steward_module.LOST_SECONDS
+    assert key in steward.calls
+    assert steward.ended(key, signal=15) is True  # the switch is over: it starts again
+    steward.running(key, 8)
+    alive[8] = False
+    alive[40] = False
+    steward.sweep()
+    clock.now += steward_module.LOST_SECONDS
+    steward.sweep()
+    assert key not in steward.calls
+    assert steward.counts.lost == {"ended": 2}
+
+
 def test_the_counts_name_the_calls_that_run_as_workers(places: Places) -> None:
     steward = CallSteward(places)
     steward.begin({"kind": COMMAND, "what": "status"})

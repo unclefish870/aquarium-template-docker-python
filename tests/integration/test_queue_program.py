@@ -22,7 +22,7 @@ from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.requester import TERMINAL, Requester
 from app.kernel.threads import ProgramThread
 from app.modules.jobs import JobExecutor, JobState
-from app.platform import locks
+from app.platform import locks, restore_handover
 from app.platform.audit import Way
 from conftest import Run
 from databases import live
@@ -237,3 +237,56 @@ def test_wait_stays_until_the_job_process_releases_its_lock(cli: Cli, paths: App
     assert ended is not None
     assert ended.state is JobState.FINISHED
     assert job not in app.queue.store.running()
+
+
+def test_wait_stays_while_serve_still_switches_the_restore_its_job_handed_over(
+    cli: Cli, paths: AppPaths
+) -> None:
+    """BAK-04, DAT-11: the restore's job process ended for the switch and let go of its lock;
+    the command line waits for `serve`, which ends it and starts it again, and never reports the
+    job interrupted while the switch is still to come."""
+    cli("status")
+    app = _program(paths)
+    assert app.queue is not None
+    command = app.command_by_key("restore")
+    job = app.queue.submit(command, {"name": "x.tar.gz"}, requester=TERMINAL, way=Way.CLI)
+    taken = app.queue.store.take(job)
+    assert taken is not None
+    serve = locks.take(paths.instance_lock)
+    assert serve is not None
+    restore_handover.write(
+        paths.run,
+        restore_handover.Handover(
+            by=restore_handover.SERVE,
+            pid=0,
+            job=job,
+            name="x.tar.gz",
+            folder=".restore-1",
+            loaded=None,
+            part=None,
+            files=1,
+            safety="s.tar.gz",
+            exit_code=0,
+            result="{}",
+        ),
+    )
+    os.close(taken.lock)  # the worker ended the job's process before the switch
+    switched = threading.Event()
+
+    def switch_later() -> None:
+        time.sleep(1.0)
+        switched.set()
+        restore_handover.remove(paths.run)
+
+    thread = threading.Thread(target=switch_later)
+    thread.start()
+    try:
+        output = Output(io.StringIO(), io.StringIO(), app.translator, no_color=True)
+        ended = run._wait(app, job, lambda: False, output)
+        after_the_switch = switched.is_set()
+    finally:
+        thread.join(5)
+        os.close(serve)
+        restore_handover.remove(paths.run)
+    assert after_the_switch
+    assert ended is not None
