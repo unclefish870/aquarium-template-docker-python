@@ -305,9 +305,18 @@ _LOG_110 = (
 )
 
 
+# A pull request for every commit of `_released_tree` that the page lists.
+_PULLS = {
+    "feat(jobs): add a pause button": 6,
+    "fix: keep the order of the list (grace)": 7,
+    "docs: explain the backup": 9,
+    "feat!: drop the old API": 10,
+}
+
+
 def test_a_later_release_lists_its_commits_with_authors_and_pull_requests(tmp_path: Path) -> None:
     tree = _released_tree(tmp_path)
-    github = _GitHub(tree, {"fix: keep the order of the list (grace)": 7}, earlier={"ada"})
+    github = _GitHub(tree, _PULLS, earlier={"ada"})
     notes = rel.render_release_notes(tree, "1.1.0", github=github)
     repo = "https://github.com/example/tpl"
 
@@ -321,14 +330,7 @@ def test_a_later_release_lists_its_commits_with_authors_and_pull_requests(tmp_pa
     assert (
         changed.index("### Added") < changed.index("### Fixed") < changed.index("### Documentation")
     )
-    sha = subprocess.run(
-        ["git", "log", "-1", "--format=%H", "HEAD~1"],  # noqa: S607
-        cwd=tree,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    assert f"- Explain the backup by @ada in [`{sha[:7]}`]({repo}/commit/{sha})" in changed
+    assert f"- Explain the backup by @ada in [#9]({repo}/pull/9)" in changed
     assert f"- Keep the order of the list (grace) by @grace in [#7]({repo}/pull/7)" in changed
     assert "- **Breaking:** Drop the old API by @ada" in changed
     assert "playground" not in notes
@@ -342,19 +344,69 @@ def test_a_later_release_lists_its_commits_with_authors_and_pull_requests(tmp_pa
     assert not re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", notes)  # no emojis
 
 
+class _Offline:
+    """GitHub that does not answer."""
+
+    def commit(self, sha: str) -> tuple[str | None, int | None]:  # noqa: ARG002 - GitHub's
+        return None, None
+
+    def contributed_before(self, login: str, ref: str) -> bool:  # noqa: ARG002 - GitHub's
+        return True
+
+
+def test_without_an_answer_of_github_the_page_stops_and_names_every_commit(
+    tmp_path: Path,
+) -> None:
+    tree = _released_tree(tmp_path)
+    with pytest.raises(ValueError, match=r"for 4 of 4 commits: [0-9a-f]{7} feat\(jobs\)") as error:
+        rel.render_release_notes(tree, "1.1.0", github=_Offline())
+    assert "no account" in str(error.value)
+    assert "--without-github" in str(error.value)
+
+
+def test_a_commit_without_a_pull_request_stops_the_page(tmp_path: Path) -> None:
+    tree = _released_tree(tmp_path)
+    pulls = {
+        subject: number
+        for subject, number in _PULLS.items()
+        if subject != "docs: explain the backup"
+    }
+    github = _GitHub(tree, pulls, earlier={"ada"})
+    with pytest.raises(
+        ValueError, match=r"for 1 of 4 commits: [0-9a-f]{7} docs: explain the backup"
+    ) as error:
+        rel.render_release_notes(tree, "1.1.0", github=github)
+    assert "(no pull request)" in str(error.value)
+
+
 def test_without_github_a_line_names_the_author_and_the_short_hash(tmp_path: Path) -> None:
     tree = _released_tree(tmp_path)
-
-    class Offline:
-        def commit(self, sha: str) -> tuple[str | None, int | None]:  # noqa: ARG002 - GitHub's
-            return None, None
-
-        def contributed_before(self, login: str, ref: str) -> bool:  # noqa: ARG002 - GitHub's
-            return True
-
-    notes = rel.render_release_notes(tree, "1.1.0", github=Offline())
+    notes = rel.render_release_notes(tree, "1.1.0", github=_Offline(), without_github=True)
     assert re.search(r"- \*\*jobs:\*\* Add a pause button by Ada in \[`[0-9a-f]{7}`\]", notes)
     assert "## New Contributors" not in notes
+    github = _GitHub(tree, {}, earlier={"ada"})
+    notes = rel.render_release_notes(tree, "1.1.0", github=github, without_github=True)
+    sha = subprocess.run(
+        ["git", "log", "-1", "--format=%H", "HEAD~1"],  # noqa: S607
+        cwd=tree,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    repo = "https://github.com/example/tpl"
+    assert f"- Explain the backup by @ada in [`{sha[:7]}`]({repo}/commit/{sha})" in notes
+
+
+def test_the_command_stops_without_github_and_goes_on_with_the_switch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree = _released_tree(tmp_path)
+    monkeypatch.setattr(rel, "GhCli", lambda *_args: _Offline())
+    args = ["--root", str(tree), "notes", "--version", "1.1.0"]
+    assert rel.main(args) == 1
+    assert "GitHub names no account or pull request" in capsys.readouterr().err
+    assert rel.main([*args, "--without-github"]) == 0
+    assert "Add a pause button by Ada" in capsys.readouterr().out
 
 
 def test_gh_cli_answers_none_when_gh_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -447,7 +499,7 @@ def test_footers_squash_merges_and_odd_subjects_are_handled_as_cliff_does(tmp_pa
     ):
         _git(tree, "commit", "-q", "--allow-empty", "-m", message)
     github = _GitHub(tree, {"fix: keep the order of the list (#7) (grace)": 7}, earlier={"ada"})
-    notes = rel.render_release_notes(tree, "1.1.0", github=github)
+    notes = rel.render_release_notes(tree, "1.1.0", github=github, without_github=True)
     assert "- **Breaking:** Rename the queue by @ada" in notes
     assert "without a type" not in notes  # not a Conventional Commit: left out as in cliff.toml
     assert "### Other\n\n- Tidy the imports by @ada" in notes
