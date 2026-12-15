@@ -1,13 +1,13 @@
 <!-- Template for the project README (DOC-04). The setup step replaces the template README with this file (SET-04).
-Keep the section order. Write it in the documentation languages (DOC-06); with English and German, add the notice and
-the complete German part below the English part. Remove sections 6 and 11 if they do not apply. The setup step keeps
+Keep the section order. Write it in the documentation languages (DOC-06); with several, add the notice and the
+complete part of each further language below the English part. Remove sections 6 and 11 if they do not apply. The setup step keeps
 the CI badge only with the GitHub CI and the release badge only for a project that publishes (REL-11). -->
 # <program_name>
 
 <One sentence: what the program does.>
 
-<!-- 2. Notice, only with English and German as documentation languages (DOC-06): one line in each language saying
-that the English part comes first and is authoritative, then the links [English](#english) · [Deutsch](#deutsch). -->
+<!-- 2. Notice, only with several documentation languages (DOC-06): one line in each language saying that the
+English part comes first and is authoritative, then a link to each part, such as [English](#english) · [Deutsch](#deutsch). -->
 
 [![CI](https://github.com/<owner>/<repo>/actions/workflows/ci.yml/badge.svg)](https://github.com/<owner>/<repo>/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/<owner>/<repo>)](https://github.com/<owner>/<repo>/releases)

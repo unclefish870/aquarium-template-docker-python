@@ -117,7 +117,8 @@ override-dependencies = ["uvicorn; sys_platform == 'never'"]
 adaptive-concurrency = { path = "toolchain/wheels/adaptive_concurrency-0.1.1-py3-none-any.whl" }
 tinydb-smartcache = { path = "toolchain/wheels/tinydb_smartcache-2.0.0-py3-none-any.whl" }
 
-# The languages of the documents (DOC-06): ["en"], ["en", "de"] or ["de"]; the structural test checks every document.
+# The languages of the documents (DOC-06): ["en"], English with further ones such as ["en", "de"], or one other such as
+# ["de"]; their headings are in config/build/doc_headings.toml, and the structural test checks every document.
 [tool.app.docs]
 languages = ["en"]
 
@@ -372,12 +373,14 @@ spawnve = "spawnve"
 # German names of the document frame (DOC-03)
 dokument = "dokument"
 ende = "ende"
+finnisch = "finnisch"
 ist = "ist"
 konfiguration = "konfiguration"
 lokal = "lokal"
 offen = "offen"
 programm = "programm"
 sie = "sie"
+spanisch = "spanisch"
 # wrong on purpose: input of tests
 abd = "abd"
 evnts = "evnts"

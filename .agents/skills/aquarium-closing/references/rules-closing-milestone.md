@@ -98,16 +98,15 @@ inconsistency, contradiction and outdated statement is fixed, not listed.
 
 ## FIN-05 Completeness in every documentation language
 
-**Rule.** If English and German are documentation languages, every human-readable document is complete in both, with
-the same structure (DOC-06). The agent reads both parts side by side, beyond the automatic test, and checks
-terms against `docs/glossary.md`. `CHANGELOG.md` has every version in both parts.
+**Rule.** With several documentation languages, every human-readable document is complete in each, with the same
+structure (DOC-06). The agent reads the parts side by side, beyond the automatic test, and checks terms against
+`docs/glossary.md`. `CHANGELOG.md` has every version in every part.
 
-**Why.** The automatic test checks the structure; only reading shows a German part that says less than the English
-one.
+**Why.** The automatic test checks the structure; only reading shows a part that says less than the English one.
 
 **Rejected alternatives.** "The test is enough": a translation can match the headings and still be incomplete.
 
-**Applies when.** Closing milestone, English and German as documentation languages.
+**Applies when.** Closing milestone, several documentation languages.
 
 ---
 

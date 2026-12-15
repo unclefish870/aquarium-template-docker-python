@@ -51,11 +51,11 @@ Every other value can come from the plan or from a flag; a flag wins:
 | --- | --- | --- |
 | `program_name` | `--name` | lowercase letters, digits and `-`, starting with a letter, at most 64 characters |
 | `start_kind` | `--start-kind new\|convert\|extend` | "new", "convert"/"Umbau", "extend"/"Erweiterung" |
-| `working_language` | `--working-language en\|de` | English or German |
+| `working_language` | `--working-language <code>` | one language, by its code or its name (English, Deutsch, French) |
 | `scope` | `--scope` | the six options of PLN-19 |
 | `architecture` | `--architecture x86_64\|aarch64\|both` | "x86", "amd64", "ARM64", "both"/"beide" |
-| `doc_languages` | `--doc-languages en\|en,de\|de` | the words English/Englisch, German/Deutsch, `en`, `de` |
-| `ui_languages` | `--ui-languages en\|en,de` | English always first (UI-15) |
+| `doc_languages` | `--doc-languages en,de` (codes, English first when chosen) | codes in backticks (`` `en`, `fr` ``), a list of codes, or the names in English, in the language itself or in German |
+| `ui_languages` | `--ui-languages en,de` | as `doc_languages`; English always first (UI-15) |
 | `license` | `--license` | an SPDX identifier, taken as it is when it has a version (`GPL-2.0-only`, `BSD-3-Clause`); the words MIT, Apache, GPL, AGPL, proprietary mapped to the shipped texts |
 | `permissions` | `--local-only`, `--local-first`, `--repository <url>`, `--publish yes\|no` | the variant by its words, the GitHub address and publishing from the answer |
 | `ci` | `--ci yes\|no` | yes or no, also in German; only with GitHub (local first or full GitHub); "no" removes `.github/workflows/ci.yml` (REL-06) |
@@ -137,7 +137,9 @@ setup (applied): myprog 0.0.0 (MIT)
 | `local only has no repository` | `--local-only` with `--repository` | one of the two is wrong; the plan decides |
 | `… is not a GitHub repository` | another Git host | the releases with the toolchain and the image mirrors need GitHub; with another host the project is local only (GIT-09) |
 | `a pre-release is published, and local only publishes nothing` | scope and variant contradict each other | correct the plan with the user (PLN-19) |
-| `the interface is always English, German comes second` | `ui_languages` without English first | UI-15 |
+| `the interface is always English first, other languages follow` | `ui_languages` without English first | UI-15 |
+| `… is no language code Django knows` | a language the program cannot speak, or a typo | the code from `django.conf.locale.LANG_INFO` (UI-15, DOC-06) |
+| `the plan has no step that translates the interface into …` | a UI language besides English and German without its step | add the step to M1, naming its texts file (UI-15, PLN-05) |
 | `toolchain/… is missing; run scripts/update_toolchain fetch` | an archived file that goes into Git is not on this machine | `scripts/update_toolchain fetch`, then again |
 | `… failed with exit code …` | `uv lock` or `npm install` failed, mostly the network | fix the cause, run again |
 

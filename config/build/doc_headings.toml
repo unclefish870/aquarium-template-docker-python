@@ -1,0 +1,38 @@
+# The headings of the program's documents in each documentation language (DOC-03, DOC-06, DOC-07): the setup step
+# writes the document skeletons with them, and the structural tests find the parts and sections of every document by
+# them. Every language in `[tool.app.docs] languages` of pyproject.toml has a table here; English and German ship
+# ready. The setup step gives another language a copy of the English table with the language's own name as `part`;
+# the agent then writes each heading in that language (aquarium-frontend, guide-languages.md §5).
+#
+# part: the heading of the language's part in a document of several languages (`## Deutsch`), the language's name in
+#   itself.
+# frame: the first section of a document in docs/, the five frame sections in their order, and the last (DOC-03).
+# map: the sentence of the `See also` link to docs/README.md.
+# planned: the word that marks a function of docs/functional-spec.md as planned, not built yet (PLN-10).
+# sections: the sections the tests look for, by their English heading.
+
+[en]
+part = "English"
+frame = ["Overview", "Configuration", "Usage", "Checking", "Good practice", "Development and operation", "See also"]
+map = "every document with one sentence"
+planned = "Planned"
+
+[en.sections]
+"Exit codes" = "Exit codes"
+"Log events" = "Log events"
+"Settings" = "Settings"
+"Tables" = "Tables"
+"What /config holds" = "What /config holds"
+
+[de]
+part = "Deutsch"
+frame = ["Überblick", "Konfiguration", "Benutzung", "Prüfen", "Gute Praxis", "Entwicklung und Betrieb", "Siehe auch"]
+map = "jedes Dokument mit einem Satz"
+planned = "Geplant"
+
+[de.sections]
+"Exit codes" = "Exit-Codes"
+"Log events" = "Log-Ereignisse"
+"Settings" = "Einstellungen"
+"Tables" = "Tabellen"
+"What /config holds" = "Was /config enthält"

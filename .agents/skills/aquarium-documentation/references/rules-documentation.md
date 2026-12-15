@@ -99,7 +99,7 @@ for the user and the agent, who share one working language.
 | `docs/build.md` | "Why the image brings everything" (PRI-15), where every file comes from, the waiting time, the archived rest and its size zones (REL-03), `targets.toml`, release flow, standards updates | always |
 | `docs/licensing.md`, `THIRD_PARTY_NOTICES.md` | license matrix, third-party components, source obligations | always |
 | `docs/patterns.md` | the project's own canonical patterns | once there is one |
-| `docs/glossary.md` | terms in English and German, the basis for consistent translations | German is a documentation language (DOC-07) |
+| `docs/glossary.md` | terms in every documentation language, the basis for consistent translations | a documentation language besides English (DOC-07) |
 | `docs/adr/` | architecture decision records | always |
 | `CHANGELOG.md` | generated from Conventional Commits; German part per DOC-06 | always |
 | `SECURITY.md` | how to report vulnerabilities | when the project publishes (REL-11) |
@@ -132,7 +132,7 @@ only a `README.md` when a folder is opened, and the documents are read on GitHub
 **Rule.** The README follows this order:
 
 1. name and one sentence on what the program does,
-2. the notice of both languages (English and German documents only, DOC-06),
+2. the notice of the languages (documents in several languages only, DOC-06),
 3. badges: CI, release, license,
 4. What it does (purpose, for whom),
 5. Features,
@@ -182,26 +182,29 @@ describes what was built, and it stays valid after the plan is done.
 
 ---
 
-## DOC-06 Documentation languages: English, English and German, or German
+## DOC-06 Documentation languages: English, English with further languages, or one other language
 
 **Rule.** The user chooses the languages of the program's documents (`doc_languages`, PLN-05), independent of the
-working language: English only (the default), English and German, or German only. The agent recommends English and
-German when the user speaks German, and advises against German only, which shuts out everyone else; the user
-decides. The choice is recorded in `pyproject.toml` as `[tool.app.docs] languages` (`["en"]`, `["en", "de"]` or
-`["de"]`), and the structural test checks every document against it.
+working language: English only (the default), English with further languages, or one language other than English.
+German ships ready; any other language Django knows the project adds itself. The agent recommends English and the
+user's language when the user speaks another, and advises against one language without English, which shuts out
+everyone else; the user decides. The choice is recorded in `pyproject.toml` as `[tool.app.docs] languages`
+(`["en"]`, `["en", "de"]`, `["en", "fr"]`, `["de"]`), the headings of each language in
+`config/build/doc_headings.toml`, and the structural test checks every document against both.
 
 - **One language:** the document is written in it; no notice, no language headings.
-- **English and German:** one file per document, English first and authoritative. Below the title a notice in both
-  languages says so, with links to both parts; then `## English`, the English part, a line `---`, `## Deutsch` and the
-  German part. Both parts are complete and structured the same: the same headings per level in the same order, the
-  same code blocks. Never "see the English version".
+- **Several languages:** one file per document, English first and authoritative. Below the title a notice in each
+  language says so, with links to every part; then one part per language in the chosen order, each under the
+  language's name in itself (`## English`, `## Deutsch`, `## Français`) and separated by a line `---`. All parts are
+  complete and structured the same: the same headings per level in the same order, the same code blocks. Never "see
+  the English version".
 - Commands, code, paths, key names and exit codes are identical and untranslated in every language.
 - Terms follow `docs/glossary.md` when German is a documentation language (DOC-07).
 - Always English, whatever the choice: generated references (`docs/cli.md`, `docs/openapi.json`), `LICENSE` (legal
   text), `AGENTS.md` and the skill (for agents), code, comments, commits, logs. The template ships its documents in
-  English only; the agent writes a German part or German documents when the user chose them.
-- `CHANGELOG.md`: the English part is generated from the commits; the agent writes a German part for every version
-  when German is a documentation language. A test checks that every version is in every part.
+  English only; the agent writes the parts or documents of the other languages the user chose.
+- `CHANGELOG.md`: the English part is generated from the commits; the agent writes the part of every other
+  documentation language for every version. A test checks that every version is in every part.
 - Not affected: the project records, which are written in the working language only (DOC-02), and the languages of
   the program's interface (`ui_languages`, UI-15).
 
@@ -213,20 +216,21 @@ authoritative version settles any difference.
 the documents": a German-speaking user may want English documents for a program others will use. "German only as a
 recommendation": the program could not be shared with anyone else.
 
-**Applies when.** Always; German parts only when the user chose them.
+**Applies when.** Always; parts in other languages only when the user chose them.
 
 ---
 
 ## DOC-07 Glossary for consistent terms
 
-**Rule.** When German is a documentation language (DOC-06), `docs/glossary.md` lists every technical and domain term
-with its English and German name. Every document uses these names.
+**Rule.** When a language besides English is a documentation language (DOC-06), `docs/glossary.md` lists every
+technical and domain term with its name in each documentation language, one column per language. Every document uses
+these names.
 
 **Why.** Without a glossary, the same thing gets three German names in three documents.
 
 **Rejected alternatives.** "Translate as you go": inconsistent by construction.
 
-**Applies when.** German is a documentation language.
+**Applies when.** A documentation language besides English.
 
 ---
 

@@ -8,7 +8,7 @@
 - `aquarium-architecture`: what the program consists of and where every piece of code belongs (`SKILL.md`, `rules-architecture.md`, `rules-blocks.md`, `guide-blocks.md`, `guide-design.md`, `guide-modules.md`, `guide-review.md`)
 - `aquarium-backend`: every program function as a use case and a catalog command, served by CLI, API, jobs and schedules (`SKILL.md`, `rules-cli.md`, `rules-jobs.md`, `rules-server.md`, `guide-commands.md`, `guide-jobs.md`, `guide-outside.md`)
 - `aquarium-data`: where every piece of data lives, how it is stored, kept, bounded and backed up (`SKILL.md`, `rules-backup.md`, `rules-data-formats.md`, `rules-persistence.md`, `guide-documents.md`, `guide-outside.md`, `guide-placement.md`, `guide-tables.md`)
-- `aquarium-frontend`: how the one Vue app is written (`SKILL.md`, `rules-web-app.md`, `guide-tables.md`, `guide-web-app.md`)
+- `aquarium-frontend`: how the one Vue app is written (`SKILL.md`, `rules-web-app.md`, `guide-languages.md`, `guide-tables.md`, `guide-web-app.md`)
 - `aquarium-ui`: how the interface looks and how people use it (`SKILL.md`, `rules-look.md`, `guide-design.md`, `guide-screens.md`)
 
 ---
@@ -6247,7 +6247,7 @@ a conditional change that loses, the clean-up's limit, the account cleanup run t
 
 # Skill: aquarium-frontend
 > **When to use:** The Vue app of an Aquarium program and how its code is written: where a view goes, server state with Pinia Colada and the generated client, polling, changes with confirmation and versions, forms with useForm, interface state, the typed router, components and composables, TanStack tables and long lists, TypeScript, text keys, the islands' code, build and checks. Use when: working in `frontend/`, adding or changing a view, a form's logic, a table, a list, a dialog's logic, a composable, a route or a text key, wiring a new catalog command into the interface, or a frontend check fails. Not for: how it looks and is used: layout, styles, icons, colors, wording on screen, the design phase (aquarium-ui), the API and its commands (aquarium-backend), test levels and gates (aquarium-testing).
-> **Files:** `SKILL.md`, `references/rules-web-app.md`, `references/guide-tables.md`, `references/guide-web-app.md`
+> **Files:** `SKILL.md`, `references/rules-web-app.md`, `references/guide-languages.md`, `references/guide-tables.md`, `references/guide-web-app.md`
 
 > **File:** `.agents/skills/aquarium-frontend/SKILL.md`
 
@@ -6488,6 +6488,7 @@ CSP (in `aquarium-security`).
 | [references/rules-web-app.md](references/rules-web-app.md) | every change in `frontend/`, the UI language question: the binding rules |
 | [references/guide-web-app.md](references/guide-web-app.md) | writing a view, a form, a composable, a route, a store; reading or changing server data; TypeScript questions; a Vue pitfall |
 | [references/guide-tables.md](references/guide-tables.md) | an interactive table, sorting, filtering, selection, paging, a long list or a log view |
+| [references/guide-languages.md](references/guide-languages.md) | a language besides English and German, for the interface or the documents: in the setup step or later |
 
 > **File:** `.agents/skills/aquarium-frontend/references/rules-web-app.md`
 
@@ -6658,9 +6659,13 @@ these forms. The texts under `offline` go into the build instead, in every UI la
 says with them that the program cannot be reached, when the API cannot deliver texts either; it takes the language of
 the texts it loaded last. A structural test checks that every key used in `frontend/src` exists in every UI language.
 The only exception are Swagger UI's own labels on the API page (UI-18). The UI
-languages (`ui_languages`) are a mandatory item that only the user answers (PLN-05): English always, German as a
-second language if the user wants it; without German the setup step removes `config/frontend/i18n/de.json` and the
-tests that switch to German (SET-11). Command
+languages (`ui_languages`) are a mandatory item that only the user answers (PLN-05): English always and first,
+German ready as a second language if the user wants it, and any other language Django knows, which the project adds
+itself; without German the setup step removes `config/frontend/i18n/de.json` and the tests that switch to German
+(SET-11). A language besides English and German is wired by the setup step like German: its texts file as a copy of
+the English one, which a step of the plan translates, the type `Language`, the choice of `ui.language` and its entry in
+`config/build/blocks.toml`; a structural test checks that every language is in each of these places
+([guide-languages.md](guide-languages.md)). Command
 descriptions in `--help --json` are always in English plus the UI languages (CLI-06). Django's built-in translations
 stay gettext (FMT-13). A new `ui.language` applies at once in every process, wherever it was set: each one reads the
 stored settings again when their version changed (FMT-07, ARC-01).
@@ -6678,7 +6683,81 @@ source for every interface keeps the wording identical.
 
 **Rejected alternatives.** "vue-i18n": a second translation system next to the JSON files (STK-07). "gettext for
 everything": a second format next to JSON. "English by default": the program may be meant for people who do not read
-English.
+English. "English and German only": a program for people of another language could not speak to them.
+
+> **File:** `.agents/skills/aquarium-frontend/references/guide-languages.md`
+
+# Guide: adding a language
+
+How a program gets a language beyond the two that ship ready, for its interface (`ui_languages`, UI-15) or for its
+documents (`doc_languages`, DOC-06). This guide is not a rule set: UI-15 and DOC-06 decide, the guide shows how. English
+is always there; German ships ready as the second option; every other language the project adds itself, in the setup
+step or later. The template's German is the model for every part named here.
+
+## 1. Which languages
+
+Any language that Django knows, by its code: `fr`, `es`, `pt-br`, `zh-hans` (the list is `django.conf.locale.LANG_INFO`
+in the dev container). Django brings the translations of its own texts and the number formats of each, so the program
+can speak it. Say before the user decides:
+
+- **The texts are translated once, in a step of the plan.** The interface has more than two thousand texts; the agent
+  translates them, and the user reads the result where they can.
+- **A right-to-left language** (Arabic, Hebrew, Persian) needs more than texts: the template's interface is built left
+  to right, so the direction (`dir="rtl"` and the right-to-left stylesheets of Tabler and Bootstrap) becomes a milestone
+  of its own.
+- **Another script** (Cyrillic, Greek, Chinese, Japanese, Korean) needs the font subsets for it (`aquarium-ui`,
+  guide-design.md, the fonts).
+
+## 2. An interface language in the setup step
+
+`scripts/setup apply` with `--ui-languages en,fr` (or `ui_languages` in the plan) wires the language like German:
+
+| Place | What the setup writes |
+| --- | --- |
+| `config/frontend/i18n/fr.json` | a copy of `en.json`, to translate |
+| every file in `config/frontend/i18n/` | the language's name in itself under `vue.account.languages.fr` (`Français`) |
+| `src/app/kernel/settings.py` | `"fr"` in the type `Language`, between the markers `aquarium:begin language <code>` and `aquarium:end language <code>` |
+| `config/settings/settings.xml` | `<choice>fr</choice>` of `ui.language`, marked the same way |
+| `config/build/blocks.toml` | `[language.fr]` with its file and its text, so that `scripts/prune --without-language fr` can take it out again |
+
+The plan has the step that translates it, in M1 right after the setup step, and names the file
+(`config/frontend/i18n/fr.json`); `scripts/setup check --plan` refuses a plan without it (PLN-05). After the setup,
+`scripts/generate_docs.py` writes the new choice into `docs/openapi.json` and `frontend/src/api/generated.ts`.
+
+## 3. Translating the texts
+
+- **Every key, the same placeholders.** The structural tests compare each file with English: the keys and the
+  placeholders (`{name}`). A plural block takes the categories of the language (`one`, `few`, `many`, `other` in
+  Polish), `other` always, as the tests check.
+- **`export.decimal_mark`** is the language's decimal mark: `,` for a language that writes `3,5`. The CSV export then
+  separates the cells with semicolons, as spreadsheets of that language expect (FMT-08).
+- **The names of Aquarium's parts stay** (UI-15): Steward, Watcher, Halo, Aquarium Core; the language's grammar applies
+  to them.
+- **One form of address** throughout, the one the user chooses.
+- **`program.description`** is the one-line description in the language.
+
+## 4. Optional parts
+
+Both fall back to English when the language has none; each is a package to add with the user's consent (STK-08):
+
+- **Demo data of the workbench** (UI-12): Faker's locale in `frontend/src/workbench/demo.ts`, between markers like
+  German's (`@faker-js/faker/locale/fr`).
+- **Password strength** (SEC-09): a zxcvbn dictionary of the language in `frontend/src/components/password.ts`
+  (`@zxcvbn-ts/language-fr`, where one exists), its package in `npm` of `[language.fr]`.
+
+## 5. A documentation language
+
+`--doc-languages en,fr` gives `config/build/doc_headings.toml` a table `[fr]`: the language's name as `part`, the
+English headings to translate (the frame of DOC-03, the sections the tests look for, the word for a planned function).
+The agent writes them in the language first, then each document's part (`aquarium-documentation`, guide-writing.md §5).
+The glossary (DOC-07) gets a column for the language.
+
+## 6. A language added later
+
+The same places by hand, in a step of their own: the five rows of §2 (copy `en.json`, mark each place like German),
+`config/build/doc_headings.toml` for a documentation language, then `scripts/generate_docs.py` and the structural
+tests (`tests/structure/test_texts.py`: `test_every_language_is_wired_everywhere`). The step changes Aquarium Core's
+files; its tests run with it (QUA-14).
 
 > **File:** `.agents/skills/aquarium-frontend/references/guide-tables.md`
 

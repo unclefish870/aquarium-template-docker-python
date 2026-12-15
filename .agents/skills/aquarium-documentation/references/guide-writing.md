@@ -61,12 +61,12 @@ architecture, it links the explanation. A reference does not tell a story.
 - **The result:** the output, its shape or the exit code, so that the reader knows it worked.
 - **Run it** in the dev container before the commit. An example that cannot run here (a NAS, a reverse proxy) is
   marked as such and copied from the files that are tested (`deploy/<target>/`).
-- **Same in every language:** code blocks are identical in the English and the German part (DOC-06).
+- **Same in every language:** code blocks are identical in every language part (DOC-06).
 
-## 5. Two languages and the glossary
+## 5. Several languages and the glossary
 
 With `doc_languages = ["en", "de"]` every document in `docs/` (except `cli.md`) has this shape, which the test
-checks:
+checks; a further language adds its part the same way, under its name in itself (`## Français`):
 
 ```markdown
 # Backup · Sicherung
@@ -87,16 +87,18 @@ checks:
 ```
 
 - **Write the English part first, then the German part from it,** heading for heading, block for block, with the
-  same number of table rows. The headings the drift tests look for have fixed German names (`Exit-Codes`,
-  `Log-Ereignisse`, `Einstellungen`, `Tabellen`, `Was /config enthält`; `tests/support/documents.py`).
+  same number of table rows. The headings the drift tests look for have fixed names per language in
+  `config/build/doc_headings.toml` (German: `Exit-Codes`, `Log-Ereignisse`, `Einstellungen`, `Tabellen`,
+  `Was /config enthält`). A language the setup step added has the English headings there until the agent writes them
+  in the language, before its first document part.
 - **German as it is written, not translated word for word:** natural sentences, and the same form of address as the
   interface texts in `config/frontend/i18n/de.json` (the template's texts say "Sie"), one form throughout.
 - **What stays English** in the German part: commands, code, paths, keys, exit codes, log events, and the names of the
   Aquarium parts (Steward, Watcher, Scribe, Regulator, Halo with its caches, Gateways, Sanctum, The Glass Wall,
   Aquarium Core, Aquarium CLI, Deputy). They are used as German nouns: "der Watcher", "des Capacity Regulators",
   "Web-Steward".
-- **`docs/glossary.md`** (DOC-07) holds every domain and technical term of the program with its English and German
-  name, the one to use and the ones to avoid:
+- **`docs/glossary.md`** (DOC-07) holds every domain and technical term of the program with its name in each
+  documentation language (one column per language), the one to use and the ones to avoid:
 
   ```markdown
   | English | Deutsch | Meaning | Avoid |
@@ -108,7 +110,7 @@ checks:
   Only the project's own terms: general words of programming do not belong there. A term goes in the moment it is
   settled (in planning or in a module's design), and the interface texts in `config/frontend/i18n/de.json` use the
   same German words.
-- **CHANGELOG.md** gets its German part for every version (`aquarium-release`).
+- **CHANGELOG.md** gets the part of every other documentation language for every version (`aquarium-release`).
 - **Records** stay in the working language only, whatever the documents use (DOC-02).
 
 ## 6. Updating a document

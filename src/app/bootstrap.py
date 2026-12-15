@@ -1320,6 +1320,9 @@ def _wire_exports(
                 pass
         return parts.live.current().ui.language  # the terminal and MCP: the program's
 
+    def decimal(account: str | None) -> str:
+        return parts.translator.text_in(language(account), "export.decimal_mark")
+
     lists = {command.key: command for command in COMMANDS}
     for command in COMMANDS:
         if command.exports is None or command.object is None:
@@ -1341,7 +1344,7 @@ def _wire_exports(
             columns(listing.result or object),
             pages,
             store,
-            language,
+            decimal,
             parts.program.name,
             _now,
         )

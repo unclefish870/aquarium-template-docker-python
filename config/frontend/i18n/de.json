@@ -105,7 +105,7 @@
     },
     "export_audit": {
       "summary": "das Audit-Log als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir audit, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir audit, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "dir_metric": {
       "summary": "die gezählten Metriken auflisten",
@@ -118,7 +118,7 @@
     },
     "export_metric": {
       "summary": "die gezählten Reihen von /metrics als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir metric, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir metric, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "dir_event": {
       "summary": "die Ereignistabelle auflisten",
@@ -135,7 +135,7 @@
     },
     "export_event": {
       "summary": "die Ereignistabelle als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir event, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > events.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir event, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > events.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_error": {
       "summary": "einen Fehler mit seinem Traceback zeigen",
@@ -161,7 +161,7 @@
     },
     "export_file": {
       "summary": "die Dateien eines Ordners als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir file, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir file, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_file": {
       "summary": "eine Datei anzeigen",
@@ -196,7 +196,7 @@
     },
     "export_job": {
       "summary": "die Jobs als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir job, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir job, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_job": {
       "summary": "einen Job anzeigen",
@@ -251,7 +251,7 @@
     },
     "export_exclusion": {
       "summary": "die Ausschlüsse als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir exclusion, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir exclusion, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "new_exclusion": {
       "summary": "Dateien von run checksum ausnehmen",
@@ -278,7 +278,7 @@
     },
     "export_checksum-run": {
       "summary": "die aufbewahrten Prüfsummenläufe als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir checksum-run, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir checksum-run, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "backup": {
       "summary": "die Daten des Programms sichern",
@@ -295,7 +295,7 @@
     },
     "export_backup": {
       "summary": "die Backups als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir backup, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir backup, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "verify": {
       "summary": "eine Sicherung prüfen",
@@ -335,7 +335,7 @@
     },
     "export_user": {
       "summary": "die Benutzer als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir user, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir user, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "new_user": {
       "summary": "einen Benutzer anlegen",
@@ -379,7 +379,7 @@
     },
     "export_role": {
       "summary": "die Rollen als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir role, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > roles.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir role, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > roles.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_role": {
       "summary": "eine Rolle zeigen",
@@ -451,7 +451,7 @@
     },
     "export_access": {
       "summary": "die Zugänge als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir access, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Token oder Geheimnis. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > accesses.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir access, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Token oder Geheimnis. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > accesses.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "dir_connection": {
       "summary": "die Dienste auflisten, die das Programm aufruft",
@@ -464,7 +464,7 @@
     },
     "export_connection": {
       "summary": "die Verbindungen als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir connection als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Geheimnis. Er läuft als Job; die Weboberfläche lädt die Datei dann herunter, die CLI schreibt sie auf die Standardausgabe, zum Beispiel mit > connections.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird entfernt, sobald sie ganz heruntergeladen wurde, oder fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir connection als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Geheimnis. Er läuft als Job; die Weboberfläche lädt die Datei dann herunter, die CLI schreibt sie auf die Standardausgabe, zum Beispiel mit > connections.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird entfernt, sobald sie ganz heruntergeladen wurde, oder fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_connection": {
       "summary": "eine Verbindung zeigen und ihren Dienst jetzt fragen",
@@ -522,7 +522,7 @@
     },
     "export_webhook": {
       "summary": "die Webhooks als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir webhook als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Geheimnis. Er läuft als Job; die Weboberfläche lädt die Datei dann herunter, die CLI schreibt sie auf die Standardausgabe, zum Beispiel mit > webhooks.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird entfernt, sobald sie ganz heruntergeladen wurde, oder fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir webhook als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Geheimnis. Er läuft als Job; die Weboberfläche lädt die Datei dann herunter, die CLI schreibt sie auf die Standardausgabe, zum Beispiel mit > webhooks.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird entfernt, sobald sie ganz heruntergeladen wurde, oder fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_webhook": {
       "summary": "einen Webhook und seine neuesten Zustellungen zeigen",
@@ -584,7 +584,7 @@
     },
     "export_schedule": {
       "summary": "die Zeitpläne als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir schedule, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir schedule, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "new_schedule": {
       "summary": "einen Befehl zu festen Zeiten ausführen",
@@ -996,7 +996,8 @@
   },
   "export": {
     "planned": "{rows, plural, one {# Zeile} other {# Zeilen}} der Liste {list} {rows, plural, one {würde} other {würden}} exportiert.",
-    "written": "{rows, plural, one {# Zeile} other {# Zeilen}} der Liste {list} als {file} exportiert."
+    "written": "{rows, plural, one {# Zeile} other {# Zeilen}} der Liste {list} als {file} exportiert.",
+    "decimal_mark": ","
   },
   "jobs": {
     "none": "Es gibt keine Jobs.",

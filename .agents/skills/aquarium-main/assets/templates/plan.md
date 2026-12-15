@@ -96,6 +96,7 @@ the same ID (DOC-05).
 | Step | Content | Function IDs | Acceptance criteria |
 | --- | --- | --- | --- |
 | M1-S1 | setup step (SET-01) | – | M1-S1-AC1 the gates of a milestone end green after pruning and decoupling |
+| <M1-S2> | <only for a UI language besides English and German: translate config/frontend/i18n/<code>.json (UI-15)> | – | <M1-S2-AC1 every text in <language>, the structural tests green> |
 | M1-S2 | <one use case complete with tests> | F-<AREA>-01 | M1-S2-AC1 <…> |
 
 ### M<n> Closing milestone

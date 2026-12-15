@@ -16,8 +16,9 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 type LogLevel = Literal["debug", "info", "warning", "error", "critical"]
-# The UI languages users can choose (UI-15); each needs a file in config/frontend/i18n/. English
-# texts exist even when English is not offered, because `--help --json` always includes them.
+# The UI languages users can choose (UI-15), English first; each needs a file in
+# config/frontend/i18n/, its choice of `ui.language` and its entry in config/build/blocks.toml, as
+# a structural test checks. `scripts/setup` wires a language added in the setup step.
 type Language = Literal[
     "en",
     # aquarium:begin language de

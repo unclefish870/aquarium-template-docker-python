@@ -95,7 +95,8 @@ Aquarium brings the frame that every such program needs. Your program is what yo
 **Always there**
 
 - **A web app** with a status page that shows the last 24 hours, jobs, schedules, backups, users and roles, settings,
-  events, an audit log and measurements. Light and dark, English and German, and a command palette on Ctrl+K.
+  events, an audit log and measurements. Light and dark, a command palette on Ctrl+K, and English as standard:
+  German comes along as an option, and you add any further language yourself.
 - **The Aquarium CLI and its shell.** Every function of the program is a command, with `--json` and `--dry-run`.
 - **An HTTP API** with an OpenAPI document, generated from the same commands.
 - **Jobs and schedules.** One queue, each job in a process of its own, batch work that can stop and continue.

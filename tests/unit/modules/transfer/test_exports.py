@@ -14,7 +14,14 @@ from app.kernel.errors import AdapterError, NotFoundError
 from app.kernel.requester import TERMINAL, Requester
 from app.modules.transfer import ExportList, ExportReport, Page, TidyExports
 from app.modules.transfer.adapters.config_exports import ConfigExports
-from app.modules.transfer.domain.exports import ENGLISH, GERMAN, cell, defused, dialect
+from app.modules.transfer.domain.exports import (
+    DECIMAL_COMMA,
+    DECIMAL_POINT,
+    Dialect,
+    cell,
+    defused,
+    dialect,
+)
 from app.platform.config_files import ConfigFiles
 
 MOMENT = datetime(2026, 11, 10, 17, 30, 5, tzinfo=UTC)
@@ -50,14 +57,14 @@ def _rows(*names: str) -> tuple[Row, ...]:
     )
 
 
-def _export(tmp_path: Path, pages: list[RowList], language: str = "en") -> ExportList:
+def _export(tmp_path: Path, pages: list[RowList], decimal: str = ".") -> ExportList:
     def read(_filters: Mapping[str, object], after: str | None, _by: Requester) -> Page:
         index = 0 if after is None else int(after)
         return page(pages[index])
 
     store = ConfigExports(ConfigFiles(tmp_path))
     return ExportList(
-        "row", columns(RowList), read, store, lambda _account: language, "myprog", lambda: MOMENT
+        "row", columns(RowList), read, store, lambda _account: decimal, "myprog", lambda: MOMENT
     )
 
 
@@ -109,13 +116,15 @@ def test_a_result_without_one_tuple_of_rows_is_no_list() -> None:
 def test_a_cell_follows_the_language_and_never_runs_a_formula(
     value: object, english: str, german: str
 ) -> None:
-    assert cell(value, ENGLISH) == english
-    assert cell(value, GERMAN) == german
+    assert cell(value, DECIMAL_POINT) == english
+    assert cell(value, DECIMAL_COMMA) == german
 
 
-def test_german_writes_semicolons_every_other_language_commas() -> None:
-    assert dialect("de") is GERMAN
-    assert dialect("en") is ENGLISH
+def test_a_decimal_comma_writes_semicolons_every_other_mark_commas() -> None:
+    """FMT-08: the decimal mark is a text of each language, so an added language has its own."""
+    assert dialect(",") is DECIMAL_COMMA
+    assert dialect(".") is DECIMAL_POINT
+    assert dialect("\u066b") == Dialect(delimiter=",", decimal="\u066b")
     assert defused("=cmd|' /C calc'!A0") == "'=cmd|' /C calc'!A0"
 
 
@@ -136,8 +145,8 @@ def test_every_page_goes_into_one_file_with_a_header_and_a_byte_order_mark(
     assert len(lines) == 4
 
 
-def test_in_german_the_cells_are_separated_by_semicolons(tmp_path: Path) -> None:
-    report = _export(tmp_path, [RowList(_rows("a"))], "de")(requester=TERMINAL)
+def test_with_a_decimal_comma_the_cells_are_separated_by_semicolons(tmp_path: Path) -> None:
+    report = _export(tmp_path, [RowList(_rows("a"))], ",")(requester=TERMINAL)
     lines = _file(tmp_path, None, report).decode("utf-8-sig").splitlines()
     assert lines[0] == "id;name;share;counts.done;counts.failed;tags;ended"
     assert lines[1].startswith("1;a;0,5;1;0;")
@@ -172,7 +181,7 @@ def test_the_filters_reach_the_list_and_empty_ones_stay_out(tmp_path: Path) -> N
         return page(RowList(()))
 
     store = ConfigExports(ConfigFiles(tmp_path))
-    export = ExportList("row", columns(RowList), read, store, lambda _: "en", "p", lambda: MOMENT)
+    export = ExportList("row", columns(RowList), read, store, lambda _: ".", "p", lambda: MOMENT)
     export(requester=ANNA, status="failed", schedule=None, reverse=False)
     assert seen == [{"status": "failed", "reverse": False}]
 
@@ -262,7 +271,7 @@ def test_an_export_keeps_the_reserve_of_config_free(
         columns(RowList),
         lambda _filters, _after, _by: page(RowList(_rows("a"))),
         ConfigExports(files),
-        lambda _account: "en",
+        lambda _account: ".",
         "myprog",
         lambda: MOMENT,
     )

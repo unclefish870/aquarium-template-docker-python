@@ -450,7 +450,7 @@ Total: 302 rules in 30 files of 23 skills.
 | DOC-03 | The complete program documentation set |
 | DOC-04 | README structure |
 | DOC-05 | Functional specification |
-| DOC-06 | Documentation languages: English, English and German, or German |
+| DOC-06 | Documentation languages: English, English with further languages, or one other language |
 | DOC-07 | Glossary for consistent terms |
 | DOC-08 | Repository description and release notes from `pyproject.toml` |
 | DOC-09 | Documentation is part of every step |

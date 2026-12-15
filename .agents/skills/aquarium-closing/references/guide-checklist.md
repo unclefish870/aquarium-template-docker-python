@@ -121,9 +121,9 @@ three things: a bug (the code is fixed, with a test), a deviation nobody recorde
 guided and expert modes), or an outdated document (rewritten). Search for old names after every rename:
 `git grep -n -i "<old name>"`.
 
-**Both languages (FIN-05).** With English and German as documentation languages, read each document's two parts side
-by side, section by section: the German part says everything the English one says, with the terms of the glossary.
-`CHANGELOG.md` gets its German part in the version step (step 10).
+**Every language (FIN-05).** With several documentation languages, read each document's parts side by side, section
+by section: each part says everything the English one says, with the terms of the glossary. `CHANGELOG.md` gets the
+parts of the other languages in the version step (step 10).
 
 **A look back.** Read the session summaries and milestone reports once more and ask what cost the agents time or
 produced mistakes. Each answer goes where it works best:
