@@ -215,12 +215,14 @@ project):
 gemini mcp add --scope user --transport http --header "Authorization: Bearer $AQUARIUM_TOKEN" aquarium https://nas.example.org/mcp
 ```
 
+Or by hand in `settings.json`, where Gemini CLI fills in `${AQUARIUM_TOKEN}` from the environment when it starts:
+
 ```json
 {
   "mcpServers": {
     "aquarium": {
       "httpUrl": "https://nas.example.org/mcp",
-      "headers": {"Authorization": "Bearer <token>"}
+      "headers": {"Authorization": "Bearer ${AQUARIUM_TOKEN}"}
     }
   }
 }

@@ -3,8 +3,8 @@
 ## Overview
 
 The questions readers ask before and while they use Aquarium, grouped by topic. Each answer is short and links to the
-document that holds the detail. What Aquarium is and how to start is in the [README](../README.md) of the repository;
-a problem with what helps is in [troubleshooting.md](troubleshooting.md).
+document that holds the detail. What Aquarium is and how to start are in the [README](../README.md) of the repository;
+common problems and their fixes are in [troubleshooting.md](troubleshooting.md).
 
 ## Before you start
 <!-- aquarium:begin template -->
@@ -12,9 +12,9 @@ a problem with what helps is in [troubleshooting.md](troubleshooting.md).
 ### What kind of program is Aquarium made for?
 
 A complete self-hosted program of medium size with its own logic and a web interface, meant to run for years on a
-home server or a NAS and built with an AI agent. A small command line tool, several containers, a cluster or work on
+home server or a NAS and built with an AI agent. A small command-line tool, several containers, a cluster or work on
 a GPU are not what this template is for. A lighter variant named Cove for small programs and a larger one named Atoll
-are planned; once they exist, this template carries the name Reef.
+are planned; once they exist, this template will carry the name Reef.
 
 ### Can I look around before I start a project of my own?
 
@@ -30,12 +30,12 @@ the fix for anything missing or too small ([installation.md](installation.md#che
 
 ### Does it run on Windows or macOS?
 
-Aquarium builds Linux containers. On Windows that means WSL2, on macOS a Linux VM that runs Docker
+Aquarium builds Linux containers. On Windows, that means WSL2, on macOS a Linux VM that runs Docker
 ([installation.md](installation.md#the-linux-environment-per-computer)).
 
 ### Does the program need the internet while it runs?
 
-No. The container never downloads anything, at start or while it runs; the build loads everything once
+No. The container never downloads anything, at startup or while it runs; the build loads everything once
 ([build.md](build.md#why-the-image-brings-everything)). It reaches out only where you set that up yourself, for
 example for notifications or for a service your program calls.
 <!-- aquarium:begin template -->
@@ -53,13 +53,14 @@ from its behavior. `scripts/convert` assists with it
 ### Which AI tools work with it?
 
 Every tool that reads `AGENTS.md`, the entry for every agent. Claude Code, Gemini CLI, Qwen Code, GitHub Copilot and
-Aider get a small pointer file to it; Codex, Cursor, Windsurf, Cline and others need nothing extra. Some tools ask you
-to trust a project folder before they apply its instructions; accept that prompt.
+Aider get a small pointer file to it, and Claude Code, GitHub Copilot and Cursor also get thin path hints to the skills;
+Codex, Antigravity, Windsurf, Cline and others need nothing extra. Some tools ask you to trust a project folder before
+they apply its instructions; accept that prompt.
 
 ### Do I have to read the rules?
 
 No. The rules are written for the agent, which loads the skills that belong to the phase and the topic at hand. For
-you there are the README and the documents in this folder ([README.md](README.md)).
+you, there are the README and the documents in this folder ([README.md](README.md)).
 
 ### Can I work without an agent?
 
@@ -93,8 +94,8 @@ A second styling system alongside it would mean two ways to build every screen
 
 ### Why SQLite inside and a database server only outside?
 
-Internal data, such as accounts, settings, jobs and the audit log, are what the program needs to run. They are bounded
-and belong to the container. Keeping them in SQLite means there is no second container to run, to back up and to keep
+Internal data, such as accounts, settings, jobs and the audit log, is what the program needs to run. It is bounded
+and belongs to the container. Keeping them in SQLite means there is no second container to run, to back up and to keep
 in step. External data, the data your program works on, is another matter: it can live in files on `/data` or in an
 external database, reached through a gateway: PostgreSQL, MariaDB, MySQL or a SQLite file
 ([data.md](data.md#inside-and-outside)).
@@ -108,9 +109,9 @@ value, key and counter. The steps are in [data.md](data.md#moving-to-another-dat
 <!-- aquarium:end block external-db -->
 ### Why not plain SQLite, with one writer at a time?
 
-Plain SQLite lets one connection write at a time, and every other writer waits for it. In an Aquarium program the
-web workers, the jobs and the command line all write. With sqlite-multiwriter each transaction works on a snapshot
-of its own, and only two that touch the same page meet. The load test in the full gate runs against exactly this
+Plain SQLite lets one connection write at a time, and every other writer waits for it. In an Aquarium program, the
+web workers, the jobs and the command line all write. With sqlite-multiwriter, each transaction works on a snapshot
+of its own, and only two that touch the same page conflict. The load test in the full gate runs against exactly this
 ([operations.md](operations.md#load-test)).
 
 ### Why TinyDB next to SQLite?
@@ -138,18 +139,21 @@ Because of the Glass Wall. Django's ORM serves the internal data, SQLAlchemy ser
 made for its side. No code crosses from one to the other, and a structural test keeps it that way
 ([architecture.md](architecture.md#the-glass-wall)).
 
-### Why `dir`, `type` and `del`, and not `ls`, `show` and `rm`?
+### Why does the Aquarium CLI have its own syntax and commands?
 
-The Aquarium CLI has a fixed set of verbs, each with one meaning and without aliases: `dir` lists, `type` shows one
-object, `new`, `edit`, `del` and `ren` do what they say. An agent reads the command reference once and knows every
-program built on Aquarium; for people every command answers `--help` ([cli.md](cli.md#verbs)).
+Many CLIs bring their own, slightly different syntax and commands. The Aquarium CLI follows established conventions for
+flags, exit codes and JSON output, and keeps a charm of its own where it makes sense. More important than the exact
+words is one fixed vocabulary across every Aquarium program: a closed set of verbs, each with one meaning and without
+aliases (`dir` lists, `type` shows one object, and `new`, `edit`, `del` and `ren` do what they say). An agent reads the
+command reference once and knows every program built on Aquarium; for people, every command has `--help`
+([cli.md](cli.md#verbs)).
 
 ## Building and updating
 
 ### Why does a new package wait 5 days, and what about an urgent security fix?
 
 Most malicious releases are found and pulled within hours or a few days, before a build can take them, so new
-versions are taken only once they are 5 days old. A security update may skip the wait for its one package
+versions are taken only once they are 5 days old. A security update may skip the wait for that one package
 ([build.md](build.md#why-lock-files-checksums-and-a-waiting-time)).
 
 ### Why is the first build so large?
@@ -160,24 +164,29 @@ runs exactly what was tested. The first build downloads and checks it all once; 
 
 ### How do I update an installed program, and go back?
 
-Start the new image on the same volumes. The program backs up first and migrates then; if a migration fails, it puts
-the data back as it was and says so. Going back after a successful update restores the backup the update made
+Start the new image on the same volumes. The program backs up first and then migrates; if a migration fails, it restores
+the data as it was and says so. Going back after a successful update restores the backup the update made
 ([installation.md](installation.md#updates)).
 
 ### How do fixes to Aquarium reach my project?
 
 `scripts/update_standards apply` replaces only the files that belong to the template: the skills, the pointer files, the
-marked blocks of `AGENTS.md` and the chat package in `chat/`. Fixes and changes to the code of the foundation come
-with every release that has them, a patch too, as steps under `### Code changes`, security fixes first, and your agent
-carries them out in your project as a step of its own ([build.md](build.md#standards-updates)).
+marked blocks of `AGENTS.md` and the chat package in `chat/`. Fixes and changes to the code of the foundation come with
+every release that has them, a patch release too, as steps under `### Code changes` in the changelog, security fixes
+first, and your agent carries them out in your project as a step of its own ([build.md](build.md#standards-updates)).
 
 ## Running it
 
 ### Where does my data live, and what does a backup hold?
 
-`/config` holds the program's own data, including the databases, and must be a local disk; `/data` holds the backups
-and the external data the program works on and may be a share ([data.md](data.md)). A backup holds `/config`, not the external data on
-`/data` ([backup.md](backup.md#what-a-backup-contains)).
+`/config` holds the program's own data, including the databases, and must be a local disk; `/data` holds the backups and
+the external data the program works on and may be a share ([data.md](data.md)). A backup holds `/config`, not the
+working data on `/data` ([backup.md](backup.md#what-a-backup-contains)).
+<!-- aquarium:begin block external-db -->
+
+With an external database of its own, every backup also holds all of its tables
+([backup.md](backup.md#what-a-backup-contains)).
+<!-- aquarium:end block external-db -->
 
 ### Does it run on a NAS?
 
@@ -203,25 +212,26 @@ In the catalog of commands: one entry gives the command, the endpoint of the API
 case, its port and its adapter follow the layers ([architecture.md](architecture.md#a-new-function),
 [development.md](development.md#a-new-module-use-case-or-adapter)).
 
-### Can a job wait for a person, for example for an approval or a TAN?
+### Can a job wait for a person, for example for an approval or a one-time code?
 
-A job never waits; it ends. Work that needs a decision first is data of the module: one command writes a request
-that waits, another approves it and only then queues the job, so the action never goes out twice
+A job never waits; it ends. Work that needs a decision first is stored as data of the module: one command writes a
+request that waits, another approves it and only then queues the job, so the action never goes out twice
 ([guide-jobs.md](../.agents/skills/aquarium-backend/references/guide-jobs.md#5-work-that-waits-for-a-person)).
 
 ### Can my program call several servers of the same kind?
 
-Yes. A need marked `multiple: true` accepts several named connections, each with its own address and secret; an
-administrator creates them, and the code reaches each by its name ([configuration.md](configuration.md#connections)).
+Yes. A need in `connections.needs` marked `multiple: true` accepts several named connections, each with its own address
+and secret; an administrator creates them, and the code reaches each by its name
+([configuration.md](configuration.md#connections)).
 
 ### A library brings its own HTTP client. May I use it?
 
-Yes, through the one way out: the library gets a transport of `outgoing`, so that its calls pass the same checks as
-every other call ([architecture.md](architecture.md#calls-to-other-services)).
+Yes, through the one way out: the library gets a transport from `app.platform.outgoing`, so that its calls pass the same
+checks as every other call ([architecture.md](architecture.md#calls-to-other-services)).
 
 ## See also
 
-- [README.md](README.md): every document with one sentence.
-- [installation.md](installation.md): the way from nothing to a running program.
+- [README.md](README.md): every document in one sentence.
+- [installation.md](installation.md): step by step from nothing to a running program.
 - [troubleshooting.md](troubleshooting.md): every known problem with what helps, and the limits.
 - [architecture.md](architecture.md): how the program is built.

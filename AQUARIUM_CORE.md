@@ -1,20 +1,20 @@
 # What is Aquarium Core?
 
-Aquarium Core is the base every Aquarium program runs on. In the [README](README.md#aquarium-core) it appears as
+Aquarium Core is the base every Aquarium program runs on. In the [README](README.md#aquarium-core), it appears as
 one package under one name, the way a job queue or a cache server appears in another stack. This page opens it up.
 
-It goes into detail on purpose. Do not let that put you off: a finished package is no less complex inside, you just
-rarely open it. And none of this is yours to run, to configure or to tune. It works underneath, and your agent builds
+It goes into detail on purpose. Do not let that put you off: a finished package is no less complex inside; you just
+rarely open it. And you do not have to run, configure or tune any of this. It works underneath, and your agent builds
 on it through fixed interfaces.
 
 ## The tank and its parts
 
 A tank has to be watertight, the pump has to keep running, someone has to watch the temperature, and the filter has
-to take out what builds up. In a container the same jobs exist, and in Aquarium each of them has a name, a place in
+to take out what builds up. In a container, the same jobs exist, and in Aquarium each of them has a name, a place in
 the code and tests of its own. Together these parts are Aquarium Core.
 
 <p align="center">
-  <img src=".github/readme/aquarium-tank.png" alt="A tank with its parts, each labeled with the part of Aquarium it stands for: the light is Aquarium Halo, the pump is serve and the Watcher, the filter is the bounds and the clean-up, the glass is the Glass Wall, the hatch is the Steward, the thermostat is the Regulator, the pipes are the Aquarium Gateways, and the fish are your program" width="100%">
+  <img src=".github/readme/aquarium-tank.png" alt="A tank with its parts, each labeled with the part of Aquarium it stands for: the light is Aquarium Halo, the pump is serve and the Watcher, the filter is the bounds and the cleanup, the glass is the Glass Wall, the hatch is the Steward, the thermostat is the Regulator, the pipes are the Aquarium Gateways, and the fish are your program" width="100%">
 </p>
 
 ## How the parts sit in the container
@@ -30,7 +30,7 @@ flowchart TB
         web["web workers: Granian with Django, from two up to one per core"]
         worker["worker process: jobs, schedules, upkeep"]
         jobs["job processes, one per job"]
-        scribe["Scribe: the one writer of the documents"]
+        scribe["Scribe: the sole writer of the documents"]
         db[("core.sqlite and program.sqlite, many writers at once")]
         documents[("documents in TinyDB")]
     end
@@ -55,12 +55,12 @@ flowchart TB
 | Part | What it takes care of | Built on | How it is checked |
 | --- | --- | --- | --- |
 | **The Steward** | takes every request, hands it to a free worker and holds it while none is free; sends it again if a worker dies mid-request | Granian | [`test_steward.py`](tests/unit/entrypoints/web/test_steward.py), [`test_once.py`](tests/unit/entrypoints/web/test_once.py), the load test |
-| **The Watcher** | notices within seconds when a process ends or hangs, writes its stacks to the log and ends it, so that it starts again | Linux `pidfd`, a heartbeat, a watch on every request | [`test_watcher.py`](tests/unit/entrypoints/test_watcher.py), the end-to-end run of `serve` |
-| **The Regulator** | fits web workers, jobs and caches to the cores and the memory the container has now | the container's own cgroup | [`test_regulator.py`](tests/unit/platform/test_regulator.py), [`test_memory_regulator.py`](tests/unit/platform/test_memory_regulator.py) |
-| **The Scribe** | the one writer of the program's documents; bundles the changes of all processes into one safe write per file | TinyDB | [`test_scribe.py`](tests/unit/platform/test_scribe.py) |
+| **The Watcher** | notices within seconds when a process ends or hangs, writes its stack traces to the log and ends it, and `serve` starts it again | Linux `pidfd`, a heartbeat, a watch on every request | [`test_watcher.py`](tests/unit/entrypoints/test_watcher.py), the end-to-end run of `serve` |
+| **The Regulator** | fits web workers, jobs and caches to the cores and the memory the container currently has | the container's own cgroup | [`test_regulator.py`](tests/unit/platform/test_regulator.py), [`test_memory_regulator.py`](tests/unit/platform/test_memory_regulator.py) |
+| **The Scribe** | the sole writer of the program's documents; bundles the changes of all processes into one safe write per file | TinyDB | [`test_scribe.py`](tests/unit/platform/test_scribe.py) |
 | **Aquarium Halo** | two cache levels that are never the only copy: Halo 1 in each process, Halo 2 for the whole container; version counters in the database keep every copy current | cachetools, diskcache on a tmpfs | [`test_cache.py`](tests/structure/test_cache.py) |
-| **The Glass Wall** | internal data, what the program needs to run, stays inside; external data, what the program works on, passes only through the Aquarium Gateways. The line follows what the data is for, not whose it is | Django's ORM inside, SQLAlchemy and fsspec outside | [`test_data_worlds.py`](tests/structure/test_data_worlds.py), the contract tests of each gateway |
-| **Nothing grows unchecked** | keeps every internal table and folder within a stated bound of days or entries; external data is never touched | scheduled clean-up every ten minutes | [`test_internal_stores.py`](tests/structure/test_internal_stores.py), [`test_housekeeping.py`](tests/unit/platform/test_housekeeping.py) |
+| **The Glass Wall** | internal data (what the program needs to run) stays inside; external data (what the program works on) passes only through the Aquarium Gateways. The line follows what the data is for, not whose it is | Django's ORM inside, SQLAlchemy and fsspec outside | [`test_data_worlds.py`](tests/structure/test_data_worlds.py), the contract tests of each gateway |
+| **Bounds and cleanup** | keeps every internal table and folder within a stated bound of days or entries; external data is never touched | scheduled cleanup every ten minutes | [`test_internal_stores.py`](tests/structure/test_internal_stores.py), [`test_housekeeping.py`](tests/unit/platform/test_housekeeping.py) |
 
 ## Four things worth a closer look
 
@@ -73,50 +73,50 @@ later fails and simply runs again as a whole.
 
 The extension itself is used as its authors publish it. Where it had a limit or a problem for this kind of program, I
 solved that with code of my own around it and tested the result: a database backend that runs a whole transaction
-again after a conflict, a check of the versions at every start, and the Steward and the Watcher around it. I have
+again after a conflict, a version check on every startup, and the Steward and the Watcher around it. I have
 done the same for the other packages. A package stays as it is, and where it falls short, Aquarium's own code closes
 the gap, with tests. That is what the label Aquarium Edition in the tech stack stands for.
 
-SQLite with several writers in continuous operation is a fair thing to doubt, so the full gate runs a load test
-against the finished image: 16 users on two web workers, with reads, changes and backups mixed, for 30 seconds at
-`thorough` depth and 10 seconds at `standard`. It fails on any server error, on a job that ran twice and on a lost event.
+SQLite with several writers in continuous operation is a fair thing to doubt, so the full gate runs a load test against
+the finished image: 16 users on two web workers, with reads, writes and backups mixed, for 30 seconds at `thorough`
+depth and 10 seconds at `standard`. It fails on any server error, on a job that ran twice and on a lost event.
 
-| Architecture | Requests per second | Slowest kind of request (95th percentile) |
+| Architecture | Requests per second | 95th percentile of the slowest kind of request |
 | --- | --- | --- |
 | x86-64 | 201 | 0.38 s |
 | ARM64 | 227 | 0.43 s |
 
-These figures come from my machines, and yours will differ. Take them as a description of the method, not as a
-promise. The method and its limits are in [docs/operations.md](docs/operations.md#load-test). There is no fallback
-to plain SQLite: the image builds the extension for its own SQLite version, and every start checks that the pair is
-the tested one.
+These figures come from my machines, and yours will differ. Take them as a description of the method, not as a promise.
+The method and its limits are in [docs/operations.md](docs/operations.md#load-test). There is no fallback to plain
+SQLite: the image builds the extension for its own SQLite version, and on every startup, the program checks that the
+pair is the tested one.
 
 ### Every change exactly once
 
-Processes end. An update restarts the container, the kernel ends a worker that needs too much memory, a NAS reboots.
-The Steward gives every request an ID, and a request that changes data stores its answer in the same transaction as
+Processes end. An update restarts the container, the kernel ends a worker that uses too much memory, a NAS reboots.
+The Steward gives every request an ID, and a request that changes data stores its response in the same transaction as
 its change. If a worker dies mid-request, the Steward sends the request to another worker. If the change was
-already made, the caller gets the stored answer and nothing runs twice. The caller only waits a little longer.
+already made, the caller gets the stored response and nothing runs twice. The caller only waits a little longer.
 
-The command line works the same way: a command that is killed halfway starts again with the same ID and shows the
-answer it already stored.
+The command line works the same way: a command that is killed halfway is started again by its parent process with the
+same ID and shows the result it already stored.
 
 ### It fits itself to your machine
 
 A small NAS shares little memory among many containers, a server has cores to spare, and the same machine is busy
 one hour and idle the next. A fixed number of workers is wrong for all of them. So the Regulator measures every
 second: it runs from two web workers up to one per core as the load asks for them, gives the jobs the cores the web
-does not need, and gives every cache a budget so that memory use stays between 75% and 80% of the limit.
+workers do not need, and gives every cache a budget so that memory use stays between 75% and 80% of the limit.
 
-If memory still runs short, the program steps down in three stages instead of being ended by the kernel at some
-arbitrary moment. Without a memory limit it yields to the other services of the host first. There is nothing to
+If memory still runs short, the program steps down in three stages instead of being killed by the kernel at some
+arbitrary moment. Without a memory limit, it yields to the other services on the host first. There is nothing to
 tune. Docker's own limits and two optional caps are all there is.
 
 ### Nothing grows unchecked
 
-Every internal table and folder has a stated bound: a number of days, a number of entries, or both. A clean-up every
+Every internal table and folder has a stated bound: a number of days, a number of entries, or both. A cleanup every
 ten minutes enforces it, and a structural test refuses a new table that has none. External data, the data your
-program works on, is never touched by it. The idea is simple: the program after a year should run as it did on its
+program works on, is never touched by it. The idea is simple: after a year, the program should run as it did on its
 first day.
 
 More on all of this: [docs/architecture.md](docs/architecture.md), [docs/data.md](docs/data.md) and
