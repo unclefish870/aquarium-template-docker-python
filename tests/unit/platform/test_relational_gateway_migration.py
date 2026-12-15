@@ -39,6 +39,7 @@ from app.platform.gateways.relational_gateway.connection import (
     ExternalDatabaseOutdatedError,
     ExternalDatabaseUnavailableError,
 )
+from app.platform.gateways.relational_gateway.dialects import prepare_sqlite
 from app.platform.gateways.relational_gateway.migration import (
     STAMP,
     VERSIONS,
@@ -89,6 +90,27 @@ def upgrade() -> None:
     """Adds the folder."""
     op.add_column("runs", sa.Column("folder", sa.String(200)))
 '''
+AMOUNTS = '''"""Amounts of money, as a project keeps them."""
+
+import sqlalchemy as sa
+from alembic import op
+
+from app.platform.gateways.relational_gateway import types
+
+revision = "0001"
+down_revision = None
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    """Adds the table of the amounts."""
+    op.create_table(
+        "amounts",
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("amount", types.Exact(14, 2), nullable=False),
+    )
+'''
 BROKEN = '''"""A revision that fails halfway."""
 
 import sqlalchemy as sa
@@ -108,12 +130,17 @@ def upgrade() -> None:
 
 
 def _engine() -> Engine:
-    """SQLite in memory, one connection, with transactions that also hold DDL."""
-    return create_engine(
+    """SQLite in memory, one connection, with transactions that also hold DDL.
+
+    Prepared as the gateway prepares a SQLite file: a column of `Exact` names its collation.
+    """
+    engine = create_engine(
         "sqlite://",
         poolclass=StaticPool,
         connect_args={"check_same_thread": False, "autocommit": False},
     )
+    event.listen(engine, "connect", lambda connection, _record: prepare_sqlite(connection))
+    return engine
 
 
 class Gateway:
@@ -182,6 +209,15 @@ def test_the_shipped_chain_builds_a_new_database_with_the_tables_of_the_models(
     with gateway.database.connection() as connection:
         context = MigrationContext.configure(connection, opts={"compare_type": True})
         assert compare_metadata(context, model_modules(EXTERNAL_MODELS)) == []
+
+
+def test_a_revision_with_a_column_of_exact_runs_on_sqlite_as_the_gateway_prepares_it(
+    gateway: Gateway,
+) -> None:
+    """A project's column of `Exact` names a collation that only a prepared SQLite knows."""
+    gateway.add("0001_amounts.py", AMOUNTS)
+    assert [revision.id for revision in gateway.migrations.upgrade()] == ["0001"]
+    assert "amounts" in gateway.tables()
 
 
 def test_a_new_database_gets_every_revision_without_a_backup(

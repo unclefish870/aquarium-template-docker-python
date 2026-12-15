@@ -30,6 +30,14 @@ cleanup() {
   ((${#folders[@]})) && rm -rf ${folders[@]+"${folders[@]}"} || true
 }
 trap cleanup EXIT
+secret=()  # the Docker secrets of `serve`
+# aquarium:begin block backup-encryption
+secrets=$(mktemp -d)  # BAK-07: a project may encrypt its backups, and the load test makes some
+folders+=("$secrets")
+printf 'password-of-the-e2e-tests\n' >"$secrets/backup_password"
+chmod 644 "$secrets/backup_password"  # readable for the container's user, the folder is the host user's alone
+secret=(-v "$secrets/backup_password:/run/secrets/backup_password:ro,z")
+# aquarium:end block backup-encryption
 
 serve() {  # name [docker run options…]: starts `serve` on fresh volumes as container $run_id-<name>
   # Not called in $(…): the subshell would keep the names from the cleanup. `network=<name> serve …` joins a network
@@ -40,7 +48,8 @@ serve() {  # name [docker run options…]: starts `serve` on fresh volumes as co
   containers+=("$name")
   docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 \
     --shm-size 1g --network "${network:-none}" --cap-drop ALL \
-    --security-opt no-new-privileges:true -v "$name-config:/config" -v "$name-data:/data" "$@" "$image" serve \
+    --security-opt no-new-privileges:true -v "$name-config:/config" -v "$name-data:/data" \
+    ${secret[@]+"${secret[@]}"} "$@" "$image" serve \
     >/dev/null
 }
 

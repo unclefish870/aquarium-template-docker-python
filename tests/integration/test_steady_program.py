@@ -31,7 +31,7 @@ import pytest
 
 from app.bootstrap import paths_from
 from app.kernel.paths import PATHS_VARIABLE, AppPaths
-from conftest import ROOT
+from conftest import ROOT, secrets_in
 from databases import live
 from load_test import EXPECTED, Browser, _change_setting
 from ports import free_port
@@ -63,8 +63,8 @@ DATABASE = re.compile(r"\.(sqlite|db)(-wal|-shm|-journal)?$")
 STEADY = ROOT / "tests" / "steady"
 KINDS = {
     **EXPECTED,
-    "exclusion new": {200},
-    "exclusion del": {200},
+    "schedule new": {200},
+    "schedule del": {200},
     "dir backup": {200},
     "download": {200},
     "upload new": {201},
@@ -114,9 +114,10 @@ class Serving:
 
 @pytest.fixture
 def serving(tmp_path: Path) -> Iterator[Serving]:
-    folders = {name: tmp_path / name for name in ("config", "backups", "secrets", "data")}
+    folders = {name: tmp_path / name for name in ("config", "backups", "data")}
     for folder in folders.values():
         folder.mkdir()
+    folders["secrets"] = secrets_in(tmp_path / "secrets")
     ports = [free_port()]
     ports.append(free_port())  # aquarium:block external-access
     paths = {"program": str(ROOT), **{name: str(path) for name, path in folders.items()}}
@@ -228,11 +229,13 @@ class Load:
         made = iter(range(10**9))
 
         def write() -> None:
-            name = f"steady-{writer}-{next(made)}"
-            body = {"name": name, "pattern": f"*.{name}"}
-            browser.request("POST", "/api/v1/new/exclusion", kind="exclusion new", body=body)
-            path = f"/api/v1/del/exclusion?name={name}&confirm=true"
-            browser.request("DELETE", path, kind="exclusion del")
+            name = f"steady-{writer}-{next(made)}"  # a schedule of Aquarium Core, made and deleted
+            body = {"name": name, "when": "@daily", "command": "backup", "confirm": True}
+            answer = browser.request("POST", "/api/v1/new/schedule", kind="schedule new", body=body)
+            if answer.status == 200:
+                version = {"If-Match": f'"{answer.json()["schedule"]["version"]}"'}
+                path = f"/api/v1/del/schedule?name={name}&confirm=true"
+                browser.request("DELETE", path, kind="schedule del", headers=version)
 
         return write
 

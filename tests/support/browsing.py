@@ -30,6 +30,7 @@ from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from app.entrypoints.web.theme import Theme, load_theme
 from app.kernel.paths import PATHS_VARIABLE
+from conftest import secrets_in
 from ports import free_port
 from project_pages import PROJECT_PAGES
 
@@ -176,8 +177,9 @@ def serving(
 @pytest.fixture(scope="session")
 def server(tmp_path_factory: pytest.TempPathFactory, vue_build: None) -> Iterator[Running]:  # noqa: ARG001
     root = tmp_path_factory.mktemp("web")
-    for name in ("config", "secrets", "data"):
+    for name in ("config", "data"):
         (root / name).mkdir()
+    secrets_in(root / "secrets")
     with serving(root / "config", root / "data") as running:
         yield running
 

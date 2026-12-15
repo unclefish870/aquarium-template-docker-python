@@ -19,7 +19,7 @@ import pytest
 from playwright.sync_api import Browser, Page, ViewportSize, expect
 
 from browsing import Running, backup, watched
-from conftest import PROGRAM_NAME
+from conftest import PROGRAM_NAME, longer_backup
 
 pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
@@ -115,8 +115,9 @@ def test_an_upload_pauses_and_continues_where_it_stopped(
     the next piece starts at the offset the server has, not at the beginning."""
     name, archive = backup(server)
     large = tmp_path / "from-a-slow-line.tar.gz"
-    # gzip allows zeros after its last member: the same backup, three pieces long.
-    large.write_bytes(archive.read_bytes() + bytes(20 * 1024 * 1024))
+    large.write_bytes(
+        longer_backup(archive, 20 * 1024 * 1024)
+    )  # the same backup, three pieces long
     offsets: list[int] = []
     page.on(
         "request",

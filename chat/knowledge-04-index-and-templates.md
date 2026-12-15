@@ -1,6 +1,6 @@
 # Aquarium Knowledge 4: Rule Index and Templates
 
-> Aquarium v1.1.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.2.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Complete rule index across every Aquarium skill plus all Markdown templates for records, reports, reviews, ADRs and project README.
 > License text files in `assets/templates/licenses/` are omitted; `scripts/setup apply` writes `LICENSE`.
 

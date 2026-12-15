@@ -24,7 +24,7 @@ from app.kernel.threads import ProgramThread
 from app.modules.jobs import JobExecutor, JobState
 from app.platform import locks, restore_handover
 from app.platform.audit import Way
-from conftest import Run
+from conftest import BACKUP_ENDINGS, Run
 from databases import live
 
 ANNA = Requester("anna", "operate", frozenset())
@@ -67,7 +67,7 @@ def test_a_long_command_is_a_job_and_the_cli_shows_its_result(cli: Cli, paths: A
     run = cli("backup", "--json")
     assert run.code == ExitCode.SUCCESS, run.stderr
     report = json.loads(run.stdout)
-    assert report["name"].endswith(".tar.gz")
+    assert report["name"].endswith(BACKUP_ENDINGS)
     listed = cli("dir", "job", "--json")
     (job,) = json.loads(listed.stdout)["jobs"]
     assert (job["command"], job["task"], job["state"], job["exit_code"]) == (

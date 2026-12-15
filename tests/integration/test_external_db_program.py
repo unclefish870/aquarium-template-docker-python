@@ -22,7 +22,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.platform.gateways.relational_gateway.migration import STAMP, ExternalMigrations
-from conftest import ROOT, Run
+from conftest import ROOT, Run, volumes_in
 from databases import live
 from next_version import NextVersion
 from web_client import WebFactory
@@ -143,9 +143,7 @@ def _copy(folder: Path) -> AppPaths:
         shutil.copytree(ROOT / name, program / name, ignore=shutil.ignore_patterns("*.sqlite"))
     shutil.copy(ROOT / "pyproject.toml", program)
     (program / ".git").mkdir()  # the dev container builds the reference database
-    for name in ("config", "data", "secrets"):
-        (folder / name).mkdir()
-    return AppPaths(program, folder / "config", folder / "data", folder / "secrets")
+    return volumes_in(folder, program)
 
 
 def _run(paths: AppPaths, *argv: str) -> Run:

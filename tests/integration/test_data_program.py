@@ -15,7 +15,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.platform import django_setup, multiwriter
-from conftest import ROOT, Run
+from conftest import ROOT, Run, volumes_in
 from databases import live
 from next_version import TAG, NextVersion
 
@@ -41,9 +41,7 @@ def program(tmp_path: Path) -> AppPaths:
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("*.sqlite"))
     shutil.copy(ROOT / "pyproject.toml", folder)
     (folder / ".git").mkdir()
-    for name in ("config", "data", "secrets"):
-        (tmp_path / name).mkdir()
-    return AppPaths(folder, tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
+    return volumes_in(tmp_path, folder)
 
 
 def _tables(database: Path) -> set[str]:

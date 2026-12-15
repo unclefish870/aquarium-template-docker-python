@@ -24,7 +24,7 @@ from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.platform import locks
 from app.platform.audit import AuditLog
-from conftest import ROOT
+from conftest import BACKUP_ENDINGS, ROOT
 from web_client import PASSWORD, Web, WebFactory, account_model
 
 if TYPE_CHECKING:
@@ -504,7 +504,7 @@ def test_a_long_command_answers_202_with_its_job(web: WebFactory) -> None:
         "backup",
         None,
     )
-    assert body["result"]["name"].endswith(".tar.gz")
+    assert body["result"]["name"].endswith(BACKUP_ENDINGS)
     unchanged = browser.client.get(queued["Location"], HTTP_IF_NONE_MATCH=done["ETag"])
     assert unchanged.status_code == 304
     assert [(way, command) for _, way, command, _, _ in _audit()] == [("api", "backup")]
@@ -525,7 +525,7 @@ def test_a_job_still_shows_running_until_its_process_releases_its_lock(
         assert (still["job"]["ended"], still["job"]["exit_code"]) == (None, None)
     done = _get(browser, location).json()
     assert done["job"]["state"] == "finished"
-    assert done["result"]["name"].endswith(".tar.gz")
+    assert done["result"]["name"].endswith(BACKUP_ENDINGS)
 
 
 def test_an_account_continues_only_its_own_jobs_of_commands_it_may_run(web: WebFactory) -> None:

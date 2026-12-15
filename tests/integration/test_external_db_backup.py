@@ -13,7 +13,6 @@ import json
 import logging
 import re
 import secrets
-import tarfile
 import tomllib
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -32,8 +31,12 @@ from app.platform.gateways.relational_gateway import migration as migration_modu
 from app.platform.gateways.relational_gateway.backup import ExternalBackup
 from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 from app.platform.gateways.relational_gateway.migration import upgrade_on
+
+# aquarium:begin block example-db
 from app.platform.gateways.relational_gateway.replacing import MARKER
-from conftest import Answer, Run, program_with
+
+# aquarium:end block example-db
+from conftest import Answer, Run, backup_members, backups_in, program_with
 from databases import live
 from external_databases import (
     KINDS,
@@ -232,10 +235,12 @@ def _migrated(cli: Callable[..., Run], environ: dict[str, str]) -> None:
 def _backed_up(cli: Callable[..., Run], environ: dict[str, str]) -> str:
     made = cli("backup", environ=environ)
     assert made.code == ExitCode.SUCCESS, made.stderr
-    assert "external database too: 1 table" in made.stdout
+    assert "external database too:" in made.stdout
     return made.stdout.split()[1].rstrip(":")
 
 
+# aquarium:begin block example-db
+# The example's table in the external database, the kept runs of `run checksum`.
 INSERT = (
     "INSERT INTO checksum_run (job, folder, files, changed, failed, started, ended) VALUES "
     "(1, '{}', 3, 0, 0, '2026-12-12 08:00:00.000000', '2026-12-12 08:00:01.000000')"
@@ -304,6 +309,9 @@ def test_a_database_left_halfway_says_so_until_a_backup_is_restored(
     assert restored.code == ExitCode.SUCCESS, restored.stderr
     assert _sql(environ, FOLDERS) == [("/data/files",)]
     assert halfway not in cli("status", environ=environ).stdout
+
+
+# aquarium:end block example-db
 
 
 @pytest.mark.parametrize("environ", list(VARIABLES), indirect=True)
@@ -438,9 +446,8 @@ def test_another_schema_stays_out_of_the_archive_and_the_restore_leaves_it(
     _sql(environ, "INSERT INTO other.media VALUES ('/data/photo.jpg')")
     made = cli("backup", environ=environ)
     assert made.code == ExitCode.SUCCESS, made.stderr
-    (archive,) = (paths.data / "backups").glob("*.tar.gz")
-    with tarfile.open(archive) as opened:
-        external = {name for name in opened.getnames() if "external" in name}
+    (archive,) = backups_in(paths.data / "backups")
+    external = {name for name in backup_members(archive) if "external" in name}
     assert external
     assert not [name for name in external if "media" in name or "other" in name]
     name = made.stdout.split()[1].rstrip(":")

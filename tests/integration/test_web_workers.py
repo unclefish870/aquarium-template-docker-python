@@ -25,7 +25,7 @@ import pytest
 
 from app.kernel.paths import PATHS_VARIABLE
 from app.platform.serve_state import read_state, state_path
-from conftest import ROOT
+from conftest import ROOT, secrets_in
 from databases import live
 from load_test import PASSWORD, Browser
 from ports import free_port
@@ -78,9 +78,10 @@ def _context_switches(pid: int) -> int:
 @pytest.fixture(scope="module")
 def serving(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Serving]:
     root = tmp_path_factory.mktemp("workers")
-    folders = {name: root / name for name in ("config", "backups", "secrets", "data")}
+    folders = {name: root / name for name in ("config", "backups", "data")}
     for folder in folders.values():
         folder.mkdir()
+    folders["secrets"] = secrets_in(root / "secrets")
     port = free_port()
     paths = {"program": str(ROOT), **{name: str(path) for name, path in folders.items()}}
     environ = {**os.environ, PATHS_VARIABLE: json.dumps(paths)}
