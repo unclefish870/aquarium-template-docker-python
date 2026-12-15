@@ -37,6 +37,7 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from typing import cast
 
 import licenses as license_tool
 import prune
@@ -65,6 +66,9 @@ GATES_PATH = Path("config/build/gates.toml")
 # The texts of the program, one file per interface language; English is always there (UI-15).
 I18N_DIR = Path("config/frontend/i18n")
 I18N_EN_PATH = I18N_DIR / "en.json"
+DOC_HEADINGS_PATH = Path("config/build/doc_headings.toml")
+LANGUAGE_LITERAL_PATH = Path("src/app/kernel/settings.py")
+SETTINGS_XML_PATH = Path("config/settings/settings.xml")
 # The Dependabot configuration a project on GitHub gets (REL-02); the template keeps it here, so the
 # template repository itself gets no update pull requests.
 DEPENDABOT_TEMPLATE = Path(".agents/skills/aquarium-main/assets/templates/dependabot.yml")
@@ -92,11 +96,20 @@ _SCOPE_WORDS: tuple[tuple[str, str], ...] = (
 )
 
 START_KINDS = ("new", "convert", "extend")
-DOC_LANGUAGE_CHOICES: dict[str, list[str]] = {
-    "en": ["en"],
-    "en,de": ["en", "de"],
-    "de": ["de"],
-}
+# A language as Django names it (UI-15, DOC-06): `fr`, `pt-br`, `zh-hans`.
+_LANGUAGE_CODE = re.compile(r"^[a-z]{2,3}(?:-[a-z]{2,4})?$")
+# The languages that ship ready: English always, German as the prepared option (UI-15, DOC-06).
+SHIPPED_LANGUAGES = ("en", "de")
+# German names of languages, since many plans are written in German; English and local names come
+# from Django's list (`_language_names`).
+_GERMAN_NAMES = {
+    "englisch": "en", "deutsch": "de", "französisch": "fr", "spanisch": "es", "italienisch": "it",
+    "niederländisch": "nl", "polnisch": "pl", "portugiesisch": "pt", "tschechisch": "cs",
+    "schwedisch": "sv", "dänisch": "da", "norwegisch": "nb", "finnisch": "fi", "türkisch": "tr",
+    "russisch": "ru", "ukrainisch": "uk", "griechisch": "el", "japanisch": "ja",
+    "chinesisch": "zh-hans", "koreanisch": "ko", "arabisch": "ar", "ungarisch": "hu",
+    "rumänisch": "ro",
+}  # fmt: skip
 ARCH_CHOICES: dict[str, list[str]] = {
     "x86_64": ["x86_64"],
     "aarch64": ["aarch64"],
@@ -185,6 +198,37 @@ _MAX_INLINE_LIST = 96
 _PLACEHOLDER_VALUES = frozenset({"-", "\u2013", "\u2014", "open", "tbd", "todo"})
 
 
+def _language_info() -> dict[str, dict[str, object]]:
+    """Django's list of languages: code, English name, local name (FMT-13).
+
+    The program's Django brings the translations of its own texts and the number formats of each,
+    so a language it knows is one the program can speak.
+    """
+    from django.conf.locale import LANG_INFO  # noqa: PLC0415 - in the dev container, where setup runs
+
+    return {code: info for code, info in LANG_INFO.items() if "name_local" in info}
+
+
+def known_language(code: str) -> bool:
+    """Whether `code` is a language the setup can wire: its form, and Django knows it."""
+    return bool(_LANGUAGE_CODE.fullmatch(code)) and code in _language_info()
+
+
+def language_name(code: str) -> str:
+    """The language's name in itself, capitalized as a heading: `Deutsch`, `Français`."""
+    name = str(_language_info()[code]["name_local"])
+    return name[:1].upper() + name[1:]
+
+
+def _language_names() -> dict[str, str]:
+    """Every name a plan may give a language by, lowercase: English, local and German."""
+    names: dict[str, str] = {}
+    for code, info in _language_info().items():
+        names.setdefault(str(info["name"]).lower(), code)
+        names.setdefault(str(info["name_local"]).lower(), code)
+    return names | _GERMAN_NAMES
+
+
 @dataclass(frozen=True, slots=True)
 class SetupConfig:
     """All choices needed to turn the template into a specific project (SET-01)."""
@@ -249,8 +293,27 @@ class SetupConfig:
         self._validate_choices()
         self._validate_testing()
         self._validate_git()
+        self._validate_languages()
+
+    def _validate_languages(self) -> None:
         if not self.ui_languages or self.ui_languages[0] != "en":
-            raise ValueError("the interface is always English, German comes second (UI-15)")
+            raise ValueError(
+                "the interface is always English first, other languages follow (UI-15)"
+            )
+        if not self.doc_languages or ("en" in self.doc_languages and self.doc_languages[0] != "en"):
+            raise ValueError("documents in English put English first (DOC-06)")
+        for what, chosen in (
+            ("ui_languages", self.ui_languages),
+            ("doc_languages", self.doc_languages),
+            ("working_language", (self.working_language,)),
+        ):
+            if len(set(chosen)) != len(chosen):
+                raise ValueError(f"{what}: a language is named twice ({', '.join(chosen)})")
+            if unknown := [code for code in chosen if not known_language(code)]:
+                raise ValueError(
+                    f"{what}: {', '.join(unknown)} is no language code Django knows, such as fr or "
+                    "pt-br (UI-15, DOC-06)"
+                )
 
     def _validate_choices(self) -> None:
         if not _NAME_PATTERN.fullmatch(self.name):
@@ -456,7 +519,25 @@ def _check_plan_file(root: Path, plan_path: Path) -> list[str]:
         for key in _required_items(root, answers, blocks)
         if not _is_answered(answers.get(key, ""))
     ]
-    return problems + _block_conflicts(answers, blocks)
+    return problems + _block_conflicts(answers, blocks) + _translation_steps(plan_path, answers)
+
+
+def _translation_steps(plan_path: Path, answers: dict[str, str]) -> list[str]:
+    """A UI language besides English and German needs its step in the plan (UI-15, PLN-05).
+
+    The setup starts its texts as a copy of the English ones; the plan's first milestone has the
+    step that translates them, which names the file.
+    """
+    answer = answers.get("ui_languages", "")
+    if not _is_answered(answer):
+        return []
+    text = plan_path.read_text(encoding="utf-8")
+    return [
+        f"the plan has no step that translates the interface into {code}: add one to M1 that "
+        f"names {I18N_DIR}/{code}.json (UI-15, PLN-05)"
+        for code in _plan_languages(answer)
+        if code not in SHIPPED_LANGUAGES and f"{I18N_DIR}/{code}.json" not in text
+    ]
 
 
 def check_start(root: Path = ROOT, plan_path: Path | None = None) -> list[str]:
@@ -748,6 +829,117 @@ def _texts_to_translate(root: Path) -> list[str]:
     )
 
 
+def new_ui_languages(root: Path, config: SetupConfig) -> list[str]:
+    """The chosen UI languages the project does not have yet: the ones the setup wires (UI-15)."""
+    return [
+        code
+        for code in config.ui_languages
+        if code != "en" and not (root / I18N_DIR / f"{code}.json").is_file()
+    ]
+
+
+def new_doc_languages(root: Path, config: SetupConfig) -> list[str]:
+    """The chosen documentation languages without headings yet (DOC-06)."""
+    return [code for code in config.doc_languages if code not in doc_headings(root)]
+
+
+# The languages of the type `Language`, on one line or one per line (UI-15).
+_LANGUAGE_TYPE = re.compile(r"^type Language = Literal\[(.*?)\]$", re.MULTILINE | re.DOTALL)
+
+
+def _marked(code: str, line: str, indent: str, comment: tuple[str, str]) -> str:
+    """`line` between the markers of the language, as `scripts/prune` finds them (SET-11)."""
+    opening, closing = comment
+    return (
+        f"{indent}{opening} aquarium:begin language {code}{closing}\n{indent}{line}\n"
+        f"{indent}{opening} aquarium:end language {code}{closing}\n"
+    )
+
+
+def _add_ui_languages(root: Path, config: SetupConfig) -> list[str]:
+    """Wires each new UI language the way German is wired, its texts English until translated.
+
+    The texts file starts as a copy of the English one, which the agent translates in the step the
+    plan gives it (UI-15, PLN-05); every texts file names the language in itself for the account
+    page. The language joins the type `Language`, the choice of `ui.language` and
+    `config/build/blocks.toml`, each marked so that `scripts/prune` can take it out again.
+    Returns the files written.
+    """
+    added = new_ui_languages(root, config)
+    if not added:
+        return []
+    written: list[str] = []
+    english = json.loads((root / I18N_EN_PATH).read_text(encoding="utf-8"))
+    for code in added:
+        (root / I18N_DIR / f"{code}.json").write_text(
+            json.dumps(english, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+    for path in sorted((root / I18N_DIR).glob("*.json")):
+        texts = json.loads(path.read_text(encoding="utf-8"))
+        texts["vue"]["account"]["languages"].update({code: language_name(code) for code in added})
+        path.write_text(json.dumps(texts, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        written.append(str(path.relative_to(root)))
+    literal = root / LANGUAGE_LITERAL_PATH
+    text = literal.read_text(encoding="utf-8")
+    found = _LANGUAGE_TYPE.search(text)
+    if found is None:
+        raise ValueError(f"{LANGUAGE_LITERAL_PATH} has no `type Language = Literal[...]`")
+    inside = found[1]
+    if "\n" not in inside:  # one line, as the formatter leaves English alone: `Literal["en"]`
+        inside = "".join(f"\n    {entry.strip()}," for entry in inside.split(",") if entry.strip())
+        inside += "\n"
+    inside += "".join(_marked(code, f'"{code}",', "    ", ("#", "")) for code in added)
+    literal.write_text(f"{text[: found.start(1)]}{inside}{text[found.end(1) :]}", encoding="utf-8")
+    xml = root / SETTINGS_XML_PATH
+    text = xml.read_text(encoding="utf-8")
+    start = text.index('key="ui.language"')
+    end = text.index("    </setting>\n", start)
+    choices = "".join(
+        _marked(code, f"<choice>{code}</choice>", "      ", ("<!--", " -->")) for code in added
+    )
+    xml.write_text(text[:end] + choices + text[end:], encoding="utf-8")
+    manifest = root / prune.MANIFEST_PATH
+    text = manifest.read_text(encoding="utf-8")
+    entries = "".join(
+        f"[language.{code}]\n"
+        f"# {_language_info()[code]['name']} user interface (UI-15), added in the setup step.\n"
+        f'files = ["{I18N_DIR}/{code}.json"]\n'
+        f'texts = ["vue.account.languages.{code}"]\n\n'
+        for code in added
+    )
+    at = text.index("\n[pointer.") + 1
+    manifest.write_text(text[:at] + entries + text[at:], encoding="utf-8")
+    written += [str(LANGUAGE_LITERAL_PATH), str(SETTINGS_XML_PATH), str(prune.MANIFEST_PATH)]
+    return written
+
+
+def _add_doc_languages(root: Path, config: SetupConfig) -> list[str]:
+    """Gives each new documentation language its headings, English until translated (DOC-06)."""
+    added = new_doc_languages(root, config)
+    if not added:
+        return []
+    path = root / DOC_HEADINGS_PATH
+    english = doc_headings(root)["en"]
+    sections = cast("dict[str, str]", english["sections"])
+    tables = ""
+
+    def value(item: object) -> str:
+        return json.dumps(item, ensure_ascii=False)
+
+    for code in added:
+        tables += (
+            f"\n[{code}]\npart = {value(language_name(code))}\n"
+            f"frame = {value(english['frame'])}\nmap = {value(english['map'])}\n"
+            f"planned = {value(english['planned'])}\n\n[{code}.sections]\n"
+            + "".join(f"{value(key)} = {value(name)}\n" for key, name in sections.items())
+        )
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((ROOT / DOC_HEADINGS_PATH).read_text(encoding="utf-8"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + tables, encoding="utf-8")
+    return [str(DOC_HEADINGS_PATH)]
+
+
 def _write_license(root: Path, config: SetupConfig) -> None:
     """Writes the full text of the chosen license with the owner's copyright line (LIC-01, SET-09).
 
@@ -895,8 +1087,8 @@ _DOC_SKELETONS: dict[str, tuple[str, str, str, str]] = {
 _GLOSSARY = (
     "Glossary",
     "Glossar",
-    "The terms of {name} in English and German, the basis of every translation.",
-    "Die Begriffe von {name} auf Englisch und Deutsch, die Grundlage jeder Übersetzung.",
+    "The terms of {name} in each documentation language, the basis of every translation.",
+    "Die Begriffe von {name} in jeder Sprache der Dokumente, die Grundlage jeder Übersetzung.",
 )
 
 # Where the documentation skill says what goes into each framed document (DOC-03).
@@ -919,7 +1111,7 @@ _MAP_ROWS = {
     "user-guide.md": "how to do each task in the web interface and on the command line",
     "ui.md": "the tools, building blocks, design tokens and components of the interface",
     "licensing.md": "the license of the program and of every component it ships",
-    "glossary.md": "the terms in English and German, the basis of every translation",
+    "glossary.md": "the terms in each documentation language, the basis of every translation",
     "adr/": "one record per architecture decision",
 }
 _MAP_ORDER = (
@@ -948,44 +1140,62 @@ _MAP_ORDER = (
     "reference/",
 )
 _MAP_ROW = re.compile(r"^\| \[[^\]]+\]\(([^)]+)\) \|", re.MULTILINE)
-_FRAME = {
-    "en": ("Overview", "See also", "every document with one sentence"),
-    "de": ("Überblick", "Siehe auch", "jedes Dokument mit einem Satz"),
-}
 
 
-def _doc_text(config: SetupConfig, parts: tuple[str, str, str, str], rel: str = "") -> str:
+def doc_headings(root: Path) -> dict[str, dict[str, object]]:
+    """The headings of the documents per language (DOC-06): the project's, else the template's."""
+    path = root / DOC_HEADINGS_PATH
+    return tomllib.loads((path if path.is_file() else ROOT / DOC_HEADINGS_PATH).read_text("utf-8"))
+
+
+def _anchor(heading: str) -> str:
+    """The anchor GitHub gives a heading: lowercase, spaces as `-`, other signs left out."""
+    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+
+
+def _doc_text(
+    config: SetupConfig,
+    parts: tuple[str, str, str, str],
+    rel: str = "",
+    headings: dict[str, dict[str, object]] | None = None,
+) -> str:
     """One document skeleton in the form of the documentation languages (DOC-06).
 
-    A document directly in `docs/` gets the frame of DOC-03: `Overview` first, `See also` last.
+    A document directly in `docs/` gets the frame of DOC-03: `Overview` first, `See also` last,
+    with the headings of `config/build/doc_headings.toml`. A language besides English and German
+    starts with the English sentences, which the agent translates (`_next_actions`).
     """
+    headings = headings or doc_headings(ROOT)
     en_title, de_title, en_body, de_body = parts
-    bodies = {
-        "en": en_body.format(name=config.name, license=config.license),
-        "de": de_body.format(name=config.name, license=config.license),
-    }
+    titles = {"en": en_title, "de": de_title}
+    bodies = {"en": en_body, "de": de_body}
     hint = _FRAME_HINTS.get(rel)
 
     def part(language: str, level: str) -> str:
+        body = bodies.get(language, en_body).format(name=config.name, license=config.license)
         if hint is None:
-            return bodies[language]
-        overview, see_also, map_sentence = _FRAME[language]
+            return body
+        table = headings.get(language, headings["en"])
+        frame = cast("list[str]", table["frame"])
         return (
-            f"{level} {overview}\n\n{bodies[language]}\n\n"
+            f"{level} {frame[0]}\n\n{body}\n\n"
             f"<!-- What goes here: {hint}. -->\n\n"
-            f"{level} {see_also}\n\n- [README.md](README.md): {map_sentence}."
+            f"{level} {frame[-1]}\n\n- [README.md](README.md): {table['map']}."
         )
 
-    if config.doc_languages == ("en", "de"):
-        return (
-            f"# {en_title} · {de_title}\n\n"
-            "> [English](#english) · [Deutsch](#deutsch)\n\n"
-            f"## English\n\n{part('en', '###')}\n\n---\n\n"
-            f"## Deutsch\n\n{part('de', '###')}\n"
-        )
-    if config.doc_languages == ("de",):
-        return f"# {de_title}\n\n{part('de', '##')}\n"
-    return f"# {en_title}\n\n{part('en', '##')}\n"
+    languages = config.doc_languages
+    if len(languages) == 1:
+        return f"# {titles.get(languages[0], en_title)}\n\n{part(languages[0], '##')}\n"
+    names = {
+        language: str(headings.get(language, {}).get("part") or language_name(language))
+        for language in languages
+    }
+    title = " · ".join(dict.fromkeys(titles.get(language, en_title) for language in languages))
+    notice = " · ".join(f"[{names[code]}](#{_anchor(names[code])})" for code in languages)
+    body = "\n\n---\n\n".join(
+        f"## {names[language]}\n\n{part(language, '###')}" for language in languages
+    )
+    return f"# {title}\n\n> {notice}\n\n{body}\n"
 
 
 def _skeletons(config: SetupConfig) -> dict[str, tuple[str, str, str, str]]:
@@ -993,20 +1203,26 @@ def _skeletons(config: SetupConfig) -> dict[str, tuple[str, str, str, str]]:
     skeletons = dict(_DOC_SKELETONS)
     if not config.does_publish():
         skeletons.pop("SECURITY.md", None)
-    if "de" in config.doc_languages:
+    if _has_glossary(config):
         skeletons["docs/glossary.md"] = _GLOSSARY
     return skeletons
+
+
+def _has_glossary(config: SetupConfig) -> bool:
+    """The glossary comes with every documentation language besides English (DOC-07)."""
+    return any(language != "en" for language in config.doc_languages)
 
 
 def _ensure_doc_skeleton(root: Path, config: SetupConfig) -> list[str]:
     """Creates the missing documents of DOC-03 in the chosen languages (SET-11, DOC-06, DOC-07)."""
     created: list[str] = []
+    headings = doc_headings(root)
     for rel, parts in _skeletons(config).items():
         path = root / rel
         if path.is_file():
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(_doc_text(config, parts, rel), encoding="utf-8")
+        path.write_text(_doc_text(config, parts, rel, headings), encoding="utf-8")
         created.append(rel)
     return created
 
@@ -1342,6 +1558,12 @@ def _fill_dry_run_report(
 ) -> SetupReport:
     """Populates `report` for `--dry-run` without writing any file."""
     report.updated_files.extend(str(path) for path in _WRITTEN)
+    new_ui = new_ui_languages(root, config)
+    report.created_files.extend(str(I18N_DIR / f"{code}.json") for code in new_ui)
+    if new_ui:
+        report.updated_files += [str(LANGUAGE_LITERAL_PATH), str(SETTINGS_XML_PATH)]
+    if new_doc_languages(root, config):
+        report.updated_files.append(str(DOC_HEADINGS_PATH))
     if (root / INSTALLATION_PATH).is_file():
         report.updated_files.append(str(INSTALLATION_PATH))
     unused = unused_github_files(config)
@@ -1356,7 +1578,7 @@ def _fill_dry_run_report(
         for rel in [*_DOC_SKELETONS, "docs/glossary.md"]
         if not (root / rel).is_file()
         and (rel != "SECURITY.md" or config.does_publish())
-        and (rel != "docs/glossary.md" or "de" in config.doc_languages)
+        and (rel != "docs/glossary.md" or _has_glossary(config))
     )
     if _complete_map(root, config, write=False):
         report.updated_files.append(str(MAP_PATH))
@@ -1418,6 +1640,7 @@ def apply_setup(
     ):  # fmt: skip
         write(root, config)
     report.updated_files.extend(str(path) for path in _WRITTEN)
+    added = _wire_languages(root, config, report)
     report.updated_files.extend(_name_the_command(root, config))
     report.updated_files.extend(_write_install_source(root, config))
     removed, unlinked = _remove_unused_github_files(root, config)
@@ -1443,14 +1666,38 @@ def apply_setup(
     if not report.orphans:
         report.core_recorded = _record_core_green(root)
 
-    report.next_actions.extend(_next_actions(root, config, report, created))
+    report.next_actions.extend(_next_actions(root, config, report, created, added))
     return report
 
 
+def _wire_languages(
+    root: Path, config: SetupConfig, report: SetupReport
+) -> tuple[list[str], list[str]]:
+    """Wires the new UI and documentation languages; returns them (UI-15, DOC-06)."""
+    new_ui = new_ui_languages(root, config)
+    new_docs = new_doc_languages(root, config)
+    wired = _add_ui_languages(root, config) + _add_doc_languages(root, config)
+    report.created_files.extend(str(I18N_DIR / f"{code}.json") for code in new_ui)
+    report.updated_files.extend(
+        path
+        for path in dict.fromkeys(wired)
+        if path not in report.updated_files and Path(path).stem not in new_ui
+    )
+    return new_ui, new_docs
+
+
 def _next_actions(
-    root: Path, config: SetupConfig, report: SetupReport, created: list[str]
+    root: Path,
+    config: SetupConfig,
+    report: SetupReport,
+    created: list[str],
+    added: tuple[list[str], list[str]] = ([], []),
 ) -> list[str]:
-    """What the agent still does in M1-S1 after the helper (SET-01)."""
+    """What the agent still does in M1-S1 after the helper (SET-01).
+
+    `added` holds the UI languages and the documentation languages the setup wired just now.
+    """
+    new_ui, new_docs = added
     actions = []
     if report.orphans:
         actions.append(
@@ -1466,7 +1713,21 @@ def _next_actions(
             f"Bring {len(translate)} documents into the form of the documentation languages "
             f"(DOC-06): {', '.join(translate)}."
         )
-    if texts := _texts_to_translate(root):
+    actions += [
+        f"Translate config/frontend/i18n/{code}.json, a copy of the English texts, into "
+        f"{language_name(code)} in the step of the plan that does it (UI-15, PLN-05); then "
+        "scripts/generate_docs.py. Faker's locale (frontend/src/workbench/demo.ts) and a zxcvbn "
+        "dictionary (frontend/src/components/password.ts) are optional (aquarium-frontend, "
+        "guide-languages.md)."
+        for code in new_ui
+    ]
+    actions += [
+        f"Write the headings of [{code}] in {DOC_HEADINGS_PATH} in {language_name(code)}, then "
+        "the documents' parts in it (DOC-06)."
+        for code in new_docs
+    ]
+    shipped = [path for path in _texts_to_translate(root) if Path(path).stem not in new_ui]
+    if texts := shipped:
         actions.append(
             f"Translate program.description, the one-line description, in {', '.join(texts)} "
             "(SET-10)."
@@ -1514,15 +1775,41 @@ def _plan_architectures(value: str) -> tuple[str, ...]:
     return tuple(found)
 
 
+_CODE_LIST = re.compile(r"[a-z]{2,3}(?:-[a-z]{2,4})?(?:\s*[,;/]\s*[a-z]{2,3}(?:-[a-z]{2,4})?)*")
+
+
 def _plan_languages(value: str) -> tuple[str, ...]:
-    """English and/or German from a free-text answer, English first; empty when it names neither."""
-    low = value.lower()
-    found = []
-    if re.search(r"\ben\b|english|englisch", low):
-        found.append("en")
-    if re.search(r"\bde\b|german|deutsch", low):
-        found.append("de")
-    return tuple(found)
+    """The languages a free-text answer names, English first, then in their order (PLN-05).
+
+    Codes in backticks (`` `fr` ``) win; a bare list of codes (`en, fr`) counts as well; otherwise
+    the names of the languages, in English, in themselves or in German, and `en`/`de` as words.
+    Empty when it names none.
+    """
+    low = value.lower().strip()
+    codes = re.findall(r"`([a-z]{2,3}(?:-[a-z]{2,4})?)`", low)
+    if not codes and _CODE_LIST.fullmatch(low):
+        codes = re.findall(r"[a-z]{2,3}(?:-[a-z]{2,4})?", low)
+    if not codes:
+        found: list[tuple[int, str]] = []
+        taken = low
+        for name, code in sorted(_language_names().items(), key=lambda item: -len(item[0])):
+            for match in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", taken):
+                found.append((match.start(), code))
+                taken = taken[: match.start()] + " " * len(name) + taken[match.end() :]
+        for code in ("en", "de"):
+            found += [(match.start(), code) for match in re.finditer(rf"\b{code}\b", taken)]
+        codes = [code for _, code in sorted(found)]
+    unique = list(dict.fromkeys(codes))
+    if "en" in unique:
+        unique.remove("en")
+        unique.insert(0, "en")
+    return tuple(unique)
+
+
+def _plan_language(value: str) -> tuple[str, ...]:
+    """The working language: the one language the answer names (PLN-02); empty for none or more."""
+    languages = _plan_languages(value)
+    return languages if len(languages) == 1 else ()
 
 
 def _plan_license(value: str) -> str:
@@ -1661,8 +1948,8 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
     description = args.description or ""
     if not description:
         raise ValueError("--description is required: the one-line description (DOC-08)")
-    languages = _choose(
-        args.working_language, plan.get("working_language", ""), _plan_languages, "working_language"
+    working = _choose(
+        args.working_language, plan.get("working_language", ""), _plan_language, "working_language"
     )
     scope = _scope(args.scope or plan.get("scope", ""))
     start_kind = _start_kind(args.start_kind or plan.get("start_kind", ""))
@@ -1705,7 +1992,7 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         scope=scope,
         version=args.version or "",
         start_kind=start_kind,
-        working_language="de" if languages == ("de",) else "en",
+        working_language=working[0],
         license=license_id,
         license_file=args.license_file or "",
         year=args.year,
@@ -1796,15 +2083,25 @@ def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
         "--version", default=None, help="the version to keep instead of 0.0.0 (a conversion)"
     )
     parser.add_argument("--start-kind", choices=START_KINDS, default=None, help="PLN-02")
-    parser.add_argument("--working-language", choices=("en", "de"), default=None, help="PLN-02")
+    parser.add_argument(
+        "--working-language",
+        default=None,
+        help="the language of the conversation, e.g. en (PLN-02)",
+    )
     parser.add_argument("--repository", default=None, help="project repository URL")
     parser.add_argument("--decouple-repo", default=None, help="GitHub owner/repo for decoupling")
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--local-only", action="store_true", help="Git variant local only")
     variant.add_argument("--local-first", action="store_true", help="local first, then GitHub")
     parser.add_argument("--architecture", choices=sorted(ARCH_CHOICES), default=None)
-    parser.add_argument("--doc-languages", choices=sorted(DOC_LANGUAGE_CHOICES), default=None)
-    parser.add_argument("--ui-languages", choices=("en", "en,de"), default=None, help="UI-15")
+    parser.add_argument(
+        "--doc-languages", default=None, help="languages of the documents, e.g. en,de (DOC-06)"
+    )
+    parser.add_argument(
+        "--ui-languages",
+        default=None,
+        help="languages of the interface, en first, e.g. en,de (UI-15)",
+    )
     parser.add_argument("--ai-tools", default=None, help="comma-separated AI tools to keep")
     for block in ASKED_BLOCKS:
         parser.add_argument(f"--{block}", choices=("yes", "no"), default=None)

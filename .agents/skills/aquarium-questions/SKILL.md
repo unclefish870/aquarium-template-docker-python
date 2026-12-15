@@ -64,8 +64,9 @@ Open: 9 of 24 mandatory items
 
 2. Interface languages: English is always there.
    a) English only: no texts to translate
-   b) English and German: every text twice, checked by a test
-   c) Your own answer
+   b) English and German: German is ready, every text twice, checked by a test
+   c) English and another language you name: the texts are translated in a step of the plan
+   d) Your own answer
 ```
 
 - **Expert question:** the recommendation first, with its reason; worded so that the letter `a` accepts it. Where

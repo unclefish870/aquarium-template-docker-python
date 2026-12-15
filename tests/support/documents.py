@@ -1,51 +1,57 @@
 """The program's documents in their documentation languages (DOC-06), for the tests that read them.
 
 `pyproject.toml` names the languages (`[tool.app.docs] languages`): with one, a document is
-written in it; with English and German, it has an English and a German part in one file. The
-generated references are English whatever the choice.
+written in it; with several, it has one part per language in one file, the first first, each
+under the language's own name (`## English`, `## Deutsch`). The names and the headings the tests
+look for come from `config/build/doc_headings.toml`. The generated references are English
+whatever the choice.
 """
 
 import re
 import tomllib
 from pathlib import Path
 
+# Any (QUA-02): the tables of a TOML file as tomllib reads them.
+from typing import Any
+
 ROOT = Path(__file__).resolve().parents[2]
 LANGUAGES: list[str] = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
     "app"
 ]["docs"]["languages"]
 GENERATED = {"cli.md"}
-# The section headings the tests look for, in each language a document may be written in.
-HEADINGS = {
-    "Exit codes": {"en": "Exit codes", "de": "Exit-Codes"},
-    "Log events": {"en": "Log events", "de": "Log-Ereignisse"},
-    "Settings": {"en": "Settings", "de": "Einstellungen"},
-    "Tables": {"en": "Tables", "de": "Tabellen"},
-    "What /config holds": {"en": "What /config holds", "de": "Was /config enthält"},
+# Per language: the name of its part, the frame of DOC-03, the sentence of the map link, the word
+# of a planned function and the section headings the tests look for.
+HEADINGS_PATH = ROOT / "config" / "build" / "doc_headings.toml"
+LANGUAGE_HEADINGS: dict[str, dict[str, Any]] = tomllib.loads(
+    HEADINGS_PATH.read_text(encoding="utf-8")
+)
+# The section headings the tests look for, by their English heading, in each language.
+HEADINGS: dict[str, dict[str, str]] = {
+    heading: {
+        language: str(table["sections"][heading]) for language, table in LANGUAGE_HEADINGS.items()
+    }
+    for heading in LANGUAGE_HEADINGS["en"]["sections"]
 }
-PART_HEADINGS = {"en": "English", "de": "Deutsch"}
+PART_HEADINGS: dict[str, str] = {
+    language: str(table["part"]) for language, table in LANGUAGE_HEADINGS.items()
+}
 # The frame of every document in docs/ except the map (DOC-03): the first and the last section,
 # and between them, after the document's own topics, these five in this order where they appear.
-FRAME = {
-    "en": (
-        "Overview",
-        "Configuration",
-        "Usage",
-        "Checking",
-        "Good practice",
-        "Development and operation",
-        "See also",
-    ),
-    "de": (
-        "Überblick",
-        "Konfiguration",
-        "Benutzung",
-        "Prüfen",
-        "Gute Praxis",
-        "Entwicklung und Betrieb",
-        "Siehe auch",
-    ),
+FRAME: dict[str, tuple[str, ...]] = {
+    language: tuple(table["frame"]) for language, table in LANGUAGE_HEADINGS.items()
 }
 _FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
+
+
+def anchor(heading: str) -> str:
+    """The anchor GitHub gives a heading: lowercase, spaces as `-`, other signs left out."""
+    return re.sub(r"[^\w\- ]", "", re.sub(r"[`*]", "", heading).lower()).replace(" ", "-")
+
+
+def notice(languages: list[str]) -> str:
+    """The line below the title of a document of several languages, with a link to each part."""
+    names = [PART_HEADINGS[language] for language in languages]
+    return "> " + " · ".join(f"[{name}](#{anchor(name)})" for name in names)
 
 
 def parts(path: Path) -> dict[str, str]:
@@ -53,8 +59,15 @@ def parts(path: Path) -> dict[str, str]:
     text = path.read_text(encoding="utf-8").split("\n", 1)[1]
     if len(LANGUAGES) == 1 or path.name in GENERATED:
         return {"en" if path.name in GENERATED else LANGUAGES[0]: text}
-    english, german = text.split("\n## Deutsch\n", 1)
-    return {"en": english.split("\n## English\n", 1)[1], "de": german}
+    found: dict[str, str] = {}
+    for index, language in enumerate(LANGUAGES):
+        head = f"\n## {PART_HEADINGS[language]}\n"
+        assert head in text, f"no part {PART_HEADINGS[language]!r}"
+        part = text.split(head, 1)[1]
+        if index + 1 < len(LANGUAGES):
+            part = part.split(f"\n## {PART_HEADINGS[LANGUAGES[index + 1]]}\n", 1)[0]
+        found[language] = part
+    return found
 
 
 def section(part: str, heading: str, language: str) -> str:

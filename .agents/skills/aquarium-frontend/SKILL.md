@@ -244,3 +244,4 @@ CSP (in `aquarium-security`).
 | [references/rules-web-app.md](references/rules-web-app.md) | every change in `frontend/`, the UI language question: the binding rules |
 | [references/guide-web-app.md](references/guide-web-app.md) | writing a view, a form, a composable, a route, a store; reading or changing server data; TypeScript questions; a Vue pitfall |
 | [references/guide-tables.md](references/guide-tables.md) | an interactive table, sorting, filtering, selection, paging, a long list or a log view |
+| [references/guide-languages.md](references/guide-languages.md) | a language besides English and German, for the interface or the documents: in the setup step or later |

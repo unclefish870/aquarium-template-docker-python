@@ -296,9 +296,12 @@ canonical patterns no longer match the code.
 ## SET-11 Create the documentation skeleton in the chosen languages
 
 **Rule.** The setup step turns the documentation skeletons (DOC-03) into the project's documents, in the
-documentation languages the user chose (DOC-06): English only, English and German in one file, or German only;
-`[tool.app.docs] languages` in `pyproject.toml` records the choice. Without German as an interface language
-(`ui_languages`, UI-15), the step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German.
+documentation languages the user chose (DOC-06): English only, English with further languages in one file, or one
+other language; `[tool.app.docs] languages` in `pyproject.toml` records the choice, and a language without headings
+gets a table in `config/build/doc_headings.toml`. Without German as an interface language (`ui_languages`, UI-15), the
+step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German; a language besides English and
+German it wires like German, with its texts as a copy of the English ones for the step of the plan that translates
+them.
 Documents of pruned blocks are already gone (SET-03). `scripts/setup apply` creates the documents of DOC-03 the
 template does not bring, in the chosen form and in the frame of DOC-03, adds their rows to the map `docs/README.md`,
 and lists the template's documents that still need the form. What the template's documents say only about the

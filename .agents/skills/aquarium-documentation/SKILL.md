@@ -33,7 +33,7 @@ the map of all skills are there.
 | a decision that is hard to reverse, a deviation, a tool beyond the package | an ADR in `docs/adr/` and the row in `records/decisions.md` | §7, [guide-decisions.md](references/guide-decisions.md) |
 | any other decision of the user or the agent | a row in `records/decisions.md` at once | §8 |
 | a document is written or rewritten | evidence first, one kind of document, plain words, every command checked | [guide-writing.md](references/guide-writing.md) |
-| the user chose English and German, or German | the form of DOC-06, the glossary | §6, [guide-writing.md](references/guide-writing.md) §5 |
+| the user chose a documentation language besides English | the form of DOC-06, the glossary | §6, [guide-writing.md](references/guide-writing.md) §5 |
 | an English text is written: code, a document, an interface text, a message, a comment | American English: color, license, catalog, organize, analyze, canceled | DOC-15 |
 | a diagram or a screenshot in a document | Mermaid in the Markdown; screenshots from the browser tests | [guide-documents.md](references/guide-documents.md) §7, §8 |
 | a session ends | the session summary in `records/sessions/` | §8, [guide-decisions.md](references/guide-decisions.md) §5 |
@@ -135,16 +135,18 @@ The functional specification, the user guide, the README and the rest, section b
 
 - **Working language** (`working_language`): the conversation and `records/`. Never bilingual (DOC-02).
 - **Documentation languages** (`doc_languages`, `[tool.app.docs] languages` in `pyproject.toml`): `["en"]` by
-  default, `["en", "de"]`, or `["de"]`. The agent recommends English and German to a German-speaking user and advises
-  against German only; the user decides (DOC-06).
-- **English and German in one file:** title, the notice line `> [English](#english) · [Deutsch](#deutsch)`,
-  `## English`, the English part, `---`, `## Deutsch`, the German part; English first and authoritative; both parts
-  complete with the same headings, the same code blocks and the same number of table rows. The test checks every
-  file in `docs/`.
+  default, English with further languages (`["en", "de"]`, `["en", "fr"]`), or one other language (`["de"]`). German
+  ships ready; another language gets its headings in `config/build/doc_headings.toml`. The agent recommends English
+  and the user's language to a user who speaks another and advises against one language without English; the user
+  decides (DOC-06).
+- **Several languages in one file:** title, the notice line `> [English](#english) · [Deutsch](#deutsch)`, one part
+  per language under its name in itself (`## English`, `## Deutsch`, `## Français`), separated by `---`; English
+  first and authoritative; all parts complete with the same headings, the same code blocks and the same number of
+  table rows. The test checks every file in `docs/`.
 - **Always English:** `docs/cli.md`, `docs/openapi.json`, `LICENSE`, `AGENTS.md`, the skills, code, comments,
   commits, logs.
-- **German terms** follow `docs/glossary.md` (DOC-07). Commands, code, paths, keys and exit codes are never
-  translated, and neither are the names of the Aquarium parts: "der Watcher", "des Capacity Regulators".
+- **Terms in every language** follow `docs/glossary.md` (DOC-07). Commands, code, paths, keys and exit codes are
+  never translated, and neither are the names of the Aquarium parts: "der Watcher", "des Capacity Regulators".
 
 ## 7. ADRs
 
@@ -205,8 +207,8 @@ How to write each one, and how to write for agents: [guide-decisions.md](referen
 | DOC-03 | The complete document set, the same in every project, with the conditions of each document |
 | DOC-04 | The README's fixed section order |
 | DOC-05 | The functional specification: every function with its ID, trigger, inputs, outputs, errors, permission |
-| DOC-06 | Documentation languages English, English and German, or German, in one file per document |
-| DOC-07 | The glossary of English and German terms when German is a documentation language |
+| DOC-06 | Documentation languages English, English with further languages, or one other language, in one file per document |
+| DOC-07 | The glossary of the terms in every documentation language besides English |
 | DOC-08 | Repository description, topics, image labels and release-note head from `pyproject.toml` |
 | DOC-09 | Documentation is part of every step, decision, session and milestone |
 | DOC-10 | The drift test: everything that exists is documented, nothing documented is gone |

@@ -43,8 +43,8 @@ summary is and where the way on is:
 - `Overview` and `See also` are always there. The five sections in between appear only where the document has
   something to say under them, and then in this order, after the document's own topics. An empty section is never
   written to fill the frame.
-- With English and German in one file (DOC-06), the frame stands in each part, one level down (`### Overview` under
-  `## English`).
+- With several languages in one file (DOC-06), the frame stands in each part, one level down (`### Overview` under
+  `## English`), in the headings of the language (`config/build/doc_headings.toml`).
 - The generated `docs/cli.md` gets its frame from the generator; nobody edits it by hand.
 
 ## 2. Who reads what

@@ -935,8 +935,9 @@ Open: 9 of 24 mandatory items
 
 2. Interface languages: English is always there.
    a) English only: no texts to translate
-   b) English and German: every text twice, checked by a test
-   c) Your own answer
+   b) English and German: German is ready, every text twice, checked by a test
+   c) English and another language you name: the texts are translated in a step of the plan
+   d) Your own answer
 ```
 
 - **Expert question:** the recommendation first, with its reason; worded so that the letter `a` accepts it. Where
@@ -1251,7 +1252,8 @@ to build, however clear, authorizes planning until the plan is approved.
 Ask five fixed questions, in this order, skipping what the first message already answers (PLN-02). The limit of three
 questions per round does not apply here.
 
-1. **Working language**: English or German. Ask this one in both languages; from then on speak the chosen language.
+1. **Working language**: English, German or another language. Ask this one in English and German; the user may
+   answer in any language; from then on speak the chosen language.
    It decides only the conversation and the records; documents and interface languages are asked later (PLN-05).
 2. **Kind of start**: build a new program, convert an existing one, or extend an existing one. Extending always
    converts first (PLN-17); a program without a web interface gets one (UI-01): say so.
@@ -1491,8 +1493,9 @@ not asked. The three-questions-per-round limit (PLN-07) does not apply to the st
 tool the working language comes alone, in both languages; the other four follow in the chosen language, split as
 PLN-07 says when the tool shows fewer questions or options than they need.
 
-1. **Working language** (`working_language`, preference): English or German. This question is asked in both languages
-   because the user's language is not yet known. From then on the assistant talks to the user in the chosen language.
+1. **Working language** (`working_language`, preference): English, German or any other language the user names. This
+   question is asked in English and German because the user's language is not yet known; the user may answer in any
+   language. From then on the assistant talks to the user in the chosen language.
    The languages of the documents (`doc_languages`) and of the program's interface (`ui_languages`) are separate
    questions (PLN-05).
 2. **Kind of start** (`start_kind`, preference): build a new program, convert an existing program, or extend an
@@ -1591,7 +1594,7 @@ and each part follows its own kind.
 
 | Key | Content | Kind |
 | --- | --- | --- |
-| `working_language` | English or German (PLN-02) | preference |
+| `working_language` | English, German or another language (PLN-02) | preference |
 | `start_kind` | new program, conversion, or extension (PLN-02); an extension is converted first (PLN-17) | preference |
 | `deployment_targets` | Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, other (PLN-02); the files in `deploy/` follow (CTR-12) | fact |
 | `architecture` | x86-64, ARM64 or both (PLN-02) | preference: the three as equals |
@@ -1607,8 +1610,8 @@ and each part follows its own kind.
 | `installable_app` | whether the program can be installed as an app of its own (UI-05); the agent says plainly what the browsers allow: over plain HTTP at most a shortcut in a window of its own; over HTTPS (or on `localhost`) the installed app with its service worker, which opens the app without a connection and says that the program cannot be reached; never push messages; the asked block `installable-app` follows the answer | preference |
 | `feedback` | whether accounts can let the program play a tone, speak or show a notification of the system when one of their jobs ended (STK-02), each off until the account turns it on; the agent says plainly that Chrome on Android shows such a notification only through the service worker of `installable-app`, so over HTTPS; the asked block `feedback` follows the answer | preference; not asked when the confirmed requirements already call for it |
 | `external_access` | whether other programs are to reach the program from outside, the external API and MCP (scripts, automations, other services, AI agents); the asked block `external-access` follows the answer: "yes" keeps the external API with personal access tokens and OAuth clients, each with a role and never `admin` (UI-18), the MCP server locally and over the network (MCP) and the API reference; "no" removes all three, and the API answers only the session of the Vue app; the agent names the consequence of each answer, for "yes" that it is a door that wants HTTPS (SEC-07) | preference, asked in every planning, also when the requirements seem to answer it; the agent gives no recommendation |
-| `doc_languages` | languages of the program's documents (DOC-06): English only, English and German, or German only; the agent recommends English and German to a German-speaking user and advises against German only | expert question (the recommendation follows from the user's language) |
-| `ui_languages` | languages of the program's interface (UI-15): English always, German as a second language if wanted | preference |
+| `doc_languages` | languages of the program's documents (DOC-06): English only, English with further languages (German ready, any other the project adds), or one language other than English; the agent recommends English and the user's language to a user who speaks another, and advises against one language without English | expert question (the recommendation follows from the user's language) |
+| `ui_languages` | languages of the program's interface (UI-15): English always, German ready as a further language, any other language Django knows added by the project; a language besides English and German gets the step that translates its texts in M1, naming `config/frontend/i18n/<code>.json` ([guide-languages.md](../../aquarium-frontend/references/guide-languages.md)) | preference |
 | `building_blocks` | the blocks by need (`sortable`, `dashboard`, `panes`; BLK-02) the program's functions call for, each with the function that needs it; never asked block by block: the agent lists them from the confirmed requirements and the interface concept (BLK-04); the base is always there (STK-03), the asked blocks have their own items, and blocks that turn out unused go in the closing milestone | expert question (the agent's list, confirmed with the plan) |
 | `working_data` | which working data the program processes and where it lives (DAT-01, DAT-02): files under `/data` (local volume or NAS share), folders another program owns as external paths, mounted or on a WebDAV or SFTP server (each with its purpose and whether the program may write there, DAT-01), or an external database (recommended PostgreSQL; MariaDB, MySQL or a SQLite file on a local disk when the user has or wants one, and a backup moves the data from one to another later; block `external-db`, DAT-13, always with all four, so never ask which of them to keep; a database another system owns only read); the answers decide what the setup step prunes (`external-db`, `example-db`); the internal data stays on the local `/config` volume | fact (where the data lives today), expert question (where it is kept) |
 | `data_retention` | how long working data stays (DAT-01, DAT-17): for every folder of the program under `/data` and every table of its own external database, whether the data may grow without end or is removed after a time or beyond a number; the user decides for their program. Removing is a scheduled job of the program (DAT-16), never the clean-up; the answer is the `kept` of the entry in the data map | expert question by the kind of data (what cannot be replaced stays, what can be made again may go); a rule that removes data explicit only: "everything as recommended" never accepts one |
@@ -4051,9 +4054,12 @@ canonical patterns no longer match the code.
 ## SET-11 Create the documentation skeleton in the chosen languages
 
 **Rule.** The setup step turns the documentation skeletons (DOC-03) into the project's documents, in the
-documentation languages the user chose (DOC-06): English only, English and German in one file, or German only;
-`[tool.app.docs] languages` in `pyproject.toml` records the choice. Without German as an interface language
-(`ui_languages`, UI-15), the step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German.
+documentation languages the user chose (DOC-06): English only, English with further languages in one file, or one
+other language; `[tool.app.docs] languages` in `pyproject.toml` records the choice, and a language without headings
+gets a table in `config/build/doc_headings.toml`. Without German as an interface language (`ui_languages`, UI-15), the
+step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German; a language besides English and
+German it wires like German, with its texts as a copy of the English ones for the step of the plan that translates
+them.
 Documents of pruned blocks are already gone (SET-03). `scripts/setup apply` creates the documents of DOC-03 the
 template does not bring, in the chosen form and in the frame of DOC-03, adds their rows to the map `docs/README.md`,
 and lists the template's documents that still need the form. What the template's documents say only about the
@@ -4161,11 +4167,11 @@ Every other value can come from the plan or from a flag; a flag wins:
 | --- | --- | --- |
 | `program_name` | `--name` | lowercase letters, digits and `-`, starting with a letter, at most 64 characters |
 | `start_kind` | `--start-kind new\|convert\|extend` | "new", "convert"/"Umbau", "extend"/"Erweiterung" |
-| `working_language` | `--working-language en\|de` | English or German |
+| `working_language` | `--working-language <code>` | one language, by its code or its name (English, Deutsch, French) |
 | `scope` | `--scope` | the six options of PLN-19 |
 | `architecture` | `--architecture x86_64\|aarch64\|both` | "x86", "amd64", "ARM64", "both"/"beide" |
-| `doc_languages` | `--doc-languages en\|en,de\|de` | the words English/Englisch, German/Deutsch, `en`, `de` |
-| `ui_languages` | `--ui-languages en\|en,de` | English always first (UI-15) |
+| `doc_languages` | `--doc-languages en,de` (codes, English first when chosen) | codes in backticks (`` `en`, `fr` ``), a list of codes, or the names in English, in the language itself or in German |
+| `ui_languages` | `--ui-languages en,de` | as `doc_languages`; English always first (UI-15) |
 | `license` | `--license` | an SPDX identifier, taken as it is when it has a version (`GPL-2.0-only`, `BSD-3-Clause`); the words MIT, Apache, GPL, AGPL, proprietary mapped to the shipped texts |
 | `permissions` | `--local-only`, `--local-first`, `--repository <url>`, `--publish yes\|no` | the variant by its words, the GitHub address and publishing from the answer |
 | `ci` | `--ci yes\|no` | yes or no, also in German; only with GitHub (local first or full GitHub); "no" removes `.github/workflows/ci.yml` (REL-06) |
@@ -4247,7 +4253,9 @@ setup (applied): myprog 0.0.0 (MIT)
 | `local only has no repository` | `--local-only` with `--repository` | one of the two is wrong; the plan decides |
 | `… is not a GitHub repository` | another Git host | the releases with the toolchain and the image mirrors need GitHub; with another host the project is local only (GIT-09) |
 | `a pre-release is published, and local only publishes nothing` | scope and variant contradict each other | correct the plan with the user (PLN-19) |
-| `the interface is always English, German comes second` | `ui_languages` without English first | UI-15 |
+| `the interface is always English first, other languages follow` | `ui_languages` without English first | UI-15 |
+| `… is no language code Django knows` | a language the program cannot speak, or a typo | the code from `django.conf.locale.LANG_INFO` (UI-15, DOC-06) |
+| `the plan has no step that translates the interface into …` | a UI language besides English and German without its step | add the step to M1, naming its texts file (UI-15, PLN-05) |
 | `toolchain/… is missing; run scripts/update_toolchain fetch` | an archived file that goes into Git is not on this machine | `scripts/update_toolchain fetch`, then again |
 | `… failed with exit code …` | `uv lock` or `npm install` failed, mostly the network | fix the cause, run again |
 
@@ -4482,9 +4490,12 @@ so every license is possible.
   of the standards) is worded for the program. A search in `docs/` for the template's repository name and for "the
   template" shows what is left; what names the Aquarium template the program is built with (its information, its
   components and licenses) stays.
-- **The languages (DOC-06).** With English and German, or German only, the `next:` line lists the template's documents
-  still in English only. Each one gets the form of DOC-06: for two languages both parts complete, the same headings in
-  the same order, commands and paths unchanged. `docs/cli.md` and `docs/openapi.json` stay English (generated).
+- **The languages (DOC-06).** With any documentation language besides English, the `next:` line lists the
+  template's documents still in English only. Each one gets the form of DOC-06: for several languages every part
+  complete, the same headings in the same order, commands and paths unchanged. `docs/cli.md` and `docs/openapi.json`
+  stay English (generated). A language the setup step added first gets its headings in
+  `config/build/doc_headings.toml`, and a new UI language its texts in the step of the plan
+  (`aquarium-frontend`, guide-languages.md).
 - **Backup of the working data (BAK-08).** When the user chose not to back up the working data through the program,
   `docs/backup.md` says that the external system backs them up, and what that means for a restore.
 - **The README (DOC-04).** Written from `aquarium-main/assets/templates/project-README.md`; the lines of
@@ -7570,16 +7581,15 @@ inconsistency, contradiction and outdated statement is fixed, not listed.
 
 ## FIN-05 Completeness in every documentation language
 
-**Rule.** If English and German are documentation languages, every human-readable document is complete in both, with
-the same structure (DOC-06). The agent reads both parts side by side, beyond the automatic test, and checks
-terms against `docs/glossary.md`. `CHANGELOG.md` has every version in both parts.
+**Rule.** With several documentation languages, every human-readable document is complete in each, with the same
+structure (DOC-06). The agent reads the parts side by side, beyond the automatic test, and checks terms against
+`docs/glossary.md`. `CHANGELOG.md` has every version in every part.
 
-**Why.** The automatic test checks the structure; only reading shows a German part that says less than the English
-one.
+**Why.** The automatic test checks the structure; only reading shows a part that says less than the English one.
 
 **Rejected alternatives.** "The test is enough": a translation can match the headings and still be incomplete.
 
-**Applies when.** Closing milestone, English and German as documentation languages.
+**Applies when.** Closing milestone, several documentation languages.
 
 ---
 
@@ -7887,9 +7897,9 @@ three things: a bug (the code is fixed, with a test), a deviation nobody recorde
 guided and expert modes), or an outdated document (rewritten). Search for old names after every rename:
 `git grep -n -i "<old name>"`.
 
-**Both languages (FIN-05).** With English and German as documentation languages, read each document's two parts side
-by side, section by section: the German part says everything the English one says, with the terms of the glossary.
-`CHANGELOG.md` gets its German part in the version step (step 10).
+**Every language (FIN-05).** With several documentation languages, read each document's parts side by side, section
+by section: each part says everything the English one says, with the terms of the glossary. `CHANGELOG.md` gets the
+parts of the other languages in the version step (step 10).
 
 **A look back.** Read the session summaries and milestone reports once more and ask what cost the agents time or
 produced mistakes. Each answer goes where it works best:

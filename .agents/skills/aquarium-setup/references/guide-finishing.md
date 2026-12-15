@@ -122,9 +122,12 @@ so every license is possible.
   of the standards) is worded for the program. A search in `docs/` for the template's repository name and for "the
   template" shows what is left; what names the Aquarium template the program is built with (its information, its
   components and licenses) stays.
-- **The languages (DOC-06).** With English and German, or German only, the `next:` line lists the template's documents
-  still in English only. Each one gets the form of DOC-06: for two languages both parts complete, the same headings in
-  the same order, commands and paths unchanged. `docs/cli.md` and `docs/openapi.json` stay English (generated).
+- **The languages (DOC-06).** With any documentation language besides English, the `next:` line lists the
+  template's documents still in English only. Each one gets the form of DOC-06: for several languages every part
+  complete, the same headings in the same order, commands and paths unchanged. `docs/cli.md` and `docs/openapi.json`
+  stay English (generated). A language the setup step added first gets its headings in
+  `config/build/doc_headings.toml`, and a new UI language its texts in the step of the plan
+  (`aquarium-frontend`, guide-languages.md).
 - **Backup of the working data (BAK-08).** When the user chose not to back up the working data through the program,
   `docs/backup.md` says that the external system backs them up, and what that means for a restore.
 - **The README (DOC-04).** Written from `aquarium-main/assets/templates/project-README.md`; the lines of

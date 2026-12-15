@@ -309,8 +309,9 @@ them.
 
 Every list exports as CSV: `export <object>` writes every row of `dir <object>`, with the same filters, for spreadsheets
 and other tools. The columns are the fields of `--json`, a nested object's as `<field>.<inner>`; an empty cell is no
-value. English separates with commas and writes a decimal point, German with semicolons and a decimal comma, both UTF-8
-with a byte order mark; a cell a spreadsheet would read as a formula starts with `'`. The export runs as a job and its
+value. A language that writes a decimal point, such as English, separates with commas; one that writes a decimal comma,
+such as German, with semicolons. The text `export.decimal_mark` of each language says which. Always UTF-8 with a byte
+order mark; a cell a spreadsheet would read as a formula starts with `'`. The export runs as a job and its
 file waits in `/config/outbox/downloads/` for the user who exported it: the web interface downloads it, the CLI
 writes it to standard output (`export job > jobs.csv`). It is removed once sent whole, otherwise five minutes after it
 was written or a download last began. An export is for people; a backup is the complete state for restoring.

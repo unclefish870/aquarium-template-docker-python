@@ -7946,7 +7946,7 @@ the map of all skills are there.
 | a decision that is hard to reverse, a deviation, a tool beyond the package | an ADR in `docs/adr/` and the row in `records/decisions.md` | §7, [guide-decisions.md](references/guide-decisions.md) |
 | any other decision of the user or the agent | a row in `records/decisions.md` at once | §8 |
 | a document is written or rewritten | evidence first, one kind of document, plain words, every command checked | [guide-writing.md](references/guide-writing.md) |
-| the user chose English and German, or German | the form of DOC-06, the glossary | §6, [guide-writing.md](references/guide-writing.md) §5 |
+| the user chose a documentation language besides English | the form of DOC-06, the glossary | §6, [guide-writing.md](references/guide-writing.md) §5 |
 | an English text is written: code, a document, an interface text, a message, a comment | American English: color, license, catalog, organize, analyze, canceled | DOC-15 |
 | a diagram or a screenshot in a document | Mermaid in the Markdown; screenshots from the browser tests | [guide-documents.md](references/guide-documents.md) §7, §8 |
 | a session ends | the session summary in `records/sessions/` | §8, [guide-decisions.md](references/guide-decisions.md) §5 |
@@ -8048,16 +8048,18 @@ The functional specification, the user guide, the README and the rest, section b
 
 - **Working language** (`working_language`): the conversation and `records/`. Never bilingual (DOC-02).
 - **Documentation languages** (`doc_languages`, `[tool.app.docs] languages` in `pyproject.toml`): `["en"]` by
-  default, `["en", "de"]`, or `["de"]`. The agent recommends English and German to a German-speaking user and advises
-  against German only; the user decides (DOC-06).
-- **English and German in one file:** title, the notice line `> [English](#english) · [Deutsch](#deutsch)`,
-  `## English`, the English part, `---`, `## Deutsch`, the German part; English first and authoritative; both parts
-  complete with the same headings, the same code blocks and the same number of table rows. The test checks every
-  file in `docs/`.
+  default, English with further languages (`["en", "de"]`, `["en", "fr"]`), or one other language (`["de"]`). German
+  ships ready; another language gets its headings in `config/build/doc_headings.toml`. The agent recommends English
+  and the user's language to a user who speaks another and advises against one language without English; the user
+  decides (DOC-06).
+- **Several languages in one file:** title, the notice line `> [English](#english) · [Deutsch](#deutsch)`, one part
+  per language under its name in itself (`## English`, `## Deutsch`, `## Français`), separated by `---`; English
+  first and authoritative; all parts complete with the same headings, the same code blocks and the same number of
+  table rows. The test checks every file in `docs/`.
 - **Always English:** `docs/cli.md`, `docs/openapi.json`, `LICENSE`, `AGENTS.md`, the skills, code, comments,
   commits, logs.
-- **German terms** follow `docs/glossary.md` (DOC-07). Commands, code, paths, keys and exit codes are never
-  translated, and neither are the names of the Aquarium parts: "der Watcher", "des Capacity Regulators".
+- **Terms in every language** follow `docs/glossary.md` (DOC-07). Commands, code, paths, keys and exit codes are
+  never translated, and neither are the names of the Aquarium parts: "der Watcher", "des Capacity Regulators".
 
 ## 7. ADRs
 
@@ -8118,8 +8120,8 @@ How to write each one, and how to write for agents: [guide-decisions.md](referen
 | DOC-03 | The complete document set, the same in every project, with the conditions of each document |
 | DOC-04 | The README's fixed section order |
 | DOC-05 | The functional specification: every function with its ID, trigger, inputs, outputs, errors, permission |
-| DOC-06 | Documentation languages English, English and German, or German, in one file per document |
-| DOC-07 | The glossary of English and German terms when German is a documentation language |
+| DOC-06 | Documentation languages English, English with further languages, or one other language, in one file per document |
+| DOC-07 | The glossary of the terms in every documentation language besides English |
 | DOC-08 | Repository description, topics, image labels and release-note head from `pyproject.toml` |
 | DOC-09 | Documentation is part of every step, decision, session and milestone |
 | DOC-10 | The drift test: everything that exists is documented, nothing documented is gone |
@@ -8282,7 +8284,7 @@ for the user and the agent, who share one working language.
 | `docs/build.md` | "Why the image brings everything" (PRI-15), where every file comes from, the waiting time, the archived rest and its size zones (REL-03), `targets.toml`, release flow, standards updates | always |
 | `docs/licensing.md`, `THIRD_PARTY_NOTICES.md` | license matrix, third-party components, source obligations | always |
 | `docs/patterns.md` | the project's own canonical patterns | once there is one |
-| `docs/glossary.md` | terms in English and German, the basis for consistent translations | German is a documentation language (DOC-07) |
+| `docs/glossary.md` | terms in every documentation language, the basis for consistent translations | a documentation language besides English (DOC-07) |
 | `docs/adr/` | architecture decision records | always |
 | `CHANGELOG.md` | generated from Conventional Commits; German part per DOC-06 | always |
 | `SECURITY.md` | how to report vulnerabilities | when the project publishes (REL-11) |
@@ -8315,7 +8317,7 @@ only a `README.md` when a folder is opened, and the documents are read on GitHub
 **Rule.** The README follows this order:
 
 1. name and one sentence on what the program does,
-2. the notice of both languages (English and German documents only, DOC-06),
+2. the notice of the languages (documents in several languages only, DOC-06),
 3. badges: CI, release, license,
 4. What it does (purpose, for whom),
 5. Features,
@@ -8365,26 +8367,29 @@ describes what was built, and it stays valid after the plan is done.
 
 ---
 
-## DOC-06 Documentation languages: English, English and German, or German
+## DOC-06 Documentation languages: English, English with further languages, or one other language
 
 **Rule.** The user chooses the languages of the program's documents (`doc_languages`, PLN-05), independent of the
-working language: English only (the default), English and German, or German only. The agent recommends English and
-German when the user speaks German, and advises against German only, which shuts out everyone else; the user
-decides. The choice is recorded in `pyproject.toml` as `[tool.app.docs] languages` (`["en"]`, `["en", "de"]` or
-`["de"]`), and the structural test checks every document against it.
+working language: English only (the default), English with further languages, or one language other than English.
+German ships ready; any other language Django knows the project adds itself. The agent recommends English and the
+user's language when the user speaks another, and advises against one language without English, which shuts out
+everyone else; the user decides. The choice is recorded in `pyproject.toml` as `[tool.app.docs] languages`
+(`["en"]`, `["en", "de"]`, `["en", "fr"]`, `["de"]`), the headings of each language in
+`config/build/doc_headings.toml`, and the structural test checks every document against both.
 
 - **One language:** the document is written in it; no notice, no language headings.
-- **English and German:** one file per document, English first and authoritative. Below the title a notice in both
-  languages says so, with links to both parts; then `## English`, the English part, a line `---`, `## Deutsch` and the
-  German part. Both parts are complete and structured the same: the same headings per level in the same order, the
-  same code blocks. Never "see the English version".
+- **Several languages:** one file per document, English first and authoritative. Below the title a notice in each
+  language says so, with links to every part; then one part per language in the chosen order, each under the
+  language's name in itself (`## English`, `## Deutsch`, `## Français`) and separated by a line `---`. All parts are
+  complete and structured the same: the same headings per level in the same order, the same code blocks. Never "see
+  the English version".
 - Commands, code, paths, key names and exit codes are identical and untranslated in every language.
 - Terms follow `docs/glossary.md` when German is a documentation language (DOC-07).
 - Always English, whatever the choice: generated references (`docs/cli.md`, `docs/openapi.json`), `LICENSE` (legal
   text), `AGENTS.md` and the skill (for agents), code, comments, commits, logs. The template ships its documents in
-  English only; the agent writes a German part or German documents when the user chose them.
-- `CHANGELOG.md`: the English part is generated from the commits; the agent writes a German part for every version
-  when German is a documentation language. A test checks that every version is in every part.
+  English only; the agent writes the parts or documents of the other languages the user chose.
+- `CHANGELOG.md`: the English part is generated from the commits; the agent writes the part of every other
+  documentation language for every version. A test checks that every version is in every part.
 - Not affected: the project records, which are written in the working language only (DOC-02), and the languages of
   the program's interface (`ui_languages`, UI-15).
 
@@ -8396,20 +8401,21 @@ authoritative version settles any difference.
 the documents": a German-speaking user may want English documents for a program others will use. "German only as a
 recommendation": the program could not be shared with anyone else.
 
-**Applies when.** Always; German parts only when the user chose them.
+**Applies when.** Always; parts in other languages only when the user chose them.
 
 ---
 
 ## DOC-07 Glossary for consistent terms
 
-**Rule.** When German is a documentation language (DOC-06), `docs/glossary.md` lists every technical and domain term
-with its English and German name. Every document uses these names.
+**Rule.** When a language besides English is a documentation language (DOC-06), `docs/glossary.md` lists every
+technical and domain term with its name in each documentation language, one column per language. Every document uses
+these names.
 
 **Why.** Without a glossary, the same thing gets three German names in three documents.
 
 **Rejected alternatives.** "Translate as you go": inconsistent by construction.
 
-**Applies when.** German is a documentation language.
+**Applies when.** A documentation language besides English.
 
 ---
 
@@ -8842,8 +8848,8 @@ summary is and where the way on is:
 - `Overview` and `See also` are always there. The five sections in between appear only where the document has
   something to say under them, and then in this order, after the document's own topics. An empty section is never
   written to fill the frame.
-- With English and German in one file (DOC-06), the frame stands in each part, one level down (`### Overview` under
-  `## English`).
+- With several languages in one file (DOC-06), the frame stands in each part, one level down (`### Overview` under
+  `## English`), in the headings of the language (`config/build/doc_headings.toml`).
 - The generated `docs/cli.md` gets its frame from the generator; nobody edits it by hand.
 
 ## 2. Who reads what
@@ -9078,12 +9084,12 @@ architecture, it links the explanation. A reference does not tell a story.
 - **The result:** the output, its shape or the exit code, so that the reader knows it worked.
 - **Run it** in the dev container before the commit. An example that cannot run here (a NAS, a reverse proxy) is
   marked as such and copied from the files that are tested (`deploy/<target>/`).
-- **Same in every language:** code blocks are identical in the English and the German part (DOC-06).
+- **Same in every language:** code blocks are identical in every language part (DOC-06).
 
-## 5. Two languages and the glossary
+## 5. Several languages and the glossary
 
 With `doc_languages = ["en", "de"]` every document in `docs/` (except `cli.md`) has this shape, which the test
-checks:
+checks; a further language adds its part the same way, under its name in itself (`## Français`):
 
 ```markdown
 # Backup · Sicherung
@@ -9104,16 +9110,18 @@ checks:
 ```
 
 - **Write the English part first, then the German part from it,** heading for heading, block for block, with the
-  same number of table rows. The headings the drift tests look for have fixed German names (`Exit-Codes`,
-  `Log-Ereignisse`, `Einstellungen`, `Tabellen`, `Was /config enthält`; `tests/support/documents.py`).
+  same number of table rows. The headings the drift tests look for have fixed names per language in
+  `config/build/doc_headings.toml` (German: `Exit-Codes`, `Log-Ereignisse`, `Einstellungen`, `Tabellen`,
+  `Was /config enthält`). A language the setup step added has the English headings there until the agent writes them
+  in the language, before its first document part.
 - **German as it is written, not translated word for word:** natural sentences, and the same form of address as the
   interface texts in `config/frontend/i18n/de.json` (the template's texts say "Sie"), one form throughout.
 - **What stays English** in the German part: commands, code, paths, keys, exit codes, log events, and the names of the
   Aquarium parts (Steward, Watcher, Scribe, Regulator, Halo with its caches, Gateways, Sanctum, The Glass Wall,
   Aquarium Core, Aquarium CLI, Deputy). They are used as German nouns: "der Watcher", "des Capacity Regulators",
   "Web-Steward".
-- **`docs/glossary.md`** (DOC-07) holds every domain and technical term of the program with its English and German
-  name, the one to use and the ones to avoid:
+- **`docs/glossary.md`** (DOC-07) holds every domain and technical term of the program with its name in each
+  documentation language (one column per language), the one to use and the ones to avoid:
 
   ```markdown
   | English | Deutsch | Meaning | Avoid |
@@ -9125,7 +9133,7 @@ checks:
   Only the project's own terms: general words of programming do not belong there. A term goes in the moment it is
   settled (in planning or in a module's design), and the interface texts in `config/frontend/i18n/de.json` use the
   same German words.
-- **CHANGELOG.md** gets its German part for every version (`aquarium-release`).
+- **CHANGELOG.md** gets the part of every other documentation language for every version (`aquarium-release`).
 - **Records** stay in the working language only, whatever the documents use (DOC-02).
 
 ## 6. Updating a document

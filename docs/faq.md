@@ -48,6 +48,13 @@ from its behavior. `scripts/convert` assists with it
 ([build.md](build.md#scripts-for-setup-building-blocks-licenses-and-closing)).
 <!-- aquarium:end template -->
 
+### Which languages can my program speak?
+
+English always, as standard. German comes along as an option, for the interface and for the documents; you choose it
+in planning. Any further language you add yourself: name it in planning, and the setup step wires it the way German is
+wired and copies the English texts, which your agent translates in the first milestone. The documents can be in
+English, in English with further languages, or in one other language. Aquarium's own documentation is in English.
+
 ## Working with an agent
 
 ### Which AI tools work with it?

@@ -37,7 +37,8 @@ to build, however clear, authorizes planning until the plan is approved.
 Ask five fixed questions, in this order, skipping what the first message already answers (PLN-02). The limit of three
 questions per round does not apply here.
 
-1. **Working language**: English or German. Ask this one in both languages; from then on speak the chosen language.
+1. **Working language**: English, German or another language. Ask this one in English and German; the user may
+   answer in any language; from then on speak the chosen language.
    It decides only the conversation and the records; documents and interface languages are asked later (PLN-05).
 2. **Kind of start**: build a new program, convert an existing one, or extend an existing one. Extending always
    converts first (PLN-17); a program without a web interface gets one (UI-01): say so.

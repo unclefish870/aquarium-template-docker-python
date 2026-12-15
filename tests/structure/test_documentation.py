@@ -16,11 +16,20 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.platform.config import setting_keys, yaml_only_keys
 from conftest import shipped_definition
-from documents import FRAME, GENERATED, LANGUAGES, parts, section, top_sections
+from documents import (
+    FRAME,
+    GENERATED,
+    LANGUAGE_HEADINGS,
+    LANGUAGES,
+    PART_HEADINGS,
+    notice,
+    parts,
+    section,
+    top_sections,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = sorted((ROOT / "docs").glob("*.md"))
-LINKS = "> [English](#english) · [Deutsch](#deutsch)"
 
 
 def _table_names(path: Path, heading: str) -> list[set[str]]:
@@ -50,6 +59,17 @@ def test_the_table_of_the_settings_users_change_is_generated_from_their_definiti
 
 def test_the_tables_of_what_the_program_keeps_are_generated_from_the_data_map() -> None:
     assert (ROOT / "docs" / "data.md").read_text(encoding="utf-8") == generate_docs.render_data()
+
+
+def test_every_part_of_a_document_gets_its_generated_table() -> None:
+    """DOC-06: a document in several languages has the region in each part, each the same table."""
+    region = "<!-- generated: data config -->\nold\n<!-- end generated -->"
+    two = f"## English\n\n{region}\n\n---\n\n## Français\n\n{region}\n"
+    filled = generate_docs._filled(two, "data config", "| new |\n")
+    assert filled.count("<!-- generated: data config -->\n| new |\n<!-- end generated -->") == 2
+    assert "old" not in filled
+    with pytest.raises(ValueError, match="needs a region"):
+        generate_docs._filled("## English\n", "data config", "| new |\n")
 
 
 def test_the_openapi_document_is_generated_from_the_catalog() -> None:
@@ -101,20 +121,23 @@ def test_a_documented_list_default_is_the_list_of_app_config() -> None:
 
 @pytest.mark.parametrize("path", DOCS, ids=lambda path: path.name)
 def test_every_document_has_the_form_of_the_documentation_languages(path: Path) -> None:
-    """DOC-06: one language without language headings, or an English and a German part alike."""
+    """DOC-06: one language without language headings, or one part per language, all alike."""
     text = path.read_text(encoding="utf-8")
+    names = "|".join(re.escape(name) for name in PART_HEADINGS.values())
     if len(LANGUAGES) == 1 or path.name in GENERATED:
-        assert not re.search(r"^## (English|Deutsch)$", text, re.MULTILINE)
-        assert LINKS not in text
+        assert not re.search(rf"^## ({names})$", text, re.MULTILINE)
+        assert not re.search(r"^> \[[^\]]+\]\(#[^)]+\) · \[", text, re.MULTILINE)
         return
-    assert LINKS in text
-    assert "\n---\n\n## Deutsch\n" in text
-    english, german = parts(path).values()
-    assert re.findall(r"^#+ ", english, re.MULTILINE) == re.findall(r"^#+ ", german, re.MULTILINE)
+    assert notice(LANGUAGES) in text
+    for language in LANGUAGES[1:]:
+        assert f"\n---\n\n## {PART_HEADINGS[language]}\n" in text
+    first, *others = parts(path).values()
     blocks = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
-    assert blocks.findall(english) == blocks.findall(german)
     tables = re.compile(r"^\|.*\|$", re.MULTILINE)
-    assert len(tables.findall(english)) == len(tables.findall(german))
+    for other in others:
+        assert re.findall(r"^#+ ", first, re.MULTILINE) == re.findall(r"^#+ ", other, re.MULTILINE)
+        assert blocks.findall(first) == blocks.findall(other)
+        assert len(tables.findall(first)) == len(tables.findall(other))
 
 
 def test_a_document_in_english_and_german_is_read_per_part(
@@ -125,7 +148,7 @@ def test_a_document_in_english_and_german_is_read_per_part(
     path = tmp_path / "operations.md"
     path.write_text(
         "# Operations · Betrieb\n\n"
-        + LINKS
+        + notice(["en", "de"])
         + "\n\n## English\n\n### Exit codes\n\n| `0` | ok |\n\n### Logs\n\nx\n\n---\n\n"
         "## Deutsch\n\n### Exit-Codes\n\n| `0` | gut |\n\n### Logs\n\nx\n",
         encoding="utf-8",
@@ -208,9 +231,40 @@ def test_the_frame_is_found_in_both_parts_and_out_of_code_blocks() -> None:
     assert top_sections(part) == ["Overview", "See also"]
 
 
-def test_the_template_documents_are_english() -> None:
-    """The template ships English documents; a project may choose German as well (DOC-06)."""
-    assert LANGUAGES in (["en"], ["en", "de"], ["de"])
+def test_every_documentation_language_has_its_headings() -> None:
+    """DOC-06: each language once, English first when chosen, and each with every heading."""
+    assert LANGUAGES
+    assert len(set(LANGUAGES)) == len(LANGUAGES)
+    assert "en" not in LANGUAGES or LANGUAGES[0] == "en"
+    english = LANGUAGE_HEADINGS["en"]
+    for language in LANGUAGES:
+        table = LANGUAGE_HEADINGS.get(language)
+        assert table is not None, f"{language}: no table in config/build/doc_headings.toml"
+        assert set(table) == set(english), language
+        assert set(table["sections"]) == set(english["sections"]), language
+        assert len(table["frame"]) == len(english["frame"]), language
+
+
+def test_a_document_in_three_languages_is_read_per_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DOC-06: a language besides English and German is a part of its own, by its name."""
+    monkeypatch.setattr(documents, "LANGUAGES", ["en", "de", "fr"])
+    monkeypatch.setitem(documents.PART_HEADINGS, "fr", "Français")
+    path = tmp_path / "ui.md"
+    path.write_text(
+        "# Interface\n\n" + notice(["en", "de", "fr"]) + "\n\n## English\n\nen\n\n---\n\n"
+        "## Deutsch\n\nde\n\n---\n\n## Français\n\nfr\n",
+        encoding="utf-8",
+    )
+    assert notice(["en", "de", "fr"]) == (
+        "> [English](#english) · [Deutsch](#deutsch) · [Français](#français)"
+    )
+    assert {key: part.strip("\n-") for key, part in documents.parts(path).items()} == {
+        "en": "en",
+        "de": "de",
+        "fr": "fr",
+    }
 
 
 # Places the documents name that the template does not ship: the project fills them.
@@ -283,9 +337,14 @@ def test_the_tabler_reference_is_of_the_version_in_the_lock() -> None:
 # DOC-05, DOC-10: the function IDs of the commands and the headings of the specification, in each
 # language part (DOC-06: `## F-…` in one language, `### F-…` under `## English` and `## Deutsch`).
 _FUNCTION = re.compile(r"^(##|###) (F-[A-Z0-9]+-\d{2})\b")
-_LANGUAGE_PART = re.compile(r"^## (English|Deutsch)[ \t]*$", re.MULTILINE)
+_LANGUAGE_PART = re.compile(
+    rf"^## ({'|'.join(re.escape(name) for name in PART_HEADINGS.values())})[ \t]*$", re.MULTILINE
+)
 # A function written in the plan but not built yet (PLN-10): its entry starts with this line.
-_PLANNED = re.compile(r"^- \*\*(Planned|Geplant):\*\* M\d+-S\d+")
+_PLANNED = re.compile(
+    rf"^- \*\*({'|'.join(str(table['planned']) for table in LANGUAGE_HEADINGS.values())}):\*\* "
+    r"M\d+-S\d+"
+)
 
 
 def _spec_parts(spec: str) -> list[tuple[str, str, str]]:

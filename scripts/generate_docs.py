@@ -40,7 +40,6 @@ CLIENT = ROOT / client_code.TARGET
 CONFIGURATION = ROOT / "docs" / "configuration.md"
 DATA = ROOT / "docs" / "data.md"
 SETTINGS = ROOT / "config" / "settings"
-_REGION = re.compile(r"(<!-- generated: settings -->\n).*?(<!-- end generated -->)", re.DOTALL)
 # What Markdown reads as markup in a plain text (`_plain`); `_` is left, since GitHub never
 # reads it inside a word, and a key such as `web.backup_key` would become hard to read.
 _MARKDOWN = re.compile(r"[\\`*<>\[\]|]")
@@ -151,7 +150,7 @@ def render_settings() -> str:
         lines.append(("| " + " | ".join(cells) + " |").replace("|  |", "| |"))
     current = CONFIGURATION.read_text(encoding="utf-8")
     table = "\n".join(lines) + "\n"
-    return _REGION.sub(lambda found: found[1] + table + found[2], current, count=1)
+    return _filled(current, "settings", table)
 
 
 def render_data() -> str:
@@ -188,11 +187,15 @@ def _plain(text: str) -> str:
 
 
 def _filled(content: str, name: str, body: str) -> str:
-    """The document with the region `generated: <name>` holding this body."""
+    """The document with every region `generated: <name>` holding this body.
+
+    A document in several languages has the region once in each part (DOC-06); each gets the same
+    table, in English like every generated reference.
+    """
     region = re.compile(rf"(<!-- generated: {name} -->\n).*?(<!-- end generated -->)", re.DOTALL)
     content, found = region.subn(lambda match: match[1] + body + match[2], content)
-    if found != 1:
-        raise ValueError(f"the document needs one region `generated: {name}`")
+    if not found:
+        raise ValueError(f"the document needs a region `generated: {name}`")
     return content
 
 

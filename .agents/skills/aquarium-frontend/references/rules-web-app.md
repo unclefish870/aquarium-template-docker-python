@@ -165,9 +165,13 @@ these forms. The texts under `offline` go into the build instead, in every UI la
 says with them that the program cannot be reached, when the API cannot deliver texts either; it takes the language of
 the texts it loaded last. A structural test checks that every key used in `frontend/src` exists in every UI language.
 The only exception are Swagger UI's own labels on the API page (UI-18). The UI
-languages (`ui_languages`) are a mandatory item that only the user answers (PLN-05): English always, German as a
-second language if the user wants it; without German the setup step removes `config/frontend/i18n/de.json` and the
-tests that switch to German (SET-11). Command
+languages (`ui_languages`) are a mandatory item that only the user answers (PLN-05): English always and first,
+German ready as a second language if the user wants it, and any other language Django knows, which the project adds
+itself; without German the setup step removes `config/frontend/i18n/de.json` and the tests that switch to German
+(SET-11). A language besides English and German is wired by the setup step like German: its texts file as a copy of
+the English one, which a step of the plan translates, the type `Language`, the choice of `ui.language` and its entry in
+`config/build/blocks.toml`; a structural test checks that every language is in each of these places
+([guide-languages.md](guide-languages.md)). Command
 descriptions in `--help --json` are always in English plus the UI languages (CLI-06). Django's built-in translations
 stay gettext (FMT-13). A new `ui.language` applies at once in every process, wherever it was set: each one reads the
 stored settings again when their version changed (FMT-07, ARC-01).
@@ -185,4 +189,4 @@ source for every interface keeps the wording identical.
 
 **Rejected alternatives.** "vue-i18n": a second translation system next to the JSON files (STK-07). "gettext for
 everything": a second format next to JSON. "English by default": the program may be meant for people who do not read
-English.
+English. "English and German only": a program for people of another language could not speak to them.

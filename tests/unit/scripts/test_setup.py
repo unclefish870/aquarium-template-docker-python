@@ -149,6 +149,33 @@ def test_the_architecture_answer_names_one_or_both(answer: str, expected: tuple[
     assert setup_tool._plan_architectures(answer) == expected
 
 
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("English and German", ("en", "de")),
+        ("Deutsch und Englisch", ("en", "de")),
+        ("English only", ("en",)),
+        ("en,de", ("en", "de")),
+        ("en, fr", ("en", "fr")),
+        ("English, French and Spanish (`en`, `fr`, `es`)", ("en", "fr", "es")),
+        ("Englisch, Französisch", ("en", "fr")),
+        ("français", ("fr",)),
+        ("`pt-br`", ("pt-br",)),
+        ("Brazilian Portuguese", ("pt-br",)),
+        ("unknown", ()),
+    ],
+)
+def test_the_languages_are_read_by_code_or_by_name(answer: str, expected: tuple[str, ...]) -> None:
+    """PLN-05, UI-15, DOC-06: any language Django knows, English first, the rest in order."""
+    assert setup_tool._plan_languages(answer) == expected
+
+
+def test_the_working_language_is_one_language() -> None:
+    """PLN-02: any language, but exactly one."""
+    assert setup_tool._plan_language("Français") == ("fr",)
+    assert setup_tool._plan_language("English and German") == ()
+
+
 def _args(**changes: object) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     setup_tool._add_apply_arguments(parser)
@@ -257,6 +284,10 @@ def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path
         ({"repository": ""}, "needs the GitHub repository"),
         ({"git_variant": "local-only"}, "local only has no repository"),
         ({"ui_languages": ("de",)}, "always English"),
+        ({"ui_languages": ("en", "xx")}, "no language code Django knows"),
+        ({"ui_languages": ("en", "fr", "fr")}, "named twice"),
+        ({"doc_languages": ("de", "en")}, "English first"),
+        ({"working_language": "Klingon"}, "no language code"),
     ],
 )
 def test_a_setup_it_cannot_carry_out_is_refused(changes: dict[str, object], message: str) -> None:
@@ -627,12 +658,14 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
         ("en", ("en", "de"), True),
         ("de", ("de",), True),
         ("en", ("en",), False),
+        ("en", ("en", "fr"), True),
+        ("fr", ("en",), False),
     ],
 )
-def test_the_glossary_comes_with_german_documents_not_with_the_working_language(
+def test_the_glossary_comes_with_every_documentation_language_besides_english(
     tmp_path: Path, working: str, docs: tuple[str, ...], glossary: bool
 ) -> None:
-    """DOC-07: the glossary serves German documents, whatever language the conversation is in."""
+    """DOC-07: the glossary serves the translations, whatever language the conversation is in."""
     config = setup_tool.SetupConfig(
         name="x", description="x", owner="Jane Doe", working_language=working, doc_languages=docs
     )
@@ -660,6 +693,132 @@ def test_a_document_of_the_skeleton_has_the_frame(
     ]
     assert headings == [first, last]
     assert "Overview" not in (tmp_path / "SECURITY.md").read_text(encoding="utf-8")
+
+
+def test_a_document_in_three_languages_has_a_part_for_each() -> None:
+    """DOC-06: one part per language by its own name, the new one in English until translated."""
+    config = setup_tool.SetupConfig(
+        name="x", description="x", owner="Jane Doe", doc_languages=("en", "de", "fr")
+    )
+    headings = setup_tool.doc_headings(ROOT)
+    headings["fr"] = headings["en"] | {"part": "Français"}
+    text = setup_tool._doc_text(
+        config, setup_tool._DOC_SKELETONS["docs/ui.md"], "docs/ui.md", headings
+    )
+    assert text.startswith(
+        "# Interface · Oberfläche\n\n"
+        "> [English](#english) · [Deutsch](#deutsch) · [Français](#français)\n\n## English\n"
+    )
+    assert "\n---\n\n## Deutsch\n\n### Überblick\n" in text
+    assert "\n---\n\n## Français\n\n### Overview\n" in text
+
+
+def _language_project(tmp_path: Path) -> Path:
+    """The files a new language touches, copied from the template (German only when it is there)."""
+    texts = [path.relative_to(ROOT) for path in (ROOT / setup_tool.I18N_DIR).glob("*.json")]
+    for rel in (
+        *texts,
+        setup_tool.LANGUAGE_LITERAL_PATH,
+        setup_tool.SETTINGS_XML_PATH,
+        prune.MANIFEST_PATH,
+        setup_tool.DOC_HEADINGS_PATH,
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, tmp_path / rel)
+    return tmp_path
+
+
+def _absent_language(root: Path) -> tuple[str, str]:
+    """A language the project has neither for its interface nor its documents, and its name."""
+    headings = setup_tool.doc_headings(root)
+    code = next(
+        code
+        for code in ("fr", "nl", "sv", "fi")
+        if code not in headings and not (root / setup_tool.I18N_DIR / f"{code}.json").exists()
+    )
+    return code, setup_tool.language_name(code)
+
+
+def test_a_new_ui_language_is_wired_like_german(tmp_path: Path) -> None:
+    """UI-15, SET-11: texts as a copy of English, the type, the setting, blocks.toml, marked."""
+    root = _language_project(tmp_path)
+    code, name = _absent_language(root)
+    config = setup_tool.SetupConfig(name="x", description="x", owner="o", ui_languages=("en", code))
+    assert setup_tool.new_ui_languages(root, config) == [code]
+    written = setup_tool._add_ui_languages(root, config)
+    assert f"config/frontend/i18n/{code}.json" in written
+    texts = {
+        path.stem: json.loads(path.read_text("utf-8"))
+        for path in (root / setup_tool.I18N_DIR).glob("*.json")
+    }
+    assert texts[code]["export"] == texts["en"]["export"]
+    for language in texts:
+        assert texts[language]["vue"]["account"]["languages"][code] == name, language
+    # The markers built here: written out whole, they would mark lines of this test.
+    begin, end = ("aquarium:" + action + f" language {code}" for action in ("begin", "end"))
+    literal = (root / setup_tool.LANGUAGE_LITERAL_PATH).read_text("utf-8")
+    assert f'    # {begin}\n    "{code}",\n    # {end}\n]' in literal
+    xml = (root / setup_tool.SETTINGS_XML_PATH).read_text("utf-8")
+    assert f"<!-- {begin} -->\n      <choice>{code}</choice>\n" in xml
+    entry = prune.load_manifest(root)["language"][code]
+    assert entry["files"] == [f"config/frontend/i18n/{code}.json"]
+    assert entry["texts"] == [f"vue.account.languages.{code}"]
+    # Once there, it is no new language; the prune finds its markers.
+    assert setup_tool.new_ui_languages(root, config) == []
+    removed = prune.without_markers(literal, {("language", code)})
+    assert f'"{code}"' not in removed
+    assert '"en"' in removed
+
+
+def test_a_type_on_one_line_takes_a_new_language_as_well(tmp_path: Path) -> None:
+    """SET-11: a project with English alone may have `Literal["en"]` on one line, formatted."""
+    root = _language_project(tmp_path)
+    code, _ = _absent_language(root)
+    path = root / setup_tool.LANGUAGE_LITERAL_PATH
+    text = path.read_text("utf-8")
+    found = setup_tool._LANGUAGE_TYPE.search(text)
+    assert found is not None
+    path.write_text(text[: found.start(1)] + '"en"' + text[found.end(1) :], encoding="utf-8")
+    config = setup_tool.SetupConfig(name="x", description="x", owner="o", ui_languages=("en", code))
+    setup_tool._add_ui_languages(root, config)
+    assert 'Literal[\n    "en",\n    # aquarium:' in path.read_text("utf-8")
+
+
+def test_a_new_documentation_language_gets_the_english_headings_to_translate(
+    tmp_path: Path,
+) -> None:
+    """DOC-06: config/build/doc_headings.toml gets a table, its part named in the language."""
+    root = _language_project(tmp_path)
+    code, name = _absent_language(root)
+    config = setup_tool.SetupConfig(
+        name="x", description="x", owner="o", doc_languages=("en", code)
+    )
+    assert setup_tool._add_doc_languages(root, config) == [str(setup_tool.DOC_HEADINGS_PATH)]
+    headings = setup_tool.doc_headings(root)
+    assert headings[code]["part"] == name
+    assert headings[code]["frame"] == headings["en"]["frame"]
+    assert headings[code]["sections"] == headings["en"]["sections"]
+    assert setup_tool._add_doc_languages(root, config) == []
+
+
+def test_a_ui_language_besides_english_and_german_needs_its_step_in_the_plan(
+    tmp_path: Path,
+) -> None:
+    """UI-15, PLN-05: the plan translates the copied texts in a step that names the file."""
+    repo = _project(tmp_path)
+    plan = repo / "records" / "plan.md"
+    answers = {"network_access": "this machine only", "ui_languages": "English, French"}
+    plan.write_text(_plan(answers, {}), encoding="utf-8")
+    assert setup_tool.check_start(repo, plan) == [
+        "the plan has no step that translates the interface into fr: add one to M1 that names "
+        "config/frontend/i18n/fr.json (UI-15, PLN-05)"
+    ]
+    plan.write_text(
+        _plan(answers, {})
+        + "\n| M1-S2 | translate config/frontend/i18n/fr.json (UI-15) | - | M1-S2-AC1 |\n",
+        encoding="utf-8",
+    )
+    assert setup_tool.check_start(repo, plan) == []
 
 
 def test_a_setup_run_again_gives_the_project_its_files_from_the_first_run(tmp_path: Path) -> None:

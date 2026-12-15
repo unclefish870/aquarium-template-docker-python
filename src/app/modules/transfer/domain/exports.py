@@ -2,9 +2,11 @@
 
 Every list of the catalog (`dir <object>`) exports with `export <object>`: all rows, with the same
 filters. The columns are the fields of `--json`, a nested object's as `<field>.<inner>`, so that
-they are the same in every language and stable for scripts. English writes commas and a decimal
-point, German semicolons and a decimal comma, as spreadsheets of that language expect; always
-UTF-8 with a byte order mark. A text that a spreadsheet would read as a formula is defused
+they are the same in every language and stable for scripts. A language that writes a decimal
+point, such as English, separates with commas; one that writes a decimal comma, such as German,
+with semicolons, as spreadsheets of that language expect. Each language says its decimal mark in
+its texts (`export.decimal_mark`), so a language a project adds brings its own. Always UTF-8 with
+a byte order mark. A text that a spreadsheet would read as a formula is defused
 (OWASP, CSV injection).
 """
 
@@ -33,13 +35,15 @@ class Dialect:
     decimal: str
 
 
-ENGLISH = Dialect(delimiter=",", decimal=".")
-GERMAN = Dialect(delimiter=";", decimal=",")
+DECIMAL_POINT = Dialect(delimiter=",", decimal=".")
+DECIMAL_COMMA = Dialect(delimiter=";", decimal=",")
 
 
-def dialect(language: str) -> Dialect:
-    """The dialect of a language: German with semicolons, every other with commas."""
-    return GERMAN if language == "de" else ENGLISH
+def dialect(decimal: str) -> Dialect:
+    """The dialect of a language by its decimal mark: with a comma, semicolons between cells."""
+    if decimal in {DECIMAL_POINT.decimal, DECIMAL_COMMA.decimal}:
+        return DECIMAL_COMMA if decimal == DECIMAL_COMMA.decimal else DECIMAL_POINT
+    return Dialect(delimiter=",", decimal=decimal)
 
 
 def cell(value: object, dialect: Dialect) -> str:

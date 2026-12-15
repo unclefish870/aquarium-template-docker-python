@@ -33,7 +33,8 @@ class ExportList:
         columns: The columns, the fields of a record (`<field>.<inner>` for a nested one).
         pages: Reads one page of the list.
         store: Where the files wait to be fetched.
-        language: The language of an account, or of the program for the terminal (`None`).
+        decimal: The decimal mark of the language of an account, or of the program for the
+            terminal (`None`).
         program: The program's name, the start of every file name.
         now: The current time, in UTC; names the file.
     """
@@ -44,7 +45,7 @@ class ExportList:
         columns: Sequence[str],
         pages: Pages,
         store: ExportStore,
-        language: Callable[[str | None], str],
+        decimal: Callable[[str | None], str],
         program: str,
         now: Callable[[], datetime],
     ) -> None:
@@ -52,7 +53,7 @@ class ExportList:
         self._columns = tuple(columns)
         self._pages = pages
         self._store = store
-        self._language = language
+        self._decimal = decimal
         self._program = program
         self._now = now
 
@@ -102,7 +103,7 @@ class ExportList:
         self, owner: str | None, filters: Mapping[str, object], requester: Requester
     ) -> tuple[str, int]:
         """Writes the file under a name not taken yet; returns the name and the rows."""
-        language = self._language(owner)
+        decimal = self._decimal(owner)
         moment = self._now().strftime("%Y-%m-%dT%H-%M-%SZ")
         number = 1
         while True:
@@ -110,14 +111,14 @@ class ExportList:
             name = f"{self._program}-{self._listing}-{moment}{suffix}.csv"
             try:
                 with self._store.writing(owner, name) as file:
-                    return name, self._write(file, filters, language, requester)
+                    return name, self._write(file, filters, decimal, requester)
             except FileExistsError:
                 number += 1
 
     def _write(
-        self, file: IO[bytes], filters: Mapping[str, object], language: str, requester: Requester
+        self, file: IO[bytes], filters: Mapping[str, object], decimal: str, requester: Requester
     ) -> int:
-        shape = dialect(language)
+        shape = dialect(decimal)
         text = io.TextIOWrapper(file, encoding="utf-8-sig", newline="")
         writer = csv.writer(text, delimiter=shape.delimiter, lineterminator="\n")
         writer.writerow(self._columns)

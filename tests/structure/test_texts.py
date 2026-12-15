@@ -183,10 +183,24 @@ def test_the_texts_call_the_people_who_sign_in_users_never_accounts() -> None:
         assert found == [], language
 
 
-def test_every_offered_language_has_texts_and_english_always_exists() -> None:
-    """UI-15: a project may offer German only; English texts stay for `--help --json` (CLI-06)."""
-    assert set(typing.get_args(Language.__value__)) <= set(TEXTS)
-    assert "en" in TEXTS
+def test_every_language_is_wired_everywhere() -> None:
+    """UI-15: a language of the interface is in every place a language needs, and in no other.
+
+    Its texts file, the type `Language`, the choices of `ui.language`, its entry in
+    `config/build/blocks.toml` (English is Aquarium Core's) and its name in every texts file for
+    the account page; English always, first (CLI-06).
+    """
+    offered = typing.get_args(Language.__value__)
+    assert offered[0] == "en"
+    assert set(TEXTS) == set(offered)
+    assert shipped_definition().get("ui.language").choices == offered
+    assert set(blocks.BLOCKS.get("language", {})) == set(offered) - {"en"}
+    for language, texts in TEXTS.items():
+        named = {key.rsplit(".", 1)[1] for key in texts if key.startswith("vue.account.languages.")}
+        assert named == set(offered), language
+    for code, entry in blocks.BLOCKS.get("language", {}).items():
+        assert f"config/frontend/i18n/{code}.json" in entry["files"], code
+        assert f"vue.account.languages.{code}" in entry["texts"], code
 
 
 @pytest.mark.parametrize(("place", "key", "given"), list(_literal_keys()))

@@ -403,8 +403,8 @@ An access from outside downloads the same way, with its role. <!-- aquarium:bloc
 Every list exports as CSV: `POST /api/v1/export/<object>` with the filters of `GET /api/v1/dir/<object>` queues a job,
 whose result names the `file`; `GET /api/v1/downloads/export/<file>` sends it to the user who exported it, and to
 no one else (`404`). Once it was sent to its end, the file is gone; a download that broke off continues with `Range`
-for five minutes after it last began, then the file is removed as well. English writes commas, German semicolons, both
-UTF-8 with a byte order mark; the columns are the fields of `--json`.
+for five minutes after it last began, then the file is removed as well. A language with a decimal point writes commas,
+one with a decimal comma semicolons, always UTF-8 with a byte order mark; the columns are the fields of `--json`.
 
 In the Vue app, `UploadZone`, `DownloadButton` and `ExportButton` (`frontend/src/transfer/`) are the only ways to
 upload and download; `useUpload` is the only code that loads tus-js-client.

@@ -482,7 +482,7 @@ Total: 302 rules in 30 files of 23 skills.
 | DOC-03 | The complete program documentation set |
 | DOC-04 | README structure |
 | DOC-05 | Functional specification |
-| DOC-06 | Documentation languages: English, English and German, or German |
+| DOC-06 | Documentation languages: English, English with further languages, or one other language |
 | DOC-07 | Glossary for consistent terms |
 | DOC-08 | Repository description and release notes from `pyproject.toml` |
 | DOC-09 | Documentation is part of every step |
@@ -981,6 +981,7 @@ the same ID (DOC-05).
 | Step | Content | Function IDs | Acceptance criteria |
 | --- | --- | --- | --- |
 | M1-S1 | setup step (SET-01) | – | M1-S1-AC1 the gates of a milestone end green after pruning and decoupling |
+| <M1-S2> | <only for a UI language besides English and German: translate config/frontend/i18n/<code>.json (UI-15)> | – | <M1-S2-AC1 every text in <language>, the structural tests green> |
 | M1-S2 | <one use case complete with tests> | F-<AREA>-01 | M1-S2-AC1 <…> |
 
 ### M<n> Closing milestone
@@ -1021,15 +1022,15 @@ second closing milestone → the release the user chooses (REL-08): a further pr
 > **Template:** `project-README.md` (`.agents/skills/aquarium-main/assets/templates/project-README.md`)
 
 <!-- Template for the project README (DOC-04). The setup step replaces the template README with this file (SET-04).
-Keep the section order. Write it in the documentation languages (DOC-06); with English and German, add the notice and
-the complete German part below the English part. Remove sections 6 and 11 if they do not apply. The setup step keeps
+Keep the section order. Write it in the documentation languages (DOC-06); with several, add the notice and the
+complete part of each further language below the English part. Remove sections 6 and 11 if they do not apply. The setup step keeps
 the CI badge only with the GitHub CI and the release badge only for a project that publishes (REL-11). -->
 # <program_name>
 
 <One sentence: what the program does.>
 
-<!-- 2. Notice, only with English and German as documentation languages (DOC-06): one line in each language saying
-that the English part comes first and is authoritative, then the links [English](#english) · [Deutsch](#deutsch). -->
+<!-- 2. Notice, only with several documentation languages (DOC-06): one line in each language saying that the
+English part comes first and is authoritative, then a link to each part, such as [English](#english) · [Deutsch](#deutsch). -->
 
 [![CI](https://github.com/<owner>/<repo>/actions/workflows/ci.yml/badge.svg)](https://github.com/<owner>/<repo>/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/<owner>/<repo>)](https://github.com/<owner>/<repo>/releases)
