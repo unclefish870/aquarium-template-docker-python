@@ -13,7 +13,9 @@ compared with (types.py). It gets the next number (`0001`, `0002`, …) in
 src/app/platform/gateways/relational_gateway/migrations/versions/.
 
 Read and adapt every revision before it is committed: Alembic does not see a rename, and a change
-that removes or narrows comes in a later revision than the one that widens.
+that removes or narrows comes in a later revision than the one that widens. MariaDB and MySQL keep
+a new table before its indexes; a revision makes only what is not there yet, so that it runs again
+after an interruption.
 """
 
 import argparse

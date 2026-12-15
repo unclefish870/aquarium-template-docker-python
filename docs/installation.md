@@ -133,7 +133,7 @@ build cache, WSL's virtual disk and the project's leftovers in Docker; `scripts/
 | space | less than 10 GiB free for the project, 30 GiB for the Docker engine, 40 GiB when both share one file system (warning); less than 15 GiB for the engine (failed) |
 | Windows drive | under WSL2, less than 30 GiB free on the Windows drive that holds WSL's virtual disks (warning), less than 15 GiB (failed): inside WSL, `df` shows the room the virtual disk may grow to, not what the drive has |
 | build cache | Docker's build cache has no limit (warning), or holds more than 100 GiB (warning) |
-| virtual disk | under WSL2, `ext4.vhdx` is more than 50 GiB larger than what it holds (warning: only diskpart gives the room back); on a Mac a note that the disk of the Docker VM does not shrink by itself |
+| virtual disk | under WSL2, `ext4.vhdx` is more than 50 GiB larger than what it holds (warning: `wsl --manage <distribution> --compact` gives the room back, diskpart with an older WSL); on a Mac a note that the disk of the Docker VM does not shrink by itself |
 | the project in Docker | an image, container, volume or network of the project is past its expiry date (warning, with the command that removes it); see [Leftovers in Docker](#leftovers-in-docker) |
 | notes | the license of Docker Desktop or OrbStack, rootless Docker, SELinux in Docker, a project on a Windows drive under WSL |
 
@@ -171,28 +171,37 @@ volumes behind: `docker volume ls`, then `docker volume rm <name>` for each you 
 files go, so drive C: stays full after a prune. To shrink it:
 
 1. Close VS Code (every window) and every terminal of WSL; VS Code would start WSL again at once.
-2. Open PowerShell as administrator and find the disk:
+2. Open PowerShell as administrator. `wsl --version` shows the version of WSL; below 3.0, `wsl --update` brings the
+   current one.
+3. `wsl --shutdown`, then `wsl -l -v` must show the distribution as `Stopped`.
+4. Shrink the disk of the distribution, with its name as `wsl -l -v` shows it:
 
    ```powershell
-   Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss | Get-ItemProperty | Select-Object DistributionName, BasePath
+   wsl --manage Ubuntu --compact
    ```
 
-   The file is `ext4.vhdx` in the `BasePath` of the distribution.
-3. `wsl --shutdown`, then `wsl -l -v` must show the distribution as `Stopped`.
-4. `diskpart`, and in its window, with the path of step 2:
+   WSL reports when it is done. `wsl -d Ubuntu -- df -h /` then shows the disk of the distribution as before.
 
-   ```text
-   select vdisk file="<BasePath>\ext4.vhdx"
-   attach vdisk readonly
-   compact vdisk
-   detach vdisk
-   exit
-   ```
+**With an older WSL**, whose `wsl --help` lists no `--compact` below `--manage`, diskpart does the same. Find the disk:
+
+```powershell
+Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss | Get-ItemProperty | Select-Object DistributionName, BasePath
+```
+
+The file is `ext4.vhdx` in the `BasePath` of the distribution. After step 3 above, type `diskpart`, and in its window:
+
+```text
+select vdisk file="<BasePath>\ext4.vhdx"
+attach vdisk readonly
+compact vdisk
+detach vdisk
+exit
+```
 
 Docker Desktop keeps its data on a virtual disk below `%LOCALAPPDATA%\Docker\wsl`; quit Docker Desktop and shrink it
-the same way. WSL can also give room back by itself with a sparse virtual disk (`wsl --manage <distribution>
---set-sparse true`), but Microsoft turned that off in WSL 2 for possible data loss and offers it again only as an
-experiment; keep to the steps above.
+with diskpart the same way. WSL can also give room back by itself with a sparse virtual disk (`wsl --manage
+<distribution> --set-sparse true`), but Microsoft turned that off in WSL 2 for possible data loss and offers it again
+only as an experiment; keep to the steps above.
 
 **Not only on Windows.** The limit and the room hold on every computer that builds. On Linux with the Docker Engine the
 cache lies directly on the disk: what Docker removes comes back at once, but without a limit the cache fills the disk

@@ -120,10 +120,13 @@ gateway is silent and nothing loads SQLAlchemy.
 **Revisions:** "expand first, remove later". A version adds a column (nullable or with a default), fills it, and moves
 the code over; a later version drops the old column. A revision has no way back: PostgreSQL and SQLite take a failed
 run back, and the copies of the program's own SQLite files are put back (DAT-04); MariaDB and MySQL keep what was done
-before the failure, so a revision changes one table there, and moving data is a revision of its own. A change of a
-column goes through `op.batch_alter_table`, which SQLite needs and the others take as a plain change. A revision that
-ran on a user's database is never changed. Never `DROP`, a type change that rewrites a large table, or a new `NOT NULL`
-without a default in the same version that still reads the old shape.
+before the failure, so a revision changes one table there, and moving data is a revision of its own. Even one table
+can end halfway there: the table is kept before its indexes are made. So a revision looks at what is there
+(`sa.inspect(op.get_bind())`, `has_table`, `get_indexes`) and makes only what is missing, and a second run after an
+interruption passes; to try it, stop a run between two statements and run it again on each kind of database. A
+change of a column goes through `op.batch_alter_table`, which SQLite needs and the others take as a plain change. A
+revision that ran on a user's database is never changed. Never `DROP`, a type change that rewrites a large table, or a
+new `NOT NULL` without a default in the same version that still reads the old shape.
 
 - **Old columns into the gateway's types.** A column of an older version that one database keeps in its own way, such
   as PostgreSQL's `NUMERIC` without precision for money, moves to `Exact(precision, scale)` in a revision of its own.

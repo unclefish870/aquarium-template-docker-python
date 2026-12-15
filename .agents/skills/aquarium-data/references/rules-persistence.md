@@ -524,7 +524,8 @@ and the connection line of `status` shows them. Another database comes as an ada
   remove later" (add a column, move the data, drop the old one in a later version) and has no way back. PostgreSQL and
   SQLite run all of them in one transaction and take a failed run back; on MariaDB and MySQL a changed table ends the
   transaction, so each revision is recorded on its own, a failed run keeps those before it, and a revision there changes
-  one table. Each revision has a number of its own and the chain one head; branches that made revisions in parallel are
+  one table and makes only what is not there yet, so that it runs again after an interruption (`guide-outside.md`).
+  Each revision has a number of its own and the chain one head; branches that made revisions in parallel are
   joined before the merge (`guide-outside.md`), and a structural test refuses two files with one number. One process
   migrates at a time, under a lock of the database. At the start, after the SQLite files and
   inside the same update guard (DAT-04), the program migrates with `external_db.migrate: start` where a failed run is

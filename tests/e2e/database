@@ -12,6 +12,7 @@
 # removed at the end.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+. tests/e2e/network
 
 image=${1:?usage: tests/e2e/database <image>}
 run_id=aquarium-e2e-db-$$
@@ -64,7 +65,7 @@ answers() {  # $1 = postgres, mariadb or mysql; over TCP: while it sets the data
   esac >/dev/null 2>&1
 }
 
-docker network create --internal "$network" >/dev/null
+internal_network "$network"
 server postgres --tmpfs /var/run/postgresql:size=1m -v "$run_id-postgres-database:/var/lib/postgresql" \
   -e POSTGRES_DB=aquarium -e POSTGRES_USER="$user" -e POSTGRES_PASSWORD_FILE=/run/secrets/db_password
 server mariadb --tmpfs /run/mysqld:size=1m,uid=999,gid=999 -v "$run_id-mariadb-database:/var/lib/mysql" \

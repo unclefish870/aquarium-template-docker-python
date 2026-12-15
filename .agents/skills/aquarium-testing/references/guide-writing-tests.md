@@ -160,8 +160,11 @@ formula is no better than a tautological example.
 
 The profiles are in `tests/conftest.py`: `fast` (50 examples) in the fast and check gates, `full` (1000) in the full
 gate, both without a deadline. A test that writes files takes `tmp_path_factory.mktemp(...)` inside the test, since a
-function-scoped `tmp_path` is shared by all examples. A strategy for a type of the program used in several files is
-registered in `tests/conftest.py` (`st.register_type_strategy`), as `Path` and `JsonValue` are.
+function-scoped `tmp_path` is shared by all examples. A strategy for a type of the program used in several files goes
+into `PROJECT_STRATEGIES` of `tests/support/project_strategies.py`, a file of the project, which `tests/conftest.py`
+registers (`st.register_type_strategy`) as it does `Path` and `JsonValue`. A command's result that nests lists of
+records in lists gets one there with short lists: Hypothesis's general form of it can be too large (`data_too_large`)
+for the contract that every result conforms to its JSON schema (CLI-06).
 
 ## 6. The program through the CLI
 

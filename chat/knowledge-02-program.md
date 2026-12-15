@@ -5236,7 +5236,8 @@ and the connection line of `status` shows them. Another database comes as an ada
   remove later" (add a column, move the data, drop the old one in a later version) and has no way back. PostgreSQL and
   SQLite run all of them in one transaction and take a failed run back; on MariaDB and MySQL a changed table ends the
   transaction, so each revision is recorded on its own, a failed run keeps those before it, and a revision there changes
-  one table. Each revision has a number of its own and the chain one head; branches that made revisions in parallel are
+  one table and makes only what is not there yet, so that it runs again after an interruption (`guide-outside.md`).
+  Each revision has a number of its own and the chain one head; branches that made revisions in parallel are
   joined before the merge (`guide-outside.md`), and a structural test refuses two files with one number. One process
   migrates at a time, under a lock of the database. At the start, after the SQLite files and
   inside the same update guard (DAT-04), the program migrates with `external_db.migrate: start` where a failed run is
@@ -5774,10 +5775,13 @@ gateway is silent and nothing loads SQLAlchemy.
 **Revisions:** "expand first, remove later". A version adds a column (nullable or with a default), fills it, and moves
 the code over; a later version drops the old column. A revision has no way back: PostgreSQL and SQLite take a failed
 run back, and the copies of the program's own SQLite files are put back (DAT-04); MariaDB and MySQL keep what was done
-before the failure, so a revision changes one table there, and moving data is a revision of its own. A change of a
-column goes through `op.batch_alter_table`, which SQLite needs and the others take as a plain change. A revision that
-ran on a user's database is never changed. Never `DROP`, a type change that rewrites a large table, or a new `NOT NULL`
-without a default in the same version that still reads the old shape.
+before the failure, so a revision changes one table there, and moving data is a revision of its own. Even one table
+can end halfway there: the table is kept before its indexes are made. So a revision looks at what is there
+(`sa.inspect(op.get_bind())`, `has_table`, `get_indexes`) and makes only what is missing, and a second run after an
+interruption passes; to try it, stop a run between two statements and run it again on each kind of database. A
+change of a column goes through `op.batch_alter_table`, which SQLite needs and the others take as a plain change. A
+revision that ran on a user's database is never changed. Never `DROP`, a type change that rewrites a large table, or a
+new `NOT NULL` without a default in the same version that still reads the old shape.
 
 - **Old columns into the gateway's types.** A column of an older version that one database keeps in its own way, such
   as PostgreSQL's `NUMERIC` without precision for money, moves to `Exact(precision, scale)` in a revision of its own.

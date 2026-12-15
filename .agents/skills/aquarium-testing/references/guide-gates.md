@@ -37,7 +37,8 @@ and the registers a new command, text, file or test choice changes (`src/app/cat
 module in `blocks.toml`, setting group, place of the data map or section of `app_config.yaml` counts only by what it
 changes of Core's own entries (`scripts/core_changed.py`). The project's wiring files are the project's: a new module
 goes into `src/app/wiring.py`, its output into `render_project.py`, its views into `frontend/src/project/routes.ts`,
-their addresses into `tests/support/project_pages.py`, the bounds of its tables into `tests/support/project_stores.py`.
+their addresses into `tests/support/project_pages.py`, the bounds of its tables into `tests/support/project_stores.py`,
+the Hypothesis strategies of its types into `tests/support/project_strategies.py`.
 A change to the frontend or to the pages runs the browser checks of every page (`test_interface.py`,
 `test_accessibility.py`) anyway, and the gate names them. Any other change runs Core's tests again: a changed version of
 a package, a change to the kernel, a block or a script. `full` then takes noticeably longer than its budget; that is

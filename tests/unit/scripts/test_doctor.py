@@ -624,13 +624,14 @@ def test_a_wsl_disk_far_larger_than_its_content_warns(tmp_path: Path) -> None:
     out = doctor(tmp_path, wsl(tmp_path) | {"VHDX_GIB": "120"})
     assert (
         "warning  WSL's virtual disk is 120 GiB on drive C: but "
-        "holds 40 GiB: 80 GiB only diskpart gives back" in out
+        "holds 40 GiB: 80 GiB to give back" in out
     )
+    assert "wsl --manage Ubuntu --compact (WSL 3.0 and later; older: diskpart)" in out
     assert "Giving the room back to Windows" in out
     space = doctor(
         tmp_path / "space", wsl(tmp_path / "space") | {"VHDX_GIB": "120"}, args=("--space",)
     )
-    assert "80 GiB only diskpart gives back" in space
+    assert "80 GiB to give back" in space
     assert space.endswith("exit 0"), space
 
 

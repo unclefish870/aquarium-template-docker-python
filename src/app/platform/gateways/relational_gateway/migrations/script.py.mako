@@ -5,7 +5,9 @@ Revision ${up_revision}, after ${down_revision | comma,n}; made ${create_date.st
 % else:
 Revision ${up_revision}, the first; made ${create_date.strftime("%Y-%m-%d")}.
 % endif
-Read and adapt it before it is committed: widen first, remove later (DAT-13).
+Read and adapt it before it is committed: widen first, remove later (DAT-13). MariaDB and MySQL
+keep each table at once: make only what is not there yet, so that a run after an interruption
+passes.
 """
 
 % if "sa." in (upgrades or ""):

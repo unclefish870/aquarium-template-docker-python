@@ -10,6 +10,7 @@
 # library only); its table goes to stdout and, if given, to the report file for docs/operations.md.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+. tests/e2e/network
 
 image=${1:?usage: tests/e2e/serve <image> [report-file]}
 report=${2:-}
@@ -408,7 +409,7 @@ folders+=("$certificates")
 start_proxied() {  # the network, the certificate, the proxies, and `serve` that trusts their addresses only
   # Not called in $(…), as serve.
   local proxy_ip path_ip
-  docker network create --internal "$proxy_network" >/dev/null
+  internal_network "$proxy_network"
   networks+=("$proxy_network")
   # The image's OpenSSL makes the certificate: macOS's LibreSSL may not know -addext (CTR-01).
   docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true --user "$(id -u):$(id -g)" \

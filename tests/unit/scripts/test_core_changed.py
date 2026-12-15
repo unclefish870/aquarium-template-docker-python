@@ -254,6 +254,7 @@ def test_the_project_s_own_registers_never_count_as_a_change_of_aquarium_core() 
         "frontend/src/project/routes.ts",
         "tests/support/project_pages.py",
         "tests/support/project_stores.py",
+        "tests/support/project_strategies.py",
         "src/app/banner.txt",  # drawn with the program's name in the setup milestone (SET-10)
     ]
     assert [prune.file_owner(manifest, path) for path in own] == ["project"] * len(own)

@@ -37,6 +37,7 @@ from app.platform.log import context_fields
 from app.platform.settings_definition import Definition, load_definition, load_schema
 from app.platform.system import read_program_info
 from next_version import NextVersion
+from project_strategies import PROJECT_STRATEGIES
 from web_client import WebFactory, web_factory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,6 +129,9 @@ st.register_type_strategy(
         max_leaves=8,
     ),
 )
+# The strategies of the project's own types (tests/support/project_strategies.py, QUA-14).
+for kind, strategy in PROJECT_STRATEGIES.items():
+    st.register_type_strategy(kind, strategy)
 
 
 def logged(caplog: pytest.LogCaptureFixture, event: Event) -> dict[str, object]:

@@ -171,8 +171,8 @@ command, text, file or test choice changes (`src/app/catalog/commands.py`, `conf
 `config/build/gates.toml`) do not count as a change. A new package, module in `config/build/blocks.toml`, setting group,
 place of the data map or section of `config/backend/app_config.yaml` counts only by what it changes of Aquarium Core's
 own entries (`scripts/core_changed.py`). A new module is wired in the project's own files: `src/app/wiring.py`,
-`src/app/entrypoints/cli/render_project.py`, `frontend/src/project/routes.ts`, `tests/support/project_pages.py` and
-`tests/support/project_stores.py`. A change to the frontend or to those pages runs the browser checks of every page
+`src/app/entrypoints/cli/render_project.py`, `frontend/src/project/routes.ts`, `tests/support/project_pages.py`,
+`tests/support/project_stores.py` and `tests/support/project_strategies.py`. A change to the frontend or to those pages runs the browser checks of every page
 anyway. A changed version of a package or any other change to Aquarium Core runs its tests again, and `full` then takes
 noticeably longer. `fast` (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits,
 the image build and the end-to-end tests always run. Only the template itself runs every test at `thorough`.

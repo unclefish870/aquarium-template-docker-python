@@ -528,6 +528,7 @@ def _assert_project_owner_and_core_green(repo: Path, report: setup_tool.SetupRep
         "frontend/src/project/routes.ts",
         "tests/support/project_pages.py",
         "tests/support/project_stores.py",
+        "tests/support/project_strategies.py",
         "src/app/banner.txt",
     ):
         assert prune.file_owner(manifest, proj_file) == "project", proj_file
