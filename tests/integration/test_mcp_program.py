@@ -28,7 +28,7 @@ from app.entrypoints.mcp.tools import POLL_SECONDS, profile_requester
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform.call_limit import CallLimit
-from conftest import Run
+from conftest import BACKUP_ENDINGS, Run
 from web_client import program
 
 type Cli = Callable[..., Run]
@@ -245,7 +245,7 @@ def test_a_long_command_answers_its_job_and_type_job_its_result(agents: Agents) 
     assert ended["details"]["job"]["state"] == "finished"
     result = ended["details"]["result"]
     assert result["schema_version"] == 1
-    assert result["name"].endswith(".tar.gz")
+    assert result["name"].endswith(BACKUP_ENDINGS)
 
 
 def test_an_export_comes_with_its_ended_job_once(agents: Agents) -> None:

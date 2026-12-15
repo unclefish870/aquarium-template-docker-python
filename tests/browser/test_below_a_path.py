@@ -15,7 +15,7 @@ from playwright.sync_api import Browser, Page, expect
 
 import https_proxy
 from browsing import PASSWORD, Running, backup, serving
-from conftest import PROGRAM_NAME
+from conftest import PROGRAM_NAME, secrets_in
 from ports import free_port
 
 BASE = "/aquarium"
@@ -110,8 +110,9 @@ def test_below_a_base_path_the_whole_interface_works_through_the_proxy(
     tmp_path: Path,
     vue_build: None,  # noqa: ARG001 - the interface is built first
 ) -> None:
-    for name in ("config", "secrets", "data"):
+    for name in ("config", "data"):
         (tmp_path / name).mkdir()
+    secrets_in(tmp_path / "secrets")
     port = free_port()
     variables = {
         "WEB_TRUSTED_PROXIES": "127.0.0.1",

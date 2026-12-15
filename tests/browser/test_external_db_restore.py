@@ -16,6 +16,7 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from browsing import Running, backup, serving, set_up, sign_in
+from conftest import secrets_in
 from external_databases import new_database, variables
 
 pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
@@ -35,8 +36,9 @@ def with_database(
     vue_build: None,  # noqa: ARG001 - the interface is built first
 ) -> Iterator[Running]:
     """`serve` with the external database in its environment."""
-    for name in ("config", "secrets", "data"):
+    for name in ("config", "data"):
         (tmp_path / name).mkdir()
+    secrets_in(tmp_path / "secrets")
     with serving(tmp_path / "config", tmp_path / "data", variables=database) as running:
         yield running
 
@@ -89,7 +91,7 @@ def test_a_new_installation_without_a_database_restores_only_config_from_its_set
     name, _ = backup(with_database)
     fresh_config = tmp_path / "fresh" / "config"
     fresh_config.mkdir(parents=True)
-    (tmp_path / "fresh" / "secrets").mkdir()
+    secrets_in(tmp_path / "fresh" / "secrets")
     with serving(fresh_config, with_database.data) as fresh:
         context = browser.new_context(base_url=fresh.base)
         page = context.new_page()

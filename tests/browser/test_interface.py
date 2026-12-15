@@ -34,7 +34,7 @@ from browsing import (
     stop_the_clock,
     watched,
 )
-from conftest import PROGRAM_NAME, ROOT, program_with
+from conftest import PROGRAM_NAME, ROOT, program_with, secrets_in
 from ports import free_port
 
 pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
@@ -1579,7 +1579,7 @@ def test_a_new_installation_restores_a_backup_from_its_setup_page(
     del signed_in  # the first installation has its account
     name, _ = backup(server)
     (tmp_path / "config").mkdir()
-    (tmp_path / "secrets").mkdir()
+    secrets_in(tmp_path / "secrets")
     with serving(tmp_path / "config", server.data) as fresh:
         context = browser.new_context(base_url=fresh.base)
         page = context.new_page()

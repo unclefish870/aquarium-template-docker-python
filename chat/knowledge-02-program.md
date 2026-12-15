@@ -1,6 +1,6 @@
 # Aquarium Knowledge 2: Architecture, Backend, Data and Interface
 
-> Aquarium v1.1.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.2.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Architecture and building blocks, backend commands and jobs, persistence and backup, frontend Vue app and UI design.
 
 ## Contents
@@ -5739,7 +5739,8 @@ gateway is silent and nothing loads SQLAlchemy.
    decided for this data, `backup = true` (a structural test compares the entries with the models).
 3. The revision: `scripts/dev scripts/external_migration.py new "<what it changes>"` writes it into
    `platform/gateways/relational_gateway/migrations/versions/` from the difference between the models and the
-   revisions; read it before keeping it.
+   revisions; read it before keeping it. Its file belongs to `[project]` in `config/build/blocks.toml`, as the
+   module does (BLK-03).
 4. The store `adapters/sql_<thing>.py`: SQLAlchemy and the models imported inside the methods; every method one unit
    of work in `with self._database.transaction() as session:`, which commits at its end and rolls back on an error;
    domain objects out, never a row object.

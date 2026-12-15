@@ -15,6 +15,17 @@ fresh=$run_id-fresh
 failures=0
 logs=$(mktemp -d)  # the whole logs of the containers a check ran in the background, shown when it fails
 trap 'docker volume rm --force "$config" "$data" "$fresh" >/dev/null; rm -rf "$logs"' EXIT
+encrypted=no
+secret=()  # the Docker secrets of the program's containers
+# aquarium:begin block backup-encryption
+# A project that encrypts its backups (BAK-07) gets their password as the Docker secret backup_password.
+if grep -q '^  encrypt: true' config/backend/app_config.yaml; then
+  encrypted=yes
+  printf 'password-of-the-e2e-tests\n' >"$logs/backup_password"
+  chmod 644 "$logs/backup_password"
+  secret=(-v "$logs/backup_password:/run/secrets/backup_password:ro,z")
+fi
+# aquarium:end block backup-encryption
 
 app() {  # [docker run options --] command…
   local options=()
@@ -24,7 +35,7 @@ app() {  # [docker run options --] command…
   fi
   docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
     --network none --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$config:/config" -v "$data:/data" ${options[@]+"${options[@]}"} "$image" "$@"
+    -v "$config:/config" -v "$data:/data" ${secret[@]+"${secret[@]}"} ${options[@]+"${options[@]}"} "$image" "$@"
 }
 
 exists() {  # path: whether the file exists in the config volume
@@ -187,7 +198,7 @@ as_nobody_on_bind_mounts() {  # Unraid's shares belong to nobody:users (99:100);
   bound() {
     docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
       --network none --cap-drop ALL --security-opt no-new-privileges:true --user 99:100 \
-      -v "$base/config:/config:z" -v "$base/data:/data:z" "$image" "$@"
+      -v "$base/config:/config:z" -v "$base/data:/data:z" ${secret[@]+"${secret[@]}"} "$image" "$@"
   }
   { bound set log.files true >/dev/null && bound backup >/dev/null && bound dir backup --lang en; } || code=$?
   docker run --rm --network none --user 0:0 -v "$base:/b:z" --entrypoint rm "$image" -rf /b/config /b/data
@@ -230,7 +241,8 @@ checked_without_program() {  # BAK-03: tar and sha256sum are enough
 }
 
 check "a backup is restored with real volumes" 0 "Log files: off" backup_round_trip
-check "a backup checks without the program" 0 "OK" checked_without_program
+# An encrypted backup can be checked only with the program (docs/backup.md): the round trip above verified it.
+[[ $encrypted == yes ]] || check "a backup checks without the program" 0 "OK" checked_without_program
 
 update_backs_up_first() {  # DAT-04, BAK-03: another version on the config volume backs up first, named after it
   docker run --rm --network none -v "$config:/config" --entrypoint sh "$image" -c 'echo 0.0.1 > /config/program.version'
@@ -251,7 +263,7 @@ restored_into_a_new_installation() {  # BAK-04: a fresh /config on the same /dat
 fresh_app() {  # command…: the program on a new, empty config volume with the same data volume
   docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
     --network none --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$fresh:/config" -v "$data:/data" "$image" "$@"
+    -v "$fresh:/config" -v "$data:/data" ${secret[@]+"${secret[@]}"} "$image" "$@"
 }
 
 without_data_volume() {  # CTR-13: without /data the program would write its backups into the container

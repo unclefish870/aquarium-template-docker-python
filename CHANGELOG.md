@@ -2,6 +2,144 @@
 
 All notable changes to Aquarium are documented in this file.
 
+## [1.2.0] - 2026-12-15
+
+### Highlights
+
+Docker no longer fills the disk unnoticed: `scripts/doctor` gives everything the project leaves in Docker an expiry
+date, warns while the build cache has no limit, and the gates stop before a build when space runs short. A program can
+run services of other vendors beside it, such as Gotenberg for PDF files, and after a restore it checks `/data` against
+the restored records. Load it and carry out its code changes next.
+
+### Added
+
+- **Companion services:** a program can use services of other vendors that run beside it in containers of their own,
+  such as Gotenberg for PDF files, Tika for the text of documents or Ollama for a language model, and calls them
+  through their API as connections of outgoing. The template `compose.companion.yaml` in `aquarium-main` gives each
+  one its own profile, an image pinned by digest, a read-only container without privileges or published port, a
+  network without a way out and a health check; a structural test holds every `compose.<service>.yaml` of a project to
+  these rules (UI-20).
+- **Forms with files for another service:** `Multipart` in `app.platform.outgoing` sends fields and files, buffered for
+  `call` and streamed for `stream`, again after a failure when it can seek (UI-20).
+- **Room on the disk:** `scripts/doctor` warns while Docker's build cache has no limit and names the `daemon.json` entry
+  for each Docker, warns above 100 GiB of cache, checks the Windows drive of WSL's disks under WSL2 and fails below
+  15 GiB free. `scripts/gates` runs `scripts/doctor --space` before `full`, `mutation` and every image build. The log
+  of every service is limited to three files of 10 MB in the Compose files, the companion template and the deploy
+  list, held by a structural test. `docs/installation.md` shows the limit, the prune and how to give the room of WSL's
+  virtual disk back to Windows.
+- **Leftovers in Docker:** `scripts/doctor` gives every image, container, volume and network of the project an expiry
+  date: pinned and own ones stay, test leftovers go after 7 days, older pins and builds at once; those of other
+  programs are only counted. Under WSL2 it warns when the virtual disk is far larger than its content, on macOS it
+  notes the disk of the VM (CTR-17).
+- **A check after every restore:** modules register a quick check in `parts.restore_checks` (`RestoreCheck`, like
+  `AccountCleanup`). Once the restored data is in place, the process that ends the restore compares `/data` with the
+  restored records and names missing files, files of another size and unrecorded ones, with up to five examples and
+  the command that compares a file whole. The restore stands and ends with exit code 0; the report shows in the
+  terminal, in `--json`, in the job result and on the backups page, and the log has `restore_checked`. The example
+  module checks its files (BAK-08).
+- **Sums of exact decimals:** `exact_sum(column)` in `app.platform.gateways.relational_gateway.types` adds `Exact`
+  columns digit by digit on every database; SQLite's own `SUM` loses cents behind large amounts (DAT-13).
+- **Revisions of the external database:** a structural test refuses two revisions with one number, a lost
+  `down_revision` and more than one head; the guides show how old columns move to the gateway's types, the project's
+  own code around Alembic and parallel branches with revisions.
+- **The gates:** `scripts/gates full --failed` runs only the tests that failed last; one `full` or `mutation` runs at a
+  time on a computer (QUA-14).
+- **Helper agents and local models:** single or multi-agent mode is a question in every mode, with speed against
+  tokens, cost and limits, and no helper agent starts before the answer; helper agents work only on bounded parts, at
+  most two at once, each with a brief, and calculation rules are fixed by worked examples first (AUT-04, AUT-12).
+  Local models work without token costs, but slower, and may go in circles on complex tasks (PLN-02, Before you
+  start).
+- **A red run on `main` is fixed at once,** on `main` without GitHub and on `fix/<slug>` with it; every merged branch
+  is deleted on GitHub and locally (GIT-07, GIT-09, GIT-13).
+
+### Changed
+
+- **A connection may wait up to 600 seconds** for its answer instead of 120; a web or MCP request still gets 8 seconds.
+  The table of connections gets a revision for it.
+- **A value no other database can hold** fails the backup of the external database with the name of its column; NaN
+  and infinite numbers are refused as well.
+- **The README** names no counts of skills and rules.
+
+### Fixed
+
+- **Backups of PostgreSQL's `NUMERIC` without precision** read the value digit by digit, so the backup before the
+  migration that converts the column passes; `Exact` refuses NaN and Infinity read from the database (DAT-13).
+- **The export** closes PostgreSQL's server cursor when it stops early.
+- **Setup run again after it stopped:** the dry run and the run compare every document of the skeleton with
+  `docs/README.md`, so a row the stopped run did not write comes in exactly once and the dry run names it (SET-01,
+  DOC-03).
+- **A restore while `serve` runs:** the command line waits while `serve` is still to switch the restore its job handed
+  over, instead of reporting the job interrupted with exit code 1 (BAK-04); the command line's steward keeps a call
+  whose process ended while its parent lives (DAT-11). A failure after the switch no longer completes the number of
+  another job, and the backups page shows the last restore also with more than 20 jobs.
+- **The host scripts run in the bash of macOS:** bash 3.2 and the BSD tools, without `mapfile`, `realpath` or
+  `xargs -r`, and with empty arrays under `set -u`; a structural test holds every Bash script to it (CTR-01).
+- **SELinux:** the project mount of the dev container, the extra mounts of `scripts/dev` and the temporary folders of
+  the end-to-end tests carry `:z`; `scripts/doctor` only notes SELinux, and `docs/installation.md` shows `chcon` for
+  host folders of `/config` and `/data`.
+- **Random port clashes in the tests:** servers started by tests take a port below the kernel's ephemeral range, one
+  slice per worker, from `tests/support/ports.py` (QUA-09).
+- **The browser tests' clock** starts ten seconds before the present and holds there, so a slow computer no longer runs
+  past the moment a test wants.
+- **The end-to-end tests of the external database** no longer assume the example, one table, unencrypted backups or
+  empty needs.
+- **Tests in a project that encrypts its backups or keeps exact decimals:** the tests, the browser tests and the
+  end-to-end tests give the program a backup password and read a backup encrypted or not; the tests of the external
+  database that use the example's table belong to the block `example-db`; the steady load test writes schedules of
+  Aquarium Core, not the example's exclusions; and the test of the revisions prepares SQLite as the gateway does, so
+  that a revision with a column of `Exact` runs there too.
+- **The code changes of 1.1.0** name the lock of django-stubs-ext, the project's own `BinaryField` columns, the wiring
+  tests and the translated manuals.
+- **Release notes:** `scripts/standards_release.py notes` stops when GitHub names no account or pull request for a
+  commit, instead of writing the author's name and the short hash; `--without-github` allows that on purpose.
+
+### Code changes
+
+Carry these steps out in a project built with 1.1.1 (one built with an older version carries out the steps of each
+version in between first), as one step of their own (`fix(core): apply the code changes of Aquarium 1.2.0`). The files
+come from the tag `v1.2.0` of the template (`git -C <template checkout> show v1.2.0:<path>`, or the release's source
+archive).
+
+1. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.1.1 v1.2.0 -- src frontend/src
+   frontend/tests tests scripts docs Dockerfile` lists them: take each changed (`M`) and new (`A`) file whose owner in
+   `config/build/blocks.toml` of `v1.2.0` is Aquarium Core, a building block the project kept, or a UI language it has.
+   A file the project changed itself: merge the change in, never overwrite it. Among them are the new revision
+   `src/app/modules/connections/adapters/migrations/0004_connection_timeout_seconds.py`, which the next start applies,
+   `src/app/project_parts.py` with the register `restore_checks`, `src/app/bootstrap.py`, `tests/conftest.py` and
+   `tests/support/ports.py`. `src/app/wiring.py` is the project's own: a project that kept the block `example` takes
+   over its lines with `CheckAfterRestore`.
+2. **The shared files, by hand, keeping the project's own entries:**
+   - `pyproject.toml`: the new names in the vulture list (`Multipart`; `exact_sum`, `inherit_cache`, `_sum` and
+     `_sum_on_sqlite` in the block `external-db`);
+   - `config/build/blocks.toml`, as in `v1.2.0`;
+   - `compose.yaml` and `compose.database.yaml`: `logging:` with `json-file`, `max-size: 10m` and `max-file: "3"` for
+     each service; `compose.dev.yaml`: `.:/app:z`;
+   - `config/frontend/i18n/en.json` and every other language the project has (`config/frontend/i18n/de.json` when it
+     kept German): the new keys `backup.checked_match`,
+     `backup.checked_differs`, `backup.checked_command` and `backup.checked_failed`, the placeholder `{column}` in
+     `error.external_backup_value`, and "1 to 600" in `command.new_connection.arguments.timeout`,
+     `command.edit_connection.arguments.timeout` and `vue.connections.timeout_help`.
+
+   Then `scripts/dev python scripts/generate_docs.py` (it writes `docs/cli.md`, `docs/openapi.json` and
+   `frontend/src/api/generated.ts`).
+3. **The project's own code:**
+   - a sum of an `Exact` column is `exact_sum(column)`, never `func.sum`; a `Uuid` column is never a key to sort, page
+     or compare by, as each database orders it its own way (DAT-13);
+   - a module that records files on `/data` registers a `RestoreCheck` in `parts.restore_checks` (BAK-08);
+   - the project's own Bash scripts follow CTR-01, and `tests/structure/test_host_scripts.py` names what breaks it;
+   - a test of the project that starts a server takes its port from `free_port()` in `tests/support/ports.py`;
+     `tests/structure/test_ports.py` finds a `free_port` of its own;
+   - the project's own deploy files (`deploy/*/compose*.yaml`) get `logging:` as in `compose.yaml`.
+4. **A project that carried out the code changes of 1.1.0 before this version** checks what they name now:
+   `grep -A1 -E '^name = "django-stubs(-ext)?"$' uv.lock` shows 6.1.3 for both, otherwise
+   `scripts/dev --no-build uv lock --upgrade-package django-stubs-ext`; its own nullable `BinaryField` columns are
+   typed like `sealed_secret`; wiring still in `src/app/bootstrap.py` moves into `src/app/wiring.py`; markers of the
+   block `external-connections` go from its translated manuals too.
+5. **On every computer that builds,** run `scripts/doctor` once; when it names a missing limit of the build cache, set
+   the `daemon.json` entry it shows and restart Docker as it says.
+6. `scripts/gates full` (it runs the changed end-to-end tests), then the commit with "Current state" (GIT-12).
+   Documents, backups and settings stay as they are.
+
 ## [1.1.1] - 2026-12-13
 
 ### Highlights

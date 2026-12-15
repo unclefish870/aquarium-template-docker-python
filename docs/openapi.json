@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "aquarium",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "description": "The HTTP API of aquarium: every command of its catalog. Sign in at `/login` first; changing calls send the CSRF token of the cookie `aquarium_csrf` as `X-CSRFToken`. Another program calls with `Authorization: Bearer` instead, without a session or a CSRF token: a personal access token, or the token an OAuth client gets at `/o/token/` by its client credentials. An access has one role, its scope, and runs what that role and its user's role both grant, never a command of `admin` alone; `x-aquarium.outside` says which operations it may call."
   },
   "paths": {

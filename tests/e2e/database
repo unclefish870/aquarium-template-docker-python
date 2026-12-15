@@ -40,6 +40,12 @@ user=e2e_owner_$$
 password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 printf '%s\n' "$password" >"$secrets/db_password"
 chmod 644 "$secrets/db_password"  # readable for the containers' users, the folder is the host user's alone
+backup_secret=()  # the program's password of encrypted backups
+# aquarium:begin block backup-encryption
+printf '%s\n' "$password" >"$secrets/backup_password"  # BAK-07: a project may encrypt its backups
+chmod 644 "$secrets/backup_password"
+backup_secret=(-v "$secrets/backup_password:/run/secrets/backup_password:ro,z")
+# aquarium:end block backup-encryption
 
 server() {  # $1 = postgres, mariadb or mysql, then its own options of `docker run`
   local kind=$1
@@ -93,7 +99,8 @@ app() {  # command…: the program with the database of $kind; on a server with 
     -v "$secrets/db_password:/run/secrets/db_password:ro,z")
   docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
     --network "$network" --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$run_id-$kind-config:/config" -v "$run_id-$kind-data:/data" ${options[@]+"${options[@]}"} "$image" "$@"
+    -v "$run_id-$kind-config:/config" -v "$run_id-$kind-data:/data" ${backup_secret[@]+"${backup_secret[@]}"} \
+    ${options[@]+"${options[@]}"} "$image" "$@"
 }
 
 check() {  # name expected-exit-code expected-output-pattern command…

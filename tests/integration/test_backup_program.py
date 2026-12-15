@@ -5,7 +5,6 @@ import json
 import re
 import shutil
 import sqlite3
-import tarfile
 import tomllib
 from collections.abc import Callable
 from contextlib import closing
@@ -20,7 +19,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.platform import locks
-from conftest import ROOT, Run, program_with
+from conftest import ROOT, Run, backup_members, backups_in, program_with, volumes_in
 from databases import live
 from next_version import TAG, NextVersion
 
@@ -57,7 +56,7 @@ def test_backup_and_restore_bring_back_the_same_state(cli: Cli, paths: AppPaths)
     assert run.code == ExitCode.SUCCESS, run.stderr
     assert _notes(paths) == ["before"]
     assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "dark"
-    assert len(list(paths.backups.glob("*.tar.gz"))) == 2  # the backup and the safety backup
+    assert len(backups_in(paths.backups)) == 2  # the backup and the safety backup
 
 
 def test_a_backup_restores_from_the_standard_input_and_from_a_file_in_the_data_volume(
@@ -132,8 +131,8 @@ def test_restore_brings_back_an_empty_config_volume(cli: Cli, paths: AppPaths) -
     )
     assert "debug" in cli("set", "log.level").stdout
     assert json.loads(cli("status", "--json").stdout)["backup_key"] != old  # the new key stays
-    with tarfile.open(paths.backups / name) as tar:
-        assert "config/keys/backup_signing.key" not in tar.getnames()  # never in a backup
+    members = backup_members(paths.backups / name)
+    assert "config/keys/backup_signing.key" not in members  # never in a backup
 
 
 def test_strict_restores_another_keys_backup_once_its_fingerprint_is_confirmed(
@@ -176,7 +175,7 @@ def test_a_damaged_backup_fails_verification(cli: Cli, paths: AppPaths) -> None:
     archive.write_bytes(archive.read_bytes()[:-60])
     run = cli("verify", name)
     assert run.code == ExitCode.INPUT
-    assert "is damaged" in run.stdout
+    assert "is damaged" in run.stdout + run.stderr  # an encrypted one says so as an error
 
 
 def test_an_unknown_backup_is_reported(cli: Cli) -> None:
@@ -208,9 +207,7 @@ def program(tmp_path: Path) -> AppPaths:
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("*.sqlite"))
     shutil.copy(ROOT / "pyproject.toml", folder)
     (folder / ".git").mkdir()
-    for name in ("config", "data", "secrets"):
-        (tmp_path / name).mkdir()
-    return AppPaths(folder, tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
+    return volumes_in(tmp_path, folder)
 
 
 def _run(paths: AppPaths, *argv: str) -> Run:
@@ -223,10 +220,10 @@ def test_a_backup_is_made_before_a_migration(
     program: AppPaths, events: pytest.LogCaptureFixture, later: NextVersion
 ) -> None:
     assert _run(program, "status").code == ExitCode.SUCCESS
-    assert list(program.backups.glob("*.tar.gz")) == []  # a new database needs no backup
+    assert backups_in(program.backups) == []  # a new database needs no backup
     later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS
-    (archive,) = program.backups.glob("*.tar.gz")
+    (archive,) = backups_in(program.backups)
     created = next(r for r in events.records if r.msg is Event.BACKUP_CREATED)
     assert vars(created)["reason"] == "migration"
     old = json.loads(_run(program, "restore", archive.name, "--dry-run", "--json").stdout)
@@ -264,7 +261,7 @@ def test_a_new_version_backs_up_first_and_records_itself(
     _new_version(program)
     later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS
-    (archive,) = program.backups.glob("*.tar.gz")
+    (archive,) = backups_in(program.backups)
     assert f"-{initial}-backup-" in archive.name  # named after the version of the data it holds
     listing = json.loads(_run(program, "dir", "backup", "--json").stdout)
     assert [b["version"] for b in listing["backups"]] == [initial]
@@ -274,7 +271,7 @@ def test_a_new_version_backs_up_first_and_records_itself(
     assert program.program_version.read_text(encoding="utf-8") == "99.0.0\n"
     assert not program.update.exists()
     assert _run(program, "status").code == ExitCode.SUCCESS
-    assert len(list(program.backups.glob("*.tar.gz"))) == 1  # the same version backs up nothing
+    assert len(backups_in(program.backups)) == 1  # the same version backs up nothing
 
 
 def test_a_failed_update_leaves_the_data_as_it_was(program: AppPaths, later: NextVersion) -> None:
@@ -296,7 +293,7 @@ def test_a_failed_update_leaves_the_data_as_it_was(program: AppPaths, later: Nex
     assert "tag" not in tables
     assert program.program_version.read_text(encoding="utf-8") == f"{initial}\n"
     assert not program.update.exists()
-    assert len(list(program.backups.glob("*.tar.gz"))) == 1  # the backup before the update stays
+    assert len(backups_in(program.backups)) == 1  # the backup before the update stays
     later.remove()
     _new_version(program, initial)  # nothing to do: the previous version again
     assert _run(program, "status").code == ExitCode.SUCCESS

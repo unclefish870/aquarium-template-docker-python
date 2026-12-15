@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
@@ -23,8 +24,15 @@ from app.kernel.events import Event
 from app.kernel.json_value import JsonValue
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Language, LogSettings, Settings
+from app.modules.backup.adapters.tar_archives import Reader
+from app.modules.backup.domain.archive import ENCRYPTED_SUFFIX, SUFFIX
 from app.platform import database_owner, multiwriter
 from app.platform.config import AppConfig, load_app_config
+
+# aquarium:begin block backup-encryption
+from app.platform.encryption import AesGcmCipher
+
+# aquarium:end block backup-encryption
 from app.platform.log import context_fields
 from app.platform.settings_definition import Definition, load_definition, load_schema
 from app.platform.system import read_program_info
@@ -35,10 +43,18 @@ ROOT = Path(__file__).resolve().parents[1]
 # The program's name, which names its cookies and its page "About": the template's, or after the
 # setup step the project's (SET-01).
 PROGRAM_NAME = read_program_info(ROOT / "pyproject.toml").name
+# How the name of a backup ends: a project may encrypt its backups (BAK-07).
+BACKUP_ENDINGS = (SUFFIX, ENCRYPTED_SUFFIX)
 
 
 # What scripts/hooks/pre-commit hands the dev container besides Git's own variables (scripts/dev).
 HOOK_VARIABLES = ("PRE_COMMIT_HOME", "AQUARIUM_COMMIT")
+# aquarium:begin block backup-encryption
+
+# The password of encrypted backups in the tests (`paths`): the logs mask it, so it is like no
+# other text.
+BACKUP_PASSWORD = "backup-password-of-the-tests\n"
+# aquarium:end block backup-encryption
 
 
 def _forget_the_commit_that_runs_the_tests() -> None:
@@ -264,9 +280,62 @@ def _databases_released() -> Iterator[None]:
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
     """The program from this repository with empty volumes in a temporary folder."""
-    for name in ("config", "secrets", "data"):
-        (tmp_path / name).mkdir()
-    return AppPaths(ROOT, tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
+    return volumes_in(tmp_path, ROOT)
+
+
+def volumes_in(folder: Path, program: Path) -> AppPaths:
+    """`program` with the empty volumes config, data and secrets in `folder`, as a new installation.
+
+    The secrets hold the password of encrypted backups, so that a project that encrypts its backups
+    (BAK-07) makes them in its tests as well.
+    """
+    for name in ("config", "data"):
+        (folder / name).mkdir()
+    return AppPaths(program, folder / "config", folder / "data", secrets_in(folder / "secrets"))
+
+
+def secrets_in(folder: Path) -> Path:
+    """Makes `folder` the secrets of a new installation, with the password of encrypted backups."""
+    folder.mkdir()
+    # aquarium:begin block backup-encryption
+    (folder / "backup_password").write_text(BACKUP_PASSWORD, encoding="utf-8")
+    # aquarium:end block backup-encryption
+    return folder
+
+
+def backups_in(folder: Path) -> list[Path]:
+    """The backups in `folder`, encrypted or not (BAK-07), sorted by name."""
+    return sorted(p for p in folder.iterdir() if p.name.endswith(BACKUP_ENDINGS))
+
+
+def longer_backup(archive: Path, zeros: int) -> bytes:
+    """The backup in `archive`, `zeros` bytes longer: gzip allows zeros after its last member.
+
+    An encrypted backup gets them inside its encryption, which allows nothing after its last chunk.
+    """
+    data = archive.read_bytes()
+    # aquarium:begin block backup-encryption
+    if archive.name.endswith(ENCRYPTED_SUFFIX):
+        cipher = AesGcmCipher(lambda: BACKUP_PASSWORD.rstrip("\n"))
+        encrypted = io.BytesIO()
+        writer = cipher.writer(encrypted)
+        writer.write(cipher.reader(io.BytesIO(data)).read() + bytes(zeros))
+        writer.close()
+        return encrypted.getvalue()
+    # aquarium:end block backup-encryption
+    return data + bytes(zeros)
+
+
+def backup_members(archive: Path) -> list[str]:
+    """The names of the files in a backup, read through its encryption if it has one."""
+    with archive.open("rb") as raw:
+        stream: Reader = raw
+        # aquarium:begin block backup-encryption
+        if archive.name.endswith(ENCRYPTED_SUFFIX):
+            stream = AesGcmCipher(lambda: BACKUP_PASSWORD.rstrip("\n")).reader(raw)
+        # aquarium:end block backup-encryption
+        with tarfile.open(fileobj=stream, mode="r|gz") as tar:  # type: ignore[call-overload]  # typeshed has no overload for a stream from a file object
+            return [member.name for member in tar]
 
 
 def program_with(folder: Path, old: str, new: str) -> AppPaths:
@@ -280,9 +349,7 @@ def program_with(folder: Path, old: str, new: str) -> AppPaths:
     text = config.read_text(encoding="utf-8")
     assert old in text
     config.write_text(text.replace(old, new), encoding="utf-8")
-    for name in ("config", "data", "secrets"):
-        (folder / name).mkdir()
-    return AppPaths(program, folder / "config", folder / "data", folder / "secrets")
+    return volumes_in(folder, program)
 
 
 @pytest.fixture
