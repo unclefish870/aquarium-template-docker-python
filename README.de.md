@@ -33,8 +33,8 @@ laufen.<br>
 </p>
 
 > **Neu beim Bauen von Software mit KI-Agenten?** Aquarium bringt die Methoden professioneller Softwareentwicklung in
-> dein Projekt, deshalb kann der Bau etwas umfangreicher werden, als du vielleicht erwartest. [Bevor ihr mit Aquarium
-> beginnt](BEFORE_YOU_START.de.md) zeigt, was dir das bringt und was dich erwartet.
+> dein Projekt, deshalb kann der Bau etwas umfangreicher werden, als du vielleicht erwartest. [Bevor du mit Aquarium
+> beginnst](BEFORE_YOU_START.de.md) zeigt, was dir das bringt und was dich erwartet.
 
 Aquarium ist ein Ausgangspunkt für Programme, die bleiben sollen: eine vollständige Web-App mit Kommandozeile und API,
 die in einem Container auf deinem Heimserver oder NAS läuft. Es liefert den Teil darunter: Prozesse, die überwacht
@@ -91,7 +91,7 @@ Was ein Container braucht, der über Jahre läuft, und wo Aquarium es hat:
 | Updates, die sich zurücknehmen lassen | eine Sicherung vor jedem Update; eine fehlgeschlagene Migration stellt die Daten wieder her | [docs/installation.md](docs/installation.md#updates) |
 | die Freiheit, sich bei der Datenbank umzuentscheiden | eine Sicherung der externen Datenbank lässt sich in jede der vier unterstützten zurückspielen, mit jedem Wert, jedem Schlüssel und jedem Zähler | [Datenbank wechseln, Daten behalten](#datenbank-wechseln-daten-behalten) |
 | einen Build, den du wiederholen kannst | jede Datei mit ihrer Prüfsumme festgelegt, neue Versionen warten 5 Tage, der Container lädt nie etwas herunter | [docs/build.md](docs/build.md) |
-| einen Weg zu wissen, dass es noch funktioniert | Gates bei jedem Commit, jedem Schritt und jedem Meilenstein, bis hin zu Mutationstests, wenn du sie wählst | [Gezeigt, nicht behauptet](#gezeigt-nicht-behauptet) |
+| Gewissheit, dass es noch funktioniert | Gates bei jedem Commit, jedem Schritt und jedem Meilenstein, bis hin zu Mutationstests, wenn du sie wählst | [Gezeigt, nicht behauptet](#gezeigt-nicht-behauptet) |
 
 ## Was du bekommst
 
@@ -148,7 +148,7 @@ hinter ihrem Gateway ergänzen, nach festen Regeln und mit denselben Contract-Te
 <table>
   <tr>
     <td width="50%"><img src=".github/readme/aquarium-charts.png" alt="Diagramme der letzten 24 Stunden: Speicher, Jobs und Anfragen"><br><sub>Die letzten 24 Stunden: Speicher, Jobs und Anfragen</sub></td>
-    <td width="50%"><img src=".github/readme/aquarium-jobs.png" alt="Die Liste der Jobs im dunklen Schema, mit den Jobs des letzten Tages auf ihren Plätzen"><br><sub>Jobs, mit dem letzten Tag auf seinen Plätzen</sub></td>
+    <td width="50%"><img src=".github/readme/aquarium-jobs.png" alt="Die Liste der Jobs im dunklen Schema, mit den Jobs des letzten Tages auf ihren Plätzen"><br><sub>Die Jobs des letzten Tages auf ihren Slots</sub></td>
   </tr>
   <tr>
     <td><img src=".github/readme/aquarium-palette.png" alt="Die Befehlspalette im dunklen Schema, die nach back sucht und Ansichten und Befehle anbietet"><br><sub>Die Befehlspalette auf Strg+K</sub></td>
@@ -177,10 +177,10 @@ angefasst, der Rückweg bleibt also offen. Schlägt das Zurückspielen fehl, bek
 den sie vorher hatte.
 
 Eine Sicherung je Datenbank wäre die erste Meile gewesen. Der Rest des Weges steckt in den Einzelheiten: Jede Datenbank
-geht auf ihre eigene Art mit Zeiten, genauen Dezimalzahlen, Großbuchstaben und Schlüsseln um, die im Kreis aufeinander
-zeigen. Deshalb hält eine Sicherung die Daten in einer Form, die keiner von ihnen gehört, und die Tests bringen sie von
-jeder der vier in jede der vier, auf echten Servern, und einmal reihum durch alle. Die Schritte im Einzelnen stehen in
-[docs/data.md](docs/data.md#moving-to-another-database).
+geht auf ihre eigene Art mit Zeiten, genauen Dezimalzahlen, Groß- und Kleinschreibung und Schlüsseln um, die im Kreis
+aufeinander zeigen. Deshalb hält eine Sicherung die Daten in einer Form, die keiner von ihnen gehört, und die Tests
+bringen sie von jeder der vier in jede der vier, auf echten Servern, und einmal reihum durch alle. Die Schritte im
+Einzelnen stehen in [docs/data.md](docs/data.md#moving-to-another-database).
 
 ## Was feststeht und was dir gehört
 
@@ -195,16 +195,16 @@ sind der Rahmen um dein Programm. Was das Programm tut und wie es aussieht, lieg
   einem fertigen Entwurf, den du mitbringst. Farben für hell und dunkel, Schriften, Abstände, Ecken, Schatten,
   Bewegung und das Icon kommen alle aus einer Datei mit Design-Tokens. Die Bauteile darunter bleiben dieselben, die von
   Tabler auf Bootstrap, und sie lassen sich an vielen Stellen gestalten. Eine Werkbank im Entwicklungs-Build zeigt
-  jedes Design-Token und jedes Bauteil mit einem lebenden Beispiel und seiner Einsatzregel.
+  jedes Design-Token und jedes Bauteil mit einem Live-Beispiel und seiner Einsatzregel.
 - **Dein Name.** Nach dem Setup trägt dein Programm überall seinen eigenen Namen: in der Web-App, auf der
   Kommandozeile, in der API und am Image. Das Banner der Kommandozeile zeigt den Namen deines Programms in den Farben
-  deines Designs, nicht das Aquarium. Aquarium selbst erscheint nur klein, wie die anderen Pakete, aus denen dein
+  deines Designs, nicht den von Aquarium. Aquarium selbst erscheint nur klein, wie die anderen Pakete, aus denen dein
   Programm gebaut ist: mit seiner Version in `--version` und auf der Seite „Über“ und mit seiner Lizenz in
   `THIRD_PARTY_NOTICES.md`. Die Zeile `built with Aquarium` unter dem Banner kannst du behalten oder entfernen.
 - **Wo die Arbeitsdaten liegen.** In Dateien auf einem Volume, einer NAS-Freigabe oder einem WebDAV- oder SFTP-Server,
   in einer externen Datenbank oder in beidem. Welche der vier Datenbanken es ist, kannst du später ändern.
 - **Mehr als der Stack.** Was der Stack nicht abdeckt, lässt sich ergänzen: eine Bibliothek, ein Werkzeug, eine
-  Funktion, die niemand vorhergesehen hat. Die Regeln sagen wie, nicht ob. Erweiterungen sind willkommen.
+  Funktion, die niemand vorhergesehen hat. Die Regeln sagen *wie*, nicht *ob*. Erweiterungen sind willkommen.
 - **Deine Entscheidung bei den Regeln.** In deinem eigenen Projekt kannst du eine Regel lockern oder weniger testen,
   auf eigenes Risiko. Der Agent hält fest, was du entschieden hast.
 
@@ -252,7 +252,7 @@ dazu: Dein Projekt bekommt seine eigene Geschichte und kein Remote, das hierher 
   ```bash
   git init -b main
   git add .
-  git commit -m "chore: start from Aquarium v1.0.0"
+  git commit -m "chore: start from Aquarium vX.Y.Z"
   ```
 
 Du willst ein Programm umwandeln, das schon in einem Repository mit seiner Geschichte liegt? Beginne genauso, zum
@@ -331,8 +331,8 @@ Was es für dein Programm tut:
 Du betreibst es nicht, du konfigurierst es nicht und du stellst nichts daran ein. Es arbeitet darunter, und dein
 Agent baut über feste Schnittstellen darauf.
 
-**Aquarium Halo** ist sein Cache. Halo 1 liegt im Speicher jedes Prozesses. Halo 2 teilt sich der ganze Container, es
-liegt in Dateien auf einem tmpfs, dort, wo ein anderer Stack einen Cache-Server betreiben würde. Ein Cache hält hier
+**Aquarium Halo** ist sein Cache. Halo 1 liegt im Speicher jedes Prozesses. Halo 2 nutzt der ganze Container gemeinsam:
+Dateien auf einem tmpfs, dort, wo ein anderer Stack einen Cache-Server betreiben würde. Ein Cache hält hier
 immer nur Kopien: Jeder Datensatz geht sofort in die Datenbank, und Versionszähler in der Datenbank halten jede Kopie
 aktuell. Jeder Cache hat ein Budget, sodass der Speicherverbrauch innerhalb der Grenze des Containers bleibt.
 
@@ -508,7 +508,7 @@ Ein bewährter Kern mit einem modernen Gesicht. Wenn ich ein Werkzeug wähle, is
 zählt, was es für ein Programm leistet, das über Jahre laufen muss: Stabilität, Verlässlichkeit, wie viel von der
 Maschine es braucht, und Tempo. Das führt zu einer Mischung aus bekannten Teilen, einigen weniger verbreiteten und
 einigen von Aquarium selbst. Wo ein Paket eine Grenze oder ein Problem hatte, habe ich es mit eigenem Code um das
-Paket herum gelöst und getestet, statt das Paket zu ändern. Ein Paket mit dem Zeichen Aquarium Edition ist genau das:
+Paket herum gelöst und getestet, statt das Paket zu ändern. Ein Paket mit dem Zusatz Aquarium Edition ist genau das:
 das Paket, wie seine Autoren es veröffentlichen, mit Aquariums Code darum herum, zusammen getestet.
 
 Der Stack ist der Punkt, an dem ein Programm beginnt, nicht der, an dem es endet. Für einen Zweck, den er nicht
@@ -563,7 +563,7 @@ Code, wo keines passt, und eine kurze Notiz zur Wahl.
 | Sicherheit und API | [gitleaks](https://github.com/gitleaks/gitleaks), [syft](https://github.com/anchore/syft), [pip-audit](https://github.com/pypa/pip-audit), [oasdiff](https://github.com/oasdiff/oasdiff), [actionlint](https://github.com/rhysd/actionlint) und [zizmor](https://github.com/zizmorcore/zizmor) | sucht nach durchgesickerten Geheimnissen, erzeugt die SBOM, prüft Python-Abhängigkeiten auf Schwachstellen, schützt den OpenAPI-Vertrag vor inkompatiblen Änderungen und prüft GitHub-Workflows auf Fehler und Sicherheitslücken |
 | Mutationstests | [mutmut](https://github.com/boxed/mutmut) und [Stryker](https://github.com/stryker-mutator/stryker-js) | eines für Python und eines für TypeScript; sie testen die Tests |
 
-Die volle Liste mit der Einsatzregel für jedes Werkzeug ist die Zweck-Tabelle in
+Die vollständige Liste mit der Einsatzregel für jedes Werkzeug ist die Zweck-Tabelle in
 [`rules-stack.md`](.agents/skills/aquarium-stack/references/rules-stack.md). Jede Komponente, die ausgeliefert wird,
 steht mit ihrer Lizenz in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -596,7 +596,7 @@ Ein README kann alles behaupten. Das hier steht hinter den Sätzen oben:
 | --- | --- |
 | Schichten und Grenzen | 9 Import-Verträge und die Strukturtests, bei jedem Commit |
 | Die Tests selbst | Mutationstests: Mindestens 80 % der Änderungen, die sie am Code vornehmen, muss ein Test bemerken |
-| Last und Speicher | ein Lasttest (ab der Tiefe `standard`) und der Notbetrieb bei Speichernot laufen im vollen Gate gegen das Image |
+| Last und Speicher | ein Lasttest (ab der Tiefe `standard`) und der Notbetrieb bei Speichernot laufen im Gate `full` gegen das Image |
 | Die API | jede Operation des OpenAPI-Dokuments wird mit erzeugten gültigen und ungültigen Eingaben aufgerufen |
 | Die Oberfläche | Browsertests mit Prüfungen der Barrierefreiheit, Kontrast in beiden Farbschemata gemessen, ein Bildvergleich |
 | Lieferkette | Audits der Python- und npm-Pakete, ein Lizenz-Audit, eine Suche nach Geheimnissen über die ganze Geschichte |
@@ -619,7 +619,7 @@ läuft. Die Gates laufen auf x86-64 und auf ARM64. Was jede Stufe ausführt, bes
 | die Zahlen des Lasttests | [`load_test.py`](scripts/load_test.py), [docs/operations.md](docs/operations.md#load-test) |
 | der Build ist festgelegt | [`targets.toml`](config/build/targets.toml), [`Dockerfile`](Dockerfile), [docs/build.md](docs/build.md) |
 
-**Entscheidungen, die ungewöhnlich wirken können.** Jede ist in der Regel begründet, die sie trägt, zusammen mit den
+**Entscheidungen, die ungewöhnlich wirken können.** Jede ist in ihrer Regel begründet, zusammen mit den
 verworfenen Alternativen:
 
 | Entscheidung | Wo sie begründet ist |
@@ -738,7 +738,7 @@ starten.
 - **Ein Paket:** `scripts/dev uv lock --upgrade-package <name>` für Python, und im Dev-Container `npm install
   --save-exact <name>@<version>` in `frontend/` für die Oberfläche. Beide nehmen nur Versionen, die mindestens 5
   Tage alt sind.
-- **Python, die Werkzeuge und der Debian-Snapshot:** `scripts/update_toolchain update`, danach die vollen Gates.
+- **Python, die Werkzeuge und der Debian-Snapshot:** `scripts/update_toolchain update`, danach `gates full`.
 - **Aquarium selbst:** `scripts/update_standards check` zeigt eine neuere Version der Regeln, und
   `scripts/update_standards apply` übernimmt sie. Es ersetzt nur die Dateien, die zum Template gehören, und berührt
   deinen Code nie. Das funktioniert, weil die Dateien des Templates eine feste Liste sind: die Skills, die Zeigerdateien
@@ -746,7 +746,7 @@ starten.
   Prüfsummen der Skills und ersetzt sonst nichts. Korrekturen und Änderungen am Code des Fundaments kommen mit jedem
   Release, das sie enthält, auch einem kleinen, als Schritte für bestehende Projekte, Sicherheitskorrekturen zuerst,
   und dein Agent setzt sie in deinem Projekt als eigenen Schritt um. So bekommt ein bestehendes Projekt weiter
-  Korrekturen und Verbesserungen, und du entscheidest wann.
+  Korrekturen und Verbesserungen, und du entscheidest, wann.
 - **Ein laufendes Programm:** Starte das neue Image auf denselben Volumes. Das Programm sichert zuerst und migriert
   dann. Schlägt eine Migration fehl, stellt es die Daten wieder her und sagt es.
 
@@ -759,14 +759,14 @@ Mehr in [docs/build.md](docs/build.md#keeping-packages-and-tools-current) und
 <summary><b>Fehlersuche beim ersten Start</b></summary>
 
 Jede Ablehnung des Programms nennt, was nicht stimmt und was zu tun ist. Das sind die, denen du am Anfang am ehesten
-begegnest. Die volle Tabelle steht in [docs/troubleshooting.md](docs/troubleshooting.md).
+begegnest. Die vollständige Tabelle steht in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 | Was du siehst | Warum | Was zu tun ist |
 | --- | --- | --- |
 | `scripts/doctor` hält bei WSL1 oder bei Windows ohne WSL an | Docker braucht einen Linux-Kernel | installiere WSL2, wie die Meldung es beschreibt |
 | `kernel_too_old` | der Kernel ist älter als 5.3, den Aquarium Core braucht | aktualisiere das Betriebssystem des Hosts |
-| `shm_too_small` | der Container hat Dockers Standard von 64 MiB Shared Memory | starte ihn wie `compose.yaml`, mit `shm_size: 1g` |
-| `cache_not_tmpfs` | `/run/aquarium` ist kein tmpfs | binde es ein wie `compose.yaml` |
+| `shm_too_small` | der Container hat Dockers Standard von 64 MiB Shared Memory | starte ihn wie in `compose.yaml`, mit `shm_size: 1g` |
+| `cache_not_tmpfs` | `/run/aquarium` ist kein tmpfs | binde es wie in `compose.yaml` ein |
 | `config_volume_network`, `config_volume_fuse` | `/config` liegt auf einer Netzfreigabe oder einem FUSE-Dateisystem, wo die Datenbanken Schaden nähmen | lege `/config` auf eine lokale Platte; unter Unraid unter `/mnt/cache/appdata/` |
 | `data_volume_not_mounted` | `/data` fehlt | binde es ein; das Programm schreibt nie stattdessen in den Container |
 | `config_volume_not_writable`, `data_volume_not_writable` | der Benutzer des Containers darf den Ordner nicht beschreiben | gib den Ordner diesem Benutzer, oder starte mit `--user`, gesetzt auf dessen Eigentümer |
@@ -804,12 +804,12 @@ Hauptversion von Aquarium mit Migrationshinweisen. Du entscheidest, ob und wann 
 Verbesserungen an Aquarium selbst erreichen ein bestehendes Projekt mit jeder Version, Sicherheitskorrekturen zuerst:
 siehe „Aktualisieren“ unter [Arbeiten mit Aquarium](#arbeiten-mit-aquarium).
 
-**„Die Regeln sind viel.“** Das sind sie, und du musst sie nicht lesen. Dein Agent liest sie. Für dich gibt es diese
-Seite und die Dokumente in [`docs`](docs).
+**„Das sind viele Regeln.“** Stimmt, und du musst sie nicht lesen. Dein Agent liest sie. Für dich gibt es diese
+Seite und die Dokumente in [`docs/`](docs).
 
-**Grenzen, die du kennen solltest.** Aquarium-Programme rechnen nur auf der CPU, und ein Container arbeitet mit den
-Daten einer Installation zugleich, es gibt also keine Skalierung über mehrere Maschinen. Die internen Daten brauchen
-eine lokale Platte. Die externen Datenbanken, die es unterstützt, sind PostgreSQL, MariaDB, MySQL und eine
+**Grenzen, die du kennen solltest.** Aquarium-Programme rechnen nur auf der CPU, und ein Container arbeitet immer nur
+mit den Daten einer einzigen Installation, es gibt also keine Skalierung über mehrere Maschinen. Die internen Daten
+brauchen eine lokale Platte. Die externen Datenbanken, die es unterstützt, sind PostgreSQL, MariaDB, MySQL und eine
 SQLite-Datei; eine andere braucht zuerst einen Adapter.
 
 ## FAQ
@@ -848,7 +848,7 @@ Die Dokumentation ist auf Englisch. Jedes Dokument mit einem Satz, in der Reihen
 | [AQUARIUM_CORE.md](AQUARIUM_CORE.md) | was Aquarium Core ist: seine Teile, wie sie im Container sitzen und wie jedes geprüft wird |
 | [docs/faq.md](docs/faq.md) | die Fragen, die Leser stellen, jede mit einer kurzen Antwort |
 | [docs/architecture.md](docs/architecture.md) | Schichten, Module, Prozesse, die Glass Wall, Bausteine, wie eine Funktion dazukommt |
-| [docs/installation.md](docs/installation.md) | von null bis zum laufenden Programm, Volumes, Updates und der Weg zurück, andere Systeme, der Reverse Proxy |
+| [docs/installation.md](docs/installation.md) | von null bis zum laufenden Programm, Volumes, Updates und der Weg zurück, andere Systeme, der Reverse-Proxy |
 | [docs/operations.md](docs/operations.md) | Logs, Jobs, Status, Kapazität, Notbetrieb, die Weboberfläche |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | jedes bekannte Problem mit dem, was hilft, und die Grenzen |
 | [docs/data.md](docs/data.md) | wo jedes Stück Daten liegt und wie lange es aufbewahrt wird |

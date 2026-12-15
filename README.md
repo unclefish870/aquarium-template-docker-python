@@ -47,7 +47,7 @@ through their API ([companion services](docs/architecture.md#companion-services)
 a tool for a photo or media collection, an inventory for your home or your network, a collector that fetches readings on
 a schedule and shows them as charts: these are only examples, and there is room for many more ideas.
 
-For a small app, such as a simple notebook or a calendar, this stack can be more than it needs. For those a small
+For a small app, such as a simple notebook or a calendar, this stack can be more than it needs. For those, a small
 version named Cove is planned. And where this stack could be too small, because the work needs a GPU, a cache server
 of its own, several database servers or other specialists, a larger one named Atoll is planned.
 
@@ -64,7 +64,7 @@ of its own, several database servers or other specialists, a larger one named At
 Getting an app to run once is the easy part. Keeping it running for years on a home server is the part that takes
 engineering.
 
-AI agents write good code, but they cannot read minds. What nobody asks for does not get built. In a feature you
+AI agents write good code, but they cannot read minds. What nobody asks for does not get built. In a feature, you
 notice that at once, the agent fixes it, and all is well. In the core of a container that runs around the clock you
 notice it weeks later: temporary files pile up, memory keeps growing, files are orphaned, one fixed worker handles
 everything, or the system throttles the container.
@@ -74,7 +74,7 @@ set that tells your agent how to build on it. Your time and your tokens go into 
 
 > You could build this foundation yourself with your agent. The point is that you do not have to.
 
-What a container that runs for years needs, and where Aquarium has it:
+What a container that runs for years needs, and how Aquarium provides it:
 
 | A long-running container needs | Aquarium brings | Read more |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ Aquarium brings the frame that every such program needs. Your program is what yo
   every list exports as CSV.
 - **Users and sign-in.** Three fixed roles and roles of your own, and sign-in protection that slows attackers down
   instead of locking people out.
-- **Notifications** to ntfy, Gotify, e-mail, Telegram, Matrix and other services.
+- **Notifications** to ntfy, Gotify, email, Telegram, Matrix and other services.
 - **Calls to other services.** Your program calls their APIs through one way out, set up in the app with address and
   secret, and tells them through webhooks when something happened.
 - **Logs with error IDs, an event table and `/metrics`** in the format Prometheus reads.
@@ -169,7 +169,7 @@ every key and every counter comes back as it was. The old database is not touche
 restore fails, the new database goes back to the state it had before.
 
 A backup for each database would have been the first mile. The rest of the way is in the details: each database has
-its own idea of times, exact decimals, capitals and keys that point in a circle. So a backup holds the data in a form
+its own idea of times, exact decimals, letter case and keys that point in a circle. So a backup holds the data in a form
 that belongs to none of them, and the tests take it from each of the four into each of the four, on real servers, and
 once around through all of them. The steps in full are in [docs/data.md](docs/data.md#moving-to-another-database).
 
@@ -179,16 +179,16 @@ Aquarium is a foundation, not a finished program. The pages it brings, such as s
 around your program. What the program does, and how it looks, is up to you.
 
 - **Your functions.** Each area of your program becomes a module with its own logic, its own data and its own
-  screens. Every function you add is at once a command, an API endpoint and, if you want it, a tool for agents.
+  screens. Every function you add is at the same time a command, an API endpoint and, if you want it, a tool for agents.
 - **Your look.** The look the template ships is only a sample. Before the first screen is built there is a design
   phase: your agent shows you two or three directions, or follows an example you like or a finished design that you
   bring. Colors for light and dark, fonts, spacing, corners, shadows, motion and the icon all come from one file of
   design tokens. The components underneath stay the same, Tabler's on Bootstrap, and they can be shaped in many places.
   A workbench in the development build shows every design token and every component with a live example and its rule of
   use.
-- **Your name.** After the setup your program carries its own name everywhere: in the web app, on the command line,
+- **Your name.** After setup, your program carries its own name everywhere: in the web app, on the command line,
   in the API and on the image. The banner of the command line shows your program's name in the colors of your design,
-  not the aquarium. Aquarium itself appears only in small print, like the other packages your program is built from:
+  not Aquarium's. Aquarium itself appears only in small print, like the other packages your program is built from:
   with its version in `--version` and on the About page, and with its license in `THIRD_PARTY_NOTICES.md`. The line
   `built with Aquarium` under the banner is yours to keep or remove.
 - **Where the working data lives.** In files on a volume, a NAS share or a WebDAV or SFTP server, in an external
@@ -241,7 +241,7 @@ your project gets its own history and no remote that points here.
   ```bash
   git init -b main
   git add .
-  git commit -m "chore: start from Aquarium v1.0.0"
+  git commit -m "chore: start from Aquarium vX.Y.Z"
   ```
 
 Converting a program you already have, in a repository with its history? Start the same way, for example from the
@@ -286,7 +286,7 @@ cache. Then open `http://localhost:8080`. The setup page asks for a one-time cod
 
 | Computer | What you need | Good to know |
 | --- | --- | --- |
-| Linux | Docker Engine with the Compose and buildx plugins, and Git | kernel 5.3 or later; your user needs the right to use Docker |
+| Linux | Docker Engine with the Compose and buildx plugins, and Git | kernel 5.3 or later; your user needs permission to use Docker |
 | Windows | WSL2 with a Linux distribution, Docker inside it or Docker Desktop, and Git in WSL | keep the project in the Linux file system of WSL, not on a Windows drive; WSL1 does not work |
 | macOS | a Linux VM that runs Docker, for example Colima, Docker Desktop, OrbStack or Rancher Desktop | check the license of the product you pick; Apple Silicon is ARM64 |
 
@@ -295,7 +295,7 @@ warns when free space is short: it looks for about 10 GiB for the project and 30
 margins and working room for building, for the cached build files, the development image and Docker's build cache.
 They do not mean that your finished program will be that large.
 
-The way step by step, from a computer without Docker to a running program, with the options for macOS and their
+Step by step, from a computer without Docker to a running program, with the options for macOS and their
 licenses, is in [docs/installation.md](docs/installation.md).
 
 I develop on Linux, on Windows with WSL2 and on macOS. If something does not work on your system, please tell me.
@@ -338,7 +338,7 @@ makes the program easy to script and easy for an agent to operate.
 </p>
 <p align="center"><sub>The template's own banner. In your program it shows your program's name.</sub></p>
 
-A command that changes something shows first what it would do, and every command speaks JSON:
+A command that changes something first shows what it would do, and every command speaks JSON:
 
 ```text
 $ docker compose exec app aquarium del schedule backup --dry-run
@@ -360,17 +360,17 @@ Error: There is no job 7.
 ```
 
 - **A fixed set of verbs, each with one meaning.** `dir` lists, `type` shows one object, `new`, `edit`, `del` and
-  `ren` do what they say, `cont` continues a job, `hold` holds a schedule back. There are 30 of them and no aliases.
+  `ren` do what they say, `cont` continues a job, `hold` pauses a schedule. There are 30 of them and no aliases.
   For functions your program adds, the rules keep further verbs in reserve, each with its own fixed meaning. This
   is the vocabulary of the Aquarium CLI: an agent reads the command reference once and knows it, and for people
-  every command answers `--help`.
+  every command has `--help`.
 - **Made for scripts.** Data goes to standard output, messages go to standard error, `--json` has a versioned
   schema, lists come in pages, and the exit codes are documented.
 - **Careful with your data.** A command that deletes or overwrites asks first or needs `--yes`, and `--dry-run`
   shows exactly what would happen. There is no `--force`.
 - **An interactive shell** with suggestions, highlighting and a menu on Tab.
-- **Helpful when something is wrong.** A refusal names the cause and what to do about it, and an unexpected error
-  carries an ID such as `E-3F9A` that leads to its record.
+- **Helpful when something is wrong.** When a command refuses, it names the cause and what to do about it, and an
+  unexpected error carries an ID such as `E-3F9A` that leads to its record.
 
 The part I like best is where the commands come from. A function of the program is one entry in the command catalog
 and one use case. This is a whole entry, the one behind `type error`:
@@ -447,7 +447,7 @@ rules are long, though, and they were written to be read by agents.
 
 **Agents as users of your program.** A program built on Aquarium explains itself to scripts and agents: a command
 reference, `--help --json`, a short `/llms.txt`, the OpenAPI document and, with the `external-access` block, an MCP
-server whose tools are the catalog's commands. Locally an agent connects without a port and without a token, and it
+server whose tools are the catalog's commands. Locally, an agent connects without a port and without a token, and it
 starts with read access only. The details are in [docs/mcp.md](docs/mcp.md).
 
 One honest note on cost. The rules are strict and the gates are thorough, so building here takes longer and uses
@@ -457,7 +457,7 @@ for years, not one you start, use and close. The gates have fixed time budgets: 
 
 A few things are always tested: the gates before every commit, after every step and at every milestone, a test for
 every acceptance criterion, written first, and the tests of Aquarium Core whenever Aquarium Core changes. Everything
-else is yours to choose. At the start the agent asks you, names what each option finds and what it costs, and
+else is yours to choose. At the start, the agent asks you, names what each option finds and what it costs, and
 recommends none: the depth (`short`, `standard` or `thorough`), coverage limits on or off, mutation testing of the
 changed files or none, and further kinds of tests for your own code (property-based, browser, end-to-end). The first
 three go into `config/build/gates.toml`. More tests mean more safety, more time and more tokens; fewer tests mean a
@@ -578,7 +578,7 @@ A README can say anything. This is what stands behind the sentences above:
 | --- | --- |
 | Layers and boundaries | 9 import contracts and the structural tests, on every commit |
 | The tests themselves | mutation testing: at least 80% of the changes it makes to the code must be noticed by a test |
-| Load and memory | a load test (from the depth `standard` on) and the memory emergency mode run against the image in the full gate |
+| Load and memory | a load test (from the `standard` depth up) and the memory emergency mode run against the image in the full gate |
 | The API | every operation of the OpenAPI document is called with generated valid and invalid input |
 | The interface | browser tests with accessibility checks, contrast measured in both color schemes, a visual comparison |
 | Supply chain | audits of the Python and npm packages, a license audit, a secret scan over the whole history |
@@ -601,10 +601,10 @@ runs. The gates run on x86-64 and on ARM64. What each level runs is described in
 | the figures of the load test | [`load_test.py`](scripts/load_test.py), [docs/operations.md](docs/operations.md#load-test) |
 | the build is pinned | [`targets.toml`](config/build/targets.toml), [`Dockerfile`](Dockerfile), [docs/build.md](docs/build.md) |
 
-**Choices that may look unusual.** Each one is argued in the rule that carries it, together with the alternatives
+**Choices that may look unusual.** Each one is explained in the rule that carries it, together with the alternatives
 that were rejected:
 
-| Choice | Where it is argued |
+| Choice | Where it is explained |
 | --- | --- |
 | SQLite with several writers instead of a database server | DAT-11 in [`rules-persistence.md`](.agents/skills/aquarium-data/references/rules-persistence.md), [docs/data.md](docs/data.md) |
 | a custom supervisor instead of a process manager | CTR-15 in [`rules-processes.md`](.agents/skills/aquarium-operations/references/rules-processes.md) |
@@ -746,9 +746,9 @@ the beginning. The full table is in [docs/troubleshooting.md](docs/troubleshooti
 | `kernel_too_old` | the kernel is older than 5.3, which Aquarium Core needs | update the operating system of the host |
 | `shm_too_small` | the container has Docker's default of 64 MiB shared memory | start it as `compose.yaml` does, with `shm_size: 1g` |
 | `cache_not_tmpfs` | `/run/aquarium` is not a tmpfs | mount it as `compose.yaml` does |
-| `config_volume_network`, `config_volume_fuse` | `/config` is on a network share or a FUSE file system, where the databases would get damaged | put `/config` on a local disk; on Unraid below `/mnt/cache/appdata/` |
-| `data_volume_not_mounted` | `/data` is missing | mount it; the program never writes into the container instead |
-| `config_volume_not_writable`, `data_volume_not_writable` | the user of the container may not write the folder | give the folder to that user, or start with `--user` set to its owner |
+| `config_volume_network`, `config_volume_fuse` | `/config` is on a network share or a FUSE file system, where the databases would get damaged | put `/config` on a local disk; on Unraid under `/mnt/cache/appdata/` |
+| `data_volume_not_mounted` | `/data` is missing | mount it; the program does not fall back to writing inside the container |
+| `config_volume_not_writable`, `data_volume_not_writable` | the user of the container may not write the folder | make that user the folder's owner, or start with `--user` set to its owner |
 | the setup page asks for a code | no user exists yet | the code is the event `web_setup_code` in the log of the container |
 | `request_rejected` with `reason=host` | you opened the program by a name it does not know | add the name to `web.allowed_hosts` |
 
@@ -780,8 +780,8 @@ gates, and a change that needs work in existing projects comes as a major versio
 You decide if and when you take it. Fixes and improvements to Aquarium itself reach a project that already exists
 with every version, security fixes first: see Updating under [Working with it](#working-with-it).
 
-**"The rules are a lot."** They are, and you do not have to read them. Your agent does. For you there are this page
-and the documents in [`docs`](docs).
+**"That is a lot of rules."** It is, and you do not have to read them. Your agent does. For you there are this page
+and the documents in [`docs/`](docs).
 
 **Limits you should know.** Aquarium programs compute on the CPU only, and one container works with the data of one
 installation at a time, so there is no scaling across several machines. The internal data needs a local disk.
@@ -796,7 +796,7 @@ more.
 
 ## About the name
 
-The name goes back to a nickname from the star sign Pisces, and it fits the idea. A Docker app is a bit like an
+The name goes back to a nickname from the zodiac sign Pisces, and it fits the idea. A Docker app is a bit like an
 aquarium: a fixed tank that you arrange inside as you like, with the fish you choose. But the tank has to do its job
 first: stay watertight, keep the pump running, keep the water moving and the temperature stable. That is the part
 Aquarium hands you finished. What lives in it is yours.
@@ -839,7 +839,7 @@ Every document with one sentence, in the order to read them, is in [docs/README.
 Aquarium is released under the [MIT license](LICENSE). Programs you build with it are yours, under the license you
 choose.
 
-Aquarium stands on the work of many open source projects, each listed with its license in
+Aquarium stands on the work of many open-source projects, each listed with its license in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Thank you to everyone who builds, maintains and supports open source.
 Without your work, Aquarium would not exist.
 
