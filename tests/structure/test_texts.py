@@ -55,16 +55,47 @@ def _python_error(function: ast.expr) -> bool:
     return isinstance(found, type) and issubclass(found, BaseException)
 
 
+def _sql_names(tree: ast.Module) -> tuple[set[str], set[str]]:
+    """The names a module binds to SQLAlchemy: its modules (`sa`) and its functions (`text`)."""
+    modules: set[str] = set()
+    functions: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules |= {
+                alias.asname or alias.name.split(".")[0]
+                for alias in node.names
+                if alias.name.split(".")[0] == "sqlalchemy"
+            }
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "sqlalchemy":
+            functions |= {alias.asname or alias.name for alias in node.names}
+    return modules, functions
+
+
+def _sql_call(function: ast.expr, modules: set[str], functions: set[str]) -> bool:
+    """A call of SQLAlchemy, such as `sa.text("(CURRENT_TIMESTAMP)")` in a revision: no text key."""
+    if isinstance(function, ast.Name):
+        return function.id in functions
+    return (
+        isinstance(function, ast.Attribute)
+        and isinstance(function.value, ast.Name)
+        and function.value.id in modules
+    )
+
+
 def _literal_keys() -> Iterator[tuple[str, str, set[str] | None]]:
     """Text keys written as literals, with the keyword arguments given; `None` if `**` passes more.
 
     Covers error messages and direct lookups.
     """
     for path in sorted((ROOT / "src").rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        modules, functions = _sql_names(tree)
+        for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not node.args:
                 continue
             function = node.func
+            if _sql_call(function, modules, functions):
+                continue
             name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", "")
             app_error = name in ERRORS or (name.endswith("Error") and not _python_error(function))
             position = 0 if app_error else TEXT_CALLS.get(name)
@@ -108,6 +139,21 @@ def _catalog_keys() -> Iterator[str]:
 def test_only_pythons_own_exceptions_are_no_text_keys(call: str, python: bool) -> None:
     function = cast("ast.Call", ast.parse(call, mode="eval").body).func
     assert _python_error(function) is python
+
+
+def test_a_text_of_sqlalchemy_is_no_text_key() -> None:
+    """UI-15: `sa.text(...)` of a revision is SQL; the translator's `text(...)` stays a key."""
+    tree = ast.parse(
+        "import sqlalchemy as sa\n"
+        "from sqlalchemy import text as sql\n"
+        "sa.text('(CURRENT_TIMESTAMP)')\n"
+        "sql('SELECT 1')\n"
+        "t.text('error.config_invalid')\n"
+        "text('error.config_invalid')\n"
+    )
+    modules, functions = _sql_names(tree)
+    calls = [node.func for node in ast.walk(tree) if isinstance(node, ast.Call)]
+    assert [_sql_call(call, modules, functions) for call in calls] == [True, True, False, False]
 
 
 def test_every_language_has_the_same_keys() -> None:

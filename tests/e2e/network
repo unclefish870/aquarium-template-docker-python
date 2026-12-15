@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# The internal network of an end-to-end test, without a way out (tests/e2e/serve, storage, database read this file;
+# each removes its network at the end).
+#
+# Docker gives every network an address range from its pools. Many checkouts, each with the networks of its Compose
+# project, can use them all; `docker network create` then ends with "all predefined address pools have been fully
+# subnetted". AQUARIUM_TEST_SUBNET, for example 10.213.0.0/24, gives the test networks a range of their own instead;
+# Docker refuses one that overlaps a network it has. docs/troubleshooting.md says how to give the pools back.
+
+internal_network() {  # $1 = name of the network
+  local output
+  if [ -n "${AQUARIUM_TEST_SUBNET:-}" ]; then
+    output=$(docker network create --internal --subnet "$AQUARIUM_TEST_SUBNET" "$1" 2>&1) && return 0
+    printf '%s\n' "$output" "tests/e2e: no test network in AQUARIUM_TEST_SUBNET=$AQUARIUM_TEST_SUBNET. Choose a range" \
+      "that no Docker network and no network of this computer uses (docs/troubleshooting.md)." >&2
+    return 1
+  fi
+  output=$(docker network create --internal "$1" 2>&1) && return 0
+  printf '%s\n' "$output" >&2
+  case $output in
+    *"fully subnetted"*)
+      printf '%s\n' "tests/e2e: Docker has no free address range for a test network. Stop the checkouts you no longer" \
+        "use (docker compose down there) and remove unused networks (docker network prune), or set" \
+        "AQUARIUM_TEST_SUBNET to a range no network uses, for example 10.213.0.0/24 (docs/troubleshooting.md)." >&2
+      ;;
+  esac
+  return 1
+}

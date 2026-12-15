@@ -488,10 +488,14 @@ def test_a_copy_is_independent_of_its_source(area: FileArea) -> None:
     written = area.copy("a.txt", "copies/b.txt")
     assert written.sha256 == hashlib.sha256(b"original").hexdigest()
     assert area.info("copies/b.txt").modified != MOMENT  # a new file, of now
-    area.write("a.txt", b"changed")
+    area.write("a.txt", b"changed", modified=MOMENT)
     assert _read(area, "copies/b.txt") == b"original"
     area.copy("a.txt", "kept.txt", keep_times=True)
-    assert area.info("kept.txt").modified == area.info("a.txt").modified
+    kept = area.info("kept.txt").modified
+    if area.capabilities.set_times:
+        assert kept == MOMENT
+    else:  # the server gives each file its own time (WebDAV), maybe a second later
+        assert kept >= area.info("a.txt").modified > MOMENT
 
 
 def test_a_copy_replaces_unless_it_must_be_new(area: FileArea) -> None:

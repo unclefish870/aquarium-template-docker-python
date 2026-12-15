@@ -474,8 +474,9 @@ cache_fix() {
 }
 
 # The virtual disk of this WSL distribution (ext4.vhdx) grows with every file and never shrinks by itself: after a
-# prune, drive C: stays as full as before. Its size against what it holds inside shows the room only diskpart gives
-# back (docs/installation.md, "Giving the room back to Windows").
+# prune, drive C: stays as full as before. Its size against what it holds inside shows the room that
+# `wsl --manage <distribution> --compact` (WSL 3.0 and later) or diskpart gives back (docs/installation.md, "Giving the
+# room back to Windows").
 check_disk_file() {
   if [[ $host == macos ]]; then
     note "the Docker VM keeps its disk in a file on this Mac; it grows and does not give room back by itself" \
@@ -507,8 +508,10 @@ check_disk_file() {
   fi
   overhang=$((size - used))
   if ((overhang > OVERHANG_GIB)); then
-    warn "WSL's virtual disk is $size GiB on drive C: but holds $used GiB: $overhang GiB only diskpart gives back" \
-      "docs/installation.md, Giving the room back to Windows (VS Code and WSL closed first)"
+    warn "WSL's virtual disk is $size GiB on drive C: but holds $used GiB: $overhang GiB to give back" \
+      "close VS Code and WSL, then in PowerShell as administrator: wsl --shutdown" \
+      "and wsl --manage ${WSL_DISTRO_NAME:-<distribution>} --compact (WSL 3.0 and later; older: diskpart)" \
+      "docs/installation.md, Giving the room back to Windows"
   else
     ok "WSL's virtual disk $size GiB, $used GiB of it in use"
   fi

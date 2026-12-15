@@ -10,6 +10,7 @@
 # internal network without a way out; password and keys are made anew. Everything is removed at the end.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+. tests/e2e/network
 
 run_id=aquarium-e2e-storage-$$
 work=$(mktemp -d)
@@ -49,7 +50,7 @@ server() {  # $1 = webdav or sftp, then its own options
     "$rclone" serve "$kind" /served --config /dev/null --dir-cache-time 1ms "$@" >/dev/null
 }
 
-docker network create --internal "$run_id" >/dev/null
+internal_network "$run_id"
 server webdav --addr :8080
 server sftp --addr :2022 --key /run/secrets/host_key --authorized-keys /run/secrets/client_key.pub
 for kind in webdav sftp; do

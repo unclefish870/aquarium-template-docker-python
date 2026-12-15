@@ -126,7 +126,9 @@ def test_any_value_conforms_to_its_schema(value: Outer) -> None:
 
 @pytest.mark.parametrize("command", [c for c in COMMANDS if c.result], ids=lambda c: c.name)
 def test_results_of_every_command_conform(command: Any) -> None:
-    @given(st.builds(command.result))
+    """A result type with a strategy in tests/support/project_strategies.py takes it (QUA-14)."""
+
+    @given(st.from_type(command.result))
     def check(value: object) -> None:
         assert conforms(to_json(value, command.schema_version), json_schema(command.result))
 

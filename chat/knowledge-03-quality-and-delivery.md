@@ -498,8 +498,8 @@ to Aquarium Core before or after the change. The project wires its modules in it
 files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django apps,
 through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),
 `frontend/src/project/routes.ts` (the views, the sidebar and the tiles of the administration),
-`tests/support/project_pages.py` (the addresses of its pages) and `tests/support/project_stores.py` (the bounds of its
-tables and its caches); `src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its pages runs the browser checks of every page anyway
+`tests/support/project_pages.py` (the addresses of its pages), `tests/support/project_stores.py` (the bounds of its
+tables and its caches) and `tests/support/project_strategies.py` (the Hypothesis strategies of its types); `src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its pages runs the browser checks of every page anyway
 (`tests/browser/test_interface.py`, `tests/browser/test_accessibility.py`). Any other change to Aquarium Core runs its
 tests again: a changed version of a package, a change to the kernel, a block or a script. `full` then takes noticeably
 longer; that is expected, the budget of `full` counts a run without them. The fast gate (all unit, contract and structural tests), the project's own pytest tests (owned by
@@ -573,7 +573,8 @@ and the registers a new command, text, file or test choice changes (`src/app/cat
 module in `blocks.toml`, setting group, place of the data map or section of `app_config.yaml` counts only by what it
 changes of Core's own entries (`scripts/core_changed.py`). The project's wiring files are the project's: a new module
 goes into `src/app/wiring.py`, its output into `render_project.py`, its views into `frontend/src/project/routes.ts`,
-their addresses into `tests/support/project_pages.py`, the bounds of its tables into `tests/support/project_stores.py`.
+their addresses into `tests/support/project_pages.py`, the bounds of its tables into `tests/support/project_stores.py`,
+the Hypothesis strategies of its types into `tests/support/project_strategies.py`.
 A change to the frontend or to the pages runs the browser checks of every page (`test_interface.py`,
 `test_accessibility.py`) anyway, and the gate names them. Any other change runs Core's tests again: a changed version of
 a package, a change to the kernel, a block or a script. `full` then takes noticeably longer than its budget; that is
@@ -1043,8 +1044,11 @@ formula is no better than a tautological example.
 
 The profiles are in `tests/conftest.py`: `fast` (50 examples) in the fast and check gates, `full` (1000) in the full
 gate, both without a deadline. A test that writes files takes `tmp_path_factory.mktemp(...)` inside the test, since a
-function-scoped `tmp_path` is shared by all examples. A strategy for a type of the program used in several files is
-registered in `tests/conftest.py` (`st.register_type_strategy`), as `Path` and `JsonValue` are.
+function-scoped `tmp_path` is shared by all examples. A strategy for a type of the program used in several files goes
+into `PROJECT_STRATEGIES` of `tests/support/project_strategies.py`, a file of the project, which `tests/conftest.py`
+registers (`st.register_type_strategy`) as it does `Path` and `JsonValue`. A command's result that nests lists of
+records in lists gets one there with short lists: Hypothesis's general form of it can be too large (`data_too_large`)
+for the contract that every result conforms to its JSON schema (CLI-06).
 
 ## 6. The program through the CLI
 

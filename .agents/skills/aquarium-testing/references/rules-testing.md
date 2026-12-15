@@ -255,8 +255,8 @@ to Aquarium Core before or after the change. The project wires its modules in it
 files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django apps,
 through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),
 `frontend/src/project/routes.ts` (the views, the sidebar and the tiles of the administration),
-`tests/support/project_pages.py` (the addresses of its pages) and `tests/support/project_stores.py` (the bounds of its
-tables and its caches); `src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its pages runs the browser checks of every page anyway
+`tests/support/project_pages.py` (the addresses of its pages), `tests/support/project_stores.py` (the bounds of its
+tables and its caches) and `tests/support/project_strategies.py` (the Hypothesis strategies of its types); `src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its pages runs the browser checks of every page anyway
 (`tests/browser/test_interface.py`, `tests/browser/test_accessibility.py`). Any other change to Aquarium Core runs its
 tests again: a changed version of a package, a change to the kernel, a block or a script. `full` then takes noticeably
 longer; that is expected, the budget of `full` counts a run without them. The fast gate (all unit, contract and structural tests), the project's own pytest tests (owned by

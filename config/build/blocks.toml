@@ -133,7 +133,7 @@ files = [
     "tests/unit/modules/system/test_system_domain.py", "tests/unit/modules/system/test_system_use_cases.py",
     "tests/unit/modules/system/test_serve_probe.py",
     "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py",
-    "tests/integration/test_program.py", "tests/integration/test_cli_calls_program.py", "tests/e2e/run", "tests/e2e/serve", "tests/structure/**", "toolchain/README.md",
+    "tests/integration/test_program.py", "tests/integration/test_cli_calls_program.py", "tests/e2e/run", "tests/e2e/serve", "tests/e2e/network", "tests/structure/**", "toolchain/README.md",
     "toolchain/.dockerignore", "src/app/platform/database.py", "src/app/platform/django_setup.py",
     "src/app/platform/orm.py", "src/app/platform/versions.py", "src/app/platform/cache_backend.py",
     "src/app/platform/cache_store.py", "src/app/platform/cache_shards.py",
@@ -614,6 +614,7 @@ files = [
     "frontend/src/project/**",
     "tests/support/project_pages.py",
     "tests/support/project_stores.py",
+    "tests/support/project_strategies.py",
     # the banner, which the agent draws with the program's name in the setup milestone (SET-10)
     "src/app/banner.txt",
 ]
