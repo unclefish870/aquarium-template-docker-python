@@ -332,6 +332,13 @@ Was es für dein Programm tut:
 Du betreibst es nicht, du konfigurierst es nicht und du stellst nichts daran ein. Es arbeitet darunter, und dein
 Agent baut über feste Schnittstellen darauf.
 
+Begrenzen kannst du es trotzdem, wie jeden anderen Container. Für einen kleineren Anteil des Rechners kommen zuerst
+Dockers eigene Grenzen, `cpus:` und `mem_limit:` in Compose: Aquarium Core misst sie und passt alles an sie an. Zwei
+freiwillige Obergrenzen in `.env` senken je eine Zahl, `WEB_MAX_WORKERS` für die Web-Worker und `JOBS_MAX_PARALLEL`
+für die gleichzeitigen Jobs. Innerhalb einer Grenze fährt es Web-Worker und Jobs trotzdem nach Last hoch und herunter,
+von zwei Web-Workern bis zur Grenze, statt dauerhaft an der Grenze zu laufen, wenn nichts danach verlangt
+([docs/operations.md](docs/operations.md#capacity-and-memory)).
+
 **Aquarium Halo** ist sein Cache. Halo 1 liegt im Speicher jedes Prozesses. Halo 2 nutzt der ganze Container gemeinsam:
 Dateien auf einem tmpfs, dort, wo ein anderer Stack einen Cache-Server betreiben würde. Ein Cache hält hier
 immer nur Kopien: Jeder Datensatz geht sofort in die Datenbank, und Versionszähler in der Datenbank halten jede Kopie

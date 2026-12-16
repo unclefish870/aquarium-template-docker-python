@@ -320,6 +320,12 @@ What it does for your program:
 You do not run it, configure it or tune it. It works underneath, and your agent builds on it through fixed
 interfaces.
 
+You can still limit it as you would any other container. For a smaller share of the computer, Docker's own limits come
+first, `cpus:` and `mem_limit:` in Compose: Aquarium Core measures them and fits everything to them. Two optional caps
+in `.env` lower one number each, `WEB_MAX_WORKERS` for the web workers and `JOBS_MAX_PARALLEL` for the jobs at a time.
+Within a limit it still adds and removes web workers and jobs with the load, from two web workers up to the limit,
+instead of running at the limit when nothing asks for it ([docs/operations.md](docs/operations.md#capacity-and-memory)).
+
 **Aquarium Halo** is its cache. Halo 1 sits in the memory of each process. Halo 2 is shared by the whole container
 and lives in files on a tmpfs, where another stack would run a cache server. A cache here only ever holds copies:
 every record goes to the database at once, and version counters in the database keep each copy current. Every cache

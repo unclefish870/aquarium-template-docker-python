@@ -135,7 +135,7 @@ build cache, WSL's virtual disk and the project's leftovers in Docker; `scripts/
 | build cache | Docker's build cache has no limit (warning), or holds more than 100 GiB (warning) |
 | virtual disk | under WSL2, `ext4.vhdx` is more than 50 GiB larger than what it holds (warning: `wsl --manage <distribution> --compact` gives the room back, diskpart with an older WSL); on a Mac a note that the disk of the Docker VM does not shrink by itself |
 | the project in Docker | an image, container, volume or network of the project is past its expiry date (warning, with the command that removes it); see [Leftovers in Docker](#leftovers-in-docker) |
-| notes | the license of Docker Desktop or OrbStack, rootless Docker, SELinux in Docker, a project on a Windows drive under WSL |
+| notes | the license of Docker Desktop or OrbStack, SELinux in Docker (note); rootless Docker, a project on a Windows drive under WSL (warning) |
 
 ## Disk space and Docker's build cache
 
