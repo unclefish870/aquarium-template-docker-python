@@ -50,7 +50,8 @@ Everything is loaded in the `fetch` stage, the only stage with network. Every la
 - **A waiting time against compromised releases.** A new or updated package takes only versions published at least
   5 days earlier (`exclude-newer = "5 days"` in `[tool.uv]` of `pyproject.toml`, `min-release-age=5` in
   `frontend/.npmrc`). Most malicious releases are found and pulled within hours or a few days, before a build can take
-  them. A security update may skip the wait for its one package (below).
+  them. A security fix never waits: when an audit or Dependabot reports an advisory for a package, of any severity,
+  the smallest version that fixes it is taken at once for that one package (below).
 - **One index per kind.** uv knows only PyPI, npm only its registry, apt only the snapshot. A package of the same name
   on another index cannot slip in, and there is no fallback: a source that cannot be reached stops the build.
 - **Nothing runs while installing.** npm runs no install scripts, and uv builds no package from source (`no-build`).
@@ -99,7 +100,7 @@ this table in agreement.
   built from its commit. Published images stay usable all the same: in `ghcr.io` and as the `.tar` of every release
   (CTR-14).
 - **The first build needs the internet** to reach the registries; later builds come from Docker's cache.
-- **New versions arrive 5 days late**, unless a security update skips the wait on purpose.
+- **New versions arrive 5 days late**, except a security fix, which comes at once.
 - **Very large files**, such as model weights of several gigabytes, come from their source as well; GitHub cannot
   store files of 2 GiB or more (see the size zones below).
 
@@ -259,8 +260,9 @@ All commands start on the host; what needs Python, uv or npm runs in the dev con
 A new package also goes into the list of its block in `config/build/blocks.toml` (`requirements`,
 `requirements_dev` or `npm`) and needs a license check (PRI-07, LIC-02). The dev container gets it with its next
 start, because `scripts/dev` builds the image again. In a project on GitHub, Dependabot proposes updates of the
-Python and npm packages and the pinned GitHub Actions, grouped per ecosystem with a cooldown of 5 days; `scripts/setup
-apply` writes its settings to `.github/dependabot.yml`. With the GitHub CI, its pull requests build the dev image
+Python and npm packages and the pinned GitHub Actions, grouped per ecosystem with a cooldown of 5 days; its security
+updates come at once, since GitHub applies the cooldown to version updates only. `scripts/setup apply` writes its
+settings to `.github/dependabot.yml`. With the GitHub CI, its pull requests build the dev image
 from their updated lock files in the CI cache; each is merged only after a green `scripts/gates full`, in the CI or
 on the user's machine (REL-02). The base image and uv follow `config/build/targets.toml` through
 `scripts/update_toolchain` and `scripts/mirror_images`. The WebDAV and SFTP server of `tests/e2e/storage` (rclone) is
@@ -271,15 +273,16 @@ it.
 PostgreSQL follows the same file with a mirror of its own; MariaDB and MySQL are pinned there like rclone.
 <!-- aquarium:end block external-db -->
 
-**Skipping the 5-day wait for one package** (a security update that cannot wait, or another deliberate decision;
-record the reason in `records/decisions.md`) uses a one-time command-line switch instead of editing `pyproject.toml`
-or `frontend/.npmrc`, so nothing temporary has to be removed later. The lock file pins the chosen version with its
-checksums and the build installs from it as it is (`uv sync --frozen`, `npm ci`):
+**Skipping the 5-day wait for one package** (always for a security fix, which updates only that package and nothing
+else; for another deliberate decision with its reason in `records/decisions.md`) uses a one-time command-line switch
+instead of editing `pyproject.toml` or `frontend/.npmrc`, so nothing temporary has to be removed later. The lock file
+pins the chosen version with its checksums and the build installs from it as it is (`uv sync --frozen`, `npm ci`):
 
 ```bash
 scripts/dev uv add --exclude-newer-package <name>=false <name>==<version>
 scripts/dev uv lock --upgrade-package <name> --exclude-newer-package <name>=false
 scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0 <name>@<version>'
+scripts/dev bash -c 'cd frontend && npm update <name> --package-lock-only --min-release-age=0'  # only in the lock file
 ```
 
 ### Python, the tools, the browser and the Debian snapshot

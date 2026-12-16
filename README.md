@@ -561,7 +561,7 @@ license, is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 The image contains everything the program needs, and the build installs only what the repository pins: Python and npm
 packages through their lock files, Debian packages from a fixed point in time, Python and the tools with their
 checksums. A new version has to be at least 5 days old before a build may take it, because most compromised releases
-are found within that time. A security update can skip the wait on purpose, for that one package. Only one stage of
+are found within that time. A security fix never waits: it is taken at once, for that one package. Only one stage of
 the build, `fetch`, has network access. Every later stage builds without it, and the running container never
 downloads anything.
 

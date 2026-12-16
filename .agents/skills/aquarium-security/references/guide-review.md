@@ -56,8 +56,8 @@ else is a question naming `package@version`.
 
 **An advisory of a Python package:**
 
-1. A fixed version exists that the lock can take: update that one package as `aquarium-stack` describes. A security
-   update may skip the five days' wait for that package alone, with its reason in `records/decisions.md`.
+1. A fixed version exists that the lock can take: update that one package at once, as `aquarium-stack` describes. A
+   security fix never waits the five days: it skips the wait for that package alone (CTR-05).
 2. No fixed version: find whether the program takes the affected path. If it never does, and a test of the
    repository proves it, add a `[[python_exception]]` to `config/build/audit_exceptions.toml` with the advisory's ID,
    the package, the reason, the test (`guard`) and a review date, and a row under "Accepted advisories" in

@@ -1,6 +1,7 @@
 # Dependabot configuration of a project on GitHub (REL-02, CTR-05), written by `scripts/setup apply`.
 # Python packages, npm packages and the pinned GitHub Actions, each ecosystem with a 5-day cooldown like the build's
-# waiting time and its updates grouped; the base image, uv and PostgreSQL follow `config/build/targets.toml` through
+# waiting time and its updates grouped (security updates come at once: GitHub applies the cooldown to version
+# updates only); the base image, uv and PostgreSQL follow `config/build/targets.toml` through
 # `scripts/update_toolchain` and `scripts/mirror_images` instead.
 # A Dependabot pull request is merged only after a green `scripts/gates full`: in the CI when the project has it,
 # otherwise on its branch on the user's machine.

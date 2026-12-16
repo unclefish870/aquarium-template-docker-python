@@ -580,8 +580,8 @@ steht mit ihrer Lizenz in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Das Image enthält alles, was das Programm braucht, und der Build installiert nur, was das Repository festlegt:
 Python- und npm-Pakete über ihre Lock-Dateien, Debian-Pakete von einem festen Zeitpunkt, Python und die Werkzeuge mit
 ihren Prüfsummen. Eine neue Version muss mindestens 5 Tage alt sein, bevor ein Build sie nehmen darf, weil die meisten
-kompromittierten Veröffentlichungen in dieser Zeit entdeckt werden. Ein Sicherheitsupdate kann die Wartezeit gezielt
-überspringen, für dieses eine Paket. Nur eine Stufe des Builds, `fetch`, hat Netzzugang. Jede spätere Stufe baut ohne
+kompromittierten Veröffentlichungen in dieser Zeit entdeckt werden. Ein Sicherheitsupdate wartet nie: Es kommt sofort,
+für dieses eine Paket. Nur eine Stufe des Builds, `fetch`, hat Netzzugang. Jede spätere Stufe baut ohne
 ihn, und der laufende Container lädt nie etwas herunter.
 
 Die Gründe, die Kosten und die abgewogenen Alternativen stehen in [docs/build.md](docs/build.md).

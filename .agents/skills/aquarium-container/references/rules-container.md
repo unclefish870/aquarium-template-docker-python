@@ -149,10 +149,16 @@ in something unchecked would multiply.
 
 - **Waiting time.** A package that is added or updated takes only versions published at least 5 days earlier:
   `exclude-newer = "5 days"` in `[tool.uv]` of `pyproject.toml` and `min-release-age=5` in `frontend/.npmrc`. The lock
-  files themselves are installed as they are (`uv sync --frozen`, `npm ci`). A security update or other deliberate
-  decision may skip the wait for one package with a one-time command-line switch (`uv add` or `uv lock --upgrade-package`
-  with `--exclude-newer-package <name>=false`; npm: `npm install --save-exact --min-release-age=0`), never by leaving a
-  temporary exception in `pyproject.toml`, with the reason in `records/decisions.md`.
+  files themselves are installed as they are (`uv sync --frozen`, `npm ci`).
+- **A security fix never waits.** When the npm audit, pip-audit or a Dependabot alert names an advisory, of any
+  severity, for a package in a lock file, that package is updated at once to the smallest version that fixes it,
+  without the waiting time, on its own and without other updates (REL-02); its checksums, the audits, the license audit
+  and the tests apply as always. The wait is skipped for that package with a one-time command-line switch: `uv add` or
+  `uv lock --upgrade-package <name>` with `--exclude-newer-package <name>=false`; npm `npm install --save-exact
+  <name>@<version> --min-release-age=0`, or for a package only the lock file names `npm update <name>
+  --package-lock-only --min-release-age=0`. Never by leaving a temporary exception in `pyproject.toml` or
+  `frontend/.npmrc`. Any other decision to skip the wait for one package goes the same way, with its reason in
+  `records/decisions.md`.
 - **No fallback.** The snapshot is apt's only source, uv uses only PyPI (and for a self-provided package only its
   file of the release's attachments, through `[tool.uv.sources]`, REL-03) and npm only its registry. A source that cannot
   be reached stops the build (apt with `--error-on=any`); nothing falls back to a moving archive or another index.
@@ -174,7 +180,9 @@ images stay usable in any case. The full reasoning, with its costs, is in `docs/
 **Rejected alternatives.** "Archive every package in a release of our own": GitHub allows 1000 files per release, every
 update would need a new release before it builds, and projects would update less often (REL-01). "Pin versions without
 checksums": a replaced file would go unnoticed. "Take a new version at once": a compromised release would reach the
-build before anyone noticed. "Fall back to the current Debian archive when the snapshot is down": the build would take
+build before anyone noticed. "Let a security fix wait as well": a published advisory is a known hole that anyone can
+read about, while a compromised release is a possible one; the fix touches one package, and the audits and tests check
+it. "Fall back to the current Debian archive when the snapshot is down": the build would take
 packages nobody pinned. "Load model files when the container starts": the start would depend on the network and on a
 source that may change or vanish; the image would no longer be complete.
 

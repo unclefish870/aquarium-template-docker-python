@@ -160,8 +160,8 @@ command reference once and knows every program built on Aquarium; for people, ev
 ### Why does a new package wait 5 days, and what about an urgent security fix?
 
 Most malicious releases are found and pulled within hours or a few days, before a build can take them, so new
-versions are taken only once they are 5 days old. A security update may skip the wait for that one package
-([build.md](build.md#why-lock-files-checksums-and-a-waiting-time)).
+versions are taken only once they are 5 days old. A security fix never waits: it is taken at once, for that one
+package ([build.md](build.md#why-lock-files-checksums-and-a-waiting-time)).
 
 ### Why is the first build so large?
 
