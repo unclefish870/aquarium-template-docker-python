@@ -345,7 +345,8 @@ def test_htmx_sends_the_token_as_a_header(web: WebFactory) -> None:
     browser = web()
     browser.sign_in()
     request = browser.client.get("/app/").wsgi_request
-    assert 'hx-headers=\'{"X-CSRFToken": "' in render_to_string("pages/base.html", request=request)
+    page = render_to_string("pages/base.html", request=request)
+    assert 'hx-headers:inherited=\'{"X-CSRFToken": "' in page
     response = browser.client.post("/logout", HTTP_X_CSRFTOKEN=browser.token())
     assert response.status_code == 302
 

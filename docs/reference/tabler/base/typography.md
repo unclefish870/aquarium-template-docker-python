@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/base/typography.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/base/typography.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Text sizes and weights come from the tokens; the text utilities shown here are not in the stylesheet.
 
@@ -15,8 +15,6 @@ Source: https://docs.tabler.io/ui/base/typography
 ## Headings
 
 Use the `h1` to `h6` tags for headings. `h1` is the top level and `h6` the lowest, and the size follows the level.
-
-Below are examples of headings with different levels:
 
 ```html
 <h1>H1 Heading</h1>
@@ -61,8 +59,6 @@ Add the `lead` class to the opening paragraph of a section. In Tabler it does no
 ## Semantic text elements
 
 HTML has elements for different kinds of inline text: emphasis, deleted or inserted text, abbreviations, code and more. Tabler styles all of them.
-
-Here are examples of semantic text elements:
 
 ```html
 <div>
@@ -170,13 +166,40 @@ Tabler doesn't restrict the character set. Text in Asian, African and Middle Eas
 
 ## Text transform
 
-Transform the content of components with text capitalization classes.
+Change the case of text with the text transform classes.
 
 ```html
 <p class="text-lowercase">Lowercased text.</p>
 <p class="text-uppercase">Uppercased text.</p>
 <p class="text-capitalize">Capitalized text.</p>
 ```
+
+## Text wrapping
+
+`text-balance` spreads the words of a short block evenly over its lines, which suits headings and captions. `text-pretty` keeps the last line of a paragraph from ending with a single word. Browsers that do not support the value wrap the text as usual.
+
+```html
+<h3 class="text-balance" style="max-width: 24rem">A heading that wraps onto two lines of almost the same length</h3>
+<p class="text-pretty" style="max-width: 24rem">A paragraph with pretty wrapping avoids leaving a single short word alone on the last line.</p>
+```
+
+## Text truncation
+
+`text-truncate` keeps the text on one line and ends it with an ellipsis. The element has to be `block` or `inline-block`.
+
+`text-truncate-2`, `text-truncate-3`, `text-truncate-4` and `text-truncate-5` let the text wrap and cut it after that many lines. Use them for descriptions in cards and lists, so items of different length keep the same height.
+
+```html
+<div style="max-width: 24rem">
+  <p class="text-truncate">One line: Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
+  <p class="text-truncate-2">Two lines: Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.</p>
+  <p class="text-truncate-3">Three lines: Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit.</p>
+</div>
+```
+
+The cut text stays in the page, so screen readers and in-page search still find all of it. Give the user a way to read the full text, for example a link to the details page.
+
+Change the list of classes with the `$text-truncate-lines` Sass variable.
 
 ## Letter spacing
 
@@ -201,7 +224,7 @@ Control the leading (line height) of an element using the `.lh-*` classes. The l
   <br />Lorem ipsum dolor sit amet.
   <br />Dolor sit amet.
 </p>
-<p class="lh-base">This is the long text with base line height.
+<p class="lh-md">This is the long text with medium line height.
   <br />Lorem ipsum dolor sit amet.
   <br />Dolor sit amet.
 </p>
@@ -211,15 +234,49 @@ Control the leading (line height) of an element using the `.lh-*` classes. The l
 </p>
 ```
 
+## Underline thickness
+
+Set the thickness of an underline with `.underline-thickness-1` to `.underline-thickness-5`, from `1px` to `5px`. Combine them with `.text-decoration-underline` or a link, and with the `.underline-*` color, opacity and offset classes.
+
+```html
+<p>
+  <a href="#" class="text-decoration-underline underline-thickness-1">Underline thickness 1</a>
+</p>
+<p>
+  <a href="#" class="text-decoration-underline underline-thickness-3">Underline thickness 3</a>
+</p>
+<p>
+  <a href="#" class="text-decoration-underline underline-thickness-5">Underline thickness 5</a>
+</p>
+```
+
+## Underline color, opacity and offset
+
+Style the underline of a link with the `.underline-*` classes. `.underline` and `.underline-{color}` set the color, `.underline-{0|10|25|50|75|100}` set the opacity and `.underline-offset-{1-3}` set the distance from the text. Add the `-hover` suffix to the opacity and offset classes to apply them on hover.
+
+```html
+<p>
+  <a href="#" class="underline-primary underline-50 underline-offset-2 underline-50-hover">Primary underline with 50% opacity</a>
+</p>
+<p>
+  <a href="#" class="underline-danger underline-offset-3 underline-thickness-2">Danger underline with offset 3</a>
+</p>
+<p>
+  <a href="#" class="underline-offset-1 underline-offset-3-hover">Underline offset changes on hover</a>
+</p>
+```
+
+The `.link-underline`, `.link-underline-{color}`, `.link-underline-opacity-*` and `.link-offset-*` classes still work and do the same.
+
 ## Antialiasing
 
 Control the font smoothing of an element.
 
-Use the `.antialiased` utility to render text using subpixel antialiasing or use the `.subpixel-antialiased` utility to remove antialiasing.
+`.antialiased` renders text with grayscale antialiasing. `.subpixel-antialiased` switches back to the browser's default subpixel smoothing.
 
 ```html
-<div class="antialiased">Text with antialiasing</div>
-<div class="subpixel-antialiased">Text without antialiasing</div>
+<div class="antialiased">Text with grayscale antialiasing</div>
+<div class="subpixel-antialiased">Text with subpixel antialiasing</div>
 ```
 
 ## Keyboard input

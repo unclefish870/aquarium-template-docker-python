@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/forms/helpers.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/forms/helpers.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Fields come from BootstrapVueNext's form components inside `useForm` (UI-08); these classes style them.
 
@@ -6,7 +6,7 @@
 
 > Form helpers add information around a field: a help popover, a required marker, a hint below the field and extra text in the label.
 
-Add help icons, hints, and required field markers to forms to give users extra guidance and reduce input errors.
+Add help icons, hints, and required field markers to form fields.
 
 Source: https://docs.tabler.io/ui/forms/helpers
 
@@ -14,7 +14,7 @@ Source: https://docs.tabler.io/ui/forms/helpers
 
 ## Input help
 
-Use an input helper to display additional information about a form element. The text label will appear once a user hovers over the helper. To add an input helper, use the `.form-help` class.
+Use an input helper to display additional information about a form element. The text appears in a popover when a user clicks the helper. To add an input helper, use the `.form-help` class.
 
 ```html
 <span

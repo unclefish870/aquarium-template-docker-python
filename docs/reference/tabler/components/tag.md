@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/tag.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/tag.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Chips of a choice are `ComboBox`; a list of tags stands in a `tag-list`.
 
@@ -6,7 +6,7 @@
 
 > Use tags to show compact metadata values with optional media, badges, and remove actions.
 
-Build inline tag elements with the tag class API and related tag part classes.
+Show compact labels with tags. Add an icon, avatar, flag, payment logo, badge, checkbox, or a remove button.
 
 Source: https://docs.tabler.io/ui/components/tag
 
@@ -23,6 +23,8 @@ Use `.tag` for one inline tag item. The base style supports text and an optional
 
 ## Variants
 
+Each variant below adds one part class to the default `.tag` markup: an icon, media, a badge or a checkbox.
+
 ### With icon
 
 Use `.tag-icon` for a leading icon inside a tag. The icon uses compact size and secondary text color.
@@ -38,7 +40,7 @@ Use `.tag-icon` for a leading icon inside a tag. The icon uses compact size and 
 
 ### With avatar, flag, or payment
 
-Use `.tag-avatar`, `.tag-flag`, or `.tag-payment` to add media at the start of the tag. These classes keep spacing aligned with tag content.
+Use `.tag-avatar`, `.tag-flag`, or `.tag-payment` to add media at the start of the tag.
 
 ```html
 <div class="tag-list">
@@ -56,7 +58,7 @@ Use `.tag-avatar`, `.tag-flag`, or `.tag-payment` to add media at the start of t
 
 ### With badge
 
-Use `.tag-badge` for small numeric or status counters. The badge variant keeps compact padding for tag layout.
+Use `.tag-badge` for small numeric or status counters.
 
 ```html
 <span class="tag"> Notifications <span class="badge tag-badge">12</span>
@@ -66,7 +68,7 @@ Use `.tag-badge` for small numeric or status counters. The badge variant keeps c
 
 ### With checkbox
 
-Use `.tag-check` on a checkbox when the tag should be selectable. This variant is useful for filter sets and selectable labels.
+Use `.tag-check` on a checkbox to make the tag selectable, for example in a filter set.
 
 ```html
 <span class="tag">
@@ -75,6 +77,8 @@ Use `.tag-check` on a checkbox when the tag should be selectable. This variant i
 ```
 
 ## Examples
+
+The example below groups several tags in one row.
 
 ### Tag list
 

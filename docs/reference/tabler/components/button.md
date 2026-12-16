@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/button.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/button.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. Several buttons stand in a `btn-list`.
 
@@ -28,7 +28,7 @@ Add the `.btn` class to a `<button>` element. The other classes on this page cha
 
 ## Default button
 
-The default button has a white background, a border and a short hover animation.
+The default button uses the surface color as its background (white in light mode, dark gray in dark mode), with a border and a short hover animation.
 
 ```html
 <a href="#" class="btn" role="button">Link</a>
@@ -112,7 +112,7 @@ The `.btn-ghost-*` classes give a button no border and no background until it's 
 
 ## Square buttons
 
-Use the `.btn-square` class to remove the border radius, if you want the corners of your button to be square rather than rounded.
+Add the `.btn-square` class to remove the border radius and give the button square corners.
 
 ```html
 <a href="#" class="btn btn-square">Square button</a>
@@ -653,7 +653,7 @@ Use `.text-center` or `.text-end` on the list to change its alignment.
 
 ## Buttons with badges
 
-Add [badges](/ui/components/badge) to buttons to display additional information like counts, notifications, or status indicators. Badges automatically position themselves within the button layout.
+Add [badges](/ui/components/badge) to buttons to show counts, notifications, or status. The button centers the badge vertically next to the label but adds no space between them, so add a margin utility such as `ms-2` to the badge.
 
 ```html
 <div class="btn-list">
@@ -898,5 +898,5 @@ Add `btn-floating` to pin a button to the bottom corner of the viewport. It stay
 - An icon-only button has no text, so give it an `aria-label` that says what it does. `btn-icon` only removes the horizontal padding; it does not add a name.
 - Mark a disabled link with `aria-disabled="true"` and `tabindex="-1"`. The `disabled` class is styling only.
 - Pair `btn-loading` with `aria-busy="true"` and a disabled state. The class blanks the label with `color: transparent`, so the old text is still what a screen reader reads.
-- A button that toggles something needs `aria-pressed`; one that opens a panel needs `aria-expanded`. Bootstrap sets `aria-expanded` for you on dropdown and collapse triggers.
+- A button that toggles something needs `aria-pressed`; one that opens a panel needs `aria-expanded`. A `data-bs-toggle="button"` button gets `aria-pressed` on load (from `.active`) if you left it out, and the attribute stays in sync on click. Writing `aria-pressed="false"` in the markup is still the clearest. Bootstrap sets `aria-expanded` for you on dropdown and collapse triggers.
 - Color alone should not carry the meaning. `btn-danger` looks alarming, but the label has to say what happens.

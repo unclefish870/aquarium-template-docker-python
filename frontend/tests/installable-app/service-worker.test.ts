@@ -62,7 +62,9 @@ const UI_JSON = resolve(import.meta.dirname, "../../../config/frontend/ui.json")
 /** The app's router, as far as the page uses it for the service worker: its base path, and where it goes. */
 function router(base = "/app") {
   const push = vi.fn(async () => undefined);
-  return { router: { options: { history: { base } }, push } as unknown as Router, push };
+  // createWebHistory writes its base before every address, as createHref does here.
+  const history = { createHref: (location: string) => `${base}${location}` };
+  return { router: { options: { history }, push } as unknown as Router, push };
 }
 
 afterEach(() => {

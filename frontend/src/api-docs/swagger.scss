@@ -92,6 +92,21 @@
     background: var(--color-error);
   }
 
+  // The version stamps are badges like the methods. Their text stands in a `pre`, which Tabler gives a surface of
+  // its own (light in the light scheme), under Swagger UI's white text.
+  .info .title small {
+    background: var(--color-accent);
+  }
+
+  .info .title small.version-stamp {
+    background: var(--color-ok);
+  }
+
+  .info .title small pre {
+    color: var(--color-accent-text);
+    background: transparent;
+  }
+
   code,
   pre,
   .microlight,

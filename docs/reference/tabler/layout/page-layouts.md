@@ -1,10 +1,10 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/layout/page-layouts.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/layout/page-layouts.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Aquarium has one layout: the vertical sidebar with the header, built by the app's frame (`frontend/src/app/frame/`); Django pages use the centred page. The other layouts are not loaded.
 
 # Page layouts
 
-> Learn how to build a sample version of the dashboard
+> Page layouts with a top navbar or a sidebar, a footer, a folded sidebar and the layout options you set on the html element.
 
 Combine containers, navigation and page structure into a complete dashboard layout, step by step.
 
@@ -16,11 +16,13 @@ Before you start with this section, make sure you have followed the [installatio
 
 ## Sample layout
 
-To create a sample version of the dashboard, you can use the following code snippet. This code snippet will help you to create a dashboard layout with a header.
+Use this structure for a dashboard with a top navbar. It follows the preview site: `.page-wrapper` contains a flex-column `main`, with `.page-body` inside it.
+
+The `main` grows to fill the available space. Add an optional [page header](/ui/layout/page-headers) before `.page-body`, inside `main`. This sample leaves it out.
 
 ```html
 <div class="page">
-  <header class="navbar navbar-expand-sm d-print-none">
+  <header class="navbar navbar-expand-md d-print-none">
     <div class="container-xl">
       <h1 class="navbar-brand navbar-brand-autodark pe-0 pe-md-3">
         <a href="#">
@@ -41,27 +43,29 @@ To create a sample version of the dashboard, you can use the following code snip
     </div>
   </header>
   <div class="page-wrapper">
-    <main class="page-body">
-      <div class="container-xl">
-        <div class="row row-deck row-cards">
-          <div class="col-4">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+    <main class="d-flex flex-column flex-fill">
+      <div class="page-body">
+        <div class="container-xl">
+          <div class="row row-deck row-cards">
+            <div class="col-4">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-4">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-4">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-4">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-4">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-12">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-12">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -73,7 +77,7 @@ To create a sample version of the dashboard, you can use the following code snip
 
 ## Footer
 
-Add a `footer` element with the `footer` class after `.page-wrapper` to close the page. `d-print-none` hides it when the page is printed, the same as the navbar. Use [`list-inline list-inline-dots`](/ui/components/list-group#inline-list) for the footer links.
+Add a `footer` element with the `footer` class after `main`, inside `.page-wrapper`. `d-print-none` hides it when the page is printed, the same as the navbar. Use [`list-inline list-inline-dots`](/ui/components/list-group#inline-list) for the footer links.
 
 ```html
 <footer class="footer footer-transparent d-print-none">
@@ -109,7 +113,7 @@ Add a `footer` element with the `footer` class after `.page-wrapper` to close th
 
 ## Sidebar layout
 
-To create a sidebar layout, you can use the following code snippet. This code snippet will help you to create a sidebar layout with a header.
+Use the same content structure with a vertical navbar. Keep the page header and `.page-body` inside `main`.
 
 ```html
 <div class="page">
@@ -150,85 +154,87 @@ To create a sidebar layout, you can use the following code snippet. This code sn
     </div>
   </aside>
   <div class="page-wrapper">
-    <div class="page-header d-print-none">
-      <div class="container-xl">
-        <div class="row g-2 align-items-center">
-          <div class="col">
-            <h2 class="page-title">Vertical layout</h2>
+    <main class="d-flex flex-column flex-fill">
+      <div class="page-header d-print-none">
+        <div class="container-xl">
+          <div class="row g-2 align-items-center">
+            <div class="col">
+              <h2 class="page-title">Vertical layout</h2>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-    <main class="page-body">
-      <div class="container-xl">
-        <div class="row row-deck row-cards">
-          <div class="col-sm-6 col-lg-3">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
-            </div>
-          </div>
-          <div class="col-sm-6 col-lg-3">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
-            </div>
-          </div>
-          <div class="col-sm-6 col-lg-3">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
-            </div>
-          </div>
-          <div class="col-sm-6 col-lg-3">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
-            </div>
-          </div>
-          <div class="col-lg-6">
-            <div class="row row-cards">
-              <div class="col-12">
-                <div class="card">
-                  <div class="card-body" style="height: 10rem"></div>
-                </div>
-              </div>
-              <div class="col-12">
-                <div class="card">
-                  <div class="card-body" style="height: 10rem"></div>
-                </div>
+      <div class="page-body">
+        <div class="container-xl">
+          <div class="row row-deck row-cards">
+            <div class="col-sm-6 col-lg-3">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
               </div>
             </div>
-          </div>
-          <div class="col-lg-6">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-sm-6 col-lg-3">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-12">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-sm-6 col-lg-3">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-md-12 col-lg-8">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-sm-6 col-lg-3">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-md-6 col-lg-4">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-lg-6">
+              <div class="row row-cards">
+                <div class="col-12">
+                  <div class="card">
+                    <div class="card-body" style="height: 10rem"></div>
+                  </div>
+                </div>
+                <div class="col-12">
+                  <div class="card">
+                    <div class="card-body" style="height: 10rem"></div>
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="col-md-6 col-lg-4">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-lg-6">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-md-12 col-lg-8">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-12">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-12">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-md-12 col-lg-8">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
+            </div>
+            <div class="col-md-12 col-lg-8">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
+            </div>
+            <div class="col-12">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -306,6 +312,15 @@ The vertical sidebar has three zones: the brand at the top, the nav as its own s
 
 The nav scrolls independently, so the footer stays visible with long menus. In the folded sidebar, the name and role collapse like link titles. Below the navbar's breakpoint, the footer moves into the mobile top bar: only the avatar shows, and its menu drops down instead of up.
 
+### Sidebar on the end side
+
+Add `navbar-end` to the sidebar to put it on the end side of the page, which is the right in a left-to-right layout. The page content makes room on that side, and the flyout menus of a folded sidebar open towards the page. Keep the `aside` before `.page-wrapper` in the markup.
+
+```html
+<aside class="navbar navbar-vertical navbar-end navbar-expand-lg">...</aside>
+<div class="page-wrapper">...</div>
+```
+
 ## Folded sidebar
 
 Add `navbar-folded` to a vertical navbar to fold it into a narrow, icon-only rail. Link titles are hidden, icons are centered and submenus open as floating flyout menus next to the rail. The page content moves over automatically, so you get more space for your app.
@@ -377,17 +392,19 @@ Use `data-bs-auto-close="outside"` on submenu toggles in a folded sidebar, so an
     </div>
   </aside>
   <div class="page-wrapper">
-    <main class="page-body">
-      <div class="container-xl">
-        <div class="row row-deck row-cards">
-          <div class="col-6">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+    <main class="d-flex flex-column flex-fill">
+      <div class="page-body">
+        <div class="container-xl">
+          <div class="row row-deck row-cards">
+            <div class="col-6">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
-          </div>
-          <div class="col-6">
-            <div class="card">
-              <div class="card-body" style="height: 10rem"></div>
+            <div class="col-6">
+              <div class="card">
+                <div class="card-body" style="height: 10rem"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -542,14 +559,18 @@ A light navigation inside a dark page is not supported - a light-scoped subtree 
 
 A layout is what a screen reader user navigates by, so the landmarks matter more here than on any single component.
 
-- Use the real elements for the regions. Tabler's own layout renders `header` for the top bar, `aside` for the vertical navbar, `main` for `.page-body` and `footer` for the footer. The classes are styling; the elements are what create the landmarks.
-- `.page-body` should be a `main`, and there is exactly one per page. It is the target the skip link points at.
-- Start the page with a skip link, so keyboard users can jump past the navigation. Tabler ships one:
+- Use the real elements for the regions. Tabler's own layout renders `header` for the top bar, `aside` for the vertical navbar, `main` for the page content and `footer` for the footer. The classes are styling; the elements are what create the landmarks.
+- Use one `main` per page. Put the optional `.page-header` and the `.page-body` inside it. Keep the footer after `main`, inside `.page-wrapper`.
+- Start the page with a skip link, so keyboard users can jump past the navigation. Its `href` must match the `id` on `main`. The preview site uses `content`:
 
 ```html
 <a href="#content" class="visually-hidden-focusable skip-link">Skip to main content</a>
 ...
-<main class="page-body">
+<main id="content" class="d-flex flex-column flex-fill">
+  <div class="page-body">
+    <div class="container-xl">...</div>
+  </div>
+</main>
 ```
 
   `visually-hidden-focusable` keeps the link out of the way until it takes focus, and then shows it.
@@ -557,4 +578,4 @@ A layout is what a screen reader user navigates by, so the landmarks matter more
 - Label each navigation region. A page with a sidebar and a top bar has two `nav` elements, and `aria-label="Primary"` on one of them is what tells them apart.
 - The navbar toggler needs `aria-controls` pointing at the collapsing element and a name such as "Toggle navigation". Bootstrap keeps `aria-expanded` in sync.
 - Keep the DOM order close to the reading order. A sidebar that appears on the right visually should still come where it belongs in the markup.
-- `d-print-none` on the navbar and the footer removes them from print, which is what you want - but check that nothing users need only exists there.
+- `d-print-none` on the navbar and the footer removes them from print. Check that nothing users need exists only there.

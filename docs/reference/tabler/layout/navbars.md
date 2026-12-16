@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/layout/navbars.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/layout/navbars.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** The frame's `AppHeader` and `AppNav` are the navbars; a view never writes one.
 
@@ -118,7 +118,7 @@ The class works on the vertical sidebar too. The sidebar keeps its width, also w
 <aside class="navbar navbar-vertical navbar-expand-lg navbar-floating">...</aside>
 ```
 
-The gap is `0.5rem` by default. Change it with `$navbar-floating-margin` in SCSS.
+The gap is `0.5rem` by default. It follows `--tblr-floating-gap`, the gap shared by every floating element, so one variable moves the navbar, the page next to it and floating offcanvas panels together. To change the navbar alone, set `$navbar-floating-margin` in SCSS.
 
 To float the navigation of the whole page without touching the markup, set [`data-bs-navbar-style="floating"`](/ui/layout/page-layouts#floating-navigation) on `<html>`.
 

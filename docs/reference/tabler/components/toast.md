@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/toast.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/toast.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `notify()`.
 
@@ -92,12 +92,24 @@ document.addEventListener('click', (event: MouseEvent) => {
 
   const toastEl = SelectorEngine.getElementFromSelector(trigger)
   if (toastEl) {
-    ;(Toast.getOrCreateInstance(toastEl) as InstanceType<typeof Toast>).show()
+    void (Toast.getOrCreateInstance(toastEl) as InstanceType<typeof Toast>).show()
   }
 })
 ```
 
 _Source: `core/js/src/toast.ts`_
+
+### Promise return values
+
+`show()` and `hide()` return a Promise that resolves after the transition ends, right after `shown.bs.toast` or `hidden.bs.toast` fires. Use it to run code after the toast has finished opening or closing:
+
+```js
+const toast = tabler.Toast.getOrCreateInstance(el);
+await toast.show();
+console.log('Toast is visible');
+```
+
+The Promise never rejects. It also resolves, without doing anything, when the call has no effect: `hide()` is called on a toast that is not shown, or a listener called `preventDefault()` on `show.bs.toast` or `hide.bs.toast`. To act only when the toast has changed state, listen for `shown.bs.toast` or `hidden.bs.toast` instead.
 
 ## Accessibility
 

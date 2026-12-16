@@ -69,7 +69,7 @@ function tokenImporter(uiJson: string): Importer<"sync"> {
 // - The dark mode applies when the account chose it (`data-bs-theme="dark"` on <html>, set by the pages and the app)
 //   and, without a choice, when the device is set to dark: every rule for the account's dark mode is repeated for
 //   the device. Bootstrap and Tabler alone do one or the other; the account's "light" wins over a dark device. A rule
-//   written only for a dark device (BootstrapVueNext's sort icons) applies to the account's dark mode as well, and on
+//   written only for a dark device (a package's own `prefers-color-scheme`) applies to the account's dark mode as well, and on
 //   a dark device only without the account's "light".
 // - Tabler's theme switches leave the selectors, and so do the navbars of the breakpoints the frame does not use
 //   (NAVBAR_BREAKPOINTS); a rule with nothing else leaves the stylesheet, and a media query left empty too.

@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/list-group.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/list-group.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -6,7 +6,7 @@
 
 > A list group shows a series of related items in one block. Use it for simple lists, navigation, settings, and lists of records inside a card.
 
-Group related items in one list.
+Build lists of related items with list groups, including flush, selectable, nested, numbered and horizontal variants.
 
 Source: https://docs.tabler.io/ui/components/list-group
 
@@ -159,6 +159,8 @@ Add `list-group-sm` for compact items or `list-group-lg` for items with more roo
 ```
 
 ## Variants
+
+The variants below change how the list or its items look and behave. Most of them add one class to the container or to an item.
 
 ### Flush
 
@@ -316,7 +318,7 @@ Add `list-group-hoverable` to the container to highlight the row under the point
 
 ### Transparent
 
-Add `list-group-transparent` to drop the background and the borders. Icons inside the items turn gray. This variant works well as a side menu.
+Add `list-group-transparent` to drop the background and the borders. Icons inside the items turn gray. Use it for a side menu.
 
 ```html
 <div class="list-group list-group-transparent">
@@ -382,6 +384,8 @@ Use `list-group-item-*` with a theme color to give one item a background. See th
 ```
 
 ## Examples
+
+The examples below place a list group inside a [card](/ui/components/card).
 
 ### List group in a card
 

@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/forms/fieldset.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/forms/fieldset.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Fields come from BootstrapVueNext's form components inside `useForm` (UI-08); these classes style them.
 
@@ -6,7 +6,7 @@
 
 > A fieldset groups related fields under a legend, which makes long forms easier to scan and gives the group a name for assistive tech.
 
-Group related form fields with a styled fieldset to make long forms better organized and easier to understand.
+Group related form fields under a legend with a styled fieldset.
 
 Source: https://docs.tabler.io/ui/forms/fieldset
 

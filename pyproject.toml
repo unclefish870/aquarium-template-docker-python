@@ -15,32 +15,32 @@ dependencies = [
     # self-provided from the toolchain release, do not switch back to PyPI (REL-03, docs/build.md)
     "adaptive-concurrency==0.1.1",
     "alembic==1.20.1",
-    "apprise==2.3.0",
+    "apprise==2.4.0",
     "asyncssh==2.24.2",
     "boltons==26.2.0",
     "brotli==1.2.1",
-    "cachetools==8.0.2",
+    "cachetools==8.0.5",
     "croniter==7.0.0",
     "cryptography==50.0.2",
     "defusedxml==0.7.1",
     "diskcache==5.6.3",
     "django==6.1.4",
-    "django-oauth-toolkit==3.4.1",
+    "django-oauth-toolkit==3.4.2",
     "fsspec==2026.9.0",
-    "granian==2.8.9",
-    "httpx2==2.16.2",
+    "granian==2.8.10",
+    "httpx2==2.18.1",
     "mcp==2.3.0",
     "pathvalidate==3.3.1",
     "prompt-toolkit==3.0.53",
     "psutil==7.2.2",
-    "psycopg==3.3.9",
+    "psycopg==3.3.10",
     "pymysql==1.2.4",
     "pyyaml==6.0.4",
     "requests==2.34.2",
     "rich==15.0.0",
     "segno==1.6.6",
     "sortedcontainers==2.4.0",
-    "sqlalchemy==2.1.9",
+    "sqlalchemy==2.1.10",
     "sshfs==2026.11.1",
     "stamina==26.2.0",
     "starlette==1.10.0",
@@ -65,43 +65,44 @@ dev = [
     "git-cliff==2.14.2",
     "httpcore==1.0.9",
     "httpx==0.29.0",
-    "hypothesis==6.170.17",
+    "hypothesis==6.173.0",
     "import-linter==2.17",
     "linkify-it-py==2.2.0",
-    "mutmut==3.8.1",
+    "mutmut==3.10.0",
     "mypy==2.4.1",
-    "packaging==26.3",
+    "packaging==26.4",
     "pillow==13.0.0",
     "pip-audit==2.10.1",
-    "playwright==1.65.2",
+    "playwright==1.66.0",
     "pre-commit==4.7.0",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "pytest-randomly==5.1.0",
     "pytest-socket==0.8.1",
     "pytest-timeout==2.4.0",
-    "pytest-xdist==3.8.0",
-    "ruff==0.17.6",
-    "schemathesis==4.34.0",
+    "pytest-xdist==3.9.0",
+    "ruff==0.17.7",
+    "schemathesis==4.35.3",
     "skills-ref==0.1.1",
-    "typos==1.52.2",
+    "typos==1.53.0",
     "vulture==2.16",
 ]
 
-# Python packages come from PyPI only, through uv.lock (CTR-05): resolved for Linux on the architectures of
-# [toolchain] in config/build/targets.toml (forced duplicate, kept equal by a consistency test), only wheels, and only
-# versions published at least 5 days ago, so that a compromised release is usually found and pulled before it reaches
-# a build (REL-02). A security fix never waits, and another deliberate exception may skip it too: once, on the
-# command line, with `--exclude-newer-package <name>=false`, keeping this file free of temporary entries (CTR-05).
+# Python packages come from PyPI only, through uv.lock (CTR-05): resolved for Linux on the architectures of [toolchain]
+# in config/build/targets.toml (forced duplicate, kept equal by a consistency test) with the CPython the image runs,
+# only wheels, and only versions published at least 5 days ago, so that a compromised release is usually found and
+# pulled before it reaches a build (REL-02). A security fix never waits, and another deliberate exception may skip it
+# too: once, on the command line, with `--exclude-newer-package <name>=false`, keeping this file free of temporary
+# entries (CTR-05).
 [tool.uv]
 package = false
 environments = [
-    "sys_platform == 'linux' and platform_machine == 'x86_64'",
-    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64' and platform_python_implementation == 'CPython'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython'",
 ]
 required-environments = [
-    "sys_platform == 'linux' and platform_machine == 'x86_64'",
-    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64' and platform_python_implementation == 'CPython'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython'",
 ]
 exclude-newer = "5 days"
 no-build = true

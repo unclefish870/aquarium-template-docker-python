@@ -201,10 +201,21 @@ Yes, on every system that runs containers: Unraid, TrueNAS SCALE, Synology, Port
 Compose. The template ships no ready-made files for these systems; your agent writes them for your program in the
 setup step ([installation.md](installation.md#running-on-another-system)).
 
+### Can it run on a server in the cloud?
+
+Yes: on a virtual server, a root server or a cloud provider's virtual machine with Linux and Docker, as one container
+with a reverse proxy in front and `/config` on a disk of the server, never on a network file system
+([installation.md](installation.md#a-server-in-the-cloud)).
+
 ### Can it run on several machines, or on a GPU?
 
-No. One container works with the data of one installation at a time, so there is no scaling across machines, and the
-program computes on the CPU only ([troubleshooting.md](troubleshooting.md#limits)).
+No. One container works with the data of one installation at a time, and a second one on the same data is refused, so
+there is no scaling across machines, and the program computes on the CPU only
+([troubleshooting.md](troubleshooting.md#limits)). For more load, give the one container more cores and memory.
+<!-- aquarium:begin template -->
+
+A larger edition of Aquarium, Atoll, with several containers and room for a GPU is planned.
+<!-- aquarium:end template -->
 
 ### I forgot my password.
 

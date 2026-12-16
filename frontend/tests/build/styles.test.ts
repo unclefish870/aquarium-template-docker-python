@@ -84,8 +84,11 @@ describe("styles", () => {
       /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-bs-theme=light\]\) \{\s*color-scheme: dark;/,
     );
     expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root \{/);
-    // BootstrapVueNext's sort icons, written for a dark device only, follow the user too.
-    expect(css).toMatch(/:root\[data-bs-theme=dark\] \.table\.b-table[^{]*\[aria-sort=none\]/);
+    // BootstrapVueNext's sort icons follow the account's dark mode, and a dark device without the account's light.
+    expect(css).toMatch(/\[data-bs-theme=dark\] \.table\.b-table[^{]*\[aria-sort=none\]/);
+    expect(css).toMatch(
+      /@media \(prefers-color-scheme: dark\)\s*\{[^@]*:root:not\(\[data-bs-theme=light\]\) \.table\.b-table[^{]*\[aria-sort=none\]/,
+    );
     expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*\.table\.b-table/);
   });
 

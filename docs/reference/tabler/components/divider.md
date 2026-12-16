@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/divider.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/divider.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** `hr-text` is open to views, for example "or" between two ways.
 
@@ -6,7 +6,7 @@
 
 > A divider is a horizontal line between blocks of content, with an optional text label on the left, in the center or on the right.
 
-Separate content with horizontal dividers. Add optional text labels aligned left, center, or right to keep layouts clear.
+Separate content with horizontal dividers. Add optional text labels aligned left, center, or right.
 
 Source: https://docs.tabler.io/ui/components/divider
 

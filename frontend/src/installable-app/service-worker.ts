@@ -60,7 +60,8 @@ export function openNamed(router: Router, message: unknown): void {
     return;
   }
   const named = new URL(url, window.location.href);
-  const base = router.options.history.base;
+  // The app's base, such as `/app`: what the history writes before the root, without its slash.
+  const base = router.options.history.createHref("/").replace(/\/$/, "");
   if (named.origin === window.location.origin && named.pathname.startsWith(`${base}/`)) {
     void router.push(`${named.pathname.slice(base.length)}${named.search}${named.hash}`);
   }

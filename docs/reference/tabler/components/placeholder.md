@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/placeholder.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/placeholder.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `SkeletonLines` for the loading state of page content.
 
@@ -14,7 +14,7 @@ Source: https://docs.tabler.io/ui/components/placeholder
 
 ## Placeholder line
 
-Placeholder lines can contain lines of text. Their length is different and depends on the `col-` class.
+A placeholder line stands in for a line of text. Its width comes from the `col-*` class.
 
 ```html
 <div class="placeholder col-9"></div>
@@ -59,7 +59,7 @@ A placeholder can also contain an element that looks like a header:
 
 ## Placeholder avatar
 
-You can use a placeholder that will look like an [avatar](/ui/components/avatar). You can use the `avatar` component, and get the image in the right proportions.
+Add the `avatar` class to a placeholder to make it look like an [avatar](/ui/components/avatar), with the right proportions.
 
 ```html
 <div class="row">
@@ -87,7 +87,7 @@ The avatar size classes work here too:
 
 ## Placeholder image
 
-You can use a placeholder that will look like a picture. You can use the `ratio` component, and get the image in the right proportions.
+Add a `ratio` class to a placeholder to make it look like a picture, with the right proportions.
 
 ```html
 <div class="ratio ratio-1x1 placeholder"></div>
@@ -125,20 +125,20 @@ The sizes of placeholders are based on the typographic style of the parent eleme
 
 ## Animation
 
-Animate placeholders with `.placeholder-glow` or `.placeholder-wave` to better convey the perception of something being actively loaded.
+Animate placeholders with `.placeholder-wave` or `.placeholder-pulse` to show that content is loading. `.placeholder-glow` is an alias of `.placeholder-pulse` and keeps working.
 
 ```html
-<p class="placeholder-glow">
+<p class="placeholder-wave">
   <span class="placeholder col-12"></span>
 </p>
-<p class="placeholder-wave">
+<p class="placeholder-pulse">
   <span class="placeholder col-12"></span>
 </p>
 ```
 
 ## Live examples
 
-See in the following examples how else you can use the placeholder component
+See in the following examples how else you can use the placeholder component.
 
 ```html
 <div class="card placeholder-glow">
@@ -260,5 +260,5 @@ See in the following examples how else you can use the placeholder component
 
 - A placeholder is a picture of content that is not there yet. Hide it from screen readers with `aria-hidden="true"` and mark the container `aria-busy="true"`, so the reader waits for the real thing.
 - Announce the load from one live region, not from the placeholder itself. Otherwise every skeleton block is announced separately.
-- `placeholder-glow` and `placeholder-wave` animate continuously. Turn them off under `prefers-reduced-motion`.
+- `placeholder-pulse` and `placeholder-wave` animate continuously. Turn them off under `prefers-reduced-motion`.
 - Keep the layout of the placeholder close to the real content, so nothing jumps when it arrives.

@@ -265,13 +265,13 @@ text_sha256 = "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29"
 # aquarium:begin block external-db
 [[native_wheel]]
 name = "sqlalchemy"
-version = "2.1.9"
+version = "2.1.10"
 evidence = "Cython extensions from its own sources (lib/sqlalchemy/**/_*_cy.py); Cython's generated code carries no license of its own."
 # aquarium:end block external-db
 
 [[native_wheel]]
 name = "wcwidth"
-version = "0.9.5"
+version = "0.9.6"
 evidence = "C extension over libwcwidth of its own repository (libwcwidth/, MIT, the same author and license as the package)."
 
 # Additional attribution notes attached to shipped components (LIC-05).

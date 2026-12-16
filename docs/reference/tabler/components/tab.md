@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/tab.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/tab.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -271,7 +271,7 @@ export const EnableActivationTabsFromLocationHash = (): void => {
     // A tab link outside a .nav/.list-group has no parent to switch in;
     // show() would throw and stop the rest of the bundle.
     try {
-      ;(Tab.getOrCreateInstance(tab) as InstanceType<typeof Tab>).show()
+      void (Tab.getOrCreateInstance(tab) as InstanceType<typeof Tab>).show()
     } catch (error) {
       console.error(error)
     }
@@ -283,7 +283,19 @@ onDOMContentLoaded(EnableActivationTabsFromLocationHash)
 
 _Source: `core/js/src/tab.ts`_
 
-This runs on `DOMContentLoaded`, so `show.bs.tab` and `shown.bs.tab` for the hash tab fire before any script that itself waits for `DOMContentLoaded`. Add the listener earlier (a plain `<script>`, not one that is deferred or waits for the load event), or read `Tab.getInstance(triggerEl)` after `DOMContentLoaded` to find the tab that was activated.
+The hash code runs on `DOMContentLoaded`, so `show.bs.tab` and `shown.bs.tab` for the hash tab fire before any script that itself waits for `DOMContentLoaded`. Add the listener earlier (a plain `<script>`, not one that is deferred or waits for the load event), or read `Tab.getInstance(triggerEl)` after `DOMContentLoaded` to find the tab that was activated.
+
+### Promise return values
+
+`show()` returns a Promise that resolves after both the old and the new panel finish their fade. `shown.bs.tab` fires earlier, as soon as the tab itself is active, so wait for the Promise when the code needs the panel to be visible:
+
+```js
+const tab = tabler.Tab.getOrCreateInstance(el);
+await tab.show();
+panel.querySelector('input')?.focus();
+```
+
+The Promise never rejects. It also resolves, without doing anything, when the call has no effect: the tab is already active, or a listener called `preventDefault()` on `show.bs.tab` or `hide.bs.tab`. To act only when the tab has changed state, listen for `shown.bs.tab` instead.
 
 ## Accessibility
 

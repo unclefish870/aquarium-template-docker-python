@@ -19,7 +19,7 @@ laufen.<br>
   <img src="https://img.shields.io/badge/django-6.1-0c4b33" alt="Django 6.1">
   <img src="https://img.shields.io/badge/granian-2.8-ce422b" alt="Granian 2.8">
   <img src="https://img.shields.io/badge/vue-3.5-42b883" alt="Vue 3.5">
-  <img src="https://img.shields.io/badge/tabler-1.7-066fd1" alt="Tabler 1.7">
+  <img src="https://img.shields.io/badge/tabler-1.8-066fd1" alt="Tabler 1.8">
 </p>
 
 <p align="center">
@@ -784,7 +784,7 @@ begegnest. Die vollständige Tabelle steht in [docs/troubleshooting.md](docs/tro
 </details>
 
 Wo dein Programm laufen wird, ist eine der ersten Fragen deines Agenten: Unraid, TrueNAS SCALE, Synology, Portainer,
-CasaOS oder einfaches Docker Compose. Das Template bringt keine fertigen Dateien für diese Systeme mit. Dein Agent
+CasaOS, einfaches Docker Compose oder ein Server in der Cloud. Das Template bringt keine fertigen Dateien für diese Systeme mit. Dein Agent
 schreibt sie im Einrichtungsschritt für dein Programm, nach festen Regeln, und
 [docs/installation.md](docs/installation.md#running-on-another-system) nennt die Werte, die jedes System braucht.
 
@@ -816,7 +816,10 @@ siehe „Aktualisieren“ unter [Arbeiten mit Aquarium](#arbeiten-mit-aquarium).
 Seite und die Dokumente in [`docs/`](docs).
 
 **Grenzen, die du kennen solltest.** Aquarium-Programme rechnen nur auf der CPU, und ein Container arbeitet immer nur
-mit den Daten einer einzigen Installation, es gibt also keine Skalierung über mehrere Maschinen. Die internen Daten
+mit den Daten einer einzigen Installation, es gibt also keine Skalierung über mehrere Maschinen. Es läuft auf einem
+Server in der Cloud genauso wie zu Hause, aber immer als dieser eine Container: Eine Sperre weist einen zweiten auf
+denselben Daten ab, mehrere Kopien hinter einem Load Balancer gehen also nicht
+([docs/installation.md](docs/installation.md#a-server-in-the-cloud)). Dafür ist Atoll geplant. Die internen Daten
 brauchen eine lokale Platte. Die externen Datenbanken, die es unterstützt, sind PostgreSQL, MariaDB, MySQL und eine
 SQLite-Datei; eine andere braucht zuerst einen Adapter.
 

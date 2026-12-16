@@ -58,6 +58,7 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | the container stops at once: `config_volume_network`, `config_volume_fuse`, `config_volume_unsafe` | `/config` is on a network share, a FUSE file system or one whose file locks fail; the databases would get damaged | put `/config` on a local disk or a named volume (Unraid: `/mnt/cache/appdata/…`) |
 | the container or a command stops at once: `shm_too_small`, `shm_unusable` | `/dev/shm` is smaller than the database engine's shared files need, Docker's own 64 MiB for example, or it cannot be measured | give the container `shm_size: 1g` as `compose.yaml` does (`docker run --shm-size 1g`) |
 | the container or a command stops at once: `kernel_too_old` | the host's kernel is older than 5.3, which the Watcher needs (pidfd) | update the host's operating system |
+| the container stops at once: `instance_running` | another container already runs the program with the same `/config`; only one may (CTR-15) | stop the second container; for more power give the one container more cores and memory ([installation.md](installation.md#a-server-in-the-cloud)) |
 | a command stops at once: `database_other_container` | processes of another container work with the same `/config`; each container keeps its own shared files of the databases, so two would spoil them | run the command in the container that runs: `docker exec <container> aquarium …`; never start a second container on the same volumes |
 | the container or a command stops at once: `cache_not_tmpfs`, `cache_tmpfs_too_small` | `/run/aquarium` is not a tmpfs of at least 64 MiB, for example its line is missing from the container's settings | mount it as `compose.yaml` does: `tmpfs` `/run/aquarium:size=33%,mode=1777` |
 | `cache_folder_foreign` | a command runs as a user ID that is neither the owner of the rack cache nor in its group, for example `docker exec --user` with another ID; the program works with the cache or not at all | run it as the container's user: `docker exec <container> …` without `--user`, or with the user and group the message names |
@@ -160,7 +161,8 @@ What the program does not overcome, said plainly:
 - **`/config` on a local disk.** On a network share or a FUSE file system the databases would get damaged, so the
   program does not start there; `/data` may be a share ([installation.md](installation.md#volumes)).
 - **One container per pair of volumes, on one machine.** A second container on the same volumes would spoil the
-  databases, and the program does not scale across several machines.
+  databases, so the program refuses it, and it does not scale across several machines. It runs on a server in the
+  cloud as well, as that one container ([installation.md](installation.md#a-server-in-the-cloud)).
 - **A Linux container on x86-64 or ARM64,** with a kernel from 5.3 and at least 1 GiB of memory for the Docker engine.
   Windows needs WSL2, a Mac a Linux VM ([installation.md](installation.md#the-linux-environment-per-computer)).
 - **The CPU only.** The program computes on the CPU; there is no work on a GPU.

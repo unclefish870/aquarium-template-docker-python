@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/timeline.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/timeline.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `TimelineList`.
 
@@ -6,7 +6,7 @@
 
 > A timeline is a list of events in order, with an icon or an avatar per event and a card for its content, for activity feeds and histories.
 
-Visualize events in chronological order with a timeline. Add icons, avatars, and text to present processes and activity feeds.
+Show events in chronological order with a timeline. Add icons, avatars, and text to each event.
 
 Source: https://docs.tabler.io/ui/components/timeline
 

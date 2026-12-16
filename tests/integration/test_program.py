@@ -4,6 +4,8 @@ import io
 import json
 import logging
 import platform
+import subprocess
+import sys
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -21,6 +23,18 @@ from conftest import Run
 from databases import live
 
 type Cli = Callable[..., Run]
+
+
+def test_the_program_imports_without_a_warning() -> None:
+    """LOG-08: a package that warns on import writes a bare line into the container log on every
+    start, past the structured log. An update that brings one, such as asyncssh 2.24.2 with
+    cryptography 51 (DSA), waits for the package's fixed release."""
+    source = Path(__file__).resolve().parents[2] / "src"
+    command = [sys.executable, "-W", "error", "-c", "import app.bootstrap"]
+    done = subprocess.run(  # noqa: S603 - fixed arguments
+        command, cwd=source, capture_output=True, text=True, check=False
+    )
+    assert (done.returncode, done.stderr) == (0, "")
 
 
 def test_settings_persist_between_calls(cli: Cli, paths: AppPaths) -> None:

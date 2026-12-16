@@ -5,7 +5,7 @@
 For everyone who installs the program: the shortest path from a computer without Docker to a running program first, then
 the Linux environment of each kind of computer, the check of a computer, disk space and Docker's build cache, the
 volumes and their owner, ports, the values in `.env`, the time zone, secrets, updates and the way back, a move to a new
-computer, removal, other systems such as a NAS, and a reverse proxy with HTTPS. Running it day by day (logs, jobs,
+computer, removal, other systems such as a NAS, a server in the cloud, and a reverse proxy with HTTPS. Running it day by day (logs, jobs,
 status, capacity) is in [operations.md](operations.md); every setting is in [configuration.md](configuration.md).
 
 ## From nothing to a running program
@@ -520,6 +520,35 @@ The program runs as one container from the Docker tab ("Add Container"):
 Unraid knows no Docker secrets. Put each secret into a file on the server, readable only by `root` and the container's
 user, and add it as a path to `/run/secrets/<name>`, read only ([configuration.md](configuration.md#secrets)). The
 container's log (the icon's menu → Logs) shows the one-time code of the first setup.
+
+## A server in the cloud
+
+The program runs on a rented server as well as at home: a virtual server (VPS), a root server or a virtual machine of
+a cloud provider, as long as it runs Linux with Docker on x86-64 or ARM64 ([Checking a computer](#checking-a-computer)).
+It is the same one container as on a NAS, with the settings of [Running on another system](#running-on-another-system)
+and a reverse proxy with HTTPS in front ([Reverse proxy and HTTPS](#reverse-proxy-and-https)). A process manager, a
+load balancer or a cache server on the host is not needed: the container brings its own.
+
+| Point | What it needs on a server |
+| --- | --- |
+| `/config` | a disk of the server or a block volume of the provider attached to it as a local file system; never a network file system such as NFS, SMB or a provider's shared file storage, which the program refuses (`config_volume_network`) |
+| `/data` | a disk or a volume as well, best another one than `/config`, so that the backups survive it ([Volumes](#volumes)) |
+| Port | `8080` reachable only for the reverse proxy, as `compose.yaml` publishes it on `127.0.0.1`; never open to the internet |
+| Memory | at least 1 GiB for the Docker engine; with little memory the caches stay small, which is intended ([operations.md](operations.md#capacity-and-memory)) |
+| More power | more cores and memory for the server: the program measures them every second and uses them, without a setting |
+
+**Only ever one container.** One container works with the data of one installation. `serve` holds a lock on
+`/config`: a second container started on the same volumes stops at once (`instance_running`), and a command run in a
+second container stops as well (`database_other_container`). Copies with volumes of their own would be separate
+installations with their own data, users and backups, not one program shared out. So the program does not run as
+several copies behind a load balancer, not in an orchestrator with more than one replica, and not on a platform that
+starts copies on demand or keeps no lasting volume. It grows on its one server: more cores and memory, and with an
+external database ([External database](#external-database)) it is still one container.
+<!-- aquarium:begin template -->
+
+A larger edition of Aquarium, Atoll, for work across several containers and machines is planned
+([README](../README.md#what-is-next)).
+<!-- aquarium:end template -->
 
 ## Reverse proxy and HTTPS
 
