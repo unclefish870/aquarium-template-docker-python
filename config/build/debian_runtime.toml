@@ -395,10 +395,10 @@ x86_64 = "3.46.1-7+deb13u2"
 aarch64 = "3.46.1-7+deb13u2"
 
 [package."libssl3t64"]
-needed_by = ["base image"]
+needed_by = ["base image", "ca-certificates"]
 license = "Apache-2.0 AND Artistic or GPL-1+ AND Artistic AND GPL-1+"
-x86_64 = "3.5.9-1~deb13u1"
-aarch64 = "3.5.9-1~deb13u1"
+x86_64 = "3.5.10-1~deb13u1"
+aarch64 = "3.5.10-1~deb13u1"
 
 [package."libstdc++6"]
 needed_by = ["base image"]
@@ -481,14 +481,14 @@ aarch64 = "6.5+20250216-2"
 [package."openssl"]
 needed_by = ["ca-certificates"]
 license = "Apache-2.0 AND Artistic or GPL-1+ AND Artistic AND GPL-1+"
-x86_64 = "3.5.9-1~deb13u1"
-aarch64 = "3.5.9-1~deb13u1"
+x86_64 = "3.5.10-1~deb13u1"
+aarch64 = "3.5.10-1~deb13u1"
 
 [package."openssl-provider-legacy"]
-needed_by = ["base image"]
+needed_by = ["base image", "ca-certificates"]
 license = "Apache-2.0 AND Artistic or GPL-1+ AND Artistic AND GPL-1+"
-x86_64 = "3.5.9-1~deb13u1"
-aarch64 = "3.5.9-1~deb13u1"
+x86_64 = "3.5.10-1~deb13u1"
+aarch64 = "3.5.10-1~deb13u1"
 
 [package."passwd"]
 needed_by = ["base image"]

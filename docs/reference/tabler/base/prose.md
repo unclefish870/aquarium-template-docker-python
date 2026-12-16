@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/base/prose.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/base/prose.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** The class `markdown` sets flowing text: help, licence texts.
 
@@ -6,7 +6,7 @@
 
 > Use the `.prose` wrapper to style long-form content without adding classes to every element.
 
-Style long-form content with the prose class. Apply consistent typography to headings, paragraphs, lists, and tables without extra classes.
+Style long-form content with the prose class. Headings, paragraphs, lists and tables get typography styles without extra classes.
 
 Source: https://docs.tabler.io/ui/base/prose
 
@@ -18,12 +18,10 @@ Wrap your content in the `.prose` class to apply long-form typography styles to 
 
 - Sets a base `font-size` and `line-height` for comfortable reading.
 - Normalizes list spacing and nested list indentation.
-- Adds consistent `margin-bottom` on headings and paragraphs.
+- Adds `margin-bottom` on headings and paragraphs.
 - Gives blockquotes, code, and tables a readable default style.
 
 ## Example
-
-This example shows typical content wrapped in `.prose`.
 
 ```html
 <div class="prose">
@@ -98,8 +96,6 @@ Use ordered lists for steps and unordered lists for related points.
 
 ### Images
 
-Images should support the text and provide useful context.
-
 ```html
 <div class="prose">
   <img src="/static/photos/cup-of-coffee-and-an-open-book.jpg" alt="Open book and coffee" />
@@ -109,8 +105,6 @@ Images should support the text and provide useful context.
 ```
 
 ### Tables
-
-Tables work best for comparing related data points.
 
 ```html
 <div class="prose">

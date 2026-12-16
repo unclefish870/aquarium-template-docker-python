@@ -156,9 +156,20 @@ def test_the_app_page_allows_a_style_element_only_with_the_nonce_of_its_answer(
 
 
 def test_htmx_runs_under_the_csp(lost: Page) -> None:
-    """UI-03: the Django pages but the islands have htmx, the maintenance page polls with it."""
+    """UI-03: the Django pages but the islands have htmx, the maintenance page polls with it; a
+    request from inside the page sends the token header that the body passes on (`:inherited`, as
+    base.html writes it for a page a program adds; the error pages, without a session, have
+    none)."""
     lost.goto("/no-such-page")
     assert lost.evaluate("typeof window.htmx") == "object"
+    lost.evaluate(
+        """document.body.setAttribute(
+            'hx-headers:inherited', JSON.stringify({'X-CSRFToken': 'probe'}))"""
+    )
+    with lost.expect_request(lambda request: request.url.endswith("/health")) as asked:
+        lost.evaluate("htmx.ajax('GET', '/health', {source: '#page', swap: 'none'})")
+    headers = asked.value.headers
+    assert (headers.get("hx-request"), headers.get("x-csrftoken")) == ("true", "probe")
 
 
 def test_the_first_tab_reaches_the_skip_link_with_a_visible_focus(visitor: Page) -> None:
@@ -1162,7 +1173,9 @@ def dev_server(server: Running) -> Iterator[Running]:
     """`scripts/vue.py dev` on a free port: Vite's dev server in front of the test's `serve`."""
     port = free_port()
     variables = {**os.environ, "AQUARIUM_DEV_PORT": str(port), "AQUARIUM_DEV_TARGET": server.base}
-    command = ["npm", "run", "dev"]
+    # Each worker of the parallel run starts a dev server of its own, on its own port: Vite's lock
+    # of one dev process per project (since Vite 8.4) is meant for a person's terminal, not these.
+    command = ["npm", "run", "dev", "--", "--bypass-lock"]
     process = subprocess.Popen(  # noqa: S603 - the project's own dev server
         command, cwd=ROOT / "frontend", env=variables, start_new_session=True
     )

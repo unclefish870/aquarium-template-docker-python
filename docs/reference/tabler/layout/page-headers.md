@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/layout/page-headers.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/layout/page-headers.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `PageHeader` (title, pretitle, actions in its slot `actions`).
 
@@ -6,7 +6,7 @@
 
 > Page header layouts with a title, a pretitle, breadcrumbs, meta information and action buttons.
 
-Ready-to-use page header examples with titles, subtitles, breadcrumbs, and action buttons for consistent page layouts.
+Ready-to-use page header examples with titles, subtitles, breadcrumbs, and action buttons.
 
 Source: https://docs.tabler.io/ui/layout/page-headers
 

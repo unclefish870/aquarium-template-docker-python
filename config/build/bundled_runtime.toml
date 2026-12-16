@@ -6,10 +6,10 @@
 # kept once below as [text.<id>] (the start of its SHA-256) with the `files` it ships as.
 
 [python]
-version = "3.15.2+20261123"
+version = "3.15.2+20261201"
 license = "Python-2.0 AND CNRI-Python"
-x86_64 = "cpython-3.15.2+20261123-x86_64-unknown-linux-gnu-pgo+lto-full.tar.zst"
-aarch64 = "cpython-3.15.2+20261123-aarch64-unknown-linux-gnu-pgo+lto-full.tar.zst"
+x86_64 = "cpython-3.15.2+20261201-x86_64-unknown-linux-gnu-pgo+lto-full.tar.zst"
+aarch64 = "cpython-3.15.2+20261201-aarch64-unknown-linux-gnu-pgo+lto-full.tar.zst"
 text = '''
 A. HISTORY OF THE SOFTWARE
 ==========================
@@ -808,9 +808,9 @@ aarch64 = "cryptography-50.0.2-cp315-abi3.abi3t-manylinux_2_34_aarch64.whl"
 sboms = ["cryptography-rust.cyclonedx.json", "sbom.json"]
 
 [wheel."granian"]
-version = "2.8.9"
-x86_64 = "granian-2.8.9-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
-aarch64 = "granian-2.8.9-cp315-cp315-manylinux_2_28_aarch64.whl"
+version = "2.8.10"
+x86_64 = "granian-2.8.10-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+aarch64 = "granian-2.8.10-cp315-cp315-manylinux_2_28_aarch64.whl"
 sboms = ["granian.cyclonedx.json"]
 
 [wheel."markupsafe"]
@@ -844,15 +844,15 @@ aarch64 = "rpds_py-2026.9.1-cp315-cp315-manylinux_2_17_aarch64.manylinux2014_aar
 sboms = ["rpds-py.cyclonedx.json"]
 
 [wheel."sqlalchemy"]
-version = "2.1.9"
-x86_64 = "sqlalchemy-2.1.9-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
-aarch64 = "sqlalchemy-2.1.9-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+version = "2.1.10"
+x86_64 = "sqlalchemy-2.1.10-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+aarch64 = "sqlalchemy-2.1.10-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
 sboms = []
 
 [wheel."wcwidth"]
-version = "0.9.5"
-x86_64 = "wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
-aarch64 = "wcwidth-0.9.5-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+version = "0.9.6"
+x86_64 = "wcwidth-0.9.6-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+aarch64 = "wcwidth-0.9.6-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
 sboms = []
 
 [[component]]
@@ -907,10 +907,10 @@ texts = ["65314a6c96683f76", "154c1af2b38e25e5"]
 
 [[component]]
 name = "anyhow"
-version = "1.0.104"
+version = "1.0.105"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/anyhow/1.0.104"
+source = "https://crates.io/crates/anyhow/1.0.105"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
@@ -1637,10 +1637,10 @@ texts = ["e8541ea93f027a6c", "1038b7737a0a04bd"]
 
 [[component]]
 name = "h2"
-version = "0.4.20"
+version = "0.4.21"
 ecosystem = "cargo"
 license = "MIT"
-source = "https://crates.io/crates/h2/0.4.20"
+source = "https://crates.io/crates/h2/0.4.21"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["f5352eaa5597c02c"]
@@ -1661,7 +1661,17 @@ version = "0.17.1"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/hashbrown/0.17.1"
-part_of = ["granian", "pydantic-core"]
+part_of = ["pydantic-core"]
+architectures = ["aarch64", "x86_64"]
+texts = ["954f335b8baf5e1a", "ae9791f02f2bbe0c"]
+
+[[component]]
+name = "hashbrown"
+version = "0.17.2"
+ecosystem = "cargo"
+license = "MIT OR Apache-2.0"
+source = "https://crates.io/crates/hashbrown/0.17.2"
+part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["954f335b8baf5e1a", "ae9791f02f2bbe0c"]
 
@@ -1697,10 +1707,10 @@ texts = ["e8541ea93f027a6c", "9c5127ab88e8f55b"]
 
 [[component]]
 name = "http"
-version = "1.5.0"
+version = "1.6.0"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/http/1.5.0"
+source = "https://crates.io/crates/http/1.6.0"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["881c9fe2d29b216a", "f47894ff9c86dc7e"]
@@ -1757,10 +1767,10 @@ texts = ["e8541ea93f027a6c", "a1aa15c3898d79b7"]
 
 [[component]]
 name = "hyper"
-version = "1.12.0"
+version = "1.13.0"
 ecosystem = "cargo"
 license = "MIT"
-source = "https://crates.io/crates/hyper/1.12.0"
+source = "https://crates.io/crates/hyper/1.13.0"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["05f344491a7d18e1"]
@@ -2317,10 +2327,10 @@ texts = ["954f335b8baf5e1a", "7a8093fb4a93f23e"]
 
 [[component]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 ecosystem = "cargo"
 license = "Apache-2.0 OR MIT"
-source = "https://crates.io/crates/pin-project-lite/0.2.18"
+source = "https://crates.io/crates/pin-project-lite/0.2.19"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["4bf96504d6e83ce5", "30fefc3a7d6a0041"]
@@ -2647,10 +2657,10 @@ texts = ["c7a1d75dc578b96e"]
 
 [[component]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.47"
 ecosystem = "cargo"
 license = "Apache-2.0 OR ISC OR MIT"
-source = "https://crates.io/crates/rustls/0.23.46"
+source = "https://crates.io/crates/rustls/0.23.47"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["954f335b8baf5e1a", "af6da3f3f6b4929e", "a3320aa8d192a02c"]
@@ -2787,10 +2797,10 @@ texts = ["e8541ea93f027a6c", "535a6aa345e8622e"]
 
 [[component]]
 name = "sha2"
-version = "0.11.1"
+version = "0.11.3"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/sha2/0.11.1"
+source = "https://crates.io/crates/sha2/0.11.3"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["e8541ea93f027a6c", "535a6aa345e8622e"]
@@ -2987,10 +2997,10 @@ texts = ["3a036676ec8c0dba"]
 
 [[component]]
 name = "sysinfo"
-version = "0.39.6"
+version = "0.40.5"
 ecosystem = "cargo"
 license = "MIT"
-source = "https://crates.io/crates/sysinfo/0.39.6"
+source = "https://crates.io/crates/sysinfo/0.40.5"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["0c19d7104c506a40"]
@@ -3417,10 +3427,10 @@ texts = ["98ed0ad9db8a7295", "47248d1ec833e077", "a03d4daa4f46496a"]
 
 [[component]]
 name = "zerocopy"
-version = "0.8.63"
+version = "0.8.66"
 ecosystem = "cargo"
 license = "BSD-2-Clause OR Apache-2.0 OR MIT"
-source = "https://crates.io/crates/zerocopy/0.8.63"
+source = "https://crates.io/crates/zerocopy/0.8.66"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["98ed0ad9db8a7295", "47248d1ec833e077", "a03d4daa4f46496a"]
@@ -3437,10 +3447,10 @@ texts = ["98ed0ad9db8a7295", "47248d1ec833e077", "a03d4daa4f46496a"]
 
 [[component]]
 name = "zerocopy-derive"
-version = "0.8.63"
+version = "0.8.66"
 ecosystem = "cargo"
 license = "BSD-2-Clause OR Apache-2.0 OR MIT"
-source = "https://crates.io/crates/zerocopy-derive/0.8.63"
+source = "https://crates.io/crates/zerocopy-derive/0.8.66"
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["98ed0ad9db8a7295", "47248d1ec833e077", "a03d4daa4f46496a"]
@@ -3518,10 +3528,10 @@ texts = ["e9e4106981de9413"]
 
 [[component]]
 name = "expat"
-version = "2.10.0"
+version = "2.11.0"
 ecosystem = "native"
 license = "MIT"
-source = "https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.xz"
+source = "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz"
 part_of = ["python"]
 modules = ["pyexpat"]
 architectures = ["aarch64", "x86_64"]
@@ -3550,10 +3560,10 @@ texts = ["50bb206be6504faf"]
 
 [[component]]
 name = "libffi"
-version = "3.8.1"
+version = "3.8.2"
 ecosystem = "native"
 license = "MIT"
-source = "https://github.com/libffi/libffi/releases/download/v3.8.1/libffi-3.8.1.tar.gz"
+source = "https://github.com/libffi/libffi/releases/download/v3.8.2/libffi-3.8.2.tar.gz"
 part_of = ["python"]
 modules = ["_ctypes"]
 architectures = ["aarch64", "x86_64"]
@@ -3593,10 +3603,10 @@ texts = ["9dac94dd7681cbf8"]
 
 [[component]]
 name = "openssl"
-version = "3.5.9"
+version = "3.5.10"
 ecosystem = "native"
 license = "Apache-2.0"
-source = "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz"
+source = "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz"
 part_of = ["python"]
 modules = ["_hashlib", "_ssl"]
 architectures = ["aarch64", "x86_64"]
@@ -3669,10 +3679,10 @@ texts = ["d33503cc0b5dab6c"]
 
 [[component]]
 name = "zstd"
-version = "1.5.7"
+version = "1.6.0"
 ecosystem = "native"
 license = "BSD-3-Clause"
-source = "https://github.com/python/cpython-source-deps/archive/refs/tags/zstd-1.5.7.tar.gz"
+source = "https://github.com/meta/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz"
 part_of = ["python"]
 modules = ["_remote_debugging", "_zstd"]
 architectures = ["aarch64", "x86_64"]
@@ -7492,7 +7502,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.'''
 
 [text."6dc0e068dcf3a5bc"]
-files = ["LICENSE-APACHE", "LICENSE.Apache2"]
+files = ["LICENSE-APACHE"]
 text = '''
 Apache License
                            Version 2.0, January 2004

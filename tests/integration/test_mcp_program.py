@@ -44,6 +44,7 @@ class Agents:
 
     def __init__(self, app: Application) -> None:
         self.app = app
+        self.now: Callable[[], datetime] = _now  # the clock the call limit counts minutes by
         self.schedule_changes = False
         self.jobs: list[int] = []
 
@@ -60,7 +61,7 @@ class Agents:
         caller = Caller(
             app,
             Agent(profile_requester(profile), profile),
-            take=CallLimit(_now).take,
+            take=CallLimit(self.now).take,
             schedule_changes=lambda: self.schedule_changes,
             run_job=run_job,
         )
@@ -267,6 +268,8 @@ def test_an_expensive_command_is_throttled_for_the_agent(agents: Agents) -> None
     commands = tuple(
         replace(c, calls_per_minute=1) if c.key == "status" else c for c in agents.app.commands
     )
+    moment = _now()
+    agents.now = lambda: moment  # both calls in one minute, even when the clock turns one
     call = agents.call("read", replace(agents.app, commands=commands))
     assert not call("status").is_error
     throttled = call("status")

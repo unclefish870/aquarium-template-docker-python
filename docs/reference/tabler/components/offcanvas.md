@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/offcanvas.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/offcanvas.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -74,9 +74,21 @@ Add `offcanvas-floating` to keep a gap between the panel and the edges of the sc
 </div>
 ```
 
-The gap is `0.5rem` by default. Change it with the `--tblr-offcanvas-margin` variable, or with `$offcanvas-margin` in SCSS.
+The gap is `0.5rem` by default. It follows `--tblr-floating-gap`, the gap shared with the floating navbar. To change the panel alone, use the `--tblr-offcanvas-margin` variable, or `$offcanvas-margin` in SCSS.
+
+`offcanvas-inset` is the same variant under another name, with the gap set by `--tblr-offcanvas-inset`. It follows `--tblr-offcanvas-margin` unless you override it. On a phone, `offcanvas-bottom offcanvas-inset` works as a bottom sheet.
 
 To float every panel on the page without touching the markup, set [`data-bs-offcanvas-style="floating"`](/ui/layout/page-layouts#floating-offcanvas) on `<html>`.
+
+## Swipe to dismiss
+
+On touch devices, swiping the panel towards its edge closes it: down for `offcanvas-bottom`, up for `offcanvas-top`, and towards their own edge for `offcanvas-start` and `offcanvas-end` (mirrored in RTL). On top and bottom panels the swipe starts on the header, so scrolling the body never closes the panel. Swipe is ignored when `data-bs-backdrop="static"` is set.
+
+Turn it off with `data-bs-swipe="false"` or the `swipe: false` option.
+
+## Backdrop blur
+
+Set `--tblr-offcanvas-backdrop-blur` on `:root` to blur the page behind the panel, for example `8px`. The backdrop is a sibling of the panel, so the variable has to be set on a common ancestor. In SCSS use `$offcanvas-backdrop-blur`.
 
 ## Cookies banner
 
@@ -101,6 +113,18 @@ An offcanvas at the bottom edge also works as a cookie banner. It stays visible 
   </div>
 </div>
 ```
+
+## JavaScript
+
+`show()`, `hide()` and `toggle()` return a Promise that resolves after the transition ends, right after `shown.bs.offcanvas` or `hidden.bs.offcanvas` fires. Use it to run code after the panel has finished opening or closing:
+
+```js
+const panel = tabler.Offcanvas.getOrCreateInstance(el);
+await panel.show();
+el.querySelector('input')?.focus();
+```
+
+The Promise never rejects. It also resolves, without doing anything, when the call has no effect: the panel is already open or closed, or a listener called `preventDefault()` on `show.bs.offcanvas` or `hide.bs.offcanvas`. To act only when the panel has changed state, listen for `shown.bs.offcanvas` or `hidden.bs.offcanvas` instead.
 
 ## Accessibility
 

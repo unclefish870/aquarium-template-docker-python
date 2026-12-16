@@ -115,9 +115,14 @@ ARCH_CHOICES: dict[str, list[str]] = {
     "aarch64": ["aarch64"],
     "both": ["x86_64", "aarch64"],
 }
+# The image runs CPython only; without that marker uv would also resolve for PyPy, where not every
+# wheel exists.
 UV_ENV_BY_ARCH: dict[str, str] = {
-    "x86_64": "sys_platform == 'linux' and platform_machine == 'x86_64'",
-    "aarch64": "sys_platform == 'linux' and platform_machine == 'aarch64'",
+    arch: (
+        f"sys_platform == 'linux' and platform_machine == '{arch}'"
+        " and platform_python_implementation == 'CPython'"
+    )
+    for arch in ("x86_64", "aarch64")
 }
 
 # Asked building blocks mapped to their mandatory planning item (BLK-02, PLN-05).

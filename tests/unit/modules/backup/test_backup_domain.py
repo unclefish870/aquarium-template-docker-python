@@ -63,10 +63,18 @@ def test_other_files_are_no_backups(name: str) -> None:
     assert BackupName.parse(name, "myprog") is None
 
 
+# A file name as Python reads it on Linux: any character but NUL; a byte that is no UTF-8 comes as
+# one of the escape surrogates U+DC80 to U+DCFF, never as a pair of surrogates, which JSON joins.
+names = st.text(
+    st.characters(exclude_categories=["Cs"], exclude_characters="\x00")
+    | st.characters(min_codepoint=0xDC80, max_codepoint=0xDCFF),
+    min_size=1,
+    max_size=20,
+)
 files = st.lists(
     st.builds(
         ManifestFile,
-        st.text(st.characters(exclude_characters="\x00"), min_size=1, max_size=20),
+        names,
         st.integers(0, 2**40),
         st.text("0123456789abcdef", min_size=64, max_size=64),
     ),

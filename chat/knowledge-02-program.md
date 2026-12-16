@@ -2728,10 +2728,13 @@ removed from them. They are rendered from memory alone: no database, no session,
 when the core database fails and during a restore (BAK-04). They look as close to the app as they can: the islands'
 frame and the theme the app showed last in this browser. The maintenance page polls `/health` with htmx, whose answer
 reloads the page once the restore is over; a 500 names its error ID with a copy button; every error page leads back to
-the app. htmx is vendored (version, license and checksum in `targets.toml`) and runs with `allowEval = false`. One base
-template carries the stylesheet, `icons.svg` (Lucide icons through `{% icon "name" %}`), htmx and the pages' small
-script from the build (`frontend/src/pages/`), which only copies the error ID and shows the last theme. Below these
-pages there is no native fallback: if one cannot render, Granian answers a bare 500 and the log holds the traceback.
+the app. htmx 4 is vendored (version, license and checksum in `targets.toml`); `base.html` lets it ask only the program
+itself (`mode: same-origin`), without indicator styles, and swap every answer but 204 and 304. An attribute reaches the
+elements inside only with `:inherited`, as the CSRF header on `body` does (`hx-headers:inherited`); the CSP refuses
+eval, so no `hx-on` or `js:` value runs. One base template carries the stylesheet, `icons.svg` (Lucide icons through
+`{% icon "name" %}`), htmx and the pages' small script from the build (`frontend/src/pages/`), which only copies the
+error ID and shows the last theme. Below these pages there is no native fallback: if one cannot render, Granian answers
+a bare 500 and the log holds the traceback.
 
 **Why.** The islands look and behave like the app without carrying it: no code of the app loads before the sign-in,
 and passwords go only to Django's endpoints. The error and maintenance pages must show when the app, the API or the

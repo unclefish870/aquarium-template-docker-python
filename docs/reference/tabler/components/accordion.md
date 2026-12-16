@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/accordion.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/accordion.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -17,6 +17,8 @@ Source: https://docs.tabler.io/ui/components/accordion
 Use `.accordion` as the wrapper and `.accordion-item` for each section. Inside each item, use `.accordion-header`, `.accordion-button`, `.accordion-button-toggle`, and `.accordion-body`.
 
 Accordion interaction uses Bootstrap Collapse. Add `data-bs-toggle="collapse"` and `data-bs-target="#panel-id"` to each `.accordion-button`, then use `.accordion-collapse.collapse` on the target panel. Use `.show` on the panel that should be open by default.
+
+The button keeps the base text size inside any heading, from `h2` to `h6`. Set `--tblr-accordion-btn-font-size` on the `.accordion` to change it.
 
 This preview shows the base structure with one expanded section.
 
@@ -69,9 +71,11 @@ This preview shows the base structure with one expanded section.
 
 ## Variants
 
+Each variant below adds one class to the default accordion markup. The classes change the toggle icon, add a leading icon, or remove the outer borders.
+
 ### Plus toggle icon
 
-Use `.accordion-button-toggle-plus` with a `plus` icon. When the section opens, the toggle rotates a quarter turn and the plus becomes a close icon. It rotates the whole toggle, so it works with an inline SVG, a sprite `<use>` or an icon font.
+Use `.accordion-button-toggle-plus` with a `plus` icon. When the section opens, the toggle rotates 45 degrees and the plus becomes a close icon. It rotates the whole toggle, so it works with an inline SVG, a sprite `<use>` or an icon font.
 
 ```html
 <div class="accordion" id="accordion-plus">
@@ -162,9 +166,11 @@ Use `.accordion-flush` to remove side borders and border radius. The first and l
 
 ## Examples
 
+The examples below change the layout of the whole accordion with a modifier class on the `.accordion` element.
+
 ### Tab-like spacing
 
-Use `.accordion-tabs` to add a gap between items and keep full borders around each item. This style works well for settings pages.
+Use `.accordion-tabs` to add a gap between items and keep full borders around each item.
 
 ```html
 <div class="accordion accordion-tabs" id="accordion-tabs">
@@ -201,7 +207,7 @@ Use `.accordion-tabs` to add a gap between items and keep full borders around ea
 
 ### Inverted toggle position
 
-Use `.accordion-inverted` to move the toggle to the start of the button row. This helps layouts where controls should appear before text.
+Use `.accordion-inverted` to move the toggle to the start of the button row.
 
 ```html
 <div class="accordion accordion-inverted" id="accordion-inverted">
@@ -221,6 +227,18 @@ Use `.accordion-inverted` to move the toggle to the start of the button row. Thi
   </div>
 </div>
 ```
+
+## JavaScript
+
+`show()`, `hide()` and `toggle()` of `tabler.Collapse` return a Promise that resolves after the height transition ends, right after `shown.bs.collapse` or `hidden.bs.collapse` fires. Use it to run code after the item has finished opening or closing:
+
+```js
+const item = tabler.Collapse.getOrCreateInstance(el, { toggle: false });
+await item.show();
+el.scrollIntoView({ block: 'nearest' });
+```
+
+The Promise never rejects. It also resolves, without doing anything, when the call has no effect: the item is already open or closed, it or a sibling in the same `data-bs-parent` group is still moving, or a listener called `preventDefault()` on `show.bs.collapse` or `hide.bs.collapse`. To act only when the item has changed state, listen for `shown.bs.collapse` or `hidden.bs.collapse` instead.
 
 ## Accessibility
 

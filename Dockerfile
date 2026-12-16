@@ -15,7 +15,7 @@
 # test.
 ARG BASE_IMAGE=debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # uv by digest (CTR-02). Forced duplicate of [uv] in targets.toml, kept equal by a consistency test.
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
 
 FROM ${UV_IMAGE} AS uv
 FROM scratch AS toolchain

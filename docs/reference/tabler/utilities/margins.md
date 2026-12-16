@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/utilities/margins.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/utilities/margins.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Spacing utilities stay in the stylesheet, as do alignment and the grid.
 
@@ -16,19 +16,24 @@ Margin utilities set the space around an element with a class, so you don't writ
 
 ## Margin size
 
-In the table below you can see the available margin sizes.
+Class suffix|Value|Available in
+-|-|-
+0|0|`tabler.css`
+1|0.25rem|`tabler.css`
+2|0.5rem|`tabler.css`
+3|1rem|`tabler.css`
+4|1.5rem|`tabler.css`
+5|2rem|`tabler.css`
+6|2.5rem|`tabler.css`
+7|3rem|`tabler-marketing.css`
+8|4rem|`tabler-marketing.css`
+9|5rem|`tabler-marketing.css`
+10|6rem|`tabler-marketing.css`
+11|7rem|`tabler-marketing.css`
+12|8rem|`tabler-marketing.css`
+auto|auto|`tabler.css`
 
-Name|Value
--|-
-0|0
-1|0.25rem
-2|0.5rem
-3|1rem
-4|1.5rem
-5|2rem
-6|3rem
-7|5rem
-8|8rem
+Sizes 7 to 12 are meant for marketing pages, so they ship only in `tabler-marketing.css`. Load that stylesheet next to `tabler.css` if you need them.
 
 ## Margin
 
@@ -47,7 +52,7 @@ Name|Value
 </div>
 <div class="d-flex">
   <div class="bg-purple-lt">
-    <div class="px-3 py-2 m-8 bg-purple rounded text-white font-monospace">.m-8</div>
+    <div class="px-3 py-2 m-6 bg-purple rounded text-white font-monospace">.m-6</div>
   </div>
 </div>
 ```
@@ -73,7 +78,7 @@ Name|Value
 </div>
 <div class="d-flex">
   <div class="bg-red-lt">
-    <div class="px-3 py-2 ms-8 bg-red rounded text-white font-monospace">.ms-8</div>
+    <div class="px-3 py-2 ms-6 bg-red rounded text-white font-monospace">.ms-6</div>
   </div>
 </div>
 ```
@@ -89,7 +94,7 @@ Name|Value
 ```html
 <div class="d-flex">
   <div class="bg-orange-lt">
-    <div class="px-3 py-2 ms-0 bg-orange rounded text-white font-monospace">.me-0</div>
+    <div class="px-3 py-2 me-0 bg-orange rounded text-white font-monospace">.me-0</div>
   </div>
 </div>
 <div class="d-flex">
@@ -99,7 +104,7 @@ Name|Value
 </div>
 <div class="d-flex">
   <div class="bg-orange-lt">
-    <div class="px-3 py-2 me-8 bg-orange rounded text-white font-monospace">.me-8</div>
+    <div class="px-3 py-2 me-6 bg-orange rounded text-white font-monospace">.me-6</div>
   </div>
 </div>
 ```
@@ -125,7 +130,7 @@ Name|Value
 </div>
 <div class="d-flex">
   <div class="bg-yellow-lt">
-    <div class="px-3 py-2 mt-8 bg-yellow rounded text-white font-monospace">.mt-8</div>
+    <div class="px-3 py-2 mt-6 bg-yellow rounded text-white font-monospace">.mt-6</div>
   </div>
 </div>
 ```
@@ -151,7 +156,7 @@ Name|Value
 </div>
 <div class="d-flex">
   <div class="bg-lime-lt">
-    <div class="px-3 py-2 mb-8 bg-lime rounded text-white font-monospace">.mb-8</div>
+    <div class="px-3 py-2 mb-6 bg-lime rounded text-white font-monospace">.mb-6</div>
   </div>
 </div>
 ```
@@ -177,7 +182,7 @@ Name|Value
 </div>
 <div class="d-flex">
   <div class="bg-azure-lt">
-    <div class="px-3 py-2 mx-8 bg-azure rounded text-white font-monospace">.mx-8</div>
+    <div class="px-3 py-2 mx-6 bg-azure rounded text-white font-monospace">.mx-6</div>
   </div>
 </div>
 ```
@@ -203,7 +208,7 @@ Name|Value
 </div>
 <div class="d-flex">
   <div class="bg-blue-lt">
-    <div class="px-3 py-2 my-8 bg-blue rounded text-white font-monospace">.my-8</div>
+    <div class="px-3 py-2 my-6 bg-blue rounded text-white font-monospace">.my-6</div>
   </div>
 </div>
 ```
@@ -220,6 +225,22 @@ Name|Value
 <div class="bg-teal-lt w-100 d-flex">
   <div class="px-3 py-2 mx-auto bg-teal rounded text-white font-monospace">.mx-auto</div>
 </div>
+```
+
+## Responsive margins
+
+Every margin class also has a version for each breakpoint: `m{side}-{breakpoint}-{size}`. The breakpoints are `sm`, `md`, `lg`, `xl` and `xxl`. The margin applies from that breakpoint up.
+
+```html
+<div class="mb-3 mb-md-0">...</div>
+```
+
+## Negative margins
+
+Add `n` before the size to get a negative margin, for example `.mt-n2` or `.mx-n3`. Sizes 1 to 6 are in `tabler.css`, and sizes 7 to 12 are in `tabler-marketing.css`. Negative margins have responsive versions too, like `.mt-md-n2`.
+
+```html
+<div class="mt-n2">...</div>
 ```
 
 ## Gap
@@ -243,4 +264,4 @@ Name|Value
 - Spacing carries grouping. Items that belong together should sit closer than items that do not, and that grouping has to exist in the markup too - a list, a `fieldset`, a section.
 - Do not replace a heading with a large margin. Whitespace is invisible to a screen reader.
 - Space between interactive controls keeps them apart for anyone with a shaky hand. Keep touch targets at least 24 by 24 pixels with a gap between them.
-- The margin utilities are direction aware, so `ms-*` and `me-*` follow the text direction, while `ml-*` and `mr-*` do not. Prefer the logical ones in a layout that has to work in RTL.
+- The margin utilities are direction aware. `ms-*` and `me-*` follow the text direction, so the same markup works in RTL.

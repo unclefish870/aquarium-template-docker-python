@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/card.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/card.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** `card`, `card-body`, `card-header` and the grid `row-cards`/`row-deck` are open to views; a state edge, a ribbon or a card as a link is `TileCard`, a figure `StatCard`.
 
@@ -6,7 +6,7 @@
 
 > A card groups related content in one box, with an optional header, footer, image and actions, and it's the building block of most Tabler pages.
 
-Organize content with flexible cards. Combine headers, footers, images, and actions to build sections that work on any screen size.
+Group content in cards. Combine headers, footers, images, and actions.
 
 Source: https://docs.tabler.io/ui/components/card
 
@@ -14,7 +14,7 @@ Source: https://docs.tabler.io/ui/components/card
 
 ## Default card
 
-Use the `.card` and `.card-body` classes to create a card and use it as the basis for a more advanced card design. A card groups related content in one box with a border and a background, and it's the building block of most Tabler pages.
+Use the `.card` class for the box and `.card-body` for its content. The card adds a border and a background.
 
 ```html
 <div class="card">
@@ -26,7 +26,7 @@ Use the `.card` and `.card-body` classes to create a card and use it as the basi
 
 ## Card padding
 
-You can change the padding of a newly created card. To do it, use the `.card-sm`, `.card-md` or `.card-lg` classes.
+Change the padding of a card with the `.card-sm`, `.card-md` or `.card-lg` classes.
 
 `.card-sm` fits small items such as widgets, and `.card-lg` gives long text more room. On small screens the padding shrinks on its own.
 
@@ -47,7 +47,7 @@ You can change the padding of a newly created card. To do it, use the `.card-sm`
 
 ## Card with title
 
-Add a title to your card by including the `.card-title` class within `.card-body`. You can also place the title inside the `.card-header` element to separate the title from the content with a horizontal line.
+Add a `.card-title` inside `.card-body` to give the card a title. To separate the title from the content with a horizontal line, put it in a `.card-header` instead.
 
 ```html
 <div class="card">
@@ -617,7 +617,7 @@ Tabs in a card header take `card-header-tabs`. For the pill style, use `card-hea
 Use `card-btn` for a full-width action at the bottom of a card. It gets a top border, centers its content and highlights on hover, so several of them side by side read as one button bar.
 
 ```html
-<div class="card" style="max-width: 20rem">
+<div class="card">
   <div class="card-body text-center">
     <span class="avatar avatar-xl mb-3" style="background-image: url(/static/avatars/029m.jpg)"></span>
     <div class="fw-medium">Egan Poetz</div>
@@ -674,14 +674,14 @@ Add one of the `card-rotate-*` classes to tilt a card slightly. Use it for a sta
 `card-code` replaces the card body when the card holds a code block. It removes the body padding and the border the highlighter adds, so the code sits flush against the card edges.
 
 ```html
-<div class="card" style="max-width: 24rem">
+<div class="card">
   <div class="card-header">
     <h3 class="card-title">Card with code</h3>
   </div>
   <div class="card-code">
-    <pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8;overflow-x:auto" tabindex="0" data-language="scss"><code><span class="line"><span style="color:#B392F0">.card-footer</span><span style="color:#E1E4E8"> {</span></span>
-<span class="line"><span style="color:#79B8FF">  background</span><span style="color:#E1E4E8">: </span><span style="color:#79B8FF">transparent</span><span style="color:#E1E4E8">;</span></span>
-<span class="line"><span style="color:#E1E4E8">}</span></span></code></pre>
+    <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="scss"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">.card-footer</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  background</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">transparent</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
   </div>
 </div>
 ```

@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/step.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/step.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `StepsBar`.
 
@@ -6,7 +6,7 @@
 
 > Steps show where the user is in a multi-step process: which steps are done, which one is active and which are left.
 
-Guide users through multi-step processes with a steps indicator. Show completed, active, and upcoming steps in a clear layout.
+Guide users through multi-step processes with a steps indicator. Show completed, active, and upcoming steps.
 
 Source: https://docs.tabler.io/ui/components/step
 
@@ -20,7 +20,7 @@ Use the `.steps` class for the list and `.step-item` for each step. The `active`
 <div class="steps">
   <a href="#" class="step-item"> Step 1 </a>
   <a href="#" class="step-item"> Step 2 </a>
-  <a href="#" class="step-item active"> Step 3 </a>
+  <a href="#" class="step-item active" aria-current="step"> Step 3 </a>
 </div>
 ```
 
@@ -30,7 +30,7 @@ Four steps, with the third one active:
 <div class="steps">
   <a href="#" class="step-item">Step 1</a>
   <a href="#" class="step-item">Step 2</a>
-  <a href="#" class="step-item active">Step 3</a>
+  <a href="#" class="step-item active" aria-current="step">Step 3</a>
   <span href="#" class="step-item">Step 4</span>
 </div>
 ```
@@ -59,7 +59,7 @@ A tracker with a tooltip on each step:
 <div class="steps">
   <a href="#" class="step-item" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 1 description"> Step 1 </a>
   <a href="#" class="step-item" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 2 description"> Step 2 </a>
-  <a href="#" class="step-item active" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 3 description"> Step 3 </a>
+  <a href="#" class="step-item active" aria-current="step" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 3 description"> Step 3 </a>
   <span href="#" class="step-item" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 4 description"> Step 4 </span>
 </div>
 ```
@@ -78,13 +78,13 @@ Two color schemes:
 <div class="steps steps-green">
   <a href="#" class="step-item">Step 1</a>
   <a href="#" class="step-item">Step 2</a>
-  <a href="#" class="step-item active">Step 3</a>
+  <a href="#" class="step-item active" aria-current="step">Step 3</a>
   <span href="#" class="step-item">Step 4</span>
 </div>
 <div class="steps steps-red">
   <a href="#" class="step-item">Step 1</a>
   <a href="#" class="step-item">Step 2</a>
-  <a href="#" class="step-item active">Step 3</a>
+  <a href="#" class="step-item active" aria-current="step">Step 3</a>
   <span href="#" class="step-item">Step 4</span>
 </div>
 ```
@@ -97,14 +97,14 @@ When there's no room for titles, use steps without them and put the details in t
 <div class="steps">
   <a href="#" class="step-item" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 1 description"></a>
   <a href="#" class="step-item" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 2 description"></a>
-  <a href="#" class="step-item active" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 3 description"></a>
+  <a href="#" class="step-item active" aria-current="step" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 3 description"></a>
   <span href="#" class="step-item" data-bs-toggle="tooltip" data-bs-placement="top" title="Step 4 description"></span>
 </div>
 ```
 
 ## Steps with numbers
 
-The `steps-counter` class shows a number in each step instead of a title.
+The `steps-counter` class shows the step number inside each dot.
 
 ```html
 <div class="steps steps-counter">...</div>
@@ -113,9 +113,9 @@ The `steps-counter` class shows a number in each step instead of a title.
 Numbered steps in another color:
 
 ```html
-<div class="steps steps-counter">
+<div class="steps steps-green steps-counter">
   <a href="#" class="step-item"></a>
-  <a href="#" class="step-item active"></a>
+  <a href="#" class="step-item active" aria-current="step"></a>
   <span href="#" class="step-item"></span>
   <span href="#" class="step-item"></span>
   <span href="#" class="step-item"></span>

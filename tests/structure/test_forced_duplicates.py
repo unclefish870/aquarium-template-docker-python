@@ -50,7 +50,11 @@ def test_the_database_images_of_compose_are_the_pinned_ones() -> None:
 def test_the_lock_file_covers_exactly_the_architectures_of_targets() -> None:
     """PLN-02: uv.lock is resolved, with wheels, for exactly the architectures the build makes."""
     chosen = _toml("config/build/targets.toml")["toolchain"]["architectures"]
-    expected = [f"sys_platform == 'linux' and platform_machine == '{arch}'" for arch in chosen]
+    expected = [
+        f"sys_platform == 'linux' and platform_machine == '{arch}'"
+        " and platform_python_implementation == 'CPython'"
+        for arch in chosen
+    ]
     uv = _toml("pyproject.toml")["tool"]["uv"]
     assert uv["environments"] == expected
     assert uv["required-environments"] == expected

@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/alert.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/alert.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. Feedback after an action is `notify()`, not an alert.
 
@@ -16,7 +16,7 @@ Source: https://docs.tabler.io/ui/components/alert
 
 An alert comes in four types: success, info, warning and danger. Pick the one that matches the message, so the color says at a glance whether something went right or wrong.
 
-Combine `alert` class with one of the following: `alert-success`, `alert-info`, `alert-warning`, `alert-danger` to get the alert that you need.
+Add one of `alert-success`, `alert-info`, `alert-warning` or `alert-danger` next to the `alert` class.
 
 Alert classes affect the color of all the text inside an alert. Use another class, e.g. `text-secondary` to change the color of the alert's content.
 
@@ -79,7 +79,7 @@ Alert classes affect the color of all the text inside an alert. Use another clas
 
 ## Alert links
 
-Add a link to your alert message to redirect users to the details they need to complete or additional information they should read. Use `alert-link` class to style the link and match the text color.
+Add a link to point users to details or further reading. Use the `alert-link` class to style the link in the alert's text color.
 
 ```html
 <div class="alert alert-danger" role="alert">
@@ -261,7 +261,7 @@ Put an [avatar](/ui/components/avatar) in the alert when the message is about a 
 
 Add [buttons](/ui/components/button) when the alert asks the user to do something, for example to confirm or to retry.
 
-Buttons don't inherit the alert's color, so you should set the proper class if you want it to be matched. For example, `btn-success` for `alert-success`.
+Buttons don't take the alert's color, so add the matching button class yourself, for example `btn-success` in an `alert-success`.
 
 ```html
 <div class="alert alert-success alert-dismissible" role="alert">
@@ -364,7 +364,7 @@ Links work here too. Both `alert-link` and `alert-action` follow the alert color
 
 ## Custom alert color
 
-You're not limited to the 4 default alert colors. You can use any [base color](/ui/base/colors) you want.
+You can use any [base color](/ui/base/colors), not only the four default alert colors.
 
 ```html
 <div class="alert alert-lime" role="alert">
@@ -392,6 +392,18 @@ You're not limited to the 4 default alert colors. You can use any [base color](/
   <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="close"></button>
 </div>
 ```
+
+## JavaScript
+
+Tabler closes an alert when a `data-bs-dismiss="alert"` button inside it is clicked. To close one from your own code, call `close()`. It returns a Promise that resolves after the fade ends and the alert is removed from the page, right after `closed.bs.alert` fires:
+
+```js
+const alert = tabler.Alert.getOrCreateInstance(el);
+await alert.close();
+document.getElementById('next-step')?.focus();
+```
+
+The Promise never rejects. It also resolves, without removing anything, when a listener called `preventDefault()` on `close.bs.alert`. To act only when the alert was removed, listen for `closed.bs.alert` instead.
 
 ## Accessibility
 

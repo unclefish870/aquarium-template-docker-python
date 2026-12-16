@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/ribbon.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/ribbon.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `TileCard`.
 
@@ -6,7 +6,7 @@
 
 > A ribbon is a small label pinned to the edge of a card, for a status such as new or featured.
 
-Highlight cards and other elements with ribbons. Change the position, color, and shape, or add icons and text to draw attention.
+Highlight cards and other elements with ribbons. Change the position, color, and shape, or add icons and text.
 
 Source: https://docs.tabler.io/ui/components/ribbon
 
@@ -30,14 +30,13 @@ Put a `.ribbon` element inside a card. It can hold an icon or a short text.
 
 ## Ribbon position
 
-You can change the position of a ribbon by adding one of the following classes to the element:
+By default, a ribbon sits on the end edge of its parent (the right edge in left-to-right layouts), near the top. You can change the position by adding one of the following classes to the element:
 
-- `ribbon-top` - moves it to the top
-- `ribbon-end` - moves it to the right
-- `ribbon-bottom` - moves it to the bottom
-- `ribbon-start` - moves it to the left
+- `ribbon-top` - moves it to the top edge, near the end
+- `ribbon-bottom` - moves it to the bottom of the end edge
+- `ribbon-start` - moves it to the start edge (the left edge in left-to-right layouts)
 
-Using multiple classes at once will give you more position options. For example, the following class: `.ribbon.ribbon-top.ribbon-start` will move the ribbon to the top left corner.
+You can combine `ribbon-start` with `ribbon-top` or `ribbon-bottom` for more positions. For example, `.ribbon.ribbon-top.ribbon-start` puts the ribbon on the top edge, near the start.
 
 ```html
 <div class="card">
@@ -97,6 +96,6 @@ Add `.ribbon-bookmark` to give the ribbon a bookmark shape.
 ## Accessibility
 
 - A ribbon is a short label placed over a card. Keep the text in the markup rather than in a background image, or it is lost to a screen reader.
-- Read the ribbon in the order it appears in the markup, not where it lands visually. Put it near the card title so it is announced with it.
+- A screen reader reads the ribbon where it is in the markup, not where it appears on screen. Put it near the card title so it is announced with it.
 - An icon-only ribbon needs an `aria-label`, or a `visually-hidden` word next to the icon.
 - The ribbon sits on top of the card, so check the contrast against whatever is behind it - a photo needs an overlay.

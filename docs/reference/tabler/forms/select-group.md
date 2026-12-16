@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/forms/select-group.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/forms/select-group.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Fields come from BootstrapVueNext's form components inside `useForm` (UI-08); these classes style them. A choice from many is `ComboBox`.
 
@@ -93,7 +93,7 @@ The label can hold an icon instead of text. The markup is the same, with an `.ic
 </label>
 ```
 
-The examples use [Tabler Icons](https://tabler.io/icons), which has 5491 free icons. Copy the SVG code into the label.
+The examples use [Tabler Icons](https://tabler.io/icons), which has 5525 free icons. Copy the SVG code into the label.
 
 ```html
 <div class="mb-3">

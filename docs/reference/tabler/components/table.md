@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/table.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/table.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Interactive tables are TanStack Table, plain display a `<table>`; both with `table`, `card-table` and `table-vcenter` inside `table-responsive`.
 
@@ -6,7 +6,7 @@
 
 > Tables lay out rows of data, with variants for responsive, sortable, selectable and sticky-header tables.
 
-Present data in clean, responsive tables. Add hover states, striped rows, sorting, and other options to improve readability.
+Present data in responsive tables. Add hover states, striped rows, sorting, and other options.
 
 Source: https://docs.tabler.io/ui/components/table
 
@@ -14,7 +14,7 @@ Source: https://docs.tabler.io/ui/components/table
 
 ## Basic table
 
-The basic table design has light padding and the presented data is separated with horizontal dividers. It helps provide users with all the necessary information, without overwhelming them with visuals.
+The basic table design has light padding and the presented data is separated with horizontal dividers.
 
 The `.table` class adds basic styling to a table:
 
@@ -438,6 +438,102 @@ Inside such a row you can swap content with `.on-checked` and `.on-unchecked`: t
   </tbody>
 </table>
 ```
+
+### Select all
+
+Add `data-bs-toggle="select-all"` to an element that wraps the table, and `data-bs-select-all-check` to the checkbox in the header. That checkbox then checks or unchecks every enabled row, and turns indeterminate while only some rows are selected. Hold <kbd>Shift</kbd> while clicking to select every row between two clicks.
+
+For bulk actions, put a `.selection-toolbar` before the table. Inside it, `.on-checked` shows while any row is selected and `.on-unchecked` while none is, so the toolbar can swap filters for a selection bar. JavaScript fills every `data-bs-select-all-count` element with the number of selected rows and every `data-bs-select-all-total` element with the number of rows.
+
+```html
+<div data-bs-toggle="select-all">
+  <div class="selection-toolbar border-bottom pb-2">
+    <div class="on-unchecked">
+      <span class="text-secondary">3 tasks</span>
+      <input type="text" class="form-control form-control-sm w-auto ms-auto" placeholder="Search…" aria-label="Search tasks" />
+    </div>
+    <div class="on-checked">
+      <span class="fw-medium" aria-live="polite">
+        <span data-bs-select-all-count="true">0</span> of <span data-bs-select-all-total="true">3</span> selected
+      </span>
+      <div class="btn-list ms-auto">
+        <button type="button" class="btn btn-sm">Archive</button>
+        <button type="button" class="btn btn-sm btn-ghost-danger">Delete</button>
+      </div>
+    </div>
+  </div>
+  <table class="table table-selectable">
+    <thead>
+      <tr>
+        <th class="w-1">
+          <input type="checkbox" class="form-check-input table-selectable-check" aria-label="Select all rows" data-bs-select-all-check="true" />
+        </th>
+        <th>Task</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>
+          <input type="checkbox" class="form-check-input table-selectable-check" aria-label="Select task" />
+        </td>
+        <td>Prepare the release notes</td>
+        <td>Done</td>
+      </tr>
+      <tr>
+        <td>
+          <input type="checkbox" class="form-check-input table-selectable-check" aria-label="Select task" />
+        </td>
+        <td>Review the pull request</td>
+        <td>In review</td>
+      </tr>
+      <tr>
+        <td>
+          <input type="checkbox" class="form-check-input table-selectable-check" aria-label="Select task" />
+        </td>
+        <td>Update the changelog</td>
+        <td>To do</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+```
+
+The same works for a `.list-group-selectable` list, or for any wrapper around the items: put `data-bs-toggle="select-all"` on the element that holds the checkboxes and the counters.
+
+#### Options
+
+| Option  | Type    | Default                                                   | Description                                                                               |
+| ------- | ------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `items` | string  | `'.table-selectable-check, .list-group-selectable-check'` | Selector of the item checkboxes. `.selection-toolbar` only reacts to the default classes. |
+| `range` | boolean | `true`                                                    | Shift-click selects every item between the last two clicked items.                        |
+
+#### JavaScript
+
+Tabler creates a `SelectAll` for every element matching `[data-bs-toggle="select-all"]` (or `[data-tblr-toggle="select-all"]`):
+
+```ts
+registerPlugin(SelectAll, { selector: SELECTOR_DATA_TOGGLE })
+```
+
+_Source: `core/js/src/select-all.ts`_
+
+When rows are added or removed, the header checkbox and the counters refresh on their own. Every item the plugin changes fires the usual `input` and `change` events, and `change.bs.selectAll` fires on the element with the selection:
+
+```javascript
+const table = document.querySelector('#invoices')
+table.addEventListener('change.bs.selectAll', (event) => {
+  console.log(event.count, event.total, event.selected)
+})
+```
+
+| Method          | Description                                                                          |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `getSelected()` | Returns the checked item checkboxes.                                                 |
+| `selectAll()`   | Checks every enabled item.                                                           |
+| `deselectAll()` | Unchecks every enabled item.                                                         |
+| `update()`      | Refreshes the header checkbox and the counters after items were checked by a script. |
+| `dispose()`     | Removes the listeners and the instance.                                              |
 
 ## Stacked table on small screens
 

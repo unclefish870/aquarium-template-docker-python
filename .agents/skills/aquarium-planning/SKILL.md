@@ -42,8 +42,9 @@ questions per round does not apply here.
    It decides only the conversation and the records; documents and interface languages are asked later (PLN-05).
 2. **Kind of start**: build a new program, convert an existing one, or extend an existing one. Extending always
    converts first (PLN-17); a program without a web interface gets one (UI-01): say so.
-3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
-   other. The template brings no files for them; the agent writes them in the setup step (CTR-12, SET-06).
+3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose
+   (at home or on a server in the cloud, always as one container), other. The template brings no files for them; the
+   agent writes them in the setup step (CTR-12, SET-06).
 4. **Architecture**: x86-64 only, ARM64 only, or both. A preference: the three as equals with their consequences, plus how to find out what the devices use; no recommendation.
 5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05). Say with
    it, plainly, that a local model works too: no API budget and no token cost, but slower, and on complex tasks the

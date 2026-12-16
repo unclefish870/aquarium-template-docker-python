@@ -12,13 +12,14 @@
   {% if assets.stylesheet %}<link rel="stylesheet" href="{{ assets.stylesheet }}">{% endif %}
   {% block head %}{% endblock %}
   {% block scripts %}
-  {# htmx without eval and without inline styles, so that the CSP stays 'self' (UI-03, SEC-08). Every answer is swapped, errors too: a form shows its message; an error page replaces the whole page (middleware.whole_page). The islands have no htmx: htmx and Vue never change the same page. #}
-  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "selfRequestsOnly": true, "responseHandling": [{"code": "204", "swap": false}, {"code": "[2-5]..", "swap": true}]}'>
+  {# htmx without inline styles and only against the program itself, so that the CSP stays 'self' (UI-03, SEC-08); the CSP refuses eval and inline scripts, so no `hx-on` or `js:` value ever runs. Every answer is swapped but 204 and 304, errors too: a form shows its message; an error page replaces the whole page (middleware.whole_page). The islands have no htmx: htmx and Vue never change the same page. #}
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false, "mode": "same-origin", "noSwap": [204, 304]}'>
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   {% if assets.pages %}<script type="module" src="{{ assets.pages }}"></script>{% endif %}
   {% endblock %}
 </head>
-<body{% block body_attributes %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% endblock %}>
+{# htmx passes an attribute on to the elements inside only when it says :inherited. #}
+<body{% block body_attributes %} hx-headers:inherited='{"X-CSRFToken": "{{ csrf_token }}"}'{% endblock %}>
   {# Tabler's page; the centered pages add page-center (panel.html). #}
   <div id="page" class="page{% block page %}{% endblock %}">
     <a class="skip-link visually-hidden-focusable" href="#main">{% t "web.skip" %}</a>

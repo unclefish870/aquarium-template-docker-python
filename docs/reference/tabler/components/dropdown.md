@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/dropdown.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/dropdown.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -6,7 +6,7 @@
 
 > A dropdown is a menu that opens from a button or a link and holds options or actions, so the toolbar stays short.
 
-Build dropdown menus that reveal lists of options or actions. Add icons, dividers, and custom triggers to keep the interface clean.
+Build dropdown menus that reveal lists of options or actions. Add icons, dividers, and custom triggers.
 
 Source: https://docs.tabler.io/ui/components/dropdown
 
@@ -147,20 +147,20 @@ A [badge](/ui/components/badge) in an item shows a count or a status next to it.
 
 ## Dropdown with checkboxes
 
-Items can hold [checkboxes](/ui/forms/elements), which makes a dropdown work as a filter.
+Items can hold [checkboxes](/ui/forms/elements), which makes a dropdown work as a filter. Add `data-bs-auto-close="outside"` to the toggle, so the menu stays open while options are picked.
 
 ```html
 <div class="dropdown">
-  <a href="#" class="btn dropdown-toggle" data-bs-toggle="dropdown">Open dropdown</a>
+  <a href="#" class="btn dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">Open dropdown</a>
   <div class="dropdown-menu">
     <label class="dropdown-item">
-      <input class="form-check-input m-0 me-2" type="radio" /> Option 1
+      <input class="form-check-input m-0" type="checkbox" /> Option 1
     </label>
     <label class="dropdown-item">
-      <input class="form-check-input m-0 me-2" type="radio" /> Option 2
+      <input class="form-check-input m-0" type="checkbox" /> Option 2
     </label>
     <label class="dropdown-item">
-      <input class="form-check-input m-0 me-2" type="radio" /> Option 3
+      <input class="form-check-input m-0" type="checkbox" /> Option 3
     </label>
   </div>
 </div>
@@ -173,7 +173,7 @@ Add `dropdown-menu-dark` to the menu for a dark menu on a light page.
 ```html
 <div class="dropdown">
   <a href="#" class="btn dropdown-toggle" data-bs-toggle="dropdown">Open dropdown</a>
-  <div class="dropdown-menu dropdown-menu-arrow bg-dark text-white">
+  <div class="dropdown-menu dropdown-menu-dark dropdown-menu-arrow">
     <span class="dropdown-header">Dropdown header</span>
     <a class="dropdown-item" href="#">
       <svg xmlns="http://www.w3.org/2000/svg" class="icon dropdown-item-icon" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -282,21 +282,18 @@ Nest a dropdown inside a menu item and add `dropend` to open the child menu to t
 Tabler automatically initializes all elements with `data-bs-toggle="dropdown"` on page load. This is the code that runs:
 
 ```ts
-onDOMContentLoaded(() => {
-  for (const dropdownTriggerEl of document.querySelectorAll<HTMLElement>('[data-bs-toggle="dropdown"], [data-tblr-toggle="dropdown"]')) {
-    try {
-      const options = {
-        boundary: Manipulator.getDataAttribute(dropdownTriggerEl, 'boundary') === 'viewport' ? document.documentElement : ('clippingParents' as const),
-      }
-      Dropdown.getOrCreateInstance(dropdownTriggerEl, options)
-    } catch (error) {
-      console.error(error)
-    }
-  }
+registerPlugin(Dropdown, {
+  selector: '[data-bs-toggle="dropdown"], [data-tblr-toggle="dropdown"]',
+  when: 'ready',
+  config: (element) => ({
+    boundary: dataOption(element, 'boundary') === 'viewport' ? document.documentElement : ('clippingParents' as const),
+  }),
 })
 ```
 
 _Source: `core/js/src/dropdown.ts`_
+
+Options can also be set together as JSON in `data-bs-config`, for example `data-bs-config='{"boundary": "viewport"}'`. A separate `data-bs-*` attribute wins over the same key in it.
 
 To use your own options, create the instance yourself. It replaces the one Tabler created, so only your options apply:
 
@@ -307,10 +304,22 @@ new tabler.Dropdown(el, { autoClose: 'outside' });
 
 To read or control the existing instance without changing its options, use `tabler.Dropdown.getInstance(el)` or `tabler.Dropdown.getOrCreateInstance(el)`.
 
+### Promise return values
+
+`show()`, `hide()` and `toggle()` return a Promise that resolves right after `shown.bs.dropdown` or `hidden.bs.dropdown` fires. The menu has no transition, so this happens right away. Use it to run code after the dropdown has finished opening or closing:
+
+```js
+const dropdown = tabler.Dropdown.getOrCreateInstance(el);
+await dropdown.show();
+menu.querySelector('.dropdown-item')?.focus();
+```
+
+The Promise never rejects. It also resolves, without doing anything, when the call has no effect: the menu is already open or closed, the toggle is disabled, or a listener called `preventDefault()` on `show.bs.dropdown` or `hide.bs.dropdown`. To act only when the dropdown has changed state, listen for `shown.bs.dropdown` or `hidden.bs.dropdown` instead.
+
 ## Accessibility
 
 - The trigger must be a `button`, or an `a` with an `href`. Bootstrap toggles `aria-expanded` on it for you, so do not set it by hand.
-- Bootstrap moves focus into the menu and supports the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>Escape</kbd>. That only works while the items are `.dropdown-item` elements inside `.dropdown-menu`.
+- Focus stays on the trigger when the menu opens. <kbd>ArrowDown</kbd> and <kbd>ArrowUp</kbd> move through the items, and <kbd>Escape</kbd> closes the menu and returns focus to the trigger. That only works while the items are `.dropdown-item` elements inside `.dropdown-menu`.
 - An icon-only trigger needs an `aria-label`. The caret is decorative and carries no name.
 - A dropdown used as a menu of actions should hold `button` items; one used for navigation should hold links. Mixing them makes the keyboard behavior inconsistent.
 - Use `.dropdown-header` for a group title and `.dropdown-divider` for a separator, rather than styling a plain item to look like one.

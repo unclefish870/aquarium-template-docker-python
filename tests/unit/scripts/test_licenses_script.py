@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from dataclasses import replace
 from pathlib import Path
 
@@ -188,9 +189,12 @@ def test_a_missing_or_stale_debian_inventory_stops_the_inventory(tmp_path: Path)
 
 
 def test_cpython_names_the_archive_of_each_image_architecture() -> None:
+    # The Python of the repository, which the inventory in bundled_runtime.toml was written for.
+    targets_file = ROOT / "config/build/targets.toml"
+    python = tomllib.loads(targets_file.read_text(encoding="utf-8"))["python"]
     targets = {
         "toolchain": {"architectures": ["x86_64", "aarch64"]},
-        "python": {"version": "3.15.2", "build": "20261123"},
+        "python": {"version": python["version"], "build": python["build"]},
         "file": [
             {"kind": "python", "arch": "aarch64", "source": "https://example.org/aarch64.tar.gz"},
             {"kind": "python", "arch": "x86_64", "source": "https://example.org/x86.tar.gz"},

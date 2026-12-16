@@ -1257,8 +1257,9 @@ questions per round does not apply here.
    It decides only the conversation and the records; documents and interface languages are asked later (PLN-05).
 2. **Kind of start**: build a new program, convert an existing one, or extend an existing one. Extending always
    converts first (PLN-17); a program without a web interface gets one (UI-01): say so.
-3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
-   other. The template brings no files for them; the agent writes them in the setup step (CTR-12, SET-06).
+3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose
+   (at home or on a server in the cloud, always as one container), other. The template brings no files for them; the
+   agent writes them in the setup step (CTR-12, SET-06).
 4. **Architecture**: x86-64 only, ARM64 only, or both. A preference: the three as equals with their consequences, plus how to find out what the devices use; no recommendation.
 5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files (SET-05). Say with
    it, plainly, that a local model works too: no API budget and no token cost, but slower, and on complex tasks the
@@ -1503,8 +1504,11 @@ PLN-07 says when the tool shows fewer questions or options than they need.
    extension in its own milestone (PLN-17); a program that already follows the current standard goes straight to the
    extension. An existing program without a web interface gets one (UI-01); the assistant says so here.
 3. **Deployment targets** (`deployment_targets`, fact, multiple choice): every system the program will run on, for
-   example Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, or another one. The agent writes
-   the file for each in the setup step (CTR-12, SET-06); for another system it reads that system's documentation.
+   example Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, or another one. A server in the
+   cloud (a VPS, a root server, a provider's virtual machine) is plain Docker/Compose: one container, a reverse proxy in
+   front, `/config` on a disk of the server; several copies behind a load balancer are no target (CTR-15). The agent
+   writes the file for each in the setup step (CTR-12, SET-06); for another system it reads that system's
+   documentation.
 4. **Architecture** (`architecture`, preference): the architectures the program is built for: x86-64 only, ARM64 only,
    or both. The three are equal options, each with its consequences: one architecture builds faster and keeps the
    toolchain and the lock file smaller, but the image runs only on devices of that kind; both run everywhere and cost

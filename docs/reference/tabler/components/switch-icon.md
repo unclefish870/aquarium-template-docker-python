@@ -1,10 +1,10 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/switch-icon.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/switch-icon.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Only the theme switch of the frame uses it.
 
 # Switch icon
 
-> The Switch Icon component is used to create a transition between two icons. You can use any icon, both line and filled version.
+> A switch icon swaps between two icons with an animation when it's toggled. Any icon works, in the outline or the filled version.
 
 Animate a smooth transition between two icons with the switch icon component - useful for likes, toggles, and favorite buttons.
 
@@ -35,7 +35,7 @@ The icon transition is triggered by adding an `.active` class to the `switch-ico
 
 ## Switch animations
 
-You can also add a fancy animation to add variety to your button. See demo below:
+Add an animation class, such as `.switch-icon-fade`, `.switch-icon-scale` or `.switch-icon-flip`, to change how the icons swap:
 
 ```html
 <button type="button" class="switch-icon" data-bs-toggle="switch-icon" aria-pressed="false" aria-label="Select">
@@ -280,7 +280,7 @@ The event bubbles, so one listener on a list can serve all of its buttons.
 Tabler wraps the button in a `SwitchIcon` component that works like the Bootstrap components: it is created once per element and stored on it. On page load Tabler creates one for every element with `data-bs-toggle="switch-icon"`, and a click toggles the `active` class and `aria-pressed`. This is the code that runs:
 
 ```ts
-initAll(SELECTOR_DATA_TOGGLE, SwitchIcon)
+registerPlugin(SwitchIcon, { selector: SELECTOR_DATA_TOGGLE })
 ```
 
 _Source: `core/js/src/switch-icon.ts`_

@@ -1,12 +1,12 @@
-<!-- Tabler documentation, @tabler/core@1.7.5 (commit 4257ebcd1cd5), from https://docs.tabler.io/ui/components/datagrid.md. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/datagrid.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `KeyValueGrid`.
 
 # Data grid
 
-> Use the data grid component to display detailed information about your product. The data is displayed as a column of items consisting of a title and content.
+> A data grid lays out label and value pairs in a grid that reflows to the available width. Use it for detail panels and summaries.
 
-Display labeled data in a compact datagrid - a responsive list of title and content pairs, ideal for detail panels and summaries.
+Display label and value pairs in a datagrid, a responsive grid that fits as many columns as the width allows.
 
 Source: https://docs.tabler.io/ui/components/datagrid
 
@@ -37,7 +37,7 @@ The datagrid is a CSS grid that fits as many columns as the available width allo
 
 ## Content types
 
-A value is a plain container, so it takes anything: text, [avatars](/ui/components/avatar), [statuses](/ui/components/status), icons or [form controls](/ui/forms/elements). Mixing them keeps a detail panel compact.
+A value is a plain container, so it takes anything: text, [avatars](/ui/components/avatar), [statuses](/ui/components/status), icons or [form controls](/ui/forms/elements).
 
 ```html
 <div class="datagrid">
@@ -235,7 +235,7 @@ Add a `.datagrid-cols-{n}` class to keep the same number of columns at any conta
 </div>
 ```
 
-A single column works well in a narrow sidebar or an offcanvas.
+Use a single column in a narrow sidebar or an offcanvas.
 
 ```html
 <div class="datagrid datagrid-cols-1">
@@ -292,6 +292,8 @@ Lower `--tblr-datagrid-padding` to make a dense datagrid. The same value is used
 ```
 
 ## Examples
+
+The examples below show a datagrid in a card and with other components as values: statuses, badges, progress bars and clipboard buttons.
 
 ### Inside a card
 

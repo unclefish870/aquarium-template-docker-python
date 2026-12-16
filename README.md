@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/django-6.1-0c4b33" alt="Django 6.1">
   <img src="https://img.shields.io/badge/granian-2.8-ce422b" alt="Granian 2.8">
   <img src="https://img.shields.io/badge/vue-3.5-42b883" alt="Vue 3.5">
-  <img src="https://img.shields.io/badge/tabler-1.7-066fd1" alt="Tabler 1.7">
+  <img src="https://img.shields.io/badge/tabler-1.8-066fd1" alt="Tabler 1.8">
 </p>
 
 <p align="center">
@@ -762,7 +762,7 @@ the beginning. The full table is in [docs/troubleshooting.md](docs/troubleshooti
 </details>
 
 Where your program will run is one of the first questions your agent asks: Unraid, TrueNAS SCALE, Synology,
-Portainer, CasaOS or plain Docker Compose. The template ships no ready-made files for these systems. Your agent
+Portainer, CasaOS, plain Docker Compose or a server in the cloud. The template ships no ready-made files for these systems. Your agent
 writes them for your program in the setup step, by fixed rules, and
 [docs/installation.md](docs/installation.md#running-on-another-system) names the values each system needs.
 
@@ -791,7 +791,10 @@ with every version, security fixes first: see Updating under [Working with it](#
 and the documents in [`docs/`](docs).
 
 **Limits you should know.** Aquarium programs compute on the CPU only, and one container works with the data of one
-installation at a time, so there is no scaling across several machines. The internal data needs a local disk.
+installation at a time, so there is no scaling across several machines. It runs on a server in the cloud as well as at
+home, but always as that one container: a lock refuses a second one on the same data, so it does not go behind a load
+balancer as several copies ([docs/installation.md](docs/installation.md#a-server-in-the-cloud)). For that, Atoll is
+planned. The internal data needs a local disk.
 The external databases it supports are PostgreSQL, MariaDB, MySQL and a SQLite file; another one needs an adapter first.
 
 ## FAQ
