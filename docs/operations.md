@@ -382,6 +382,10 @@ type error E-3F9A
 The roles `operate` and `admin` may read the events, a custom role if it allows `dir event` and `type error`; so may an
 access from outside with such a role (UI-18).
 
+Whether the computer itself is fit, its Docker engine, kernel, memory, clock, room on the disks and the project's
+leftovers in Docker, `scripts/doctor` checks on the host, before the first start and whenever the program stops for a
+reason the commands above do not show: [installation.md](installation.md#checking-a-computer).
+
 <!-- aquarium:begin block external-access -->
 An AI agent on the same computer reads them through a local MCP server with the profile `operate` or `admin`:
 `docker exec -i <container> aquarium mcp --profile operate`. With the default profile `read` it sees `status`, `health`
