@@ -2475,7 +2475,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | AI agents through MCP | calls beyond what the user intended | profiles, annotations, `yes` argument, logging (MCP) |
 | Programs from outside (block `external-access`) | a stolen or guessed token, an access with more rights than it needs, a token read on a plain connection, a forgotten access that still works | a bearer token only below `/api/v1/`, one role per access within its user's and never `admin`, never `reauthenticate` or managing accesses, hashes only, an expiry and revocation, the throttle, HTTPS or a plain warning, every access and call in the audit (UI-18, SEC-07, SEC-09) |
 | Services the program calls | an address that leads into the home network's router or a cloud's metadata, a redirect elsewhere, a token in a log line, a command sent twice, a huge or hostile answer | one way with only the connection's host, no redirect to another host, no loopback or link-local address, time limits, a limited answer read as foreign input, retries only of what does no harm twice, the secret masked and encrypted, administrators only (UI-20) |
-| Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions, only `fetch` with network, pip-audit and npm audit |
+| Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions (a security fix at once), only `fetch` with network, pip-audit and npm audit |
 | The program's own errors | half-written files | atomic writes, backup before migrations |
 
 **Why.** A threat model lets agents reason about cases no rule lists. Every countermeasure in this file traces back to
@@ -2855,7 +2855,8 @@ the build packages whose own code goes into the browser's files, such as Vite's 
 Workbox modules; the gate checks both), without a fixed version the depending packages accept, in a package that never
 runs on input from outside, with
 its reason and a review date, and as a row in `docs/security.md`; above that, after the review date or once no longer
-reported, it stops the gate.
+reported, it stops the gate. An advisory with a fixed version the depending packages accept is never an exception, in
+npm or Python: the package is updated at once, without the waiting time (CTR-05, REL-02).
 
 pip-audit checks every package of `uv.lock` (`scripts/python_audit.py`). An advisory of a Python package passes only
 as a `[[python_exception]]` in the same file: no fixed version exists, the program never takes the affected path, and
@@ -3059,8 +3060,8 @@ else is a question naming `package@version`.
 
 **An advisory of a Python package:**
 
-1. A fixed version exists that the lock can take: update that one package as `aquarium-stack` describes. A security
-   update may skip the five days' wait for that package alone, with its reason in `records/decisions.md`.
+1. A fixed version exists that the lock can take: update that one package at once, as `aquarium-stack` describes. A
+   security fix never waits the five days: it skips the wait for that package alone (CTR-05).
 2. No fixed version: find whether the program takes the affected path. If it never does, and a test of the
    repository proves it, add a `[[python_exception]]` to `config/build/audit_exceptions.toml` with the advisory's ID,
    the package, the reason, the test (`guard`) and a review date, and a row under "Accepted advisories" in
@@ -3829,10 +3830,16 @@ in something unchecked would multiply.
 
 - **Waiting time.** A package that is added or updated takes only versions published at least 5 days earlier:
   `exclude-newer = "5 days"` in `[tool.uv]` of `pyproject.toml` and `min-release-age=5` in `frontend/.npmrc`. The lock
-  files themselves are installed as they are (`uv sync --frozen`, `npm ci`). A security update or other deliberate
-  decision may skip the wait for one package with a one-time command-line switch (`uv add` or `uv lock --upgrade-package`
-  with `--exclude-newer-package <name>=false`; npm: `npm install --save-exact --min-release-age=0`), never by leaving a
-  temporary exception in `pyproject.toml`, with the reason in `records/decisions.md`.
+  files themselves are installed as they are (`uv sync --frozen`, `npm ci`).
+- **A security fix never waits.** When the npm audit, pip-audit or a Dependabot alert names an advisory, of any
+  severity, for a package in a lock file, that package is updated at once to the smallest version that fixes it,
+  without the waiting time, on its own and without other updates (REL-02); its checksums, the audits, the license audit
+  and the tests apply as always. The wait is skipped for that package with a one-time command-line switch: `uv add` or
+  `uv lock --upgrade-package <name>` with `--exclude-newer-package <name>=false`; npm `npm install --save-exact
+  <name>@<version> --min-release-age=0`, or for a package only the lock file names `npm update <name>
+  --package-lock-only --min-release-age=0`. Never by leaving a temporary exception in `pyproject.toml` or
+  `frontend/.npmrc`. Any other decision to skip the wait for one package goes the same way, with its reason in
+  `records/decisions.md`.
 - **No fallback.** The snapshot is apt's only source, uv uses only PyPI (and for a self-provided package only its
   file of the release's attachments, through `[tool.uv.sources]`, REL-03) and npm only its registry. A source that cannot
   be reached stops the build (apt with `--error-on=any`); nothing falls back to a moving archive or another index.
@@ -3854,7 +3861,9 @@ images stay usable in any case. The full reasoning, with its costs, is in `docs/
 **Rejected alternatives.** "Archive every package in a release of our own": GitHub allows 1000 files per release, every
 update would need a new release before it builds, and projects would update less often (REL-01). "Pin versions without
 checksums": a replaced file would go unnoticed. "Take a new version at once": a compromised release would reach the
-build before anyone noticed. "Fall back to the current Debian archive when the snapshot is down": the build would take
+build before anyone noticed. "Let a security fix wait as well": a published advisory is a known hole that anyone can
+read about, while a compromised release is a possible one; the fix touches one package, and the audits and tests check
+it. "Fall back to the current Debian archive when the snapshot is down": the build would take
 packages nobody pinned. "Load model files when the container starts": the start would depend on the network and on a
 source that may change or vanish; the image would no longer be complete.
 
@@ -6505,8 +6514,8 @@ scripts/dev uv remove <name>                     # npm: npm uninstall <name>
   once and builds nothing (`required-environments`, `no-build`): a missing wheel for one architecture or for the
   image's Python stops `uv add`. That is the signal for W5, not for building it yourself.
 - **The waiting time:** only versions published at least 5 days ago (`exclude-newer = "5 days"`,
-  `min-release-age=5`). A security fix that cannot wait skips it for its one package with a one-time switch, the
-  reason in `records/decisions.md` (§6).
+  `min-release-age=5`). A security fix never waits: it skips the wait for its one package with a one-time switch
+  (CTR-05, §6).
 - **The owner:** the package goes into the list of its owner in `config/build/blocks.toml`, `[core]` for the
   program's own: `requirements` for the runtime, `requirements_dev` for the dev stage, `npm` for the frontend. The
   Python lists are complete: every package the lock reaches from the pins, the transitive ones too
@@ -6555,8 +6564,8 @@ How to find a license, the entries and what the audit's messages mean: [guide-li
   touches and `scripts/gates fast`, report old and new version and what changed.
 - **A major version of a tool of the package** changes the rules of use the skills describe; it goes with the user's
   decision and a milestone of its own.
-- **A security advisory:** a fixed version the lock can take is updated at once, past the waiting time if needed;
-  without one, the exception path of SEC-13 (`aquarium-security`).
+- **A security advisory:** a fixed version the lock can take is updated at once, of any severity, past the waiting
+  time if needed; without one, the exception path of SEC-13 (`aquarium-security`).
 - **Python, Node.js, the tools, the browser, the Debian snapshot:** the version in `config/build/targets.toml`, then
   `scripts/update_toolchain update`, which loads and checks the files and rewrites their entries and the license
   inventories (REL-02); new archived files are uploaded only with the user's permission (GIT-10).
@@ -7781,14 +7790,15 @@ scripts/dev bash -c 'cd frontend && npm install --save-exact <name>@<version>'
 A direct Python dependency is pinned with `==` in `pyproject.toml`: move the pin with `uv add <name>==<version>`;
 `--upgrade-package` moves what the pins allow, which is how a transitive package is updated.
 
-**Skipping the waiting time for one package** is for a security fix that cannot wait, or another deliberate decision
-of the user, with the reason in `records/decisions.md`. It is a one-time switch, never a line in `pyproject.toml` or
-`frontend/.npmrc`:
+**Skipping the waiting time for one package** is for every security fix, which never waits (CTR-05), and for another
+deliberate decision of the user, that one with its reason in `records/decisions.md`. It is a one-time switch, never a
+line in `pyproject.toml` or `frontend/.npmrc`:
 
 ```bash
 scripts/dev uv add --exclude-newer-package <name>=false <name>==<version>
 scripts/dev uv lock --upgrade-package <name> --exclude-newer-package <name>=false
 scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0 <name>@<version>'
+scripts/dev bash -c 'cd frontend && npm update <name> --package-lock-only --min-release-age=0'  # only in the lock file
 ```
 
 `uv.lock` remembers the switch (`[options.exclude-newer-package]`). Until the 5 days of that version have passed,
@@ -7895,8 +7905,8 @@ for new archived files only with the user's permission (GIT-10). A compiled whee
 
 | Situation | Way |
 | --- | --- |
-| a fixed version exists that the pins allow | update that one package now; past the waiting time with the one-time switch when the fix is younger than 5 days; the reason in `records/decisions.md` |
-| the fixed version is in a transitive package | `uv lock --upgrade-package <transitive>`; for npm, update the direct package that pulls it in to a version that accepts the fix |
+| a fixed version exists that the pins allow | update that one package now, of any severity, without other updates; past the waiting time with the one-time switch when the fix is younger than 5 days; the advisory's ID in the commit message |
+| the fixed version is in a transitive package | `uv lock --upgrade-package <transitive>`; for npm `npm update <transitive> --package-lock-only` when the depending packages already accept the fix, otherwise update the direct package that pulls it in to a version that accepts it |
 | only a new major of the direct package has the fix | the user decides (§1, major versions); until then the exception path if it qualifies |
 | no fixed version, or none the depending packages accept | the exception path of SEC-13 (`config/build/audit_exceptions.toml`, a row in `docs/security.md`, a review date; for Python a `guard` test that proves the affected path is never taken) |
 
@@ -9509,7 +9519,10 @@ Direct dependencies are pinned exactly (`==` in `pyproject.toml`, exact versions
 time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`),
 npm packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting
 time; `scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
-project without GitHub has none. The base image, uv and the database servers are not Dependabot's: their digests live in
+project without GitHub has none. A security fix does not wait (CTR-05): when the npm audit, pip-audit or a Dependabot
+alert names an advisory for a package in a lock file, the agent updates that package at once to the smallest version
+that fixes it, in a change of its own without other updates, and names the advisory in the commit message.
+Dependabot's security updates are not under the cooldown either: GitHub applies it to version updates only. The base image, uv and the database servers are not Dependabot's: their digests live in
 `config/build/targets.toml` and follow `scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are
 the dev image's own tools (`repo: local`). Dependabot pull requests receive a read-only token and change only the lock
 or pinning files; with the GitHub CI they build the dev image from those files in the CI cache without pushing an
@@ -9536,7 +9549,7 @@ their own, so `targets.toml` keeps their checksums.
 
 **Rejected alternatives.** "A toolchain release for every package update": Dependabot's pull requests would stay red
 until someone uploaded it, and projects would update less often. "Edit a lock file by hand": its checksums would no
-longer come from the registry. "Update at once, without the cooldown": see CTR-05.
+longer come from the registry. "Update at once, without the cooldown": see CTR-05; only a security fix does.
 
 **Applies when.** Every dependency update.
 

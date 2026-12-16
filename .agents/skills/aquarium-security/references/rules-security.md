@@ -21,7 +21,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | AI agents through MCP | calls beyond what the user intended | profiles, annotations, `yes` argument, logging (MCP) |
 | Programs from outside (block `external-access`) | a stolen or guessed token, an access with more rights than it needs, a token read on a plain connection, a forgotten access that still works | a bearer token only below `/api/v1/`, one role per access within its user's and never `admin`, never `reauthenticate` or managing accesses, hashes only, an expiry and revocation, the throttle, HTTPS or a plain warning, every access and call in the audit (UI-18, SEC-07, SEC-09) |
 | Services the program calls | an address that leads into the home network's router or a cloud's metadata, a redirect elsewhere, a token in a log line, a command sent twice, a huge or hostile answer | one way with only the connection's host, no redirect to another host, no loopback or link-local address, time limits, a limited answer read as foreign input, retries only of what does no harm twice, the secret masked and encrypted, administrators only (UI-20) |
-| Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions, only `fetch` with network, pip-audit and npm audit |
+| Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions (a security fix at once), only `fetch` with network, pip-audit and npm audit |
 | The program's own errors | half-written files | atomic writes, backup before migrations |
 
 **Why.** A threat model lets agents reason about cases no rule lists. Every countermeasure in this file traces back to
@@ -401,7 +401,8 @@ the build packages whose own code goes into the browser's files, such as Vite's 
 Workbox modules; the gate checks both), without a fixed version the depending packages accept, in a package that never
 runs on input from outside, with
 its reason and a review date, and as a row in `docs/security.md`; above that, after the review date or once no longer
-reported, it stops the gate.
+reported, it stops the gate. An advisory with a fixed version the depending packages accept is never an exception, in
+npm or Python: the package is updated at once, without the waiting time (CTR-05, REL-02).
 
 pip-audit checks every package of `uv.lock` (`scripts/python_audit.py`). An advisory of a Python package passes only
 as a `[[python_exception]]` in the same file: no fixed version exists, the program never takes the affected path, and

@@ -52,14 +52,15 @@ scripts/dev bash -c 'cd frontend && npm install --save-exact <name>@<version>'
 A direct Python dependency is pinned with `==` in `pyproject.toml`: move the pin with `uv add <name>==<version>`;
 `--upgrade-package` moves what the pins allow, which is how a transitive package is updated.
 
-**Skipping the waiting time for one package** is for a security fix that cannot wait, or another deliberate decision
-of the user, with the reason in `records/decisions.md`. It is a one-time switch, never a line in `pyproject.toml` or
-`frontend/.npmrc`:
+**Skipping the waiting time for one package** is for every security fix, which never waits (CTR-05), and for another
+deliberate decision of the user, that one with its reason in `records/decisions.md`. It is a one-time switch, never a
+line in `pyproject.toml` or `frontend/.npmrc`:
 
 ```bash
 scripts/dev uv add --exclude-newer-package <name>=false <name>==<version>
 scripts/dev uv lock --upgrade-package <name> --exclude-newer-package <name>=false
 scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0 <name>@<version>'
+scripts/dev bash -c 'cd frontend && npm update <name> --package-lock-only --min-release-age=0'  # only in the lock file
 ```
 
 `uv.lock` remembers the switch (`[options.exclude-newer-package]`). Until the 5 days of that version have passed,
@@ -166,8 +167,8 @@ for new archived files only with the user's permission (GIT-10). A compiled whee
 
 | Situation | Way |
 | --- | --- |
-| a fixed version exists that the pins allow | update that one package now; past the waiting time with the one-time switch when the fix is younger than 5 days; the reason in `records/decisions.md` |
-| the fixed version is in a transitive package | `uv lock --upgrade-package <transitive>`; for npm, update the direct package that pulls it in to a version that accepts the fix |
+| a fixed version exists that the pins allow | update that one package now, of any severity, without other updates; past the waiting time with the one-time switch when the fix is younger than 5 days; the advisory's ID in the commit message |
+| the fixed version is in a transitive package | `uv lock --upgrade-package <transitive>`; for npm `npm update <transitive> --package-lock-only` when the depending packages already accept the fix, otherwise update the direct package that pulls it in to a version that accepts it |
 | only a new major of the direct package has the fix | the user decides (§1, major versions); until then the exception path if it qualifies |
 | no fixed version, or none the depending packages accept | the exception path of SEC-13 (`config/build/audit_exceptions.toml`, a row in `docs/security.md`, a review date; for Python a `guard` test that proves the affected path is never taken) |
 

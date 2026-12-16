@@ -69,7 +69,10 @@ Direct dependencies are pinned exactly (`==` in `pyproject.toml`, exact versions
 time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`),
 npm packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting
 time; `scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
-project without GitHub has none. The base image, uv and the database servers are not Dependabot's: their digests live in
+project without GitHub has none. A security fix does not wait (CTR-05): when the npm audit, pip-audit or a Dependabot
+alert names an advisory for a package in a lock file, the agent updates that package at once to the smallest version
+that fixes it, in a change of its own without other updates, and names the advisory in the commit message.
+Dependabot's security updates are not under the cooldown either: GitHub applies it to version updates only. The base image, uv and the database servers are not Dependabot's: their digests live in
 `config/build/targets.toml` and follow `scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are
 the dev image's own tools (`repo: local`). Dependabot pull requests receive a read-only token and change only the lock
 or pinning files; with the GitHub CI they build the dev image from those files in the CI cache without pushing an
@@ -96,7 +99,7 @@ their own, so `targets.toml` keeps their checksums.
 
 **Rejected alternatives.** "A toolchain release for every package update": Dependabot's pull requests would stay red
 until someone uploaded it, and projects would update less often. "Edit a lock file by hand": its checksums would no
-longer come from the registry. "Update at once, without the cooldown": see CTR-05.
+longer come from the registry. "Update at once, without the cooldown": see CTR-05; only a security fix does.
 
 **Applies when.** Every dependency update.
 

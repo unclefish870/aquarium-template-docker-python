@@ -91,8 +91,8 @@ dev = [
 # Python packages come from PyPI only, through uv.lock (CTR-05): resolved for Linux on the architectures of
 # [toolchain] in config/build/targets.toml (forced duplicate, kept equal by a consistency test), only wheels, and only
 # versions published at least 5 days ago, so that a compromised release is usually found and pulled before it reaches
-# a build (REL-02). A deliberate exception skips the wait once on the command line with
-# `--exclude-newer-package <name>=false`, keeping this file free of temporary entries.
+# a build (REL-02). A security fix never waits, and another deliberate exception may skip it too: once, on the
+# command line, with `--exclude-newer-package <name>=false`, keeping this file free of temporary entries (CTR-05).
 [tool.uv]
 package = false
 environments = [

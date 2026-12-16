@@ -105,8 +105,8 @@ scripts/dev uv remove <name>                     # npm: npm uninstall <name>
   once and builds nothing (`required-environments`, `no-build`): a missing wheel for one architecture or for the
   image's Python stops `uv add`. That is the signal for W5, not for building it yourself.
 - **The waiting time:** only versions published at least 5 days ago (`exclude-newer = "5 days"`,
-  `min-release-age=5`). A security fix that cannot wait skips it for its one package with a one-time switch, the
-  reason in `records/decisions.md` (§6).
+  `min-release-age=5`). A security fix never waits: it skips the wait for its one package with a one-time switch
+  (CTR-05, §6).
 - **The owner:** the package goes into the list of its owner in `config/build/blocks.toml`, `[core]` for the
   program's own: `requirements` for the runtime, `requirements_dev` for the dev stage, `npm` for the frontend. The
   Python lists are complete: every package the lock reaches from the pins, the transitive ones too
@@ -155,8 +155,8 @@ How to find a license, the entries and what the audit's messages mean: [guide-li
   touches and `scripts/gates fast`, report old and new version and what changed.
 - **A major version of a tool of the package** changes the rules of use the skills describe; it goes with the user's
   decision and a milestone of its own.
-- **A security advisory:** a fixed version the lock can take is updated at once, past the waiting time if needed;
-  without one, the exception path of SEC-13 (`aquarium-security`).
+- **A security advisory:** a fixed version the lock can take is updated at once, of any severity, past the waiting
+  time if needed; without one, the exception path of SEC-13 (`aquarium-security`).
 - **Python, Node.js, the tools, the browser, the Debian snapshot:** the version in `config/build/targets.toml`, then
   `scripts/update_toolchain update`, which loads and checks the files and rewrites their entries and the license
   inventories (REL-02); new archived files are uploaded only with the user's permission (GIT-10).
