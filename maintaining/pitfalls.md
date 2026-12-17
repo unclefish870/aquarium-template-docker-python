@@ -115,6 +115,9 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 - `vulture` always runs over everything: a part without a caller shows only there.
 - `SQLITE_TMPDIR` and `TMPDIR` are read by SQLite once, at `import sqlite3`; set later, they do nothing. In the
   program image SQLite is built into Python; for a C prototype use a throwaway container with a compiler.
+- A limit never rests on `RecursionError`: Python measures it against the real stack, and the runners of GitHub have
+  an unlimited one (`ulimit -s`), where 100,000 nested brackets decode that fail at 8 MiB. Count the depth yourself,
+  as `decode_json` does; `ulimit -s unlimited` in the dev container shows what the CI sees.
 
 ## Build and toolchain
 

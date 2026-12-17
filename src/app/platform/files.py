@@ -234,9 +234,11 @@ def encode_json(value: object, *, indented: bool = False) -> bytes:
 def decode_json(content: bytes | memoryview) -> Any:  # Any (QUA-02): whatever JSON holds
     """Reads the program's own JSON (`encode_json`), strict UTF-8 without a byte order mark.
 
-    Refuses `NaN` and `Infinity`, numbers beyond a float's range, lone surrogates and invalid
-    UTF-8. Integers are read exactly, whatever their size. A memoryview is read without a copy;
-    a released one, or one whose bytes are not contiguous, is refused like invalid content.
+    Refuses `NaN` and `Infinity`, numbers beyond a float's range, lone surrogates, invalid
+    UTF-8 and arrays and objects nested deeper than `JSON_DEPTH`, the limit of `encode_json`,
+    whatever the stack of the computer allows. Integers are read exactly, whatever their size.
+    A memoryview is read without a copy; a released one, or one whose bytes are not contiguous,
+    is refused like invalid content.
 
     Args:
         content: The JSON, UTF-8 encoded.
@@ -252,6 +254,9 @@ def decode_json(content: bytes | memoryview) -> Any:  # Any (QUA-02): whatever J
     try:
         text = str(content, "utf-8")
         value = _DECODER.decode(text)
+        # Fewer brackets than levels cannot nest too deep; counting them is cheap.
+        if text.count("[") + text.count("{") > JSON_DEPTH:
+            _refuse_deep(value)
         # Only an escape gives a lone surrogate: UTF-8 cannot hold one.
         if "\\ud" in text or "\\uD" in text:
             _refuse_lone_surrogates(value)
@@ -264,6 +269,22 @@ def decode_json(content: bytes | memoryview) -> Any:  # Any (QUA-02): whatever J
             raise
         raise json.JSONDecodeError(str(error), text, 0) from error
     return value
+
+
+# Any (QUA-02): whatever JSON holds; only its arrays and objects are looked into.
+def _refuse_deep(value: Any) -> None:
+    """Refuses arrays and objects nested deeper than `JSON_DEPTH`, without recursion.
+
+    Python's decoder stops at the depth the stack allows, which differs from one computer to
+    the next; the limit of this JSON is the encoder's.
+    """
+    todo = [(value, 1)] if type(value) in (dict, list) else []
+    while todo:
+        item, depth = todo.pop()
+        children = item.values() if type(item) is dict else item
+        if depth > JSON_DEPTH:
+            raise ValueError(f"JSON nested deeper than {JSON_DEPTH} levels")
+        todo.extend((child, depth + 1) for child in children if type(child) in (dict, list))
 
 
 # Any (QUA-02): any value may come; each item's exact type is looked at before it is used.
