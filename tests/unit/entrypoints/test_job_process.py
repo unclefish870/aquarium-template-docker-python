@@ -336,9 +336,12 @@ def test_a_switch_that_failed_after_the_files_changed_never_ends_another_job(
         restore_handover.remove(app.paths.run)
         raise AdapterError("restore_failed", detail="a revision failed")
 
+    restore_handover.remember_call(app.paths.run, "waiting", job)
     number = finish_restore(app, restore_handover.CALLER, migrating)
     assert number is not None
     assert number != job
+    # the command line started again waits for the job's new number, never for the other job
+    assert restore_handover.job_of_call(app.paths.run, "waiting") == number
     entered = read(number)
     assert entered is not None
     assert (entered.command, entered.state) == ("backup", JobState.FAILED)

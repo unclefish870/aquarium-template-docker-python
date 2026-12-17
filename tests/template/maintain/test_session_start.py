@@ -21,6 +21,8 @@ TEMPLATE = "maker/aquarium-template"
         ("git@github.com:someone/aquarium-template.git", "someone/aquarium-template"),
         ("ssh://git@github.com/someone/fork.git\n", "someone/fork"),
         ("https://gitlab.com/maker/aquarium-template", ""),
+        ("https://notgithub.com/maker/aquarium-template", ""),
+        ("https://www.github.com/maker/aquarium-template", "maker/aquarium-template"),
         ("", ""),
     ],
 )
@@ -35,6 +37,7 @@ def test_the_template_is_the_repository_of_the_standards() -> None:
         '\n[tools]\nrepository = "https://github.com/other/two"\n'
     )
     assert session_start.template_name(targets) == TEMPLATE
+    assert session_start.template_name('[other]\nrepository = "https://github.com/foo/bar"\n') == ""
     expected = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
     assert session_start.own_template() == session_start.github_name(
         expected["standards"]["repository"]
@@ -97,6 +100,43 @@ def test_the_rights_on_github_decide_the_rules(
     assert f"The rules for this work are in {rules}" in text
     assert ("releases, tags and repository settings" in text) is owner
     assert "never run `scripts/setup`" in text
+
+
+def test_a_repository_github_did_not_tell_about_asks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without `gh`, a fork is not called "no fork"; the agent hears why and asks."""
+    _github(monkeypatch, {})
+    where = session_start.place(TEMPLATE, "https://github.com/alice/aquarium-template.git")
+    assert where == session_start.Place("unknown", "alice/aquarium-template", TEMPLATE)
+    text = session_start.message(where, session_start.Role("", "", owner=False))
+    assert "did not say whether it is a fork" in text
+    assert "ask the person once" in text
+    assert "neither" not in text
+
+
+def test_a_contributor_waits_for_their_person_not_for_the_maintainer() -> None:
+    who = session_start.Role("alice", "read", owner=False)
+    text = session_start.message(session_start.Place("fork", "alice/aq", TEMPLATE), who)
+    assert "the go of the person you work for" in text
+    assert "maintainer's go" not in text
+
+
+@pytest.mark.parametrize(
+    ("login", "permission", "rules"),
+    [
+        ("maker", "admin", "MAINTAINING.md"),  # the owner has admin on their own repository
+        ("helper", "", "GitHub did not say which rights the account `helper` has"),
+    ],
+)
+def test_rights_github_did_not_tell_are_never_taken_for_none(
+    monkeypatch: pytest.MonkeyPatch, login: str, permission: str, rules: str
+) -> None:
+    """An account whose rights could not be read is not told it has no write access."""
+    _github(monkeypatch, {"user": {"login": login}})
+    who = session_start.role(TEMPLATE)
+    assert who.permission == permission
+    text = session_start.message(session_start.Place("template", TEMPLATE, TEMPLATE), who)
+    assert rules in text
+    assert "has no write access" not in text
 
 
 def test_without_github_the_contributing_rules_apply(monkeypatch: pytest.MonkeyPatch) -> None:

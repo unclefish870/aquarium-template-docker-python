@@ -216,8 +216,9 @@ adds half a second to every command and web worker, and the shipped definition c
 
 **Rule.** CSV is used only for the exports of the lists (DAT-06) and the seeds of the reference database (DAT-09):
 encoding `utf-8-sig` so that Excel shows umlauts correctly, a header row, LF line endings, quoting according to
-RFC 4180. A seed always separates with commas; an export follows the language of the one who asks, commas and a decimal
-point in English, semicolons and a decimal comma in German, as the spreadsheet of that language expects (DAT-06).
+RFC 4180. A seed always separates with commas; an export follows the language of the one who asks, commas with a
+decimal point (English), semicolons with a decimal comma (`export.decimal_mark`, German and others), as the spreadsheet
+of that language expects (DAT-06).
 
 **Why.** CSV opens in Excel and Power BI and gives clean, line-based diffs in Git. A German spreadsheet reads commas as
 decimal marks and puts a whole English file into one column.

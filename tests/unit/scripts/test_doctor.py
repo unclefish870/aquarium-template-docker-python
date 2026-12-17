@@ -68,7 +68,9 @@ STUBS = {
         '          if [ "$2" = inspect ]; then printf "%s" "$BUILDX_INSPECT"\n'
         '          else echo "github.com/docker/buildx v0.29.1 a1b2c3"; fi ;;\n'
         '  system) printf "Images 3.5GB\\nBuild Cache %s\\n" "$BUILD_CACHE" ;;\n'
-        '  image) case "$*" in *dangling*) printf "%s" "$DANGLING" ;;\n'
+        '  image) case "$*" in\n'
+        '    *"dangling=true --filter label=com.docker.compose.project=project "*)\n'
+        '      printf "%s" "$DANGLING" ;;\n'
         '    *) printf "%s" "$IMAGES" ;; esac ;;\n'
         '  ps) printf "%s" "$CONTAINERS" ;;\n'
         '  volume) if [ "$2" = inspect ]; then echo "$VOLUME_MADE"\n'
@@ -159,7 +161,10 @@ def doctor(
     for drive in ("c", "d"):
         (tmp_path / "mnt" / drive).mkdir(parents=True)
     if env.get("VHDX_GIB"):
-        disk = tmp_path / "mnt" / "c" / "Users" / "me" / "AppData" / "Local" / "wsl" / "{ecfcdd67}"
+        drive = env.get("VHDX_DRIVE", "c")
+        disk = (
+            tmp_path / "mnt" / drive / "Users" / "me" / "AppData" / "Local" / "wsl" / "{ecfcdd67}"
+        )
         disk.mkdir(parents=True)
         with (disk / "ext4.vhdx").open("wb") as sparse:
             sparse.truncate(int(env["VHDX_GIB"]) * 1024**3)
@@ -597,7 +602,7 @@ def test_every_docker_object_of_the_project_is_held_to_its_expiry_date(tmp_path:
     assert "docker image rm debian:13-slim" in out
     assert "warning  image project-app:old (611MB): an older build of this project (CTR-17)" in out
     assert (
-        "warning  image f00d (600MB): a build of this program "
+        "warning  image f00d (600MB): a build of this project "
         "without a name, replaced by a newer one" in out
     )
     assert (
@@ -627,6 +632,17 @@ def test_a_wsl_disk_far_larger_than_its_content_warns(tmp_path: Path) -> None:
         "holds 40 GiB: 80 GiB to give back" in out
     )
     assert "wsl --manage Ubuntu --compact (WSL 3.0 and later; older: diskpart)" in out
+    moved = doctor(
+        tmp_path / "moved",
+        wsl(tmp_path / "moved")
+        | {
+            "VHDX_GIB": "120",
+            "VHDX_DRIVE": "d",
+            "WSL_BASES": r"d:\Users\me\AppData\Local\wsl\{ecfcdd67}",
+            "WSL_DISKS": r"Ubuntu|d:\Users\me\AppData\Local\wsl\{ecfcdd67}",
+        },
+    )
+    assert "WSL's virtual disk is 120 GiB on drive D: but holds 40 GiB" in moved
     assert "Giving the room back to Windows" in out
     space = doctor(
         tmp_path / "space", wsl(tmp_path / "space") | {"VHDX_GIB": "120"}, args=("--space",)

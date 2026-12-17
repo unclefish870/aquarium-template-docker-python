@@ -626,8 +626,9 @@ files = [
 # project README replaces (DOC-04), the template's security policy, which the project's skeleton replaces (REL-11),
 # the template's issue forms, which ask for feedback on Aquarium itself, the tools that maintain Aquarium, and the rules
 # for developing Aquarium: the files for contributors and maintainers, the code of conduct and the pull request
-# template, and the knowledge base of Aquarium itself: why it exists, its terms and its decision records. "settings" names the keys of the agents' settings files that start the switch between developing Aquarium
-# and building with it (the start hook of `scripts/maintain/session_start.py`); they go with the files.
+# template, and the knowledge base of Aquarium itself: why it exists, its terms and its decision records. "settings"
+# names the keys of the agents' settings files that start the switch between developing Aquarium and building with it
+# (the start hook of `scripts/maintain/session_start.py`); they go with the files.
 files = [
     "tests/template/**",
     ".github/workflows/standards-release.yml",

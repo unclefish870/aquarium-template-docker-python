@@ -50,6 +50,8 @@ def test_a_stale_index_is_found_and_written_anew(
     assert rule_index.main(["--check"]) == 1
     assert rule_index.main([]) == 0
     assert index.read_text(encoding="utf-8") == rule_index.render(ROOT)
+    index.unlink()
+    assert rule_index.main(["--check"]) == 1
 
 
 # --- The checksums ---------------------------------------------------------------------------
@@ -106,6 +108,8 @@ def test_the_form_check_finds_each_kind_of_problem() -> None:
     ]
     example = "```markdown\n## XYZ-01 An example, no rule\n```\n"
     assert rule_form.file_problems(example + RULE.format(rule="XYZ-02"), known)[0] == ["XYZ-02"]
+    unknown = "```markdown\n## XYZ-99 An example, no rule\n```\n" + RULE.format(rule="XYZ-02")
+    assert rule_form.file_problems(unknown, known)[1] == []
 
 
 def test_the_outline_takes_a_last_number_or_a_list(tmp_path: Path) -> None:
@@ -143,6 +147,21 @@ def test_a_stale_pointer_skill_is_found_and_removed(
     assert pointer_skills.main(["--check"]) == 0
 
 
+def test_the_pointer_skills_leave_other_skills_and_files_and_make_their_folder(
+    copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pointer_skills, "ROOT", copy)
+    (copy / ".claude/skills/own-skill").mkdir()
+    (copy / ".claude/skills/.DS_Store").write_bytes(b"")
+    assert pointer_skills.main(["--check"]) == 0
+    assert pointer_skills.main([]) == 0
+    assert (copy / ".claude/skills/own-skill").is_dir()
+    shutil.rmtree(copy / ".claude/skills")
+    assert pointer_skills.main(["--check"]) == 1
+    assert pointer_skills.main([]) == 0
+    assert pointer_skills.main(["--check"]) == 0
+
+
 def test_the_path_hints_are_the_ones_their_list_gives() -> None:
     for folder, written in path_hints.wanted(path_hints.areas()).items():
         for name, text in written.items():
@@ -159,6 +178,9 @@ def test_a_stale_path_hint_is_found_and_removed(
     assert path_hints.main([]) == 0
     assert not (copy / ".cursor/rules/aquarium-gone.mdc").exists()
     assert path_hints.main(["--check"]) == 0
+    shutil.rmtree(copy / ".cursor")
+    assert path_hints.main(["--check"]) == 1
+    assert not (copy / ".cursor").exists()
 
 
 def test_an_area_keeps_its_prefix_and_names_skills_that_exist(

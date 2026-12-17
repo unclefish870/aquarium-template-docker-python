@@ -17,7 +17,7 @@ body:
     attributes:
       label: Version
       description: The version line of `aquarium --version`, or `[standards].version` in `config/build/targets.toml`.
-      placeholder: "aquarium 1.2.1 (standards 1.2.1)"
+      placeholder: "aquarium 1.2.1 (Aquarium 1.2.1, Python 3.15.2)"
     validations:
       required: true
   - type: dropdown
@@ -76,7 +76,7 @@ body:
     id: blocks
     attributes:
       label: Building blocks
-      description: The building blocks the program keeps, if you know them (the `[blocks]` choice of the setup step).
+      description: The building blocks the program keeps, if you know them (the `[block.<name>]` sections left in `config/build/blocks.toml`).
   - type: checkboxes
     id: clean
     attributes:

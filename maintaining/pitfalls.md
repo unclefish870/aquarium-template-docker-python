@@ -7,13 +7,13 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 ## Tests
 
 - **Template values.** A test never takes for granted what a project may not have: the language `de`, a building block
-  (`installable-app`, `example`), the name "aquarium" (cookies, screenshots). Such places stand between block markers,
+  (`installable-app`, `example`), the name "aquarium" (cookies, screenshots). Such places sit between block markers,
   or take the value from the project (`CSRF_COOKIE`, `PROGRAM_NAME`). Only a real probe project with its full gates
   shows these bugs, and the pruned copies of the template's tests do not
   ([release.md](release.md#2-the-release-branch)): build one before runs on GitHub too.
 - **Pruned copies.** `tests/structure/` and `tests/unit/` also run in the pruned copies of `tests/template/`. A test
   against the skills never checks a fixed total, only against the skills that are there; the tests of an optional
-  block and their imports stand between its markers. A new test file with block markers runs once in copies with the
+  block and their imports sit between its markers. A new test file with block markers runs once in copies with the
   block and its dependents removed, never in a combination without the blocks that depend on it.
 - **Twice in one process.** `mutmut` runs every test twice in the same process: an object usable only once
   (`sa.Column` in `parametrize`) is made per run in a function, never at module level.
@@ -37,7 +37,7 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   whether the new one left something open (a SQLite connection without `closing`). Unit tests of scripts are named
   `test_<name>_script.py` where a structural test of the same name exists: `mypy` refuses two modules of one name.
 - **Rare reds.** Reproduce a red that came once with a loop of 20 to 30 runs, keeping each run's whole log, and again
-  at least 30 times after the fix: a bug may have two causes. Count what really ran: skipped tests stand in the
+  at least 30 times after the fix: a bug may have two causes. Count what really ran: skipped tests are listed in the
   summary, and a test that needs a service (PostgreSQL: `AQUARIUM_TEST_POSTGRES`) skips without a word unless the
   loop starts it. The working tree stays unchanged during the runs. Force a race with a test (a monkeypatch that
   finishes in between) and check it against the old code.
@@ -90,8 +90,8 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   root, which creates a second `node_modules/` there.
 - `scripts/vue.py dev` reads the texts and `ui.json` only when the server starts: after a change to them restart
   `serve` in the dev container (the account stays).
-- Own CSS classes never begin with a prefix of a Tabler component (`status-`, `empty-`, `steps-`, `timeline-`,
-  `datagrid-`, `card-status-`; `WRAPPED` in `classes.test.ts`); own styles use only the tokens of `ui.json`
+- Custom CSS classes never begin with a prefix of a Tabler component (`status-`, `empty-`, `steps-`, `timeline-`,
+  `datagrid-`, `card-status-`; `WRAPPED` in `classes.test.ts`); custom styles use only the tokens of `ui.json`
   (`var(--space)`).
 - When a result type gets a new field the frontend reads, update every stand-in answer in `frontend/tests`: answers
   are not checked against a schema, and a missing field breaks only at run time.
@@ -115,9 +115,9 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 
 ## Build and toolchain
 
-- **New toolchain files on another computer.** What `scripts/update_toolchain update` loads new (a browser after a
-  package round) hangs on no release until the next one; `fetch` takes the file of the old release and reports it as
-  damaged. Load it from its `source` address in `config/build/targets.toml`, check it against its SHA-256 and size,
+- **New toolchain files on another computer.** What `scripts/update_toolchain update` newly downloads (a browser after a
+  package round) is attached to no release until the next one; `fetch` takes the file of the old release and reports it
+  as damaged. Load it from its `source` address in `config/build/targets.toml`, check it against its SHA-256 and size,
   then `scripts/update_toolchain verify`.
 - **An honest build time** comes only from `docker compose build --no-cache --pull` in a fresh clone; then count the
   `CACHED` lines in the log. The build cache is limited; a full disk shows as strange errors first.
@@ -143,7 +143,7 @@ commands try `../scripts/…` first, then `./scripts/…`.
   (`LOG` in `LOGIN`); outside interfaces (`asyncio.CancelledError`, `aria-labelledby`) stay. Afterward compare the
   whole change line by line with the saved tree.
 - **After replacing `old` with `new`**, also search `<new>[a-z]` and the plural forms.
-- **Longer names make longer lines.** Wrap only what is surely prose: in Python by `tokenize`, only comment lines and
+- **Longer names make longer lines.** Wrap only what is clearly prose: in Python by `tokenize`, only comment lines and
   docstrings; in Markdown never table rows. Then check: the syntax tree without docstrings equals `HEAD` with the
   replacements, the tables keep their number of columns, the word diff shows only the names. ruff's import sorting
   moves block regions: look at the markers afterward.

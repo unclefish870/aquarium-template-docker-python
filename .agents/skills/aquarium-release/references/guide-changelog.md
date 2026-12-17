@@ -16,7 +16,7 @@ messages) in `aquarium-workflow`. In a project that publishes, the release page 
 | `### Highlights` | the agent, when the version brings something users should hear about | two to five short paragraphs in plain words |
 | `### Migration` | the agent, for every version with a breaking change | every step users take, before and after |
 | `### Deprecated` | the agent, when something still works but will go | what, its replacement, until which version |
-| the German part | the agent, when German is a documentation language | the same entry, complete |
+| the part of another language | the agent, for each documentation language besides English | the same entry, complete |
 
 The generated lines stay as git-cliff wrote them. What they cannot say goes into the sections the agent writes.
 Good lines come from good commit subjects; they are written when the commit is made (GIT-08), not at the milestone end.
@@ -36,9 +36,9 @@ scripts/dev git-cliff --tag vX.Y.Z --output CHANGELOG.md            # the first 
 - Read the printed entry before writing it: a group that is empty, a line from a commit that should not be there, a
   breaking change without its footer text. A wrong commit is not rewritten after the merge; the agent covers it in
   the sections it writes and tells the user.
-- With two documentation languages the file has the layout of DOC-06 (one file, `## English` first, then
-  `## Deutsch`); the agent inserts the printed entry at the top of the English part, one heading level down, and
-  writes the German entry at the top of the German part.
+- With several documentation languages the file has the layout of DOC-06 (one file, `## English` first, then each
+  other language, such as `## Deutsch`); the agent inserts the printed entry at the top of the English part, one
+  heading level down, and writes the entry of each other language at the top of its part.
 - A tagged version's block is never changed. A mistake found later is corrected in the next version's entry.
 - Nothing since the last version, or only `chore(playground)`: there is no entry and no version.
 
@@ -89,13 +89,13 @@ page.
 - Numbers only when they are measured ("the backup of 10,000 invoices takes 4 s instead of 30 s").
 - No highlights for a PATCH version unless a fix matters to many users; the groups are enough.
 
-## 5. The German part
+## 5. The parts of other languages
 
-When German is a documentation language (`[tool.app.docs] languages`), every version is complete in both parts
-(DOC-06), and a test checks that every version heading is in every part.
+When a language besides English is a documentation language (`[tool.app.docs] languages`), every version is complete
+in every part (DOC-06), and a test checks that every version heading is in every part.
 
-- The agent translates the generated lines and writes highlights, migration and deprecations in German too, with the
-  same structure and the same code blocks.
+- The agent translates the generated lines and writes highlights, migration and deprecations in each language too,
+  with the same structure and the same code blocks.
 - Commands, options, setting keys, paths, exit codes and code are identical and not translated.
 - Terms follow `docs/glossary.md` (DOC-07).
 - Never "see the English part".
@@ -108,5 +108,5 @@ When German is a documentation language (`[tool.app.docs] languages`), every ver
       one whose commit missed its footer.
 - [ ] Every migration row has its fix; every example runs against the new version.
 - [ ] Highlights (if any) name real things and match the user guide.
-- [ ] With German: the German entry is complete and has the same structure.
+- [ ] With other languages: the entry of each is complete and has the same structure.
 - [ ] Older version blocks unchanged (`git diff CHANGELOG.md` shows only additions at the top).

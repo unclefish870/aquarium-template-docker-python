@@ -49,6 +49,8 @@ def test_a_release_has_its_own_branch_and_title() -> None:
         ("feat: Add forms", "starts in lowercase"),
         ("Merge branch 'main' into forms", "not the subject of a merge"),
         ("feat: add forms for " + "E" + "1016", "decision number"),
+        ("feat: ok\n\nextra line", "one line"),
+        ('Revert "feat: add forms"', "not the subject of a merge"),
     ],
 )
 def test_a_title_against_the_rules_is_refused(title: str, problem: str) -> None:
@@ -62,6 +64,10 @@ def test_a_title_against_the_rules_is_refused(title: str, problem: str) -> None:
         ("Issue_Forms", "lowercase words with hyphens"),
         ("m3-issue-forms", "a milestone or a step"),
         ("issue-forms-s2a", "a milestone or a step"),
+        ("languages-s1f", "a milestone or a step"),
+        ("m14-s2", "a milestone or a step"),
+        ("m" + "w7c-tests", "a milestone or a step"),
+        ("", "lowercase words with hyphens"),
     ],
 )
 def test_a_branch_against_the_rules_is_refused(branch: str, problem: str) -> None:
@@ -83,10 +89,28 @@ def test_a_branch_against_the_rules_is_refused(branch: str, problem: str) -> Non
         (BODY.replace("the unit", "American English and the unit"), "only reads"),
         (BODY + "\nGenerated" + " with [Claude Code](https://example.org)\n", "an AI tool"),
         (BODY + "\nDas ist " + "nicht fertig.\n", "German"),
+        (
+            BODY.replace("- `scripts/gates full`", "- `pytest tests/structure/test_readme.py`"),
+            "only reads",
+        ),
+        (BODY + "\n## Checks\n\n- typos\n", "## Checks comes twice"),
     ],
 )
 def test_a_description_against_the_rules_is_refused(body: str, problem: str) -> None:
     assert any(problem in found for found in check_pr.problems("feat: add forms", "forms", body))
+
+
+@pytest.mark.parametrize("branch", ["fix-s3-backup", "fix-m1-build", "s3-upload", "md5-check"])
+def test_a_word_that_looks_like_a_step_is_no_step(branch: str) -> None:
+    """S3 storage and an Apple M1 are things a branch names, not steps of a plan."""
+    assert check_pr.branch_problems(branch) == []
+
+
+def test_a_check_that_proves_a_change_to_a_text_check_counts() -> None:
+    """A pull request that changes the check for American English names the test of it."""
+    line = "- `pytest tests/structure/test_repository.py` (American English check)"
+    body = BODY.replace("- the unit and structural tests of the tools", line)
+    assert check_pr.problems("fix: say period", "fix-period", body) == []
 
 
 TEMPLATE = Path(__file__).resolve().parents[3] / ".github" / "pull_request_template.md"
@@ -132,6 +156,19 @@ def test_the_command_line_checks_a_pull_request_to_come(
     assert "pull request: branch:" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         check_pr.main(["--title", "feat: x"])
+    assert check_pr.main(["--title", "", "--branch", "forms", "--body-file", str(body)]) == 1
+    assert "pull request: title:" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="No such file or directory"):
+        check_pr.main(["--title", "feat: x", "--branch", "x", "--body-file", str(tmp_path / "no")])
+
+
+def test_a_missing_gh_ends_with_a_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(*_args: object, **_kwargs: object) -> None:
+        raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    with pytest.raises(SystemExit, match=r"^gh: No such file or directory$"):
+        check_pr.main(["--pr", "1"])
 
 
 def test_the_command_line_asks_github_for_a_pull_request(monkeypatch: pytest.MonkeyPatch) -> None:

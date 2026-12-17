@@ -224,12 +224,12 @@ with the same filters, as one CSV file (FMT-08) whose columns are the fields of 
 exported it and no one else: the web interface hands it to the browser's own download through `transfer` (purpose
 `export`; `ExportButton` in the actions of every page with a table, with the filters the page shows), the CLI writes it
 to standard output (`export job > jobs.csv`). Once it was sent to its end it is removed, otherwise five minutes after it
-was written or a download of it last began; no export is kept, none goes to `/data`. English writes commas and a decimal
-point, German semicolons and a decimal comma, always UTF-8 with a byte order mark; the language is the account's, in the
-terminal and in MCP the program's (`ui.language`). A cell that a spreadsheet would read as a formula (`=`, `+`, `-`,
-`@`, a tab or a carriage return at its start) gets a leading `'` (CSV injection). An export holds only what its
-list shows, so never a secret (SEC-05). Exports and backups are separate: an export is for people and other tools, a
-backup is the complete state for restoring (BAK).
+was written or a download of it last began; no export is kept, none goes to `/data`. A language with a decimal point
+writes commas, one with a decimal comma (`export.decimal_mark`, German) semicolons, always UTF-8 with a byte order mark;
+the language is the account's, in the terminal and in MCP the program's (`ui.language`). A cell that a spreadsheet would
+read as a formula (`=`, `+`, `-`, `@`, a tab or a carriage return at its start) gets a leading `'` (CSV injection). An
+export holds only what its list shows, so never a secret (SEC-05). Exports and backups are separate: an export is for
+people and other tools, a backup is the complete state for restoring (BAK).
 
 **Why.** Users want every list in a form they can open anywhere, in the format their spreadsheet expects, with all rows,
 not only the page they see. A file kept on the server would pile up with every click and hold data longer than anyone
@@ -630,8 +630,9 @@ is allowed only with a reason that the database cannot meet (information that mu
 contract with the outside, a value that must never change without review), and only recorded as a deviation (PRI-06):
 an ADR with the rule ID, the reason and the consequences, listed in `AGENTS.md`. "It is only a few entries" or "it is
 quicker" is never a reason. Aquarium Core keeps a few such exceptions of its own with their reasons (the command
-catalog in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values); they
-are not a pattern for the program's modules, and they are not changed in the program.
+catalog in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values, the
+moves of the jobs and of the example's approval requests, ADR 0004); they are not a pattern for the program's modules,
+and they are not changed in the program.
 
 **State machines.** Which transitions are allowed is data: a table of transitions (`from_state`, `to_state`, the
 command or event that moves it) in the reference database when the program ships it, in `program.sqlite` when users

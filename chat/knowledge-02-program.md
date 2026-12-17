@@ -1252,8 +1252,8 @@ modules that only fill each other's ports do not depend on each other.
   after what it does for the user (`CreateExclusion`, `ChecksumFiles`), a port after what the module needs
   (`ExclusionStore`, `ChangeGuard`, `Checksummer`), an adapter after the means (`DjangoExclusionStore`,
   `Sha256sumTool`, `AreaFileStore`).
-- When German is a documentation language, the settled terms go into `docs/glossary.md` (DOC-07) the moment they are
-  settled.
+- When a language besides English is a documentation language, the settled terms go into `docs/glossary.md` (DOC-07) the
+  moment they are settled.
 
 ## 3. Adding a module, every file
 
@@ -4604,8 +4604,9 @@ adds half a second to every command and web worker, and the shipped definition c
 
 **Rule.** CSV is used only for the exports of the lists (DAT-06) and the seeds of the reference database (DAT-09):
 encoding `utf-8-sig` so that Excel shows umlauts correctly, a header row, LF line endings, quoting according to
-RFC 4180. A seed always separates with commas; an export follows the language of the one who asks, commas and a decimal
-point in English, semicolons and a decimal comma in German, as the spreadsheet of that language expects (DAT-06).
+RFC 4180. A seed always separates with commas; an export follows the language of the one who asks, commas with a
+decimal point (English), semicolons with a decimal comma (`export.decimal_mark`, German and others), as the spreadsheet
+of that language expects (DAT-06).
 
 **Why.** CSV opens in Excel and Power BI and gives clean, line-based diffs in Git. A German spreadsheet reads commas as
 decimal marks and puts a whole English file into one column.
@@ -4944,12 +4945,12 @@ with the same filters, as one CSV file (FMT-08) whose columns are the fields of 
 exported it and no one else: the web interface hands it to the browser's own download through `transfer` (purpose
 `export`; `ExportButton` in the actions of every page with a table, with the filters the page shows), the CLI writes it
 to standard output (`export job > jobs.csv`). Once it was sent to its end it is removed, otherwise five minutes after it
-was written or a download of it last began; no export is kept, none goes to `/data`. English writes commas and a decimal
-point, German semicolons and a decimal comma, always UTF-8 with a byte order mark; the language is the account's, in the
-terminal and in MCP the program's (`ui.language`). A cell that a spreadsheet would read as a formula (`=`, `+`, `-`,
-`@`, a tab or a carriage return at its start) gets a leading `'` (CSV injection). An export holds only what its
-list shows, so never a secret (SEC-05). Exports and backups are separate: an export is for people and other tools, a
-backup is the complete state for restoring (BAK).
+was written or a download of it last began; no export is kept, none goes to `/data`. A language with a decimal point
+writes commas, one with a decimal comma (`export.decimal_mark`, German) semicolons, always UTF-8 with a byte order mark;
+the language is the account's, in the terminal and in MCP the program's (`ui.language`). A cell that a spreadsheet would
+read as a formula (`=`, `+`, `-`, `@`, a tab or a carriage return at its start) gets a leading `'` (CSV injection). An
+export holds only what its list shows, so never a secret (SEC-05). Exports and backups are separate: an export is for
+people and other tools, a backup is the complete state for restoring (BAK).
 
 **Why.** Users want every list in a form they can open anywhere, in the format their spreadsheet expects, with all rows,
 not only the page they see. A file kept on the server would pile up with every click and hold data longer than anyone
@@ -5350,8 +5351,9 @@ is allowed only with a reason that the database cannot meet (information that mu
 contract with the outside, a value that must never change without review), and only recorded as a deviation (PRI-06):
 an ADR with the rule ID, the reason and the consequences, listed in `AGENTS.md`. "It is only a few entries" or "it is
 quicker" is never a reason. Aquarium Core keeps a few such exceptions of its own with their reasons (the command
-catalog in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values); they
-are not a pattern for the program's modules, and they are not changed in the program.
+catalog in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values, the
+moves of the jobs and of the example's approval requests, ADR 0004); they are not a pattern for the program's modules,
+and they are not changed in the program.
 
 **State machines.** Which transitions are allowed is data: a table of transitions (`from_state`, `to_state`, the
 command or event that moves it) in the reference database when the program ships it, in `program.sqlite` when users
@@ -6737,6 +6739,7 @@ can speak it. Say before the user decides:
 | `src/app/kernel/settings.py` | `"fr"` in the type `Language`, between the markers `aquarium:begin language <code>` and `aquarium:end language <code>` |
 | `config/settings/settings.xml` | `<choice>fr</choice>` of `ui.language`, marked the same way |
 | `config/build/blocks.toml` | `[language.fr]` with its file and its text, so that `scripts/prune --without-language fr` can take it out again |
+| `pyproject.toml` | the file in `[tool.typos.files] extend-exclude`, marked `# aquarium:language <code>`: the spelling check knows English words only |
 
 The plan has the step that translates it, in M1 right after the setup step, and names the file
 (`config/frontend/i18n/fr.json`); `scripts/setup check --plan` refuses a plan without it (PLN-05). After the setup,
@@ -6746,7 +6749,10 @@ The plan has the step that translates it, in M1 right after the setup step, and 
 
 - **Every key, the same placeholders.** The structural tests compare each file with English: the keys and the
   placeholders (`{name}`). A plural block takes the categories of the language (`one`, `few`, `many`, `other` in
-  Polish), `other` always, as the tests check.
+  Polish), `other` always, as the tests check. The interface picks the category by the browser's plural rules; the CLI
+  (`src/app/platform/i18n.py`) knows only `=N`, `one` (exactly 1) and `other`, so in a language with more categories
+  the CLI shows `other` for every number but 1: write `other` so that it still reads acceptably for those numbers, or
+  give the texts the CLI prints an exact form (`=2`) where it matters.
 - **`export.decimal_mark`** is the language's decimal mark: `,` for a language that writes `3,5`. The CSV export then
   separates the cells with semicolons, as spreadsheets of that language expect (FMT-08).
 - **The names of Aquarium's parts stay** (UI-15): Steward, Watcher, Halo, Aquarium Core; the language's grammar applies
@@ -6772,7 +6778,7 @@ The glossary (DOC-07) gets a column for the language.
 
 ## 6. A language added later
 
-The same places by hand, in a step of their own: the five rows of §2 (copy `en.json`, mark each place like German),
+The same places by hand, in a step of their own: the six rows of §2 (copy `en.json`, mark each place like German),
 `config/build/doc_headings.toml` for a documentation language, then `scripts/generate_docs.py` and the structural
 tests (`tests/structure/test_texts.py`: `test_every_language_is_wired_everywhere`). The step changes Aquarium Core's
 files; its tests run with it (QUA-14).

@@ -3860,18 +3860,19 @@ behind. "Keep all blocks and ignore unused ones": see PRI-11.
 ## SET-04 Remove template-only files
 
 **Rule.** The files listed under `[template_only]` in `blocks.toml` are removed in the setup step: the tests of the
-template itself (the matrix of pruned block combinations, its README and release checks), the workflow and script of
-the template's own releases (`standards-release.yml`, `scripts/standards_release.py`), the template's README with its
-pictures, its notes before the start and its page on Aquarium Core, its security policy, and the rules for developing
-Aquarium itself (`CONTRIBUTING.md`, `MAINTAINING.md` with `maintaining/`, `CODE_OF_CONDUCT.md`, the pull request
-template). The template README is replaced by the project README
-built from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
-`SECURITY.md` by the project's skeleton (SET-11, REL-11). The parts of the shipped documents in `docs/` that speak
-only about the template (how Aquarium itself is developed, the choice of a template and its variants, the checks of
-the template's own repository) stand between the HTML comments `aquarium:begin template` and `aquarium:end template`,
-or end their line with the HTML comment `aquarium:template`; they have no name and stand nowhere else but in section 0
-of `AGENTS.md`, the switch between developing Aquarium and building with it. The start hook of that switch goes too:
-the keys that `settings` of `[template_only]` names in the agents' settings files.
+template itself (the matrix of pruned block combinations, its README and release checks), the workflow and script of the
+template's own releases (`standards-release.yml`, `scripts/standards_release.py`), the template's README with its
+pictures, its notes before the start and its page on Aquarium Core, its security policy, its issue forms
+(`.github/ISSUE_TEMPLATE/`), the tools that maintain Aquarium (`scripts/maintain/`), the rules for developing Aquarium
+itself (`CONTRIBUTING.md`, `MAINTAINING.md` with `maintaining/`, `CODE_OF_CONDUCT.md`, the pull request template) and
+the knowledge base of Aquarium itself (`docs/why.md`, `docs/terms.md`, `docs/decisions/`). The template README is
+replaced by the project README built from the template `.agents/skills/aquarium-main/assets/templates/project-README.md`
+(DOC-04), the template's `SECURITY.md` by the project's skeleton (SET-11, REL-11). The parts of the shipped documents in
+`docs/` that speak only about the template (how Aquarium itself is developed, the choice of a template and its variants,
+the checks of the template's own repository) stand between the HTML comments `aquarium:begin template` and
+`aquarium:end template`, or end their line with the HTML comment `aquarium:template`; they have no name and stand
+nowhere else but in section 0 of `AGENTS.md`, the switch between developing Aquarium and building with it. The start
+hook of that switch goes too: the keys that `settings` of `[template_only]` names in the agents' settings files.
 
 `scripts/prune` removes them together with the unused blocks (`--template-only`). A restore of a block and an update
 of the standards never bring them back (BLK-05, REL-13).
@@ -4481,12 +4482,12 @@ so every license is possible.
 
 - **The skeleton.** `apply` created every document of DOC-03 the template does not bring, in the documentation
   languages: `docs/functional-spec.md`, `user-guide.md`, `ui.md`, `licensing.md`, `adr/README.md`, `CHANGELOG.md`,
-  `SECURITY.md`, and `docs/glossary.md` with German. Each document in `docs/` has the frame of DOC-03 (`Overview` with
-  its first sentence, `See also`) and a row in the map `docs/README.md`. The template already brings the map,
-  `installation.md`, `development.md`, `faq.md`, `troubleshooting.md` and the documents of the base; the project adds
-  its own parts to them. The agent writes into them what the approved plan already says (the purpose, the deployment
-  targets, the license, the first glossary terms); the rest grows with the step that builds it (DOC-09). Nothing is
-  invented to fill a section: an open point stays visibly open.
+  `SECURITY.md`, and `docs/glossary.md` with a documentation language besides English. Each document in `docs/` has the
+  frame of DOC-03 (`Overview` with its first sentence, `See also`) and a row in the map `docs/README.md`. The template
+  already brings the map, `installation.md`, `development.md`, `faq.md`, `troubleshooting.md` and the documents of the
+  base; the project adds its own parts to them. The agent writes into them what the approved plan already says (the
+  purpose, the deployment targets, the license, the first glossary terms); the rest grows with the step that builds it
+  (DOC-09). Nothing is invented to fill a section: an open point stays visibly open.
 - **What still speaks about the template.** `installation.md`, `faq.md` and `development.md` come from the template.
   `apply` removed their parts that speak only about it (SET-04): in `installation.md` how Aquarium is developed and
   the sentence on a project of one's own, in `faq.md` the questions only someone choosing a template asks (what
@@ -5190,9 +5191,9 @@ helpers. In multi-agent mode these limits hold:
 
 1. **Only bounded parts.** A helper gets a part with its own files and a finished interface: a module of its own, a
    page against an existing API, the tests of a finished port. Shared files stay with the main agent: the migrations,
-   the wiring in `bootstrap.py`, the texts and translations, the command catalog, `records/` and `AGENTS.md`. Business
-   logic with calculation rules (money, periods, rounding, imports and their mapping) is built by one agent at a time,
-   never split between agents.
+   the wiring in `src/app/wiring.py`, the texts and translations, the command catalog, `records/` and `AGENTS.md`.
+   Business logic with calculation rules (money, periods, rounding, imports and their mapping) is built by one agent at
+   a time, never split between agents.
 2. **At most two helpers at the same time**, unless the user named another number with the mode (AUT-04). Each one
    costs tokens, memory and processor time, and every handover costs the main agent's attention.
 3. **A short written brief.** Each helper gets the step and its criterion IDs, the files it may change, the interface
@@ -7359,7 +7360,7 @@ is open in one run.
 | 7 | Review (FIN-11) | `aquarium-review` over the whole project, every pass; fixes; gates again | no blocking finding; gates green on the final commit |
 | 8 | Report, `AGENTS.md` (FIN-12) | `final-report.md` in the order of REV-04; sections 6–9 of `AGENTS.md` | both describe the finished state |
 | 9 | Records (FIN-09) | `scripts/finish records`, then `--apply` per variant | complete, free of credentials, in or out of Git as the variant says |
-| 10 | Version step (REL-08) | the functional check (GIT-05), with the user's own acceptance where the working agreement asks for it, then `aquarium-release` §3, changelog with its German part; with GitHub through the pull request | the tag on the last commit |
+| 10 | Version step (REL-08) | the functional check (GIT-05), with the user's own acceptance where the working agreement asks for it, then `aquarium-release` §3, changelog with the parts of its other languages; with GitHub through the pull request | the tag on the last commit |
 | 11 | Upload (FIN-10) | local first only, with permission: full history or fresh start | `main` and the tags on GitHub, branch protection set |
 | 12 | Done, feedback (REV-03, REV-05) | the done message; then the collected standards feedback | the user has seen both |
 
@@ -8048,7 +8049,7 @@ scripts/finish records --apply           # GitHub variants: out of the Git index
 
 The closing milestone ends like every milestone (`aquarium-workflow` §6): the functional check of the finished program
 (GIT-05), with the user's own acceptance where the working agreement asks for it, then the version step of `aquarium-release` §3 as its last commit: the number from the commits, the
-changelog entry with its German part when German is a documentation language, `chore(version): set version X.Y.Z`, the
+changelog entry with the part of each documentation language besides English, `chore(version): set version X.Y.Z`, the
 tag. With full GitHub the closing milestone is merged through its pull request first and the tag goes on the merge
 commit. The first finished program is often `1.0.0`; the number follows the commits and the plan, not the occasion.
 Publishing a release is a decision of its own (`aquarium-release` §6).
@@ -8158,5 +8159,6 @@ open and send; each field is a URL-encoded parameter named after its ID:
 ```text
 https://github.com/unclefish870/aquarium-template-docker-python/issues/new?template=rule-feedback.yml&title=<title>&version=<x.y.z>&tool=<tool and model>&rules=<rule IDs>&happened=<…>&problem=<…>&suggestion=<…>&remarks=<…>
 ```
- After sending, each row of `records/standards-feedback.md` gets its status (`sent as issue #…`,
+
+After sending, each row of `records/standards-feedback.md` gets its status (`sent as issue #…`,
 `dropped`). Nothing is sent without the user's yes; a declined item stays "shown".

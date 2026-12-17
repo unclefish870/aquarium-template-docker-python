@@ -11,6 +11,7 @@ head with its source, version and license and the note on how it reads on Aquari
 structural test checks the version against frontend/package.json.
 
 Run it after every update of @tabler/core; a new page goes into the list with its note (STK-06).
+The new reference is written beside the old one and replaces it only when every page is there.
 
     python3 scripts/maintain/tabler_reference.py   on the host: needs network and `gh` signed in
 
@@ -24,6 +25,7 @@ import shutil
 import string
 import subprocess
 import sys
+import tempfile
 import tomllib
 import urllib.request
 from pathlib import Path
@@ -45,13 +47,20 @@ def pages(source: Path = SOURCE) -> dict[str, str]:
 
 
 def gh(path: str) -> Any:
-    """An answer of GitHub's API, through `gh`."""
-    done = subprocess.run(  # noqa: S603 - gh with fixed arguments
-        ["gh", "api", path],  # noqa: S607 - gh from PATH
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    """An answer of GitHub's API, through `gh`; a message without `gh`, its sign-in or network."""
+    try:
+        done = subprocess.run(  # noqa: S603 - gh with fixed arguments
+            ["gh", "api", path],  # noqa: S607 - gh from PATH
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        raise SystemExit(
+            "gh is missing: install the GitHub CLI and sign in (gh auth login)"
+        ) from None
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"gh api {path}: {error.stderr.strip() or error}") from None
     return json.loads(done.stdout)
 
 
@@ -93,7 +102,7 @@ def strip_mdx(text: str) -> str:
     title, text = _front_matter(text)
     lines, fence = [], False
     for line in text.splitlines():
-        if line.startswith("```"):
+        if line.lstrip().startswith("```"):
             fence = not fence
         if not fence and line.startswith(("export const ", "import ")):
             continue
@@ -142,9 +151,29 @@ def main() -> int:
         base = DOCS
     sys.stdout.write(f"source: {base} (commit {commit[:12]})\n")
     target = ROOT / TARGET
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Written beside the reference and put in its place only when every page is there.
+    new = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=target.parent))
+    try:
+        rows = _write_pages(new, base, tag, commit, listed)
+        (new / "README.md").write_text(readme(version, tag, commit, rows), encoding="utf-8")
+    except BaseException as error:
+        shutil.rmtree(new, ignore_errors=True)
+        if isinstance(error, OSError):  # the network and HTTP errors too
+            raise SystemExit(f"the reference is unchanged, a page failed: {error}") from None
+        raise
     if target.exists():
         shutil.rmtree(target)
-    target.mkdir(parents=True)
+    new.rename(target)
+    sys.stdout.write(f"{len(listed)} pages of version {version} in {TARGET}\n")
+    return 0
+
+
+def _write_pages(
+    target: Path, base: str, tag: str, commit: str, listed: dict[str, str]
+) -> list[str]:
+    """Fetches the license and the pages into `target`; returns the rows of the README."""
+    target.chmod(0o755)
     (target / "LICENSE").write_text(
         fetch(f"https://raw.githubusercontent.com/{REPO}/{commit}/LICENSE"), encoding="utf-8"
     )
@@ -158,9 +187,7 @@ def main() -> int:
         path.write_text(page_text(body, note, tag, commit, f"{DOCS}/{page}.md"), encoding="utf-8")
         rows.append(f"| [{title}]({name}.md) | {note} |")
         sys.stdout.write(f"  {name}.md\n")
-    (target / "README.md").write_text(readme(version, tag, commit, rows), encoding="utf-8")
-    sys.stdout.write(f"{len(listed)} pages of version {version} in {TARGET}\n")
-    return 0
+    return rows
 
 
 if __name__ == "__main__":

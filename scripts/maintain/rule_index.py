@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     index = ROOT / INDEX
     wanted = render(ROOT)
     if args.check:
-        if index.read_text(encoding="utf-8") != wanted:
+        if not index.is_file() or index.read_text(encoding="utf-8") != wanted:
             sys.stderr.write(f"{INDEX} is out of date: run scripts/maintain/rule_index.py\n")
             return 1
         return 0

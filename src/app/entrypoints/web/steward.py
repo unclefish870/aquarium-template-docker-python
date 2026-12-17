@@ -899,12 +899,17 @@ class Steward:
         return Call(method, target, tuple(headers), body, key, page, self._language(language))
 
     def _language(self, accept_language: str) -> str:
-        """The first language the caller accepts that the program has; English otherwise."""
+        """The first language the caller accepts that the program has; English otherwise.
+
+        A tag with a region or a script (`pt-BR`, `zh-Hans`) is taken whole where the program has
+        it, else by its language (`de-DE` as `de`).
+        """
         offered = self._translator.languages
         for part in accept_language.split(","):
-            code = part.split(";", 1)[0].strip().lower().split("-", 1)[0]
-            if code in offered:
-                return code
+            tag = part.split(";", 1)[0].strip().lower()
+            for code in (tag, tag.split("-", 1)[0]):
+                if code in offered:
+                    return code
         return "en"
 
     async def _own(self, send: Send, status: HTTPStatus, call: Call | None, page: bool) -> None:

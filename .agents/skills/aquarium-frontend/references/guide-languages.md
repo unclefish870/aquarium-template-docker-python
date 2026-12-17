@@ -30,6 +30,7 @@ can speak it. Say before the user decides:
 | `src/app/kernel/settings.py` | `"fr"` in the type `Language`, between the markers `aquarium:begin language <code>` and `aquarium:end language <code>` |
 | `config/settings/settings.xml` | `<choice>fr</choice>` of `ui.language`, marked the same way |
 | `config/build/blocks.toml` | `[language.fr]` with its file and its text, so that `scripts/prune --without-language fr` can take it out again |
+| `pyproject.toml` | the file in `[tool.typos.files] extend-exclude`, marked `# aquarium:language <code>`: the spelling check knows English words only |
 
 The plan has the step that translates it, in M1 right after the setup step, and names the file
 (`config/frontend/i18n/fr.json`); `scripts/setup check --plan` refuses a plan without it (PLN-05). After the setup,
@@ -39,7 +40,10 @@ The plan has the step that translates it, in M1 right after the setup step, and 
 
 - **Every key, the same placeholders.** The structural tests compare each file with English: the keys and the
   placeholders (`{name}`). A plural block takes the categories of the language (`one`, `few`, `many`, `other` in
-  Polish), `other` always, as the tests check.
+  Polish), `other` always, as the tests check. The interface picks the category by the browser's plural rules; the CLI
+  (`src/app/platform/i18n.py`) knows only `=N`, `one` (exactly 1) and `other`, so in a language with more categories
+  the CLI shows `other` for every number but 1: write `other` so that it still reads acceptably for those numbers, or
+  give the texts the CLI prints an exact form (`=2`) where it matters.
 - **`export.decimal_mark`** is the language's decimal mark: `,` for a language that writes `3,5`. The CSV export then
   separates the cells with semicolons, as spreadsheets of that language expect (FMT-08).
 - **The names of Aquarium's parts stay** (UI-15): Steward, Watcher, Halo, Aquarium Core; the language's grammar applies
@@ -65,7 +69,7 @@ The glossary (DOC-07) gets a column for the language.
 
 ## 6. A language added later
 
-The same places by hand, in a step of their own: the five rows of §2 (copy `en.json`, mark each place like German),
+The same places by hand, in a step of their own: the six rows of §2 (copy `en.json`, mark each place like German),
 `config/build/doc_headings.toml` for a documentation language, then `scripts/generate_docs.py` and the structural
 tests (`tests/structure/test_texts.py`: `test_every_language_is_wired_everywhere`). The step changes Aquarium Core's
 files; its tests run with it (QUA-14).

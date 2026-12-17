@@ -27,6 +27,7 @@ from app.entrypoints.application import StartOptions
 from app.kernel.paths import AppPaths
 from app.platform.i18n import load_texts
 from blocks import BLOCKS, MARKER, ROOT, TEMPLATE, files, owners, text, with_dependents
+from documents import GENERATED, LANGUAGES, PART_HEADINGS
 
 SKILLS = ROOT / ".agents" / "skills"
 MAIN_SKILL = SKILLS / "aquarium-main"
@@ -1232,6 +1233,7 @@ _BRITISH = (
         "oriented".replace("ed", "ated"),
         "per" + " cent",
         "full" + " stop",
+        "full" + " stops",
     }
 )
 _LONGEST_FIRST = sorted(_BRITISH, key=len, reverse=True)
@@ -1245,7 +1247,6 @@ _OTHERS_TEXTS = (
     "LICENSE",
     "README.de.md",
     "BEFORE_YOU_START.de.md",
-    "config/frontend/i18n/de.json",
     "config/build/debian_runtime.toml",
     "src/app/entrypoints/web/static/vendor/",
     "src/app/entrypoints/web/static/build/",
@@ -1276,6 +1277,32 @@ _TRANSLATION = re.compile(
 )
 
 
+# The documents written in the documentation languages (DOC-06): with several, one part per
+# language; only the English part is English text.
+_IN_DOC_LANGUAGES = re.compile(r"docs/(?!reference/)[^/]+\.md$|CHANGELOG\.md$")
+
+
+def _english_lines(name: str, lines: list[str]) -> list[str] | None:
+    """The English lines of a text, the parts in other languages blanked; `None` for no English.
+
+    A translation is never English. A document of the documentation languages without English is
+    not English either; with several languages, each part runs from its `## <language>` heading.
+    """
+    if _TRANSLATION.search(name):
+        return None
+    if not _IN_DOC_LANGUAGES.match(name) or PurePosixPath(name).name in GENERATED:
+        return lines
+    if "en" not in LANGUAGES:
+        return None
+    parts = {f"## {heading}": language for language, heading in PART_HEADINGS.items()}
+    english = True
+    kept = []
+    for line in lines:
+        english = parts.get(line.rstrip(), "en" if english else "") == "en"
+        kept.append(line if english else "")
+    return kept
+
+
 def _german_habits(lines: list[str]) -> list[str]:
     """The places where an English text follows a German habit, as `<line>: <text>`."""
     return [
@@ -1302,11 +1329,31 @@ def test_every_english_text_is_american() -> None:
         ):
             continue
         content = text(name)
-        if content is not None:
-            lines = content.splitlines()
-            habits = [] if _TRANSLATION.search(name) else _german_habits(lines)
-            found += [f"{name}:{place}" for place in (*_british(lines), *habits)]
+        if content is not None and (lines := _english_lines(name, content.splitlines())):
+            found += [f"{name}:{place}" for place in (*_british(lines), *_german_habits(lines))]
     assert found == []
+
+
+def test_the_check_for_american_english_reads_only_english(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Translations and the parts of other languages are no English text."""
+    british = "program" + "me"
+    assert _english_lines("config/frontend/i18n/fr.json", [british]) is None
+    assert _english_lines("README.fr.md", [british]) is None
+    assert _english_lines("src/app/x.py", ["a"]) == ["a"]
+    monkeypatch.setitem(PART_HEADINGS, "fr", "Fran\u00e7ais")
+    lines = ["# Guide", "> links", "## English", "the color", "## Fran\u00e7ais", f"le {british}"]
+    assert _english_lines("docs/guide.md", lines) == [*lines[:4], "", ""]
+    assert _english_lines("CHANGELOG.md", ["## Fran\u00e7ais", "x", "## English", "y"]) == [
+        "",
+        "",
+        "## English",
+        "y",
+    ]
+    monkeypatch.setattr(sys.modules[__name__], "LANGUAGES", ["de"])
+    assert _english_lines("docs/guide.md", [british.title()]) is None
+    assert _english_lines("AGENTS.md", ["a"]) == ["a"]
 
 
 def test_the_check_for_british_spelling_finds_each_kind() -> None:
@@ -1319,6 +1366,7 @@ def test_the_check_for_british_spelling_finds_each_kind() -> None:
         "the color, organize, license, catalog, analyze, canceled",
         "asyncio.Cancel" + "ledError, future.cancel" + "led(), LICEN" + "CE*",
         "col" + "ourlessish, SIGN_IN_ENROLL",  # other words, allowed
+        "no full" + " stop, and no full" + " stops at the end",
     ]
     assert _british(lines) == [
         "1: col" + "our",
@@ -1326,6 +1374,8 @@ def test_the_check_for_british_spelling_finds_each_kind() -> None:
         "3: lic" + "ence",
         "4: Sign" + "alling",
         "5: CANC" + "ELLED",
+        "9: full" + " stop",
+        "9: full" + " stops",
     ]
 
 

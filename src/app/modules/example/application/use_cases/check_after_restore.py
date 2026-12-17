@@ -59,6 +59,7 @@ class CheckAfterRestore:
         Raises:
             TimeoutError: The time was up before every file was compared.
         """
+        self._in_time(until)
         checked = missing = changed = 0
         examples: list[str] = []
         for fingerprint in self._fingerprints.recorded():
@@ -74,8 +75,7 @@ class CheckAfterRestore:
                 changed += 1
                 _note(examples, fingerprint.path)
         unrecorded = 0
-        for group in batched((str(path) for path in self._files()), GROUP, strict=False):
-            self._in_time(until)
+        for group in batched(self._paths(until), GROUP, strict=False):
             known = self._fingerprints.known(group)
             for path in group:
                 if path not in known and path not in self._ignored:
@@ -86,6 +86,12 @@ class CheckAfterRestore:
     def _in_time(self, until: float) -> None:
         if self._clock() > until:
             raise TimeoutError("the time of the checks after the restore is up")
+
+    def _paths(self, until: float) -> Iterator[str]:
+        """The files of the folder as text, each one only while the time is not up."""
+        for path in self._files():
+            self._in_time(until)
+            yield str(path)
 
     def _files(self) -> Iterator[Path]:
         """The files of the folder the records belong to; none when it is not there."""

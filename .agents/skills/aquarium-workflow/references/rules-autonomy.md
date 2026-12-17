@@ -327,9 +327,9 @@ helpers. In multi-agent mode these limits hold:
 
 1. **Only bounded parts.** A helper gets a part with its own files and a finished interface: a module of its own, a
    page against an existing API, the tests of a finished port. Shared files stay with the main agent: the migrations,
-   the wiring in `bootstrap.py`, the texts and translations, the command catalog, `records/` and `AGENTS.md`. Business
-   logic with calculation rules (money, periods, rounding, imports and their mapping) is built by one agent at a time,
-   never split between agents.
+   the wiring in `src/app/wiring.py`, the texts and translations, the command catalog, `records/` and `AGENTS.md`.
+   Business logic with calculation rules (money, periods, rounding, imports and their mapping) is built by one agent at
+   a time, never split between agents.
 2. **At most two helpers at the same time**, unless the user named another number with the mode (AUT-04). Each one
    costs tokens, memory and processor time, and every handover costs the main agent's attention.
 3. **A short written brief.** Each helper gets the step and its criterion IDs, the files it may change, the interface

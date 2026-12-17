@@ -52,7 +52,7 @@ is open in one run.
 | 7 | Review (FIN-11) | `aquarium-review` over the whole project, every pass; fixes; gates again | no blocking finding; gates green on the final commit |
 | 8 | Report, `AGENTS.md` (FIN-12) | `final-report.md` in the order of REV-04; sections 6–9 of `AGENTS.md` | both describe the finished state |
 | 9 | Records (FIN-09) | `scripts/finish records`, then `--apply` per variant | complete, free of credentials, in or out of Git as the variant says |
-| 10 | Version step (REL-08) | the functional check (GIT-05), with the user's own acceptance where the working agreement asks for it, then `aquarium-release` §3, changelog with its German part; with GitHub through the pull request | the tag on the last commit |
+| 10 | Version step (REL-08) | the functional check (GIT-05), with the user's own acceptance where the working agreement asks for it, then `aquarium-release` §3, changelog with the parts of its other languages; with GitHub through the pull request | the tag on the last commit |
 | 11 | Upload (FIN-10) | local first only, with permission: full history or fresh start | `main` and the tags on GitHub, branch protection set |
 | 12 | Done, feedback (REV-03, REV-05) | the done message; then the collected standards feedback | the user has seen both |
 

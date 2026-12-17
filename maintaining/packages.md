@@ -19,8 +19,8 @@ Dependencies change only in the package check of a preparation branch before a r
 - After an update of `@tabler/core`: `python3 scripts/maintain/tabler_reference.py`. After every package update, the
   traps and guides of the skills that name the package follow, with a note "earlier so, now so" in the skill of its
   area (`aquarium-frontend`, `aquarium-ui`, `aquarium-backend`, `aquarium-stack`).
-- The toolchain follows with `scripts/update_toolchain update`; files it loaded new hang on no release until the next
-  one ([pitfalls.md](pitfalls.md#build-and-toolchain)).
+- The toolchain follows with `scripts/update_toolchain update`; files it newly downloads are attached to no release
+  until the next one ([pitfalls.md](pitfalls.md#build-and-toolchain)).
 
 ## Security fixes
 
@@ -45,7 +45,7 @@ it should and fits the current versions) that meets one of the grounds in
   `config/build/targets.toml` (the build takes it only from the release, never from the registry), and a row with
   reason and date in [docs/build.md](../docs/build.md#self-provided-packages).
 
-Every such package is released by the owner.
+Every such package is approved by the owner.
 
 ## A license that is hard to find
 

@@ -331,6 +331,8 @@ class RestoreBackup:
         found = []
         for check in self._checks:
             try:
+                if self._clock() > until:  # a check never begins once the time is up
+                    raise TimeoutError("the time of the checks after the restore is up")
                 compared = check(until)
                 finding = RestoreFinding(
                     check.name,

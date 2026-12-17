@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """A pull request to Aquarium: its title, its description and its branch.
 
-- The title has the form of a commit subject (GIT-08). A release has its own pull request: the
-  branch `release-X.Y.Z` and the title `chore(release): prepare vX.Y.Z` belong together.
-- The description has the sections `## What and why`, `## Changes` and `## Checks`, in this
-  order and none empty; more sections may follow. The hints of the pull request template
+- The title has the form of a commit subject (GIT-08), on one line. A release has its own pull
+  request: the branch `release-X.Y.Z` and the title `chore(release): prepare vX.Y.Z` belong
+  together.
+- The description has the sections `## What and why`, `## Changes` and `## Checks`, each once, in
+  this order and none empty; more sections may follow. The hints of the pull request template
   (`.github/pull_request_template.md`, HTML comments) count as nothing. The checks are those
-  that matter, as a list: the gates and the tests that prove the change, never the ones that
-  only read texts (the README's tests, American English, spelling).
+  that matter, as a list: the gates and the tests that prove the change, never a line that names
+  only a check that reads texts (the README's tests, American English, spelling). A line that
+  names such a check together with the test that proves a change to it counts.
 - The branch name says what is done, in lowercase words with hyphens; never a milestone or step
-  of a plan (`m3-…`, `…-s1b`), never `main`.
+  of a plan (`m3-…`, `…-s1b`, `mw<n><letter>`), never `main`. A milestone stands first or beside
+  a step; a bare `s3` or `m1` elsewhere is a word (`fix-s3-backup`, `fix-m1-build`).
 - Title, description and branch leave no trace (scripts/maintain/traces.py).
 
     python3 scripts/maintain/check_pr.py --pr 33                                  ask GitHub (gh)
@@ -38,19 +41,29 @@ SECTIONS = ("## What and why", "## Changes", "## Checks")
 _BRANCH = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _RELEASE_BRANCH = re.compile(r"^release-(\d+\.\d+\.\d+(?:-[a-z0-9.]+)?)$")
 _RELEASE_TITLE = re.compile(r"^chore\(release\): prepare v(\d+\.\d+\.\d+(?:-[a-z0-9.]+)?)$")
-# A part of a branch name that is a milestone or a step of a plan: m, s or mw, a number, a letter.
-_STEP = re.compile(r"^(?:m\d+[a-z]?\d?|s\d+[a-e]?|mw\d+[a-d]?)$")
+# The parts of a branch name that name a milestone or a step of a plan: a step with its letter
+# (`s1b`) and a lettered milestone (`mw<n><letter>`) always; a milestone (`m3`) first or
+# beside a step; a bare step (`s2`) beside a milestone.
+_STEP = re.compile(r"^(?:s\d+[a-z]|mw\d+[a-z]?)$")
+_MILESTONE = re.compile(r"^m\d+[a-z]?\d?$")
+_BARE_STEP = re.compile(r"^s\d+$")
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _TEXT_ONLY_CHECK = re.compile(
-    r"\breadme\b.*\btests?\b|\btest_readme|\bamerican english\b|\bspelling\b|\btypos\b",
+    r"\breadme\b.*?\btests?\b|\S*test_readme\S*|\bamerican english\b|\bspelling\b|\btypos\b",
     re.IGNORECASE,
+)
+# What else a line of the checks names: a test, a test file or a gate.
+_PROVING_CHECK = re.compile(
+    r"\btests?/\S+|\btest_\w+|\bscripts/gates\b|\bgates (?:fast|check|full)\b"
 )
 
 
 def title_problems(title: str, branch: str) -> list[str]:
     """What breaks the form of the title, or its tie to a release branch."""
+    if "\n" in title.strip():
+        return ["title: one line, the form of a commit subject"]
     found = [f"title: {problem}" for problem in commit_message.problems(title)]
-    if title.startswith(("Merge ", "fixup! ", "squash! ", "amend! ")):
+    if title.startswith(("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")):
         found.append("title: '<type>(<scope>): <subject>', not the subject of a merge or a fixup")
     branch_release = _RELEASE_BRANCH.match(branch)
     title_release = _RELEASE_TITLE.match(title)
@@ -70,15 +83,24 @@ def branch_problems(branch: str) -> list[str]:
         return []
     if not _BRANCH.match(branch):
         return ["branch: lowercase words with hyphens, saying what is done"]
-    steps = [part for part in branch.split("-") if _STEP.match(part)]
+    parts = branch.split("-")
+    milestone = bool(_MILESTONE.match(parts[0])) or any(map(_STEP.match, parts))
+    steps = [
+        part
+        for index, part in enumerate(parts)
+        if _STEP.match(part)
+        or (_MILESTONE.match(part) and (index == 0 or milestone))
+        or (_BARE_STEP.match(part) and any(map(_MILESTONE.match, parts)))
+    ]
     if steps:
         return [f"branch: names a milestone or a step of a plan ({', '.join(steps)})"]
     return []
 
 
-def _sections(body: str) -> dict[str, list[str]]:
-    """The lines of every second-level section, by its heading."""
+def _sections(body: str) -> tuple[dict[str, list[str]], list[str]]:
+    """The lines of every second-level section, by its heading; and the headings found twice."""
     found: dict[str, list[str]] = {}
+    twice: list[str] = []
     current = None
     fence = False
     for line in body.splitlines():
@@ -86,17 +108,19 @@ def _sections(body: str) -> dict[str, list[str]]:
             fence = not fence
         if not fence and line.startswith("## "):
             current = line.strip()
-            found[current] = []
+            if current in found:
+                twice.append(current)
+            found.setdefault(current, [])
         elif current is not None:
             found[current].append(line)
-    return found
+    return found, twice
 
 
 def body_problems(body: str) -> list[str]:
     """What breaks the sections of the description."""
-    sections = _sections(_COMMENT.sub("", body))
+    sections, twice = _sections(_COMMENT.sub("", body))
     headings = [heading for heading in sections if heading in SECTIONS]
-    found = []
+    found = [f"description: {heading} comes twice" for heading in twice if heading in SECTIONS]
     missing = [heading for heading in SECTIONS if heading not in sections]
     if missing:
         found.append(f"description: missing sections: {', '.join(missing)}")
@@ -113,6 +137,7 @@ def body_problems(body: str) -> list[str]:
         f"description: a check that only reads texts: {line.strip()}"
         for line in checks
         if _TEXT_ONLY_CHECK.search(line)
+        and not _PROVING_CHECK.search(_TEXT_ONLY_CHECK.sub(" ", line))
     ]
     return found
 
@@ -127,13 +152,18 @@ def problems(title: str, branch: str, body: str) -> list[str]:
 
 
 def from_github(number: str) -> tuple[str, str, str]:
-    """Title, branch and description of a pull request, from `gh`."""
-    done = subprocess.run(  # noqa: S603 - gh with fixed arguments
-        ["gh", "pr", "view", number, "--json", "title,headRefName,body"],  # noqa: S607 - gh from PATH
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    """Title, branch and description of a pull request, from `gh`; a failing `gh` ends it."""
+    try:
+        done = subprocess.run(  # noqa: S603 - gh with fixed arguments
+            ["gh", "pr", "view", number, "--json", "title,headRefName,body"],  # noqa: S607 - gh from PATH
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as error:
+        raise SystemExit(f"gh: {error.strerror or error}") from None
+    if done.returncode != 0:
+        raise SystemExit(f"gh pr view {number}: {done.stderr.strip()}")
     view = json.loads(done.stdout)
     return view["title"], view["headRefName"], view["body"]
 
@@ -148,9 +178,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.pr:
         title, branch, body = from_github(args.pr)
-    elif args.title and args.branch and args.body_file:
+    elif None not in (args.title, args.branch, args.body_file):
         title, branch = args.title, args.branch
-        body = args.body_file.read_text(encoding="utf-8")
+        try:
+            body = args.body_file.read_text(encoding="utf-8")
+        except OSError as error:
+            raise SystemExit(f"{args.body_file}: {error.strerror or error}") from None
     else:
         parser.error("either --pr, or --title, --branch and --body-file")
     found = problems(title, branch, body)
