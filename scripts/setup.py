@@ -912,10 +912,22 @@ def _add_ui_languages(root: Path, config: SetupConfig) -> list[str]:
         f'texts = ["vue.account.languages.{code}"]\n\n'
         for code in added
     )
-    at = text.index("\n[pointer.") + 1
-    manifest.write_text(text[:at] + entries + text[at:], encoding="utf-8")
+    text = _before_first(text, ("\n[pointer.", "\n[project]"), entries)
+    manifest.write_text(text, encoding="utf-8")
     written += [str(LANGUAGE_LITERAL_PATH), str(SETTINGS_XML_PATH), str(prune.MANIFEST_PATH)]
     return written
+
+
+def _before_first(text: str, headers: tuple[str, ...], entries: str) -> str:
+    """`text` with `entries` before the first of `headers` found, in their order, else at its end.
+
+    A project that is set up has lost its optional pointers (SET-03), so a later language takes
+    the place before `[project]` or, with that gone as well, the end of the manifest.
+    """
+    for header in headers:
+        if (at := text.find(header)) >= 0:
+            return text[: at + 1] + entries + text[at + 1 :]
+    return text.rstrip("\n") + "\n\n" + entries.rstrip("\n") + "\n"
 
 
 def _add_doc_languages(root: Path, config: SetupConfig) -> list[str]:

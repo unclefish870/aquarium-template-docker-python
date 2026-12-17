@@ -6,6 +6,7 @@ import argparse
 import dataclasses
 import inspect
 import json
+import re
 import shutil
 import subprocess
 import tomllib
@@ -808,6 +809,29 @@ def test_a_type_on_one_line_takes_a_new_language_as_well(tmp_path: Path) -> None
     config = setup_tool.SetupConfig(name="x", description="x", owner="o", ui_languages=("en", code))
     setup_tool._add_ui_languages(root, config)
     assert 'Literal[\n    "en",\n    # aquarium:' in path.read_text("utf-8")
+
+
+@pytest.mark.parametrize("sections", ["pointer", "pointer|project|template_only"])
+def test_a_new_ui_language_finds_its_place_once_the_pointers_are_pruned(
+    tmp_path: Path, sections: str
+) -> None:
+    """SET-11: a set-up project has lost its optional pointers, and may lose more sections later."""
+    root = _language_project(tmp_path)
+    code, _ = _absent_language(root)
+    manifest = root / prune.MANIFEST_PATH
+    text = re.sub(
+        rf"^\[(?:{sections})[^\]\n]*\]\n(?:(?!\[).*\n)*",
+        "",
+        manifest.read_text("utf-8"),
+        flags=re.M,
+    )
+    assert "[pointer." not in text
+    manifest.write_text(text, encoding="utf-8")
+    config = setup_tool.SetupConfig(name="x", description="x", owner="o", ui_languages=("en", code))
+    setup_tool._add_ui_languages(root, config)
+    loaded = prune.load_manifest(root)
+    assert loaded["language"][code]["files"] == [f"config/frontend/i18n/{code}.json"]
+    assert set(loaded) == set(tomllib.loads(text)) | {"language"}
 
 
 def test_a_new_documentation_language_gets_the_english_headings_to_translate(
