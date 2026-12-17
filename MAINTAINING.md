@@ -12,7 +12,7 @@ follows. The details are read when a task needs them:
 | [maintaining/release.md](maintaining/release.md) | a release: the preparation branch, the release pull request, the tag, the release page |
 | [maintaining/packages.md](maintaining/packages.md) | a package or tool changes, a security fix, a package Aquarium provides itself |
 | [maintaining/rules.md](maintaining/rules.md) | a rule, skill, document or the README changes |
-| [maintaining/pitfalls.md](maintaining/pitfalls.md) | before tests, a large change or a run that turned red: the lessons from earlier faults |
+| [maintaining/pitfalls.md](maintaining/pitfalls.md) | before tests, a large change or a run that turned red: the lessons from earlier bugs and failures |
 | [scripts/maintain/README.md](scripts/maintain/README.md) | the tools that check and generate what is listed here |
 | [docs/why.md](docs/why.md), [docs/terms.md](docs/terms.md), [docs/decisions/](docs/decisions/README.md) | before a change that touches an idea, a name or a decision of Aquarium ([Knowledge](#knowledge)) |
 
@@ -93,12 +93,12 @@ important lives only in an agent's memory: it belongs in the repository or in th
 3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
    is done (`issue-forms`, `fix-test-ports`); never a milestone or a step of a plan. A run that turns red on `main`,
    with no branch open, gets a branch `fix-…` at once; the fix comes as its own pull request.
-4. **Work.** Tests first: a fault is shown by a test that fails without the fix. Documentation, rules and their
+4. **Work.** Tests first: a bug is shown by a test that fails without the fix. Documentation, rules and their
    generated files change in the same pull request as the code. Run the tests a change touches while working, once;
    the large runs belong to the release branch ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
 5. **Commit.** One commit per piece of work, unless the maintainer sets otherwise. The message is English, in the form
    of every project (GIT-08: Conventional Commits, a subject of at most 72 characters that starts in lowercase and
-   ends without a full stop), then a blank line and a body of lines of at most 72 characters: what and why, then the
+   does not end with a period), then a blank line and a body of lines of at most 72 characters: what and why, then the
    main parts as a list; one or two sentences for a small commit. Never a line that credits an AI tool. The
    `commit-msg` hook runs `python3 scripts/maintain/check_commit.py`; run it on the message before the commit.
 6. **Pull request.** The title has the form of a commit subject; the description has the sections `## What and why`,
@@ -130,7 +130,7 @@ the release branch comes last, with its own commit, pull request and merge
 ## Security
 
 A security report, an advisory on a package of the image (Dependabot, `pip-audit`, `npm audit`, its maker) or a
-security fault in the code of Aquarium Core is assessed within 7 days and fixed in a patch release with its code
+security bug in the code of Aquarium Core is assessed within 7 days and fixed in a patch release with its code
 steps (`### Code changes`). A security fix of a package never waits for the usual 5 days
 ([maintaining/packages.md](maintaining/packages.md#security-fixes)). How a vulnerability is reported is in
 [SECURITY.md](SECURITY.md).
@@ -155,7 +155,7 @@ What Aquarium knows about itself lives in the repository, never only in a head o
 | [docs/why.md](docs/why.md) | why Aquarium exists, the ideas it is built on, the objections to the stack |
 | [docs/terms.md](docs/terms.md) | every name Aquarium gives a thing, with its exact meaning |
 | [docs/decisions/](docs/decisions/README.md) | the architecture decision records of Aquarium itself |
-| [maintaining/pitfalls.md](maintaining/pitfalls.md) | the lessons from earlier faults |
+| [maintaining/pitfalls.md](maintaining/pitfalls.md) | the lessons from earlier bugs and failures |
 
 Each pull request keeps them whole:
 
@@ -163,7 +163,7 @@ Each pull request keeps them whole:
   not take it) gets its record in `docs/decisions/`, with a row in the index. A record is never rewritten; a changed
   decision gets a new one that supersedes it.
 - A new name for a thing gets its entry in `docs/terms.md`, and is used only in that meaning.
-- Every fault whose cause was found leaves its lesson: as a test where a test can hold it, otherwise as an entry in
-  `maintaining/pitfalls.md`.
+- Every bug or failure whose cause was found leaves its lesson: as a test where a test can hold it, otherwise as an
+  entry in `maintaining/pitfalls.md`.
 - A place where Aquarium Core keeps facts in code instead of the database gets its row, with its reason, in
   [ADR 0004](docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md).

@@ -5,7 +5,7 @@ Aquarium reads as the finished product. What stays with its makers is found here
 
 - decision numbers of their own records: an E with two to four digits (lint codes such as
   `noqa: E501` are not one),
-- a working session named by its number: a number with a full stop in brackets, or an ordinal
+- a working session named by its number: a number with a period in parentheses, or an ordinal
   before the word for a session,
 - how the template came about: the words that tell where a thing comes from or what it was called
   before, and the milestones of its own build (a milestone, a space and its step; MW, S0, C4 or C5

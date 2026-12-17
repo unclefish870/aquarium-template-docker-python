@@ -50,7 +50,7 @@ def test_a_message_in_the_form_of_git_08_passes(message: str) -> None:
         ("feature: add an export\n", "is not '<type>(<scope>): <subject>'"),
         ("feat(API): add an export\n", "is not '<type>(<scope>): <subject>'"),
         ("feat: Added new endpoint\n", "starts in lowercase"),
-        ("fix: keep the last row.\n", "without a full stop"),
+        ("fix: keep the last row.\n", "does not end with a period"),
         ("feat: " + "x" * 67 + "\n", "73 characters, at most 72"),
         ("fix: keep the last row\nThe reader dropped it.\n", "blank line"),
         ("fix: keep the last row\n\n" + "y" * 73 + "\n", "line 3 has 73 characters"),
@@ -67,7 +67,7 @@ def test_the_hook_names_each_problem_and_fails(
     message.write_text("feat: Added new endpoint.\n", encoding="utf-8")
     assert commit_message.main(["commit-msg", str(message)]) == 1
     err = capsys.readouterr().err
-    assert "starts in lowercase" in err and "full stop" in err and "(GIT-08)" in err
+    assert "starts in lowercase" in err and "period" in err and "(GIT-08)" in err
     message.write_text("feat: add an export\n", encoding="utf-8")
     assert commit_message.main(["commit-msg", str(message)]) == 0
 

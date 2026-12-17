@@ -1,7 +1,7 @@
 # Pitfalls
 
-Lessons from faults in developing Aquarium, each with what to do instead. Read the section of a task before it starts;
-add the lesson of every fault whose cause was found, unless a test now holds it
+Lessons from bugs and failures in developing Aquarium, each with what to do instead. Read the section of a task before
+it starts; add the lesson of every bug or failure whose cause was found, unless a test now holds it
 ([MAINTAINING.md](../MAINTAINING.md#knowledge)).
 
 ## Tests
@@ -9,7 +9,7 @@ add the lesson of every fault whose cause was found, unless a test now holds it
 - **Template values.** A test never takes for granted what a project may not have: the language `de`, a building block
   (`installable-app`, `example`), the name "aquarium" (cookies, screenshots). Such places stand between block markers,
   or take the value from the project (`CSRF_COOKIE`, `PROGRAM_NAME`). Only a real probe project with its full gates
-  shows these faults, and the pruned copies of the template's tests do not
+  shows these bugs, and the pruned copies of the template's tests do not
   ([release.md](release.md#2-the-release-branch)): build one before runs on GitHub too.
 - **Pruned copies.** `tests/structure/` and `tests/unit/` also run in the pruned copies of `tests/template/`. A test
   against the skills never checks a fixed total, only against the skills that are there; the tests of an optional
@@ -25,19 +25,19 @@ add the lesson of every fault whose cause was found, unless a test now holds it
 - **Git in tests.** `tests/conftest.py` removes Git's repository variables (`git rev-parse --local-env-vars`): a hook
   or the gates pass `GIT_INDEX_FILE` to the tests, and a test's `git add` would otherwise write into their index. Never
   pass `os.environ` to `git` in a test unless that holds; the hook's variables (`PRE_COMMIT_HOME`) count too. Only a
-  real commit shows such faults.
+  real commit shows such bugs.
 - **Processes.** Import Django models in a test only after the program is set up (`web()`, `Bootstrap`), otherwise
   the test fails once it runs first in its worker. Never let small fake process IDs meet real ones: in a container
   the IDs count from 1 and meet those numbers sooner or later.
 - **Tests that stay green.** A new test with child processes or time counts as stable only when it is green under
-  load (8 in parallel, 80 runs). An outer time limit is larger than the inner one, or "timeout" hides the real fault.
+  load (8 in parallel, 80 runs). An outer time limit is larger than the inner one, or "timeout" hides the real cause.
   A new test is checked against the old code, which it must fail.
 - **Choosing tests.** `pytest -k` with a common word picks up other tests; before concluding "a test is missing",
   read the test names of the file (`grep -n "def test"`). When another test turns red after a new one, first check
   whether the new one left something open (a SQLite connection without `closing`). Unit tests of scripts are named
   `test_<name>_script.py` where a structural test of the same name exists: `mypy` refuses two modules of one name.
 - **Rare reds.** Reproduce a red that came once with a loop of 20 to 30 runs, keeping each run's whole log, and again
-  at least 30 times after the fix: a fault may have two causes. Count what really ran: skipped tests stand in the
+  at least 30 times after the fix: a bug may have two causes. Count what really ran: skipped tests stand in the
   summary, and a test that needs a service (PostgreSQL: `AQUARIUM_TEST_POSTGRES`) skips without a word unless the
   loop starts it. The working tree stays unchanged during the runs. Force a race with a test (a monkeypatch that
   finishes in between) and check it against the old code.
@@ -56,7 +56,7 @@ add the lesson of every fault whose cause was found, unless a test now holds it
 ## Gates and runs
 
 - **After an aborted gate** run the whole level again: an early red hook hides the later ones. A `full` that stopped
-  at its first fault is not started from scratch: check the red part, then run each stage that never ran.
+  at its first failure is not started from scratch: check the red part, then run each stage that never ran.
 - **A run in the background** reported as failed may still be running: check with `ps` before starting the same run
   by hand (same container names). A script with `exec > >(tee …)` lives on.
 - **Filters on output** never look only for "failed", which matches test names; look for `^FAILED` and `FAIL `, and
@@ -120,7 +120,7 @@ add the lesson of every fault whose cause was found, unless a test now holds it
   damaged. Load it from its `source` address in `config/build/targets.toml`, check it against its SHA-256 and size,
   then `scripts/update_toolchain verify`.
 - **An honest build time** comes only from `docker compose build --no-cache --pull` in a fresh clone; then count the
-  `CACHED` lines in the log. The build cache is limited; a full disk shows as strange faults first.
+  `CACHED` lines in the log. The build cache is limited; a full disk shows as strange errors first.
 - **BuildKit** loads the base image into its own cache, not into `docker images`: a script that needs it locally pulls
   with `--pull missing`.
 - **Host scripts** are written for bash 3.2 and the BSD tools (no `mapfile`, no empty arrays under `set -u`) and
