@@ -1,7 +1,7 @@
 """Checks of the template itself, not of a project made from it (QUA-14).
 
-Every combination of pruned blocks stays valid, and no file names a decision of the template's
-makers. The setup step removes this folder (SET-04).
+Every combination of pruned blocks stays valid, and no file leaves a trace of how the template is
+made (scripts/maintain/traces.py). The setup step removes this folder (SET-04).
 """
 
 import ast
@@ -18,6 +18,7 @@ import pytest
 import yaml
 
 from blocks import BLOCKS, ROOT, files, pruned, with_dependents
+from maintain import traces
 
 
 def _modules_that_go(blocks: set[str]) -> set[str]:
@@ -104,10 +105,6 @@ def test_a_pruned_repository_stays_valid(tmp_path: Path, blocks: tuple[str, ...]
     assert set(config["notifications"]["events"]) <= events
 
 
-# Lint rules (`noqa: E731`, `"E501"` in pyproject.toml) look like decision numbers.
-_LINT_CODE = re.compile(r"noqa: [A-Z0-9, ]*\bE\d{3}\b|\"E\d{3}\"")
-
-
 def test_the_template_keeps_no_component_against_its_license() -> None:
     """The template meets every duty of its licenses: no user decision of PRI-08 is shipped.
 
@@ -117,63 +114,52 @@ def test_the_template_keeps_no_component_against_its_license() -> None:
     assert "user_decision" not in policy
 
 
-def test_no_file_names_a_decision_of_the_templates_makers() -> None:
-    """Decision numbers (an E and digits) belong to the template's own records, not to a project."""
-    found = []
-    for name in files():
-        if name.startswith(
-            ("toolchain/", "frontend/package-lock.json", "config/build/targets.toml")
-        ):
-            continue
-        try:
-            lines = (ROOT / name).read_text(encoding="utf-8").splitlines()
-        except UnicodeDecodeError:  # images, archives
-            continue
-        found += [
-            f"{name}:{number}"
-            for number, line in enumerate(lines, 1)
-            if re.search(r"\bE\d{2,3}\b", _LINT_CODE.sub("", line))
-        ]
-    assert found == []
-
-
-# How the template came about stays with its makers: no "inspired by" or "formerly", no
-# milestone of their own build (MW8, M10 S5, S0a, C4t). The plans of a project write their
-# steps with a hyphen (M1-S1), which stays.
-_ORIGIN = re.compile(
-    r"\binspired\b|\bformerly\b|\bwas renamed\b|\bused to be called\b"
-    r"|\bMW\d{1,2}[a-d]?\b|\bM\d{1,2} S\d{1,2}[a-d]?\b|\bS0[ab]\b|\bC[45][abdst]\d?\b",
-    re.IGNORECASE,
-)
-_FOREIGN: tuple[str, ...] = (
+# The files of others and lock files keep their words; the German translations and the German
+# headings of a project's documents are German on purpose.
+_FOREIGN = (
     "toolchain/",
     "frontend/package-lock.json",
     "uv.lock",
     "config/build/targets.toml",
+    "THIRD_PARTY_NOTICES.md",
+    "config/build/bundled_runtime.toml",
+    "reference/seed/",
+    "docs/reference/",
 )
-_FOREIGN += ("THIRD_PARTY_NOTICES.md", "config/build/bundled_runtime.toml", "reference/seed/")
-_FOREIGN += ("docs/reference/", "tests/template/test_template.py")  # this file names the patterns
+_GERMAN_ON_PURPOSE = re.compile(
+    r"(?:^|/)[\w-]+\.de\.md$|^config/frontend/i18n/de\.json$"
+    r"|^scripts/setup\.py$"  # the German headings of a project's documents
+)
 
 
-def test_no_file_tells_how_the_template_came_about() -> None:
-    """Everything reads as the finished Aquarium; licenses and lock files of others are left out."""
+def _traces(kinds: tuple[str, ...], skip: Callable[[str], bool]) -> list[str]:
+    """The traces of these kinds in every file of the repository, as `<file>:<line>: <kind>`."""
+    checks = {kind: traces.FILE_KINDS[kind] for kind in kinds}
     found = []
     for name in files():
-        if name.startswith(_FOREIGN):
+        if name.startswith(_FOREIGN) or skip(name):
             continue
         try:
             lines = (ROOT / name).read_text(encoding="utf-8").splitlines()
         except UnicodeDecodeError:  # images, archives
             continue
-        found += [f"{name}:{n}" for n, line in enumerate(lines, 1) if _ORIGIN.search(line)]
-    assert found == []
+        found += [f"{name}:{trace}" for trace in traces.in_lines(lines, checks)]
+    return found
 
 
-def test_the_check_for_how_it_came_about_finds_each_kind() -> None:
-    hits = ["Inspired by", "formerly X", "was renamed", "MW8b", "M10 S5", "S0a", "C4t"]
-    misses = ["M1-S1-AC1", "<renamed from=", "the C4 model", "MW", "S0"]
-    assert all(_ORIGIN.search(text) for text in hits)
-    assert not any(_ORIGIN.search(text) for text in misses)
+def test_no_file_names_a_decision_of_the_templates_makers() -> None:
+    """Decision and session numbers belong to the template's own records, not to a project."""
+    assert _traces(("decision number", "session number"), lambda _name: False) == []
+
+
+def test_no_file_tells_how_the_template_came_about() -> None:
+    """Everything reads as the finished Aquarium; licenses and lock files of others are left out."""
+    assert _traces(("how it came about",), lambda _name: False) == []
+
+
+def test_no_english_file_holds_german_prose() -> None:
+    """English texts are English (DOC-15): German only in translations and German headings."""
+    assert _traces(("German prose",), lambda name: bool(_GERMAN_ON_PURPOSE.search(name))) == []
 
 
 def test_the_template_tests_itself_at_the_depth_thorough() -> None:

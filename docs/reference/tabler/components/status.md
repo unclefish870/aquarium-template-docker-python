@@ -1,6 +1,6 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/status.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/status.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
-> **In Aquarium:** Use `StatusDot` and `StatusBadge`; the text says the state, the colour only repeats it.
+> **In Aquarium:** Use `StatusDot` and `StatusBadge`; the text says the state, the color only repeats it.
 
 # Status
 

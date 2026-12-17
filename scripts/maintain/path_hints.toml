@@ -1,0 +1,118 @@
+# The path hints for the agent tools, from one source (DOC-12): scripts/maintain/path_hints.py writes, for every area,
+# `.claude/rules/<name>.md` (Claude Code), `.github/instructions/<name>.instructions.md` (GitHub Copilot) and
+# `.cursor/rules/<name>.mdc` (Cursor). A hint only points to the skills that apply to its paths, never holds rule text.
+#
+# Every name starts with `aquarium-`, so that a project's own hints stay untouched. `aquarium-external-access` has the
+# name of its block's skill: scripts/prune.py and scripts/update_standards.py tie its files to the block and the tool.
+
+[[area]]
+name = "aquarium-frontend"
+description = "Frontend Vue and TypeScript code"
+paths = ["frontend/**"]
+skills = ["aquarium-frontend", "aquarium-ui"]
+
+[[area]]
+name = "aquarium-ui"
+description = "UI styling, design tokens, and frontend assets"
+paths = ["frontend/src/**/*.scss", "config/frontend/**"]
+skills = ["aquarium-ui"]
+
+[[area]]
+name = "aquarium-backend"
+description = "Backend modules, catalog commands, and entry points"
+paths = [
+    "src/app/modules/**",
+    "src/app/catalog/**",
+    "src/app/entrypoints/**",
+]
+skills = ["aquarium-backend", "aquarium-architecture"]
+
+[[area]]
+name = "aquarium-data"
+description = "Migrations, reference data, database gateways, and settings"
+paths = [
+    "src/app/modules/*/adapters/migrations/**",
+    "src/app/platform/migrations/**",
+    "src/app/platform/reference/**",
+    "src/app/platform/gateways/**",
+    "reference/**",
+    "config/settings/**",
+]
+skills = ["aquarium-data"]
+
+[[area]]
+name = "aquarium-architecture"
+description = "Kernel, platform, and application wiring"
+paths = [
+    "src/app/kernel/**",
+    "src/app/platform/**",
+    "src/app/bootstrap.py",
+]
+skills = ["aquarium-architecture"]
+
+[[area]]
+name = "aquarium-testing"
+description = "Python and frontend tests"
+paths = ["tests/**", "frontend/tests/**"]
+skills = ["aquarium-testing"]
+
+[[area]]
+name = "aquarium-container"
+description = "Container, Compose, devcontainer, deployment, and toolchain targets"
+paths = [
+    "Dockerfile",
+    "compose*.yaml",
+    ".devcontainer/**",
+    "deploy/**",
+    "config/build/targets.toml",
+]
+skills = ["aquarium-container"]
+
+[[area]]
+name = "aquarium-stack"
+description = "Dependencies, lock files, licenses, and blocked tools"
+paths = [
+    "pyproject.toml",
+    "uv.lock",
+    "frontend/package.json",
+    "frontend/package-lock.json",
+    "config/build/licenses.toml",
+    "config/build/blocked.toml",
+]
+skills = ["aquarium-stack"]
+
+[[area]]
+name = "aquarium-documentation"
+description = "Program documentation, project records, and README"
+paths = [
+    "docs/**",
+    "records/**",
+    "README.md",
+]
+skills = ["aquarium-documentation"]
+
+[[area]]
+name = "aquarium-release"
+description = "Changelog and release metadata"
+paths = ["CHANGELOG.md"]
+skills = ["aquarium-release"]
+
+[[area]]
+name = "aquarium-workflows"
+description = "GitHub Actions workflows"
+paths = [".github/workflows/**"]
+skills = ["aquarium-release", "aquarium-security"]
+
+[[area]]
+name = "aquarium-external-access"
+description = "External API, OAuth clients, API docs, and MCP"
+paths = [
+    "src/app/entrypoints/mcp/**",
+    "src/app/entrypoints/web/outside/**",
+    "src/app/modules/accounts/accesses.py",
+    "src/app/modules/accounts/adapters/accesses/**",
+    "frontend/src/outside/**",
+    "frontend/src/api-docs/**",
+    "docs/mcp.md",
+]
+skills = ["aquarium-external-access"]

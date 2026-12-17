@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fast gates on every commit (QUA-14, SEC-12): the pre-commit hooks on the staged files, in the dev container.
-# Activated by scripts/dev (git config core.hooksPath scripts/hooks).
+# Fast gates on every commit (QUA-14, SEC-12): the pre-commit hooks on the staged files, in the dev container; then a
+# hook of one's own in .git/hooks. Activated by scripts/dev (git config core.hooksPath scripts/hooks).
 #
 # Two things only the host can see, for the current-state hook (GIT-12): whether this is `git commit --amend` (the
 # command line of the Git process that runs the hook; then AQUARIUM_COMMIT=amend), and whether AGENTS.md has changes
@@ -31,5 +31,10 @@ done
 if ((status != 0)) && ! git diff --quiet -- AGENTS.md; then
   echo 'pre-commit: AGENTS.md has changes that are not staged; if they update "Current state", run' \
     'git add AGENTS.md and commit again (GIT-12)' >&2
+fi
+# A hook of one's own: core.hooksPath points here, so Git leaves .git/hooks alone; it runs after green gates.
+personal=$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-commit
+if ((status == 0)) && [[ -x $personal ]]; then
+  exec "$personal" "$@"
 fi
 exit "$status"
