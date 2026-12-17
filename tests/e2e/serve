@@ -651,7 +651,9 @@ memory_short() {  # CTR-16: above 85% of the limit the caches give first, then a
   program=$((parts[0] + parts[1]))
   # Touched pages count. The program grows while it waits for the stage, so the ballast follows it: it holds `anon`
   # and `shmem` of the whole container at 90%, in chunks of 8 MiB it maps and gives back, until it is ended (else the
-  # kernel would end the ballast itself once the program and the ballast reach the limit together).
+  # kernel would end the ballast itself once the program and the ballast reach the limit together). It waits 0.1 s
+  # after each new chunk: the load rises step by step, so the regulator measures it and the caches give while other
+  # processes still start (a schedule active at the start), before the kernel ends one of them.
   docker exec -d "$container" python3 -c "
 import mmap, time
 from pathlib import Path
@@ -666,6 +668,7 @@ while time.monotonic() < end:
         for page in range(0, step, mmap.PAGESIZE):
             chunk[page] = 1
         chunks.append(chunk)
+        time.sleep(0.1)
     elif held > aim + step and chunks:
         chunks.pop().close()
     else:
