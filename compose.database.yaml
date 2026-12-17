@@ -100,6 +100,8 @@ services:
       - db_password
     volumes:
       - database-mariadb:/var/lib/mysql
+      # Its own clients over the socket without TLS, so that a clock stepping back cannot stop its first setup.
+      - ./config/database/mariadb_client.cnf:/etc/mysql/conf.d/aquarium-client.cnf:ro
     networks:
       database:
         aliases: [db]
