@@ -89,6 +89,28 @@ def test_a_description_against_the_rules_is_refused(body: str, problem: str) -> 
     assert any(problem in found for found in check_pr.problems("feat: add forms", "forms", body))
 
 
+TEMPLATE = Path(__file__).resolve().parents[3] / ".github" / "pull_request_template.md"
+
+
+def test_the_template_is_refused_until_it_is_filled_in() -> None:
+    """The template's hints count as nothing: an untouched template has empty sections."""
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert check_pr.body_problems(template) == [
+        f"description: {heading} is empty" for heading in check_pr.SECTIONS
+    ]
+
+
+def test_a_filled_in_template_passes_with_its_hints_left_in() -> None:
+    filled = TEMPLATE.read_text(encoding="utf-8")
+    for heading, text in zip(
+        check_pr.SECTIONS,
+        ("Closes #12.", "- the start hook", "- `scripts/gates fast`"),
+        strict=True,
+    ):
+        filled = filled.replace(f"{heading}\n", f"{heading}\n\n{text}\n", 1)
+    assert check_pr.problems("feat: add the start hook", "start-hook", filled) == []
+
+
 def test_a_heading_inside_a_code_block_is_no_section() -> None:
     body = BODY.replace("- three forms", "```text\n## What and why\n```\n\n- three forms")
     assert check_pr.problems("feat: add forms", "forms", body) == []

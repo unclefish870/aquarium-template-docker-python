@@ -14,6 +14,8 @@ container: there it falls back to Git names and short hashes without a word. Thi
     python3 scripts/maintain/check_release_notes.py NOTES_FILE
     python3 scripts/maintain/check_release_notes.py --tag v1.2.1   the notes on GitHub (gh)
 
+The way of a release: maintaining/release.md.
+
 Python 3.9 or newer, the standard library only.
 """
 

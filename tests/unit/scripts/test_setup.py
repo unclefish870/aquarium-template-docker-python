@@ -499,6 +499,32 @@ def _assert_the_documents_speak_about_the_project(repo: Path) -> None:
         text = path.read_text(encoding="utf-8")
         assert f"{marker}template" not in text, path
         assert f"{marker}begin template" not in text, path
+    # The switch between developing Aquarium and building with it goes with its start hooks and
+    # the rules for developing Aquarium.
+    agents = (repo / "AGENTS.md").read_text(encoding="utf-8")
+    assert f"{marker}begin template" not in agents
+    assert "## 0. Developing Aquarium" not in agents
+    assert "\nbelong to the project.\n\n## 1. About this project\n" in agents
+    for settings, key in (
+        (".claude/settings.json", ("hooks", "SessionStart")),
+        (".gemini/settings.json", ("hooks", "SessionStart")),
+        (".agents/hooks.json", ("aquarium-development",)),
+    ):
+        if (repo / settings).is_file():
+            found = json.loads((repo / settings).read_text(encoding="utf-8"))
+            for part in key[:-1]:
+                found = found.get(part, {})
+            assert key[-1] not in found, settings
+    assert "aquarium-format" in (repo / ".agents/hooks.json").read_text(encoding="utf-8")
+    for gone in (
+        "CONTRIBUTING.md",
+        "MAINTAINING.md",
+        "maintaining",
+        "CODE_OF_CONDUCT.md",
+        ".github/pull_request_template.md",
+        "scripts/maintain",
+    ):
+        assert not (repo / gone).exists(), gone
     installation = (repo / "docs" / "installation.md").read_text(encoding="utf-8")
     assert "git clone https://github.com/janedoe/ledger-box.git\ncd ledger-box\n" in installation
     assert "aquarium-template-docker-python" not in installation

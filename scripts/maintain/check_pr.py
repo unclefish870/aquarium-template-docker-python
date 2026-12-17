@@ -4,15 +4,18 @@
 - The title has the form of a commit subject (GIT-08). A release has its own pull request: the
   branch `release-X.Y.Z` and the title `chore(release): prepare vX.Y.Z` belong together.
 - The description has the sections `## What and why`, `## Changes` and `## Checks`, in this
-  order and none empty; more sections may follow. The checks are those that matter, as a list:
-  the gates and the tests that prove the change, never the ones that only read texts (the
-  README's tests, American English, spelling).
+  order and none empty; more sections may follow. The hints of the pull request template
+  (`.github/pull_request_template.md`, HTML comments) count as nothing. The checks are those
+  that matter, as a list: the gates and the tests that prove the change, never the ones that
+  only read texts (the README's tests, American English, spelling).
 - The branch name says what is done, in lowercase words with hyphens; never a milestone or step
   of a plan (`m3-…`, `…-s1b`), never `main`.
 - Title, description and branch leave no trace (scripts/maintain/traces.py).
 
     python3 scripts/maintain/check_pr.py --pr 33                                  ask GitHub (gh)
     python3 scripts/maintain/check_pr.py --title T --branch B --body-file FILE    before it exists
+
+The rules for pull requests: MAINTAINING.md and CONTRIBUTING.md.
 
 Python 3.9 or newer, the standard library only; with --pr, `gh` signed in.
 """
@@ -37,6 +40,7 @@ _RELEASE_BRANCH = re.compile(r"^release-(\d+\.\d+\.\d+(?:-[a-z0-9.]+)?)$")
 _RELEASE_TITLE = re.compile(r"^chore\(release\): prepare v(\d+\.\d+\.\d+(?:-[a-z0-9.]+)?)$")
 # A part of a branch name that is a milestone or a step of a plan: m, s or mw, a number, a letter.
 _STEP = re.compile(r"^(?:m\d+[a-z]?\d?|s\d+[a-e]?|mw\d+[a-d]?)$")
+_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _TEXT_ONLY_CHECK = re.compile(
     r"\breadme\b.*\btests?\b|\btest_readme|\bamerican english\b|\bspelling\b|\btypos\b",
     re.IGNORECASE,
@@ -90,7 +94,7 @@ def _sections(body: str) -> dict[str, list[str]]:
 
 def body_problems(body: str) -> list[str]:
     """What breaks the sections of the description."""
-    sections = _sections(body)
+    sections = _sections(_COMMENT.sub("", body))
     headings = [heading for heading in sections if heading in SECTIONS]
     found = []
     missing = [heading for heading in SECTIONS if heading not in sections]

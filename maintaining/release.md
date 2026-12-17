@@ -1,0 +1,111 @@
+# Releases of Aquarium
+
+How a version of Aquarium is prepared, checked and published. Every release needs the owner's confirmation before
+its tag and before it is published ([MAINTAINING.md](../MAINTAINING.md#what-an-agent-may-do-for-a-maintainer)).
+
+## Rhythm
+
+- A security report or advisory is assessed within 7 days and comes as a patch release with its code steps
+  ([SECURITY.md](../SECURITY.md)).
+- A regular package round (Python, npm, the Debian snapshot, the tools) comes about every 3 months, as a minor or
+  patch version; its date is a milestone on GitHub.
+- Projects made from the template with GitHub get their package updates weekly from Dependabot as well (5 days of
+  waiting time, security fixes at once).
+
+## The version
+
+SemVer, as for every project (REL-08):
+
+- **major** (`X.0.0`): existing projects need a code migration, for example the move from Bootstrap 5.3 to
+  Bootstrap 6 once Bootstrap 6, BootstrapVueNext and Tabler all carry it;
+- **minor** (`X.Y.0`): new rules, options or building blocks;
+- **patch** (`X.Y.Z`): clarifications and fixes.
+
+When a number rises, the numbers behind it go back to 0 (after 1.2.4, new rules make 1.3.0). Pre-releases order
+`-alpha.N` before `-beta.N` before `-rc.N` before the release. The owner may make an exception; it is named in the
+release pull request.
+
+## How a fix reaches a project
+
+`scripts/update_standards apply` replaces only the skills, the pointer files, the template-owned blocks of `AGENTS.md`
+and the chat package, never code. Every release that fixes or changes the code of Aquarium Core, a patch or a minor one
+too, therefore lists the steps for existing projects under `### Code changes` in its changelog entry: per step the
+files, the change and how to check it, security fixes marked and first. A major release adds `### Migration` and
+becomes a milestone of its own in a project. A project's agent notices the new version at the start of a session,
+proposes it (security first) and carries out the code steps as a step of its own.
+
+## 1. The preparation branch
+
+Before every release comes a preparation branch with its own pull request. It holds at least:
+
+1. **The package check.** Python (`uv tree --outdated --all-groups`, direct and transitive), npm (`npm outdated`),
+   the toolchain in `config/build/targets.toml` (the Python patch release by QUA-01, Node, the tools, the browser to
+   Playwright, the Debian snapshot) and the images. One step per package or group that belongs together, 5 days of
+   waiting time, security fixes at once. **Everything that can be updated is updated, majors included, in this
+   branch and tested.** A package stays behind only when another package does not support it yet (a peer or
+   dependency limit), when its waiting time has not passed, or when a package Aquarium provides itself cannot follow
+   yet. "Needs a step of its own" is no reason; an obstacle in Aquarium's own tools (a script, a test, a setting) is
+   fixed, not taken as a reason. What stays behind is named with its reason in the pull request. A mirrored image
+   (the base image, uv, PostgreSQL) needs a push to the registry, and with it the owner's confirmation.
+2. **Every open Dependabot alert** of the repository (Security → Dependabot): read, fix, and after the merge check
+   that GitHub closed it; otherwise close it with a link to the pull request.
+3. Then `scripts/update_toolchain update`, `scripts/licenses generate`, and the checks of every branch:
+   `scripts/gates fast`, before the commit `scripts/gates check`. The full gates and mutation testing run in the
+   release branch.
+
+How packages are updated is in [packages.md](packages.md).
+
+## 2. The release branch
+
+The release itself is a commit `chore(release): prepare vX.Y.Z` on its own branch `release-X.Y.Z` with its own pull
+request, never in the same commit or pull request as fixes or features, not even for a small patch. What the release
+contains is on `main` before, through its own pull requests. When a check in the release branch (the gates, the
+end-to-end tests, the checklist) finds a fault, it is fixed in the release branch and goes into the release pull
+request; then only the red test and the stages that never ran are repeated, nothing from the start.
+
+1. **Set the version everywhere:** `[standards].version` in `config/build/targets.toml`, `[project].version` in
+   `pyproject.toml` (normalized by PEP 440 for a pre-release), `metadata.version` in the `SKILL.md` of every skill in
+   `.agents/skills/aquarium-*/` and of its pointer in `.claude/skills/aquarium-*/`
+   (`python3 scripts/maintain/pointer_skills.py`), the version markers `<!-- aquarium:begin <block> vX.Y.Z -->` in
+   `AGENTS.md` and in the `SKILL.md` of `aquarium-main`, the line "Built with" in `AGENTS.md` and the version line in
+   `chat/core.md`.
+2. **The rule set and what is generated from it** ([rules.md](rules.md#after-every-change-to-a-skill)): the rule index,
+   the checksums, the form of the rules, the chat package.
+3. **The changelog:** the entry for `X.Y.Z` in `CHANGELOG.md`, with `### Code changes` whenever Aquarium Core changed
+   and `### Migration` for a major release.
+4. **The checks before the release:**
+   - `python3 scripts/standards_release.py check --version X.Y.Z`: the versions, the rules summary, `SHA256SUMS`, the
+     changelog sections. It checks against `HEAD`; before the commit, run it in a throwaway clone with a trial commit
+     of the working tree;
+   - the client configurations in `docs/mcp.md` against their makers' documentation (MCP-06);
+   - the pictures of the README, only when a change affects them (the logo, colors, fonts, a page they show):
+     `python3 scripts/maintain/readme_pictures.py all`, and every picture looked at. A fault in a picture is fixed as
+     the very first item of the next branch;
+   - the "Latest" mark: a regular release is latest, a pre-release or a helper release is not;
+   - `scripts/gates full` on both architectures and `scripts/gates mutation --all`;
+   - a probe project: `python3 scripts/maintain/probe_project.py build <name> --encryption --external-db`, with a
+     table of its own in the external database (model, revision, entry in the data map) and backup encryption on,
+     and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
+     of the template left in tests, parts the setup step should have removed.
+
+## 3. Publishing
+
+With the owner's confirmation, after the release pull request is merged:
+
+1. The tag `vX.Y.Z` on `main`, never `toolchain-*`. The workflow `standards-release.yml` checks the tag again and
+   creates the release as a **draft** with its page (logo, two sentences, highlights, "Latest Changes", the
+   attachments, "Verify", "Release checks").
+2. `scripts/update_toolchain release vX.Y.Z` shows the attachments; with the owner's confirmation `--confirm`
+   attaches them to the draft and checks every one. The toolchain, the license sources and the SBOMs go bundled with
+   every release.
+3. Only then the owner publishes the draft as latest: `gh release edit vX.Y.Z --draft=false --latest`.
+
+**Release notes are made where `gh` is signed in**, never in the dev container: there
+`python3 scripts/standards_release.py notes --version X.Y.Z --output <file>` falls back to Git names and short hashes
+without a word. Before `gh release create` and before every `gh release edit --notes-file`, every change under
+"What's Changed" must name `by @<account>` and a pull request `[#<n>]`:
+`python3 scripts/maintain/check_release_notes.py <file>`; after publishing, `--tag vX.Y.Z` checks the page on GitHub.
+Then compare the page with the page of the previous release.
+
+**Never change what a tool wrote for a published text on your own**, even a sentence that looks wrong: ask the owner
+before it is published. Never conclude from a decision a fact it does not state.

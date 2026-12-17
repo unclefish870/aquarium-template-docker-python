@@ -110,7 +110,7 @@ def test_block_markers_are_balanced_and_name_real_blocks() -> None:
 
 
 def test_only_the_documents_mark_what_speaks_about_the_template() -> None:
-    """SET-04: the template's own parts are Markdown in `docs/`, never code or a skill."""
+    """SET-04: the template's own parts are Markdown in `docs/` and the switch in `AGENTS.md`."""
     marked = {
         name
         for name in files()
@@ -118,10 +118,13 @@ def test_only_the_documents_mark_what_speaks_about_the_template() -> None:
         for line in content.splitlines()
         if any(tag == prune.TEMPLATE_MARKER for _, tag in prune.markers_in(line))
     }
-    assert sorted(name for name in marked if not name.startswith("docs/")) == []
+    assert (
+        sorted(name for name in marked if not name.startswith("docs/") and name != "AGENTS.md")
+        == []
+    )
     # The setup removed them in a project; the template marks at least these outside any block
     # (SET-11), and a copy without a block lost what that block's lines carried.
-    assert ({"docs/installation.md", "docs/faq.md"} if TEMPLATE else set()) <= marked
+    assert ({"docs/installation.md", "docs/faq.md", "AGENTS.md"} if TEMPLATE else set()) <= marked
 
 
 _SHELL_FUNCTION = re.compile(r"^([a-z_][a-z0-9_]*)\(\) \{", re.MULTILINE)

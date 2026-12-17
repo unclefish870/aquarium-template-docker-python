@@ -624,7 +624,10 @@ files = [
 # removed in the setup step (SET-04): the checks and release automation of the template itself (QUA-14, REL-12),
 # the template's own README with its pictures, its notes before the start and its page on Aquarium Core, which the
 # project README replaces (DOC-04), the template's security policy, which the project's skeleton replaces (REL-11),
-# the template's issue forms, which ask for feedback on Aquarium itself, and the tools that maintain Aquarium
+# the template's issue forms, which ask for feedback on Aquarium itself, the tools that maintain Aquarium, and the rules
+# for developing Aquarium: the files for contributors and maintainers, the code of conduct and the pull request
+# template. "settings" names the keys of the agents' settings files that start the switch between developing Aquarium
+# and building with it (the start hook of `scripts/maintain/session_start.py`); they go with the files.
 files = [
     "tests/template/**",
     ".github/workflows/standards-release.yml",
@@ -640,5 +643,15 @@ files = [
     "SECURITY.md",
     ".github/ISSUE_TEMPLATE/**",
     "scripts/maintain/**",
+    "CONTRIBUTING.md",
+    "MAINTAINING.md",
+    "maintaining/**",
+    "CODE_OF_CONDUCT.md",
+    ".github/pull_request_template.md",
+]
+settings = [
+    { file = ".claude/settings.json", key = ["hooks", "SessionStart"] },
+    { file = ".gemini/settings.json", key = ["hooks", "SessionStart"] },
+    { file = ".agents/hooks.json", key = ["aquarium-development"] },
 ]
 requirements_dev = ["click", "python-dateutil", "skills-ref", "strictyaml", "tzdata"]

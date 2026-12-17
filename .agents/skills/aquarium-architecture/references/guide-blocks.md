@@ -88,9 +88,10 @@ carry the parts of each block between markers. `scripts/prune` cuts exactly what
 | `# aquarium:begin block <name>` … `# aquarium:end block <name>` | several lines; also every statement that the formatter could break across lines |
 | `// aquarium:block <name>`, `// aquarium:begin block <name>` … | TypeScript and Vue scripts |
 | `<!-- aquarium:block <name> -->` at the end of the line, `<!-- aquarium:begin block <name> -->` … | Markdown |
-| the HTML comments `aquarium:template` at the end of the line, `aquarium:begin template` … `aquarium:end template`, without a name; after a block's marker on the same line | Markdown in `docs/` only: a part that speaks only about the template, which `--template-only` removes (SET-04) |
+| the HTML comments `aquarium:template` at the end of the line, `aquarium:begin template` … `aquarium:end template`, without a name; after a block's marker on the same line | Markdown in `docs/` and section 0 of `AGENTS.md` only: a part that speaks only about the template, which `--template-only` removes (SET-04) |
 | the key prefixes in `texts` of `blocks.toml` | the i18n files (JSON has no comments) |
 | `package_keys` in `blocks.toml` | top-level keys of `frontend/package.json` |
+| `settings` in `[template_only]` of `blocks.toml` | keys of the agents' settings files that only the template has (SET-04) |
 
 Working around them:
 

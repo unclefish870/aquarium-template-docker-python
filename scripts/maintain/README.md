@@ -2,7 +2,8 @@
 
 These tools keep Aquarium's own repository in order: its rule set, the files generated from it, the pictures of its
 README, its pull requests and releases. They belong to the template only; the setup step removes this folder from
-every program built from it (SET-04). Each tool says how to call it at its top.
+every program built from it (SET-04). Each tool says how to call it at its top; when to call it is in
+[MAINTAINING.md](../../MAINTAINING.md) and the files of [maintaining/](../../maintaining/).
 
 Where they run: the tools marked "host" need what only the host has (Docker, `gh` signed in, the network) and take the
 host's `python3`, 3.9 or newer (3.11 for `tabler_reference.py`); the others run in the dev container,
@@ -21,7 +22,7 @@ After a change to a skill, in this order: the index first, since it is one of th
 | `path_hints.py` | the path hints of Claude Code, GitHub Copilot and Cursor from `path_hints.toml` (DOC-12) | yes |
 | `scripts/chat_package.py` | the chat package in `chat/` (DOC-13); a script of every project | yes |
 
-## Pull requests, releases and the history
+## Sessions, pull requests, releases and the history
 
 | Tool | What it does | Runs |
 | --- | --- | --- |
@@ -29,6 +30,7 @@ After a change to a skill, in this order: the index first, since it is one of th
 | `check_pr.py` | a pull request: title, branch, the sections of its description, no trace | host |
 | `check_release_notes.py` | the notes of a release: every change names its account and pull request, no trace | host |
 | `after_merge.py` | after a merge: checks it was a merge commit, brings `main` up to date, deletes the branch | host |
+| `session_start.py` | the start hook of Claude Code, Gemini CLI and Antigravity: tells the agent whether it develops Aquarium or builds a program with it, and which rules apply, from `origin` and the account's rights on GitHub | host |
 | `traces.py` | what does not belong in the repository: decision and session numbers, how the template came about, a line crediting an AI tool, German in English text; `--file` checks files, where German counts only as prose | host |
 
 ## The pictures, the Tabler reference and the probe project
