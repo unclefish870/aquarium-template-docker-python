@@ -373,6 +373,18 @@ def test_json_that_is_not_this_json_is_refused(content: bytes) -> None:
         decode_json(content)
 
 
+def test_json_nests_at_most_as_deep_as_it_is_written_whatever_the_stack() -> None:
+    """The limit is the encoder's, not the stack of the computer: a large stack decodes deeper."""
+    deepest: object = 0
+    for _ in range(JSON_DEPTH):
+        deepest = [deepest]
+    assert decode_json(encode_json(deepest)) == deepest
+    for opening, closing in ((b"[", b"]"), (b'{"a":', b"}")):
+        too_deep = opening * (JSON_DEPTH + 1) + b"0" + closing * (JSON_DEPTH + 1)
+        with pytest.raises(json.JSONDecodeError, match="deeper than"):
+            decode_json(too_deep)
+
+
 def test_json_keeps_keys_apart_whose_hashes_might_collide() -> None:
     """PYSEC-2026-4403: a key read before never stands for another key read later."""
     first = bytes.fromhex("e8beac3920044b3e2d41412cf481ad9c6162636465666768696a6b6c6d6e6f70")
