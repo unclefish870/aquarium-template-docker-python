@@ -1231,6 +1231,7 @@ _BRITISH = (
         "focused".replace("s", "ss"),
         "oriented".replace("ed", "ated"),
         "per" + " cent",
+        "full" + " stop",
     }
 )
 _LONGEST_FIRST = sorted(_BRITISH, key=len, reverse=True)

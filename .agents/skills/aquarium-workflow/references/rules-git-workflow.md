@@ -161,7 +161,7 @@ Refs: M2-S3, M2-S3-AC1
 
 - The imperative: it completes "If applied, this commit will …": `add`, `fix`, `remove`, `update`, `prevent`; never
   `added`, `fixes`, `updating`.
-- Lowercase after the colon, no full stop at the end.
+- Lowercase after the colon, no period at the end.
 - At most 50 characters as the target, 72 as the hard limit.
 - What changed, at the level of function: no file, function or variable names, no implementation details.
 
@@ -231,14 +231,14 @@ Wrong:
 ```text
 fix: fixed issue                                     ← vague, past tense
 fix(db): change timeout in writer.py from 5 to 15    ← tells the diff, names a file
-feat(API): Added new endpoint for exporting data.    ← past tense, uppercase scope, full stop
+feat(API): Added new endpoint for exporting data.    ← past tense, uppercase scope, period
 ```
 
 The version step of a milestone reads `chore(version): set version X.Y.Z` (GIT-07). With GitHub, the merge commit of a
 milestone reads `Merge milestone M2: <title>` and lists the acceptance criteria met.
 The `commit-msg` hook checks the form (`scripts/commit_message.py`, the standard library only, with the host's
 `python3` of 3.9 or newer, else in the dev container): the type, a scope in lowercase, a subject of at most 72
-characters that starts in lowercase and ends without a full stop, the blank line, body lines of at most 72 characters.
+characters that starts in lowercase and does not end with a period, the blank line, body lines of at most 72 characters.
 A merge commit and the message `git revert` writes (`Revert "…"`, its body then says why) pass as they are. What the
 message says stays the agent's, and the review reads it (REV-02).
 

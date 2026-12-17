@@ -69,7 +69,7 @@ Each of them has `--check`, which changes nothing ([scripts/maintain/README.md](
 ## The README and its pictures
 
 - The pictures show the template as shipped with sample data, never a real program, and are made the same way every
-  time (`python3 scripts/maintain/readme_pictures.py`). They are made again only when a change affects them; a fault
+  time (`python3 scripts/maintain/readme_pictures.py`). They are made again only when a change affects them; a mistake
   in a picture is fixed as the first item of the next branch.
 - Check the README as GitHub shows it: in its column width of 830 pixels, light and dark, not only single pictures. A
   `<picture>` with `prefers-color-scheme` does not switch everywhere on GitHub; a new picture gets a ground of its own,

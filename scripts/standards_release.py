@@ -372,7 +372,7 @@ _LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(?P<text>.*)$", re.MULTILINE)
 
 
 def _sentences(text: str) -> int:
-    """Sentences of a text; a list item without a full stop counts as one."""
+    """Sentences of a text; a list item without a period counts as one."""
     text = _ABBREVIATION.sub("", _PICTURE.sub("", text))
     open_items = sum(1 for item in _LIST_ITEM.finditer(text) if not _SENTENCE_END.search(item[0]))
     return len(_SENTENCE_END.findall(text)) + open_items

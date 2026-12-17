@@ -14,10 +14,10 @@ tests that matter. Never a check that only reads texts. -->
 ## Checklist
 
 - [ ] One thing, on a branch of its own whose name says what it does
-- [ ] Tests first: a fault is shown by a test that fails without the fix
+- [ ] Tests first: a bug is shown by a test that fails without the fix
 - [ ] Documentation and rules changed together with the code
 - [ ] No dependency file changed, unless an issue agreed it
-- [ ] A fault whose cause was found left its lesson, as a test or in `maintaining/pitfalls.md`
+- [ ] A bug or failure whose cause was found left its lesson, as a test or in `maintaining/pitfalls.md`
 - [ ] A fundamental decision has its record in `docs/decisions/`, a new name its entry in `docs/terms.md`
 
 ## AI tools

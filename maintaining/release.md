@@ -60,7 +60,7 @@ How packages are updated is in [packages.md](packages.md).
 The release itself is a commit `chore(release): prepare vX.Y.Z` on its own branch `release-X.Y.Z` with its own pull
 request, never in the same commit or pull request as fixes or features, not even for a small patch. What the release
 contains is on `main` before, through its own pull requests. When a check in the release branch (the gates, the
-end-to-end tests, the checklist) finds a fault, it is fixed in the release branch and goes into the release pull
+end-to-end tests, the checklist) finds a bug, it is fixed in the release branch and goes into the release pull
 request; then only the red test and the stages that never ran are repeated, nothing from the start.
 
 1. **Set the version everywhere:** `[standards].version` in `config/build/targets.toml`, `[project].version` in
@@ -79,7 +79,7 @@ request; then only the red test and the stages that never ran are repeated, noth
      of the working tree;
    - the client configurations in `docs/mcp.md` against their makers' documentation (MCP-06);
    - the pictures of the README, only when a change affects them (the logo, colors, fonts, a page they show):
-     `python3 scripts/maintain/readme_pictures.py all`, and every picture looked at. A fault in a picture is fixed as
+     `python3 scripts/maintain/readme_pictures.py all`, and every picture looked at. A mistake in a picture is fixed as
      the very first item of the next branch;
    - the "Latest" mark: a regular release is latest, a pre-release or a helper release is not;
    - `scripts/gates full` on both architectures and `scripts/gates mutation --all`;

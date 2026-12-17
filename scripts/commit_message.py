@@ -2,7 +2,7 @@
 """The form of a commit message (GIT-08), checked by the commit-msg hook.
 
 Conventional Commits with 50/72: a type of the list, an optional scope in lowercase, a subject of
-at most 72 characters that starts in lowercase and ends without a full stop, a blank line before a
+at most 72 characters that starts in lowercase and does not end with a period, a blank line before a
 body, body lines of at most 72 characters (a line with a link may be longer). Merge commits, the
 message `git revert` writes (`Revert "…"`), and the `fixup!` and `squash!` commits a rebase folds
 away, pass. What the message says stays the agent's and the review's (REV-02). Python 3.9 or newer,
@@ -44,7 +44,7 @@ def _subject(subject: str) -> list[str]:
     if text[0].isupper():
         found.append("the subject starts in lowercase after the colon")
     if text.endswith("."):
-        found.append("the subject ends without a full stop")
+        found.append("the subject does not end with a period")
     return found
 
 

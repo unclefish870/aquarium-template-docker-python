@@ -3381,7 +3381,7 @@ def render_invoice(report: InvoiceReport, t: Translator) -> list[str]:
 - An empty list says so in a line of its own (`invoices.none`). Times through `units.time_text`, sizes through the
   units of the output module, never by hand.
 - A dry run renders the same report with the "would" text; the CLI shows it above the question (CLI-12).
-- Texts per command: `command.new_invoice.summary` (a short line, lowercase start, no full stop),
+- Texts per command: `command.new_invoice.summary` (a short line, lowercase start, no period),
   `command.new_invoice.description` (what it does, what it refuses, an example of a value), and
   `command.new_invoice.arguments.<name>` for each argument. The renderer's and the app's texts of the module stand below
   `invoices.`; a text the CLI and the app share keeps the CLI's key (`aquarium-frontend`).
