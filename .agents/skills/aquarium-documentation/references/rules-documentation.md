@@ -101,7 +101,7 @@ for the user and the agent, who share one working language.
 | `docs/patterns.md` | the project's own canonical patterns | once there is one |
 | `docs/glossary.md` | terms in every documentation language, the basis for consistent translations | a documentation language besides English (DOC-07) |
 | `docs/adr/` | architecture decision records | always |
-| `CHANGELOG.md` | generated from Conventional Commits; German part per DOC-06 | always |
+| `CHANGELOG.md` | generated from Conventional Commits; a part per further documentation language (DOC-06) | always |
 | `SECURITY.md` | how to report vulnerabilities | when the project publishes (REL-11) |
 | `LICENSE` | the full text of the user's license with the project owner's copyright line (LIC-01, SET-09) | always |
 
@@ -199,7 +199,7 @@ everyone else; the user decides. The choice is recorded in `pyproject.toml` as `
   complete and structured the same: the same headings per level in the same order, the same code blocks. Never "see
   the English version".
 - Commands, code, paths, key names and exit codes are identical and untranslated in every language.
-- Terms follow `docs/glossary.md` when German is a documentation language (DOC-07).
+- Terms follow `docs/glossary.md` when a language besides English is a documentation language (DOC-07).
 - Always English, whatever the choice: generated references (`docs/cli.md`, `docs/openapi.json`), `LICENSE` (legal
   text), `AGENTS.md` and the skill (for agents), code, comments, commits, logs. The template ships its documents in
   English only; the agent writes the parts or documents of the other languages the user chose.

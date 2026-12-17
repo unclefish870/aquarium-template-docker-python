@@ -37,7 +37,7 @@ an exception of Aquarium Core is recorded with its reason.
 
 **The vision is not up for change.** The stack, the program, the verbs of the Aquarium CLI and the names Aquarium Core
 and Aquarium Edition stay. A review that criticizes them leads to a better explanation, never to removing or rebuilding
-them. The family of variants (Cove, Reef, Atoll) is named rather more often than less.
+them. The family of variants (Cove, Reef, Atoll) is better named too often than too seldom.
 
 ## Roles
 
@@ -53,7 +53,7 @@ needs no approval of a second person; once there are several maintainers, `CODEO
 
 ## What an agent may do for a maintainer
 
-An agent works for one maintainer, inside a piece of work whose scope that maintainer released in its issue:
+An agent works for one maintainer, inside a piece of work whose scope that maintainer approved in its issue:
 
 - **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, once the
   message passes `check_commit.py` and the pull request `check_pr.py`.
@@ -67,11 +67,10 @@ An agent works for one maintainer, inside a piece of work whose scope that maint
 - **Answers to other people** in issues and pull requests: the agent drafts, the maintainer confirms each one.
 
 The agent decides small things of content itself and names them in the pull request, with its name ("decided by the
-agent"). It asks before anything that cannot be undone, touches security, a license or a publication, changes the
-scope, chooses between fundamentally different ways or contradicts an earlier decision. How work is cut into commits,
-branches and pull requests, and what appears on GitHub, follows these rules; what they do not cover, the agent
-proposes and the maintainer decides. A maintainer may make an exception to any rule; the exception stands in the pull
-request.
+agent"). It asks before anything that cannot be undone, touches security, a license or a publication, changes the scope,
+chooses between fundamentally different ways or contradicts an earlier decision. How work is cut into commits, branches
+and pull requests, and what appears on GitHub, follows these rules; what they do not cover, the agent proposes and the
+maintainer decides. A maintainer may make an exception to any rule; the exception is recorded in the pull request.
 
 At the start the agent names the state (branch, open issues and pull requests) and waits for the maintainer's go;
 nothing starts only because it is the next thing in an issue. A go that comes with a condition is no go yet. Before a
@@ -86,7 +85,7 @@ important lives only in an agent's memory: it belongs in the repository or in th
 1. **Start.** Bring `main` up to date, look at the state of the branch, the open issues and pull requests, and check
    that `gh` is signed in. Before every statement about the state, ask Git and GitHub again; never answer from memory.
 2. **Issue.** Every piece of work is an issue, never only a note; planned work carries a milestone on GitHub. Before
-   the work starts, its full scope stands in the issue, every part listed; the maintainer releases, strikes or
+   the work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes or
    postpones parts there, and every decision stays in the issue or pull request that led to it, with who made it.
    An issue keeps its full scope: a part goes only with a note in the issue. Before asking, search the issues, the
    pull requests, the documents and the rules.

@@ -42,7 +42,8 @@ import prune
 ROOT = Path(__file__).resolve().parents[1]
 # Files of Aquarium Core whose change alone leaves its tests out: Markdown, pure registers, which a
 # new command, text or file of a project changes, the project's choice of how its gates test, the
-# files generate_docs.py writes from the catalog and those licenses.py writes from the locks. The
+# headings of its documentation languages, the files generate_docs.py writes from the catalog and
+# those licenses.py writes from the locks. The
 # unit, contract and structural tests of the fast gate and the license audit, which always run,
 # check them against the code and the locks.
 NOT_COUNTED = (
@@ -51,6 +52,7 @@ NOT_COUNTED = (
     "src/app/catalog/commands.py",
     "config/frontend/i18n/*.json",
     "config/build/gates.toml",
+    "config/build/doc_headings.toml",
     "docs/openapi.json",
     "frontend/src/api/generated.ts",
     "THIRD_PARTY_NOTICES.md",
@@ -75,6 +77,7 @@ PYPROJECT_GROWING = (
     ("tool", "vulture", "ignore_names"),
     ("tool", "typos", "default", "extend-words"),
     ("tool", "typos", "default", "extend-identifiers"),
+    ("tool", "typos", "files", "extend-exclude"),
     ("tool", "deptry", "per_rule_ignores", "DEP002"),
     ("tool", "deptry", "per_rule_ignores", "DEP003"),
     ("tool", "deptry", "per_rule_ignores", "DEP004"),

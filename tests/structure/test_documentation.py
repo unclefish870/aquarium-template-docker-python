@@ -180,9 +180,13 @@ def test_every_document_has_the_frame(path: Path) -> None:
 
 
 def test_the_map_names_every_file_and_folder_of_docs_and_nothing_else() -> None:
-    """DOC-03: `docs/README.md` has a row for everything in `docs/`, and no row without a file."""
+    """DOC-03: `docs/README.md` has a row for everything in `docs/`, and no row without a file.
+
+    A folder with a README is linked by it, which opens outside GitHub too.
+    """
     text = (ROOT / "docs" / "README.md").read_text(encoding="utf-8")
-    named = set(re.findall(r"^\| \[[^\]]+\]\(([^)]+)\) \|", text, re.MULTILINE))
+    links = re.findall(r"^\| \[[^\]]+\]\(([^)]+)\) \|", text, re.MULTILINE)
+    named = {link.removesuffix("README.md") for link in links}
     present = {
         path.name + ("/" if path.is_dir() else "")
         for path in (ROOT / "docs").iterdir()
@@ -341,10 +345,8 @@ _LANGUAGE_PART = re.compile(
     rf"^## ({'|'.join(re.escape(name) for name in PART_HEADINGS.values())})[ \t]*$", re.MULTILINE
 )
 # A function written in the plan but not built yet (PLN-10): its entry starts with this line.
-_PLANNED = re.compile(
-    rf"^- \*\*({'|'.join(str(table['planned']) for table in LANGUAGE_HEADINGS.values())}):\*\* "
-    r"M\d+-S\d+"
-)
+_PLANNED_WORDS = "|".join(re.escape(str(table["planned"])) for table in LANGUAGE_HEADINGS.values())
+_PLANNED = re.compile(rf"^- \*\*({_PLANNED_WORDS}):\*\* M\d+-S\d+")
 
 
 def _spec_parts(spec: str) -> list[tuple[str, str, str]]:

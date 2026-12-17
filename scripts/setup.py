@@ -914,8 +914,32 @@ def _add_ui_languages(root: Path, config: SetupConfig) -> list[str]:
     )
     text = _before_first(text, ("\n[pointer.", "\n[project]"), entries)
     manifest.write_text(text, encoding="utf-8")
-    written += [str(LANGUAGE_LITERAL_PATH), str(SETTINGS_XML_PATH), str(prune.MANIFEST_PATH)]
+    _exclude_from_spelling(root, added)
+    written += [
+        str(LANGUAGE_LITERAL_PATH),
+        str(SETTINGS_XML_PATH),
+        str(prune.MANIFEST_PATH),
+        str(PYPROJECT_PATH),
+    ]
     return written
+
+
+def _exclude_from_spelling(root: Path, added: list[str]) -> None:
+    """Leaves the texts of each new language out of the spelling check, as German's (QUA-14).
+
+    typos knows English words only; a translated file would fail it. Each line is marked like
+    German's, so that `scripts/prune --without-language <code>` takes it out again.
+    """
+    path = root / PYPROJECT_PATH
+    text = path.read_text(encoding="utf-8")
+    start = text.find("\n[tool.typos.files]\n")
+    end = text.find("\n]\n", text.find("extend-exclude = [", start)) if start >= 0 else -1
+    if end < 0:
+        raise ValueError(f"{PYPROJECT_PATH} has no `extend-exclude` in [tool.typos.files]")
+    lines = "".join(
+        f'\n    "{I18N_DIR}/{code}.json",  # aquarium:language {code}' for code in added
+    )
+    path.write_text(text[:end] + lines + text[end:], encoding="utf-8")
 
 
 def _before_first(text: str, headers: tuple[str, ...], entries: str) -> str:
@@ -1578,6 +1602,12 @@ def _fill_dry_run_report(
     new_ui = new_ui_languages(root, config)
     report.created_files.extend(str(I18N_DIR / f"{code}.json") for code in new_ui)
     if new_ui:
+        # every texts file that stays names the new language in itself (_add_ui_languages)
+        report.updated_files += [
+            str(path.relative_to(root))
+            for path in sorted((root / I18N_DIR).glob("*.json"))
+            if path.stem in config.ui_languages
+        ]
         report.updated_files += [str(LANGUAGE_LITERAL_PATH), str(SETTINGS_XML_PATH)]
     if new_doc_languages(root, config):
         report.updated_files.append(str(DOC_HEADINGS_PATH))
@@ -1602,6 +1632,7 @@ def _fill_dry_run_report(
     report.updated_files.append(str(prune.MANIFEST_PATH))
     if regenerate:
         report.updated_files.extend([str(license_tool.NOTICES_PATH), "reference.tinydb"])
+    report.updated_files = list(dict.fromkeys(report.updated_files))
     return report
 
 
@@ -1663,8 +1694,7 @@ def apply_setup(
     removed, unlinked = _remove_unused_github_files(root, config)
     report.removed_files.extend(removed)
     report.updated_files.extend(unlinked)
-    dependabot = _write_dependabot(root, config)
-    report.created_files.extend(dependabot)
+    report.created_files.extend(_write_dependabot(root, config))
     if report.git_files:
         report.updated_files.append(".gitignore")
     created = _ensure_doc_skeleton(root, config)
@@ -1680,6 +1710,7 @@ def apply_setup(
         report.updated_files.extend(["THIRD_PARTY_NOTICES.md", "reference/seed/reference.tinydb"])
     if _write_project_section(root, _project_starts(root, config), report.git_files):
         report.updated_files.append(str(prune.MANIFEST_PATH))
+    report.updated_files = list(dict.fromkeys(report.updated_files))
     if not report.orphans:
         report.core_recorded = _record_core_green(root)
 
@@ -1798,17 +1829,21 @@ _CODE_LIST = re.compile(r"[a-z]{2,3}(?:-[a-z]{2,4})?(?:\s*[,;/]\s*[a-z]{2,3}(?:-
 def _plan_languages(value: str) -> tuple[str, ...]:
     """The languages a free-text answer names, English first, then in their order (PLN-05).
 
-    Codes in backticks (`` `fr` ``) win; a bare list of codes (`en, fr`) counts as well; otherwise
-    the names of the languages, in English, in themselves or in German, and `en`/`de` as words.
-    Empty when it names none.
+    A bare list of codes (`en, fr`) is read as codes. Otherwise the codes in backticks
+    (`` `fr` ``) that name a language, the names of the languages outside them, in English, in
+    themselves or in German, and `en`/`de` as words, all in the order they stand. Empty when it
+    names none.
     """
     low = value.lower().strip()
-    codes = re.findall(r"`([a-z]{2,3}(?:-[a-z]{2,4})?)`", low)
-    if not codes and _CODE_LIST.fullmatch(low):
+    if _CODE_LIST.fullmatch(low):
         codes = re.findall(r"[a-z]{2,3}(?:-[a-z]{2,4})?", low)
-    if not codes:
-        found: list[tuple[int, str]] = []
-        taken = low
+    else:
+        found: list[tuple[int, str]] = [
+            (match.start(), match[1])
+            for match in re.finditer(r"`([a-z]{2,3}(?:-[a-z]{2,4})?)`", low)
+            if known_language(match[1])
+        ]
+        taken = re.sub(r"`[^`]*`", lambda quoted: " " * len(quoted[0]), low)
         for name, code in sorted(_language_names().items(), key=lambda item: -len(item[0])):
             for match in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", taken):
                 found.append((match.start(), code))
@@ -1861,9 +1896,12 @@ def _plan_git(value: str) -> tuple[str, str]:
 
 
 def _choose[T](flag: str | None, plan: str, parse: Callable[[str], T], what: str) -> T:
-    """The flag's value, else the plan's answer parsed; a plan answer it cannot read is an error."""
+    """The flag's value, else the plan's answer parsed; a value it cannot read is an error."""
     if flag is not None:
-        return parse(flag)
+        if not (value := parse(flag)):
+            option = what.replace("_", "-")
+            raise ValueError(f"--{option} {flag!r} names no known value, or not the one asked for")
+        return value
     if not _is_answered(plan):
         raise ValueError(f"{what}: give the flag or answer it in --from-plan")
     value = parse(plan)

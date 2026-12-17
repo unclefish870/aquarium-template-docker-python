@@ -164,6 +164,9 @@ def test_the_architecture_answer_names_one_or_both(answer: str, expected: tuple[
         ("`pt-br`", ("pt-br",)),
         ("Brazilian Portuguese", ("pt-br",)),
         ("unknown", ()),
+        ("English and French (`fr`)", ("en", "fr")),
+        ("English (`en`), French (`fr`) in `app`", ("en", "fr")),
+        ("German, as in `de.json`", ("de",)),
     ],
 )
 def test_the_languages_are_read_by_code_or_by_name(answer: str, expected: tuple[str, ...]) -> None:
@@ -175,6 +178,13 @@ def test_the_working_language_is_one_language() -> None:
     """PLN-02: any language, but exactly one."""
     assert setup_tool._plan_language("Français") == ("fr",)
     assert setup_tool._plan_language("English and German") == ()
+
+
+@pytest.mark.parametrize("flag", ["en,de", "klingon"])
+def test_a_flag_it_cannot_read_is_refused(flag: str) -> None:
+    """A flag that names no language, or two for the working language, is an error."""
+    with pytest.raises(ValueError, match=r"--working-language .* names no known value"):
+        setup_tool._choose(flag, "", setup_tool._plan_language, "working_language")
 
 
 def _args(**changes: object) -> argparse.Namespace:
@@ -220,7 +230,7 @@ def test_a_scope_answer_that_names_none_or_two_is_refused() -> None:
 
 
 def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path) -> None:
-    """A4: languages, architecture, license and Git variant from the plan; flags win."""
+    """Languages, architecture, license and Git variant from the plan; flags win."""
     repo = _project(tmp_path)
     plan = repo / "records" / "plan.md"
     answers = {
@@ -524,6 +534,10 @@ def _assert_the_documents_speak_about_the_project(repo: Path) -> None:
         "CODE_OF_CONDUCT.md",
         ".github/pull_request_template.md",
         "scripts/maintain",
+        ".github/ISSUE_TEMPLATE",
+        "docs/why.md",
+        "docs/terms.md",
+        "docs/decisions",
     ):
         assert not (repo / gone).exists(), gone
     installation = (repo / "docs" / "installation.md").read_text(encoding="utf-8")
@@ -749,6 +763,7 @@ def _language_project(tmp_path: Path) -> Path:
         setup_tool.SETTINGS_XML_PATH,
         prune.MANIFEST_PATH,
         setup_tool.DOC_HEADINGS_PATH,
+        setup_tool.PYPROJECT_PATH,
     ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, tmp_path / rel)
@@ -790,6 +805,15 @@ def test_a_new_ui_language_is_wired_like_german(tmp_path: Path) -> None:
     entry = prune.load_manifest(root)["language"][code]
     assert entry["files"] == [f"config/frontend/i18n/{code}.json"]
     assert entry["texts"] == [f"vue.account.languages.{code}"]
+    # The spelling check leaves the translation out, marked like German's.
+    spelling = tomllib.loads((root / setup_tool.PYPROJECT_PATH).read_text("utf-8"))
+    assert (
+        f"config/frontend/i18n/{code}.json" in spelling["tool"]["typos"]["files"]["extend-exclude"]
+    )
+    marked = "aquarium:" + f"language {code}"
+    assert f'    "config/frontend/i18n/{code}.json",  # {marked}\n' in (
+        root / setup_tool.PYPROJECT_PATH
+    ).read_text("utf-8")
     # Once there, it is no new language; the prune finds its markers.
     assert setup_tool.new_ui_languages(root, config) == []
     removed = prune.without_markers(literal, {("language", code)})

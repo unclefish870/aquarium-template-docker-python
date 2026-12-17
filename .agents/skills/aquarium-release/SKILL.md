@@ -36,7 +36,7 @@ branches and permissions are in `aquarium-workflow`.
 | a milestone's functional check passed | the version step: number, changelog entry, tag; with GitHub the merge | §3, [guide-versions.md](references/guide-versions.md) |
 | the closing milestone of the scope | its version by the scope: `1.0.0`, the next 0.x, or `1.0.0-<stage>.1` | §2, [guide-versions.md](references/guide-versions.md) |
 | a change renames, removes or changes something users rely on | check it against the public surface; keep it compatible or make it a breaking change | §4, [guide-compatibility.md](references/guide-compatibility.md) |
-| the changelog entry, a migration section | git-cliff for the generated part; the agent writes migration, German part and highlights | §5, [guide-changelog.md](references/guide-changelog.md) |
+| the changelog entry, a migration section | git-cliff for the generated part; the agent writes migration, the other language parts and highlights | §5, [guide-changelog.md](references/guide-changelog.md) |
 | a milestone ends in a project that publishes | ask whether this version goes out, as a release or a pre-release; then publish with the user's yes | §6, [guide-publishing.md](references/guide-publishing.md) |
 | the session starts, an extension cycle starts | `scripts/update_standards check`; a newer version is proposed | §7, [guide-standards.md](references/guide-standards.md) |
 | the user says yes or no to a newer Aquarium version | `apply` (after `--dry-run`) or `decline`; then tell what is new | §7, [guide-standards.md](references/guide-standards.md) |
@@ -75,8 +75,8 @@ After the positive functional check (GIT-05), in every variant and every mode:
 
 1. **The number** from the commits since the last version tag (§2); in a project that publishes, first the question
    of §6, because a pre-release changes the number.
-2. **The changelog entry** with git-cliff, then the migration section for a breaking change and the German part when
-   German is a documentation language (§5).
+2. **The changelog entry** with git-cliff, then the migration section for a breaking change and the part of each further
+   documentation language (§5).
 3. **The commit** `chore(version): set version X.Y.Z` with the version in `pyproject.toml`, the changelog, the
    deployment files when they name a fixed version, and "Current state" (GIT-12); its `Refs:` names the milestone.
 4. **The tag:** `git tag -a vX.Y.Z -m "M<n>: <milestone title>"`, without GitHub on that commit on `main`; with
@@ -115,10 +115,10 @@ change compatible: [guide-compatibility.md](references/guide-compatibility.md).
   Commits (GIT-08), grouped by type; `chore(playground)` stays out. The generated lines are not rewritten.
 - Every breaking change names what users must do (the `BREAKING CHANGE:` footer); the version with a break gets a
   section `### Migration` with every step, before and after.
-- With German as a documentation language the agent writes the German part of every version (DOC-06).
+- With a documentation language besides English the agent writes its part of every version (DOC-06).
 - A version's block is never edited after its tag.
 
-How to write the entries, the migration section, the German part and highlights:
+How to write the entries, the migration section, the other language parts and highlights:
 [guide-changelog.md](references/guide-changelog.md).
 
 ## 6. Publishing (only a project that publishes)
@@ -273,7 +273,7 @@ CLI-08 (in `aquarium-backend`); FIN-10 (in `aquarium-closing`).
 | --- | --- |
 | [references/guide-versions.md](references/guide-versions.md) | a milestone ends; choosing the number; the way through 0.x; the version step and its tag |
 | [references/guide-compatibility.md](references/guide-compatibility.md) | a change to something users rely on; deciding whether a change is breaking; finding what changed since the last version |
-| [references/guide-changelog.md](references/guide-changelog.md) | the changelog entry, the migration section, the German part, highlights |
+| [references/guide-changelog.md](references/guide-changelog.md) | the changelog entry, the migration section, the other language parts, highlights |
 | [references/guide-publishing.md](references/guide-publishing.md) | a project that publishes: the question at the milestone end, the readiness check, publishing, verifying, a failed release |
 | [references/guide-standards.md](references/guide-standards.md) | the update check, applying or declining a newer Aquarium version, telling the user what is new, a migration milestone |
 | [references/rules-release.md](references/rules-release.md) | the binding rules of versions, publishing, the toolchain of releases and standards updates (REL) |

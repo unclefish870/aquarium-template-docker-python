@@ -90,3 +90,30 @@ def test_the_command_line_reads_a_file_or_a_release(
     assert "release notes: line" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         check_release_notes.main([])
+
+
+def test_a_bot_of_github_is_an_account(groups: set[str]) -> None:
+    """Dependabot's pull requests name `@dependabot[bot]`, as standards_release.py writes it."""
+    notes = NOTES.replace("by @owner in [#26]", "by @dependabot[bot] in [#26]").replace(
+        "@someone made", "@dependabot[bot] made"
+    )
+    assert check_release_notes.problems(notes, groups) == []
+
+
+@pytest.mark.parametrize("notes", ["", "## Highlights\n\n- something\n"])
+def test_notes_without_their_kind_or_changes_are_refused(groups: set[str], notes: str) -> None:
+    found = check_release_notes.problems(notes, groups)
+    assert found == ["the notes have no '**Release kind:**' or no '## What's Changed'"]
+
+
+def test_a_missing_gh_or_file_ends_with_a_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing(*_args: object, **_kwargs: object) -> None:
+        raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    with pytest.raises(SystemExit, match=r"^gh: No such file or directory$"):
+        check_release_notes.main(["--tag", "v1.2.2"])
+    with pytest.raises(SystemExit, match="No such file or directory"):
+        check_release_notes.main([str(tmp_path / "none.md")])

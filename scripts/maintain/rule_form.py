@@ -49,7 +49,7 @@ def file_problems(text: str, known: set[str]) -> tuple[list[str], list[str]]:
         problems += [f"{rule}: {part} is missing" for part in FORM if part not in block]
         if "**Applies when.** Always.\n" in block + "\n":
             problems.append(f"{rule}: 'Applies when. Always.' instead of leaving it out")
-    unknown = sorted(set(_REFERENCE.findall(text)) - known)
+    unknown = sorted(set(_REFERENCE.findall(prose)) - known)
     if unknown:
         problems.append(f"names rule IDs that do not exist: {', '.join(unknown)}")
     return ids, problems

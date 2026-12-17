@@ -16,7 +16,7 @@ repository; how to report a vulnerability is in [SECURITY.md](../SECURITY.md).
 | [architecture.md](architecture.md) | how the program is built: layers, modules, ports and adapters, processes, data flow |
 | [why.md](why.md) | why Aquarium exists, the ideas it is built on, and the objections to its stack with their answers | <!-- aquarium:template -->
 | [terms.md](terms.md) | every name Aquarium gives a thing, with its exact meaning | <!-- aquarium:template -->
-| [decisions/](decisions/) | the architecture decision records of Aquarium itself | <!-- aquarium:template -->
+| [decisions/](decisions/README.md) | the architecture decision records of Aquarium itself | <!-- aquarium:template -->
 | [data.md](data.md) | where the data lives, the databases and their tables, migrations, exports |
 | [development.md](development.md) | the dev container per computer and editor, the pitfalls on a Mac, the gates and the tests, the interface, the playground, and where a new module, use case or adapter starts |
 | [build.md](build.md) | how the image and the interface are built, where every file comes from, keeping the packages current, the scripts for setup, building blocks, licenses and closing, releases and standards updates |

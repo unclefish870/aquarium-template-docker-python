@@ -483,7 +483,7 @@ check_disk_file() {
       "docs/installation.md, Disk space and Docker's build cache"
   fi
   [[ $host == wsl2 ]] || return 0
-  local entries entry base file size used overhang
+  local entries entry base file letter size used overhang
   local query='Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss | ForEach-Object {'
   query+=' $_.GetValue("DistributionName") + "|" + $_.GetValue("BasePath") }'
   entries=$(powershell.exe -NoProfile -NonInteractive -Command "$query" 2>/dev/null | tr -d '\r')
@@ -498,6 +498,7 @@ check_disk_file() {
       "docs/installation.md, Disk space and Docker's build cache"
     return 0
   fi
+  letter=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:lower:]' '[:upper:]')
   file="$windows_mounts/$(lower "${BASH_REMATCH[1]}")$(printf '%s' "${BASH_REMATCH[2]}" | tr '\\' '/')/ext4.vhdx"
   size=$(ls -ln "$file" 2>/dev/null | awk '{ printf "%d\n", $5 / 1073741824 }')
   used=$(df -Pk / 2>/dev/null | awk 'NR == 2 { printf "%d\n", $3 / 1048576 }')
@@ -508,7 +509,7 @@ check_disk_file() {
   fi
   overhang=$((size - used))
   if ((overhang > OVERHANG_GIB)); then
-    warn "WSL's virtual disk is $size GiB on drive C: but holds $used GiB: $overhang GiB to give back" \
+    warn "WSL's virtual disk is $size GiB on drive $letter: but holds $used GiB: $overhang GiB to give back" \
       "close VS Code and WSL, then in PowerShell as administrator: wsl --shutdown" \
       "and wsl --manage ${WSL_DISTRO_NAME:-<distribution>} --compact (WSL 3.0 and later; older: diskpart)" \
       "docs/installation.md, Giving the room back to Windows"
@@ -573,10 +574,10 @@ check_leftovers() {
   done <<<"$(docker image ls --digests \
     --format '{{.ID}}|{{.Repository}}|{{.Tag}}|{{.Digest}}|{{.Size}}|{{.CreatedAt}}' 2>/dev/null)"
   while IFS='|' read -r id size; do
-    [[ -z $id ]] || warn "image $id ($size): a build of this program without a name, replaced by a newer one (CTR-17)" \
+    [[ -z $id ]] || warn "image $id ($size): a build of this project without a name, replaced by a newer one (CTR-17)" \
       "docker image rm $id"
-  done <<<"$(docker image ls --filter dangling=true --filter label=aquarium.api --format '{{.ID}}|{{.Size}}' \
-    2>/dev/null)"
+  done <<<"$(docker image ls --filter dangling=true --filter "label=com.docker.compose.project=$name" \
+    --format '{{.ID}}|{{.Size}}' 2>/dev/null)"
   while IFS='|' read -r id state made label; do
     [[ -n $id ]] || continue
     if [[ $label == "$name" ]]; then

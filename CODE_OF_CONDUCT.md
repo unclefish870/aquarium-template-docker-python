@@ -21,7 +21,8 @@ If you experience or witness behavior that breaks these rules, tell the maintain
 
 - **On GitHub:** open the **…** menu of the comment, issue or pull request, choose **Report content** and send the
   report to the maintainers of the repository.
-- **On Discord:** send a direct message to `uncle_fish_87`.
+- **On Discord:** send a direct message to `uncle_fish_87`. Without a server in common, Discord delivers it only once
+  a friend request is accepted: send the request first.
 
 The maintainers read every report and keep it confidential; the person reported never learns who reported them.
 Abuse of GitHub itself, such as spam or threats from an account, can also be reported with **Report abuse** on that

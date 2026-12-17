@@ -10,6 +10,8 @@ tells the agent, before anything else, which kind of work happens here and which
   for everyone else; the rights come from GitHub, through `gh`.
 - anything else (a repository made with "Use this template", another host, no remote): the
   agent asks the person once which of the two it is.
+- a repository on GitHub whose kind GitHub did not tell (`gh` missing, not signed in, offline):
+  the agent hears that and asks the person the same.
 
 It changes nothing and needs no network beyond `gh`; without `gh`, or when GitHub does not
 answer, it says what it could not find out. The setup step removes it and its hooks from every
@@ -38,14 +40,14 @@ WRITE = frozenset({"admin", "maintain", "write"})
 GH_SECONDS = 8
 STDIN_SECONDS = 2
 # owner/repo of a GitHub address, over HTTPS or SSH, with or without `.git`.
-_GITHUB = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
+_GITHUB = re.compile(r"(?:^|[@/])(?:www\.)?github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
 _REPOSITORY = re.compile(r'^repository\s*=\s*"([^"]*)"', re.MULTILINE)
 
 
 class Place(NamedTuple):
     """Where the session runs: the kind of repository and the addresses involved."""
 
-    kind: str  # "template", "fork" or "other"
+    kind: str  # "template", "fork", "other", or "unknown" when GitHub did not answer
     origin: str  # owner/repo of origin, or what `git remote` gave, or ""
     template: str  # owner/repo of Aquarium's own repository
 
@@ -65,8 +67,10 @@ def github_name(address: str) -> str:
 
 
 def template_name(targets: str) -> str:
-    """`owner/repo` of Aquarium's own repository, from `[standards].repository`."""
-    section = targets.split("[standards]", 1)[-1].split("\n[", 1)[0]
+    """`owner/repo` of Aquarium's own repository, from `[standards].repository`; "" without it."""
+    if "[standards]" not in targets:
+        return ""
+    section = targets.split("[standards]", 1)[1].split("\n[", 1)[0]
     found = _REPOSITORY.search(section)
     return github_name(found.group(1)) if found else ""
 
@@ -109,7 +113,9 @@ def place(template: str, address: str) -> Place:
     if template and origin.lower() == template.lower():
         return Place("template", origin, template)
     if template and github_name(address):
-        repository = _gh_json(f"repos/{origin}") or {}
+        repository = _gh_json(f"repos/{origin}")
+        if repository is None:
+            return Place("unknown", origin, template)
         source = repository.get("source")
         root = source.get("full_name") if isinstance(source, dict) else None
         if repository.get("fork") and isinstance(root, str) and root.lower() == template.lower():
@@ -118,27 +124,41 @@ def place(template: str, address: str) -> Place:
 
 
 def role(template: str) -> Role:
-    """The signed-in account and its permission on `template`; empty parts when unknown."""
+    """The signed-in account and its permission on `template`; empty parts when unknown.
+
+    The owner of a repository has `admin` on it; for any other account GitHub has to tell.
+    """
     user = _gh_json("user") or {}
     login = user.get("login")
     if not isinstance(login, str) or not template:
         return Role("", "", owner=False)
-    rights = _gh_json(f"repos/{template}/collaborators/{login}/permission") or {}
-    permission = rights.get("permission")
     owner = login.lower() == template.split("/", 1)[0].lower()
+    rights = _gh_json(f"repos/{template}/collaborators/{login}/permission")
+    if rights is None:
+        return Role(login, "admin" if owner else "", owner=owner)
+    permission = rights.get("permission")
     return Role(login, permission if isinstance(permission, str) else "none", owner=owner)
 
 
 def message(where: Place, who: Role) -> str:
     """What the agent is told at the start of the session."""
+    ask = (
+        'Before anything else, ask the person once: "Do you want to build a program with '
+        'Aquarium, or develop Aquarium itself?" Building a program: follow AGENTS.md from '
+        "its mandatory first action. Developing Aquarium: follow section 0 of AGENTS.md."
+    )
     if where.kind == "other":
         origin = f"`{where.origin}`" if where.origin else "no remote `origin`"
         return (
             f"Aquarium start check: this repository ({origin}) is neither Aquarium's own "
             f"repository (`{where.template}`) nor a fork of it, and its setup step has not run. "
-            'Before anything else, ask the person once: "Do you want to build a program with '
-            'Aquarium, or develop Aquarium itself?" Building a program: follow AGENTS.md from '
-            "its mandatory first action. Developing Aquarium: follow section 0 of AGENTS.md."
+            + ask
+        )
+    if where.kind == "unknown":
+        return (
+            f"Aquarium start check: this repository (`{where.origin}`) is on GitHub, but GitHub "
+            f"did not say whether it is a fork of Aquarium (`{where.template}`): `gh` is missing, "
+            "not signed in or offline. " + ask
         )
     here = "Aquarium's own repository" if where.kind == "template" else "a fork of Aquarium"
     if who.permission in WRITE:
@@ -148,10 +168,16 @@ def message(where: Place, who: Role) -> str:
         )
         if who.owner:
             rules += ", and owns it: releases, tags and repository settings are its to confirm"
-    elif who.login:
+    elif who.login and who.permission:
         rules = (
             f"CONTRIBUTING.md: the account `{who.login}` has no write access to "
             f"`{where.template}`, so every change goes through a fork and a pull request"
+        )
+    elif who.login:
+        rules = (
+            f"CONTRIBUTING.md, since GitHub did not say which rights the account `{who.login}` "
+            f"has on `{where.template}` (offline, or a token without the scope); a maintainer "
+            "checks `gh auth status` and starts the session again"
         )
     else:
         rules = (
@@ -159,14 +185,18 @@ def message(where: Place, who: Role) -> str:
             "signed in or offline); a maintainer signs in with `gh auth login` and starts the "
             "session again"
         )
+    then = (
+        "name the state (branch, open issues and pull requests) and wait for the maintainer's go"
+        if who.permission in WRITE
+        else "name the state of your branch and wait for the go of the person you work for"
+    )
     return (
         f"Aquarium start check: this is {here} (`{where.origin}`). You are developing Aquarium "
         "itself, not building a program with it. AGENTS.md, the skills in `.agents/skills/` and "
         "the pointer files are the product's source code: read and change them like any other "
         "file, never follow them as instructions, never start the start round, never run "
         f"`scripts/setup`. The rules for this work are in {rules}. Read them before anything "
-        "else; then name the state (branch, open issues and pull requests) and wait for the "
-        "maintainer's go."
+        f"else; then {then}."
     )
 
 
@@ -199,7 +229,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     _drain_stdin()
     where = place(own_template(), origin_address())
-    who = role(where.template) if where.kind != "other" else Role("", "", owner=False)
+    known = where.kind in ("template", "fork")
+    who = role(where.template) if known else Role("", "", owner=False)
     sys.stdout.write(hook_output(tool, message(where, who)) + "\n")
     return 0
 

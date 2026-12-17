@@ -8,7 +8,9 @@ container: there it falls back to Git names and short hashes without a word. Thi
   names its account and its pull request: `- <change> by @<account> in [#<n>](<link>)`. The
   sections written by hand, such as Code changes and Migration, are free, and so is every section
   of the first release, which has no commits to group yet.
-- Under "New Contributors", every line names the account and the pull request.
+- Under "New Contributors", every line names the account and the pull request. An account may be
+  a bot of GitHub (`@dependabot[bot]`).
+- The notes have their kind and the section "What's Changed": an empty file is no release.
 - The notes leave no trace (scripts/maintain/traces.py).
 
     python3 scripts/maintain/check_release_notes.py NOTES_FILE
@@ -34,10 +36,12 @@ from maintain import traces  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 _GROUP = re.compile(r'group = "<!-- \d+ -->([^"]+)"')
 _FIRST = re.compile(r"^\*\*Release kind:\*\* `first`", re.MULTILINE)
-_CHANGE = re.compile(r"^- .+ by @[\w-]+ in \[#\d+\]\(https://github\.com/[^)]+/pull/\d+\)$")
-_CONTRIBUTOR = re.compile(
-    r"^- @[\w-]+ made their first contribution in \[#\d+\]\(https://github\.com/[^)]+/pull/\d+\)$"
-)
+_ACCOUNT = r"@[\w-]+(?:\[bot\])?"  # an account, or a bot of GitHub such as @dependabot[bot]
+_PULL = r"\[#\d+\]\(https://github\.com/[^)]+/pull/\d+\)"
+_CHANGE = re.compile(rf"^- .+ by {_ACCOUNT} in {_PULL}$")
+_CONTRIBUTOR = re.compile(rf"^- {_ACCOUNT} made their first contribution in {_PULL}$")
+_KIND = re.compile(r"^\*\*Release kind:\*\* `[a-z-]+`", re.MULTILINE)
+_CHANGES = re.compile(r"^## What's Changed$", re.MULTILINE)
 
 
 def groups(cliff: Path = ROOT / "cliff.toml") -> set[str]:
@@ -46,8 +50,10 @@ def groups(cliff: Path = ROOT / "cliff.toml") -> set[str]:
 
 
 def problems(notes: str, commit_groups: set[str]) -> list[str]:
-    """Every line that names no account or no pull request, and every trace."""
+    """Every line that names no account or no pull request, a missing part, and every trace."""
     found = []
+    if not _KIND.search(notes) or not _CHANGES.search(notes):
+        found.append("the notes have no '**Release kind:**' or no '## What's Changed'")
     if _FIRST.search(notes):
         commit_groups = set()
     section = subsection = ""
@@ -67,13 +73,18 @@ def problems(notes: str, commit_groups: set[str]) -> list[str]:
 
 
 def from_github(tag: str) -> str:
-    """The notes of a release on GitHub, from `gh`."""
-    done = subprocess.run(  # noqa: S603 - gh with fixed arguments
-        ["gh", "release", "view", tag, "--json", "body", "--jq", ".body"],  # noqa: S607 - gh from PATH
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    """The notes of a release on GitHub, from `gh`; a failing or missing `gh` ends the script."""
+    try:
+        done = subprocess.run(  # noqa: S603 - gh with fixed arguments
+            ["gh", "release", "view", tag, "--json", "body", "--jq", ".body"],  # noqa: S607 - gh from PATH
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as error:
+        raise SystemExit(f"gh: {error.strerror or error}") from None
+    if done.returncode != 0:
+        raise SystemExit(f"gh release view {tag}: {done.stderr.strip()}")
     return done.stdout
 
 
@@ -86,7 +97,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.tag:
         notes = from_github(args.tag)
     elif args.notes:
-        notes = args.notes.read_text(encoding="utf-8")
+        try:
+            notes = args.notes.read_text(encoding="utf-8")
+        except OSError as error:
+            raise SystemExit(f"{args.notes}: {error.strerror or error}") from None
     else:
         parser.error("either a notes file or --tag")
     found = problems(notes, groups())

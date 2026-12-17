@@ -9,6 +9,7 @@ import argparse
 import os
 import re
 import subprocess
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -54,6 +55,50 @@ def test_a_page_loses_its_front_matter_and_its_mdx_statements() -> None:
     assert tabler_reference.strip_mdx("# Own title\n") == "# Own title\n"
 
 
+def test_an_indented_code_block_keeps_its_statements() -> None:
+    text = "- a list item:\n\n  ```js\n  import x from 'y'\n  ```\nimport z from 'w'\n"
+    assert (
+        tabler_reference.strip_mdx(text)
+        == "- a list item:\n\n  ```js\n  import x from 'y'\n  ```\n"
+    )
+
+
+def test_gh_ends_with_a_message_when_it_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 401: Bad credentials")
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    with pytest.raises(SystemExit, match="Bad credentials"):
+        tabler_reference.gh("repos/x/y")
+
+
+def test_a_failed_fetch_leaves_the_reference_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "frontend").mkdir()
+    (tmp_path / "frontend/package.json").write_text(
+        '{"dependencies": {"@tabler/core": "1.0.0"}}', encoding="utf-8"
+    )
+    reference = tmp_path / tabler_reference.TARGET
+    reference.mkdir(parents=True)
+    (reference / "README.md").write_text("the old reference\n", encoding="utf-8")
+
+    def fetch(url: str) -> str:
+        if url.endswith("LICENSE"):
+            return "MIT\n"
+        raise urllib.error.URLError("timed out")
+
+    monkeypatch.setattr(tabler_reference, "ROOT", tmp_path)
+    monkeypatch.setattr(tabler_reference, "gh", lambda _path: {"sha": "0" * 40})
+    monkeypatch.setattr(tabler_reference, "docs_build", lambda _commit: "https://docs.example")
+    monkeypatch.setattr(tabler_reference, "pages", lambda: {"ui/one": "a note"})
+    monkeypatch.setattr(tabler_reference, "fetch", fetch)
+    with pytest.raises(SystemExit, match="unchanged"):
+        tabler_reference.main()
+    assert [path.name for path in reference.parent.iterdir()] == ["tabler"]
+    assert [path.name for path in reference.iterdir()] == ["README.md"]
+
+
 def test_a_page_of_the_reference_has_its_head_and_note() -> None:
     text = tabler_reference.page_text("# T\n", "Use X.", "@tabler/core@1.8.2", "c" * 40, "src")
     assert text.startswith(
@@ -82,6 +127,23 @@ def test_the_drawings_carry_their_parts() -> None:
     tank = readme_pictures.tank_svg(colors)
     assert all(label[2] in tank for label in readme_pictures.TANK_LABELS)
     assert 'fill="#6" stroke="#7"' in tank
+
+
+def test_the_pictures_of_a_run_are_copied_only_together(tmp_path: Path) -> None:
+    work, target = tmp_path / "work", tmp_path / "readme"
+    work.mkdir()
+    (work / "one.png").write_bytes(b"1")
+    (work / "two.png").write_bytes(b"2")
+    readme_pictures._copy_pictures(work, target)
+    assert sorted(path.name for path in target.iterdir()) == ["one.png", "two.png"]
+
+
+def test_the_data_folder_is_one_the_container_can_write(tmp_path: Path) -> None:
+    data = readme_pictures._data_folder(f"test-{tmp_path.name}")
+    try:
+        assert data.is_dir() and data.stat().st_mode & 0o777 == 0o777
+    finally:
+        data.rmdir()
 
 
 @pytest.mark.parametrize("picture", ["social", "drafts", "workbench"])
@@ -118,6 +180,43 @@ def test_the_probe_takes_the_files_git_sees_and_finds_their_markers(tmp_path: Pa
         "a.md",
     ]
     assert probe_project.markers(source) == {("block", "backup"), ("language", "de")}
+
+
+def test_the_probe_finds_the_parts_that_speak_only_about_the_template(tmp_path: Path) -> None:
+    """A probe is set up, so the template's own parts are gone there and go in a transfer."""
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "AGENTS.md").write_text(
+        f"# A\n<!-- {MARK}begin template -->\n## 0. Developing\n<!-- {MARK}end template -->\nb\n",
+        encoding="utf-8",
+    )
+    _git(source, "init", "-q")
+    assert ("template", "") in probe_project.markers(source)
+
+
+def test_a_probe_never_replaces_the_repository_or_a_folder_of_its_own(tmp_path: Path) -> None:
+    """--to may name any folder; only a probe, an empty or a new one is built into."""
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    for folder in (root, tmp_path, root / "src"):
+        assert "the repository" in probe_project.replaceable(folder, root)
+    own = tmp_path / "project"
+    (own / "notes").mkdir(parents=True)
+    assert "is no probe" in probe_project.replaceable(own, root)
+    (own / ".git").mkdir()
+    (own / probe_project.PROBE_MARK).write_text("a probe\n", encoding="utf-8")
+    assert probe_project.replaceable(own, root) == ""
+    assert probe_project.replaceable(tmp_path / "new", root) == ""
+
+
+def test_the_probe_s_git_is_never_tied_to_the_repository_it_came_from(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GIT_INDEX_FILE", "/elsewhere/index")
+    monkeypatch.setenv("GIT_DIR", "/elsewhere/.git")
+    env = probe_project._environment(AQUARIUM_DEV_NO_BUILD="1")
+    assert "GIT_INDEX_FILE" not in env and "GIT_DIR" not in env
+    assert env["AQUARIUM_DEV_NO_BUILD"] == "1"
 
 
 def test_the_probe_is_set_up_with_fixed_answers() -> None:

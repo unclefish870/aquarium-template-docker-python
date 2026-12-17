@@ -86,7 +86,7 @@ checks; a further language adds its part the same way, under its name in itself 
 …
 ```
 
-- **Write the English part first, then the German part from it,** heading for heading, block for block, with the
+- **Write the English part first, then each other part from it,** heading for heading, block for block, with the
   same number of table rows. The headings the drift tests look for have fixed names per language in
   `config/build/doc_headings.toml` (German: `Exit-Codes`, `Log-Ereignisse`, `Einstellungen`, `Tabellen`,
   `Was /config enthält`). A language the setup step added has the English headings there until the agent writes them

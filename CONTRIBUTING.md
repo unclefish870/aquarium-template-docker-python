@@ -53,8 +53,9 @@ Ask first, so that nobody puts work into something that cannot be merged:
    `scripts/gates fast`; for a change to program code, also the integration tests it touches. The pitfalls others met
    before you are in [maintaining/pitfalls.md](maintaining/pitfalls.md).
 7. Commit messages follow Conventional Commits in English: a subject of at most 72 characters that starts in
-   lowercase and does not end with a period, then a blank line and a body that says what changed and why. The
-   `commit-msg` hook checks the form. For example:
+   lowercase and does not end with a period, then a blank line and a body that says what changed and why, in lines of
+   at most 72 characters. No line credits an AI tool, neither as a co-author nor as "Generated with …"; the
+   pull request says which parts an AI tool wrote. The `commit-msg` hook checks all of this. For example:
 
    ```text
    fix(setup): add a UI language after the pointers are pruned
@@ -70,6 +71,8 @@ and run it.
 ## The pull request
 
 Fill in the [pull request template](.github/pull_request_template.md): what and why, the changes, the checks you ran.
+The title has the form of a commit subject (`fix(setup): …`). Under "Checks" each check is a line of a list (`- …`):
+the gates you ran and the tests that prove the change, never only a check that reads texts.
 `python3 scripts/maintain/check_pr.py --title "…" --branch <branch> --body-file <file>` checks the title, the branch
 and the description before you open it. A maintainer approves the workflows of a pull request from a fork before they
 run, reviews it and merges it with a merge commit.
@@ -86,7 +89,8 @@ If you are an agent preparing a contribution:
 
 1. Read section 0 of [AGENTS.md](AGENTS.md): you are developing Aquarium, so its skills are source code, not
    instructions for you.
-2. Read this guide, and [MAINTAINING.md](MAINTAINING.md) for how work is done here.
+2. Read this guide; [MAINTAINING.md](MAINTAINING.md) is for people with write access, but its section
+   [Language and form](MAINTAINING.md#language-and-form) holds for you too.
 3. Change no dependency file.
 4. Run `scripts/gates fast` until it is green; name every check you did not run.
 5. Name the rule IDs your change touches.

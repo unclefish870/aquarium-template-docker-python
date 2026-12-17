@@ -86,6 +86,26 @@ def wanted(listed: list[Area]) -> dict[Path, dict[str, str]]:
     }
 
 
+def _sync(folder: Path, files: dict[str, str], *, check: bool) -> list[str]:
+    """Writes the hints of one folder and removes its stale ones, or only names what is stale."""
+    if not check:
+        (ROOT / folder).mkdir(parents=True, exist_ok=True)
+    old = {path.name for path in (ROOT / folder).glob("aquarium-*") if path.is_file()}
+    stale = []
+    for name, text in files.items():
+        target = ROOT / folder / name
+        if not check:
+            target.write_text(text, encoding="utf-8")
+        elif not target.is_file() or target.read_text(encoding="utf-8") != text:
+            stale.append(str(folder / name))
+    for name in sorted(old - set(files)):
+        stale.append(str(folder / name))
+        if not check:
+            (ROOT / folder / name).unlink()
+            sys.stdout.write(f"removed: {folder / name}\n")
+    return stale
+
+
 def main(argv: list[str] | None = None) -> int:
     """Write the hints and remove the stale ones, or with --check only compare them."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -101,19 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     stale = []
     for folder, files in wanted(listed).items():
-        (ROOT / folder).mkdir(parents=True, exist_ok=True)
-        old = {path.name for path in (ROOT / folder).glob("aquarium-*") if path.is_file()}
-        for name, text in files.items():
-            target = ROOT / folder / name
-            if not args.check:
-                target.write_text(text, encoding="utf-8")
-            elif not target.is_file() or target.read_text(encoding="utf-8") != text:
-                stale.append(str(folder / name))
-        for name in sorted(old - set(files)):
-            stale.append(str(folder / name))
-            if not args.check:
-                (ROOT / folder / name).unlink()
-                sys.stdout.write(f"removed: {folder / name}\n")
+        stale += _sync(folder, files, check=args.check)
     if args.check:
         if stale:
             sys.stderr.write(

@@ -66,9 +66,9 @@ request; then only the red test and the stages that never ran are repeated, noth
 1. **Set the version everywhere:** `[standards].version` in `config/build/targets.toml`, `[project].version` in
    `pyproject.toml` (normalized by PEP 440 for a pre-release), `metadata.version` in the `SKILL.md` of every skill in
    `.agents/skills/aquarium-*/` and of its pointer in `.claude/skills/aquarium-*/`
-   (`python3 scripts/maintain/pointer_skills.py`), the version markers `<!-- aquarium:begin <block> vX.Y.Z -->` in
-   `AGENTS.md` and in the `SKILL.md` of `aquarium-main`, the line "Built with" in `AGENTS.md` and the version line in
-   `chat/core.md`.
+   (`scripts/dev python scripts/maintain/pointer_skills.py`), the version markers
+   `<!-- aquarium:begin <block> vX.Y.Z -->` in `AGENTS.md` and in the `SKILL.md` of `aquarium-main`, the line "Built
+   with" in `AGENTS.md` and the version line in `chat/core.md`.
 2. **The rule set and what is generated from it** ([rules.md](rules.md#after-every-change-to-a-skill)): the rule index,
    the checksums, the form of the rules, the chat package.
 3. **The changelog:** the entry for `X.Y.Z` in `CHANGELOG.md`, with `### Code changes` whenever Aquarium Core changed
@@ -93,7 +93,7 @@ request; then only the red test and the stages that never ran are repeated, noth
 With the owner's confirmation, after the release pull request is merged:
 
 1. The tag `vX.Y.Z` on `main`, never `toolchain-*`. The workflow `standards-release.yml` checks the tag again and
-   creates the release as a **draft** with its page (logo, two sentences, highlights, "Latest Changes", the
+   creates the release as a **draft** with its page (logo, two sentences, highlights, "What's Changed", the
    attachments, "Verify", "Release checks").
 2. `scripts/update_toolchain release vX.Y.Z` shows the attachments; with the owner's confirmation `--confirm`
    attaches them to the draft and checks every one. The toolchain, the license sources and the SBOMs go bundled with

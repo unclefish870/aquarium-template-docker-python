@@ -543,6 +543,34 @@ def test_a_browser_page_gets_a_page_in_its_language_that_asks_again(places: Plac
     assert sent.headers["content-security-policy"] == "default-src 'none'"
 
 
+@pytest.mark.parametrize(
+    ("accept", "language"),
+    [
+        ("pt-BR,en;q=0.8", "pt-br"),
+        ("zh-Hans,en;q=0.8", "zh-hans"),
+        ("de-DE,en;q=0.8", "de"),
+        ("fr-CA,fr;q=0.9", "en"),
+    ],
+)
+def test_a_language_with_a_region_or_a_script_is_found_whole(
+    places: Places, accept: str, language: str
+) -> None:
+    """`pt-BR` finds `pt-br` before `pt`, `de-DE` falls back to `de`."""
+    _run_workers(places, {})
+    texts = {code: TEXTS["en"] for code in ("en", "de", "pt-br", "zh-hans")}
+    workers = Workers(lambda _n, _r: _answer(200))
+    steward = Steward(
+        places,
+        2,
+        Translator(texts, "en"),
+        connect=workers.connect,
+        in_flight=InFlight(places.in_flight, lambda _p: True),
+    )
+    headers = (("accept", "text/html,*/*"), ("accept-language", accept))
+    sent = asyncio.run(_call(steward, method="GET", body=b"", headers=headers))
+    assert f'<html lang="{language}">' in sent.body.decode()
+
+
 def test_the_requests_wait_for_a_worker_that_comes(places: Places) -> None:
     _run_workers(places, {})
     steward = _steward(places, Workers(lambda _n, _r: _answer(200)))

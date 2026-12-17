@@ -6,8 +6,8 @@ every program built from it (SET-04). Each tool says how to call it at its top; 
 [MAINTAINING.md](../../MAINTAINING.md) and the files of [maintaining/](../../maintaining/).
 
 Where they run: the tools marked "host" need what only the host has (Docker, `gh` signed in, the network) and take the
-host's `python3`, 3.9 or newer (3.11 for `tabler_reference.py`); the others run in the dev container,
-`scripts/dev python scripts/maintain/<tool>`.
+host's `python3`, 3.9 or newer (3.11 for `tabler_reference.py`, 3.13 for `probe_project.py transfer`, which uses
+`scripts/prune.py`); the others run in the dev container, `scripts/dev python scripts/maintain/<tool>`.
 
 ## The rule set and what is generated from it
 
@@ -26,7 +26,7 @@ After a change to a skill, in this order: the index first, since it is one of th
 
 | Tool | What it does | Runs |
 | --- | --- | --- |
-| `check_commit.py` | a commit message: its form (GIT-08) and no trace; the `commit-msg` hook runs it here | host |
+| `check_commit.py` | a commit message: its form (GIT-08), a body and no trace; the `commit-msg` hook runs it here | host |
 | `check_pr.py` | a pull request: title, branch, the sections of its description, no trace | host |
 | `check_release_notes.py` | the notes of a release: every change names its account and pull request, no trace | host |
 | `after_merge.py` | after a merge: checks it was a merge commit, brings `main` up to date, deletes the branch | host |

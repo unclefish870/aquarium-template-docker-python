@@ -22,15 +22,16 @@ independent review → a standards release ([release.md](release.md)).
 In this order; the index first, since it is one of the files the checksums cover:
 
 ```bash
-python3 scripts/maintain/rule_index.py
-python3 scripts/maintain/rule_checksums.py
-python3 scripts/maintain/rule_form.py
-python3 scripts/maintain/pointer_skills.py      # after a change to a skill's head
-python3 scripts/maintain/path_hints.py          # after a change to path_hints.toml
+scripts/dev python scripts/maintain/rule_index.py
+scripts/dev python scripts/maintain/rule_checksums.py
+scripts/dev python scripts/maintain/rule_form.py
+scripts/dev python scripts/maintain/pointer_skills.py      # after a change to a skill's head
+scripts/dev python scripts/maintain/path_hints.py          # after a change to path_hints.toml
 scripts/dev python scripts/chat_package.py
 ```
 
-Each of them has `--check`, which changes nothing ([scripts/maintain/README.md](../scripts/maintain/README.md)).
+Each of them but `rule_form.py`, which only checks, has `--check`, which changes nothing
+([scripts/maintain/README.md](../scripts/maintain/README.md)).
 
 ## What a skill or a document says
 
@@ -51,15 +52,15 @@ Each of them has `--check`, which changes nothing ([scripts/maintain/README.md](
   document: the pointer check looks for it, and a pruned copy does not have it.
 - An example in a skill or document never carries a real block marker: it writes `<name>` in place of the block,
   otherwise the setup step cuts the line out of the skill and its checksum breaks.
-- A sentence of a document that points to a section of a building block stands between the block's markers itself;
+- A sentence of a document that points to a section of a building block sits between the block's markers itself;
   otherwise the link breaks in a project without the block. Search the links into marked sections before the tests.
 - A YAML head of a skill keeps its description in double quotes: ": " inside it would break the YAML.
-- A search command with `\|` never stands in a Markdown table, where it reads as a column; it goes in a code block.
+- A search command with `\|` is never put in a Markdown table, where it reads as a column; it goes in a code block.
 
 ## Markers
 
 - A template marker is always the whole HTML comment, `aquarium:template` at the end of a line or
-  `aquarium:begin template` … `aquarium:end template`, and stands only in `docs/` and in section 0 of `AGENTS.md`
+  `aquarium:begin template` … `aquarium:end template`, and appears only in `docs/` and in section 0 of `AGENTS.md`
   (SET-04). A marker without a name would also match every mention in the text of skills and rules.
 - A marked region in Markdown is set like the existing ones: the marker right at its paragraph, the blank line inside
   the region, so that removing it leaves no two blank lines.

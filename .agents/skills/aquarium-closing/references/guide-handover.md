@@ -66,7 +66,7 @@ scripts/finish records --apply           # GitHub variants: out of the Git index
 
 The closing milestone ends like every milestone (`aquarium-workflow` §6): the functional check of the finished program
 (GIT-05), with the user's own acceptance where the working agreement asks for it, then the version step of `aquarium-release` §3 as its last commit: the number from the commits, the
-changelog entry with its German part when German is a documentation language, `chore(version): set version X.Y.Z`, the
+changelog entry with the part of each documentation language besides English, `chore(version): set version X.Y.Z`, the
 tag. With full GitHub the closing milestone is merged through its pull request first and the tag goes on the merge
 commit. The first finished program is often `1.0.0`; the number follows the commits and the plan, not the occasion.
 Publishing a release is a decision of its own (`aquarium-release` §6).
@@ -176,5 +176,6 @@ open and send; each field is a URL-encoded parameter named after its ID:
 ```text
 https://github.com/unclefish870/aquarium-template-docker-python/issues/new?template=rule-feedback.yml&title=<title>&version=<x.y.z>&tool=<tool and model>&rules=<rule IDs>&happened=<…>&problem=<…>&suggestion=<…>&remarks=<…>
 ```
- After sending, each row of `records/standards-feedback.md` gets its status (`sent as issue #…`,
+
+After sending, each row of `records/standards-feedback.md` gets its status (`sent as issue #…`,
 `dropped`). Nothing is sent without the user's yes; a declined item stays "shown".

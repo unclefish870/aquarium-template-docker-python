@@ -225,12 +225,12 @@ def finish_restore(
         if switched is None:
             return None
     except AppError as error:
-        return _failed_switch(queue.store, handover.job, job, _failed(error))
+        return _failed_switch(queue.store, app.paths.run, handover.job, job, _failed(error))
     except Exception:
         error_id = new_error_id()
         logger.critical(Event.UNEXPECTED_ERROR, exc_info=True, extra={"error_id": error_id})
         failure = JobFailure("job_unexpected", {}, ExitCode.UNEXPECTED, error_id)
-        return _failed_switch(queue.store, handover.job, job, failure)
+        return _failed_switch(queue.store, app.paths.run, handover.job, job, failure)
     store_events()
     if job is None:
         return handover.job
@@ -248,13 +248,14 @@ def finish_restore(
 
 
 def _failed_switch(
-    store: QueueStore, number: int, job: QueuedJob | None, failure: JobFailure
+    store: QueueStore, run: Path, number: int, job: QueuedJob | None, failure: JobFailure
 ) -> int:
     """Ends the job of a restore whose switch failed, in whichever job table holds it now.
 
     A switch that failed before the files changed leaves the job table as it was, with the job in
     it. One that failed afterward, while migrating, left the backup's job table, whose job of the
-    same number, if any, is another one: the job is entered again there, with its error.
+    same number, if any, is another one: the job is entered again there, with its error, and the
+    command line that waits for it waits for its new number.
     """
     store_events()
     if job is None or _same_job(store.get(number), job):
@@ -262,6 +263,8 @@ def _failed_switch(
         return number
     restored = store.restored(job, exit_code=failure.exit_code, result="")
     store.complete(restored, status="finished", exit_code=failure.exit_code, error=failure)
+    if restored != number:
+        restore_handover.renumber_calls(run, number, restored)
     return restored
 
 

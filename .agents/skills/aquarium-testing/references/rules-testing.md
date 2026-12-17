@@ -234,34 +234,36 @@ How deep `check` and `full` test is set in `config/build/gates.toml` (`--depth` 
 
 At every depth, `scripts/gates check` and `scripts/gates full` leave out the pytest tests owned by Aquarium Core
 (`core`, `block.*` and `language.*` in `config/build/blocks.toml`) while no file of Aquarium Core has changed since
-`.git/aquarium/core-green`, the Git tree of its last green run. `scripts/setup apply` records the starting tree, since
-a tested template release ran every test; after that only a green `full` that ran the Core tests updates it, never
+`.git/aquarium/core-green`, the Git tree of its last green run. `scripts/setup apply` records the starting tree, since a
+tested template release ran every test; after that only a green `full` that ran the Core tests updates it, never
 `check`, which runs a selection; without it, the setup commit's tree counts, and without that, Aquarium Core counts as
-changed. The CI takes it from the last green run on `main` (REL-06). A moved file counts under its old and its new
-path. Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks do
-not count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
-`config/build/gates.toml`, `docs/openapi.json`, `frontend/src/api/generated.ts`,
+changed. The CI takes it from the last green run on `main` (REL-06). A moved file counts under its old and its new path.
+Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks do not
+count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
+`config/build/gates.toml`, `config/build/doc_headings.toml`, `docs/openapi.json`, `frontend/src/api/generated.ts`,
 `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`; the fast gate and the license audit check them against
-the code and the locks. Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`): `uv.lock` and
-`frontend/package-lock.json` when anything of a package locked before changes (its version, source, files or
-dependencies) or it goes, never for a new package of the project or the project's own version; `frontend/package.json`
-beyond the packages a project adds; `pyproject.toml` beyond the entries a project adds to its lists (dependencies,
-dependency groups, the contract "modules are independent", vulture, typos, deptry's DEP002 to DEP004, the mypy
-overrides of its own modules and of other packages) and its own version and description; `config/build/blocks.toml`
-beyond the files of `[project]`; `config/settings/settings.xml`, `config/build/data_map.toml` and
-`config/backend/app_config.yaml` beyond the groups, places and sections of the project's own modules (never one named
-like a section of Aquarium Core) and its external paths. A file counts as Aquarium Core's when `blocks.toml` gives it
-to Aquarium Core before or after the change. The project wires its modules in its own
-files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django apps,
-through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),
+the code and the locks. Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`):
+`uv.lock` and `frontend/package-lock.json` when anything of a package locked before changes (its version, source, files
+or dependencies) or it goes, never for a new package of the project or the project's own version;
+`frontend/package.json` beyond the packages a project adds; `pyproject.toml` beyond the entries a project adds to its
+lists (dependencies, dependency groups, the contract "modules are independent", vulture, typos and its excluded files,
+deptry's DEP002 to DEP004, the mypy overrides of its own modules and of other packages) and its own version and
+description; `config/build/blocks.toml` beyond the files of `[project]`; `config/settings/settings.xml`,
+`config/build/data_map.toml` and `config/backend/app_config.yaml` beyond the groups, places and sections of the
+project's own modules (never one named like a section of Aquarium Core) and its external paths. A file counts as
+Aquarium Core's when `blocks.toml` gives it to Aquarium Core before or after the change. The project wires its modules
+in its own files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django
+apps, through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),
 `frontend/src/project/routes.ts` (the views, the sidebar and the tiles of the administration),
 `tests/support/project_pages.py` (the addresses of its pages), `tests/support/project_stores.py` (the bounds of its
-tables and its caches) and `tests/support/project_strategies.py` (the Hypothesis strategies of its types); `src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its pages runs the browser checks of every page anyway
-(`tests/browser/test_interface.py`, `tests/browser/test_accessibility.py`). Any other change to Aquarium Core runs its
-tests again: a changed version of a package, a change to the kernel, a block or a script. `full` then takes noticeably
-longer; that is expected, the budget of `full` counts a run without them. The fast gate (all unit, contract and structural tests), the project's own pytest tests (owned by
-`[project]`), coverage of the project's own modules, Vitest, the audits, the image build and the end-to-end tests
-always run. Only the template itself runs every test at `thorough`.
+tables and its caches) and `tests/support/project_strategies.py` (the Hypothesis strategies of its types);
+`src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its
+pages runs the browser checks of every page anyway (`tests/browser/test_interface.py`,
+`tests/browser/test_accessibility.py`). Any other change to Aquarium Core runs its tests again: a changed version of a
+package, a change to the kernel, a block or a script. `full` then takes noticeably longer; that is expected, the budget
+of `full` counts a run without them. The fast gate (all unit, contract and structural tests), the project's own pytest
+tests (owned by `[project]`), coverage of the project's own modules, Vitest, the audits, the image build and the
+end-to-end tests always run. Only the template itself runs every test at `thorough`.
 
 Every shipped test file belongs to the core or to a block in `config/build/blocks.toml` and is shipped and pruned with
 it; a project's own test files belong to `[project]` (BLK-03). Only tests of the template itself are `template_only`

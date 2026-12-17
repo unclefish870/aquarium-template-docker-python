@@ -25,7 +25,7 @@ can never overwrite a program's own work, and a security fix reaches every progr
 ## Rejected alternatives
 
 - Merge the whole template into a program: the program's code would be overwritten.
-- Never update: programs keep rules whose faults are already fixed.
+- Never update: programs keep rules whose flaws are already fixed.
 - Code changes only with a major version: a security fix in Aquarium Core would wait.
 - Edit the rule files in a program: every update would become a conflict, and loosened rules would hide.
 

@@ -286,7 +286,7 @@ TANK_LABELS = (
         372,
         "Nothing grows unchecked",
         "the filter: every internal store",
-        "has a bound and a clean-up",
+        "has a bound and a cleanup",
         (398, 448),
     ),
     (
@@ -564,9 +564,9 @@ def terminal(target: Path) -> None:
     """The CLI at a terminal: the banner, a backup, the jobs, the schedules, a typing error."""
     suffix = f"readme-pictures-{os.getpid()}"
     volumes = (f"{suffix}-config", f"{suffix}-data")
-    for volume in volumes:
-        subprocess.run(["docker", "volume", "create", volume], check=True, capture_output=True)  # noqa: S603, S607 - docker with fixed arguments
     try:
+        for volume in volumes:
+            subprocess.run(["docker", "volume", "create", volume], check=True, capture_output=True)  # noqa: S603, S607 - docker with fixed arguments
         _run_cli(volumes, ["status"], terminal=False)  # creates the databases
         parts: list[str] = []
         for line in SESSION:
@@ -932,12 +932,10 @@ def fill(volumes: tuple[str, str]) -> dict[str, object]:
 def interface(target: Path, shots: list[dict[str, object]]) -> None:
     """Starts the filled program and takes the pictures of the pages of the list `shots`."""
     suffix = f"readme-pictures-{os.getpid()}"
-    data = Path("/dev/shm") / f"{suffix}-data"  # noqa: S108 - a folder of its own, removed after
-    data.mkdir(mode=0o777)
-    data.chmod(0o777)
+    data = _data_folder(suffix)
     volumes = (f"{suffix}-config", str(data))
-    _docker("volume", "create", volumes[0])
     try:
+        _docker("volume", "create", volumes[0])
         seeded = fill(volumes)
         _docker(
             "run",
@@ -998,12 +996,9 @@ def interface(target: Path, shots: list[dict[str, object]]) -> None:
                 ],
                 check=False,
             )
-            target.mkdir(parents=True, exist_ok=True)
-            for picture in sorted(work.glob("*.png")):
-                shutil.copyfile(picture, target / picture.name)
-                _say(f"written: {target / picture.name}")
             if done.returncode != 0:
-                sys.exit("the screenshots are not complete")
+                sys.exit("the screenshots are not complete; no picture was written")
+            _copy_pictures(work, target)
     finally:
         _docker("rm", "-f", suffix, check=False)
         _docker("volume", "rm", volumes[0], check=False)
@@ -1023,7 +1018,30 @@ def interface(target: Path, shots: list[dict[str, object]]) -> None:
             " shutil.rmtree(p) if p.is_dir() else p.unlink()",
             check=False,
         )
-        data.rmdir()
+        try:
+            data.rmdir()
+        except OSError as error:
+            _say(f"the data folder is left, remove it by hand: {data} ({error.strerror or error})")
+
+
+def _data_folder(suffix: str) -> Path:
+    """A folder for the data of the program, in memory where the host has /dev/shm."""
+    memory = Path("/dev/shm")  # noqa: S108 - a folder of its own in it, removed after
+    if memory.is_dir():
+        data = memory / f"{suffix}-data"
+        data.mkdir()
+    else:
+        data = Path(tempfile.mkdtemp(prefix=f"{suffix}-data-"))
+    data.chmod(0o777)  # the container's user writes into it
+    return data
+
+
+def _copy_pictures(work: Path, target: Path) -> None:
+    """Copies the pictures of a complete run, so that no failed run leaves half of them new."""
+    target.mkdir(parents=True, exist_ok=True)
+    for picture in sorted(work.glob("*.png")):
+        shutil.copyfile(picture, target / picture.name)
+        _say(f"written: {target / picture.name}")
 
 
 def _shot(name: str, path: str, scheme: str, **more: object) -> dict[str, object]:
@@ -1200,14 +1218,12 @@ def workbench(target: Path, shots: list[dict[str, object]]) -> None:
             capture_output=True,
             text=True,
         )
-        target.mkdir(parents=True, exist_ok=True)
-        for picture in sorted(work.glob("*.png")):
-            shutil.copyfile(picture, target / picture.name)
-            _say(f"written: {target / picture.name}")
         if done.returncode != 0:
             sys.exit(
-                f"the pictures of the workbench are not complete:\n{done.stdout[-2000:]}{done.stderr[-2000:]}"
+                "the pictures of the workbench are not complete; no picture was written:\n"
+                f"{done.stdout[-2000:]}{done.stderr[-2000:]}"
             )
+        _copy_pictures(work, target)
 
 
 # Written to `.github/readme/` unless `--to` names another folder; the last three are not shipped.

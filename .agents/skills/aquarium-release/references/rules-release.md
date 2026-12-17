@@ -375,8 +375,8 @@ the closing milestone (AUT-10).
 
 **The changelog.** `CHANGELOG.md` gets the version's entry in its version step, generated with git-cliff from the
 Conventional Commits (GIT-08), grouped by type; `chore(playground)` stays out. Every breaking change and every
-migration of user data is named with what users must do; a German part, if German is a documentation language, is
-written by the agent (DOC-06).
+migration of user data is named with what users must do; the part of each further documentation language is written
+by the agent (DOC-06).
 
 **Why.** Versions make every approved state findable, comparable and revertable by its number, whether or not anyone
 else ever sees the program. Users of a published program decide about updates by the number: it must say reliably

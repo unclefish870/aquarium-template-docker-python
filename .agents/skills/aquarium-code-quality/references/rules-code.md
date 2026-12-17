@@ -216,7 +216,7 @@ findings.
 | --- | --- | --- |
 | no unused function, class, method, constant or field in `src/` and `scripts/`; a use in a test alone does not count | vulture | `ignore_names` in `pyproject.toml`, grouped by the reason: what a framework calls by its name, fields that leave through a serializer, what the structural tests read |
 | every imported package is a declared dependency, every declared one is imported, and the program imports no development package | deptry | `per_rule_ignores` in `pyproject.toml`, with the reason |
-| spelling in every text file, except German texts, lock files and the files of others | typos | the word list in `pyproject.toml` |
+| spelling in every text file, except the texts in other languages, lock files and the files of others | typos | the word list in `pyproject.toml` |
 | no unused file, export or npm package in the interface | knip | `frontend/knip.json` |
 | the imports of the interface: no cycle, nothing that cannot be resolved, no development package outside the workbench, no building block that imports another, the islands and the Django pages without the app, the sources without tests and build steps | dependency-cruiser | `frontend/.dependency-cruiser.mjs`, each rule with its reason |
 | at least 99% of the interface's TypeScript has a type other than `any` | type-coverage | – |

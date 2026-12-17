@@ -262,3 +262,18 @@ def test_after_a_restore_the_check_stops_once_its_time_is_up(
         check(until=1.5)  # two records in time, the third one late
     in_time = CheckAfterRestore(store, fingerprints, FOLDER, clock=lambda: 0.0)(until=1.0)
     assert (in_time.checked, in_time.missing, in_time.unrecorded) == (3, 0, 0)
+
+
+def test_after_a_restore_the_check_looks_at_the_time_before_each_file_on_data(
+    store: InMemoryFileStore, fingerprints: InMemoryFingerprintStore
+) -> None:
+    """BAK-08: a slow share is never walked a whole group of files past the time."""
+    for n in range(3):
+        store.save(FOLDER / f"new{n}.txt", io.BytesIO(b"x"), 1)
+    late = CheckAfterRestore(store, fingerprints, FOLDER, clock=lambda: 2.0)
+    with pytest.raises(TimeoutError):
+        late(until=1.0)  # up before anything was read
+    ticks = iter(range(100))
+    walked = CheckAfterRestore(store, fingerprints, FOLDER, clock=lambda: float(next(ticks)))
+    with pytest.raises(TimeoutError):
+        walked(until=2.5)  # the start, then two files in time, the third one late

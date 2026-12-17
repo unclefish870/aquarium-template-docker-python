@@ -56,7 +56,7 @@ The program documentation (DOC-03), with who writes it:
 | `THIRD_PARTY_NOTICES.md` (`scripts/licenses generate`, `aquarium-stack`) | `docs/architecture.md`, `docs/data.md`, `docs/backup.md`, `docs/ui.md` |
 | `CHANGELOG.md`, English part (`aquarium-release`) | `docs/configuration.md` around its table, `docs/api.md`, `docs/security.md` |
 | | `docs/build.md`, `docs/licensing.md`, `docs/patterns.md` (once there is one) |
-| | `docs/glossary.md` (German documents), `docs/adr/`, `SECURITY.md` (when the project publishes), `docs/mcp.md` (with `external-access`) |
+| | `docs/glossary.md` (a documentation language besides English), `docs/adr/`, `SECURITY.md` (when the project publishes), `docs/mcp.md` (with `external-access`) |
 
 Every document in `docs/` has the same frame, `Overview` first and `See also` last, and a row in the map (DOC-03,
 [guide-documents.md](references/guide-documents.md) §1, §1a). The setup step creates every document the template
@@ -234,13 +234,13 @@ STK-06 (in `aquarium-stack`); CLI-11 (in `aquarium-backend`); MCP-06 (in `aquari
 | `docs/API.md`, `docs/COMPONENTS.md`, `ARCHITECTURE.md` in the root, `docs/dev/` | the fixed names of DOC-03; developer topics in `docs/development.md` |
 | one README with a team part and a client part | the README of DOC-04 for everyone; the detail in `docs/` |
 | a separate `README.de.md`, `docs/de/` | one file per document with both parts (DOC-06) |
-| "see the English version" in the German part | both parts complete |
+| "see the English version" in the part of another language | every part complete |
 | plans, session notes or decision logs in `docs/` | they belong in `records/` (DOC-01) |
 | a `CHANGELOG.md` written from the decisions | generated from the Conventional Commits at the release (REL-08, `aquarium-release`) |
 | ADRs for every choice, or none at all | §7: the cases of the rules and the three-part test |
 | a one-paragraph ADR without the rejected alternatives | the rule form of PRI-10; the alternatives are what stop the next agent "fixing" it |
 | editing an accepted ADR | a new ADR that supersedes it |
-| a `GLOSSARY.md` or `CONTEXT.md` in the root | `docs/glossary.md`, only with German documents (DOC-07) |
+| a `GLOSSARY.md` or `CONTEXT.md` in the root | `docs/glossary.md`, only with a documentation language besides English (DOC-07) |
 | "Wächter", "Schreiber" in a German text | the English names of the Aquarium parts in every language |
 | SVG, PNG or Excalidraw files for a diagram | Mermaid in the Markdown, versioned with the text |
 | a screenshot taken by hand, or of the developer's own colors | the reviewed reference images of the browser tests, default look |
@@ -254,7 +254,7 @@ STK-06 (in `aquarium-stack`); CLI-11 (in `aquarium-backend`); MCP-06 (in `aquari
 - A command, key, default, path, version, exit code or number in a document that the code does not have.
 - An edit inside a generated file or region; a drift test made green by changing the test.
 - Secrets, tokens, passwords or personal data from example files in a document or a record.
-- A German part that is shorter than the English one, or a translated command, key or Aquarium name.
+- A part in another language that is shorter than the English one, or a translated command, key or Aquarium name.
 - Records in `docs/`, or the program's manual in `records/`.
 - A change to a template-owned block of `AGENTS.md`, to a skill or to the chat package.
 - `gh repo edit` for the description and topics without the user's permission (DOC-08).

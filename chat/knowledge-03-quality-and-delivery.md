@@ -477,34 +477,36 @@ How deep `check` and `full` test is set in `config/build/gates.toml` (`--depth` 
 
 At every depth, `scripts/gates check` and `scripts/gates full` leave out the pytest tests owned by Aquarium Core
 (`core`, `block.*` and `language.*` in `config/build/blocks.toml`) while no file of Aquarium Core has changed since
-`.git/aquarium/core-green`, the Git tree of its last green run. `scripts/setup apply` records the starting tree, since
-a tested template release ran every test; after that only a green `full` that ran the Core tests updates it, never
+`.git/aquarium/core-green`, the Git tree of its last green run. `scripts/setup apply` records the starting tree, since a
+tested template release ran every test; after that only a green `full` that ran the Core tests updates it, never
 `check`, which runs a selection; without it, the setup commit's tree counts, and without that, Aquarium Core counts as
-changed. The CI takes it from the last green run on `main` (REL-06). A moved file counts under its old and its new
-path. Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks do
-not count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
-`config/build/gates.toml`, `docs/openapi.json`, `frontend/src/api/generated.ts`,
+changed. The CI takes it from the last green run on `main` (REL-06). A moved file counts under its old and its new path.
+Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks do not
+count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
+`config/build/gates.toml`, `config/build/doc_headings.toml`, `docs/openapi.json`, `frontend/src/api/generated.ts`,
 `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`; the fast gate and the license audit check them against
-the code and the locks. Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`): `uv.lock` and
-`frontend/package-lock.json` when anything of a package locked before changes (its version, source, files or
-dependencies) or it goes, never for a new package of the project or the project's own version; `frontend/package.json`
-beyond the packages a project adds; `pyproject.toml` beyond the entries a project adds to its lists (dependencies,
-dependency groups, the contract "modules are independent", vulture, typos, deptry's DEP002 to DEP004, the mypy
-overrides of its own modules and of other packages) and its own version and description; `config/build/blocks.toml`
-beyond the files of `[project]`; `config/settings/settings.xml`, `config/build/data_map.toml` and
-`config/backend/app_config.yaml` beyond the groups, places and sections of the project's own modules (never one named
-like a section of Aquarium Core) and its external paths. A file counts as Aquarium Core's when `blocks.toml` gives it
-to Aquarium Core before or after the change. The project wires its modules in its own
-files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django apps,
-through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),
+the code and the locks. Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`):
+`uv.lock` and `frontend/package-lock.json` when anything of a package locked before changes (its version, source, files
+or dependencies) or it goes, never for a new package of the project or the project's own version;
+`frontend/package.json` beyond the packages a project adds; `pyproject.toml` beyond the entries a project adds to its
+lists (dependencies, dependency groups, the contract "modules are independent", vulture, typos and its excluded files,
+deptry's DEP002 to DEP004, the mypy overrides of its own modules and of other packages) and its own version and
+description; `config/build/blocks.toml` beyond the files of `[project]`; `config/settings/settings.xml`,
+`config/build/data_map.toml` and `config/backend/app_config.yaml` beyond the groups, places and sections of the
+project's own modules (never one named like a section of Aquarium Core) and its external paths. A file counts as
+Aquarium Core's when `blocks.toml` gives it to Aquarium Core before or after the change. The project wires its modules
+in its own files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django
+apps, through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),
 `frontend/src/project/routes.ts` (the views, the sidebar and the tiles of the administration),
 `tests/support/project_pages.py` (the addresses of its pages), `tests/support/project_stores.py` (the bounds of its
-tables and its caches) and `tests/support/project_strategies.py` (the Hypothesis strategies of its types); `src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its pages runs the browser checks of every page anyway
-(`tests/browser/test_interface.py`, `tests/browser/test_accessibility.py`). Any other change to Aquarium Core runs its
-tests again: a changed version of a package, a change to the kernel, a block or a script. `full` then takes noticeably
-longer; that is expected, the budget of `full` counts a run without them. The fast gate (all unit, contract and structural tests), the project's own pytest tests (owned by
-`[project]`), coverage of the project's own modules, Vitest, the audits, the image build and the end-to-end tests
-always run. Only the template itself runs every test at `thorough`.
+tables and its caches) and `tests/support/project_strategies.py` (the Hypothesis strategies of its types);
+`src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its
+pages runs the browser checks of every page anyway (`tests/browser/test_interface.py`,
+`tests/browser/test_accessibility.py`). Any other change to Aquarium Core runs its tests again: a changed version of a
+package, a change to the kernel, a block or a script. `full` then takes noticeably longer; that is expected, the budget
+of `full` counts a run without them. The fast gate (all unit, contract and structural tests), the project's own pytest
+tests (owned by `[project]`), coverage of the project's own modules, Vitest, the audits, the image build and the
+end-to-end tests always run. Only the template itself runs every test at `thorough`.
 
 Every shipped test file belongs to the core or to a block in `config/build/blocks.toml` and is shipped and pruned with
 it; a project's own test files belong to `[project]` (BLK-03). Only tests of the template itself are `template_only`
@@ -1612,7 +1614,7 @@ findings.
 | --- | --- | --- |
 | no unused function, class, method, constant or field in `src/` and `scripts/`; a use in a test alone does not count | vulture | `ignore_names` in `pyproject.toml`, grouped by the reason: what a framework calls by its name, fields that leave through a serializer, what the structural tests read |
 | every imported package is a declared dependency, every declared one is imported, and the program imports no development package | deptry | `per_rule_ignores` in `pyproject.toml`, with the reason |
-| spelling in every text file, except German texts, lock files and the files of others | typos | the word list in `pyproject.toml` |
+| spelling in every text file, except the texts in other languages, lock files and the files of others | typos | the word list in `pyproject.toml` |
 | no unused file, export or npm package in the interface | knip | `frontend/knip.json` |
 | the imports of the interface: no cycle, nothing that cannot be resolved, no development package outside the workbench, no building block that imports another, the islands and the Django pages without the app, the sources without tests and build steps | dependency-cruiser | `frontend/.dependency-cruiser.mjs`, each rule with its reason |
 | at least 99% of the interface's TypeScript has a type other than `any` | type-coverage | – |
@@ -7979,7 +7981,7 @@ The program documentation (DOC-03), with who writes it:
 | `THIRD_PARTY_NOTICES.md` (`scripts/licenses generate`, `aquarium-stack`) | `docs/architecture.md`, `docs/data.md`, `docs/backup.md`, `docs/ui.md` |
 | `CHANGELOG.md`, English part (`aquarium-release`) | `docs/configuration.md` around its table, `docs/api.md`, `docs/security.md` |
 | | `docs/build.md`, `docs/licensing.md`, `docs/patterns.md` (once there is one) |
-| | `docs/glossary.md` (German documents), `docs/adr/`, `SECURITY.md` (when the project publishes), `docs/mcp.md` (with `external-access`) |
+| | `docs/glossary.md` (a documentation language besides English), `docs/adr/`, `SECURITY.md` (when the project publishes), `docs/mcp.md` (with `external-access`) |
 
 Every document in `docs/` has the same frame, `Overview` first and `See also` last, and a row in the map (DOC-03,
 [guide-documents.md](references/guide-documents.md) §1, §1a). The setup step creates every document the template
@@ -8157,13 +8159,13 @@ STK-06 (in `aquarium-stack`); CLI-11 (in `aquarium-backend`); MCP-06 (in `aquari
 | `docs/API.md`, `docs/COMPONENTS.md`, `ARCHITECTURE.md` in the root, `docs/dev/` | the fixed names of DOC-03; developer topics in `docs/development.md` |
 | one README with a team part and a client part | the README of DOC-04 for everyone; the detail in `docs/` |
 | a separate `README.de.md`, `docs/de/` | one file per document with both parts (DOC-06) |
-| "see the English version" in the German part | both parts complete |
+| "see the English version" in the part of another language | every part complete |
 | plans, session notes or decision logs in `docs/` | they belong in `records/` (DOC-01) |
 | a `CHANGELOG.md` written from the decisions | generated from the Conventional Commits at the release (REL-08, `aquarium-release`) |
 | ADRs for every choice, or none at all | §7: the cases of the rules and the three-part test |
 | a one-paragraph ADR without the rejected alternatives | the rule form of PRI-10; the alternatives are what stop the next agent "fixing" it |
 | editing an accepted ADR | a new ADR that supersedes it |
-| a `GLOSSARY.md` or `CONTEXT.md` in the root | `docs/glossary.md`, only with German documents (DOC-07) |
+| a `GLOSSARY.md` or `CONTEXT.md` in the root | `docs/glossary.md`, only with a documentation language besides English (DOC-07) |
 | "Wächter", "Schreiber" in a German text | the English names of the Aquarium parts in every language |
 | SVG, PNG or Excalidraw files for a diagram | Mermaid in the Markdown, versioned with the text |
 | a screenshot taken by hand, or of the developer's own colors | the reviewed reference images of the browser tests, default look |
@@ -8177,7 +8179,7 @@ STK-06 (in `aquarium-stack`); CLI-11 (in `aquarium-backend`); MCP-06 (in `aquari
 - A command, key, default, path, version, exit code or number in a document that the code does not have.
 - An edit inside a generated file or region; a drift test made green by changing the test.
 - Secrets, tokens, passwords or personal data from example files in a document or a record.
-- A German part that is shorter than the English one, or a translated command, key or Aquarium name.
+- A part in another language that is shorter than the English one, or a translated command, key or Aquarium name.
 - Records in `docs/`, or the program's manual in `records/`.
 - A change to a template-owned block of `AGENTS.md`, to a skill or to the chat package.
 - `gh repo edit` for the description and topics without the user's permission (DOC-08).
@@ -8296,7 +8298,7 @@ for the user and the agent, who share one working language.
 | `docs/patterns.md` | the project's own canonical patterns | once there is one |
 | `docs/glossary.md` | terms in every documentation language, the basis for consistent translations | a documentation language besides English (DOC-07) |
 | `docs/adr/` | architecture decision records | always |
-| `CHANGELOG.md` | generated from Conventional Commits; German part per DOC-06 | always |
+| `CHANGELOG.md` | generated from Conventional Commits; a part per further documentation language (DOC-06) | always |
 | `SECURITY.md` | how to report vulnerabilities | when the project publishes (REL-11) |
 | `LICENSE` | the full text of the user's license with the project owner's copyright line (LIC-01, SET-09) | always |
 
@@ -8394,7 +8396,7 @@ everyone else; the user decides. The choice is recorded in `pyproject.toml` as `
   complete and structured the same: the same headings per level in the same order, the same code blocks. Never "see
   the English version".
 - Commands, code, paths, key names and exit codes are identical and untranslated in every language.
-- Terms follow `docs/glossary.md` when German is a documentation language (DOC-07).
+- Terms follow `docs/glossary.md` when a language besides English is a documentation language (DOC-07).
 - Always English, whatever the choice: generated references (`docs/cli.md`, `docs/openapi.json`), `LICENSE` (legal
   text), `AGENTS.md` and the skill (for agents), code, comments, commits, logs. The template ships its documents in
   English only; the agent writes the parts or documents of the other languages the user chose.
@@ -9119,7 +9121,7 @@ checks; a further language adds its part the same way, under its name in itself 
 …
 ```
 
-- **Write the English part first, then the German part from it,** heading for heading, block for block, with the
+- **Write the English part first, then each other part from it,** heading for heading, block for block, with the
   same number of table rows. The headings the drift tests look for have fixed names per language in
   `config/build/doc_headings.toml` (German: `Exit-Codes`, `Log-Ereignisse`, `Einstellungen`, `Tabellen`,
   `Was /config enthält`). A language the setup step added has the English headings there until the agent writes them
@@ -9204,7 +9206,7 @@ branches and permissions are in `aquarium-workflow`.
 | a milestone's functional check passed | the version step: number, changelog entry, tag; with GitHub the merge | §3, [guide-versions.md](references/guide-versions.md) |
 | the closing milestone of the scope | its version by the scope: `1.0.0`, the next 0.x, or `1.0.0-<stage>.1` | §2, [guide-versions.md](references/guide-versions.md) |
 | a change renames, removes or changes something users rely on | check it against the public surface; keep it compatible or make it a breaking change | §4, [guide-compatibility.md](references/guide-compatibility.md) |
-| the changelog entry, a migration section | git-cliff for the generated part; the agent writes migration, German part and highlights | §5, [guide-changelog.md](references/guide-changelog.md) |
+| the changelog entry, a migration section | git-cliff for the generated part; the agent writes migration, the other language parts and highlights | §5, [guide-changelog.md](references/guide-changelog.md) |
 | a milestone ends in a project that publishes | ask whether this version goes out, as a release or a pre-release; then publish with the user's yes | §6, [guide-publishing.md](references/guide-publishing.md) |
 | the session starts, an extension cycle starts | `scripts/update_standards check`; a newer version is proposed | §7, [guide-standards.md](references/guide-standards.md) |
 | the user says yes or no to a newer Aquarium version | `apply` (after `--dry-run`) or `decline`; then tell what is new | §7, [guide-standards.md](references/guide-standards.md) |
@@ -9243,8 +9245,8 @@ After the positive functional check (GIT-05), in every variant and every mode:
 
 1. **The number** from the commits since the last version tag (§2); in a project that publishes, first the question
    of §6, because a pre-release changes the number.
-2. **The changelog entry** with git-cliff, then the migration section for a breaking change and the German part when
-   German is a documentation language (§5).
+2. **The changelog entry** with git-cliff, then the migration section for a breaking change and the part of each further
+   documentation language (§5).
 3. **The commit** `chore(version): set version X.Y.Z` with the version in `pyproject.toml`, the changelog, the
    deployment files when they name a fixed version, and "Current state" (GIT-12); its `Refs:` names the milestone.
 4. **The tag:** `git tag -a vX.Y.Z -m "M<n>: <milestone title>"`, without GitHub on that commit on `main`; with
@@ -9283,10 +9285,10 @@ change compatible: [guide-compatibility.md](references/guide-compatibility.md).
   Commits (GIT-08), grouped by type; `chore(playground)` stays out. The generated lines are not rewritten.
 - Every breaking change names what users must do (the `BREAKING CHANGE:` footer); the version with a break gets a
   section `### Migration` with every step, before and after.
-- With German as a documentation language the agent writes the German part of every version (DOC-06).
+- With a documentation language besides English the agent writes its part of every version (DOC-06).
 - A version's block is never edited after its tag.
 
-How to write the entries, the migration section, the German part and highlights:
+How to write the entries, the migration section, the other language parts and highlights:
 [guide-changelog.md](references/guide-changelog.md).
 
 ## 6. Publishing (only a project that publishes)
@@ -9441,7 +9443,7 @@ CLI-08 (in `aquarium-backend`); FIN-10 (in `aquarium-closing`).
 | --- | --- |
 | [references/guide-versions.md](references/guide-versions.md) | a milestone ends; choosing the number; the way through 0.x; the version step and its tag |
 | [references/guide-compatibility.md](references/guide-compatibility.md) | a change to something users rely on; deciding whether a change is breaking; finding what changed since the last version |
-| [references/guide-changelog.md](references/guide-changelog.md) | the changelog entry, the migration section, the German part, highlights |
+| [references/guide-changelog.md](references/guide-changelog.md) | the changelog entry, the migration section, the other language parts, highlights |
 | [references/guide-publishing.md](references/guide-publishing.md) | a project that publishes: the question at the milestone end, the readiness check, publishing, verifying, a failed release |
 | [references/guide-standards.md](references/guide-standards.md) | the update check, applying or declining a newer Aquarium version, telling the user what is new, a migration milestone |
 | [references/rules-release.md](references/rules-release.md) | the binding rules of versions, publishing, the toolchain of releases and standards updates (REL) |
@@ -9825,8 +9827,8 @@ the closing milestone (AUT-10).
 
 **The changelog.** `CHANGELOG.md` gets the version's entry in its version step, generated with git-cliff from the
 Conventional Commits (GIT-08), grouped by type; `chore(playground)` stays out. Every breaking change and every
-migration of user data is named with what users must do; a German part, if German is a documentation language, is
-written by the agent (DOC-06).
+migration of user data is named with what users must do; the part of each further documentation language is written
+by the agent (DOC-06).
 
 **Why.** Versions make every approved state findable, comparable and revertable by its number, whether or not anyone
 else ever sees the program. Users of a published program decide about updates by the number: it must say reliably
@@ -9993,7 +9995,7 @@ messages) in `aquarium-workflow`. In a project that publishes, the release page 
 | `### Highlights` | the agent, when the version brings something users should hear about | two to five short paragraphs in plain words |
 | `### Migration` | the agent, for every version with a breaking change | every step users take, before and after |
 | `### Deprecated` | the agent, when something still works but will go | what, its replacement, until which version |
-| the German part | the agent, when German is a documentation language | the same entry, complete |
+| the part of another language | the agent, for each documentation language besides English | the same entry, complete |
 
 The generated lines stay as git-cliff wrote them. What they cannot say goes into the sections the agent writes.
 Good lines come from good commit subjects; they are written when the commit is made (GIT-08), not at the milestone end.
@@ -10013,9 +10015,9 @@ scripts/dev git-cliff --tag vX.Y.Z --output CHANGELOG.md            # the first 
 - Read the printed entry before writing it: a group that is empty, a line from a commit that should not be there, a
   breaking change without its footer text. A wrong commit is not rewritten after the merge; the agent covers it in
   the sections it writes and tells the user.
-- With two documentation languages the file has the layout of DOC-06 (one file, `## English` first, then
-  `## Deutsch`); the agent inserts the printed entry at the top of the English part, one heading level down, and
-  writes the German entry at the top of the German part.
+- With several documentation languages the file has the layout of DOC-06 (one file, `## English` first, then each
+  other language, such as `## Deutsch`); the agent inserts the printed entry at the top of the English part, one
+  heading level down, and writes the entry of each other language at the top of its part.
 - A tagged version's block is never changed. A mistake found later is corrected in the next version's entry.
 - Nothing since the last version, or only `chore(playground)`: there is no entry and no version.
 
@@ -10066,13 +10068,13 @@ page.
 - Numbers only when they are measured ("the backup of 10,000 invoices takes 4 s instead of 30 s").
 - No highlights for a PATCH version unless a fix matters to many users; the groups are enough.
 
-## 5. The German part
+## 5. The parts of other languages
 
-When German is a documentation language (`[tool.app.docs] languages`), every version is complete in both parts
-(DOC-06), and a test checks that every version heading is in every part.
+When a language besides English is a documentation language (`[tool.app.docs] languages`), every version is complete
+in every part (DOC-06), and a test checks that every version heading is in every part.
 
-- The agent translates the generated lines and writes highlights, migration and deprecations in German too, with the
-  same structure and the same code blocks.
+- The agent translates the generated lines and writes highlights, migration and deprecations in each language too,
+  with the same structure and the same code blocks.
 - Commands, options, setting keys, paths, exit codes and code are identical and not translated.
 - Terms follow `docs/glossary.md` (DOC-07).
 - Never "see the English part".
@@ -10085,7 +10087,7 @@ When German is a documentation language (`[tool.app.docs] languages`), every ver
       one whose commit missed its footer.
 - [ ] Every migration row has its fix; every example runs against the new version.
 - [ ] Highlights (if any) name real things and match the user guide.
-- [ ] With German: the German entry is complete and has the same structure.
+- [ ] With other languages: the entry of each is complete and has the same structure.
 - [ ] Older version blocks unchanged (`git diff CHANGELOG.md` shows only additions at the top).
 
 > **File:** `.agents/skills/aquarium-release/references/guide-compatibility.md`

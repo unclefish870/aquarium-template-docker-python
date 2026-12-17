@@ -11,7 +11,7 @@ code quickly, which makes it tempting to write what a package already does.
 
 A tool is chosen in four steps. **Proven first:** where a finished, maintained package solves the problem, it is
 used, by its rule of use; popularity alone is never the reason, what counts is stability, reliability, how much of the
-machine it needs, and speed. **Fit it instead of rebuilding it:** where a package has a limit or a fault for this kind
+machine it needs, and speed. **Fit it instead of rebuilding it:** where a package has a limit or a bug for this kind
 of program, it stays exactly as its authors publish it, and Aquarium's own code around it closes the gap, with tests;
 such a package is marked **Aquarium Edition**. **A fair chance:** a young or imperfect package that does the right
 thing gets its chance, with the code and tests that make it safe. **A clear point for custom code:** only where no

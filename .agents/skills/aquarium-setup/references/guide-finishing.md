@@ -105,12 +105,12 @@ so every license is possible.
 
 - **The skeleton.** `apply` created every document of DOC-03 the template does not bring, in the documentation
   languages: `docs/functional-spec.md`, `user-guide.md`, `ui.md`, `licensing.md`, `adr/README.md`, `CHANGELOG.md`,
-  `SECURITY.md`, and `docs/glossary.md` with German. Each document in `docs/` has the frame of DOC-03 (`Overview` with
-  its first sentence, `See also`) and a row in the map `docs/README.md`. The template already brings the map,
-  `installation.md`, `development.md`, `faq.md`, `troubleshooting.md` and the documents of the base; the project adds
-  its own parts to them. The agent writes into them what the approved plan already says (the purpose, the deployment
-  targets, the license, the first glossary terms); the rest grows with the step that builds it (DOC-09). Nothing is
-  invented to fill a section: an open point stays visibly open.
+  `SECURITY.md`, and `docs/glossary.md` with a documentation language besides English. Each document in `docs/` has the
+  frame of DOC-03 (`Overview` with its first sentence, `See also`) and a row in the map `docs/README.md`. The template
+  already brings the map, `installation.md`, `development.md`, `faq.md`, `troubleshooting.md` and the documents of the
+  base; the project adds its own parts to them. The agent writes into them what the approved plan already says (the
+  purpose, the deployment targets, the license, the first glossary terms); the rest grows with the step that builds it
+  (DOC-09). Nothing is invented to fill a section: an open point stays visibly open.
 - **What still speaks about the template.** `installation.md`, `faq.md` and `development.md` come from the template.
   `apply` removed their parts that speak only about it (SET-04): in `installation.md` how Aquarium is developed and
   the sentence on a project of one's own, in `faq.md` the questions only someone choosing a template asks (what

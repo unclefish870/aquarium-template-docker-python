@@ -26,7 +26,7 @@ own.
 1. You get a confirmation that the report arrived, as soon as the maintainers can.
 2. The maintainers assess the report within 7 days and talk it through with you in the private advisory, with
    questions where something is unclear.
-3. The fix is prepared in private, together with a test that shows the fault and fails without the fix.
+3. The fix is prepared in private, together with a test that shows the bug and fails without the fix.
 4. A patch release brings the fix and its notes, and the advisory is published, with a CVE where it applies. You are
    credited as the reporter, if you wish.
 

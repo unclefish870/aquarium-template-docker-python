@@ -142,6 +142,7 @@ def test_markdown_and_registers_alone_do_not_count_as_a_change_of_aquarium_core(
         "frontend/src/api/generated.ts",
         "THIRD_PARTY_NOTICES.md",  # written from the locks; the license audit checks it
         "reference/seed/reference.tinydb",
+        "config/build/doc_headings.toml",  # a language's headings, which the fast gate checks
     ]
     counted = ["src/app/bootstrap.py", "pyproject.toml", "uv.lock", "src/app/kernel/errors.py"]
     counted += ["config/build/blocks.toml", "frontend/package.json"]  # by content, with the trees

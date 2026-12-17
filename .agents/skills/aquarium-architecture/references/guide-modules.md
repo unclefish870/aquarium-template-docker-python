@@ -59,8 +59,8 @@ modules that only fill each other's ports do not depend on each other.
   after what it does for the user (`CreateExclusion`, `ChecksumFiles`), a port after what the module needs
   (`ExclusionStore`, `ChangeGuard`, `Checksummer`), an adapter after the means (`DjangoExclusionStore`,
   `Sha256sumTool`, `AreaFileStore`).
-- When German is a documentation language, the settled terms go into `docs/glossary.md` (DOC-07) the moment they are
-  settled.
+- When a language besides English is a documentation language, the settled terms go into `docs/glossary.md` (DOC-07) the
+  moment they are settled.
 
 ## 3. Adding a module, every file
 

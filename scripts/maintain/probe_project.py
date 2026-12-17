@@ -14,10 +14,12 @@ Before a release, a probe with backup encryption and an external database runs t
         has), into a throwaway folder to compare, or with --write into the probe, formatted
 
 The probe lies beside the repository, in `../aquarium-probes/NAME`, or in the folder --to names.
-It is a throwaway: remove it with its Docker images and volumes when it has served.
+A folder that is already there is replaced only when it is a probe; the repository itself and the
+folders above it never are. It is a throwaway: remove it with its Docker images and volumes when
+it has served; a build that stops halfway names what it left.
 
-Runs on the host, with Docker and Git; Python 3.9 or newer for `build`, the Python of
-scripts/prune.py for `transfer`.
+Runs on the host, with Docker and Git; Python 3.9 or newer for `build`, for `transfer` the
+Python that scripts/prune.py needs (3.13 or newer).
 """
 
 from __future__ import annotations
@@ -30,9 +32,11 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[2]
-_MARKER = re.compile(r"aquarium:(?:begin )?(block|language|pointer) ([a-z0-9-]+)")
+# The file that marks a folder as a probe, so that a new build may replace it.
+PROBE_MARK = Path(".git") / "aquarium-probe"
 BANNER = r"""  _ __  _ __ ___ | |__   ___
  | '_ \| '__/ _ \| '_ \ / _ \
  | |_) | | | (_) | |_) |  __/
@@ -44,11 +48,28 @@ BANNER = r"""  _ __  _ __ ___ | |__   ___
 _SETUP_LINE = re.compile(r"^setup|removed|created|Core")
 
 
+def _environment(**env: str) -> dict[str, str]:
+    """The environment without the variables that tie Git to a repository (GIT_DIR, GIT_INDEX_FILE).
+
+    A hook or another Git command that started this tool would else point the probe's Git at the
+    repository it came from (maintaining/pitfalls.md, Git in tests).
+    """
+    listed = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"],  # noqa: S607 - git from PATH
+        env={key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    tied = set(listed.stdout.split())
+    return {**{key: value for key, value in os.environ.items() if key not in tied}, **env}
+
+
 def _run(command: list[str], cwd: Path, **env: str) -> str:
     done = subprocess.run(  # noqa: S603 - git, docker and the probe's scripts with fixed arguments
         command,
         cwd=cwd,
-        env={**os.environ, **env},
+        env=_environment(**env),
         capture_output=True,
         text=True,
         check=False,
@@ -103,14 +124,38 @@ def _dev_image(name: str) -> None:
         _run(["docker", "tag", template_image.strip(), probe_image], ROOT)
 
 
+def replaceable(probe: Path, root: Path = ROOT) -> str:
+    """Why `probe` may not be built into; "" when it may: new, empty, or an earlier probe."""
+    if probe == root or probe in root.parents or root in probe.parents:
+        return f"{probe} is the repository, a folder above it or one inside it"
+    if probe.exists() and any(probe.iterdir()) and not (probe / PROBE_MARK).is_file():
+        return f"{probe} is there and is no probe: remove it or name another folder with --to"
+    return ""
+
+
 def build(name: str, probe: Path, options: argparse.Namespace) -> None:
     """Copy, commit, set up, write the banner and the docs, commit, build the probe's dev image."""
-    git = ["git", "-c", f"user.name={options.owner}"]
-    git += ["-c", f"user.email={options.owner}@users.noreply.github.com"]
+    refused = replaceable(probe)
+    if refused:
+        raise SystemExit(refused)
     shutil.rmtree(probe, ignore_errors=True)
     probe.mkdir(parents=True)
+    try:
+        _build(name, probe, options)
+    except BaseException:
+        sys.stderr.write(
+            f"the probe stopped halfway; remove what it left: rm -rf {probe} and, if it is "
+            f"there, docker image rm {name}-dev:latest\n"
+        )
+        raise
+
+
+def _build(name: str, probe: Path, options: argparse.Namespace) -> None:
+    git = ["git", "-c", f"user.name={options.owner}"]
+    git += ["-c", f"user.email={options.owner}@users.noreply.github.com"]
     _say(f"{copy_tree(ROOT, probe)} files copied to {probe}")
     _run(["git", "init", "-q", "-b", "main"], probe)
+    (probe / PROBE_MARK).write_text(f"a probe of Aquarium: {name}\n", encoding="utf-8")
     _run(["git", "add", "-A"], probe)
     _run([*git, "commit", "-q", "-m", "Initial commit"], probe)
     _dev_image(name)
@@ -132,8 +177,18 @@ def build(name: str, probe: Path, options: argparse.Namespace) -> None:
     _say(f"probe {name} is ready in {probe}")
 
 
+def _prune() -> ModuleType:
+    """scripts/prune.py, which only `transfer` needs, with its Python."""
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path[:0] = [str(ROOT / "scripts")]
+    import prune  # noqa: PLC0415 - the Python of scripts/prune.py only for this command
+
+    return prune
+
+
 def markers(root: Path) -> set[tuple[str, str]]:
-    """The markers of blocks, languages and pointers in the files Git sees."""
+    """Every marker in the files Git sees as scripts/prune.py reads them, the template's too."""
+    prune = _prune()
     listed = _run(["git", "ls-files", "-co", "--exclude-standard", "-z"], root)
     found: set[tuple[str, str]] = set()
     for name in filter(None, listed.split("\0")):
@@ -141,20 +196,22 @@ def markers(root: Path) -> set[tuple[str, str]]:
             text = (root / name).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
             continue
-        found |= {(kind, marked) for kind, marked in _MARKER.findall(text)}
+        for line in text.splitlines():
+            found |= {tag for _action, tag in prune.markers_in(line)}
     return found
 
 
 def transfer(probe: Path, files: list[str], *, write: bool) -> None:
     """Prune changed files of the template the way the probe was pruned."""
-    sys.path[:0] = [str(ROOT / "scripts")]
-    import prune  # noqa: PLC0415 - the Python of scripts/prune.py only for this command
-
+    prune = _prune()
     removed = markers(ROOT) - markers(probe)
     _say(f"removed in the probe: {', '.join(f'{kind} {name}' for kind, name in sorted(removed))}")
+    settings = prune.template_settings(prune.load_manifest(ROOT))
     target = probe if write else Path(tempfile.mkdtemp(prefix="probe-pruned-"))
     for name in files:
         pruned = prune.without_markers((ROOT / name).read_text(encoding="utf-8"), removed)
+        if prune.TEMPLATE_MARKER in removed and name in settings:
+            pruned = prune.without_settings(pruned, settings[name])
         (target / name).parent.mkdir(parents=True, exist_ok=True)
         (target / name).write_text(pruned, encoding="utf-8")
     if write:

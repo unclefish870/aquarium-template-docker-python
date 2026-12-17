@@ -71,7 +71,7 @@ Aquarium does not try to be clever where others already were. How a tool is chos
 1. **Proven first.** Where a finished, maintained package solves the problem, it is used, by its rule of use.
    Popularity alone is never the reason; what counts is stability, reliability, how much of the machine it needs, and
    speed, for a program that has to run for years.
-2. **Fit it instead of rebuilding it.** Where a package has a limit or a fault for this kind of program, the package
+2. **Fit it instead of rebuilding it.** Where a package has a limit or a bug for this kind of program, the package
    stays exactly as its authors publish it, and Aquarium's own code around it closes the gap, with tests. That is
    what the label **Aquarium Edition** stands for.
 3. **A fair chance.** A young or imperfect package that does the right thing gets its chance, together with the code

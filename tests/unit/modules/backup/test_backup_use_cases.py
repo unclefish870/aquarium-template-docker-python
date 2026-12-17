@@ -1881,7 +1881,8 @@ def test_the_checks_have_their_time_together_and_one_past_it_is_named(
         ("other", False),  # 70 of 60 seconds
         ("third", False),  # the time was up before it began
     ]
-    assert slow.until == late.until == never.until  # one time for all of them
+    assert slow.until == late.until  # one time for all of them
+    assert never.runs == 0  # once the time is up, no check begins
     errors = [
         r for r in events.records if r.msg is Event.RESTORE_CHECKED and r.levelname == "ERROR"
     ]
