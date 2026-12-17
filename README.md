@@ -651,8 +651,8 @@ Your agent reads all of this from the running program, through the command line 
 limits of the program are in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 **Please tell me.** If you find a bug, or you just notice something that looks wrong, please
-[open an issue](https://github.com/unclefish870/aquarium-template-docker-python/issues). An observation is welcome
-too; it does not have to be a finished bug report. It helps a lot if you add:
+[open an issue](https://github.com/unclefish870/aquarium-template-docker-python/issues/new/choose). An observation is
+welcome too; it does not have to be a finished bug report. The form asks for what helps most:
 
 - the version line of `aquarium --version`,
 - the output of `scripts/doctor`,

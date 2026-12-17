@@ -8148,6 +8148,11 @@ why the rule did not fit.
 gh issue create --repo unclefish870/aquarium-template-docker-python --title "<title>" --body-file <file>
 ```
 
-Without `gh` or without a login, a link to a new issue in the template repository with the title, for the user to
-open and send. After sending, each row of `records/standards-feedback.md` gets its status (`sent as issue #…`,
+Without `gh` or without a login, a link to the issue form "Rule feedback" with the fields filled in, for the user to
+open and send; each field is a URL-encoded parameter named after its ID:
+
+```text
+https://github.com/unclefish870/aquarium-template-docker-python/issues/new?template=rule-feedback.yml&title=<title>&version=<x.y.z>&tool=<tool and model>&rules=<rule IDs>&happened=<…>&problem=<…>&suggestion=<…>&remarks=<…>
+```
+ After sending, each row of `records/standards-feedback.md` gets its status (`sent as issue #…`,
 `dropped`). Nothing is sent without the user's yes; a declined item stays "shown".

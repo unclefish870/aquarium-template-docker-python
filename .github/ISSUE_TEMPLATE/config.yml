@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/unclefish870/aquarium-template-docker-python/security/advisories/new
+    about: Report it privately, never in a public issue.
+  - name: Known problems and limits
+    url: https://github.com/unclefish870/aquarium-template-docker-python/blob/main/docs/troubleshooting.md
+    about: What helps with the known problems, from the build to the connections.

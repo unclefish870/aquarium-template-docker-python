@@ -1,0 +1,65 @@
+name: Rule feedback
+description: A rule or skill of Aquarium led an agent to a result that did not fit. Usually filled in by your agent.
+labels: ["rule feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Your agent collects gaps in the Aquarium rules while it works and offers to send them when a step is done.
+        It shows you the full text first and sends it only with your consent; you can add your own remarks.
+
+        Please keep it free of project code, data, names and paths: describe the situation, not the project.
+  - type: input
+    id: version
+    attributes:
+      label: Aquarium version
+      description: "`[standards].version` in `config/build/targets.toml`."
+      placeholder: "1.2.1"
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: AI tool
+      description: The tool and the model the agent ran on.
+      placeholder: "the tool, the model"
+    validations:
+      required: true
+  - type: input
+    id: rules
+    attributes:
+      label: Rule IDs
+      description: The IDs of the rules involved, or "none – missing rule".
+      placeholder: "PLN-07, DAT-15"
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: A neutral description of the situation, without project details.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Why it is a problem
+      description: Which outcome the rule produced, and why it did not fit.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggestion
+      description: A concrete change to the rules, if there is one.
+  - type: textarea
+    id: remarks
+    attributes:
+      label: Additional remarks from the user
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before sending
+      options:
+        - label: The text contains no project code, data, names or paths, and the user has read it.
+          required: true
