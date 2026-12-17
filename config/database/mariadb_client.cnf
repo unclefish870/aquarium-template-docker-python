@@ -1,0 +1,6 @@
+# The clients inside the MariaDB container of compose.database.yaml: its entrypoint, which sets the database up at
+# the first start, and its health check. They reach the server over its socket, so they skip TLS. Otherwise they check
+# the certificate the server makes for itself at every start, and a clock that steps back a second, as it does in WSL,
+# makes it "not yet valid": the setup stops half done. The program connects over the network and is not affected.
+[client]
+skip-ssl

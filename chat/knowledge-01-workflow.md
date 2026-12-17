@@ -1,6 +1,6 @@
 # Aquarium Knowledge 1: Entry and Workflow
 
-> Aquarium v1.2.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.2.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Main skill, question technique, planning, conversion, setup, workflow, debugging, review and closing milestone.
 
 ## Contents
@@ -57,7 +57,7 @@ reasons are in the area skills (map: §7, index: [references/index.md](reference
 
 This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 
-<!-- aquarium:begin rules-summary v1.2.0 -->
+<!-- aquarium:begin rules-summary v1.2.1 -->
 1. Load the Aquarium main skill (`.agents/skills/aquarium-main/SKILL.md`) before any planning, coding, review or
    answer about this project, and the skills it names for the current phase and topic.
 2. Precedence: skill rules, then user decisions, then project rules in `AGENTS.md`, then everything else. Owner

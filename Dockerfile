@@ -462,7 +462,7 @@ USER 10001:0
 # them equal. No `created` or `revision`, so that the same sources build the same image.
 LABEL org.opencontainers.image.title="aquarium" \
       org.opencontainers.image.description="Aquarium: rule set and template for building larger Python programs as Docker containers with any AI tool." \
-      org.opencontainers.image.version="1.2.0" \
+      org.opencontainers.image.version="1.2.1" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.source="https://github.com/unclefish870/aquarium-template-docker-python" \
       org.opencontainers.image.url="https://github.com/unclefish870/aquarium-template-docker-python" \

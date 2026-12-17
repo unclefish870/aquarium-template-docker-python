@@ -2,6 +2,125 @@
 
 All notable changes to Aquarium are documented in this file.
 
+## [1.2.1] - 2026-12-17
+
+### Highlights
+
+A project can now add any language Django knows to the interface and the documents, beside English and German. The
+packages and the toolchain are up to date, among them Tabler 1.8, htmx 4 and Pinia Colada 2, and a ReDoS advisory in
+semver is closed at once: load this version now and carry out its security step first.
+
+### Security
+
+- **semver 6.3.2 (GHSA-rfgr-cjwv-66j6):** a regular expression in semver's range parsing could take very long on a
+  crafted range (ReDoS). Six entries of semver 6.3.1 under Babel in `frontend/package-lock.json` go to 6.3.2, nothing
+  else; the full gates refused 6.3.1.
+- **Security fixes never wait:** an advisory of any severity with a fixed version is updated at once for its one
+  package, without the waiting time of five days and without other updates, and never answered with an exception of
+  the audit (CTR-05, REL-02, SEC-13).
+
+### Added
+
+- **Further languages:** setup takes any language code or name Django knows, for the interface, the documents and the
+  conversation; English stays the standard and German ships ready. A new interface language is wired like German:
+  its texts start as a copy of English, with an entry in `Language`, a choice of `ui.language` and its block in
+  `config/build/blocks.toml`, and the plan translates it in the first milestone. `config/build/doc_headings.toml` holds
+  the headings of each documentation language, a document takes one part per language, and the glossary comes with
+  every documentation language but English. A structural test checks that every language is wired everywhere (UI-15,
+  DOC-06, DOC-07, PLN-02, PLN-05, SET-11, FIN-05; new `guide-languages.md` in `aquarium-frontend`).
+- **A server in the cloud:** `docs/installation.md` shows how the program runs on a rented server or a cloud VM, always
+  as one container behind a reverse proxy; a second one is refused by the instance lock (`instance_running`). The
+  troubleshooting page, the FAQ, the README and PLN-02 follow.
+- **Limits for the workers:** the README says how to limit the program like any other container (`cpus:`,
+  `mem_limit:`) and with the two optional caps `WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`.
+- **Networks of the end-to-end tests:** `tests/e2e/network` makes their internal networks, `AQUARIUM_TEST_SUBNET` gives
+  them a range of their own, and a used-up address pool gets a hint.
+
+### Changed
+
+- **Packages and toolchain:** Python packages, among them apprise, django-oauth-toolkit, granian, psycopg and
+  SQLAlchemy, and every npm package within its major; Pinia Colada 2, Tabler 1.8 with its offline reference and htmx 4
+  (its configuration in `base.html`, `hx-headers:inherited` on the body). uv 0.13.14, Python build 20261201, Node
+  26.15.0, Chromium 160, oasdiff 1.43.0, rclone 1.76.1 and a new Debian snapshot. uv resolves for CPython only, the
+  Python of the image. TypeScript 7, Python 3.15.3, cryptography 51 and VueUse 15 wait until the packages around them
+  support them.
+- **The CSV export** takes its decimal mark from the texts (`export.decimal_mark`): a language with a decimal comma
+  writes semicolons.
+- **Swagger UI's version stamps** are badges on the tokens, readable on Tabler 1.8's light code blocks.
+- **The Gemini CLI example** in `docs/mcp.md` reads the token from the environment (`${AQUARIUM_TOKEN}`) instead of
+  keeping it in `settings.json`, and the Cursor example names `_SECRET` beside `_TOKEN` and `_KEY` among the endings
+  of a variable that Cursor leaves unresolved.
+- **WSL's disk:** `docs/installation.md`, `docs/troubleshooting.md` and `scripts/doctor` name
+  `wsl --manage <distribution> --compact` first (WSL 3.0 and later), diskpart for older versions.
+- **README, FAQ and policies** read more naturally; the FAQ says that a backup also holds the tables of an external
+  database and explains the commands of the Aquarium CLI.
+
+### Fixed
+
+- **MariaDB's first start on a clock that jumps back:** MariaDB makes its own TLS certificate on its first start, and
+  its entrypoint's client refused it as not yet valid when the computer's clock went back a moment later, as WSL's
+  clock does on some computers. `config/database/mariadb_client.cnf` (`[client] skip-ssl`) lets the local client skip
+  TLS over the socket; `compose.database.yaml` and `tests/e2e/database` mount it. The program's own connection is
+  unchanged.
+- **Generated tables in every language part:** `scripts/generate_docs.py` filled only the first generated table of a
+  document; a document with an English and a German part kept an old table in the second, and the data map stopped.
+- **The schema contract** takes the strategy for a result nested too deep for Hypothesis's general form from the
+  project's own `tests/support/project_strategies.py`.
+- **Text keys:** `sa.text(...)` of SQLAlchemy no longer counts as a text key.
+- **Revisions of the external database** make only what is not there yet, so a run on MariaDB or MySQL passes again
+  after an interruption (DAT-13, `guide-outside.md`, the revision template).
+- **The WebDAV copy test** passes with a server that sets its own times at the change of a second.
+- **The installable app** reads its base path through `createHref`, as vue-router 5.7 asks.
+- **Tests:** the program imports without a warning, the throttle test holds its clock within one minute, the manifest
+  test makes file names as Linux gives them, and the browser tests' dev servers start one per worker beside Vite's
+  lock.
+
+### Code changes
+
+Carry these steps out in a project built with 1.2.0 (one built with an older version carries out the steps of each
+version in between first). The files come from the tag `v1.2.1` of the template (`git -C <template checkout> show
+v1.2.1:<path>`, or the release's source archive). The security step comes first, as a commit of its own
+(`fix(core): update semver for GHSA-rfgr-cjwv-66j6`); the others follow as one step (`fix(core): apply the code
+changes of Aquarium 1.2.1`).
+
+1. **Security: semver 6.3.2.** `scripts/dev bash -c 'cd frontend && npm update semver --package-lock-only
+   --min-release-age=0'` moves only the semver entries in `frontend/package-lock.json`; then `scripts/dev python3
+   scripts/vue.py audit` (no semver advisory left) and `scripts/licenses audit`. A project whose lock file has no
+   semver below 6.3.2 has nothing to do. `scripts/gates fast`, then the commit.
+2. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.2.0 v1.2.1 -- src frontend/src
+   frontend/tests frontend/build tests scripts docs Dockerfile` lists them: take each changed (`M`) and new (`A`) file
+   whose owner in `config/build/blocks.toml` of `v1.2.1` is Aquarium Core, a building block the project kept, or a UI
+   language it has. A file the project changed itself: merge the change in, never overwrite it. Among them are
+   `src/app/modules/transfer/domain/exports.py`, `src/app/modules/transfer/application/use_cases/exports.py` and
+   `src/app/bootstrap.py` (the decimal mark of the export), `src/app/kernel/settings.py`,
+   `src/app/entrypoints/web/templates/pages/base.html` with `src/app/entrypoints/web/static/vendor/htmx.min.js`
+   (htmx 4), `frontend/src/installable-app/service-worker.ts`, `scripts/generate_docs.py`, `scripts/setup.py`,
+   `tests/support/documents.py`, the new `tests/support/project_strategies.py` and the new `tests/e2e/network`.
+3. **The shared files, by hand, keeping the project's own entries:**
+   - `config/build/blocks.toml` and `config/build/licenses.toml`, as in `v1.2.1`; `config/build/doc_headings.toml` is
+     new: take it and keep the table of each documentation language the project has;
+   - `config/frontend/i18n/en.json` and every other language the project has (`config/frontend/i18n/de.json` when it
+     kept German): the new key `export.decimal_mark` (`.` in English, `,` in German and every language that writes a
+     decimal comma) and the descriptions of the `export` commands, which now say "with commas, or with semicolons in
+     a language that writes a decimal comma";
+   - `frontend/.npmrc`: the comment on `min-release-age` now says that a security fix never waits;
+   - with the block `external-db`: the new `config/database/mariadb_client.cnf` and its line under `volumes:` of the
+     `mariadb` service in `compose.database.yaml`.
+4. **The packages, one package or group per step** as `aquarium-stack` guide-updates shows (waiting time, notes, license
+   check): bring each package that `pyproject.toml`, `frontend/package.json` and `config/build/targets.toml` of
+   `v1.2.1` pin to the version named there, the project's own packages unchanged; `pyproject.toml` and
+   `scripts/setup.py` name `platform_python_implementation == 'CPython'` in the environments of uv. htmx 4, Pinia
+   Colada 2 and Tabler 1.8 are majors: the project's own templates that rely on inherited `hx-*` attributes mark them
+   `:inherited`, and its own styles are checked against Tabler 1.8 by its browser tests. Then `scripts/dev --no-build uv
+   lock`, `scripts/update_toolchain update` (it writes `config/build/bundled_runtime.toml` and
+   `config/build/debian_runtime.toml`), `scripts/licenses generate` and `scripts/dev python
+   scripts/generate_docs.py` (it writes `docs/cli.md`, `docs/openapi.json` and `frontend/src/api/generated.ts`).
+5. **Documents:** where the project still keeps the template's documents, it takes `docs/installation.md` ("A server in
+   the cloud"), `docs/troubleshooting.md` (`instance_running`), `docs/mcp.md` (the Gemini CLI and Cursor examples) and
+   `docs/faq.md`.
+6. `scripts/gates full` (it runs the changed end-to-end tests), then the commit with "Current state" (GIT-12).
+   Documents, backups and settings stay as they are.
+
 ## [1.2.0] - 2026-12-15
 
 ### Highlights

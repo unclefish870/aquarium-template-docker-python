@@ -1,6 +1,6 @@
 # Aquarium Knowledge 3: Quality, Operations, Stack and Delivery
 
-> Aquarium v1.2.0 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.2.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Testing and gates, code quality, security, container and deployment, operations, stack and licenses, documentation, releases and external access.
 
 ## Contents

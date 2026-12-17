@@ -517,7 +517,8 @@ identifiers = ["useCues", "CuesCard", "WorkbenchCues", "vue.cues", "ui.sounds", 
 kind = "asked"
 about = "The program keeps working data in an external database (PostgreSQL, MariaDB, MySQL or a SQLite file)."
 files = [
-    "compose.database.yaml", "src/app/platform/gateways/relational_gateway/*.py",
+    "compose.database.yaml", "config/database/mariadb_client.cnf",
+    "src/app/platform/gateways/relational_gateway/*.py",
     "src/app/platform/gateways/relational_gateway/migrations/*.py",
     "src/app/platform/gateways/relational_gateway/migrations/script.py.mako",
     "src/app/platform/gateways/relational_gateway/migrations/versions/__init__.py",
