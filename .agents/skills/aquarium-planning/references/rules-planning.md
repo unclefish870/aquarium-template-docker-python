@@ -46,7 +46,9 @@ PLN-07 says when the tool shows fewer questions or options than they need.
 
 1. **Working language** (`working_language`, preference): English, German or any other language the user names. This
    question is asked in English and German because the user's language is not yet known; the user may answer in any
-   language. From then on the assistant talks to the user in the chosen language.
+   language. From then on the assistant talks to the user in the chosen language. The setup step stores it in
+   `pyproject.toml` (`[tool.app.records] language`); the check for American English (DOC-15) reads `records/` and
+   `playground/`, which are written in it, only when it is English.
    The languages of the documents (`doc_languages`) and of the program's interface (`ui_languages`) are separate
    questions (PLN-05).
 2. **Kind of start** (`start_kind`, preference): build a new program, convert an existing program, or extend an

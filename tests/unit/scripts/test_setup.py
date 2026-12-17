@@ -466,6 +466,7 @@ def _assert_metadata_and_notices(repo: Path) -> None:
     assert pp["project"]["version"] == "0.0.0"
     assert pp["project"]["license"] == "Apache-2.0"
     assert pp["tool"]["app"]["docs"]["languages"] == ["en", "de"]
+    assert pp["tool"]["app"]["records"]["language"] == "de"
     assert len(pp["tool"]["uv"]["environments"]) == 1
     # SET-10: the program's description, not the template's, beside its name.
     texts = json.loads((repo / "config/frontend/i18n/en.json").read_text(encoding="utf-8"))
@@ -642,6 +643,7 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
         year=2026,
         repository="https://github.com/janedoe/ledger-box",
         architectures=("x86_64",),
+        working_language="de",
         doc_languages=("en", "de"),
         ui_languages=("en",),
         ai_tools=("claude",),

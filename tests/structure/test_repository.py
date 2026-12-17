@@ -27,7 +27,7 @@ from app.entrypoints.application import StartOptions
 from app.kernel.paths import AppPaths
 from app.platform.i18n import load_texts
 from blocks import BLOCKS, MARKER, ROOT, TEMPLATE, files, owners, text, with_dependents
-from documents import GENERATED, LANGUAGES, PART_HEADINGS
+from documents import GENERATED, LANGUAGES, PART_HEADINGS, WORKING_LANGUAGE
 
 SKILLS = ROOT / ".agents" / "skills"
 MAIN_SKILL = SKILLS / "aquarium-main"
@@ -1280,16 +1280,21 @@ _TRANSLATION = re.compile(
 # The documents written in the documentation languages (DOC-06): with several, one part per
 # language; only the English part is English text.
 _IN_DOC_LANGUAGES = re.compile(r"docs/(?!reference/)[^/]+\.md$|CHANGELOG\.md$")
+# What is written in the working language (PLN-02): English text only when that is English.
+_IN_WORKING_LANGUAGE = ("records/", "playground/")
 
 
 def _english_lines(name: str, lines: list[str]) -> list[str] | None:
     """The English lines of a text, the parts in other languages blanked; `None` for no English.
 
-    A translation is never English. A document of the documentation languages without English is
+    A translation is never English, the records and the playground only in an English working
+    language. A document of the documentation languages without English is
     not English either; with several languages, each part runs from its `## <language>` heading.
     """
     if _TRANSLATION.search(name):
         return None
+    if name.startswith(_IN_WORKING_LANGUAGE):
+        return lines if WORKING_LANGUAGE == "en" else None
     if not _IN_DOC_LANGUAGES.match(name) or PurePosixPath(name).name in GENERATED:
         return lines
     if "en" not in LANGUAGES:
@@ -1354,6 +1359,11 @@ def test_the_check_for_american_english_reads_only_english(
     monkeypatch.setattr(sys.modules[__name__], "LANGUAGES", ["de"])
     assert _english_lines("docs/guide.md", [british.title()]) is None
     assert _english_lines("AGENTS.md", ["a"]) == ["a"]
+    assert _english_lines("records/plan.md", [british]) == [british]
+    monkeypatch.setattr(sys.modules[__name__], "WORKING_LANGUAGE", "de")
+    assert _english_lines("records/plan.md", [british]) is None
+    assert _english_lines("playground/x/README.md", [british]) is None
+    assert _english_lines("src/app/x.py", ["a"]) == ["a"]
 
 
 def test_the_check_for_british_spelling_finds_each_kind() -> None:

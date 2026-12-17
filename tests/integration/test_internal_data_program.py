@@ -23,7 +23,11 @@ from app.entrypoints.web.serve import WebServer
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.modules.example import ApprovalState, PendingApproval  # aquarium:block example
+from app.modules.example import (  # aquarium:block example
+    ApprovalMove,  # aquarium:block example
+    ApprovalState,  # aquarium:block example
+    PendingApproval,  # aquarium:block example
+)  # aquarium:block example
 from app.modules.example.adapters.django_approvals import (  # aquarium:block example
     DjangoApprovalStore,  # aquarium:block example
 )  # aquarium:block example
@@ -157,8 +161,11 @@ def _approvals_to_clean() -> dict[str, PendingApproval]:
     )
     for approval in approvals.values():
         store.add(approval)
-    assert store.change(approvals["rejected"].reject(old), was=ApprovalState.WAITING)
-    assert store.change(approvals["sending"].approve(old), was=ApprovalState.WAITING)
+    rejected, sending = approvals["rejected"], approvals["sending"]
+    rejecting = store.target(rejected.state, ApprovalMove.REJECT)
+    assert store.change(rejected.reject(old, rejecting), was=ApprovalState.WAITING)
+    approving = store.target(sending.state, ApprovalMove.APPROVE)
+    assert store.change(sending.approve(old, approving), was=ApprovalState.WAITING)
     return approvals
 
 

@@ -41,6 +41,9 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   summary, and a test that needs a service (PostgreSQL: `AQUARIUM_TEST_POSTGRES`) skips without a word unless the
   loop starts it. The working tree stays unchanged during the runs. Force a race with a test (a monkeypatch that
   finishes in between) and check it against the old code.
+- **Serial tests run alone.** A test marked `serial` measures the machine or a shared place (the free space of
+  `/dev/shm` in `test_scratch.py`); started with `-n` beside other tests, it measures them and turns red either way.
+  `tests/conftest.py` skips it in a worker of pytest-xdist; run it with `pytest -m serial`, as the gates do.
 - **The cause first.** Never explain a rare red from reading the code and fix that: prove the cause with measuring
   points first (a throwaway image whose points write to a file under `/tmp` in the container; the source back at once,
   the image built clean afterward).

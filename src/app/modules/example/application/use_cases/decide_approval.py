@@ -1,8 +1,10 @@
 """Use case: `approve` or `reject` a request that waits for a decision (DAT-10, DAT-11).
 
-The reference for the decision: the domain checks that the request waits and has not expired,
-and the store changes it only while it still waits (one conditional `UPDATE`), so that of two
-`approve` calls at the same time exactly one wins. Only the winner queues the work.
+The reference for the decision: the store says where the move leads from the request's state
+(a row of `approval_move`, DAT-15), the domain checks that one does and that the time is not
+over, and the store changes it only while it still stands where it was read (one conditional
+`UPDATE`), so that of two `approve` calls at the same time exactly one wins. Only the winner
+queues the work.
 """
 
 from collections.abc import Callable
@@ -10,9 +12,9 @@ from datetime import datetime
 
 from app.modules.example.application.ports.approval_store import ApprovalStore
 from app.modules.example.domain.pending_approval import (
+    ApprovalMove,
     ApprovalNotFoundError,
     ApprovalNotWaitingError,
-    ApprovalState,
     PendingApproval,
 )
 
@@ -54,7 +56,9 @@ class DecideApproval:
         if current is None:
             raise ApprovalNotFoundError("approval_not_found", approval=approval_id)
         now = self._now()
-        decided = current.approve(now) if approve else current.reject(now)
-        if not self._store.change(decided, was=ApprovalState.WAITING):
+        move = ApprovalMove.APPROVE if approve else ApprovalMove.REJECT
+        to = self._store.target(current.state, move)
+        decided = current.approve(now, to) if approve else current.reject(now, to)
+        if not self._store.change(decided, was=current.state):
             raise ApprovalNotWaitingError("approval_not_waiting", approval=approval_id)
         return decided

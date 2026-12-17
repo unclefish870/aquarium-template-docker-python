@@ -1,0 +1,6 @@
+﻿move,from_state,to_state
+approve,waiting,sending
+failed,sending,failed
+lapse,waiting,expired
+reject,waiting,rejected
+sent,sending,sent

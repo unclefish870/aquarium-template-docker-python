@@ -8,6 +8,7 @@ import pytest
 
 from app.kernel.threads import ProgramThread
 from app.modules.example import (
+    ApprovalMove,
     ApprovalNotFoundError,
     ApprovalNotWaitingError,
     ApprovalState,
@@ -34,6 +35,27 @@ def _waiting() -> PendingApproval:
     return PendingApproval.submit("pay 12.50 EUR to Anna", NOW, timedelta(minutes=5))
 
 
+def _moved(store: ApprovalStore, request: PendingApproval, move: ApprovalMove) -> PendingApproval:
+    to = store.target(request.state, move)
+    if move is ApprovalMove.SENT:
+        return request.sent(to)
+    return request.approve(NOW, to) if move is ApprovalMove.APPROVE else request.reject(NOW, to)
+
+
+def test_both_stores_know_the_same_moves(store: ApprovalStore) -> None:
+    """The rows of `approval_move` in the reference database, the fake's from the same seed."""
+    reached = {
+        (state, move, store.target(state, move)) for state in ApprovalState for move in ApprovalMove
+    }
+    assert {(was, move, to) for was, move, to in reached if to is not None} == {
+        (ApprovalState.WAITING, ApprovalMove.APPROVE, ApprovalState.SENDING),
+        (ApprovalState.WAITING, ApprovalMove.REJECT, ApprovalState.REJECTED),
+        (ApprovalState.WAITING, ApprovalMove.LAPSE, ApprovalState.EXPIRED),
+        (ApprovalState.SENDING, ApprovalMove.SENT, ApprovalState.SENT),
+        (ApprovalState.SENDING, ApprovalMove.FAILED, ApprovalState.FAILED),
+    }
+
+
 def test_a_request_is_stored_as_given(store: ApprovalStore) -> None:
     waiting = _waiting()
     store.add(waiting)
@@ -46,12 +68,12 @@ def test_a_decision_changes_a_request_only_from_the_state_it_was_read_in(
 ) -> None:
     waiting = _waiting()
     store.add(waiting)
-    approved = waiting.approve(NOW)
+    approved = _moved(store, waiting, ApprovalMove.APPROVE)
     assert store.change(approved, was=ApprovalState.WAITING)
     assert not store.change(approved, was=ApprovalState.WAITING)  # the second call lost
-    assert not store.change(waiting.reject(NOW), was=ApprovalState.WAITING)
+    assert not store.change(_moved(store, waiting, ApprovalMove.REJECT), was=ApprovalState.WAITING)
     assert store.get(waiting.id) == approved
-    assert store.change(approved.sent(), was=ApprovalState.SENDING)
+    assert store.change(_moved(store, approved, ApprovalMove.SENT), was=ApprovalState.SENDING)
     assert store.get(waiting.id).state is ApprovalState.SENT  # type: ignore[union-attr]  # the test made it, so it is there
 
 
@@ -84,8 +106,8 @@ def test_only_ended_requests_whose_time_is_over_are_forgotten(store: ApprovalSto
     waiting, sending, rejected = _waiting(), _waiting(), _waiting()
     for approval in (waiting, sending, rejected):
         store.add(approval)
-    assert store.change(sending.approve(NOW), was=ApprovalState.WAITING)
-    assert store.change(rejected.reject(NOW), was=ApprovalState.WAITING)
+    assert store.change(_moved(store, sending, ApprovalMove.APPROVE), was=ApprovalState.WAITING)
+    assert store.change(_moved(store, rejected, ApprovalMove.REJECT), was=ApprovalState.WAITING)
     later = NOW + timedelta(days=1)
     assert store.forget_ended(NOW) == 0  # not yet over
     assert store.forget_ended(later) == 1
@@ -98,11 +120,12 @@ def test_waiting_requests_whose_time_is_over_expire_and_only_they(store: Approva
     waiting, sending, rejected = _waiting(), _waiting(), _waiting()
     for approval in (waiting, sending, rejected):
         store.add(approval)
-    assert store.change(sending.approve(NOW), was=ApprovalState.WAITING)
-    assert store.change(rejected.reject(NOW), was=ApprovalState.WAITING)
+    assert store.change(_moved(store, sending, ApprovalMove.APPROVE), was=ApprovalState.WAITING)
+    assert store.change(_moved(store, rejected, ApprovalMove.REJECT), was=ApprovalState.WAITING)
     assert store.expire_waiting(waiting.expires - timedelta(seconds=1)) == 0
     assert store.expire_waiting(waiting.expires) == 1
-    assert store.get(waiting.id) == waiting.lapse(waiting.expires)
+    lapsed = waiting.lapse(waiting.expires, store.target(waiting.state, ApprovalMove.LAPSE))
+    assert store.get(waiting.id) == lapsed
     assert store.get(sending.id).state is ApprovalState.SENDING  # type: ignore[union-attr]  # the test made it, so it is there
     assert store.get(rejected.id).state is ApprovalState.REJECTED  # type: ignore[union-attr]  # the test made it, so it is there
     assert store.expire_waiting(waiting.expires + timedelta(days=30)) == 0

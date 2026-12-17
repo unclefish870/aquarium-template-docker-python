@@ -217,6 +217,9 @@ FIXED = {
     "connection": "one row per service or named instance the program calls, until `del connection`",
     "webhook": "one row per webhook, until `del webhook`",
     "media_type": "shipped reference data, replaced with each update",
+    # aquarium:begin block example
+    "approval_move": "shipped reference data, replaced with each update",
+    # aquarium:end block example
     **PROJECT_FIXED,
 }
 

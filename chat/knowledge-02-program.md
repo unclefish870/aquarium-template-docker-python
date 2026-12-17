@@ -5346,14 +5346,13 @@ code branches on (a `StrEnum`, mirrored by a `CheckConstraint`), a protocol valu
 platform. A list, mapping, set or table of facts is never a `dict`, `list`, `tuple`, `set` or `Enum` in a `.py` file,
 never a JSON, YAML or CSV file a module reads itself, and never a constant "for now"; the same holds for small ones.
 
-**Exceptions.** Database first is the ground rule of every Aquarium program, and it holds in principle. An exception
-is allowed only with a reason that the database cannot meet (information that must exist before the database does, a
-contract with the outside, a value that must never change without review), and only recorded as a deviation (PRI-06):
-an ADR with the rule ID, the reason and the consequences, listed in `AGENTS.md`. "It is only a few entries" or "it is
-quicker" is never a reason. Aquarium Core keeps a few such exceptions of its own with their reasons (the command
-catalog in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values, the
-moves of the jobs and of the example's approval requests, ADR 0004); they are not a pattern for the program's modules,
-and they are not changed in the program.
+**Exceptions.** Database first is the ground rule of every Aquarium program, and it holds in principle. An exception is
+allowed only with a reason that the database cannot meet (information that must exist before the database does, a
+contract with the outside, a value that must never change without review), and only recorded as a deviation (PRI-06): an
+ADR with the rule ID, the reason and the consequences, listed in `AGENTS.md`. "It is only a few entries" or "it is
+quicker" is never a reason. Aquarium Core keeps a few such exceptions of its own with their reasons (the command catalog
+in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values, the moves of the
+jobs, ADR 0004); they are not a pattern for the program's modules, and they are not changed in the program.
 
 **State machines.** Which transitions are allowed is data: a table of transitions (`from_state`, `to_state`, the
 command or event that moves it) in the reference database when the program ships it, in `program.sqlite` when users
