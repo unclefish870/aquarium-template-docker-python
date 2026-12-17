@@ -223,8 +223,8 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
 @pytest.mark.parametrize(
     ("args", "expected_error"),
     [
-        (["fast", "--part", "checks"], "--part is only valid with full or mutation"),
-        (["check", "--part", "tests"], "--part is only valid with full or mutation"),
+        (["fast", "--part", "checks"], "--part is only valid with check, full or mutation"),
+        (["check", "--part", "tests"], "part tests of check is not code or image"),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
         (
             ["mutation", "--part", "unknown"],
@@ -238,7 +238,7 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
     ],
 )
 def test_gates_rejects_invalid_part_options(args: list[str], expected_error: str) -> None:
-    """REL-06: `--part` is accepted only for `full` or `mutation` with their CI slices."""
+    """REL-06: `--part` is accepted only for `check`, `full` or `mutation` with their CI slices."""
     done = subprocess.run(  # noqa: S603 - fixed bash call to scripts/gates
         [shutil.which("bash") or "bash", str(GATES), *args],
         cwd=blocks.ROOT,
@@ -267,6 +267,23 @@ def test_full_parts_cover_every_stage_of_full_code_and_never_record_green() -> N
     assert "tests/browser" in _function("full_browser")
     assert "record " not in branches["full-part"]
     assert "commit_core_green" not in branches["full-part"]
+
+
+def test_check_parts_cover_both_halves_of_check_and_never_record_green() -> None:
+    """REL-06, QUA-14: `check --part code|image` run its two halves and record nothing."""
+    gates = GATES.read_text(encoding="utf-8")
+    cases = gates.split("\ncase ${1:-} in\n", 1)[1]
+    check = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))["check"]
+    image, rest = check.split("if [[ $PART == image ]]; then", 1)[1].split("\n    fi\n", 1)
+    assert "image_gates" in image
+    assert "check_code" not in image
+    assert image.rstrip().endswith("exit 0")
+    code, whole = rest.split("if [[ -n $PART ]]; then", 1)
+    assert "check-code" in code
+    assert "check_code" in code
+    assert whole.split("\n    fi\n", 1)[0].rstrip().endswith("exit 0")
+    assert 'record "$GREEN"' in whole.split("\n    fi\n", 1)[1]
+    assert 'record "$GREEN"' not in image + code
 
 
 @pytest.mark.parametrize(

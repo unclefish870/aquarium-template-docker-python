@@ -23,8 +23,9 @@
 #
 # `check` and `full` test as deep as config/build/gates.toml says (short, standard, thorough); `--depth <depth>` takes
 # another one for this run. gates.toml also holds the project's choice for the coverage limits and mutation testing.
-# `full --part checks|tests|browser|image` runs one slice of `full` so the CI can run the slices in parallel without
-# changing what `full` runs locally (REL-06).
+# `full --part checks|tests|browser|image` runs one slice of `full`, `check --part code|image` one half of `check`, so
+# the CI can run them in parallel without changing what `full` and `check` run locally (REL-06). A part records no
+# green state: only the whole stage does.
 #
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
 # the dev container has no Docker socket; inside it, `check` and `full` run the code gates and then name the host
@@ -87,13 +88,18 @@ if [[ -n $PART ]]; then
       echo "gates: part $PART is not checks, tests, browser or image" >&2
       exit 2
     }
+  elif [[ ${1:-} == check ]]; then
+    [[ $PART =~ ^(code|image)$ ]] || {
+      echo "gates: part $PART of check is not code or image" >&2
+      exit 2
+    }
   elif [[ ${1:-} == mutation ]]; then
     [[ $PART =~ ^(python|python-[1-9]/[1-9]|frontend|frontend-[1-9]/[1-9])$ ]] || {
       echo "gates: part $PART is not python, python-K/N, frontend or frontend-K/N" >&2
       exit 2
     }
   else
-    echo "gates: --part is only valid with full or mutation" >&2
+    echo "gates: --part is only valid with check, full or mutation" >&2
     exit 2
   fi
 fi
@@ -691,9 +697,18 @@ case ${1:-} in
       exit 0
     fi
     inside || one_heavy_run
+    if [[ $PART == image ]]; then
+      if inside; then
+        echo "The image gates need Docker: run scripts/gates check --part image on the host." >&2
+        exit 3
+      fi
+      if touches "$changed" "$IMAGE"; then image_gates; else echo "The change does not reach the image."; fi
+      echo "Check gates (image) green."
+      exit 0
+    fi
     if inside; then
       check_code "$changed" "$tree"
-      if touches "$changed" "$IMAGE"; then
+      if [[ -z $PART ]] && touches "$changed" "$IMAGE"; then
         echo "Code gates green. The change reaches the image: run scripts/gates check on the host." >&2
         exit 3
       fi
@@ -701,7 +716,11 @@ case ${1:-} in
       paths=()
       while IFS= read -r path; do paths+=("$path"); done <<<"$changed"
       scripts/dev scripts/gates check-code --depth "$DEPTH" "$tree" ${paths[@]+"${paths[@]}"}
-      if touches "$changed" "$IMAGE"; then image_gates; fi
+      if [[ -z $PART ]] && touches "$changed" "$IMAGE"; then image_gates; fi
+    fi
+    if [[ -n $PART ]]; then
+      echo "Check gates (code) green."
+      exit 0
     fi
     record "$GREEN" "$tree"
     echo "Check gates green."
@@ -789,7 +808,7 @@ case ${1:-} in
     echo "Mutation gates${PART:+ ($PART)} green."
     ;;
   *)
-    echo "usage: scripts/gates fast|check|full [--depth short|standard|thorough]" \
+    echo "usage: scripts/gates fast|check [--part code|image]|full [--depth short|standard|thorough]" \
       "[--part checks|tests|browser|image | --failed]|mutation [--all] [--part python|frontend]" >&2
     exit 2
     ;;

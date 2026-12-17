@@ -51,7 +51,7 @@ Before every release comes a preparation branch with its own pull request. It ho
    that GitHub closed it; otherwise close it with a link to the pull request.
 3. Then `scripts/update_toolchain update`, `scripts/licenses generate`, and the checks of every branch:
    `scripts/gates fast`, before the commit `scripts/gates check`. The full gates and mutation testing run in the
-   release branch.
+   CI of the release pull request.
 
 How packages are updated is in [packages.md](packages.md).
 
@@ -82,7 +82,10 @@ request; then only the red test and the stages that never ran are repeated, noth
      `python3 scripts/maintain/readme_pictures.py all`, and every picture looked at. A mistake in a picture is fixed as
      the very first item of the next branch;
    - the "Latest" mark: a regular release is latest, a pre-release or a helper release is not;
-   - `scripts/gates full` on both architectures and `scripts/gates mutation --all`;
+   - `scripts/gates full` on both architectures and `scripts/gates mutation --all`: the CI runs them by itself on the
+     pull request of the branch `release-X.Y.Z`, in about an hour; they are not run locally before. The branch holds
+     the newest `main` when it is merged, since the tag check of `standards-release.yml` accepts only the tree that
+     ran green there;
    - a probe project: `python3 scripts/maintain/probe_project.py build <name> --encryption --external-db`, with a
      table of its own in the external database (model, revision, entry in the data map) and backup encryption on,
      and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
@@ -92,9 +95,10 @@ request; then only the red test and the stages that never ran are repeated, noth
 
 With the owner's confirmation, after the release pull request is merged:
 
-1. The tag `vX.Y.Z` on `main`, never `toolchain-*`. The workflow `standards-release.yml` checks the tag again and
-   creates the release as a **draft** with its page (logo, two sentences, highlights, "What's Changed", the
-   attachments, "Verify", "Release checks").
+1. The tag `vX.Y.Z` on the merge commit of the release pull request, never `toolchain-*`. The workflow
+   `standards-release.yml` checks that the CI of that pull request ran the whole suite green for the same tree, checks
+   the tag again and creates the release as a **draft** with its page (logo, two sentences, highlights,
+   "What's Changed", the attachments, "Verify", "Release checks").
 2. `scripts/update_toolchain release vX.Y.Z` shows the attachments; with the owner's confirmation `--confirm`
    attaches them to the draft and checks every one. The toolchain, the license sources and the SBOMs go bundled with
    every release.

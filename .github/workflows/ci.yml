@@ -1,13 +1,15 @@
 # Continuous integration for Aquarium projects (REL-06, QUA-14, SEC-11).
-# Runs `scripts/gates check` against the merge-base on feature branch pushes and pull requests,
-# `scripts/gates full` split across parallel jobs on `main` and version tags, and `scripts/gates mutation`
-# on the changed files as its own parallel job when `config/build/gates.toml` keeps it. Native GitHub-hosted
+# Runs `scripts/gates check` against the merge-base on feature branch pushes and pull requests (in the public profile
+# its code and image halves side by side), `scripts/gates full` split across parallel jobs on `main` and version tags,
+# and `scripts/gates mutation` on the changed files as its own parallel job when `config/build/gates.toml` keeps it. Native GitHub-hosted
 # runners test each chosen architecture from `config/build/targets.toml`; `AQUARIUM_CI_PROFILE` (`private` or
 # `public`) controls the pull-request matrix. Aquarium Core's tests run only when Aquarium Core changed since
 # the last green run on `main` (or since the setup commit).
 #
-# In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), the jobs
-# run only when started by hand; `full` there also runs the template's whole mutation suite in parallel shards.
+# In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), every pull
+# request runs `check`; a pull request from a release branch `release-X.Y.Z` of the repository runs `full` with the
+# template's whole mutation suite in parallel shards, and so does `full` started by hand. Pushes run nothing there,
+# and their summary job is named `CI status (not run)`, so it never stands in for the required `CI status`.
 
 name: CI
 
@@ -40,8 +42,10 @@ on:
           - standard
           - thorough
 
+# In the template repository a push runs nothing, so it has a group of its own: it must never cancel the run of its pull
+# request, which would then count as replaced by a run that tested nothing.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('{0}:refs/heads/{1}', github.event.pull_request.head.repo.full_name, github.head_ref) || format('{0}:{1}', github.repository, github.ref) }}
+  group: ${{ github.workflow }}-${{ github.event.repository.is_template && github.event_name == 'push' && 'push-' || '' }}${{ github.event_name == 'pull_request' && format('{0}:refs/heads/{1}', github.event.pull_request.head.repo.full_name, github.head_ref) || format('{0}:{1}', github.repository, github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions: {}
@@ -63,6 +67,7 @@ jobs:
       profile: ${{ steps.plan.outputs.profile }}
       lock_hash: ${{ steps.plan.outputs.lock_hash }}
       arch_matrix: ${{ steps.plan.outputs.arch_matrix }}
+      check_matrix: ${{ steps.plan.outputs.check_matrix }}
       full_matrix: ${{ steps.plan.outputs.full_matrix }}
       mutation_runner: ${{ steps.plan.outputs.mutation_runner }}
       mutation_arch: ${{ steps.plan.outputs.mutation_arch }}
@@ -87,11 +92,12 @@ jobs:
           VAR_PROFILE: ${{ vars.AQUARIUM_CI_PROFILE }}
           IS_PRIVATE: ${{ github.event.repository.private }}
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_HEAD_REF: ${{ github.head_ref }}
           REPO_FULL_NAME: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import hashlib, json, os, pathlib, subprocess, tomllib
+          import hashlib, json, os, pathlib, re, subprocess, tomllib
 
           targets = tomllib.loads(pathlib.Path("config/build/targets.toml").read_text(encoding="utf-8"))
           arches = list(targets["toolchain"]["architectures"])
@@ -106,12 +112,27 @@ jobs:
           ref = os.environ["REF"]
           event_name = os.environ["EVENT_NAME"]
           is_template = pathlib.Path(".github/workflows/standards-release.yml").is_file()
-          run = (not is_template) or event_name == "workflow_dispatch"
+          pr_head = os.environ.get("PR_HEAD_REPO", "")
+          repo = os.environ.get("REPO_FULL_NAME", "")
+          # The template checks every pull request and runs nothing on a push; the release pull request of the
+          # repository itself, never one from a fork, runs everything before the release.
+          is_release_pr = (
+              event_name == "pull_request"
+              and pr_head == repo
+              and re.fullmatch(r"release-\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", os.environ.get("PR_HEAD_REF", ""))
+              is not None
+          )
+          run = (not is_template) or event_name in {"workflow_dispatch", "pull_request"}
           gates_toml = pathlib.Path("config/build/gates.toml")
           gates = tomllib.loads(gates_toml.read_text(encoding="utf-8")) if gates_toml.is_file() else {}
           input_mode = os.environ.get("INPUT_MODE", "auto") or "auto"
           is_main_or_tag = ref == "refs/heads/main" or ref.startswith("refs/tags/")
-          mode = input_mode if input_mode in {"check", "full"} else ("full" if is_main_or_tag else "check")
+          if input_mode in {"check", "full"}:
+              mode = input_mode
+          elif is_template:
+              mode = "full" if is_release_pr else "check"
+          else:
+              mode = "full" if is_main_or_tag else "check"
 
           raw_profile = os.environ.get("VAR_PROFILE", "").strip().lower()
           if raw_profile in {"private", "public"}:
@@ -135,6 +156,10 @@ jobs:
               for entry in pr_chosen
               for part in ("checks", "tests", "browser", "image")
           ]
+          # `check` in the public profile in two halves side by side, the code gates and the image gates (REL-06); the
+          # private profile keeps one job, as every job costs its own minutes for setting up (REL-10).
+          check_parts = ("code", "image") if profile == "public" else ("whole",)
+          check_matrix = [{**entry, "part": part} for entry in pr_chosen for part in check_parts]
 
           mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
           # A project mutates only the changed files, and only when gates.toml keeps it (QUA-11); the whole suite
@@ -194,8 +219,6 @@ jobs:
               except (OSError, subprocess.CalledProcessError):
                   green_sha = ""
 
-          pr_head = os.environ.get("PR_HEAD_REPO", "")
-          repo = os.environ.get("REPO_FULL_NAME", "")
           can_write_cache = "true" if (event_name != "pull_request" or pr_head == repo) else "false"
 
           print(f"run={'true' if run else 'false'}")
@@ -206,6 +229,7 @@ jobs:
           print(f"profile={profile}")
           print(f"lock_hash={lock_hash}")
           print(f"arch_matrix={json.dumps(pr_chosen)}")
+          print(f"check_matrix={json.dumps(check_matrix)}")
           print(f"full_matrix={json.dumps(full_matrix)}")
           print(f"mutation_runner={mutation['runner']}")
           print(f"mutation_arch={mutation['arch']}")
@@ -278,7 +302,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.arch_matrix) }}
+        include: ${{ fromJSON(needs.plan.outputs.check_matrix) }}
     steps:
       - name: Free runner disk space and check available space
         shell: bash
@@ -305,12 +329,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: scripts/update_toolchain fetch
 
-      - name: Resolve dev image name
+      - name: Resolve dev and app image names
         id: img
         shell: bash
         run: |
           dev_image=$(docker compose -f compose.dev.yaml config --images dev)
+          app_image=$(docker compose config --images app)
           echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
+          echo "app_image=$app_image" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -323,6 +349,19 @@ jobs:
           build-contexts: |
             toolchain=./toolchain
           tags: ${{ steps.img.outputs.dev_image }}
+          load: true
+          cache-from: |
+            type=gha,scope=dev-${{ matrix.arch }}-${{ needs.plan.outputs.lock_hash }}
+
+      - name: Build runtime image from cache
+        if: matrix.part != 'code'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          build-contexts: |
+            toolchain=./toolchain
+          tags: ${{ steps.img.outputs.app_image }}
           load: true
           cache-from: |
             type=gha,scope=dev-${{ matrix.arch }}-${{ needs.plan.outputs.lock_hash }}
@@ -363,11 +402,18 @@ jobs:
             echo "Aquarium Core's tests compare with $GREEN_SHA, the last green run on main"
           fi
 
-      - name: Run check gates
+      - name: Run check gates half
         env:
           AQUARIUM_DEV_NO_BUILD: "1"
+          AQUARIUM_APP_NO_BUILD: "1"
           DEPTH: ${{ needs.plan.outputs.depth }}
-        run: scripts/gates check --depth "$DEPTH"
+          PART: ${{ matrix.part }}
+        run: |
+          if [[ "$PART" == whole ]]; then
+            scripts/gates check --depth "$DEPTH"
+          else
+            scripts/gates check --depth "$DEPTH" --part "$PART"
+          fi
 
   full:
     name: Full gates
@@ -626,7 +672,9 @@ jobs:
           python3 scripts/vue.py mutation-score mutation-reports/mutation-frontend-*/mutation-shard.json
 
   status:
-    name: CI status
+    # A run that tests nothing (a push in the template) has a name of its own: a green summary of it must never count
+    # as the required `CI status` of the same commit while its pull request is still running.
+    name: ${{ needs.plan.outputs.run == 'false' && 'CI status (not run)' || 'CI status' }}
     needs: [plan, prepare, check, full, mutation, mutation-score]
     if: always()
     runs-on: ubuntu-24.04
@@ -653,7 +701,7 @@ jobs:
         run: |
           echo "plan=$PLAN_RESULT prepare=$PREPARE_RESULT check=$CHECK_RESULT full=$FULL_RESULT mutation=$MUTATION_RESULT mutation_score=$MUTATION_SCORE_RESULT run=$RUN mode=$MODE mutation_enabled=$MUTATION_ENABLED mutation_all=$MUTATION_ALL"
           if [[ "$PLAN_RESULT" == "success" && "$RUN" != "true" ]]; then
-            echo "Template repository: the CI runs only when started by hand"
+            echo "Template repository: a push runs nothing; its pull request runs the CI"
             exit 0
           fi
           for res in "$PLAN_RESULT" "$PREPARE_RESULT" "$CHECK_RESULT" "$FULL_RESULT" "$MUTATION_RESULT" "$MUTATION_SCORE_RESULT"; do

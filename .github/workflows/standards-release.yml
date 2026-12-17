@@ -2,8 +2,9 @@
 # Removed from user projects during M1-S1 setup (`scripts/prune --template-only`).
 # Triggered by a SemVer tag `vX.Y.Z` (never `toolchain-*`) or manually as a validation dry-run.
 #
-# The gates run before the tag, on both architectures (`scripts/gates full`, `scripts/gates mutation --all`); this
-# workflow checks the versions and creates the release as a draft with its page. `scripts/update_toolchain release
+# The gates run before the tag, in the CI of the release pull request on both architectures (`scripts/gates full`,
+# `scripts/gates mutation --all`); this workflow checks that this run was green for the tree of the tag, checks the
+# versions and creates the release as a draft with its page. `scripts/update_toolchain release
 # vX.Y.Z --confirm` then attaches the toolchain to the draft and checks every attachment (REL-01); only after that
 # the owner publishes the draft as latest. Actions are pinned by commit SHA, the job that checks the repository
 # only reads, and the job that publishes runs no code of the repository and no action (SEC-11). Values reach a script
@@ -36,6 +37,7 @@ jobs:
     permissions:
       contents: read # check out tags and validate release metadata
       pull-requests: read # name the pull request of each change on the release page
+      actions: read # find the green CI run of the release pull request
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       publish: ${{ steps.meta.outputs.publish }}
@@ -76,6 +78,46 @@ jobs:
             echo "publish=$publish"
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Check that the release pull request ran the whole suite green
+        if: steps.meta.outputs.publish == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          GH_TOKEN: ${{ github.token }} # read the CI runs of the release pull request
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The tag is the merge commit of the release branch, and that branch held the newest main: then the tree
+          # the pull request's CI tested is the tree of the tag.
+          read -r -a commits <<< "$(git rev-list --parents -n 1 "$TAG^{commit}")"
+          if ((${#commits[@]} != 3)); then
+            echo "$TAG is not the merge commit of a release pull request" >&2
+            exit 1
+          fi
+          base=${commits[1]}
+          head=${commits[2]}
+          if ! git merge-base --is-ancestor "$base" "$head"; then
+            echo "The release branch of $TAG did not hold the newest main when it was merged" >&2
+            exit 1
+          fi
+          if [[ "$(git rev-parse "$TAG^{tree}")" != "$(git rev-parse "$head^{tree}")" ]]; then
+            echo "$TAG does not hold the tree of its release branch" >&2
+            exit 1
+          fi
+          # A green CI run of the pull request with the whole mutation suite: only a release pull request has the
+          # job "Mutation scores".
+          runs=$(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" -f event=pull_request \
+            -f head_sha="$head" -f status=success --jq '.workflow_runs[].id')
+          for run in $runs; do
+            scores=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "Mutation scores" and .conclusion == "success") | .id')
+            if [[ -n "$scores" ]]; then
+              echo "The release pull request ran the whole suite green: run $run on $head"
+              exit 0
+            fi
+          done
+          echo "No green CI run with the whole mutation suite for $head, the head of the release branch of $TAG" >&2
+          exit 1
 
       - name: Set up Python for release checks
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

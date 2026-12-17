@@ -138,8 +138,9 @@ steps (`### Code changes`). A security fix of a package never waits for the usua
 
 The owner keeps the repository's settings so:
 
-- A ruleset for `main`: no direct push, only branches and pull requests, the required status checks green before a
-  merge, no force push, no deletion. A ruleset for the release tags `v*`: only the owner sets them.
+- A ruleset for `main`: no direct push, only branches and pull requests, the required status check `CI status` of
+  `ci.yml` green before a merge, no force push, no deletion. A ruleset for the release tags `v*`: only the owner sets
+  them.
 - The public has read access; contributions come through forks and pull requests. Workflows of a pull request from a
   fork run only after a maintainer approved them.
 - No workflow uses `pull_request_target` together with a checkout of the pull request's code; zizmor checks the

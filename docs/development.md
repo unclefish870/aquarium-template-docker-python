@@ -136,7 +136,7 @@ it runs everything; a project tests what it changes, as deep as its user chose (
 
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
-| when its CI runs | only when started by hand (`workflow_dispatch`) | on every push, pull request and version tag, when the user chose the GitHub CI |
+| when its CI runs | `check` on every pull request; `full` with the whole mutation suite on the pull request of a release | on every push, pull request and version tag, when the user chose the GitHub CI |
 | depth | `thorough` | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
 | mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
@@ -209,7 +209,9 @@ green gates. It can add a check, never skip one.
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
 break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
-`.git/aquarium/green` (never in the index or a commit); without one it runs everything:
+`.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part code` runs only the
+code gates and `--part image` only the image gates, so that the CI of a public repository runs both side by side; a
+part records no state:
 
 | A change to | adds |
 | --- | --- |
