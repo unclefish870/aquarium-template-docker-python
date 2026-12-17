@@ -118,6 +118,10 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 - A limit never rests on `RecursionError`: Python measures it against the real stack, and the runners of GitHub have
   an unlimited one (`ulimit -s`), where 100,000 nested brackets decode that fail at 8 MiB. Count the depth yourself,
   as `decode_json` does; `ulimit -s unlimited` in the dev container shows what the CI sees.
+- Code never counts on the user ID having a name: the image runs as 10001 and the CI's dev container as 1001, neither
+  in `/etc/passwd` and without `USER`, so `getpass.getuser()` raises `OSError` (asyncssh asked for it on every SFTP
+  connection). Locally the dev container runs as 1000, which has a name, and hides it; `docker run --user 10001:0`
+  with the dev image shows what the image sees.
 
 ## Build and toolchain
 
