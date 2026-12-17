@@ -224,7 +224,10 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
     ("args", "expected_error"),
     [
         (["fast", "--part", "checks"], "--part is only valid with check, full or mutation"),
-        (["check", "--part", "tests"], "part tests of check is not code or image"),
+        (
+            ["check", "--part", "tests"],
+            "part tests of check is not unit, integration, pruned or image",
+        ),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
         (
             ["mutation", "--part", "unknown"],
@@ -269,8 +272,8 @@ def test_full_parts_cover_every_stage_of_full_code_and_never_record_green() -> N
     assert "commit_core_green" not in branches["full-part"]
 
 
-def test_check_parts_cover_both_halves_of_check_and_never_record_green() -> None:
-    """REL-06, QUA-14: `check --part code|image` run its two halves and record nothing."""
+def test_check_parts_cover_all_of_check_and_never_record_green() -> None:
+    """REL-06, QUA-14: `--part image` runs the image gates, the others the code; none records."""
     gates = GATES.read_text(encoding="utf-8")
     cases = gates.split("\ncase ${1:-} in\n", 1)[1]
     check = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))["check"]
@@ -279,11 +282,42 @@ def test_check_parts_cover_both_halves_of_check_and_never_record_green() -> None
     assert "check_code" not in image
     assert image.rstrip().endswith("exit 0")
     code, whole = rest.split("if [[ -n $PART ]]; then", 1)
-    assert "check-code" in code
+    assert 'check-code --depth "$DEPTH" ${PART:+--part "$PART"}' in code
     assert "check_code" in code
     assert whole.split("\n    fi\n", 1)[0].rstrip().endswith("exit 0")
     assert 'record "$GREEN"' in whole.split("\n    fi\n", 1)[1]
     assert 'record "$GREEN"' not in image + code
+
+
+def test_the_code_parts_of_check_run_every_step_of_it_exactly_once(tmp_path: Path) -> None:
+    """REL-06: unit, integration and pruned together run what `check` runs without a part."""
+    (tmp_path / "tests" / "template").mkdir(parents=True)
+    in_part = re.search(r"^in_part\(\) .*$", GATES.read_text(encoding="utf-8"), re.M)
+    assert in_part
+    stubs = """
+fast() { echo "== fast"; }
+core_tests_needed() { return 0; }
+touches() { return 0; }
+marked() { return 0; }
+matching() { echo frontend/src/a.ts; }
+deep() { echo "$1"; }
+selected_tests() { :; }
+python3() { :; }
+"""
+    script = f'{stubs}\n{in_part.group(0)}\n{_function("check_code")}\nPART=$1\ncheck_code "*" tree'
+    names = ("PYTHON", "FRONTEND", "WEB", "BUNDLES", "PRUNE", "SCRATCH", "WORKERS", "HEAVY_WORKERS")
+    env = {**GIT_ENV, **dict.fromkeys(names, "x")}
+
+    def steps(part: str) -> list[str]:
+        out = _bash(script, part, cwd=tmp_path, env=env)
+        return [line for line in out.splitlines() if line.startswith("==")]
+
+    whole = steps("")
+    parts = {part: steps(part) for part in ("unit", "integration", "pruned")}
+    assert len(whole) > 8
+    assert all(parts.values())
+    assert sorted(step for found in parts.values() for step in found) == sorted(whole)
+    assert "== fast" in parts["unit"]
 
 
 @pytest.mark.parametrize(

@@ -215,16 +215,15 @@ def test_a_run_that_tests_nothing_never_carries_the_name_of_the_required_check()
         (
             "false",
             [
-                ("x86_64", "code"),
-                ("x86_64", "image"),
-                ("aarch64", "code"),
-                ("aarch64", "image"),
+                (arch, part)
+                for arch in ("x86_64", "aarch64")
+                for part in ("unit", "integration", "pruned", "image")
             ],
         ),
         ("true", [("x86_64", "whole")]),
     ],
 )
-def test_check_runs_its_two_halves_side_by_side_only_in_the_public_profile(
+def test_check_runs_its_four_parts_side_by_side_only_in_the_public_profile(
     tmp_path: Path, private: str, expected: list[tuple[str, str]]
 ) -> None:
     plan = _plan(

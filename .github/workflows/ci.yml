@@ -1,6 +1,6 @@
 # Continuous integration for Aquarium projects (REL-06, QUA-14, SEC-11).
 # Runs `scripts/gates check` against the merge-base on feature branch pushes and pull requests (in the public profile
-# its code and image halves side by side), `scripts/gates full` split across parallel jobs on `main` and version tags,
+# its four parts side by side), `scripts/gates full` split across parallel jobs on `main` and version tags,
 # and `scripts/gates mutation` on the changed files as its own parallel job when `config/build/gates.toml` keeps it. Native GitHub-hosted
 # runners test each chosen architecture from `config/build/targets.toml`; `AQUARIUM_CI_PROFILE` (`private` or
 # `public`) controls the pull-request matrix. Aquarium Core's tests run only when Aquarium Core changed since
@@ -156,9 +156,9 @@ jobs:
               for entry in pr_chosen
               for part in ("checks", "tests", "browser", "image")
           ]
-          # `check` in the public profile in two halves side by side, the code gates and the image gates (REL-06); the
-          # private profile keeps one job, as every job costs its own minutes for setting up (REL-10).
-          check_parts = ("code", "image") if profile == "public" else ("whole",)
+          # `check` in the public profile in four parts side by side, of about the same time (REL-06); the private
+          # profile keeps one job, as every job costs its own minutes for setting up (REL-10).
+          check_parts = ("unit", "integration", "pruned", "image") if profile == "public" else ("whole",)
           check_matrix = [{**entry, "part": part} for entry in pr_chosen for part in check_parts]
 
           mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
@@ -354,7 +354,7 @@ jobs:
             type=gha,scope=dev-${{ matrix.arch }}-${{ needs.plan.outputs.lock_hash }}
 
       - name: Build runtime image from cache
-        if: matrix.part != 'code'
+        if: matrix.part == 'image' || matrix.part == 'whole'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -402,7 +402,7 @@ jobs:
             echo "Aquarium Core's tests compare with $GREEN_SHA, the last green run on main"
           fi
 
-      - name: Run check gates half
+      - name: Run check gates part
         env:
           AQUARIUM_DEV_NO_BUILD: "1"
           AQUARIUM_APP_NO_BUILD: "1"

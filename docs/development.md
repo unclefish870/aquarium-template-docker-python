@@ -209,9 +209,11 @@ green gates. It can add a check, never skip one.
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
 break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
-`.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part code` runs only the
-code gates and `--part image` only the image gates, so that the CI of a public repository runs both side by side; a
-part records no state:
+`.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part` runs one quarter of
+it, so that the CI of a public repository runs all four side by side in about the same time; a part records no state:
+`unit` the fast gates, the tests with processes of their own, Vitest, the tests that need the machine for themselves
+and, in the template, the program without `external-access`; `integration` the integration and browser tests; `pruned`,
+in the template, the interface without each of its blocks and the program without German; `image` the image gates.
 
 | A change to | adds |
 | --- | --- |

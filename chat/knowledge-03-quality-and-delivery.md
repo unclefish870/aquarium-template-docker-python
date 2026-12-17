@@ -9682,9 +9682,10 @@ apply` removes `.github/workflows/ci.yml`. The CI runs `scripts/gates` (QUA-14) 
 with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64):
 
 - **Feature branch pushes and pull requests** run `scripts/gates check` against the merge-base with the target branch
-  (the CI writes that tree into `.git/aquarium/green`); in the public profile in two jobs side by side per
-  architecture, the code gates (`--part code`) and the image gates (`--part image`), in the private one in one job. What runs stays decided in one place (`scripts/gates`); the
-  workflow uses no path filters, because a skipped workflow reports no status and would leave a required check pending.
+  (the CI writes that tree into `.git/aquarium/green`); in the public profile in four jobs side by side per
+  architecture (`--part unit`, `integration`, `pruned` and `image`, of about the same time), in the private one in one
+  job. What runs stays decided in one place (`scripts/gates`); the workflow uses no path filters, because a skipped
+  workflow reports no status and would leave a required check pending.
 - **Pushes to `main` and version tags** run `scripts/gates full`, split across parallel jobs (`checks`, `tests`,
   `browser`, `image`), at the depth of `config/build/gates.toml`.
 - **Aquarium Core's tests** run only when Aquarium Core changed (QUA-14): each job writes the tree of the last green
