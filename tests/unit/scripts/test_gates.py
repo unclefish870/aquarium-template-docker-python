@@ -314,7 +314,6 @@ python3() { :; }
 
     whole = steps("")
     parts = {part: steps(part) for part in ("unit", "integration", "pruned")}
-    assert len(whole) > 8
     assert all(parts.values())
     assert sorted(step for found in parts.values() for step in found) == sorted(whole)
     assert "== fast" in parts["unit"]

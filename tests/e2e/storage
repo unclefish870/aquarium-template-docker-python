@@ -81,6 +81,10 @@ output=$(docker run --rm --name "$run_id-test" --network "$run_id" --user "$(id 
   tests/integration/test_connections_program.py 2>&1) || code=$?
 if ((code != 0)) || grep -q SKIPPED <<<"$output"; then
   echo "$output"
+  for kind in webdav sftp; do  # what each server did, for a failure that shows only on another machine
+    echo "-- the last lines of the $kind server's log:"
+    docker logs "$run_id-$kind" 2>&1 | tail -40
+  done
   echo "e2e storage: failed" >&2
   exit 1
 fi

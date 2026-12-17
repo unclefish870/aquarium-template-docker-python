@@ -690,7 +690,16 @@ while time.monotonic() < end:
     fi
     sleep 1
   done
-  echo "no stage 1 within 120 s"
+  # What the program measured and what the container held, so that the cause shows in the log of the run.
+  echo "no stage 1 within 120 s; the watcher's capacity and the container's memory:"
+  docker exec "$container" python3 -c "
+import json
+state = json.load(open('/run/aquarium/watcher/state.json')).get('capacity', {})
+keys = ('stage', 'memory_used', 'memory_limit', 'memory_pressure', 'caches_reclaimable', 'last')
+print({key: state.get(key) for key in keys})
+" || true
+  docker exec "$container" sed -n 's/^\(anon\|shmem\|file\) //p' /sys/fs/cgroup/memory.stat | paste -sd ' ' || true
+  end_ballast "$container"
   return 1
 }
 

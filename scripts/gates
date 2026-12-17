@@ -311,6 +311,9 @@ check_code() {  # $1 = changed paths, $2 = tree
   local changed=$1 tree=$2 files german
   unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
   if in_part unit; then fast; fi
+  # The fast gates install the npm packages on the way (scripts/vue.py); a part without them installs them itself, or
+  # the tests that build the interface would be skipped.
+  if ! in_part unit && [[ -f frontend/package-lock.json ]]; then python3 scripts/vue.py install; fi
   core_tests_needed "$tree" || true  # left out: it exports AQUARIUM_PROJECT_TESTS_ONLY
   if in_part integration && touches "$changed" "$PYTHON"; then
     echo "== integration tests, in parallel, in a random order (QUA-09)"
