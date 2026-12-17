@@ -31,7 +31,10 @@ The maintainers assess every issue and decide in it: a change, or a reasoned no.
 - **The vision stays:** the stack, the verbs of the Aquarium CLI and the names Aquarium Core and Aquarium Edition are
   not up for change. Criticism of them is welcome as a question of how they are explained.
 - **Aquarium Core may differ from its rules.** The rules in `.agents/skills/` are written for programs built with
-  Aquarium; Aquarium Core holds a few deliberate exceptions of its own. Such a place is no fault by itself.
+  Aquarium; Aquarium Core holds a few deliberate exceptions of its own, recorded in
+  [docs/decisions/](docs/decisions/README.md). Such a place is no fault by itself.
+- **Read why first:** [docs/why.md](docs/why.md) explains the ideas Aquarium is built on, [docs/terms.md](docs/terms.md)
+  what its words mean, and the decision records which ways were already weighed and why they lost.
 
 ## Making the change
 

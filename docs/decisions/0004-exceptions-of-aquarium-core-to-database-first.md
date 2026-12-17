@@ -1,0 +1,42 @@
+# ADR 0004: The exceptions of Aquarium Core to database first
+
+Status: accepted · Decided by: owner · Related: DAT-15, CLI-04, CLI-10, LOG-06, LOG-11, SEC-08, ADR 0003
+
+## Context
+
+[ADR 0003](0003-database-first.md) makes database first the ground rule and allows exceptions with a reason. The code
+of Aquarium Core is not rebuilt for the rule; instead, the places where it keeps facts in code are recorded here, each
+with its reason. A program built with Aquarium does not copy them: they are reasons of Aquarium Core, not patterns for
+the program's own modules.
+
+## Decision
+
+These are the exceptions:
+
+| What | Where | Why it stays code |
+| --- | --- | --- |
+| The command catalog | `src/app/catalog/commands.py` | Each entry names its handler and the types of its arguments, which the type checker checks; the CLI, the HTTP API, the MCP tools, the OpenAPI document and the command reference are generated from it; the commands that make or repair the databases (`migrate`, `restore`) must exist before the tables do. It is mirrored into the tables `command` and `command_argument` at the start, for lookups and references such as the audit and the schedules, but commands run through the catalog in Python |
+| The verbs of the Aquarium CLI | `src/app/catalog/verbs.py` | They are part of the rules (CLI-04, CLI-10), checked when the catalog is loaded, and a test keeps them equal to the rule texts; they change only with a new version of the rules |
+| The names of the log events and the exit codes | `src/app/kernel/events.py`, `src/app/kernel/exit_codes.py` | They are a contract with the outside, read by scripts, monitoring and agents, and documented in [operations.md](../operations.md#log-events) with a test for each; logging has to work when the database cannot be reached |
+| Security values | the content security policy and the security headers (`src/app/entrypoints/web/protection.py`, `src/app/entrypoints/web/settings.py`), the addresses anyone may open (`src/app/entrypoints/web/middleware.py`), the addresses open from outside (`src/app/entrypoints/web/outside/door.py`), the field names whose values the log masks (`src/app/platform/log.py`) | A value that weakens the protection must never change without a review and a release; in the database, a mistake or an attacker with access to it could open what the code keeps closed |
+
+Not exceptions, because DAT-15 counts them as logic: the life cycle of a job and of the example's approval requests
+(the states the code branches on, and moves that follow from the mechanics of the worker and of sending, not from a
+policy someone changes), the names of the design tokens the stylesheet is built with, the drivers of the supported
+external databases, and the settings of the frameworks.
+
+## Why
+
+Each exception keeps a property the database cannot give there: a fact that must exist before the database, a
+contract with the outside, a rule of the rule set itself, or a protection that must not be changeable at runtime.
+
+## Rejected alternatives
+
+- Rebuild Aquarium Core for the rule: a large change of tested code for no gain to any program.
+- Leave the exceptions unrecorded: an agent would take them for a pattern, or try to "fix" them in a program.
+
+## Consequences
+
+A new place where Aquarium Core keeps facts in code needs its row here, with its reason, in the same pull request. A
+row that loses its reason, for example because the catalog no longer needs its handlers in code, is removed by moving
+the facts into the database.

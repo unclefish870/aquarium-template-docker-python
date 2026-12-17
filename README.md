@@ -830,6 +830,9 @@ Every document with one sentence, in the order to read them, is in [docs/README.
 | Document | What it covers |
 | --- | --- |
 | [AQUARIUM_CORE.md](AQUARIUM_CORE.md) | what Aquarium Core is: its parts, how they sit in the container and how each one is tested |
+| [docs/why.md](docs/why.md) | why Aquarium exists, the ideas it is built on, and the objections to its stack with their answers |
+| [docs/terms.md](docs/terms.md) | every name Aquarium gives a thing, with its exact meaning |
+| [docs/decisions/](docs/decisions/README.md) | the decisions that shaped Aquarium, each with the ways that were rejected |
 | [docs/faq.md](docs/faq.md) | the questions readers ask, each with a short answer |
 | [docs/architecture.md](docs/architecture.md) | layers, modules, processes, the Glass Wall, building blocks, how to add a function |
 | [docs/installation.md](docs/installation.md) | from nothing to a running program, volumes, updates and the way back, other systems, the reverse proxy |

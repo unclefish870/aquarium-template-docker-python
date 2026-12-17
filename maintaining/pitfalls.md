@@ -2,7 +2,7 @@
 
 Lessons from faults in developing Aquarium, each with what to do instead. Read the section of a task before it starts;
 add the lesson of every fault whose cause was found, unless a test now holds it
-([MAINTAINING.md](../MAINTAINING.md#lessons)).
+([MAINTAINING.md](../MAINTAINING.md#knowledge)).
 
 ## Tests
 
