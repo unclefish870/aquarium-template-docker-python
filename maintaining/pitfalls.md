@@ -122,6 +122,9 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   in `/etc/passwd` and without `USER`, so `getpass.getuser()` raises `OSError` (asyncssh asked for it on every SFTP
   connection). Locally the dev container runs as 1000, which has a name, and hides it; `docker run --user 10001:0`
   with the dev image shows what the image sees.
+- A file the tests read but Git does not hold, such as `reference/reference.sqlite`, is built by the tests' own setup
+  (`tests/support/databases.py`), never as a side effect of another test: the order is random (QUA-09), and the CI
+  starts from a fresh checkout. Locally the file from an earlier run hides the gap; delete it to see what the CI sees.
 
 ## Build and toolchain
 
