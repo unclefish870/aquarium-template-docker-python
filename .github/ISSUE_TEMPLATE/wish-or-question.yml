@@ -1,0 +1,40 @@
+name: Wish or question
+description: An idea for Aquarium, a wish for something it should do, or a question about it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bigger changes start here, before anyone writes code, so that we can agree on the way first.
+        Please search the existing issues first; your wish may already be there.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - A wish or an idea
+        - A question
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What it is about
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: What you want to achieve with it, or what you were doing when the question came up.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version line of `aquarium --version`, if it is about a version you use.
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before sending
+      options:
+        - label: I searched the existing issues.
+          required: true

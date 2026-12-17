@@ -1,0 +1,86 @@
+name: Bug report
+description: Something in Aquarium does not work as it should, or looks wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. An observation is welcome too; it does not have to be a finished bug report.
+
+        A **security vulnerability** never goes into a public issue: please report it privately as
+        [SECURITY.md](https://github.com/unclefish870/aquarium-template-docker-python/blob/main/SECURITY.md) describes.
+
+        Secret values are masked before the program stores anything. Still, read what you paste here: no passwords,
+        tokens, personal data or private paths.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version line of `aquarium --version`, or `[standards].version` in `config/build/targets.toml`.
+      placeholder: "aquarium 1.2.1 (standards 1.2.1)"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happens
+      options:
+        - In the template itself, before the setup step
+        - In a program built from the template
+        - While building the image or the toolchain
+        - I do not know
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Architecture
+      options:
+        - x86-64
+        - ARM64
+        - I do not know
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+      description: The steps or the command, ideally so that someone else can repeat them.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Record of the error
+      description: If the program showed an error ID such as `E-3F9A`, paste the output of `type error <ID>`.
+      render: text
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of scripts/doctor
+      description: Run `scripts/doctor` on the machine where it happens and paste the whole output.
+      render: text
+  - type: input
+    id: blocks
+    attributes:
+      label: Building blocks
+      description: The building blocks the program keeps, if you know them (the `[blocks]` choice of the setup step).
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before sending
+      options:
+        - label: I checked that this text contains no secrets, personal data or private paths.
+          required: true

@@ -670,8 +670,9 @@ Dein Agent liest all das aus dem laufenden Programm, über die Kommandozeile ode
 Grenzen des Programms stehen in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 **Bitte sag mir Bescheid.** Wenn du einen Fehler findest oder dir einfach etwas auffällt, das falsch aussieht,
-[eröffne bitte ein Issue](https://github.com/unclefish870/aquarium-template-docker-python/issues). Auch eine
-Beobachtung ist willkommen, es muss kein fertiger Fehlerbericht sein. Es hilft sehr, wenn du dazuschreibst:
+[eröffne bitte ein Issue](https://github.com/unclefish870/aquarium-template-docker-python/issues/new/choose). Auch
+eine Beobachtung ist willkommen, es muss kein fertiger Fehlerbericht sein. Das Formular fragt nach dem, was am meisten
+hilft:
 
 - die Versionszeile von `aquarium --version`,
 - die Ausgabe von `scripts/doctor`,

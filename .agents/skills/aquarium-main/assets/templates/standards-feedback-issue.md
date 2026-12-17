@@ -1,10 +1,19 @@
-<!-- Body for an issue in the template repository unclefish870/aquarium-template-docker-python (REV-05).
-Show the complete text to the user before sending. Send only with consent, with
-`gh issue create --repo unclefish870/aquarium-template-docker-python --title "<title>" --body-file <file>`
-or as a prefilled link. No project code, data, names or paths. Written in English. -->
-**Aquarium version:** <x.y.z>
-**AI tool:** <tool and model>
-**Rule IDs:** <PLN-07, …, or "none – missing rule">
+<!-- Body for an issue in the template repository unclefish870/aquarium-template-docker-python (REV-05), with the
+headings of its issue form "Rule feedback". Show the complete text to the user before sending. Send only with consent,
+with `gh issue create --repo unclefish870/aquarium-template-docker-python --title "<title>" --body-file <file>` or as
+a prefilled link to the form (guide-handover.md of aquarium-closing). No project code, data, names or paths. Written
+in English. -->
+### Aquarium version
+
+<x.y.z>
+
+### AI tool
+
+<tool and model>
+
+### Rule IDs
+
+<PLN-07, …, or "none – missing rule">
 
 ### What happened
 
