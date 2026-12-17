@@ -231,11 +231,12 @@ def test_what_a_running_job_and_its_children_use_is_measured(tmp_path: Path) -> 
         assert process.load() is None
         deadline = time.monotonic() + 10
         load = None
-        while load is None or load[1] < 64 * 1024 * 1024:
-            assert time.monotonic() < deadline
+        # Each call measures the share since the last one: on a busy machine the child may hold its
+        # 64 MiB before it had a core for long, so both are awaited within the same 10 seconds.
+        while load is None or load[1] < 64 * 1024 * 1024 or load[0] <= 20.0:
+            assert time.monotonic() < deadline, f"share of a core and bytes measured last: {load}"
             time.sleep(0.5)
             load = process.load()
-        assert load[0] > 20.0
     finally:
         process.kill()
         _ended(process)
