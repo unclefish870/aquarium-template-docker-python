@@ -14,6 +14,7 @@ follows. The details are read when a task needs them:
 | [maintaining/rules.md](maintaining/rules.md) | a rule, skill, document or the README changes |
 | [maintaining/pitfalls.md](maintaining/pitfalls.md) | before tests, a large change or a run that turned red: the lessons from earlier faults |
 | [scripts/maintain/README.md](scripts/maintain/README.md) | the tools that check and generate what is listed here |
+| [docs/why.md](docs/why.md), [docs/terms.md](docs/terms.md), [docs/decisions/](docs/decisions/README.md) | before a change that touches an idea, a name or a decision of Aquarium ([Knowledge](#knowledge)) |
 
 ## Two kinds of work
 
@@ -145,7 +146,24 @@ The owner keeps the repository's settings so:
 - No workflow uses `pull_request_target` together with a checkout of the pull request's code; zizmor checks the
   workflows for it.
 
-## Lessons
+## Knowledge
 
-Every fault whose cause was found leaves its lesson: as a test where a test can hold it, otherwise as an entry in
-[maintaining/pitfalls.md](maintaining/pitfalls.md), in the same pull request as the fix.
+What Aquarium knows about itself lives in the repository, never only in a head or an agent's memory:
+
+| Where | What |
+| --- | --- |
+| [docs/why.md](docs/why.md) | why Aquarium exists, the ideas it is built on, the objections to the stack |
+| [docs/terms.md](docs/terms.md) | every name Aquarium gives a thing, with its exact meaning |
+| [docs/decisions/](docs/decisions/README.md) | the architecture decision records of Aquarium itself |
+| [maintaining/pitfalls.md](maintaining/pitfalls.md) | the lessons from earlier faults |
+
+Each pull request keeps them whole:
+
+- A fundamental decision about Aquarium itself (hard to reverse, shaping many files, or surprising to someone who did
+  not take it) gets its record in `docs/decisions/`, with a row in the index. A record is never rewritten; a changed
+  decision gets a new one that supersedes it.
+- A new name for a thing gets its entry in `docs/terms.md`, and is used only in that meaning.
+- Every fault whose cause was found leaves its lesson: as a test where a test can hold it, otherwise as an entry in
+  `maintaining/pitfalls.md`.
+- A place where Aquarium Core keeps facts in code instead of the database gets its row, with its reason, in
+  [ADR 0004](docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md).

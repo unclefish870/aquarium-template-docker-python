@@ -858,6 +858,9 @@ Die Dokumentation ist auf Englisch. Jedes Dokument mit einem Satz, in der Reihen
 | Dokument | Was es abdeckt |
 | --- | --- |
 | [AQUARIUM_CORE.md](AQUARIUM_CORE.md) | was Aquarium Core ist: seine Teile, wie sie im Container sitzen und wie jedes geprüft wird |
+| [docs/why.md](docs/why.md) | warum es Aquarium gibt, die Ideen dahinter und die Einwände gegen den Stack mit ihren Antworten |
+| [docs/terms.md](docs/terms.md) | jeder Name, den Aquarium einer Sache gibt, mit seiner genauen Bedeutung |
+| [docs/decisions/](docs/decisions/README.md) | die Entscheidungen, die Aquarium geprägt haben, jede mit den verworfenen Wegen |
 | [docs/faq.md](docs/faq.md) | die Fragen, die Leser stellen, jede mit einer kurzen Antwort |
 | [docs/architecture.md](docs/architecture.md) | Schichten, Module, Prozesse, die Glass Wall, Bausteine, wie eine Funktion dazukommt |
 | [docs/installation.md](docs/installation.md) | von null bis zum laufenden Programm, Volumes, Updates und der Weg zurück, andere Systeme, der Reverse-Proxy |

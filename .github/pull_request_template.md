@@ -18,6 +18,7 @@ tests that matter. Never a check that only reads texts. -->
 - [ ] Documentation and rules changed together with the code
 - [ ] No dependency file changed, unless an issue agreed it
 - [ ] A fault whose cause was found left its lesson, as a test or in `maintaining/pitfalls.md`
+- [ ] A fundamental decision has its record in `docs/decisions/`, a new name its entry in `docs/terms.md`
 
 ## AI tools
 

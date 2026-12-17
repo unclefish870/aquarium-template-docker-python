@@ -73,6 +73,10 @@ value without changing any line of logic, it is data. A table of facts (`{"jpg":
 countries, units, tax rates, default categories, message texts, descriptions of tools) is never a `dict`, `tuple` or
 `Enum` in a `.py` file, never a JSON or CSV file a module reads itself, and never a constant "for now".
 
+**Exceptions** to database first need a reason the database cannot meet and are recorded as a deviation with its ADR
+(PRI-06, DAT-15); "only a few entries" is no reason. The exceptions Aquarium Core keeps itself, such as the command
+catalog in code, are not a pattern and are not changed in the program.
+
 ## 3. Where things are
 
 | Place | Holds | An agent adds there |
