@@ -1,20 +1,34 @@
 # Code of conduct
 
-Aquarium is built in the open, by people and with AI agents. Everyone who takes part, in issues, pull requests,
-reviews and every other place of this repository, keeps to a few rules:
+Aquarium is built in the open, by people and with AI agents. These rules apply to everyone, maintainers included,
+wherever the project happens: in issues, pull requests, reviews and discussions, and in any conversation about
+Aquarium on Discord.
 
-- **Be respectful.** Treat others as you want to be treated, whatever their experience, background or opinion. No
-  insults, harassment, threats or discrimination, no personal attacks.
-- **Stay on the matter.** Criticize work, never the person who did it. Give reasons, and listen to the reasons of
-  others.
-- **Be honest.** Say what you tested and what you did not. Name the help an AI tool gave.
-- **Respect privacy.** Never publish the private information of others.
+## What we expect
 
-## When something goes wrong
+- **Be respectful.** Treat everyone with courtesy, whatever their experience, background or opinion. Insults,
+  harassment, threats, discrimination and personal attacks have no place here.
+- **Criticize the work, not the person.** Hard criticism of code, rules and decisions is welcome. Back it with reasons
+  or evidence, and weigh the reasons of others.
+- **Help newcomers.** A question deserves a helpful answer or a pointer, never contempt.
+- **Be honest.** Say what you tested and what you did not. Say when an AI tool helped with code, a review or a
+  proposal: you answer for everything you submit.
+- **Respect privacy.** Never publish private information about another person without their explicit consent.
 
-Report behavior that breaks these rules with GitHub's own reporting function: the menu "…" of a comment or issue,
-"Report content", or "Report abuse" on the profile of the account. The maintainers read every report and treat it
-confidentially.
+## Reporting a problem
 
-The maintainers may edit or remove comments, issues, pull requests and other contributions that break these rules,
-and may block an account from this repository, for a time or for good.
+If you experience or witness behavior that breaks these rules, tell the maintainers privately:
+
+- **On GitHub:** open the **…** menu of the comment, issue or pull request, choose **Report content** and send the
+  report to the maintainers of the repository.
+- **On Discord:** send a direct message to `uncle_fish_87`.
+
+The maintainers read every report and keep it confidential; the person reported never learns who reported them.
+Abuse of GitHub itself, such as spam or threats from an account, can also be reported with **Report abuse** on that
+account's profile. That report goes to GitHub Support, not to the maintainers.
+
+## What happens then
+
+The maintainers decide on every report, fairly and in proportion: a note on what went wrong, a warning, editing or
+removing contributions, or blocking the account from the repository, temporarily or permanently. A serious violation,
+such as harassment or publishing private information, can lead to a block at once.
