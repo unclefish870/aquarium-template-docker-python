@@ -12,6 +12,7 @@ extend = "../../pyproject.toml"
 "after_merge.py" = "py39"
 "readme_pictures.py" = "py39"
 "probe_project.py" = "py39"
+"session_start.py" = "py39"
 "tabler_reference.py" = "py311"
 
 # The drawings of the README's pictures are SVG, CSS and HTML written as they render; their lines stay whole.

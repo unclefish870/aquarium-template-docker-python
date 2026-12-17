@@ -22,6 +22,17 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/scripts/maintain/session_start.py\" ] || exit 0; python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || exit 0; exec python3 \"$CLAUDE_PROJECT_DIR/scripts/maintain/session_start.py\" claude",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

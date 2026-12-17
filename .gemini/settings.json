@@ -12,6 +12,18 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "name": "aquarium-development",
+            "type": "command",
+            "command": "[ -f \"${GEMINI_PROJECT_DIR:-.}/scripts/maintain/session_start.py\" ] || exit 0; python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || exit 0; exec python3 \"${GEMINI_PROJECT_DIR:-.}/scripts/maintain/session_start.py\" gemini",
+            "timeout": 30000
+          }
+        ]
+      }
     ]
   }
 }

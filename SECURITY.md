@@ -23,12 +23,11 @@ own.
 
 ## What happens next
 
-1. You get a confirmation that the report arrived. There is no fixed response time; the maintainers answer as soon as
-   they can.
-2. The maintainers check the report and talk it through with you in the private advisory, with questions where
-   something is unclear.
+1. You get a confirmation that the report arrived, as soon as the maintainers can.
+2. The maintainers assess the report within 7 days and talk it through with you in the private advisory, with
+   questions where something is unclear.
 3. The fix is prepared in private, together with a test that shows the fault and fails without the fix.
-4. A new release brings the fix and its notes, and the advisory is published, with a CVE where it applies. You are
+4. A patch release brings the fix and its notes, and the advisory is published, with a CVE where it applies. You are
    credited as the reporter, if you wish.
 
 A project built from the template takes fixes to the skills and rules with `scripts/update_standards`; a fix to the code
@@ -62,6 +61,12 @@ A fix always comes as a new release on top of the latest one; older releases do 
   [docs/troubleshooting.md](docs/troubleshooting.md#limits), and the advisories listed with their reason under
   [Accepted advisories](docs/security.md#accepted-advisories), are known; a report on them is welcome when you find that
   their impact goes beyond what is described.
+
+## Checking what you downloaded
+
+Every release carries `SHA256SUMS`, the SHA-256 of each of its attachments, and an SPDX SBOM of the base image per
+architecture. The section "Verify" of each release page shows how to check the attachments against `SHA256SUMS`; the
+build checks every file it takes against its entry in `config/build/targets.toml`.
 
 ## How the template is protected
 

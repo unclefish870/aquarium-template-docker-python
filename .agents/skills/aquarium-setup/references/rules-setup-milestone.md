@@ -100,12 +100,16 @@ behind. "Keep all blocks and ignore unused ones": see PRI-11.
 **Rule.** The files listed under `[template_only]` in `blocks.toml` are removed in the setup step: the tests of the
 template itself (the matrix of pruned block combinations, its README and release checks), the workflow and script of
 the template's own releases (`standards-release.yml`, `scripts/standards_release.py`), the template's README with its
-pictures, its notes before the start and its page on Aquarium Core, and its security policy. The template README is replaced by the project README
+pictures, its notes before the start and its page on Aquarium Core, its security policy, and the rules for developing
+Aquarium itself (`CONTRIBUTING.md`, `MAINTAINING.md` with `maintaining/`, `CODE_OF_CONDUCT.md`, the pull request
+template). The template README is replaced by the project README
 built from the template `.agents/skills/aquarium-main/assets/templates/project-README.md` (DOC-04), the template's
 `SECURITY.md` by the project's skeleton (SET-11, REL-11). The parts of the shipped documents in `docs/` that speak
 only about the template (how Aquarium itself is developed, the choice of a template and its variants, the checks of
 the template's own repository) stand between the HTML comments `aquarium:begin template` and `aquarium:end template`,
-or end their line with the HTML comment `aquarium:template`; they have no name and stand nowhere else.
+or end their line with the HTML comment `aquarium:template`; they have no name and stand nowhere else but in section 0
+of `AGENTS.md`, the switch between developing Aquarium and building with it. The start hook of that switch goes too:
+the keys that `settings` of `[template_only]` names in the agents' settings files.
 
 `scripts/prune` removes them together with the unused blocks (`--template-only`). A restore of a block and an update
 of the standards never bring them back (BLK-05, REL-13).

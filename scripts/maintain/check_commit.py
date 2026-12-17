@@ -9,6 +9,8 @@ in the template's own repository and its forks.
 
     python3 scripts/maintain/check_commit.py MESSAGE_FILE
 
+The rules for commits: MAINTAINING.md and CONTRIBUTING.md.
+
 Python 3.9 or newer, the standard library only: the hook runs it with the host's python3.
 """
 

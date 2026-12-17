@@ -7,6 +7,7 @@ computer and editor, how AI tools, trust prompts and post-edit hooks work here, 
 the tests, the work on the interface, the playground for trials, and the way to a new module, use case or adapter.
 Setting up the computer itself is in [installation.md](installation.md); how the image is built and kept current is in
 [build.md](build.md); how the program is structured is in [architecture.md](architecture.md).
+Developing Aquarium itself follows [CONTRIBUTING.md](../CONTRIBUTING.md) and [MAINTAINING.md](../MAINTAINING.md). <!-- aquarium:template -->
 
 ## The dev container
 
@@ -93,6 +94,9 @@ Compose refuses without an extra permission, so `scripts/dev --prepare` builds i
   image without fetching or building, and skips silently without such a `python3`, when Docker is unavailable, when
   the dev image has not been built yet or when Docker does not answer within 20 seconds (a container that ran out of
   time is removed). Remaining lint findings are reported back to the agent so it fixes them before moving on.
+- **Start hook.** In Aquarium's own repository and its forks, `scripts/maintain/session_start.py` tells the agent at <!-- aquarium:template -->
+  the start of a session whether it develops Aquarium or builds a program with it, and which rules apply (section 0 <!-- aquarium:template -->
+  of `AGENTS.md`); the setup step removes it with its hooks. <!-- aquarium:template -->
 - **Permissions and standards updates.** `.claude/settings.json` denies reading or editing `.env` and `.secrets/**` with
   Claude's file tools (while keeping `.env.example` readable); a shell command is not covered by these rules, so Claude
   asks before any command beyond the three it allows: `scripts/doctor`, `scripts/gates fast` and `scripts/gates check`.

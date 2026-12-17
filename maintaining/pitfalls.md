@@ -1,0 +1,154 @@
+# Pitfalls
+
+Lessons from faults in developing Aquarium, each with what to do instead. Read the section of a task before it starts;
+add the lesson of every fault whose cause was found, unless a test now holds it
+([MAINTAINING.md](../MAINTAINING.md#lessons)).
+
+## Tests
+
+- **Template values.** A test never takes for granted what a project may not have: the language `de`, a building block
+  (`installable-app`, `example`), the name "aquarium" (cookies, screenshots). Such places stand between block markers,
+  or take the value from the project (`CSRF_COOKIE`, `PROGRAM_NAME`). Only a real probe project with its full gates
+  shows these faults, and the pruned copies of the template's tests do not
+  ([release.md](release.md#2-the-release-branch)): build one before runs on GitHub too.
+- **Pruned copies.** `tests/structure/` and `tests/unit/` also run in the pruned copies of `tests/template/`. A test
+  against the skills never checks a fixed total, only against the skills that are there; the tests of an optional
+  block and their imports stand between its markers. A new test file with block markers runs once in copies with the
+  block and its dependents removed, never in a combination without the blocks that depend on it.
+- **Twice in one process.** `mutmut` runs every test twice in the same process: an object usable only once
+  (`sa.Column` in `parametrize`) is made per run in a function, never at module level.
+- **Integration tests.** `scripts/gates fast` holds no integration tests: when a change touches program code (jobs,
+  tasks, web, backup), run the integration tests that name the changed parts (`grep` in `tests/integration/`) at once.
+- **Time.** A test never derives "newer" from `time.time()` or file times without setting the order itself
+  (`forward_clock` in `test_cache_backend.py`); clocks of virtual machines jump back. Ballast in an end-to-end memory
+  test adjusts to what it measures instead of being sized once.
+- **Git in tests.** `tests/conftest.py` removes Git's repository variables (`git rev-parse --local-env-vars`): a hook
+  or the gates pass `GIT_INDEX_FILE` to the tests, and a test's `git add` would otherwise write into their index. Never
+  pass `os.environ` to `git` in a test unless that holds; the hook's variables (`PRE_COMMIT_HOME`) count too. Only a
+  real commit shows such faults.
+- **Processes.** Import Django models in a test only after the program is set up (`web()`, `Bootstrap`), otherwise
+  the test fails once it runs first in its worker. Never let small fake process IDs meet real ones: in a container
+  the IDs count from 1 and meet those numbers sooner or later.
+- **Tests that stay green.** A new test with child processes or time counts as stable only when it is green under
+  load (8 in parallel, 80 runs). An outer time limit is larger than the inner one, or "timeout" hides the real fault.
+  A new test is checked against the old code, which it must fail.
+- **Choosing tests.** `pytest -k` with a common word picks up other tests; before concluding "a test is missing",
+  read the test names of the file (`grep -n "def test"`). When another test turns red after a new one, first check
+  whether the new one left something open (a SQLite connection without `closing`). Unit tests of scripts are named
+  `test_<name>_script.py` where a structural test of the same name exists: `mypy` refuses two modules of one name.
+- **Rare reds.** Reproduce a red that came once with a loop of 20 to 30 runs, keeping each run's whole log, and again
+  at least 30 times after the fix: a fault may have two causes. Count what really ran: skipped tests stand in the
+  summary, and a test that needs a service (PostgreSQL: `AQUARIUM_TEST_POSTGRES`) skips without a word unless the
+  loop starts it. The working tree stays unchanged during the runs. Force a race with a test (a monkeypatch that
+  finishes in between) and check it against the old code.
+- **The cause first.** Never explain a rare red from reading the code and fix that: prove the cause with measuring
+  points first (a throwaway image whose points write to a file under `/tmp` in the container; the source back at once,
+  the image built clean afterward).
+- **Small changes.** After a small change only the tests it touches run, once. Before changing a text, search its old
+  wording in `tests/` and `frontend/tests/`. The page's content security policy forbids Playwright's
+  `wait_for_function`; use `page.evaluate`. Stop a run in the background before changing the working tree.
+- **Browser tests.** `get_by_label` with a common word (`Name`) also matches the descriptions of charts: use
+  `exact=True`. A color after a CSS transition is checked with `expect(...).to_have_css`, never read once. When an
+  end-to-end script checks "nothing skipped", new parametrized contract cases with capability skips (SQLite) are
+  deselected there. Screenshots of a view without a test of its own: a throwaway test in `tests/browser/`, removed
+  afterward. Reference pictures after `--update-screenshots` are measured against `HEAD`, and pure noise is reset.
+
+## Gates and runs
+
+- **After an aborted gate** run the whole level again: an early red hook hides the later ones. A `full` that stopped
+  at its first fault is not started from scratch: check the red part, then run each stage that never ran.
+- **A run in the background** reported as failed may still be running: check with `ps` before starting the same run
+  by hand (same container names). A script with `exec > >(tee …)` lives on.
+- **Filters on output** never look only for "failed", which matches test names; look for `^FAILED` and `FAIL `, and
+  never show only the last line of a collected run.
+- **An empty list.** `pytest $FILES` with an empty `$FILES` runs the whole suite one by one: check the list first
+  (`[ -n "$FILES" ]`).
+- **Durations** are taken from a real run, never estimated, and named before a long run.
+
+## Commits and hooks
+
+- **Before the commit message**, run the real hooks: `scripts/dev pre-commit run --hook-stage pre-commit --files
+  <every changed file>`. The formatter of the frontend is Biome, not ESLint or Prettier; after a change to the API,
+  `scripts/api_stability.py` compares it with the last stable version (oasdiff). Read the whole summary of the hooks,
+  not only its end.
+- **The real commit hook** on the working tree, without touching the index:
+  `P=$PWD/.git/aquarium/probe-index; cp .git/index $P; GIT_INDEX_FILE=$P git add --all; GIT_INDEX_FILE=$P bash
+  scripts/hooks/pre-commit; rm $P`. A broken index: put it aside, `git read-tree HEAD`, compare with the working tree.
+- `pre-commit run --files` also takes files that are not tracked yet; no `git add -N` is needed for a run.
+- **`typos`** with an explicit file path ignores the exceptions of its configuration: never pass files written in
+  German one by one.
+- **`standards_release.py check`** checks against `HEAD`: before the commit, only in a throwaway clone with a trial
+  commit (the working tree as `git diff --binary` plus the new files).
+- **Versions and tags.** Whoever changes versions or tags checks what reads the tags (`scripts/api_stability.py`
+  compares with the last stable tag).
+
+## The frontend
+
+- Call the tools by name in the dev container (`biome`, the tools in `frontend/node_modules/.bin`); `npx <name>` only
+  for packages of `frontend/`. `npx` with a name that is not there downloads a stranger's package and runs it.
+- Start Vitest through `scripts/vue.py` (`scripts/dev scripts/vue.py related <file>`), never from the repository
+  root, which creates a second `node_modules/` there.
+- `scripts/vue.py dev` reads the texts and `ui.json` only when the server starts: after a change to them restart
+  `serve` in the dev container (the account stays).
+- Own CSS classes never begin with a prefix of a Tabler component (`status-`, `empty-`, `steps-`, `timeline-`,
+  `datagrid-`, `card-status-`; `WRAPPED` in `classes.test.ts`); own styles use only the tokens of `ui.json`
+  (`var(--space)`).
+- When a result type gets a new field the frontend reads, update every stand-in answer in `frontend/tests`: answers
+  are not checked against a schema, and a missing field breaks only at run time.
+
+## The program's code
+
+- A `ValueError` (or another programming error) in `src/` carries an f-string with the value
+  (`ValueError(f"empty purpose: {purpose!r}")`): `tests/structure/test_texts.py` takes every `*Error("literal")` as a
+  key of a translated error.
+- A command of the catalog that is the first to use a verb of `FOR_ADDED_FUNCTIONS` (CLI-04) needs `verb.<name>` in
+  the translation files and in `texts` of `config/build/blocks.toml`; otherwise `scripts/generate_docs.py` stops.
+- A `dir` result has only one tuple field (`catalog/table.py`), or `export` breaks: further lists go into a nested
+  object. Every new table needs a limit in `tests/structure/test_internal_stores.py` and a row in `docs/data.md`.
+- An environment variable of a setting always wins, empty too: in Compose and deployment files offer it only with
+  the setting's default.
+- Example paths are written as `/data/<folder>` and `/config`; the old layout of the volumes is refused by a
+  structural test, in the skills too.
+- `vulture` always runs over everything: a part without a caller shows only there.
+- `SQLITE_TMPDIR` and `TMPDIR` are read by SQLite once, at `import sqlite3`; set later, they do nothing. In the
+  program image SQLite is built into Python; for a C prototype use a throwaway container with a compiler.
+
+## Build and toolchain
+
+- **New toolchain files on another computer.** What `scripts/update_toolchain update` loads new (a browser after a
+  package round) hangs on no release until the next one; `fetch` takes the file of the old release and reports it as
+  damaged. Load it from its `source` address in `config/build/targets.toml`, check it against its SHA-256 and size,
+  then `scripts/update_toolchain verify`.
+- **An honest build time** comes only from `docker compose build --no-cache --pull` in a fresh clone; then count the
+  `CACHED` lines in the log. The build cache is limited; a full disk shows as strange faults first.
+- **BuildKit** loads the base image into its own cache, not into `docker images`: a script that needs it locally pulls
+  with `--pull missing`.
+- **Host scripts** are written for bash 3.2 and the BSD tools (no `mapfile`, no empty arrays under `set -u`) and
+  checked in the image `bash:3.2`. Lines are at most 100 characters in Python, 120 in shell.
+- **Images that create certificates at start** (MariaDB) fail when the clock jumps back: prove a single crash there
+  with `docker logs` of a trial start before cleaning up, which removes the logs.
+
+## Hooks of the AI tools
+
+Gemini CLI measures hook timeouts in milliseconds (`30000`), Claude Code and Antigravity in seconds (`30`).
+`scripts/agent_format.py` calls `docker compose run` only with an existing dev image, without fetching or building,
+and skips files outside its own repository. Antigravity runs a hook in `.agents/` or in the repository root: the
+commands try `../scripts/…` first, then `./scripts/…`.
+
+## Large changes across many files
+
+- **Save the working tree first** (a `tar` in a temporary folder). Build ranges as character offsets only with masks
+  of equal length (code blocks!), and check every replacement against the word at its place. YAML heads
+  (`license: MIT`), docstring arguments and keys are code; a word in capitals can be the start of a longer one
+  (`LOG` in `LOGIN`); outside interfaces (`asyncio.CancelledError`, `aria-labelledby`) stay. Afterward compare the
+  whole change line by line with the saved tree.
+- **After replacing `old` with `new`**, also search `<new>[a-z]` and the plural forms.
+- **Longer names make longer lines.** Wrap only what is surely prose: in Python by `tokenize`, only comment lines and
+  docstrings; in Markdown never table rows. Then check: the syntax tree without docstrings equals `HEAD` with the
+  replacements, the tables keep their number of columns, the word diff shows only the names. ruff's import sorting
+  moves block regions: look at the markers afterward.
+- **After moving a file**, `git grep --untracked` finds the references left behind, also inside the moved files; every
+  file has exactly one owner in `config/build/blocks.toml`, and `ROOT = Path(__file__).parents[n]` moves along.
+- **Never `ruff format .`:** ruff also formats the Python blocks in Markdown, and so the skills. Format Python files
+  only (`scripts/dev ruff format <file>` or `scripts/gates fast`). An exception always carries its reason:
+  `# noqa: CODE - reason`, `# type: ignore[code]  # reason`, `Any` with `# Any (QUA-02): …`.

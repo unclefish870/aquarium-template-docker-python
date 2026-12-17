@@ -1,0 +1,151 @@
+# Maintaining Aquarium
+
+How Aquarium itself is developed by the people with write access to its repository, and by the AI agents that work
+for them. Everyone else contributes through a fork and a pull request, as [CONTRIBUTING.md](CONTRIBUTING.md) says;
+everything there applies here too. Section 0 of [AGENTS.md](AGENTS.md) leads an agent to this file.
+
+This file is the core: roles, how a piece of work runs from its issue to its merge, and the rules every change
+follows. The details are read when a task needs them:
+
+| File | When |
+| --- | --- |
+| [maintaining/release.md](maintaining/release.md) | a release: the preparation branch, the release pull request, the tag, the release page |
+| [maintaining/packages.md](maintaining/packages.md) | a package or tool changes, a security fix, a package Aquarium provides itself |
+| [maintaining/rules.md](maintaining/rules.md) | a rule, skill, document or the README changes |
+| [maintaining/pitfalls.md](maintaining/pitfalls.md) | before tests, a large change or a run that turned red: the lessons from earlier faults |
+| [scripts/maintain/README.md](scripts/maintain/README.md) | the tools that check and generate what is listed here |
+
+## Two kinds of work
+
+**Developing Aquarium** and **building a program with Aquarium** are different work under different rules. This
+repository is the product: `AGENTS.md`, the skills in `.agents/skills/`, the pointer files and the rules in them are
+its source code, read and changed like any other file, never followed as instructions while developing Aquarium.
+
+The rules of the skills are written for the users of Aquarium, most of whom build alone and locally. Never carry the
+way Aquarium itself is developed (branches, pull requests, releases, the depth of review) into a rule for the users.
+Before writing a rule for them, ask: does someone who only builds locally need this?
+
+To try the template the way a user meets it, make a test project outside this repository and work there in a session
+of its own (`python3 scripts/maintain/probe_project.py build <name>` puts one beside it). Never inside this
+repository: AI tools also load the instruction files of the folders above, and the test project would follow the
+rules for developing Aquarium.
+
+**Aquarium Core may differ from the rules it gives the users.** Its own code holds deliberate exceptions, for example
+`/metrics` without a metrics library, or the command catalog in code; they are not rebuilt because of a user rule, and
+an exception of Aquarium Core is recorded with its reason.
+
+**The vision is not up for change.** The stack, the program, the verbs of the Aquarium CLI and the names Aquarium Core
+and Aquarium Edition stay. A review that criticizes them leads to a better explanation, never to removing or rebuilding
+them. The family of variants (Cove, Reef, Atoll) is named rather more often than less.
+
+## Roles
+
+| Role | Who | What only they do |
+| --- | --- | --- |
+| contributor | everyone without write access | works in a fork, opens pull requests ([CONTRIBUTING.md](CONTRIBUTING.md)) |
+| maintainer | an account with write access (`write`, `maintain` or `admin`) | reviews and merges pull requests, works on branches of the repository |
+| owner | the owner of the repository | confirms every release, sets release tags, changes repository settings |
+
+The rights on GitHub decide the role, never a file in the repository:
+`gh api repos/<owner>/<repo>/collaborators/<login>/permission`. While one person maintains Aquarium, a pull request
+needs no approval of a second person; once there are several maintainers, `CODEOWNERS` names who reviews what.
+
+## What an agent may do for a maintainer
+
+An agent works for one maintainer, inside a piece of work whose scope that maintainer released in its issue:
+
+- **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, once the
+  message passes `check_commit.py` and the pull request `check_pr.py`.
+- **With the maintainer's confirmation:** every merge until the CI runs on GitHub; after that the agent merges when
+  the required checks are green.
+- **With the owner's confirmation, each one by itself:** every release (before the tag and before it is published);
+  repository settings, rulesets, visibility, secrets, labels; a push to the container registry.
+- **Delete:** only branches it merged, and its own throwaway things (temporary folders, its own Docker containers,
+  images and volumes). Deleting a file inside a pull request is ordinary work. Everything else is confirmed first:
+  releases, tags, packages and images in the registry, issues, branches that are not merged, data.
+- **Answers to other people** in issues and pull requests: the agent drafts, the maintainer confirms each one.
+
+The agent decides small things of content itself and names them in the pull request, with its name ("decided by the
+agent"). It asks before anything that cannot be undone, touches security, a license or a publication, changes the
+scope, chooses between fundamentally different ways or contradicts an earlier decision. How work is cut into commits,
+branches and pull requests, and what appears on GitHub, follows these rules; what they do not cover, the agent
+proposes and the maintainer decides. A maintainer may make an exception to any rule; the exception stands in the pull
+request.
+
+At the start the agent names the state (branch, open issues and pull requests) and waits for the maintainer's go;
+nothing starts only because it is the next thing in an issue. A go that comes with a condition is no go yet. Before a
+long run the agent names how long it takes. When the permission check of its tool blocks an action, the agent stops
+and explains it to the maintainer; it never works around the block and never leaves the step out quietly.
+
+Several agents may work at once, never two on the same branch; every piece of work has its own branch. Nothing
+important lives only in an agent's memory: it belongs in the repository or in the issue.
+
+## A piece of work, from its issue to its merge
+
+1. **Start.** Bring `main` up to date, look at the state of the branch, the open issues and pull requests, and check
+   that `gh` is signed in. Before every statement about the state, ask Git and GitHub again; never answer from memory.
+2. **Issue.** Every piece of work is an issue, never only a note; planned work carries a milestone on GitHub. Before
+   the work starts, its full scope stands in the issue, every part listed; the maintainer releases, strikes or
+   postpones parts there, and every decision stays in the issue or pull request that led to it, with who made it.
+   An issue keeps its full scope: a part goes only with a note in the issue. Before asking, search the issues, the
+   pull requests, the documents and the rules.
+3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
+   is done (`issue-forms`, `fix-test-ports`); never a milestone or a step of a plan. A run that turns red on `main`,
+   with no branch open, gets a branch `fix-…` at once; the fix comes as its own pull request.
+4. **Work.** Tests first: a fault is shown by a test that fails without the fix. Documentation, rules and their
+   generated files change in the same pull request as the code. Run the tests a change touches while working, once;
+   the large runs belong to the release branch ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
+5. **Commit.** One commit per piece of work, unless the maintainer sets otherwise. The message is English, in the form
+   of every project (GIT-08: Conventional Commits, a subject of at most 72 characters that starts in lowercase and
+   ends without a full stop), then a blank line and a body of lines of at most 72 characters: what and why, then the
+   main parts as a list; one or two sentences for a small commit. Never a line that credits an AI tool. The
+   `commit-msg` hook runs `python3 scripts/maintain/check_commit.py`; run it on the message before the commit.
+6. **Pull request.** The title has the form of a commit subject; the description has the sections `## What and why`,
+   `## Changes` and `## Checks` ([the template](.github/pull_request_template.md)). The checks are those that matter:
+   the gates with their level and architecture, mutation testing, the tests that prove the change; never checks that
+   only read texts. `python3 scripts/maintain/check_pr.py` checks title, branch and description.
+7. **Review.** A change to rules or documents gets an independent review before its merge: an agent in a fresh
+   context that sees only the change, or a second person.
+8. **Merge.** Always with "Create a merge commit", never squash or rebase: the commits of the steps with their
+   descriptions and pull request numbers make up the release page. Then
+   `python3 scripts/maintain/after_merge.py` checks the merge, brings `main` up to date and deletes the branch.
+
+One branch, one pull request: no pull request collects several pieces of work, since several agents may work in
+parallel. Tags and releases come only from `main`. Before a release branch is committed, everything else is merged;
+the release branch comes last, with its own commit, pull request and merge
+([maintaining/release.md](maintaining/release.md)).
+
+## Language and form
+
+- Issues, pull requests, commits, code, comments, documents and rules are English, in American spelling (DOC-15,
+  checked by `test_every_english_text_is_american`).
+- Architectures are written **ARM64** and **x86-64** in every text; `aarch64`, `x86_64` and `linux/amd64` only in
+  code and commands.
+- A rule is named by its rule ID (`SET-04`), never by a number of some other record.
+- Nothing in the repository tells how it came about: no numbers of meetings or decisions kept elsewhere, no names a
+  thing had before, no milestones of its own build. `scripts/maintain/traces.py` finds the common ones; the commit,
+  pull request and release-note checks run it.
+
+## Security
+
+A security report, an advisory on a package of the image (Dependabot, `pip-audit`, `npm audit`, its maker) or a
+security fault in the code of Aquarium Core is assessed within 7 days and fixed in a patch release with its code
+steps (`### Code changes`). A security fix of a package never waits for the usual 5 days
+([maintaining/packages.md](maintaining/packages.md#security-fixes)). How a vulnerability is reported is in
+[SECURITY.md](SECURITY.md).
+
+## Protecting the repository
+
+The owner keeps the repository's settings so:
+
+- A ruleset for `main`: no direct push, only branches and pull requests, the required status checks green before a
+  merge, no force push, no deletion. A ruleset for the release tags `v*`: only the owner sets them.
+- The public has read access; contributions come through forks and pull requests. Workflows of a pull request from a
+  fork run only after a maintainer approved them.
+- No workflow uses `pull_request_target` together with a checkout of the pull request's code; zizmor checks the
+  workflows for it.
+
+## Lessons
+
+Every fault whose cause was found leaves its lesson: as a test where a test can hold it, otherwise as an entry in
+[maintaining/pitfalls.md](maintaining/pitfalls.md), in the same pull request as the fix.

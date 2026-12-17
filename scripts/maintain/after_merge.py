@@ -15,6 +15,8 @@ pull request by itself when the repository is set so.
 
     python3 scripts/maintain/after_merge.py [BRANCH] [--remote]   the current branch by default
 
+The way of a piece of work to its merge: MAINTAINING.md.
+
 Python 3.9 or newer, the standard library only; `git` and `gh` signed in.
 """
 

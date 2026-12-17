@@ -561,6 +561,45 @@ def _prune_package_json_text(text: str, gone_npm: set[str], gone_keys: set[str])
     return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
 
 
+def template_settings(manifest: dict[str, Any]) -> dict[str, list[tuple[str, ...]]]:
+    """The keys of the agents' settings files that only the template has, by file (SET-04)."""
+    found: dict[str, list[tuple[str, ...]]] = {}
+    for entry in manifest.get("template_only", {}).get("settings", []):
+        found.setdefault(entry["file"], []).append(tuple(entry["key"]))
+    return found
+
+
+def _drop_key(settings: dict[str, Any], key: tuple[str, ...]) -> bool:
+    """Removes `key` from `settings`, and every object it leaves empty; whether it was there."""
+    parents = [settings]
+    for part in key[:-1]:
+        child = parents[-1].get(part)
+        if not isinstance(child, dict):
+            return False
+        parents.append(child)
+    if key[-1] not in parents[-1]:
+        return False
+    del parents[-1][key[-1]]
+    for parent, part in zip(reversed(parents[:-1]), reversed(key[:-1]), strict=True):
+        if parent[part]:
+            break
+        del parent[part]
+    return True
+
+
+def without_settings(text: str, keys: list[tuple[str, ...]]) -> str:
+    """`text` of a JSON settings file without `keys`, each a path of object keys (SET-04).
+
+    An object a removed key leaves empty goes with it, so no empty `"hooks": {}` stays behind.
+    The text comes back unchanged when none of the keys is there.
+    """
+    settings = json.loads(text)
+    removed = [_drop_key(settings, key) for key in keys]
+    if not any(removed):
+        return text
+    return json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+
+
 def _prune_targets_text(text: str, gone_tools: set[str], gone_packages: set[str]) -> str:
     """Removes pruned tool entries and runtime Debian packages from targets.toml (REL-04)."""
     if not (gone_tools or gone_packages):
@@ -916,6 +955,17 @@ def _prune_structured_files(
             dry_run=dry_run,
         )
 
+    if effective.template_only:
+        for name, keys in template_settings(manifest).items():
+            settings_file = root / name
+            if name in report.removed_files or not settings_file.is_file():
+                continue
+            before_settings = settings_file.read_text(encoding="utf-8")
+            after_settings = without_settings(before_settings, keys)
+            _record_write(
+                settings_file, name, before_settings, after_settings, report, dry_run=dry_run
+            )
+
     targets_file = root / TARGETS_PATH
     gone_tools = leaving(manifest, effective, "toolchain")
     gone_packages = (gone_rt - move_to_dev) | gone_dev | gone_npm
@@ -1111,7 +1161,9 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
     _restore_structured_files(root, template, tpl_manifest, effective, report, dry_run=dry_run)
     if not dry_run:
         if "template_only" not in cur_manifest:
-            _drop_template_parts(root, [*report.restored_files, *report.updated_files])
+            _drop_template_parts(
+                root, [*report.restored_files, *report.updated_files], tpl_manifest
+            )
         tidy(root, [*report.restored_files, *report.updated_files])
         _post_restore_hooks(
             root, tpl_manifest, effective, relock=relock, regenerate_docs=regenerate_docs
@@ -1119,20 +1171,25 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
     return report
 
 
-def _drop_template_parts(root: Path, names: list[str]) -> None:
+def _drop_template_parts(root: Path, names: list[str], template: dict[str, Any]) -> None:
     """Removes what speaks only about the template from restored text (SET-04, BLK-05).
 
     A restored file or region comes from the template; a project whose setup removed the
-    template's own parts keeps them away.
+    template's own parts keeps them away: the marked parts of its documents and the keys of the
+    agents' settings that `template`, the template's manifest, lists.
     """
+    settings = template_settings(template)
     for name in names:
         path = root / name
         if path.is_symlink() or not path.is_file():
             continue
         content = read_text(path)
-        if content is not None and (updated := without_markers(content, {TEMPLATE_MARKER})) != (
-            content
-        ):
+        if content is None:
+            continue
+        updated = without_markers(content, {TEMPLATE_MARKER})
+        if name in settings:
+            updated = without_settings(updated, settings[name])
+        if updated != content:
             path.write_text(updated, encoding="utf-8")
 
 

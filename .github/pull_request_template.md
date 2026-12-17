@@ -1,0 +1,25 @@
+## What and why
+
+<!-- What this pull request changes, and why. Name the issue it closes: "Closes #123". -->
+
+## Changes
+
+<!-- The changes as a list, the most important first, with the rule IDs they touch. -->
+
+## Checks
+
+<!-- The checks that prove the change, one per line: the gates you ran, with their level and architecture, and the
+tests that matter. Never a check that only reads texts. -->
+
+## Checklist
+
+- [ ] One thing, on a branch of its own whose name says what it does
+- [ ] Tests first: a fault is shown by a test that fails without the fix
+- [ ] Documentation and rules changed together with the code
+- [ ] No dependency file changed, unless an issue agreed it
+- [ ] A fault whose cause was found left its lesson, as a test or in `maintaining/pitfalls.md`
+
+## AI tools
+
+- [ ] No AI tool wrote any part of this pull request
+- [ ] An AI tool wrote parts of it, and a person read, understood and checked every line

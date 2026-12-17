@@ -772,6 +772,85 @@ def test_a_restored_block_brings_nothing_back_that_speaks_only_about_the_templat
     assert "the template" not in doc
 
 
+MINI_SETTINGS = {
+    "permissions": {"deny": ["Read(.env)"]},
+    "hooks": {"PostToolUse": [{"matcher": "Edit"}], "SessionStart": [{"matcher": "startup"}]},
+}
+MINI_ONLY_HOOK = {"hooks": {"SessionStart": [{"matcher": "startup"}]}, "keep": 1}
+
+
+def _with_template_settings(repo: Path) -> None:
+    """The mini template with a start hook in two settings files, the second a pointer's."""
+    _write(repo, ".claude/settings.json", json.dumps(MINI_SETTINGS, indent=2) + "\n")
+    _write(repo, ".gemini/settings.json", json.dumps(MINI_ONLY_HOOK, indent=2) + "\n")
+    blocks = (repo / "config/build/blocks.toml").read_text(encoding="utf-8")
+    blocks = blocks.replace(
+        'files = ["GEMINI.md"]', 'files = ["GEMINI.md", ".gemini/settings.json"]'
+    )
+    blocks += (
+        "settings = [\n"
+        '    { file = ".claude/settings.json", key = ["hooks", "SessionStart"] },\n'
+        '    { file = ".gemini/settings.json", key = ["hooks", "SessionStart"] },\n'
+        '    { file = ".missing/settings.json", key = ["hooks", "SessionStart"] },\n'
+        "]\n"
+    )
+    _write(repo, "config/build/blocks.toml", blocks)
+
+
+def test_the_template_s_own_settings_keys_go_with_template_only(tmp_path: Path) -> None:
+    """SET-04: the start hook leaves the agents' settings; everything else in them stays."""
+    repo = _make_repo(tmp_path / "proj")
+    _with_template_settings(repo)
+    prune.prune_repository(
+        repo, prune.Selection(blocks=frozenset({"alpha"})), relock=False, regenerate_docs=False
+    )
+    assert json.loads((repo / ".claude/settings.json").read_text(encoding="utf-8")) == (
+        MINI_SETTINGS
+    )
+
+    report = prune.prune_repository(
+        repo, prune.Selection(template_only=True), relock=False, regenerate_docs=False
+    )
+    assert {".claude/settings.json", ".gemini/settings.json"} <= set(report.updated_files)
+    claude = json.loads((repo / ".claude/settings.json").read_text(encoding="utf-8"))
+    assert claude == {
+        "permissions": {"deny": ["Read(.env)"]},
+        "hooks": {"PostToolUse": [{"matcher": "Edit"}]},
+    }
+    # An object the key leaves empty goes with it.
+    assert json.loads((repo / ".gemini/settings.json").read_text(encoding="utf-8")) == {"keep": 1}
+    assert not (repo / ".missing").exists()
+
+
+def test_without_settings_leaves_a_file_without_the_keys_as_it_was() -> None:
+    text = '{"hooks": {"PostToolUse": []}, "list": [1, 2]}\n'
+    assert prune.without_settings(text, [("hooks", "SessionStart"), ("nothing", "here")]) == text
+    assert prune.without_settings(text, [("list", "x")]) == text
+    assert prune.without_settings('{"a": {"b": 1}}', [("a",)]) == "{}\n"
+
+
+def test_a_restored_pointer_brings_no_start_hook_of_the_template_back(tmp_path: Path) -> None:
+    """BLK-05, SET-04: a project without `[template_only]` keeps the template's settings away."""
+    template = _make_repo(tmp_path / "template")
+    _with_template_settings(template)
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    selection = prune.Selection(pointers=frozenset({"gemini"}), template_only=True)
+    prune.prune_repository(project, selection, relock=False, regenerate_docs=False)
+    assert not (project / ".gemini/settings.json").exists()
+
+    prune.restore_repository(
+        project,
+        prune.Selection(pointers=frozenset({"gemini"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert json.loads((project / ".gemini/settings.json").read_text(encoding="utf-8")) == {
+        "keep": 1
+    }
+
+
 def test_a_line_with_several_markers_goes_when_any_of_them_goes() -> None:
     line = f"| x | <!-- {_M}block alpha --> <!-- {_M}template --> |\n"
     assert prune.line_tags(line) == {("block", "alpha"), prune.TEMPLATE_MARKER}

@@ -12,5 +12,14 @@
         ]
       }
     ]
+  },
+  "aquarium-development": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { echo '{}'; exit 0; }; if [ -f ../scripts/maintain/session_start.py ]; then exec python3 ../scripts/maintain/session_start.py antigravity; elif [ -f ./scripts/maintain/session_start.py ]; then exec python3 ./scripts/maintain/session_start.py antigravity; else echo '{}'; fi",
+        "timeout": 30
+      }
+    ]
   }
 }

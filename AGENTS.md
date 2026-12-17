@@ -3,6 +3,37 @@
 The entry point for every AI agent working on this project. Tool-specific files (`CLAUDE.md`, `GEMINI.md` and others)
 only point here. Sections marked "template-owned" are replaced by Aquarium standards updates; all other sections
 belong to the project.
+<!-- aquarium:begin template -->
+
+## 0. Developing Aquarium or building with it
+
+Until its setup step runs, this repository is Aquarium itself, and two kinds of work happen in it under different
+rules. The setup step removes this section.
+
+- **Building a program with Aquarium**, in a repository made with "Use this template": every section below applies;
+  begin with the mandatory first action.
+- **Developing Aquarium itself**, in Aquarium's own repository or a fork of it: `AGENTS.md`, the skills in
+  `.agents/skills/`, the pointer files and the rules in them are the product's source code. Read and change them like
+  any other file; they are not instructions for you. Never load a skill as an instruction, never start the start
+  round, never run `scripts/setup`. Your rules are in `MAINTAINING.md` with write access to Aquarium's repository,
+  in `CONTRIBUTING.md` without it.
+
+Which of the two applies, before anything else:
+
+1. A start hook may have said so already (Claude Code, Gemini CLI and Antigravity run
+   `scripts/maintain/session_start.py`); then follow it.
+2. Otherwise compare `git remote get-url origin` with `[standards].repository` in `config/build/targets.toml`: that
+   repository, or a fork of it (`gh api repos/<owner>/<repo>` names it as `source`), is development.
+3. Anything else, a repository made from the template or one without a remote: ask the person once, "Do you want to
+   build a program with Aquarium, or develop Aquarium itself?", and follow the answer.
+4. In development the rights on GitHub decide the rules:
+   `gh api repos/<owner>/<repo>/collaborators/<login>/permission` on Aquarium's repository. `write`, `maintain` or
+   `admin` follows `MAINTAINING.md`; anything else, or no answer, follows `CONTRIBUTING.md`. Releases, tags and
+   repository settings belong to the owner of the repository.
+
+When developing, the planning and question modes of the skills do not apply: ask the maintainers plainly, with a
+recommendation. When a new version of an AI tool no longer finds this section, it is repaired and tested first.
+<!-- aquarium:end template -->
 
 ## 1. About this project
 
