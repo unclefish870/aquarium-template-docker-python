@@ -64,7 +64,8 @@ An agent works for one maintainer, inside a piece of work whose scope that maint
 - **Delete:** only branches it merged, and its own throwaway things (temporary folders, its own Docker containers,
   images and volumes). Deleting a file inside a pull request is ordinary work. Everything else is confirmed first:
   releases, tags, packages and images in the registry, issues, branches that are not merged, data.
-- **Answers to other people** in issues and pull requests: the agent drafts, the maintainer confirms each one.
+- **Answers to other people** in issues and pull requests: the agent drafts, the maintainer confirms each one. One
+  exception: the reply to a fixed issue (below, step 9) the agent posts itself.
 
 The agent decides small things of content itself and names them in the pull request, with its name ("decided by the
 agent"). It asks before anything that cannot be undone, touches security, a license or a publication, changes the scope,
@@ -109,6 +110,11 @@ important lives only in an agent's memory: it belongs in the repository or in th
 8. **Merge.** Always with "Create a merge commit", never squash or rebase: the commits of the steps with their
    descriptions and pull request numbers make up the release page. Then
    `python3 scripts/maintain/after_merge.py` checks the merge, brings `main` up to date and deletes the branch.
+9. **Reply.** An issue someone else opened (anyone without write access) that the pull request fixed gets a short,
+   friendly reply: thanks for the report, in one or two sentences what was fixed, the pull request, and the release it
+   ships with (the next one, until it is out). Plain words, no list of changes, nothing promised beyond the fix. Then
+   the issue is closed. The pull request names it with `Closes #<n>`, and `after_merge.py` lists every fixed issue
+   that still waits for its reply.
 
 One branch, one pull request: no pull request collects several pieces of work, since several agents may work in
 parallel. Tags and releases come only from `main`. Before a release branch is committed, everything else is merged;
