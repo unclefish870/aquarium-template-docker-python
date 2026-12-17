@@ -123,6 +123,11 @@ tinydb-smartcache = { path = "toolchain/wheels/tinydb_smartcache-2.0.0-py3-none-
 [tool.app.docs]
 languages = ["en"]
 
+# The working language (PLN-02): records/ and playground/ are written in it, so the check for American English reads
+# them only when it is English (DOC-15). The setup step writes it.
+[tool.app.records]
+language = "en"
+
 # Single source for the GitHub "About" text, the topics, the OCI image labels and the head of the release notes
 # (DOC-08).
 [tool.app.repository]
@@ -286,6 +291,10 @@ ignore_names = [
     "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
     "CommandRight", "default_permissions", "managed", "is_superuser",
     "TwoFactor",  # aquarium:block two-factor
+    # aquarium:begin block example
+    # the state of a request on its way out: only the rows of the reference database lead there (DAT-15)
+    "SENDING",
+    # aquarium:end block example
     # aquarium:begin block external-db
     # what SQLAlchemy reads and calls of a column type and of the declarative base by name, and the column types every
     # project may use, which the program does not need itself (DAT-13)

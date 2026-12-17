@@ -70,6 +70,7 @@ from app.modules.example.domain.file_entry import (
 from app.modules.example.domain.pending_approval import (
     ENDED_KEEP,
     ApprovalExpiredError,
+    ApprovalMove,
     ApprovalNotFoundError,
     ApprovalNotWaitingError,
     ApprovalState,
@@ -79,6 +80,7 @@ from app.modules.example.domain.pending_approval import (
 __all__ = [
     "ENDED_KEEP",
     "ApprovalExpiredError",
+    "ApprovalMove",
     "ApprovalNotFoundError",
     "ApprovalNotWaitingError",
     "ApprovalState",

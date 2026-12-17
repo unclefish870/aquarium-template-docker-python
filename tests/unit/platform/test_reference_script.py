@@ -35,7 +35,11 @@ def test_dump_writes_a_change_of_the_database_back_to_its_seed(
     assert script.main(["dump"], root=tmp_path) == 0
     seed = (folder / "seed" / "media_type.csv").read_text(encoding="utf-8-sig")
     assert seed == "extension,media_type\ngif,image/gif\njson,application/json\n"
-    assert sorted(path.name for path in (folder / "seed").iterdir()) == ["media_type.csv"]
+    tables = ["media_type.csv"]
+    # aquarium:begin block example
+    tables.insert(0, "approval_move.csv")  # the example's table, empty in this repository
+    # aquarium:end block example
+    assert sorted(path.name for path in (folder / "seed").iterdir()) == tables
     assert "reference/seed/media_type.csv: 2 rows" in capsys.readouterr().out
     reference.refresh(folder / "seed", folder / "reference.sqlite")  # agrees: kept as it is
     with closing(sqlite3.connect(folder / "reference.sqlite")) as connection:

@@ -646,7 +646,7 @@ def _relock_python(root: Path) -> None:
 
 
 def _update_pyproject(root: Path, config: SetupConfig) -> None:
-    """Updates program metadata, docs languages and uv environments in `pyproject.toml`."""
+    """Updates program metadata, the languages and uv environments in `pyproject.toml`."""
     path = root / PYPROJECT_PATH
     text = path.read_text(encoding="utf-8")
     version = config.resolved_version()
@@ -668,6 +668,7 @@ def _update_pyproject(root: Path, config: SetupConfig) -> None:
         # Local only: the project has no repository, so it names none (SET-10).
         text = re.sub(r"(?m)^\[project\.urls\]\nRepository = \"[^\"]*\"\n\n?", "", text)
     text = _replace_toml_list(text, "tool.app.docs", "languages", list(config.doc_languages))
+    text = _replace_toml_string(text, "tool.app.records", "language", config.working_language)
     text = _replace_toml_string(text, "tool.app.repository", "description_en", config.description)
     uv_envs = [UV_ENV_BY_ARCH[arch] for arch in config.architectures]
     text = _replace_toml_list(text, "tool.uv", "environments", uv_envs)

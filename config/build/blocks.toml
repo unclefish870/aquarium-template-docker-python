@@ -113,7 +113,7 @@ files = [
     "src/app/modules/system/application/ports/settings_transfer.py",
     "src/app/modules/system/application/use_cases/transfer_settings.py",
     "tests/unit/modules/system/test_transfer_settings.py",
-    "tests/unit/platform/test_settings_definition.py", "tests/conftest.py", "tests/support/blocks.py", "tests/support/documents.py", "tests/fakes/__init__.py",
+    "tests/unit/platform/test_settings_definition.py", "tests/conftest.py", "tests/unit/test_serial_tests.py", "tests/support/blocks.py", "tests/support/documents.py", "tests/fakes/__init__.py",
     "tests/support/databases.py", "tests/support/stores.py", "tests/support/next_version.py", "tests/support/https_proxy.py", "tests/support/ports.py", "tests/fakes/later/**", "tests/fakes/broken/**",
     "tests/fakes/later_program/**",
     "tests/fakes/later_job.py",
@@ -216,7 +216,8 @@ files = [
     "config/frontend/icon.svg", "frontend/src/styles/**", "frontend/tests/build/**", "frontend/src/pages/**",
     "frontend/tests/pages/**", "frontend/src/islands/**", "frontend/tests/islands/**",
     # the reference database built from CSV seeds (DAT-09)
-    "src/app/platform/reference/**", "reference/seed/*.csv", "scripts/reference.py",
+    "src/app/platform/reference/*.py", "src/app/platform/reference/migrations/__init__.py",
+    "src/app/platform/reference/migrations/0001_initial.py", "reference/seed/media_type.csv", "scripts/reference.py",
     "tests/unit/platform/test_reference.py", "tests/unit/platform/test_reference_script.py", "tests/unit/platform/test_migrations_script.py",
     # TinyDB for the program's documents, written by the scribe (DAT-07)
     "src/app/platform/documents.py", "src/app/platform/document_record.py", "src/app/platform/scribe.py",
@@ -311,7 +312,9 @@ files = [
     "src/app/modules/example/adapters/django_exclusions.py",
     "src/app/modules/example/adapters/django_fingerprints.py",
     "src/app/modules/example/adapters/models.py", "src/app/modules/example/adapters/sha256sum.py",
-    "src/app/modules/example/adapters/migrations/**", "tests/fakes/files.py", "tests/fakes/exclusions.py", "tests/fakes/approvals.py",
+    "src/app/modules/example/adapters/migrations/**",
+    "src/app/platform/reference/migrations/0002_approval_move.py", "reference/seed/approval_move.csv",
+    "tests/fakes/files.py", "tests/fakes/exclusions.py", "tests/fakes/approvals.py",
     "tests/fakes/fingerprints.py",
     "tests/fakes/external_tables.py",
     "tests/unit/modules/example/test_area_files*.py", "tests/unit/modules/example/test_check_file.py",
@@ -338,7 +341,7 @@ identifiers = [
     "dir exclusion", "new exclusion", "del exclusion", "export_file", "export file", "export_exclusion",
     "export exclusion", "ExclusionList", "ExclusionReport", "ExcludePattern", "RecordedFile", "file_fingerprint",
     "DjangoFingerprintStore", "exclude_pattern", "ExampleSettings", "ForgetAccountExclusions",
-    "DjangoApprovalStore", "_with_ended_approvals", "pending_approval",
+    "DjangoApprovalStore", "_with_ended_approvals", "pending_approval", "ApprovalMoveRow", "approval_move",
 ]
 
 [block.two-factor]

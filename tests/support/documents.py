@@ -15,9 +15,12 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-LANGUAGES: list[str] = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+_APP: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
     "app"
-]["docs"]["languages"]
+]
+LANGUAGES: list[str] = _APP["docs"]["languages"]
+# The working language (PLN-02): the records and the playground are written in it.
+WORKING_LANGUAGE: str = _APP["records"]["language"]
 GENERATED = {"cli.md"}
 # Per language: the name of its part, the frame of DOC-03, the sentence of the map link, the word
 # of a planned function and the section headings the tests look for.

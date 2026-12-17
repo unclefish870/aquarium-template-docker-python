@@ -197,6 +197,7 @@ def test_conftest_hook_deselects_core_tests_only_with_env_var(
     )
 
     monkeypatch.delenv("AQUARIUM_PROJECT_TESTS_ONLY", raising=False)
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)  # its items carry no markers
     items: list[object] = [core_item, project_item, *extra_core]
     conftest.pytest_collection_modifyitems(fake_config, items)  # type: ignore[arg-type]  # fake config
     assert items == [core_item, project_item, *extra_core]

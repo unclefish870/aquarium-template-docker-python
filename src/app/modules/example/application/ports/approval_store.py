@@ -3,7 +3,11 @@
 from datetime import datetime
 from typing import Protocol
 
-from app.modules.example.domain.pending_approval import ApprovalState, PendingApproval
+from app.modules.example.domain.pending_approval import (
+    ApprovalMove,
+    ApprovalState,
+    PendingApproval,
+)
 
 
 class ApprovalStore(Protocol):
@@ -17,6 +21,13 @@ class ApprovalStore(Protocol):
         """The request, `None` if none has this ID."""
         ...
 
+    def target(self, state: ApprovalState, move: ApprovalMove) -> ApprovalState | None:
+        """Where `move` leads from `state`: the row of `approval_move`; `None` when none does.
+
+        The one general check of the state machine (DAT-15): which moves exist is data.
+        """
+        ...
+
     def change(self, approval: PendingApproval, *, was: ApprovalState) -> bool:
         """Stores the request's new state only while it still stands at `was`.
 
@@ -26,7 +37,7 @@ class ApprovalStore(Protocol):
         ...
 
     def expire_waiting(self, now: datetime) -> int:
-        """Marks the waiting requests whose time is over as expired (`lapse`, DAT-10).
+        """Moves the requests whose time is over where the rows of `lapse` lead (DAT-10).
 
         One conditional change, like a decision: a request decided at the same time stays decided.
 

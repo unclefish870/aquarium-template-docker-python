@@ -85,12 +85,24 @@ _forget_the_commit_that_runs_the_tests()
 pytest_plugins = ["browsing"]
 
 
+# A test marked `serial` needs the machine or a shared file for itself; next to other tests it
+# would measure them, not the code (QUA-09).
+_ALONE = pytest.mark.skip(
+    reason="serial: runs alone, never beside other tests (`pytest -m serial`, as the gates do)"
+)
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Leaves out Aquarium Core tests when `AQUARIUM_PROJECT_TESTS_ONLY=1` (QUA-14).
+    """Skips `serial` tests in a worker of pytest-xdist; leaves out Aquarium Core tests when
+    `AQUARIUM_PROJECT_TESTS_ONLY=1` (QUA-14).
 
     The test files in `AQUARIUM_CORE_TESTS_ALSO` (one per line) stay: scripts/core_changed.py names
     them for the project's changes.
     """
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        for item in items:
+            if item.get_closest_marker("serial"):
+                item.add_marker(_ALONE)
     if os.environ.get("AQUARIUM_PROJECT_TESTS_ONLY") != "1":
         return
     from blocks import core_owned, owner  # noqa: PLC0415 - loaded only when filtering core tests

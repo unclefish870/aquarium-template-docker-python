@@ -18,3 +18,24 @@ class MediaType(models.Model):
 
         db_table = "media_type"
         ordering = ("extension",)
+
+
+# aquarium:begin block example
+class ApprovalMoveRow(models.Model):
+    """The moves of the example's requests (DAT-15): from which state each move leads where.
+
+    The seed reference/seed/approval_move.csv fills it; the store of the requests reads it.
+    """
+
+    move: models.TextField[str, str] = models.TextField(primary_key=True)
+    from_state: models.TextField[str, str] = models.TextField()
+    to_state: models.TextField[str, str] = models.TextField()
+
+    class Meta:
+        """The table keeps its name, as its seed does."""
+
+        db_table = "approval_move"
+        ordering = ("move",)
+
+
+# aquarium:end block example
