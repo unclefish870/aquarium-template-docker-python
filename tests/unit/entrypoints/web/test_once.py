@@ -74,7 +74,7 @@ def test_a_request_sent_again_gets_its_stored_answer_and_runs_no_more() -> None:
         _row(len(runs))
         response = HttpResponse(b'{"made": 1}', status=201, content_type="application/json")
         response["Location"] = "/api/v1/thing/1"
-        response.set_cookie("sessionid", "abc", httponly=True, samesite="Lax")
+        response.set_cookie("sessionid", "abc", httponly=True, secure=True, samesite="Lax")
         return response
 
     key = request_ids.new_key()

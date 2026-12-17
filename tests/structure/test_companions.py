@@ -22,9 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / ".agents/skills/aquarium-main/assets/templates/compose.companion.yaml"
 # The Compose files that are no companion's: the program's own, the dev container's, the database's.
 NOT_COMPANIONS = frozenset({"compose.yaml", "compose.dev.yaml", "compose.database.yaml"})
-PINNED = re.compile(
-    r"^(?P<image>[^@\s:]+(?:/[^@\s:]+)*):(?P<version>[^@\s]+)@(?P<digest>sha256:[0-9a-f]{64})$"
-)
+PINNED = re.compile(r"^(?P<image>[^@\s:]+):(?P<version>[^@\s]+)@(?P<digest>sha256:[0-9a-f]{64})$")
 PLACEHOLDER = "sha256:" + "0" * 64
 
 
