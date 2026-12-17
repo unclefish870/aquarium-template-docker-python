@@ -1,0 +1,31 @@
+# The rules of Aquarium by prefix: which rule IDs exist. scripts/maintain/rule_form.py checks the rule files of the
+# skills against this list, so that adding, moving or dropping a rule is a decision, not an accident (PRI-06).
+#
+# A number N stands for the IDs 01 to N (`PRI = 15`: PRI-01 to PRI-15); a list names the numbers that exist, for a
+# prefix with a gap. A new rule takes the next number of its prefix; a rule ID is never given to another rule.
+
+[rules]
+PRI = 15
+STK = 8
+PLN = 21
+CNV = 11
+AUT = 12
+SET = 13
+FIN = 12
+GIT = 13
+REV = 5
+ARC = 15
+BLK = 5
+CLI = 12
+MCP = 6
+UI = 20
+FMT = 14
+DAT = 18
+BAK = 9
+QUA = 16
+LOG = 14
+SEC = 13
+CTR = 17
+REL = 13
+LIC = 5
+DOC = 15

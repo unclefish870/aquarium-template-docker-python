@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Before a push: only a hook of one's own in .git/hooks, with the lines Git passes on standard input. The gates ran
+# with every commit (QUA-14); core.hooksPath points here, so Git leaves .git/hooks alone and this hook hands over.
+# Activated by scripts/dev (git config core.hooksPath scripts/hooks).
+set -euo pipefail
+personal=$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-push
+if [[ -x $personal ]]; then
+  exec "$personal" "$@"
+fi

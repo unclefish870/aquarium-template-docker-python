@@ -198,7 +198,10 @@ While its hooks run, pre-commit sets the changes that are not staged aside as a 
 and puts them back after; a run that was stopped hard leaves the patch there, and `git apply <patch>` brings the
 changes back (the hook names the file). After the pre-commit hook, the `commit-msg` hook checks the form of the
 message (GIT-08, `scripts/commit_message.py`): with the host's `python3` when it is 3.9 or newer, else in the dev
-container. Both hooks are in `scripts/hooks/`, which `scripts/dev` activates.
+container. Both hooks are in `scripts/hooks/`, which `scripts/dev` activates, together with a `pre-push` hook that
+only hands over. Since `core.hooksPath` points there, Git leaves `.git/hooks` alone: a hook of your own there with the
+same name (`commit-msg`, `pre-commit`, `pre-push`), executable, runs after the project's hook, `pre-commit` only after
+green gates. It can add a check, never skip one.
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
 break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in

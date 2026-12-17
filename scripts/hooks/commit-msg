@@ -1,14 +1,27 @@
 #!/usr/bin/env bash
 # The form of the commit message (GIT-08): with the host's python3 when it is 3.9 or newer (the script needs only the
-# standard library), else in the dev container like the pre-commit hook. Activated by scripts/dev (git config
-# core.hooksPath scripts/hooks). A red message is fixed, never bypassed with --no-verify (GIT-04).
+# standard library), else in the dev container like the pre-commit hook; then a hook of one's own in .git/hooks.
+# Activated by scripts/dev (git config core.hooksPath scripts/hooks). A red message is fixed, never bypassed with
+# --no-verify (GIT-04).
 set -euo pipefail
 root=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
-if python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
-  exec python3 "$root/scripts/commit_message.py" "$1"
+# The template's own repository also keeps its messages free of traces (scripts/maintain/, which the setup step
+# removes from every program).
+check=scripts/commit_message.py
+if [[ -f $root/scripts/maintain/check_commit.py ]]; then
+  check=scripts/maintain/check_commit.py
 fi
-# The container works in the project: the message file as a path inside it, else at its own path (the shared Git
-# folder of a worktree, which scripts/dev mounts there).
-message=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
-[[ $message != "$root"/* ]] || message=${message#"$root"/}
-exec "$root/scripts/dev" python3 scripts/commit_message.py "$message"
+if python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+  python3 "$root/$check" "$1"
+else
+  # The container works in the project: the message file as a path inside it, else at its own path (the shared Git
+  # folder of a worktree, which scripts/dev mounts there).
+  message=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
+  [[ $message != "$root"/* ]] || message=${message#"$root"/}
+  "$root/scripts/dev" python3 "$check" "$message"
+fi
+# A hook of one's own: core.hooksPath points here, so Git leaves .git/hooks alone; it runs after this one.
+personal=$(git rev-parse --path-format=absolute --git-common-dir)/hooks/commit-msg
+if [[ -x $personal ]]; then
+  exec "$personal" "$@"
+fi

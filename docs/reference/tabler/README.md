@@ -7,32 +7,32 @@ reading without network. Agents read the page of a part here before they use its
   `frontend/package.json`.
 - Source: https://docs.tabler.io, Tabler's Markdown version of each page as built from that commit; the
   text and examples are Tabler's, unchanged.
-- Licence: MIT, Copyright (c) The Tabler Authors (`LICENSE`).
+- License: MIT, Copyright (c) The Tabler Authors (`LICENSE`).
 - A part not listed here is not loaded; adding one follows STK-06.
 
 How to read these pages on Aquarium's stack (UI-06, STK-02):
 
 - Icons are Lucide (`@lucide/vue` in the app, `{% icon "name" %}` on Django pages), never Tabler Icons; an example's
   `<svg class="icon">` stands for a Lucide icon.
-- Colours are the theme colours from `ui.json`; the named colours are not compiled.
+- Colors are the theme colors from `ui.json`; the named colors are not compiled.
 - Utility classes exist for spacing, alignment and the grid only; any other class from an example (`text-secondary`,
   `w-100`, `fw-bold`, …) is not in the stylesheet and does nothing.
-- Behaviour comes from Vue and BootstrapVueNext: `data-bs-*` attributes, Tabler's JavaScript and links to a CDN are
+- Behavior comes from Vue and BootstrapVueNext: `data-bs-*` attributes, Tabler's JavaScript and links to a CDN are
   never used.
 - Views use the template's components, not the classes they wrap; the note at the top of each page names the one.
 
 | Page | In Aquarium |
 | --- | --- |
-| [Page layouts](layout/page-layouts.md) | Aquarium has one layout: the vertical sidebar with the header, built by the app's frame (`frontend/src/app/frame/`); Django pages use the centred page. The other layouts are not loaded. |
+| [Page layouts](layout/page-layouts.md) | Aquarium has one layout: the vertical sidebar with the header, built by the app's frame (`frontend/src/app/frame/`); Django pages use the centered page. The other layouts are not loaded. |
 | [Navbars](layout/navbars.md) | The frame's `AppHeader` and `AppNav` are the navbars; a view never writes one. |
 | [Page headers](layout/page-headers.md) | Use `PageHeader` (title, pretitle, actions in its slot `actions`). |
-| [Colors](base/colors.md) | Only the theme colours exist (`primary`, `secondary`, `success`, `info`, `warning`, `danger`, `light`, `dark`), from the tokens of `ui.json`; the named colours (`blue`, `azure`, …) are not compiled. |
+| [Colors](base/colors.md) | Only the theme colors exist (`primary`, `secondary`, `success`, `info`, `warning`, `danger`, `light`, `dark`), from the tokens of `ui.json`; the named colors (`blue`, `azure`, …) are not compiled. |
 | [Typography](base/typography.md) | Text sizes and weights come from the tokens; the text utilities shown here are not in the stylesheet. |
-| [Prose](base/prose.md) | The class `markdown` sets flowing text: help, licence texts. |
+| [Prose](base/prose.md) | The class `markdown` sets flowing text: help, license texts. |
 | [Accordion](components/accordion.md) | Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. |
 | [Alert](components/alert.md) | Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. Feedback after an action is `notify()`, not an alert. |
-| [Avatar](components/avatar.md) | Use `InitialsAvatar` and `AvatarStack`: initials on a colour of the palette, no pictures. |
-| [Badge](components/badge.md) | Use `StatusBadge` for a state, role or tag; `bg-*-lt` only inside components, and only the theme colours. |
+| [Avatar](components/avatar.md) | Use `InitialsAvatar` and `AvatarStack`: initials on a color of the palette, no pictures. |
+| [Badge](components/badge.md) | Use `StatusBadge` for a state, role or tag; `bg-*-lt` only inside components, and only the theme colors. |
 | [Breadcrumb](components/breadcrumb.md) | Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. |
 | [Button](components/button.md) | Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. Several buttons stand in a `btn-list`. |
 | [Card](components/card.md) | `card`, `card-body`, `card-header` and the grid `row-cards`/`row-deck` are open to views; a state edge, a ribbon or a card as a link is `TileCard`, a figure `StatCard`. |
@@ -48,7 +48,7 @@ How to read these pages on Aquarium's stack (UI-06, STK-02):
 | [Popover](components/popover.md) | Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. |
 | [Progress bar](components/progress.md) | Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. |
 | [Ribbon](components/ribbon.md) | Use `TileCard`. |
-| [Status](components/status.md) | Use `StatusDot` and `StatusBadge`; the text says the state, the colour only repeats it. |
+| [Status](components/status.md) | Use `StatusDot` and `StatusBadge`; the text says the state, the color only repeats it. |
 | [Step](components/step.md) | Use `StepsBar`. |
 | [Switch icon](components/switch-icon.md) | Only the theme switch of the frame uses it. |
 | [Tab](components/tab.md) | Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. |

@@ -1,0 +1,19 @@
+# ruff for the tools that maintain Aquarium: the settings of the project, and the oldest Python each tool may meet.
+# The tools that run on the host take the host's python3 (3.9 or newer, the Git hooks among them; 3.11 or newer for
+# one that reads TOML); the others run in the dev container. The folder goes with the setup step, and this file
+# with it.
+extend = "../../pyproject.toml"
+
+[per-file-target-version]
+"traces.py" = "py39"
+"check_commit.py" = "py39"
+"check_pr.py" = "py39"
+"check_release_notes.py" = "py39"
+"after_merge.py" = "py39"
+"readme_pictures.py" = "py39"
+"probe_project.py" = "py39"
+"tabler_reference.py" = "py311"
+
+# The drawings of the README's pictures are SVG, CSS and HTML written as they render; their lines stay whole.
+[lint.per-file-ignores]
+"readme_pictures.py" = ["E501"]

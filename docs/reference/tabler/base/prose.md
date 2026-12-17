@@ -1,6 +1,6 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/base/prose.md as built from that commit. MIT licence, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/base/prose.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
-> **In Aquarium:** The class `markdown` sets flowing text: help, licence texts.
+> **In Aquarium:** The class `markdown` sets flowing text: help, license texts.
 
 # Prose
 
