@@ -349,9 +349,12 @@ def test_a_command_out_of_time_ends_with_every_process_it_started(tmp_path: Path
     started = tmp_path / "started"
     script = f'sleep 60 & echo $! > "{started}"; wait'
 
-    result = hook._default_runner(["sh", "-c", script], tmp_path, None, 0.5)
+    # Time enough for the shell to start its background process under the load of every test at
+    # once: with half a second it was sometimes ended before, and nothing was left to look at.
+    result = hook._default_runner(["sh", "-c", script], tmp_path, None, 2.0)
 
     assert result.timed_out
+    assert started.is_file(), "the command was ended before it started its background process"
     left = int(started.read_text(encoding="utf-8"))
     end = time.monotonic() + 5
     while _runs(left):

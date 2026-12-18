@@ -7,7 +7,6 @@ import os
 import shutil
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 from typing import Any, cast
 
@@ -16,17 +15,22 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CI = ROOT / ".github/workflows/ci.yml"
+WORKFLOW = ROOT / "scripts/workflow.py"
 
 pytestmark = pytest.mark.skipif(not CI.is_file(), reason="the project has no GitHub CI (REL-11)")
 
 REPO = "owner/project"
 
 
-def _plan_script() -> str:
+def _local(run: str) -> str:
+    """A step's commands as they run here: the workflow script by its path in this repository."""
+    return run.replace("scripts/workflow.py", str(WORKFLOW))
+
+
+def test_the_plan_step_writes_what_the_workflow_script_plans() -> None:
     steps = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["plan"]["steps"]
     run = next(step["run"] for step in steps if step.get("id") == "plan")
-    body = run.split("<<'PY'", 1)[1].split("\n", 1)[1]
-    return textwrap.dedent(body.rsplit("\nPY", 1)[0])
+    assert run.strip() == 'python3 scripts/workflow.py plan >> "$GITHUB_OUTPUT"'
 
 
 def _plan(tmp_path: Path, *, template: bool, **case: str) -> dict[str, str]:
@@ -56,7 +60,7 @@ def _plan(tmp_path: Path, *, template: bool, **case: str) -> dict[str, str]:
         "REPO_FULL_NAME": REPO,
     }
     out = subprocess.run(  # noqa: S603 - the plan script of ci.yml on a temporary tree
-        [sys.executable, "-c", _plan_script()],
+        [sys.executable, str(WORKFLOW), "plan"],
         cwd=work,
         env=env,
         capture_output=True,
@@ -317,7 +321,7 @@ def test_check_on_main_itself_tests_everything(
     step = _step("check", "Record merge-base as green tree")
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "EVENT_NAME": event, "REF": ref}
     subprocess.run(  # noqa: S603 - the step of ci.yml on a temporary repository
-        ["bash", "-c", step["run"]],  # noqa: S607 - bash from PATH
+        ["bash", "-c", _local(step["run"])],  # noqa: S607 - bash from PATH
         cwd=repo,
         env={**env, "PR_BASE_SHA": "", "PUSH_BEFORE": ""},
         check=True,
@@ -400,7 +404,7 @@ def _status(
         **results,
     }
     return subprocess.run(  # noqa: S603 - the step of ci.yml with a stand-in for gh
-        ["bash", "-c", step["run"]],  # noqa: S607 - bash from PATH
+        ["bash", "-c", _local(step["run"])],  # noqa: S607 - bash from PATH
         env=env,
         capture_output=True,
         check=False,
@@ -612,4 +616,14 @@ def test_a_merge_to_the_template_checks_everything_on_both_architectures(tmp_pat
     )
     matrix = json.loads(plan["check_matrix"])
     assert sorted({job["arch"] for job in matrix}) == ["aarch64", "x86_64"]
-    assert sorted({job["part"] for job in matrix}) == ["image", "integration", "pruned", "unit"]
+    assert [job["part"] for job in matrix if job["arch"] == "x86_64"] == [
+        "static",
+        "unit-1/2",
+        "unit-2/2",
+        "int-1/3",
+        "int-2/3",
+        "int-3/3",
+        "heavy",
+        "serial",
+        "image",
+    ]

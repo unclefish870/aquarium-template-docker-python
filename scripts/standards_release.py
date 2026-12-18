@@ -22,14 +22,23 @@ Commands:
   previous release by kind, each with its author and pull request (or short hash), asking
   GitHub through `gh api` (signed in, or `GH_TOKEN`). A commit GitHub names no account or pull
   request for stops the page with an error that names it; only `--without-github` lets such a
-  line name the author and the short hash instead. No emojis.
+  line name the author and the short hash instead. No emojis. With `--github-output NAME` the
+  page becomes the output NAME of the workflow's step (`GITHUB_OUTPUT`).
+- `version`: the version of the release from the tag pushed (`REF_NAME`) or the input of a dry
+  run (`INPUT_VERSION`, `EVENT_NAME` workflow_dispatch); SemVer only, as the step's outputs
+  `version`, `tag`, `publish` and `prerelease`.
+- `pr-green` (`TAG`, `GH_REPO`): the tag is the merge commit of a release branch that held the
+  newest main, and the release pull request's head ran the whole suite green: only such a run
+  has the job "Mutation scores" (`maintaining/release.md`).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import secrets
 import subprocess
 import sys
 import tomllib
@@ -858,6 +867,115 @@ def render_release_notes(  # noqa: PLR0913 - the release, where it comes from, a
     return "\n".join(parts) + "\n"
 
 
+def _step_output(name: str, value: str) -> None:
+    """An output of the workflow's step: to GITHUB_OUTPUT on GitHub, to stdout on a computer.
+
+    A value of several lines goes between delimiters no line of it can be (`openssl rand`'s
+    16 bytes, as the step had them).
+    """
+    if "\n" in value:
+        delimiter = f"{name}-{secrets.token_hex(16)}"
+        line = (
+            f"{name}<<{delimiter}\n{value}{'' if value.endswith(chr(10)) else chr(10)}{delimiter}\n"
+        )
+    else:
+        line = f"{name}={value}\n"
+    target = os.environ.get("GITHUB_OUTPUT")
+    if target:
+        with Path(target).open("a", encoding="utf-8") as out:
+            out.write(line)
+    else:
+        sys.stdout.write(line)
+
+
+def release_version() -> int:
+    """The version of the release: from the tag pushed, or the input of a dry run by hand."""
+    if os.environ.get("EVENT_NAME") == "workflow_dispatch":
+        raw, publish = os.environ.get("INPUT_VERSION", "").removeprefix("v"), "false"
+    else:
+        raw, publish = os.environ.get("REF_NAME", "").removeprefix("v"), "true"
+    # SemVer only: a tag name may carry quotes, `;` or `$(`, and nothing else may pass on.
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", raw):
+        sys.stderr.write(f"not a SemVer version: {raw}\n")
+        return 1
+    for name, value in (
+        ("version", raw),
+        ("tag", f"v{raw}"),
+        ("publish", publish),
+        ("prerelease", "true" if "-" in raw else "false"),
+    ):
+        _step_output(name, value)
+    return 0
+
+
+def _git_out(*args: str) -> str | None:
+    done = subprocess.run(  # noqa: S603 - fixed git calls
+        ["git", *args],  # noqa: S607 - git from PATH
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def release_pr_green() -> int:
+    """0 when the tag holds the tree its release pull request's CI ran green with every mutant.
+
+    The tag is the merge commit of the release branch, and that branch held the newest main:
+    then the tree the pull request's CI tested is the tree of the tag.
+    """
+    tag, repo = os.environ["TAG"], os.environ["GH_REPO"]
+    commits = (_git_out("rev-list", "--parents", "-n", "1", f"{tag}^{{commit}}") or "").split()
+    if len(commits) != 3:  # noqa: PLR2004 - a merge commit and its two parents
+        sys.stderr.write(f"{tag} is not the merge commit of a release pull request\n")
+        return 1
+    base, head = commits[1], commits[2]
+    if _git_out("merge-base", "--is-ancestor", base, head) is None:
+        sys.stderr.write(
+            f"The release branch of {tag} did not hold the newest main when it was merged\n"
+        )
+        return 1
+    if _git_out("rev-parse", f"{tag}^{{tree}}") != _git_out("rev-parse", f"{head}^{{tree}}"):
+        sys.stderr.write(f"{tag} does not hold the tree of its release branch\n")
+        return 1
+    # A green CI run of the pull request with the whole mutation suite: only a release pull
+    # request has the job "Mutation scores".
+    runs = _gh_api(
+        "-X", "GET", f"repos/{repo}/actions/workflows/ci.yml/runs", "-f", "event=pull_request",
+        "-f", f"head_sha={head}", "-f", "status=success", "--jq", ".workflow_runs[].id",
+    )  # fmt: skip
+    for run in runs.split():
+        scores = _gh_api(
+            f"repos/{repo}/actions/runs/{run}/jobs?per_page=100",
+            "--jq",
+            '.jobs[] | select(.name == "Mutation scores" and .conclusion == "success") | .id',
+        )
+        if scores.strip():
+            sys.stdout.write(
+                f"The release pull request ran the whole suite green: run {run} on {head}\n"
+            )
+            return 0
+    sys.stderr.write(
+        f"No green CI run with the whole mutation suite for {head}, the head of the release branch"
+        f" of {tag}\n"
+    )
+    return 1
+
+
+def _gh_api(*args: str) -> str:
+    """What `gh api` answers; a failed call ends the step, as `set -e` did."""
+    return subprocess.check_output(["gh", "api", *args], text=True)  # noqa: S603, S607 - gh
+
+
+def _workflow_step(command: str) -> int:
+    """A step of `standards-release.yml`; a failed call of git or GitHub fails the step."""
+    try:
+        return release_version() if command == "version" else release_pr_green()
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.stderr.write(f"standards_release: {error}\n")
+        return 1
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scripts/standards_release.py",
@@ -876,16 +994,26 @@ def _parser() -> argparse.ArgumentParser:
         if name == "notes":
             cmd.add_argument("--output", type=Path, default=None, help="write notes to file")
             cmd.add_argument(
+                "--github-output",
+                default=None,
+                metavar="NAME",
+                help="write notes as the output NAME of the workflow's step (GITHUB_OUTPUT)",
+            )
+            cmd.add_argument(
                 "--without-github",
                 action="store_true",
                 help="name the author and short hash where GitHub names no account or pull request",
             )
+    sub.add_parser("version", help="the release's version from the tag or the dry run's input")
+    sub.add_parser("pr-green", help="the tag's release pull request ran the whole suite green")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point for scripts/standards_release.py."""
     args = _parser().parse_args(argv)
+    if args.command in {"version", "pr-green"}:
+        return _workflow_step(args.command)
     try:
         if args.command == "check":
             problems = check_release(
@@ -911,7 +1039,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.output is not None:
         args.output.write_text(notes, encoding="utf-8")
-    else:
+    if args.github_output is not None:
+        _step_output(args.github_output, notes)
+    elif args.output is None:
         sys.stdout.write(notes)
     return 0
 

@@ -33,7 +33,8 @@ class Server:
     Attributes:
         capabilities: What the protocol can do.
         tells_refusals: It tells that a right to read is missing; rclone shows the entry as
-            missing and the folder as empty.
+            missing and the folder as empty, or as it read the folder last when it cannot read
+            it again.
         keeps_on_rename: A plain rename never replaces. The SFTP protocol asks for it and OpenSSH
             keeps it; rclone's SFTP server replaces.
     """

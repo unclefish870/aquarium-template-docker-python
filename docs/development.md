@@ -138,12 +138,26 @@ it runs everything; a project tests what it changes, as deep as its user chose (
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
 | when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 40); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
-| `check` | on a pull request four parts side by side on each architecture: the fast gates without their tests and three slices of the unit tests; after a merge four parts over everything, the pruned program among them | three parts side by side in a public repository |
+| `check` | on a pull request four parts side by side on each architecture: the fast gates without their tests and three slices of the unit tests; after a merge nine parts, without the pruned program | three parts side by side in a public repository |
 | depth | `short` on a pull request, `thorough` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
 | mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, when the user chose it; never `--all` |
 | release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
 <!-- aquarium:end template -->
+
+The GitHub workflows hold no logic of their own: every step of more than two lines is a command of
+`scripts/workflow.py`, which runs the same on a computer with the variables the step sets, for example
+`EVENT_NAME=pull_request PR_BASE_SHA=<commit> python3 scripts/workflow.py green` (REL-06). When a job of the CI turns
+red:
+
+1. Run the same part locally: the job's name shows it, `scripts/gates check --part <part>` or
+   `scripts/gates full --part <part>`.
+2. Download the artifact `logs-<job>-<number>-<attempt>` of the run: the runner's state, every container with its log,
+   the kernel's messages and the tests that failed last (`gh run download <run> -p 'logs-*'`).
+3. Only when a failure shows on GitHub's runner alone: start the CI by hand with `debug`
+   (`gh workflow run ci.yml --ref <branch> -f debug=true`). A job that fails then opens a terminal on its runner for
+   15 minutes, for the one who started the run and only with their SSH keys on GitHub; the address stands in the log
+   of the step, and `touch /tmp/continue` ends it sooner. It runs over tmate's servers: never type a secret there.
 
 `scripts/gates` runs the same checks locally and in the CI (QUA-14), in four levels. The code gates run in the dev
 container; the image gates need Docker and run on the host.

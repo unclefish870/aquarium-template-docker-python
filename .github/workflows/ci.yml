@@ -12,6 +12,10 @@
 # release branch `release-X.Y.Z` of the repository runs `full` with the template's whole mutation suite in parallel
 # shards (aiming at 45, at most 60), and so does `full` started by hand. Other pushes run nothing there, and their
 # summary job is named `CI status (not run)`, so it never stands in for the required `CI status`.
+#
+# Every step of more than two lines is a command of `scripts/workflow.py`, which runs the same on a computer. A failed
+# job uploads its logs as the artifact `logs-<job>-<number>-<attempt>`; a run started by hand with `debug` opens, in a
+# failed job, a terminal for the one who started it, for 15 minutes (docs/development.md).
 
 name: CI
 
@@ -43,6 +47,11 @@ on:
           - short
           - standard
           - thorough
+      debug:
+        description: "Open a terminal on the runner of a failed job for the one who started the run, 15 minutes (tmate, scripts/workflow.py)"
+        required: false
+        default: false
+        type: boolean
 
 # In the template, its forks included, a push runs nothing (`plan`), so it has a group of its own: it must never cancel
 # the run of its pull request, which would then count as replaced by a run that tested nothing. Removing the template's
@@ -101,176 +110,7 @@ jobs:
           PR_HEAD_REF: ${{ github.head_ref }}
           REPO_FULL_NAME: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import hashlib, json, os, pathlib, re, subprocess, tomllib
-
-          targets = tomllib.loads(pathlib.Path("config/build/targets.toml").read_text(encoding="utf-8"))
-          arches = list(targets["toolchain"]["architectures"])
-          runner_map = {
-              "x86_64": {"arch": "x86_64", "runner": "ubuntu-24.04", "platform": "linux/amd64"},
-              "aarch64": {"arch": "aarch64", "runner": "ubuntu-24.04-arm", "platform": "linux/arm64"},
-          }
-          chosen = [runner_map[a] for a in arches if a in runner_map]
-          if not chosen:
-              raise SystemExit(f"Unsupported [toolchain].architectures: {arches}")
-
-          ref = os.environ["REF"]
-          event_name = os.environ["EVENT_NAME"]
-          is_template = pathlib.Path(".github/workflows/standards-release.yml").is_file()
-          pr_head = os.environ.get("PR_HEAD_REPO", "")
-          repo = os.environ.get("REPO_FULL_NAME", "")
-          # The template's three stages (MAINTAINING.md): every pull request the short check; a push to main, after
-          # a merge, `check` over everything; the release pull request of the repository itself, never one from a
-          # fork, `full` and the whole mutation suite. Other pushes run nothing.
-          is_release_pr = (
-              event_name == "pull_request"
-              and pr_head == repo
-              and re.fullmatch(r"release-\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", os.environ.get("PR_HEAD_REF", ""))
-              is not None
-          )
-          is_main_push = event_name == "push" and ref == "refs/heads/main"
-          run = (not is_template) or event_name in {"workflow_dispatch", "pull_request"} or is_main_push
-          gates_toml = pathlib.Path("config/build/gates.toml")
-          gates = tomllib.loads(gates_toml.read_text(encoding="utf-8")) if gates_toml.is_file() else {}
-          input_mode = os.environ.get("INPUT_MODE", "auto") or "auto"
-          is_main_or_tag = ref == "refs/heads/main" or ref.startswith("refs/tags/")
-          if input_mode in {"check", "full"}:
-              mode = input_mode
-          elif is_template:
-              mode = "full" if is_release_pr else "check"
-          else:
-              mode = "full" if is_main_or_tag else "check"
-
-          raw_profile = os.environ.get("VAR_PROFILE", "").strip().lower()
-          if raw_profile in {"private", "public"}:
-              profile = raw_profile
-          else:
-              profile = "private" if os.environ.get("IS_PRIVATE") == "true" else "public"
-
-          # A pull request to the template that is no release runs the short check on both architectures: the fast
-          # gates and the unit, contract and structural tests. A push to main, after a merge, runs `check` over
-          # everything at the template's depth, with the pruned program and the image; the release pull request
-          # `full` and the whole mutation suite (MAINTAINING.md).
-          short_check = is_template and mode == "check" and not is_main_push
-          input_depth = os.environ.get("INPUT_DEPTH", "auto") or "auto"
-          if input_depth in {"short", "standard", "thorough"}:
-              depth = input_depth
-          elif short_check:
-              depth = "short"
-          else:
-              depth = str(gates.get("depth", "standard"))
-
-          if mode == "check" and profile == "private" and not short_check:
-              pr_chosen = [r for r in chosen if r["arch"] == "x86_64"] or chosen[:1]
-          else:
-              pr_chosen = chosen
-
-          full_matrix = [
-              {**entry, "part": part}
-              for entry in pr_chosen
-              for part in ("checks", "tests", "browser", "image")
-          ]
-          # `check` in the public profile in parts side by side, of about the same time (REL-06); the private profile
-          # keeps one job, as every job costs its own minutes for setting up (REL-10). Only the template has the tests of
-          # the pruned program (`tests/template/`), which the setup step removes.
-          if short_check:
-              # The short check in parts side by side on both architectures: the fast gates without their tests,
-              # and slices of the unit tests (scripts/gates check --part).
-              unit_slices = 3
-              check_parts = ("static", *(f"unit-{k}/{unit_slices}" for k in range(1, unit_slices + 1)))
-          elif profile == "private":
-              check_parts = ("whole",)
-          elif is_template:
-              check_parts = ("unit", "integration", "pruned", "image")
-          else:
-              check_parts = ("unit", "integration", "image")
-          check_matrix = [{**entry, "part": part} for entry in pr_chosen for part in check_parts]
-
-          mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
-          # A project mutates only the changed files, and only when gates.toml keeps it (QUA-11); the whole suite
-          # in parallel shards runs only for the template itself, in its release pull request and by hand, never
-          # after a merge.
-          mutation_all = run and is_template and mode == "full"
-          mutation_enabled = run and (
-              mutation_all or (not is_template and str(gates.get("mutation", "changed")) != "off")
-          )
-          mutation_matrix = (
-              [
-                  "python-1/12",
-                  "python-2/12",
-                  "python-3/12",
-                  "python-4/12",
-                  "python-5/12",
-                  "python-6/12",
-                  "python-7/12",
-                  "python-8/12",
-                  "python-9/12",
-                  "python-10/12",
-                  "python-11/12",
-                  "python-12/12",
-                  "frontend-1/6",
-                  "frontend-2/6",
-                  "frontend-3/6",
-                  "frontend-4/6",
-                  "frontend-5/6",
-                  "frontend-6/6",
-              ]
-              if mutation_all
-              else ["all"]
-          )
-
-          digest = hashlib.sha256()
-          for rel in (
-              "Dockerfile",
-              "config/build/targets.toml",
-              "uv.lock",
-              "frontend/package-lock.json",
-              "frontend/.npmrc",
-              "src/native/scratchvfs.c",
-          ):
-              p = pathlib.Path(rel)
-              if p.is_file():
-                  digest.update(rel.encode())
-                  digest.update(p.read_bytes())
-          lock_hash = digest.hexdigest()[:16]
-
-          # The last commit of main with a green CI run: Aquarium Core's tests are left out while it has not
-          # changed since then (QUA-14); without one, scripts/gates compares with the setup commit.
-          green_sha = ""
-          if run and not is_template:
-              try:
-                  green_sha = subprocess.check_output(
-                      [
-                          "gh", "api", "-X", "GET",
-                          f"repos/{os.environ['REPO_FULL_NAME']}/actions/workflows/ci.yml/runs",
-                          "-f", "branch=main", "-f", "event=push", "-f", "status=success", "-f", "per_page=1",
-                          "--jq", ".workflow_runs[0].head_sha // \"\"",
-                      ],
-                      text=True,
-                  ).strip()
-              except (OSError, subprocess.CalledProcessError):
-                  green_sha = ""
-
-          can_write_cache = "true" if (event_name != "pull_request" or pr_head == repo) else "false"
-
-          print(f"run={'true' if run else 'false'}")
-          print(f"green_sha={green_sha}")
-          print(f"mutation_enabled={'true' if mutation_enabled else 'false'}")
-          print(f"mode={mode}")
-          print(f"template={'true' if is_template else 'false'}")
-          print(f"depth={depth}")
-          print(f"profile={profile}")
-          print(f"lock_hash={lock_hash}")
-          print(f"arch_matrix={json.dumps(pr_chosen)}")
-          print(f"check_matrix={json.dumps(check_matrix)}")
-          print(f"full_matrix={json.dumps(full_matrix)}")
-          print(f"mutation_runner={mutation['runner']}")
-          print(f"mutation_arch={mutation['arch']}")
-          print(f"mutation_all={'true' if mutation_all else 'false'}")
-          print(f"mutation_matrix={json.dumps(mutation_matrix)}")
-          print(f"can_write_cache={can_write_cache}")
-          PY
+        run: python3 scripts/workflow.py plan >> "$GITHUB_OUTPUT"
 
   prepare:
     name: Prepare dev image
@@ -285,25 +125,14 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.arch_matrix) }}
     steps:
-      - name: Free runner disk space and check available space
-        shell: bash
-        run: |
-          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          if ((avail_kb < 20971520)); then
-            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          fi
-          df -h /
-          if ((avail_kb < 12582912)); then
-            echo "ci: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
-            exit 1
-          fi
-
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - name: Free runner disk space and check available space
+        run: python3 scripts/workflow.py disk
 
       - name: Fetch archived toolchain files
         env:
@@ -331,9 +160,9 @@ jobs:
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'check'
     runs-on: ${{ matrix.runner }}
     # The template: a pull request at most 10 minutes, a push to main after a merge at most 40 (MAINTAINING.md);
-    # a private repository runs on 2 vCPU (REL-10).
+    # a private repository runs on 2 vCPU (REL-10). A run by hand with a terminal (`debug`) keeps 90 for it.
     timeout-minutes: >-
-      ${{ needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.depth == 'short' && 10 || 40 }}
+      ${{ inputs.debug && 90 || needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.depth == 'short' && 10 || 40 }}
     permissions:
       contents: read # check out history for merge-base and fetch toolchain
     strategy:
@@ -341,25 +170,14 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.check_matrix) }}
     steps:
-      - name: Free runner disk space and check available space
-        shell: bash
-        run: |
-          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          if ((avail_kb < 20971520)); then
-            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          fi
-          df -h /
-          if ((avail_kb < 12582912)); then
-            echo "ci: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
-            exit 1
-          fi
-
       - name: Check out repository with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Free runner disk space and check available space
+        run: python3 scripts/workflow.py disk
 
       - name: Fetch archived toolchain files
         env:
@@ -368,12 +186,7 @@ jobs:
 
       - name: Resolve dev and app image names
         id: img
-        shell: bash
-        run: |
-          dev_image=$(docker compose -f compose.dev.yaml config --images dev)
-          app_image=$(docker compose config --images app)
-          echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
-          echo "app_image=$app_image" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/workflow.py images
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -410,39 +223,13 @@ jobs:
           REF: ${{ github.ref }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
-        run: |
-          # On main itself, and on a tag of it, the merge-base is the commit checked: nothing would count as changed.
-          # There `check` tests everything, as the mutation job does.
-          base=""
-          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
-            base=$(git merge-base "$PR_BASE_SHA" HEAD 2>/dev/null || true)
-          elif [[ "$REF" == "refs/heads/main" || "$REF" == refs/tags/* ]]; then
-            base=""
-          elif [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            if git rev-parse --verify origin/main >/dev/null 2>&1; then
-              base=$(git merge-base origin/main HEAD 2>/dev/null || true)
-            elif [[ -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
-              base=$(git merge-base "$PUSH_BEFORE" HEAD 2>/dev/null || true)
-            fi
-          fi
-          if [[ -n "$base" ]]; then
-            green=$(git rev-parse --git-path aquarium/green)
-            mkdir -p "$(dirname "$green")"
-            git rev-parse "${base}^{tree}" > "$green"
-            echo "Recorded merge-base $base as green tree"
-          fi
+        run: python3 scripts/workflow.py green
 
       - name: Record the last green run on main as Aquarium Core's green state
         shell: bash
         env:
           GREEN_SHA: ${{ needs.plan.outputs.green_sha }}
-        run: |
-          if [[ -n "$GREEN_SHA" ]] && git merge-base --is-ancestor "$GREEN_SHA" HEAD 2>/dev/null; then
-            core_green=$(git rev-parse --git-path aquarium/core-green)
-            mkdir -p "$(dirname "$core_green")"
-            git rev-parse "${GREEN_SHA}^{tree}" > "$core_green"
-            echo "Aquarium Core's tests compare with $GREEN_SHA, the last green run on main"
-          fi
+        run: python3 scripts/workflow.py core-green
 
       - name: Run check gates part
         env:
@@ -450,12 +237,25 @@ jobs:
           AQUARIUM_APP_NO_BUILD: "1"
           DEPTH: ${{ needs.plan.outputs.depth }}
           PART: ${{ matrix.part }}
-        run: |
-          if [[ "$PART" == whole ]]; then
-            scripts/gates check --depth "$DEPTH"
-          else
-            scripts/gates check --depth "$DEPTH" --part "$PART"
-          fi
+        run: python3 scripts/workflow.py check
+
+      - name: Gather the logs of the failed job
+        if: ${{ always() && !success() }}
+        run: python3 scripts/workflow.py logs ci-logs
+
+      - name: Upload the logs of the failed job
+        if: ${{ always() && !success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: ci-logs
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Open a terminal on the runner for the one who started the run by hand
+        if: failure() && inputs.debug
+        timeout-minutes: 20
+        run: python3 scripts/workflow.py terminal
 
   full:
     name: Full gates
@@ -463,7 +263,7 @@ jobs:
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'full'
     runs-on: ${{ matrix.runner }}
     # The template: the release pull request at most 60 minutes (MAINTAINING.md).
-    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 60 || 90 }}
+    timeout-minutes: ${{ inputs.debug && 90 || needs.plan.outputs.template == 'true' && 60 || 90 }}
     permissions:
       contents: read # check out history and fetch toolchain
     strategy:
@@ -471,25 +271,14 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.full_matrix) }}
     steps:
-      - name: Free runner disk space and check available space
-        shell: bash
-        run: |
-          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          if ((avail_kb < 20971520)); then
-            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          fi
-          df -h /
-          if ((avail_kb < 12582912)); then
-            echo "ci: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
-            exit 1
-          fi
-
       - name: Check out repository with full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Free runner disk space and check available space
+        run: python3 scripts/workflow.py disk
 
       - name: Fetch archived toolchain files
         env:
@@ -498,12 +287,7 @@ jobs:
 
       - name: Resolve dev and app image names
         id: img
-        shell: bash
-        run: |
-          dev_image=$(docker compose -f compose.dev.yaml config --images dev)
-          app_image=$(docker compose config --images app)
-          echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
-          echo "app_image=$app_image" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/workflow.py images
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -537,13 +321,7 @@ jobs:
         shell: bash
         env:
           GREEN_SHA: ${{ needs.plan.outputs.green_sha }}
-        run: |
-          if [[ -n "$GREEN_SHA" ]] && git merge-base --is-ancestor "$GREEN_SHA" HEAD 2>/dev/null; then
-            core_green=$(git rev-parse --git-path aquarium/core-green)
-            mkdir -p "$(dirname "$core_green")"
-            git rev-parse "${GREEN_SHA}^{tree}" > "$core_green"
-            echo "Aquarium Core's tests compare with $GREEN_SHA, the last green run on main"
-          fi
+        run: python3 scripts/workflow.py core-green
 
       - name: Run full gate slice
         env:
@@ -553,14 +331,32 @@ jobs:
           PART: ${{ matrix.part }}
         run: scripts/gates full --depth "$DEPTH" --part "$PART"
 
+      - name: Gather the logs of the failed job
+        if: ${{ always() && !success() }}
+        run: python3 scripts/workflow.py logs ci-logs
+
+      - name: Upload the logs of the failed job
+        if: ${{ always() && !success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: ci-logs
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Open a terminal on the runner for the one who started the run by hand
+        if: failure() && inputs.debug
+        timeout-minutes: 20
+        run: python3 scripts/workflow.py terminal
+
   mutation:
     name: Mutation testing
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mutation_enabled == 'true'
     runs-on: ${{ needs.plan.outputs.mutation_runner }}
     # The template's shards of the whole suite end within 60 minutes (MAINTAINING.md); a project's changed
-    # files take far less (QUA-11).
-    timeout-minutes: 60
+    # files take far less (QUA-11). A run by hand with a terminal (`debug`) keeps 90 for it.
+    timeout-minutes: ${{ inputs.debug && 90 || 60 }}
     permissions:
       contents: read # check out history for changed-file mutation scope
     strategy:
@@ -568,25 +364,14 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.mutation_matrix) }}
     steps:
-      - name: Free runner disk space and check available space
-        shell: bash
-        run: |
-          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          if ((avail_kb < 20971520)); then
-            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          fi
-          df -h /
-          if ((avail_kb < 12582912)); then
-            echo "ci: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
-            exit 1
-          fi
-
       - name: Check out repository with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Free runner disk space and check available space
+        run: python3 scripts/workflow.py disk
 
       - name: Fetch archived toolchain files
         env:
@@ -595,10 +380,7 @@ jobs:
 
       - name: Resolve dev image name
         id: img
-        shell: bash
-        run: |
-          dev_image=$(docker compose -f compose.dev.yaml config --images dev)
-          echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/workflow.py images
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -627,50 +409,7 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           GREEN_SHA: ${{ needs.plan.outputs.green_sha }}
-        run: |
-          if [[ "$MUTATION_ALL" == "true" ]]; then
-            echo "artifact_name=mutation-${PART//\//-}" >> "$GITHUB_OUTPUT"
-            scripts/gates mutation --all --part "$PART"
-            exit 0
-          fi
-          base=""
-          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
-            base=$(git merge-base "$PR_BASE_SHA" HEAD 2>/dev/null || true)
-          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            if [[ "$REF" != "refs/heads/main" ]] && git rev-parse --verify origin/main >/dev/null 2>&1; then
-              base=$(git merge-base origin/main HEAD 2>/dev/null || true)
-            fi
-          elif [[ "$EVENT_NAME" == "push" ]]; then
-            if [[ "$REF" == "refs/heads/main" ]]; then
-              if [[ -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
-                base=$(git merge-base "$PUSH_BEFORE" HEAD 2>/dev/null || true)
-              elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-                base=$(git rev-parse HEAD~1)
-              fi
-            elif git rev-parse --verify origin/main >/dev/null 2>&1; then
-              base=$(git merge-base origin/main HEAD 2>/dev/null || true)
-            elif [[ -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
-              base=$(git merge-base "$PUSH_BEFORE" HEAD 2>/dev/null || true)
-            fi
-          fi
-          if [[ -z "$base" && -n "$GREEN_SHA" ]] && git merge-base --is-ancestor "$GREEN_SHA" HEAD 2>/dev/null; then
-            base=$GREEN_SHA
-          fi
-          # Never before the setup commit: what the setup step pruned is no change of the project (QUA-11).
-          setup=$(git log -1 --format=%H -E --grep='^chore\(setup\): set up .+ from Aquarium v' 2>/dev/null || true)
-          if [[ -n "$setup" ]] && { [[ -z "$base" ]] || git merge-base --is-ancestor "$base" "$setup" 2>/dev/null; }; then
-            base=$setup
-          fi
-          if [[ -n "$base" ]]; then
-            mut_green=$(git rev-parse --git-path aquarium/mutation-green)
-            mkdir -p "$(dirname "$mut_green")"
-            git rev-parse "${base}^{tree}" > "$mut_green"
-          fi
-          if [[ "$PART" == "all" ]]; then
-            scripts/gates mutation
-          else
-            scripts/gates mutation --part "$PART"
-          fi
+        run: python3 scripts/workflow.py mutation
 
       - name: Upload python mutation shard report
         if: needs.plan.outputs.mutation_all == 'true' && startsWith(matrix.part, 'python-')
@@ -687,6 +426,24 @@ jobs:
           name: ${{ steps.mut.outputs.artifact_name }}
           path: frontend/reports/mutation-shard.json
           if-no-files-found: error
+
+      - name: Gather the logs of the failed job
+        if: ${{ always() && !success() }}
+        run: python3 scripts/workflow.py logs ci-logs
+
+      - name: Upload the logs of the failed job
+        if: ${{ always() && !success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: ci-logs
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Open a terminal on the runner for the one who started the run by hand
+        if: failure() && inputs.debug
+        timeout-minutes: 20
+        run: python3 scripts/workflow.py terminal
 
   mutation-score:
     name: Mutation scores
@@ -725,7 +482,14 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read # find out whether a newer run of the same branch replaced a canceled one
+      contents: read # check out scripts/workflow.py
     steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Verify every required CI job passed
         shell: bash
         env:
@@ -744,96 +508,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
-        run: |
-          echo "plan=$PLAN_RESULT prepare=$PREPARE_RESULT check=$CHECK_RESULT full=$FULL_RESULT mutation=$MUTATION_RESULT mutation_score=$MUTATION_SCORE_RESULT run=$RUN mode=$MODE mutation_enabled=$MUTATION_ENABLED mutation_all=$MUTATION_ALL"
-          if [[ "$PLAN_RESULT" == "success" && "$RUN" == "false" ]]; then
-            echo "Template repository: a push runs nothing; its pull request runs the CI"
-            exit 0
-          fi
-          results=("$PLAN_RESULT" "$PREPARE_RESULT" "$CHECK_RESULT" "$FULL_RESULT" "$MUTATION_RESULT" "$MUTATION_SCORE_RESULT")
-          # A failed job makes the run red, whatever was canceled beside it.
-          for res in "${results[@]}"; do
-            if [[ "$res" == failure ]]; then
-              echo "A required CI job failed" >&2
-              exit 1
-            fi
-          done
-          for res in "${results[@]}"; do
-            if [[ "$res" == cancel* ]]; then
-              # Only a run that a newer run of its concurrency group replaced counts as covered: a run of the same
-              # branch and repository, started after this attempt and before the jobs were canceled, on another commit
-              # or, in a project, the other event on the same one. A run canceled by hand or after its time limit is
-              # red, and so is one on main or a tag, which no run cancels, one from a deleted fork, and one whose time
-              # of cancellation GitHub does not name.
-              if python3 - <<'PY'
-          import json, os, subprocess, sys
-
-          def gh(*args):
-              return json.loads(subprocess.check_output(["gh", "api", *args], text=True))
-
-          repo, run_id, ref = os.environ["GH_REPO"], int(os.environ["RUN_ID"]), os.environ["REF"]
-          if ref == "refs/heads/main" or ref.startswith("refs/tags/"):
-              sys.exit("CI run canceled on main or a tag, where no newer run cancels one: by hand or after its time limit")
-          run = gh(f"repos/{repo}/actions/runs/{run_id}")
-          jobs = gh(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")["jobs"]
-          times = [j["completed_at"] for j in jobs if (j.get("conclusion") or "").startswith("cancel") and j.get("completed_at")]
-          if not times:
-              sys.exit("CI run canceled, and GitHub names no time it was: nothing shows a newer run replaced it")
-          canceled_at = min(times)
-          source = (run.get("head_repository") or {}).get("full_name")
-          if not source:
-              sys.exit("CI run canceled, and GitHub names no repository it came from: nothing shows a newer run replaced it")
-          # In the template a push runs nothing and has a group of its own: only a run of the same event replaces one.
-          # In a project a push and the pull request of its branch share one group, so either replaces the other.
-          template = os.environ.get("TEMPLATE") == "true"
-          event = ["-f", f"event={run['event']}"] if template else []
-          runs = gh(
-              "-X", "GET", f"repos/{repo}/actions/workflows/ci.yml/runs",
-              "-f", f"branch={run['head_branch']}", *event, "-f", "per_page=50",
-          )["workflow_runs"]
-          # A run started again by hand is canceled only by a run that came after this attempt started.
-          since = ""
-          if run.get("run_attempt", 1) > 1:
-              since = run.get("run_started_at") or ""
-              if not since:
-                  sys.exit("CI run started again and canceled, and GitHub names no time this attempt started")
-          newer = [
-              r for r in runs
-              if r["id"] > run_id
-              and (r["event"] == run["event"] or not template)
-              and (r.get("head_repository") or {}).get("full_name") == source
-              and (r["head_sha"] != run["head_sha"] or r["event"] != run["event"])
-              and since <= r["created_at"] <= canceled_at
-          ]
-          if not newer:
-              sys.exit("CI run canceled and not replaced by a newer run: nothing was proven")
-          print(f"CI run canceled because run {newer[0]['id']} of {run['head_branch']} replaced it")
-          PY
-              then
-                exit 0
-              fi
-              exit 1
-            fi
-          done
-          for res in "$PLAN_RESULT" "$PREPARE_RESULT"; do
-            if [[ "$res" != "success" ]]; then
-              echo "Required CI job did not succeed ($res)" >&2
-              exit 1
-            fi
-          done
-          if [[ "$MUTATION_ENABLED" == "true" && "$MUTATION_RESULT" != "success" ]]; then
-            echo "Mutation testing job did not succeed ($MUTATION_RESULT)" >&2
-            exit 1
-          fi
-          if [[ "$MUTATION_ALL" == "true" && "$MUTATION_SCORE_RESULT" != "success" ]]; then
-            echo "Mutation scores job did not succeed ($MUTATION_SCORE_RESULT)" >&2
-            exit 1
-          fi
-          if [[ "$MODE" == "full" && "$FULL_RESULT" != "success" ]]; then
-            echo "Full gates job did not succeed ($FULL_RESULT)" >&2
-            exit 1
-          fi
-          if [[ "$MODE" == "check" && "$CHECK_RESULT" != "success" ]]; then
-            echo "Check gates job did not succeed ($CHECK_RESULT)" >&2
-            exit 1
-          fi
+        run: python3 scripts/workflow.py status

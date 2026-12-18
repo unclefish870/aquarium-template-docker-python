@@ -13,6 +13,11 @@
 # repository variables RELEASE_RUNNER_X86_64 and RELEASE_RUNNER_AARCH64 name them: one label (`release-x64`) or a JSON
 # list of labels (`["self-hosted", "linux", "arm64"]`). Validating the tag and publishing stay on GitHub-hosted
 # runners, so the tag check and the separation of the write permissions stay as they are (REL-07).
+#
+# Every step of more than two lines is a command of `scripts/workflow.py`, which runs the same on a computer. The jobs
+# take it from this workflow's own commit, not from the tag, and keep it outside the checked-out tag: an older tag is
+# released by the steps of the workflow that releases it. The job that publishes runs no code of the repository, so
+# its few lines stay here (SEC-11).
 
 name: Release
 
@@ -71,6 +76,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check out the release steps of this workflow's own commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-steps
+          sparse-checkout: scripts/workflow.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Keep the release steps outside the checked-out tag
+        run: mv .release-steps/scripts/workflow.py "$RUNNER_TEMP/workflow.py" && rm -rf .release-steps
+
       - name: Validate tag, version parity, template guard and CI status
         id: meta
         shell: bash
@@ -82,183 +99,7 @@ jobs:
           IS_PRIVATE: ${{ github.event.repository.private }}
           RUNNER_X86_64: ${{ vars.RELEASE_RUNNER_X86_64 }}
           RUNNER_AARCH64: ${{ vars.RELEASE_RUNNER_AARCH64 }}
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import hashlib, json, os, pathlib, re, subprocess, tomllib
-
-          tag = os.environ["TAG"].strip()
-          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
-          is_template = pathlib.Path(".github/workflows/standards-release.yml").is_file()
-
-          if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", tag):
-              raise SystemExit(f"release: tag {tag!r} is not a valid SemVer tag (REL-08)")
-
-          commit_sha = subprocess.check_output(
-              ["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"], text=True
-          ).strip()
-          head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-          if commit_sha != head_sha:
-              raise SystemExit(f"release: checked out {head_sha}, expected tag commit {commit_sha}")
-
-          version = tag.removeprefix("v")
-          match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?", version)
-          assert match is not None
-          major, minor, patch, stage, num = match.groups()
-          prerelease = stage is not None
-          pep_map = {"alpha": "a", "beta": "b", "rc": "rc"}
-          expected_pep440 = f"{major}.{minor}.{patch}" + (f"{pep_map[stage]}{num}" if stage else "")
-
-          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
-          proj_ver = str(pyproject["project"]["version"])
-          if proj_ver != expected_pep440:
-              raise SystemExit(
-                  f"release: pyproject.toml version is {proj_ver!r}, expected {expected_pep440!r} for {tag}"
-              )
-          program = str(pyproject["project"]["name"])
-          image_name = os.environ["GH_REPO"].lower()
-
-          targets = tomllib.loads(pathlib.Path("config/build/targets.toml").read_text(encoding="utf-8"))
-          arches = list(targets["toolchain"]["architectures"])
-
-          def runner(variable, hosted):
-              """The runner of an architecture: GitHub-hosted, or the labels the repository variable names."""
-              value = os.environ.get(variable, "").strip()
-              if not value:
-                  return hosted
-              try:
-                  labels = json.loads(value) if value.startswith("[") else [value]
-              except ValueError:
-                  labels = None
-              if not (
-                  isinstance(labels, list)
-                  and labels
-                  and all(isinstance(label, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", label) for label in labels)
-              ):
-                  raise SystemExit(
-                      f"release: {variable} is neither a runner label nor a JSON list of labels: {value!r} (REL-07)"
-                  )
-              return labels[0] if len(labels) == 1 else labels
-
-          runner_map = {
-              "x86_64": {
-                  "arch": "x86_64",
-                  "runner": runner("RUNNER_X86_64", "ubuntu-24.04"),
-                  "platform": "linux/amd64",
-              },
-              "aarch64": {
-                  "arch": "aarch64",
-                  "runner": runner("RUNNER_AARCH64", "ubuntu-24.04-arm"),
-                  "platform": "linux/arm64",
-              },
-          }
-          chosen = [runner_map[a] for a in arches if a in runner_map]
-          if not chosen:
-              raise SystemExit(f"release: unsupported [toolchain].architectures: {arches}")
-
-          full_matrix = [
-              {**entry, "part": part}
-              for entry in chosen
-              for part in ("checks", "tests", "browser", "image")
-          ]
-          gates_toml = pathlib.Path("config/build/gates.toml")
-          gates = tomllib.loads(gates_toml.read_text(encoding="utf-8")) if gates_toml.is_file() else {}
-          depth = str(gates.get("depth", "standard"))
-
-          # The image tags X.Y, X and latest and GitHub's "Latest" move only to the highest stable version of
-          # their line: a later patch of an older line keeps them where they are (REL-08).
-          current = (int(major), int(minor), int(patch))
-          stable = [
-              tuple(int(n) for n in m.groups())
-              for t in subprocess.check_output(["git", "tag", "--list", "v*"], text=True).split()
-              if (m := re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", t))
-          ]
-          latest = not prerelease and all(v <= current for v in stable)
-          major_latest = not prerelease and all(v <= current for v in stable if v[0] == current[0])
-          minor_latest = not prerelease and all(v <= current for v in stable if v[:2] == current[:2])
-
-          digest = hashlib.sha256()
-          for rel in (
-              "Dockerfile",
-              "config/build/targets.toml",
-              "uv.lock",
-              "frontend/package-lock.json",
-              "frontend/.npmrc",
-              "src/native/scratchvfs.c",
-          ):
-              p = pathlib.Path(rel)
-              if p.is_file():
-                  digest.update(rel.encode())
-                  digest.update(p.read_bytes())
-          lock_hash = digest.hexdigest()[:16]
-
-          should_run = (not is_template) or dry_run
-          publish = (not is_template) and (not dry_run)
-          if is_template and not dry_run:
-              print("::notice::Template repository detected; skipping user release workflow (use standards-release.yml).", file=os.sys.stderr)
-
-          green_sha = ""
-          if should_run:
-              try:
-                  green_sha = subprocess.check_output(
-                      [
-                          "gh", "api", "-X", "GET",
-                          f"repos/{os.environ['GH_REPO']}/actions/workflows/ci.yml/runs",
-                          "-f", "branch=main", "-f", "event=push", "-f", "status=success", "-f", "per_page=1",
-                          "--jq", ".workflow_runs[0].head_sha // \"\"",
-                      ],
-                      text=True,
-                  ).strip()
-              except (OSError, subprocess.CalledProcessError):
-                  green_sha = ""
-
-          # A dry run, too, takes the green CI run of the tag instead of running the gates again.
-          gates_already_green = False
-          if should_run:
-              try:
-                  raw = subprocess.check_output(
-                      [
-                          "gh",
-                          "api",
-                          "-X",
-                          "GET",
-                          f"repos/{os.environ['GH_REPO']}/actions/workflows/ci.yml/runs",
-                          "-f",
-                          f"head_sha={commit_sha}",
-                          "-f",
-                          "event=push",
-                          "-f",
-                          "status=completed",
-                      ],
-                      text=True,
-                  )
-                  runs = json.loads(raw).get("workflow_runs", [])
-                  gates_already_green = any(
-                      r.get("conclusion") == "success" and r.get("head_branch") == tag
-                      for r in runs
-                  )
-              except Exception:
-                  gates_already_green = False
-
-          print(f"should_run={'true' if should_run else 'false'}")
-          print(f"publish={'true' if publish else 'false'}")
-          print(f"tag={tag}")
-          print(f"commit_sha={commit_sha}")
-          print(f"depth={depth}")
-          print(f"green_sha={green_sha}")
-          print(f"latest={'true' if latest else 'false'}")
-          print(f"major_latest={'true' if major_latest else 'false'}")
-          print(f"minor_latest={'true' if minor_latest else 'false'}")
-          print(f"version={version}")
-          print(f"major={major}")
-          print(f"minor={minor}")
-          print(f"prerelease={'true' if prerelease else 'false'}")
-          print(f"program={program}")
-          print(f"image_name={image_name}")
-          print(f"lock_hash={lock_hash}")
-          print(f"arch_matrix={json.dumps(chosen)}")
-          print(f"full_matrix={json.dumps(full_matrix)}")
-          print(f"gates_already_green={'true' if gates_already_green else 'false'}")
-          PY
+        run: python3 "$RUNNER_TEMP/workflow.py" release-plan >> "$GITHUB_OUTPUT"
 
       - name: Extract release notes from CHANGELOG.md
         if: steps.meta.outputs.should_run == 'true'
@@ -269,55 +110,7 @@ jobs:
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
           IS_PRIVATE: ${{ github.event.repository.private }}
           REPO: ${{ github.repository }}
-        run: |
-          python3 - <<'PY'
-          import os, pathlib, re, tomllib
-
-          version = os.environ["VERSION"]
-          tag = os.environ["TAG"]
-          prerelease = os.environ["PRERELEASE"] == "true"
-          is_private = os.environ["IS_PRIVATE"] == "true"
-          repo = os.environ["REPO"]
-
-          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
-          repo_meta = pyproject.get("tool", {}).get("app", {}).get("repository", {})
-          desc_en = str(repo_meta.get("description_en") or pyproject["project"].get("description", "")).strip()
-
-          changelog = pathlib.Path("CHANGELOG.md")
-          if not changelog.is_file():
-              raise SystemExit("release: CHANGELOG.md is missing (REL-07, REL-08)")
-          heading_re = re.compile(r"^##\s+\[?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?")
-          section_lines: list[str] = []
-          inside = False
-          for line in changelog.read_text(encoding="utf-8").splitlines(keepends=True):
-              if m := heading_re.match(line):
-                  if inside:
-                      break
-                  inside = m.group(1) == version
-                  if inside:
-                      section_lines.append(line)
-              elif inside:
-                  section_lines.append(line)
-          section = "".join(section_lines).strip()
-          if not section:
-              raise SystemExit(f"release: CHANGELOG.md has no section for {version} (REL-07)")
-
-          parts = []
-          if desc_en:
-              parts.append(desc_en)
-          if prerelease:
-              parts.append(
-                  "> **Pre-release:** This version is a pre-release; commands, settings or behavior may still change before the final release."
-              )
-          parts.append(section)
-          if is_private:
-              parts.append(
-                  "_Note: Artifact attestations are skipped because this repository is private (GitHub Free/Pro/Team plans support attestations for public repositories only)._"
-              )
-          parts.append(f"All versions: [CHANGELOG.md](https://github.com/{repo}/blob/{tag}/CHANGELOG.md)")
-          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "release-notes.md"
-          out.write_text("\n\n".join(parts) + "\n", encoding="utf-8")
-          PY
+        run: python3 "$RUNNER_TEMP/workflow.py" release-notes
 
       - name: Upload release notes artifact
         if: steps.meta.outputs.should_run == 'true'
@@ -340,27 +133,27 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.validate.outputs.full_matrix) }}
     steps:
-      - name: Free runner disk space and check available space
-        shell: bash
-        run: |
-          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          # Only a GitHub-hosted runner is cleared: a runner of the project's own keeps what is installed on it.
-          if [[ $RUNNER_ENVIRONMENT == github-hosted ]] && ((avail_kb < 20971520)); then
-            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          fi
-          df -h /
-          if ((avail_kb < 12582912)); then
-            echo "release: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
-            exit 1
-          fi
-
       - name: Check out the validated tag commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.validate.outputs.commit_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check out the release steps of this workflow's own commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-steps
+          sparse-checkout: scripts/workflow.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Keep the release steps outside the checked-out tag
+        run: mv .release-steps/scripts/workflow.py "$RUNNER_TEMP/workflow.py" && rm -rf .release-steps
+
+      - name: Free runner disk space and check available space
+        run: python3 "$RUNNER_TEMP/workflow.py" disk release
 
       - name: Fetch archived toolchain files
         env:
@@ -369,12 +162,7 @@ jobs:
 
       - name: Resolve dev and app image names
         id: img
-        shell: bash
-        run: |
-          dev_image=$(docker compose -f compose.dev.yaml config --images dev)
-          app_image=$(docker compose config --images app)
-          echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
-          echo "app_image=$app_image" >> "$GITHUB_OUTPUT"
+        run: python3 "$RUNNER_TEMP/workflow.py" images
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -408,13 +196,7 @@ jobs:
         shell: bash
         env:
           GREEN_SHA: ${{ needs.validate.outputs.green_sha }}
-        run: |
-          if [[ -n "$GREEN_SHA" ]] && git merge-base --is-ancestor "$GREEN_SHA" HEAD 2>/dev/null; then
-            core_green=$(git rev-parse --git-path aquarium/core-green)
-            mkdir -p "$(dirname "$core_green")"
-            git rev-parse "${GREEN_SHA}^{tree}" > "$core_green"
-            echo "Aquarium Core's tests compare with $GREEN_SHA, the last green run on main"
-          fi
+        run: python3 "$RUNNER_TEMP/workflow.py" core-green
 
       - name: Run full gate slice at the project's depth
         env:
@@ -442,27 +224,27 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.validate.outputs.arch_matrix) }}
     steps:
-      - name: Free runner disk space and check available space
-        shell: bash
-        run: |
-          avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          # Only a GitHub-hosted runner is cleared: a runner of the project's own keeps what is installed on it.
-          if [[ $RUNNER_ENVIRONMENT == github-hosted ]] && ((avail_kb < 20971520)); then
-            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-            avail_kb=$(df -k --output=avail / | tail -n 1 | tr -d ' ')
-          fi
-          df -h /
-          if ((avail_kb < 12582912)); then
-            echo "release: less than 12 GiB free on / ($((avail_kb / 1048576)) GiB available)" >&2
-            exit 1
-          fi
-
       - name: Check out the validated tag commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.validate.outputs.commit_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check out the release steps of this workflow's own commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-steps
+          sparse-checkout: scripts/workflow.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Keep the release steps outside the checked-out tag
+        run: mv .release-steps/scripts/workflow.py "$RUNNER_TEMP/workflow.py" && rm -rf .release-steps
+
+      - name: Free runner disk space and check available space
+        run: python3 "$RUNNER_TEMP/workflow.py" disk release
 
       - name: Fetch archived toolchain files
         env:
@@ -495,10 +277,7 @@ jobs:
 
       - name: Resolve dev image name
         id: img
-        shell: bash
-        run: |
-          dev_image=$(docker compose -f compose.dev.yaml config --images dev)
-          echo "dev_image=$dev_image" >> "$GITHUB_OUTPUT"
+        run: python3 "$RUNNER_TEMP/workflow.py" images
 
       - name: Load dev image from cache for syft
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -521,20 +300,7 @@ jobs:
           IMAGE_NAME: ${{ needs.validate.outputs.image_name }}
           ARCH: ${{ matrix.arch }}
           DEV_IMAGE: ${{ steps.img.outputs.dev_image }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/release-assets"
-          arch_label=$([[ "$ARCH" == "aarch64" ]] && echo "arm64" || echo "x86-64")
-          tar_path="$RUNNER_TEMP/release-assets/${PROGRAM}-${TAG}-linux-${arch_label}.tar"
-          sbom_path="$RUNNER_TEMP/release-assets/${PROGRAM}-${TAG}-linux-${arch_label}.spdx.json"
-          docker save -o "$tar_path" "ghcr.io/${IMAGE_NAME}:${VERSION}"
-          # Extract syft from the dev image of the same lock files to generate the SBOM of the saved archive.
-          cid=$(docker create "$DEV_IMAGE" true)
-          docker cp "$cid:/opt/tools/bin/syft" "$RUNNER_TEMP/syft"
-          docker rm "$cid" >/dev/null
-          chmod 0755 "$RUNNER_TEMP/syft"
-          "$RUNNER_TEMP/syft" "docker-archive:${tar_path}" -o "spdx-json=${sbom_path}"
-          test -s "$tar_path"
-          test -s "$sbom_path"
+        run: python3 "$RUNNER_TEMP/workflow.py" export
 
       - name: Push architecture image by digest
         id: push
@@ -576,13 +342,7 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest || steps.push_retry.outputs.digest }}
           ARCH: ${{ matrix.arch }}
-        run: |
-          if [[ -z "$DIGEST" ]]; then
-            echo "release: pushed image digest is empty" >&2
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/release-assets/digests"
-          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/release-assets/digests/${ARCH}.digest"
+        run: python3 "$RUNNER_TEMP/workflow.py" digest
 
       - name: Upload architecture release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

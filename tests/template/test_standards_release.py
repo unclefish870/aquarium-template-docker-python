@@ -684,7 +684,17 @@ def _ci_check(
         "GH_FAKE_JOBS": jobs,
     }
     done = subprocess.run(  # noqa: S603 - the step of the workflow on a temporary repository
-        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],  # noqa: S607 - bash as on GitHub
+        [  # noqa: S607 - bash as on GitHub, with the script of this repository
+            "bash",
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            step["run"].replace(
+                "scripts/standards_release.py", str(ROOT / "scripts/standards_release.py")
+            ),
+        ],
         cwd=repo,
         env=env,
         capture_output=True,

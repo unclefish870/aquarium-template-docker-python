@@ -227,7 +227,8 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
         (["fast", "--part", "checks"], "--part is only valid with check, full or mutation"),
         (
             ["check", "--part", "tests"],
-            "part tests of check is not unit, integration, pruned, image, static or unit-K/N",
+            "part tests of check is not unit, integration, pruned, image, static, heavy, serial, "
+            "unit-K/N or int-K/N",
         ),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
         (
@@ -529,10 +530,8 @@ def test_every_mutation_shard_of_the_ci_is_a_part_the_gates_take() -> None:
         r"\[\[ \$PART =~ \^\((python\|python-[^)]*)\)\$ \]\]", GATES.read_text(encoding="utf-8")
     )
     assert pattern is not None
-    ci = blocks.ROOT / ".github" / "workflows" / "ci.yml"
-    if not ci.is_file():
-        pytest.skip("no CI here")
-    shards = re.findall(r'"((?:python|frontend)-\d+/\d+)"', ci.read_text(encoding="utf-8"))
+    workflow = blocks.ROOT / "scripts" / "workflow.py"
+    shards = re.findall(r'"((?:python|frontend)-\d+/\d+)"', workflow.read_text(encoding="utf-8"))
     assert shards
     assert [shard for shard in shards if not re.fullmatch(f"(?:{pattern[1]})", shard)] == []
 
