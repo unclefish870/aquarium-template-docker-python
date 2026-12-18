@@ -255,13 +255,15 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   on the same one. A run canceled by hand or after its time limit is red, and so is one whose time of cancellation or
   repository GitHub does not name. Runs on `main` and tags are never canceled: a canceled one is red.
 
-- **Steps as a script:** every step of the workflows with more than two lines is a command of
-  `scripts/workflow.py`, which runs the same on a computer with the step's variables; `release.yml` takes it from its
-  own commit, so that an older tag is released by the steps of the workflow that releases it. Only the job that
-  publishes keeps its few lines: it runs no code of the repository (SEC-11). A failed job uploads its logs as the
-  artifact `logs-*` (containers, the runner, the failed tests); a run started by hand with `debug` opens, in a failed
-  job, a terminal on the runner for 15 minutes, for the one who started it and only with their SSH keys on GitHub.
-  The agent reproduces a red job locally first and asks the user before a run with `debug` (`docs/development.md`).
+- **Steps as a script:** every step of the workflows with more than two lines is a command of `scripts/workflow.py`,
+  which runs the same on a computer with the step's variables; `release.yml` takes it from its own commit, so that an
+  older tag is released by the steps of the workflow that releases it, and a job that may only read runs it before it
+  checks out the tag, never after (the tag's code never runs beside it where the cache of the default branch can be
+  written). Only the job that publishes keeps its few lines: it runs no code of the repository (SEC-11). A failed job
+  uploads its logs as the artifact `logs-*` (containers, the runner, the failed tests); a run started by hand with
+  `debug` opens, in a failed job, a terminal on the runner for 15 minutes, for the one who started it and only with
+  their SSH keys on GitHub. The agent reproduces a red job locally first and asks the user before a run with `debug`
+  (`docs/development.md`).
 
 Without GitHub CI the agent runs the same gates locally and names any architecture it could not check (REV-03).
 

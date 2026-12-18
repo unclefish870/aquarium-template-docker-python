@@ -16,8 +16,10 @@
 #
 # Every step of more than two lines is a command of `scripts/workflow.py`, which runs the same on a computer. The jobs
 # take it from this workflow's own commit, not from the tag, and keep it outside the checked-out tag: an older tag is
-# released by the steps of the workflow that releases it. The job that publishes runs no code of the repository, so
-# its few lines stay here (SEC-11).
+# released by the steps of the workflow that releases it. The gates and the build free the disk with it before they
+# check out the tag; what the gates need of it (the image names, Aquarium Core's green state) the job that validates
+# the tag works out, so the gates, which may only read, run the tag's code and never this script beside it. The job
+# that publishes runs no code of the repository, so its few lines stay here (SEC-11).
 
 name: Release
 
@@ -68,6 +70,9 @@ jobs:
       arch_matrix: ${{ steps.meta.outputs.arch_matrix }}
       full_matrix: ${{ steps.meta.outputs.full_matrix }}
       gates_already_green: ${{ steps.meta.outputs.gates_already_green }}
+      dev_image: ${{ steps.img.outputs.dev_image }}
+      app_image: ${{ steps.img.outputs.app_image }}
+      core_green_tree: ${{ steps.core.outputs.core_green_tree }}
     steps:
       - name: Check out repository at requested tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,6 +106,18 @@ jobs:
           RUNNER_AARCH64: ${{ vars.RELEASE_RUNNER_AARCH64 }}
         run: python3 "$RUNNER_TEMP/workflow.py" release-plan >> "$GITHUB_OUTPUT"
 
+      - name: Resolve dev and app image names
+        id: img
+        if: steps.meta.outputs.should_run == 'true'
+        run: python3 "$RUNNER_TEMP/workflow.py" images
+
+      - name: Find Aquarium Core's green state for the release gates
+        id: core
+        if: steps.meta.outputs.should_run == 'true'
+        env:
+          GREEN_SHA: ${{ steps.meta.outputs.green_sha }}
+        run: python3 "$RUNNER_TEMP/workflow.py" release-core-green
+
       - name: Extract release notes from CHANGELOG.md
         if: steps.meta.outputs.should_run == 'true'
         shell: bash
@@ -133,13 +150,6 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.validate.outputs.full_matrix) }}
     steps:
-      - name: Check out the validated tag commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.validate.outputs.commit_sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Check out the release steps of this workflow's own commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -155,14 +165,17 @@ jobs:
       - name: Free runner disk space and check available space
         run: python3 "$RUNNER_TEMP/workflow.py" disk release
 
+      - name: Check out the validated tag commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Fetch archived toolchain files
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: scripts/update_toolchain fetch
-
-      - name: Resolve dev and app image names
-        id: img
-        run: python3 "$RUNNER_TEMP/workflow.py" images
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -174,7 +187,7 @@ jobs:
           target: dev
           build-contexts: |
             toolchain=./toolchain
-          tags: ${{ steps.img.outputs.dev_image }}
+          tags: ${{ needs.validate.outputs.dev_image }}
           load: true
           cache-from: |
             type=gha,scope=dev-${{ matrix.arch }}-${{ needs.validate.outputs.lock_hash }}
@@ -187,16 +200,16 @@ jobs:
           target: runtime
           build-contexts: |
             toolchain=./toolchain
-          tags: ${{ steps.img.outputs.app_image }}
+          tags: ${{ needs.validate.outputs.app_image }}
           load: true
           cache-from: |
             type=gha,scope=dev-${{ matrix.arch }}-${{ needs.validate.outputs.lock_hash }}
 
       - name: Record the last green run on main as Aquarium Core's green state
-        shell: bash
+        if: needs.validate.outputs.core_green_tree != ''
         env:
-          GREEN_SHA: ${{ needs.validate.outputs.green_sha }}
-        run: python3 "$RUNNER_TEMP/workflow.py" core-green
+          TREE: ${{ needs.validate.outputs.core_green_tree }}
+        run: path=$(git rev-parse --git-path aquarium/core-green) && mkdir -p "${path%/*}" && echo "$TREE" > "$path"
 
       - name: Run full gate slice at the project's depth
         env:
@@ -224,13 +237,6 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.validate.outputs.arch_matrix) }}
     steps:
-      - name: Check out the validated tag commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.validate.outputs.commit_sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Check out the release steps of this workflow's own commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -245,6 +251,13 @@ jobs:
 
       - name: Free runner disk space and check available space
         run: python3 "$RUNNER_TEMP/workflow.py" disk release
+
+      - name: Check out the validated tag commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Fetch archived toolchain files
         env:
@@ -275,10 +288,6 @@ jobs:
           cache-from: |
             type=gha,scope=dev-${{ matrix.arch }}-${{ needs.validate.outputs.lock_hash }}
 
-      - name: Resolve dev image name
-        id: img
-        run: python3 "$RUNNER_TEMP/workflow.py" images
-
       - name: Load dev image from cache for syft
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -287,7 +296,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-contexts: |
             toolchain=./toolchain
-          tags: ${{ steps.img.outputs.dev_image }}
+          tags: ${{ needs.validate.outputs.dev_image }}
           load: true
           cache-from: type=gha,scope=dev-${{ matrix.arch }}-${{ needs.validate.outputs.lock_hash }}
 
@@ -299,7 +308,7 @@ jobs:
           VERSION: ${{ needs.validate.outputs.version }}
           IMAGE_NAME: ${{ needs.validate.outputs.image_name }}
           ARCH: ${{ matrix.arch }}
-          DEV_IMAGE: ${{ steps.img.outputs.dev_image }}
+          DEV_IMAGE: ${{ needs.validate.outputs.dev_image }}
         run: python3 "$RUNNER_TEMP/workflow.py" export
 
       - name: Push architecture image by digest

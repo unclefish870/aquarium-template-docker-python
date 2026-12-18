@@ -112,6 +112,73 @@ def test_the_release_runs_the_steps_of_its_own_commit_outside_the_tag() -> None:
         assert "scripts/workflow.py" not in runs.replace(".release-steps/scripts/workflow.py", "")
 
 
+def test_the_release_gates_run_no_step_of_the_script_beside_the_tag() -> None:
+    """A job that checks out the tag runs the script and frees the disk before the tag; one that
+    may only read runs none of its steps after the tag, so the tag's code and the script never meet
+    where the cache of the default branch could be written (CodeQL actions/cache-poisoning)."""
+    path = WORKFLOWS / "release.yml"
+    if not path.is_file():
+        pytest.skip("no release workflow here (REL-11)")
+    tag_ref = "${{ needs.validate.outputs.commit_sha }}"
+    jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    checked = []
+    for job_id, job in jobs.items():
+        refs = [step.get("with", {}).get("ref") for step in job["steps"]]
+        if tag_ref not in refs:
+            continue
+        checked.append(job_id)
+        tag = refs.index(tag_ref)
+        names = [step.get("name") for step in job["steps"]]
+        before = names[:tag]
+        assert before[-3:] == [
+            "Check out the release steps of this workflow's own commit",
+            "Keep the release steps outside the checked-out tag",
+            "Free runner disk space and check available space",
+        ], job_id
+        writes = any(str(level).endswith("write") for level in job["permissions"].values())
+        after = [step.get("run", "") for step in job["steps"][tag + 1 :]]
+        if not writes:
+            assert [run for run in after if "workflow.py" in run] == [], job_id
+    assert checked == ["gates", "build"]
+
+
+def test_the_release_gates_record_core_green_as_the_ci_does(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The job that validates the tag finds the tree, the gates write it with git alone."""
+    path = WORKFLOWS / "release.yml"
+    if not path.is_file():
+        pytest.skip("no release workflow here (REL-11)")
+    jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    record = next(
+        step
+        for step in jobs["gates"]["steps"]
+        if step.get("name") == "Record the last green run on main as Aquarium Core's green state"
+    )
+    assert record["if"] == "needs.validate.outputs.core_green_tree != ''"
+    assert record["env"] == {"TREE": "${{ needs.validate.outputs.core_green_tree }}"}
+    outputs = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+
+    def tree_of(green_sha: str) -> str:
+        outputs.write_text("", encoding="utf-8")
+        monkeypatch.setenv("GREEN_SHA", green_sha)
+        assert workflow.main(["release-core-green"]) == 0
+        return outputs.read_text(encoding="utf-8").removeprefix("core_green_tree=").strip()
+
+    assert tree_of("1" * 40) == ""
+    tree = tree_of(_git(repo, "rev-parse", "main"))
+    workflow.main(["core-green"])
+    assert tree == _recorded(repo, "core-green") == _tree(repo, "main")
+    shutil.rmtree(repo / ".git" / "aquarium")
+    subprocess.run(  # noqa: S603 - the step's own line, on a temporary repository
+        ["bash", "-e", "-c", record["run"]],  # noqa: S607 - bash from PATH
+        env={**os.environ, "TREE": tree},
+        check=True,
+    )
+    assert _recorded(repo, "core-green") == _tree(repo, "main")
+
+
 def test_the_ci_runs_the_steps_of_its_own_commit() -> None:
     path = WORKFLOWS / "ci.yml"
     if not path.is_file():

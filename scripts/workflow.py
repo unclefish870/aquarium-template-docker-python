@@ -21,11 +21,15 @@ that an older tag is released by the steps of the workflow that releases it:
 
     release-plan   checks the tag and the versions, and plans the release (stdout)
     release-notes  writes the release notes of the tag from CHANGELOG.md to RUNNER_TEMP
+    release-core-green
+                   the tree of the last green run on main, for the gates of the release
     export         saves the image as a loadable archive and its SPDX SBOM to RUNNER_TEMP
     digest         keeps the digest of the image pushed for an architecture
 
 The job that publishes runs no code of the repository (SEC-11): its few lines stay in the
-workflow.
+workflow. The gates of a release run none of these steps after they check out the tag: whatever
+they need of this script, the job that validates the tag has worked out before, so the tag's code
+never runs beside this script in a job that can write to the cache of the default branch.
 """
 
 from __future__ import annotations
@@ -496,12 +500,27 @@ def green() -> int:
     return 0
 
 
-def core_green() -> int:
-    """Records the last green run on main as Aquarium Core's green state (QUA-14)."""
+def _core_green_sha() -> str:
+    """The last green run on main, when it is in the history checked out."""
     green_sha = _env("GREEN_SHA")
     if green_sha and _is_ancestor(green_sha):
-        _record_tree(green_sha, "core-green")
         _say(f"Aquarium Core's tests compare with {green_sha}, the last green run on main")
+        return green_sha
+    return ""
+
+
+def core_green() -> int:
+    """Records the last green run on main as Aquarium Core's green state (QUA-14)."""
+    green_sha = _core_green_sha()
+    if green_sha:
+        _record_tree(green_sha, "core-green")
+    return 0
+
+
+def release_core_green() -> int:
+    """The tree `core-green` records, for the gates of a release to write without this script."""
+    green_sha = _core_green_sha()
+    _output("core_green_tree", _git("rev-parse", f"{green_sha}^{{tree}}") if green_sha else "")
     return 0
 
 
@@ -921,6 +940,7 @@ _STEPS: dict[str, Callable[[], int]] = {
     "terminal": terminal,
     "release-plan": release_plan,
     "release-notes": release_notes,
+    "release-core-green": release_core_green,
     "export": export,
     "digest": digest,
 }
