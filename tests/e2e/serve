@@ -638,9 +638,26 @@ check "below a base path the OAuth metadata at the root name it, MCP answers the
   oauth_below_the_base_path
 # aquarium:end block external-access
 
+memory_sample() {  # container: one line of what the watcher wrote and what the cgroup holds now, for memory_short
+  # Small commands only (sh, grep, sed): a Python in the container would take memory the test holds short. The age
+  # of the watcher's state shows whether it still measures; `pgmajfault` and `workingset_refault_file` show whether
+  # the processes read their code from disk again and again.
+  local age
+  age=$(docker exec "$1" sh -c 'echo $(($(date +%s) - $(stat -c %Y /run/aquarium/watcher/state.json)))' 2>&1) || true
+  docker exec "$1" sh -c '
+    state=/run/aquarium/watcher/state.json g=/sys/fs/cgroup
+    echo "age=${1}s" \
+      $(grep -oE "\"(stage|memory_used|need|exhausted|memory_pressure)\": [^,}]*" $state | tr -d "\" ") \
+      $(sed -n "s/^\(anon\|shmem\|file\|pgmajfault\|workingset_refault_file\) \(.*\)/\1=\2/p" $g/memory.stat) \
+      $(sed -n "s/^\(max\|oom\|oom_kill\) \(.*\)/\1=\2/p" $g/memory.events) \
+      $(sed -n "s/^some avg10=\([^ ]*\).*/psi10=\1/p" $g/memory.pressure 2>/dev/null)' sh "$age" 2>&1 || true
+}
+
 memory_short() {  # CTR-16: above 85% of the limit the caches give first, then a minute later stage 1
-  local container=$1 limit program parts value
+  local container=$1 limit program parts value samples second start=$SECONDS
   limit=$(docker exec "$container" cat /sys/fs/cgroup/memory.max)
+  samples="page size $(docker exec "$container" getconf PAGESIZE 2>&1)"$'\n'
+  samples+="t=0 before the ballast: $(memory_sample "$container")"$'\n'
   # The program counts what the container cannot give back, `anon` and `shmem` (CTR-16), not the page cache and not
   # what the kernel holds. The ballast takes exactly that share to 90%, well above the 85% of the stage whatever the
   # page cache holds at that moment (it differs from run to run); the kernel gives the page cache back before it
@@ -680,7 +697,10 @@ while time.monotonic() < end:
     echo "a stage before the caches gave"
     return 1
   fi
-  for _ in $(seq 120); do
+  for second in $(seq 120); do
+    # Every 5 seconds a sample, shown when the stage does not come: whether memory stayed short in every reading
+    # of the minute the stage waits for, and whether the watcher kept measuring.
+    ((second % 5 == 1)) && samples+="t=$((SECONDS - start)) $(memory_sample "$container")"$'\n'
     if log_has "$container" 'event=memory_stage.*stage=1'; then
       # The ballast ends first: each command in the container is a parent and a child of its own, room that 1 GiB
       # at 93% lacks; the stage stays (back up only after ten minutes of relief).
@@ -690,15 +710,10 @@ while time.monotonic() < end:
     fi
     sleep 1
   done
-  # What the program measured and what the container held, so that the cause shows in the log of the run.
-  echo "no stage 1 within 120 s; the watcher's capacity and the container's memory:"
-  docker exec "$container" python3 -c "
-import json
-state = json.load(open('/run/aquarium/watcher/state.json')).get('capacity', {})
-keys = ('stage', 'memory_used', 'memory_limit', 'memory_pressure', 'caches_reclaimable', 'last')
-print({key: state.get(key) for key in keys})
-" || true
-  docker exec "$container" sed -n 's/^\(anon\|shmem\|file\) //p' /sys/fs/cgroup/memory.stat | paste -sd ' ' || true
+  # What the program measured and what the container held over the time, so that the cause shows in the log.
+  echo "no stage 1 within 120 s (limit $limit); what the watcher wrote and the container held, every 5 seconds:"
+  samples+="t=$((SECONDS - start)) at the end: $(memory_sample "$container")"
+  echo "$samples"
   end_ballast "$container"
   return 1
 }
