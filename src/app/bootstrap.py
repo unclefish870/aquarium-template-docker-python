@@ -1181,17 +1181,22 @@ class Bootstrap:
         Their migrations run once the backup is wired. Django is set up for every process with
         the databases, `serve` itself, `--help`, `--version` and `health` left out.
         """
-        if options.django and not options.peek_settings:
+        django = options.django and not options.peek_settings
+        if django:
             django_setup.setup(_django_core(paths, settings, meter))
-        reference = Bootstrap._reference_database(paths)
+        reference = Bootstrap._reference_database(paths, apart=not django)
         core = Database(paths.core_db, paths.locks, reference=reference, waits=meter)
         return core, Database(paths.program_db, paths.locks, waits=meter)
 
     @staticmethod
-    def _reference_database(paths: AppPaths) -> Path:
-        """The reference database; the dev container builds it when it is missing or outdated."""
+    def _reference_database(paths: AppPaths, *, apart: bool) -> Path:
+        """The reference database; the dev container builds it when it is missing or outdated.
+
+        A process without the program's Django builds it in a process of its own, so that it
+        keeps no Django of the reference database alone for a later start (platform/reference).
+        """
         if paths.development:
-            reference_db.refresh(paths.seed, paths.reference_db)
+            reference_db.refresh(paths.seed, paths.reference_db, apart=apart)
         return paths.reference_db
 
     @staticmethod

@@ -3,6 +3,7 @@
 import os
 import sqlite3
 import subprocess
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -122,6 +123,68 @@ def test_it_is_built_when_missing_or_older_than_a_source(tmp_path: Path) -> None
     built = target.stat().st_mtime_ns
     reference.refresh(seeds, target)  # up to date: untouched
     assert target.stat().st_mtime_ns == built
+
+
+def test_a_process_without_the_programs_django_builds_apart_and_sets_none_up(
+    tmp_path: Path,
+) -> None:
+    """`health`, `serve` and the deputy of a command line set up no Django of the program; one
+    set up for the build alone would refuse the program's models to a later start in the same
+    process (the dev container, a fresh checkout)."""
+    seeds = _seeds(tmp_path, {"media_type.csv": "extension,media_type\na,x/a\n"})
+    target = tmp_path / "r.sqlite"
+    script = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from app.platform import reference\n"
+        "reference.refresh(Path(sys.argv[1]), Path(sys.argv[2]), apart=True)\n"
+        "conf = sys.modules.get('django.conf')\n"
+        "print(bool(conf and conf.settings.configured))\n"
+    )
+    done = subprocess.run(  # noqa: S603 - this interpreter on a fixed script
+        [sys.executable, "-c", script, str(seeds), str(target)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.strip() == "False"
+    assert _codes(target) == ["a"]
+
+
+def test_a_build_apart_is_reported_as_the_program_s_own(
+    tmp_path: Path, events: pytest.LogCaptureFixture
+) -> None:
+    seeds = _seeds(tmp_path, {"media_type.csv": "extension,media_type\na,x/a\nb,x/b\n"})
+    target = tmp_path / "r.sqlite"
+    reference.refresh(seeds, target, apart=True)
+    assert _codes(target) == ["a", "b"]
+    built = [record for record in events.records if record.msg == Event.REFERENCE_BUILT]
+    assert [(record.file, record.rows) for record in built] == [(str(target), 2)]  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        {"unknown.csv": "code\nx\n"},
+        {"media_type.csv": "extension,color\nx,red\n"},
+        {"media_type.csv": "extension,media_type\nx,\n"},
+    ],
+)
+def test_a_build_apart_fails_as_the_build_in_this_process_does(
+    tmp_path: Path, seed: dict[str, str]
+) -> None:
+    seeds = _seeds(tmp_path, seed)
+    with pytest.raises((ConfigError, DatabaseError)) as here:
+        reference.build(seeds, tmp_path / "here.sqlite")
+    with pytest.raises((ConfigError, DatabaseError)) as apart:
+        reference.refresh(seeds, tmp_path / "apart.sqlite", apart=True)
+    assert type(apart.value) is type(here.value)
+    assert apart.value.message_key == here.value.message_key
+    expected = {name: str(value) for name, value in here.value.params.items()}
+    if isinstance(here.value, DatabaseError):
+        expected["file"] = str(tmp_path / "apart.sqlite")  # the file it builds
+    assert apart.value.params == expected
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["seed"]
 
 
 def test_a_database_changed_directly_is_kept_and_reported(
