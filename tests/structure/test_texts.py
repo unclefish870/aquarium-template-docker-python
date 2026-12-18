@@ -349,16 +349,19 @@ def _code_naming_keys() -> str:
 
 
 def _unused(keys: list[str], code: str) -> list[str]:
-    """The keys no code names, whole or as the start of a key it builds (`f"cli.job_{state}"`)."""
+    """The keys no code names, whole or as the start of a key it builds (`f"cli.job_{state}"`).
+
+    The code is read once: the names it holds, without a dot at their end, and the quoted starts
+    a key is built from (followed by `${`, `{` or the closing quote); then each key is looked up.
+    """
+    named = {run.rstrip(".") for run in re.findall(r"(?<![\w.])[\w.]+", code)}
+    built = set(re.findall(r"""["'`]([\w.]+)(?=\$\{|\{|["'`])""", code))
     unused = []
     for key in keys:
-        if re.search(rf"(?<![\w.]){re.escape(key)}(?!\w|\.\w)", code):
+        if key in named:
             continue
         starts = [key[: cut.end()] for cut in re.finditer(r"[._]", key)]
-        if not any(
-            re.search(rf"""["'`]{re.escape(start)}(?:\$\{{|\{{|["'`]\s*\+|["'`])""", code)
-            for start in starts
-        ):
+        if not any(start in built for start in starts):
             unused.append(key)
     return unused
 

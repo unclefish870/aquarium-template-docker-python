@@ -6,10 +6,12 @@
 # `public`) controls the pull-request matrix. Aquarium Core's tests run only when Aquarium Core changed since
 # the last green run on `main` (or since the setup commit).
 #
-# In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), every pull
-# request runs `check`; a pull request from a release branch `release-X.Y.Z` of the repository runs `full` with the
-# template's whole mutation suite in parallel shards, and so does `full` started by hand. Pushes run nothing there,
-# and their summary job is named `CI status (not run)`, so it never stands in for the required `CI status`.
+# In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), the CI has
+# three stages (MAINTAINING.md): every pull request runs the short `check` (aiming at 5 minutes, at most 10); a push
+# to `main`, after a merge, runs `full` without mutation testing (aiming at 20, at most 40); a pull request from a
+# release branch `release-X.Y.Z` of the repository runs `full` with the template's whole mutation suite in parallel
+# shards (aiming at 45, at most 60), and so does `full` started by hand. Other pushes run nothing there, and their
+# summary job is named `CI status (not run)`, so it never stands in for the required `CI status`.
 
 name: CI
 
@@ -118,16 +120,17 @@ jobs:
           is_template = pathlib.Path(".github/workflows/standards-release.yml").is_file()
           pr_head = os.environ.get("PR_HEAD_REPO", "")
           repo = os.environ.get("REPO_FULL_NAME", "")
-          # The template checks every pull request briefly (x86-64, within 15 minutes) and runs nothing on a push;
-          # the release pull request of the repository itself, never one from a fork, runs everything before the
-          # release, within 60 minutes (MAINTAINING.md).
+          # The template's three stages (MAINTAINING.md): every pull request the short check; a push to main, after
+          # a merge, `full` without mutation testing; the release pull request of the repository itself, never one
+          # from a fork, everything. Other pushes run nothing.
           is_release_pr = (
               event_name == "pull_request"
               and pr_head == repo
               and re.fullmatch(r"release-\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", os.environ.get("PR_HEAD_REF", ""))
               is not None
           )
-          run = (not is_template) or event_name in {"workflow_dispatch", "pull_request"}
+          is_main_push = event_name == "push" and ref == "refs/heads/main"
+          run = (not is_template) or event_name in {"workflow_dispatch", "pull_request"} or is_main_push
           gates_toml = pathlib.Path("config/build/gates.toml")
           gates = tomllib.loads(gates_toml.read_text(encoding="utf-8")) if gates_toml.is_file() else {}
           input_mode = os.environ.get("INPUT_MODE", "auto") or "auto"
@@ -135,7 +138,7 @@ jobs:
           if input_mode in {"check", "full"}:
               mode = input_mode
           elif is_template:
-              mode = "full" if is_release_pr else "check"
+              mode = "full" if is_release_pr or is_main_push else "check"
           else:
               mode = "full" if is_main_or_tag else "check"
 
@@ -146,9 +149,9 @@ jobs:
               profile = "private" if os.environ.get("IS_PRIVATE") == "true" else "public"
 
           # A pull request to the template that is no release runs the short check on both architectures: the fast
-          # gates and the integration tests without the heavy, serial and deep ones, within 15 minutes. Everything
-          # else, the pruned program, the image and the whole mutation suite, runs in the release pull request,
-          # within 60 minutes (MAINTAINING.md).
+          # gates, the unit tests and the integration tests without the heavy, serial and deep ones. Everything else,
+          # the pruned program, the image, the browser and the whole mutation suite, runs after the merge and in the
+          # release pull request (MAINTAINING.md).
           short_check = is_template and mode == "check"
           input_depth = os.environ.get("INPUT_DEPTH", "auto") or "auto"
           if input_depth in {"short", "standard", "thorough"}:
@@ -172,7 +175,14 @@ jobs:
           # keeps one job, as every job costs its own minutes for setting up (REL-10). Only the template has the tests of
           # the pruned program (`tests/template/`), which the setup step removes.
           if short_check:
-              check_parts = ("fast", "light")
+              # The short check in as many parts as GitHub runs at once for both architectures: the fast gates
+              # without their tests, and slices of the tests (scripts/gates check --part).
+              unit_slices, light_slices = 3, 4
+              check_parts = (
+                  "static",
+                  *(f"unit-{k}/{unit_slices}" for k in range(1, unit_slices + 1)),
+                  *(f"light-{k}/{light_slices}" for k in range(1, light_slices + 1)),
+              )
           elif profile == "private":
               check_parts = ("whole",)
           elif is_template:
@@ -183,10 +193,11 @@ jobs:
 
           mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
           # A project mutates only the changed files, and only when gates.toml keeps it (QUA-11); the whole suite
-          # in parallel shards runs only for the template itself.
-          mutation_all = run and is_template and mode == "full"
+          # in parallel shards runs only for the template itself, in its release pull request and by hand, never
+          # after a merge.
+          mutation_all = run and is_template and mode == "full" and not is_main_push
           mutation_enabled = run and (
-              mutation_all or (not short_check and str(gates.get("mutation", "changed")) != "off")
+              mutation_all or (not is_template and str(gates.get("mutation", "changed")) != "off")
           )
           mutation_matrix = (
               [
@@ -323,9 +334,8 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'check'
     runs-on: ${{ matrix.runner }}
-    # The template: a pull request at most 15 minutes, its release at most 60 (MAINTAINING.md); a private
-    # repository runs on 2 vCPU (REL-10).
-    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 15 || 90 }}
+    # The template: a pull request at most 10 minutes (MAINTAINING.md); a private repository runs on 2 vCPU (REL-10).
+    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 10 || 90 }}
     permissions:
       contents: read # check out history for merge-base and fetch toolchain
     strategy:
@@ -454,7 +464,9 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'full'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 60 || 90 }}
+    # The template: after a merge at most 40 minutes, the release pull request at most 60 (MAINTAINING.md).
+    timeout-minutes: >-
+      ${{ needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.mutation_all == 'true' && 60 || 40 }}
     permissions:
       contents: read # check out history and fetch toolchain
     strategy:

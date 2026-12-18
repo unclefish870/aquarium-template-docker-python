@@ -105,11 +105,16 @@ important lives only in an agent's memory: it belongs in the repository or in th
    `## Changes` and `## Checks` ([the template](.github/pull_request_template.md)). The checks are those that matter:
    the gates with their level and architecture, mutation testing, the tests that prove the change; never checks that
    only read texts. `python3 scripts/maintain/check_pr.py` checks title, branch and description.
-   **The CI's time is a fixed rule.** The CI of a pull request finishes within 15 minutes, aiming at 10: on x86-64 and
-   ARM64, the fast gates and the light integration tests, no mutation testing. The pruned program, the image, the
-   heavy, serial and deep tests and the whole mutation suite run only on the pull request of a release, within 60
-   minutes, aiming at 45. Every job has a timeout of these limits. A test that fails by chance, without a change that explains it, leaves the pull request's run at
-   once: it gets an issue and is fixed before the release; nobody runs a pull request again until it turns green.
+   **The CI's time is a fixed rule, in three stages.** A pull request runs the short check, aiming at 5 minutes, at most
+   10: on x86-64 and ARM64, the fast gates, the unit tests and the light integration tests, no mutation testing. A push
+   to `main`, after a merge, runs `full` without mutation testing, aiming at 20 minutes, at most 40; it blocks no pull
+   request but reports at once what the short check leaves out. The pull request of a release runs `full` and the whole
+   mutation suite, aiming at 45 minutes, at most 60. Every stage runs in as many parts side by side as GitHub runs at
+   once, and every job has a timeout of its stage's limit. A stage that takes longer than its aim is a defect: its tests
+   are made faster or cut into more parts at once, never dropped. A test that fails by chance, without a change that
+   explains it, leaves the pull request's run at once: it gets an issue and is fixed before the release; no release
+   ships while such an issue is open, and nobody runs a pull request again until it turns green. A red `main` comes
+   first: it is fixed or its merge reverted before the next merge.
 7. **Review.** A change to rules or documents gets an independent review before its merge: an agent in a fresh
    context that sees only the change, or a second person.
 8. **Merge.** Always with "Create a merge commit", never squash or rebase: the commits of the steps with their

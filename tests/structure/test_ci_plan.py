@@ -71,6 +71,14 @@ def _summary(plan: dict[str, str]) -> tuple[str, str, str, str]:
     return plan["run"], plan["mode"], plan["mutation_enabled"], plan["mutation_all"]
 
 
+# The parts of the short check of a pull request to the template (MAINTAINING.md).
+_SHORT = (
+    "static",
+    *(f"unit-{k}/3" for k in (1, 2, 3)),
+    *(f"light-{k}/4" for k in (1, 2, 3, 4)),
+)
+
+
 @pytest.mark.parametrize(
     ("case", "kwargs", "expected"),
     [
@@ -82,7 +90,7 @@ def _summary(plan: dict[str, str]) -> tuple[str, str, str, str]:
         (
             "template push to main",
             {"event": "push", "ref": "refs/heads/main"},
-            ("false", "check", "false", "false"),
+            ("true", "full", "false", "false"),
         ),
         (
             "template tag",
@@ -239,9 +247,9 @@ def test_a_run_that_tests_nothing_never_carries_the_name_of_the_required_check()
 @pytest.mark.parametrize(
     ("template", "private", "parts"),
     [
-        (True, "false", ("fast", "light")),
+        (True, "false", _SHORT),
         (False, "false", ("unit", "integration", "image")),
-        (True, "true", ("fast", "light")),
+        (True, "true", _SHORT),
         (False, "true", ("whole",)),
     ],
 )
@@ -570,7 +578,7 @@ def test_a_project_s_canceled_run_counts_as_replaced_only_by_a_run_of_its_group(
 @pytest.mark.parametrize(
     ("head_ref", "depth", "arches", "parts"),
     [
-        ("fix-x", "short", ["x86_64", "aarch64"], ["fast", "light"]),
+        ("fix-x", "short", ["x86_64", "aarch64"], list(_SHORT)),
         (
             "release-1.3.0",
             "thorough",
@@ -592,6 +600,6 @@ def test_a_pull_request_to_the_template_is_short_and_its_release_runs_everything
         head_repo=REPO,
     )
     assert plan["depth"] == depth
-    matrix = json.loads(plan["check_matrix" if parts[0] == "fast" else "full_matrix"])
+    matrix = json.loads(plan["check_matrix" if parts[0] == "static" else "full_matrix"])
     assert sorted({job["arch"] for job in matrix}) == sorted(arches)
     assert sorted({job["part"] for job in matrix}) == sorted(parts)

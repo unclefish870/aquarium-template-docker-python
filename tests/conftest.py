@@ -96,6 +96,35 @@ _ALONE = pytest.mark.skip(
 )
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--slice",
+        default="",
+        metavar="K/N",
+        help="run slice K of N: every N-th test by name, from the K-th (REL-06)",
+    )
+
+
+@pytest.hookimpl(specname="pytest_collection_modifyitems", trylast=True)
+def pytest_take_the_slice(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Keeps slice K of N of the tests with `--slice K/N` (REL-06).
+
+    The CI runs the slices side by side; every N-th test in the order of their names, so the
+    slow files spread over all slices, and every worker of pytest-xdist keeps the same tests.
+    An option, not a variable: a test that starts pytest itself runs its tests whole.
+    """
+    spec = str(config.getoption("slice"))
+    if not spec:
+        return
+    index, _, total = spec.partition("/")
+    if not (index.isdigit() and total.isdigit() and 1 <= int(index) <= int(total)):
+        raise pytest.UsageError(f"--slice {spec}: not K/N with K from 1 to N")
+    names = sorted(item.nodeid for item in items)
+    kept = set(names[int(index) - 1 :: int(total)])
+    config.hook.pytest_deselected(items=[item for item in items if item.nodeid not in kept])
+    items[:] = [item for item in items if item.nodeid in kept]
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Skips `serial` tests in a worker of pytest-xdist; leaves out Aquarium Core tests when
     `AQUARIUM_PROJECT_TESTS_ONLY=1` (QUA-14).

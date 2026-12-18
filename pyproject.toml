@@ -553,7 +553,7 @@ do_not_mutate = ["src/app/modules/*/application/ports/*"]
 also_copy = [
     ".agents/", "chat/", "config/", "docs/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/",
     "frontend/package-lock.json", "frontend/stryker.config.json", ".git/", "LICENSE", "THIRD_PARTY_NOTICES.md",
-    "uv.lock", "Dockerfile", ".gitignore", "biome.json",
+    "uv.lock", "Dockerfile", ".gitignore", "biome.json", ".github/workflows/ci.yml",
 ]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]
 # Every mutant meets the tests in the same order, so that two runs give the same score; keep
