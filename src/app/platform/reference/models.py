@@ -24,10 +24,13 @@ class MediaType(models.Model):
 class ApprovalMoveRow(models.Model):
     """The moves of the example's requests (DAT-15): from which state each move leads where.
 
-    The seed reference/seed/approval_move.csv fills it; the store of the requests reads it.
+    The seed reference/seed/approval_move.csv fills it; the store of the requests reads it. A
+    move may leave from several states, each to a state of its own: the move and the state it
+    leaves are the key.
     """
 
-    move: models.TextField[str, str] = models.TextField(primary_key=True)
+    pk = models.CompositePrimaryKey("move", "from_state")
+    move: models.TextField[str, str] = models.TextField()
     from_state: models.TextField[str, str] = models.TextField()
     to_state: models.TextField[str, str] = models.TextField()
 
@@ -35,7 +38,7 @@ class ApprovalMoveRow(models.Model):
         """The table keeps its name, as its seed does."""
 
         db_table = "approval_move"
-        ordering = ("move",)
+        ordering = ("move", "from_state")
 
 
 # aquarium:end block example

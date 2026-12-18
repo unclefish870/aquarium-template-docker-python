@@ -18,12 +18,14 @@ from app.platform.documents import Documents, DocumentsError, encode, group_file
 from app.platform.scribe import (
     APPLIED_SECONDS,
     BUNDLE_MOST,
+    COUNTS_SECONDS,
     JOURNAL,
     SCRIBE_VARIABLE,
     WRITE_LIMIT_SECONDS,
     DocumentFiles,
     Scribe,
     ScribeClient,
+    ScribeCounts,
     _Server,
     _Wish,
     listen_backlog,
@@ -407,13 +409,40 @@ def test_a_request_the_scribe_does_not_know_is_refused(
 
 
 def test_the_counts_are_written_for_metrics(served: tuple[Scribe, Path], tmp_path: Path) -> None:
-    scribe, path = served
+    """The scribe writes them after a bundle from its own thread, the only writer of the file.
+
+    A second writer would share its temporary file, empty it between the other's write and
+    move, and leave an empty file for a moment.
+    """
+    _, path = served
     ScribeClient(path).write("system", Changeset([Put("a", 1, {})]))
-    scribe._write_counts(force=True)
-    counts = read_scribe_counts(tmp_path / "run" / "counts.json")
-    assert counts is not None
+    file = tmp_path / "run" / "counts.json"
+    deadline = time.monotonic() + 5  # the answer comes before the scribe writes its counts
+    while (counts := read_scribe_counts(file)) is None or not counts.writes:
+        assert time.monotonic() < deadline, "the scribe wrote no counts"
+        time.sleep(0.01)
     assert (counts.changes, counts.writes, counts.failed) == (1, 1, 0)
     assert read_scribe_counts(tmp_path / "missing.json") is None
+
+
+def test_the_counts_are_written_once_a_second_and_when_the_scribe_ends(
+    files: DocumentFiles, tmp_path: Path
+) -> None:
+    now = [100.0]
+    file = tmp_path / "counts.json"
+    scribe = Scribe(files, counts=file, clock=lambda: now[0])
+    scribe._write_counts()
+    assert read_scribe_counts(file) == ScribeCounts()
+    scribe.counts.changes = 7
+    now[0] += COUNTS_SECONDS / 2
+    scribe._write_counts()
+    assert read_scribe_counts(file) == ScribeCounts()
+    scribe._write_counts(force=True)
+    assert read_scribe_counts(file) == ScribeCounts(changes=7)
+    now[0] += COUNTS_SECONDS
+    scribe.counts.changes = 8
+    scribe._write_counts()
+    assert read_scribe_counts(file) == ScribeCounts(changes=8)
 
 
 def test_a_sender_waits_for_a_scribe_that_starts_late(

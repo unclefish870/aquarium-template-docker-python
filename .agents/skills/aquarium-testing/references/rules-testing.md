@@ -124,8 +124,8 @@ the project's own ones when the user chose it.
 - **doc drift:** every CLI command, configuration key, exit code, log event, database table and use case is documented
   (DOC-10),
 - **parity:** every use case reachable from an interface has its CLI command (CLI-01),
-- **documentation languages:** every document has the form of the chosen documentation languages, and with English
-  and German both parts have the same structure (DOC-06),
+- **documentation languages:** every document has the form of the chosen documentation languages, and with several
+  every part has the same structure (DOC-06),
 - **blocks:** every file is assigned exactly once in `blocks.toml` (BLK-03), no orphans after pruning; every block
   names its kind and the sentence it is explained with (BLK-02); `playground/` is excluded,
 - **playground:** no code outside `playground/` imports from it (PLN-20),

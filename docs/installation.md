@@ -542,8 +542,11 @@ load balancer or a cache server on the host is not needed: the container brings 
 second container stops as well (`database_other_container`). Copies with volumes of their own would be separate
 installations with their own data, users and backups, not one program shared out. So the program does not run as
 several copies behind a load balancer, not in an orchestrator with more than one replica, and not on a platform that
-starts copies on demand or keeps no lasting volume. It grows on its one server: more cores and memory, and with an
-external database ([External database](#external-database)) it is still one container.
+starts copies on demand or keeps no lasting volume. It grows on its one server: more cores and memory.
+<!-- aquarium:begin block external-db -->
+
+With an external database ([External database](#external-database)) it is still one container.
+<!-- aquarium:end block external-db -->
 <!-- aquarium:begin template -->
 
 A larger edition of Aquarium, Atoll, for work across several containers and machines is planned

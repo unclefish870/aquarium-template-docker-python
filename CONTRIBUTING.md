@@ -78,6 +78,19 @@ the gates you ran and the tests that prove the change, never only a check that r
 and the description before you open it. A maintainer approves the workflows of a pull request from a fork before they
 run, reviews it and merges it with a merge commit.
 
+The CI runs in three stages, on x86-64 and ARM64, each in as many jobs side by side as GitHub allows
+([MAINTAINING.md](MAINTAINING.md#a-piece-of-work-from-its-issue-to-its-merge)):
+
+| Stage | When | What | Aim | At most |
+| --- | --- | --- | --- | --- |
+| pull request | every pull request | the short `check`: the fast gates and the unit, contract and structural tests | 5 minutes | 10 minutes |
+| merge | every push to `main`, after a merge | `check` over everything, with the integration tests, the pruned program and the image | 20 minutes | 40 minutes |
+| release | the pull request of a release | `full` and the whole mutation suite | 45 minutes | 60 minutes |
+
+A stage that takes longer than its aim is a defect the maintainers fix, by faster tests or more parts at once, never by
+dropping tests. A test that fails by chance leaves the run at once and gets an issue; no release ships while such an
+issue is open. A red `main` comes first: it is fixed or its merge reverted before the next merge.
+
 ## AI tools
 
 You may use AI tools. You stay responsible for every line: you have read it, understood it and can explain it. Say in

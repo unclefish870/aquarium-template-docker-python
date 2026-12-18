@@ -1,15 +1,17 @@
 # Continuous integration for Aquarium projects (REL-06, QUA-14, SEC-11).
 # Runs `scripts/gates check` against the merge-base on feature branch pushes and pull requests (in the public profile
-# its four parts side by side), `scripts/gates full` split across parallel jobs on `main` and version tags,
+# its parts side by side), `scripts/gates full` split across parallel jobs on `main` and version tags,
 # and `scripts/gates mutation` on the changed files as its own parallel job when `config/build/gates.toml` keeps it. Native GitHub-hosted
 # runners test each chosen architecture from `config/build/targets.toml`; `AQUARIUM_CI_PROFILE` (`private` or
 # `public`) controls the pull-request matrix. Aquarium Core's tests run only when Aquarium Core changed since
 # the last green run on `main` (or since the setup commit).
 #
-# In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), every pull
-# request runs `check`; a pull request from a release branch `release-X.Y.Z` of the repository runs `full` with the
-# template's whole mutation suite in parallel shards, and so does `full` started by hand. Pushes run nothing there,
-# and their summary job is named `CI status (not run)`, so it never stands in for the required `CI status`.
+# In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), the CI has
+# three stages (MAINTAINING.md): every pull request runs the short `check` (aiming at 5 minutes, at most 10); a push
+# to `main`, after a merge, runs `check` over everything (aiming at 20, at most 40); a pull request from a
+# release branch `release-X.Y.Z` of the repository runs `full` with the template's whole mutation suite in parallel
+# shards (aiming at 45, at most 60), and so does `full` started by hand. Other pushes run nothing there, and their
+# summary job is named `CI status (not run)`, so it never stands in for the required `CI status`.
 
 name: CI
 
@@ -23,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Gate mode: auto (check on branches, full on main/tags), check or full"
+        description: "Gate mode: auto (a project: check on branches, full on main and tags; the template: check), check or full"
         required: false
         default: "auto"
         type: choice
@@ -42,10 +44,13 @@ on:
           - standard
           - thorough
 
-# In the template repository a push runs nothing, so it has a group of its own: it must never cancel the run of its pull
-# request, which would then count as replaced by a run that tested nothing.
+# In the template, its forks included, a push runs nothing (`plan`), so it has a group of its own: it must never cancel
+# the run of its pull request, which would then count as replaced by a run that tested nothing. Removing the template's
+# own parts (`scripts/prune.py --template-only`, part of the setup step) takes the push group out, together with
+# `standards-release.yml`, by which the plan knows the template: in a project a push and the pull request of its branch
+# share one group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.repository.is_template && github.event_name == 'push' && 'push-' || '' }}${{ github.event_name == 'pull_request' && format('{0}:refs/heads/{1}', github.event.pull_request.head.repo.full_name, github.head_ref) || format('{0}:{1}', github.repository, github.ref) }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.event_name == 'pull_request' && format('{0}:refs/heads/{1}', github.event.pull_request.head.repo.full_name, github.head_ref) || format('{0}:{1}', github.repository, github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions: {}
@@ -63,6 +68,7 @@ jobs:
       green_sha: ${{ steps.plan.outputs.green_sha }}
       mutation_enabled: ${{ steps.plan.outputs.mutation_enabled }}
       mode: ${{ steps.plan.outputs.mode }}
+      template: ${{ steps.plan.outputs.template }}
       depth: ${{ steps.plan.outputs.depth }}
       profile: ${{ steps.plan.outputs.profile }}
       lock_hash: ${{ steps.plan.outputs.lock_hash }}
@@ -114,15 +120,17 @@ jobs:
           is_template = pathlib.Path(".github/workflows/standards-release.yml").is_file()
           pr_head = os.environ.get("PR_HEAD_REPO", "")
           repo = os.environ.get("REPO_FULL_NAME", "")
-          # The template checks every pull request and runs nothing on a push; the release pull request of the
-          # repository itself, never one from a fork, runs everything before the release.
+          # The template's three stages (MAINTAINING.md): every pull request the short check; a push to main, after
+          # a merge, `check` over everything; the release pull request of the repository itself, never one from a
+          # fork, `full` and the whole mutation suite. Other pushes run nothing.
           is_release_pr = (
               event_name == "pull_request"
               and pr_head == repo
               and re.fullmatch(r"release-\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", os.environ.get("PR_HEAD_REF", ""))
               is not None
           )
-          run = (not is_template) or event_name in {"workflow_dispatch", "pull_request"}
+          is_main_push = event_name == "push" and ref == "refs/heads/main"
+          run = (not is_template) or event_name in {"workflow_dispatch", "pull_request"} or is_main_push
           gates_toml = pathlib.Path("config/build/gates.toml")
           gates = tomllib.loads(gates_toml.read_text(encoding="utf-8")) if gates_toml.is_file() else {}
           input_mode = os.environ.get("INPUT_MODE", "auto") or "auto"
@@ -140,13 +148,20 @@ jobs:
           else:
               profile = "private" if os.environ.get("IS_PRIVATE") == "true" else "public"
 
+          # A pull request to the template that is no release runs the short check on both architectures: the fast
+          # gates and the unit, contract and structural tests. A push to main, after a merge, runs `check` over
+          # everything at the template's depth, with the pruned program and the image; the release pull request
+          # `full` and the whole mutation suite (MAINTAINING.md).
+          short_check = is_template and mode == "check" and not is_main_push
           input_depth = os.environ.get("INPUT_DEPTH", "auto") or "auto"
           if input_depth in {"short", "standard", "thorough"}:
               depth = input_depth
+          elif short_check:
+              depth = "short"
           else:
               depth = str(gates.get("depth", "standard"))
 
-          if mode == "check" and profile == "private":
+          if mode == "check" and profile == "private" and not short_check:
               pr_chosen = [r for r in chosen if r["arch"] == "x86_64"] or chosen[:1]
           else:
               pr_chosen = chosen
@@ -156,26 +171,44 @@ jobs:
               for entry in pr_chosen
               for part in ("checks", "tests", "browser", "image")
           ]
-          # `check` in the public profile in four parts side by side, of about the same time (REL-06); the private
-          # profile keeps one job, as every job costs its own minutes for setting up (REL-10).
-          check_parts = ("unit", "integration", "pruned", "image") if profile == "public" else ("whole",)
+          # `check` in the public profile in parts side by side, of about the same time (REL-06); the private profile
+          # keeps one job, as every job costs its own minutes for setting up (REL-10). Only the template has the tests of
+          # the pruned program (`tests/template/`), which the setup step removes.
+          if short_check:
+              # The short check in parts side by side on both architectures: the fast gates without their tests,
+              # and slices of the unit tests (scripts/gates check --part).
+              unit_slices = 3
+              check_parts = ("static", *(f"unit-{k}/{unit_slices}" for k in range(1, unit_slices + 1)))
+          elif profile == "private":
+              check_parts = ("whole",)
+          elif is_template:
+              check_parts = ("unit", "integration", "pruned", "image")
+          else:
+              check_parts = ("unit", "integration", "image")
           check_matrix = [{**entry, "part": part} for entry in pr_chosen for part in check_parts]
 
           mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
           # A project mutates only the changed files, and only when gates.toml keeps it (QUA-11); the whole suite
-          # in parallel shards runs only for the template itself.
+          # in parallel shards runs only for the template itself, in its release pull request and by hand, never
+          # after a merge.
           mutation_all = run and is_template and mode == "full"
-          mutation_enabled = run and (mutation_all or str(gates.get("mutation", "changed")) != "off")
+          mutation_enabled = run and (
+              mutation_all or (not is_template and str(gates.get("mutation", "changed")) != "off")
+          )
           mutation_matrix = (
               [
-                  "python-1/8",
-                  "python-2/8",
-                  "python-3/8",
-                  "python-4/8",
-                  "python-5/8",
-                  "python-6/8",
-                  "python-7/8",
-                  "python-8/8",
+                  "python-1/12",
+                  "python-2/12",
+                  "python-3/12",
+                  "python-4/12",
+                  "python-5/12",
+                  "python-6/12",
+                  "python-7/12",
+                  "python-8/12",
+                  "python-9/12",
+                  "python-10/12",
+                  "python-11/12",
+                  "python-12/12",
                   "frontend-1/6",
                   "frontend-2/6",
                   "frontend-3/6",
@@ -225,6 +258,7 @@ jobs:
           print(f"green_sha={green_sha}")
           print(f"mutation_enabled={'true' if mutation_enabled else 'false'}")
           print(f"mode={mode}")
+          print(f"template={'true' if is_template else 'false'}")
           print(f"depth={depth}")
           print(f"profile={profile}")
           print(f"lock_hash={lock_hash}")
@@ -243,7 +277,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 10 || 30 }}
     permissions:
       contents: read # fetch repository and toolchain release assets
     strategy:
@@ -296,7 +330,10 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'check'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90 # private repositories run on 2 vCPU (REL-10)
+    # The template: a pull request at most 10 minutes, a push to main after a merge at most 40 (MAINTAINING.md);
+    # a private repository runs on 2 vCPU (REL-10).
+    timeout-minutes: >-
+      ${{ needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.depth == 'short' && 10 || 40 }}
     permissions:
       contents: read # check out history for merge-base and fetch toolchain
     strategy:
@@ -370,12 +407,17 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
+          # On main itself, and on a tag of it, the merge-base is the commit checked: nothing would count as changed.
+          # There `check` tests everything, as the mutation job does.
           base=""
           if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
             base=$(git merge-base "$PR_BASE_SHA" HEAD 2>/dev/null || true)
+          elif [[ "$REF" == "refs/heads/main" || "$REF" == refs/tags/* ]]; then
+            base=""
           elif [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
             if git rev-parse --verify origin/main >/dev/null 2>&1; then
               base=$(git merge-base origin/main HEAD 2>/dev/null || true)
@@ -420,7 +462,8 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'full'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    # The template: the release pull request at most 60 minutes (MAINTAINING.md).
+    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 60 || 90 }}
     permissions:
       contents: read # check out history and fetch toolchain
     strategy:
@@ -515,8 +558,9 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mutation_enabled == 'true'
     runs-on: ${{ needs.plan.outputs.mutation_runner }}
-    # The template's shards of the whole suite take up to 150 minutes; a project's changed files far less (QUA-11).
-    timeout-minutes: ${{ needs.plan.outputs.mutation_all == 'true' && 150 || 60 }}
+    # The template's shards of the whole suite end within 60 minutes (MAINTAINING.md); a project's changed
+    # files take far less (QUA-11).
+    timeout-minutes: 60
     permissions:
       contents: read # check out history for changed-file mutation scope
     strategy:
@@ -695,33 +739,79 @@ jobs:
           MUTATION_ENABLED: ${{ needs.plan.outputs.mutation_enabled }}
           MUTATION_ALL: ${{ needs.plan.outputs.mutation_all }}
           MODE: ${{ needs.plan.outputs.mode }}
+          TEMPLATE: ${{ needs.plan.outputs.template }}
+          REF: ${{ github.ref }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
         run: |
           echo "plan=$PLAN_RESULT prepare=$PREPARE_RESULT check=$CHECK_RESULT full=$FULL_RESULT mutation=$MUTATION_RESULT mutation_score=$MUTATION_SCORE_RESULT run=$RUN mode=$MODE mutation_enabled=$MUTATION_ENABLED mutation_all=$MUTATION_ALL"
-          if [[ "$PLAN_RESULT" == "success" && "$RUN" != "true" ]]; then
+          if [[ "$PLAN_RESULT" == "success" && "$RUN" == "false" ]]; then
             echo "Template repository: a push runs nothing; its pull request runs the CI"
             exit 0
           fi
-          for res in "$PLAN_RESULT" "$PREPARE_RESULT" "$CHECK_RESULT" "$FULL_RESULT" "$MUTATION_RESULT" "$MUTATION_SCORE_RESULT"; do
+          results=("$PLAN_RESULT" "$PREPARE_RESULT" "$CHECK_RESULT" "$FULL_RESULT" "$MUTATION_RESULT" "$MUTATION_SCORE_RESULT")
+          # A failed job makes the run red, whatever was canceled beside it.
+          for res in "${results[@]}"; do
+            if [[ "$res" == failure ]]; then
+              echo "A required CI job failed" >&2
+              exit 1
+            fi
+          done
+          for res in "${results[@]}"; do
             if [[ "$res" == cancel* ]]; then
-              # Only a run that a newer run of the same branch replaced counts as covered: the newer run started
-              # before the jobs were canceled. A run canceled by hand or after its time limit is red, even when a
-              # newer run came later.
-              branch_repo=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '[.head_branch, .head_repository.full_name] | @tsv')
-              branch=${branch_repo%%$'\t'*}
-              head_repo=${branch_repo#*$'\t'}
-              canceled_at=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
-                --jq '[.jobs[] | select((.conclusion // "" | startswith("cancel")) and .completed_at != null) | .completed_at] | min // ""')
-              newer=$(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" -f branch="$branch" -f per_page=50 \
-                --jq "[.workflow_runs[] | select(.id > $RUN_ID and .head_repository.full_name == \"$head_repo\"
-                  and (\"$canceled_at\" == \"\" or .created_at <= \"$canceled_at\"))] | length")
-              if ((newer > 0)); then
-                echo "CI run canceled because a newer run of $branch replaced it"
+              # Only a run that a newer run of its concurrency group replaced counts as covered: a run of the same
+              # branch and repository, started after this attempt and before the jobs were canceled, on another commit
+              # or, in a project, the other event on the same one. A run canceled by hand or after its time limit is
+              # red, and so is one on main or a tag, which no run cancels, one from a deleted fork, and one whose time
+              # of cancellation GitHub does not name.
+              if python3 - <<'PY'
+          import json, os, subprocess, sys
+
+          def gh(*args):
+              return json.loads(subprocess.check_output(["gh", "api", *args], text=True))
+
+          repo, run_id, ref = os.environ["GH_REPO"], int(os.environ["RUN_ID"]), os.environ["REF"]
+          if ref == "refs/heads/main" or ref.startswith("refs/tags/"):
+              sys.exit("CI run canceled on main or a tag, where no newer run cancels one: by hand or after its time limit")
+          run = gh(f"repos/{repo}/actions/runs/{run_id}")
+          jobs = gh(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")["jobs"]
+          times = [j["completed_at"] for j in jobs if (j.get("conclusion") or "").startswith("cancel") and j.get("completed_at")]
+          if not times:
+              sys.exit("CI run canceled, and GitHub names no time it was: nothing shows a newer run replaced it")
+          canceled_at = min(times)
+          source = (run.get("head_repository") or {}).get("full_name")
+          if not source:
+              sys.exit("CI run canceled, and GitHub names no repository it came from: nothing shows a newer run replaced it")
+          # In the template a push runs nothing and has a group of its own: only a run of the same event replaces one.
+          # In a project a push and the pull request of its branch share one group, so either replaces the other.
+          template = os.environ.get("TEMPLATE") == "true"
+          event = ["-f", f"event={run['event']}"] if template else []
+          runs = gh(
+              "-X", "GET", f"repos/{repo}/actions/workflows/ci.yml/runs",
+              "-f", f"branch={run['head_branch']}", *event, "-f", "per_page=50",
+          )["workflow_runs"]
+          # A run started again by hand is canceled only by a run that came after this attempt started.
+          since = ""
+          if run.get("run_attempt", 1) > 1:
+              since = run.get("run_started_at") or ""
+              if not since:
+                  sys.exit("CI run started again and canceled, and GitHub names no time this attempt started")
+          newer = [
+              r for r in runs
+              if r["id"] > run_id
+              and (r["event"] == run["event"] or not template)
+              and (r.get("head_repository") or {}).get("full_name") == source
+              and (r["head_sha"] != run["head_sha"] or r["event"] != run["event"])
+              and since <= r["created_at"] <= canceled_at
+          ]
+          if not newer:
+              sys.exit("CI run canceled and not replaced by a newer run: nothing was proven")
+          print(f"CI run canceled because run {newer[0]['id']} of {run['head_branch']} replaced it")
+          PY
+              then
                 exit 0
               fi
-              echo "CI run canceled ($res) and not replaced by a newer run: nothing was proven" >&2
               exit 1
             fi
           done

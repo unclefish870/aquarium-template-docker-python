@@ -902,13 +902,14 @@ class Steward:
         """The first language the caller accepts that the program has; English otherwise.
 
         A tag with a region or a script (`pt-BR`, `zh-Hans`) is taken whole where the program has
-        it, else by its language (`de-DE` as `de`).
+        it, else shortened from its end (RFC 4647 lookup): `zh-Hans-CN` as `zh-hans`, then `zh`;
+        `de-DE` as `de`.
         """
         offered = self._translator.languages
         for part in accept_language.split(","):
-            tag = part.split(";", 1)[0].strip().lower()
-            for code in (tag, tag.split("-", 1)[0]):
-                if code in offered:
+            subtags = part.split(";", 1)[0].strip().lower().split("-")
+            for end in range(len(subtags), 0, -1):
+                if (code := "-".join(subtags[:end])) in offered:
                     return code
         return "en"
 

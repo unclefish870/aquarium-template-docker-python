@@ -99,8 +99,17 @@ def checks(branch: str, sh: Callable[[list[str]], str], *, remote: bool = False)
 
 CLOSED_BY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
-    "{pullRequest(number:$number){closingIssuesReferences(first:50){nodes{number}}}}}"
+    "{nameWithOwner pullRequest(number:$number){closingIssuesReferences(first:50)"
+    "{nodes{number repository{nameWithOwner}}}}}}"
 )
+# Only the issues of this repository: `Closes other/repo#7` names an issue somewhere else.
+OWN_ISSUES = (
+    ".data.repository as $repo | $repo.pullRequest.closingIssuesReferences.nodes[]"
+    " | select(.repository.nameWithOwner == $repo.nameWithOwner) | .number"
+)
+# Every comment, page by page, one line each: when it was written and by whom (a deleted account
+# has no user).
+COMMENTS = '.[] | [.created_at, (.user.login // "")] | @tsv'
 
 
 def replies_due(branch: str, sh: Callable[[list[str]], str]) -> list[str]:
@@ -112,6 +121,8 @@ def replies_due(branch: str, sh: Callable[[list[str]], str]) -> list[str]:
     rights: dict[str, bool] = {}
 
     def maintainer(login: str) -> bool:
+        if not login:  # a deleted account
+            return False
         if login not in rights:
             permission = sh(
                 [
@@ -139,26 +150,32 @@ def replies_due(branch: str, sh: Callable[[list[str]], str]) -> list[str]:
             "-f",
             f"query={CLOSED_BY}",
             "--jq",
-            ".data.repository.pullRequest.closingIssuesReferences.nodes[].number",
+            OWN_ISSUES,
         ]
     )
     due = []
     for number in closed.split():
         issue = json.loads(sh(["gh", "api", f"repos/{{owner}}/{{repo}}/issues/{number}"]))
-        author = issue["user"]["login"]
+        author = (issue.get("user") or {}).get("login") or ""
         if maintainer(author):
             continue
-        comments = json.loads(
-            sh(["gh", "api", f"repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100"])
+        comments = sh(
+            [
+                "gh",
+                "api",
+                "--paginate",
+                f"repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100",
+                "--jq",
+                COMMENTS,
+            ]
         )
-        if any(
-            c["created_at"] >= view["mergedAt"] and maintainer(c["user"]["login"]) for c in comments
-        ):
+        written = (line.partition("\t") for line in comments.splitlines())
+        if any(at >= view["mergedAt"] and maintainer(login) for at, _, login in written):
             continue
         close = ", then close it" if issue["state"] == "open" else ""
         due.append(
-            f"issue #{number} of @{author} is fixed by #{view['number']}: thank them, say what"
-            f" was fixed and the release it ships with{close} (MAINTAINING.md)"
+            f"issue #{number} of @{author or 'ghost'} is fixed by #{view['number']}: thank them,"
+            f" say what was fixed and the release it ships with{close} (MAINTAINING.md)"
         )
     return due
 

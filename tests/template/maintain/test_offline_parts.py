@@ -207,6 +207,8 @@ def test_a_probe_never_replaces_the_repository_or_a_folder_of_its_own(tmp_path: 
     (own / probe_project.PROBE_MARK).write_text("a probe\n", encoding="utf-8")
     assert probe_project.replaceable(own, root) == ""
     assert probe_project.replaceable(tmp_path / "new", root) == ""
+    (tmp_path / "file").write_text("no folder\n", encoding="utf-8")
+    assert "is a file" in probe_project.replaceable(tmp_path / "file", root)
 
 
 def test_the_probe_s_git_is_never_tied_to_the_repository_it_came_from(

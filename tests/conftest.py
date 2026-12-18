@@ -22,6 +22,7 @@ from app.entrypoints.application import Terminal
 from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.json_value import JsonValue
+from app.kernel.local_user import name_the_local_user
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Language, LogSettings, Settings
 from app.modules.backup.adapters.tar_archives import Reader
@@ -81,6 +82,9 @@ def _forget_the_commit_that_runs_the_tests() -> None:
 
 
 _forget_the_commit_that_runs_the_tests()
+# As `python -m app` does at its start: a user without a name gets one (tests/e2e/storage runs the
+# tests so, like the image's 10001).
+name_the_local_user()
 # The fixtures of the browser tests (tests/browser/); they start a server and a browser when asked.
 pytest_plugins = ["browsing"]
 
@@ -90,6 +94,35 @@ pytest_plugins = ["browsing"]
 _ALONE = pytest.mark.skip(
     reason="serial: runs alone, never beside other tests (`pytest -m serial`, as the gates do)"
 )
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--slice",
+        default="",
+        metavar="K/N",
+        help="run slice K of N: every N-th test by name, from the K-th (REL-06)",
+    )
+
+
+@pytest.hookimpl(specname="pytest_collection_modifyitems", trylast=True)
+def pytest_take_the_slice(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Keeps slice K of N of the tests with `--slice K/N` (REL-06).
+
+    The CI runs the slices side by side; every N-th test in the order of their names, so the
+    slow files spread over all slices, and every worker of pytest-xdist keeps the same tests.
+    An option, not a variable: a test that starts pytest itself runs its tests whole.
+    """
+    spec = str(config.getoption("slice"))
+    if not spec:
+        return
+    index, _, total = spec.partition("/")
+    if not (index.isdigit() and total.isdigit() and 1 <= int(index) <= int(total)):
+        raise pytest.UsageError(f"--slice {spec}: not K/N with K from 1 to N")
+    names = sorted(item.nodeid for item in items)
+    kept = set(names[int(index) - 1 :: int(total)])
+    config.hook.pytest_deselected(items=[item for item in items if item.nodeid not in kept])
+    items[:] = [item for item in items if item.nodeid in kept]
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -124,6 +157,24 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if deselected:
         config.hook.pytest_deselected(items=deselected)
         items[:] = kept
+
+
+@pytest.fixture(autouse=True)
+def _django_keeps_the_programs_apps() -> Iterator[None]:
+    """Fails the test that leaves Django's apps without the program's, not every test after it.
+
+    Django's apps are set up once per process; a test that left them without the program's apps
+    would make every later start in its worker fail (`Activity ... isn't in an application in
+    INSTALLED_APPS`).
+    """
+    yield
+    django_apps = sys.modules.get("django.apps")
+    if django_apps is None:
+        return
+    registry = django_apps.apps
+    if registry.ready and not registry.is_installed("app.modules.system.adapters"):
+        left = ", ".join(registry.app_configs)
+        pytest.fail(f"the test left Django's apps without the program's: {left}")
 
 
 # `fast` in the fast gate, `full` in the full gate (scripts/gates sets HYPOTHESIS_PROFILE).

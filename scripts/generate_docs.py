@@ -86,8 +86,10 @@ WORDS = {
     "commands": "Commands",
     "verbs": "Verbs",
     "verb": "Verb",
-    "verbs_intro": "Every verb has one fixed meaning (CLI-04); the program's own verbs (CLI-10) "
-    "name the verbs they differ from.",
+    "verbs_intro": "The verbs the commands of this program use, from the fixed verbs of the CLI "
+    "and those kept for added functions; the fixed verbs no command uses yet are not listed. "
+    "Every verb has one fixed meaning (CLI-04); the program's own verbs (CLI-10) name the "
+    "verbs they differ from.",
     "errors": "Errors with `--json`",
     "errors_intro": "A failed command also writes its error to stdout; `error_id` is `null` "
     "for a rejected input. `--help --json` gives the schema as `error_output_schema`.",

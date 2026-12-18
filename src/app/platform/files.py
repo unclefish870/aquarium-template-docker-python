@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 import tomllib
 from collections.abc import (
     Iterable,
@@ -87,7 +88,7 @@ def read_json(path: Path) -> Document:
         ConfigError: The file is missing, not valid JSON or not an object.
     """
     try:
-        content = json.loads(_read_text(path))
+        content = _loads(_read_text(path), _PLAIN)
     except json.JSONDecodeError as error:
         raise ConfigError("config_invalid", file=str(path), detail=str(error)) from error
     if not isinstance(content, dict):
@@ -181,15 +182,17 @@ def parse_json(text: str) -> Any:  # Any (QUA-02): whatever the program stored
         The parsed value.
 
     Raises:
-        ValueError: The text is no valid JSON.
+        ValueError: The text is no valid JSON, or nests deeper than `JSON_DEPTH`.
     """
-    return json.loads(text)
+    return _loads(text, _PLAIN)
 
 
 def parse_received_json(content: bytes) -> Any:  # Any (QUA-02): whatever a client sent
     """Parses JSON a client sent, for example the body of an API call (UI-18).
 
-    `NaN` and `Infinity`, which JSON does not know, are refused like any other invalid text.
+    `NaN` and `Infinity`, which JSON does not know, are refused like any other invalid text, and
+    so are arrays and objects nested deeper than `JSON_DEPTH`. The bytes are read in the encoding
+    JSON allows that they show, as `json.loads` reads them.
 
     Args:
         content: The bytes as received.
@@ -200,7 +203,7 @@ def parse_received_json(content: bytes) -> Any:  # Any (QUA-02): whatever a clie
     Raises:
         ValueError: The bytes are no valid JSON.
     """
-    return json.loads(content, parse_constant=_no_constant)
+    return _loads(content.decode(json.detect_encoding(content), "surrogatepass"), _RECEIVED)
 
 
 def encode_json(value: object, *, indented: bool = False) -> bytes:
@@ -253,10 +256,7 @@ def decode_json(content: bytes | memoryview) -> Any:  # Any (QUA-02): whatever J
     text = ""
     try:
         text = str(content, "utf-8")
-        value = _DECODER.decode(text)
-        # Fewer brackets than levels cannot nest too deep; counting them is cheap.
-        if text.count("[") + text.count("{") > JSON_DEPTH:
-            _refuse_deep(value)
+        value = _loads(text, _DECODER)
         # Only an escape gives a lone surrogate: UTF-8 cannot hold one.
         if "\\ud" in text or "\\uD" in text:
             _refuse_lone_surrogates(value)
@@ -271,20 +271,45 @@ def decode_json(content: bytes | memoryview) -> Any:  # Any (QUA-02): whatever J
     return value
 
 
-# Any (QUA-02): whatever JSON holds; only its arrays and objects are looked into.
-def _refuse_deep(value: Any) -> None:
-    """Refuses arrays and objects nested deeper than `JSON_DEPTH`, without recursion.
+# A text of JSON, escapes included, or a bracket outside of one: what `_refuse_deep` counts.
+# A text left open runs to the end, a last lone backslash too: tried again from every later
+# quote, it would cost time that grows with the square of the length.
+_JSON_TOKENS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*(?:"|\\?\Z)|[\[\]{}]', re.DOTALL)
 
-    Python's decoder stops at the depth the stack allows, which differs from one computer to
-    the next; the limit of this JSON is the encoder's.
+
+def _loads(text: str, decoder: json.JSONDecoder) -> Any:  # Any (QUA-02): whatever JSON holds
+    """`text` decoded once its nesting is known to be within `JSON_DEPTH` (FMT-12).
+
+    Every reader of JSON goes through here: the limit holds for what the program stored, for
+    what a client sent and for a setting, and the decoder never runs out of stack.
     """
-    todo = [(value, 1)] if type(value) in (dict, list) else []
-    while todo:
-        item, depth = todo.pop()
-        children = item.values() if type(item) is dict else item
-        if depth > JSON_DEPTH:
-            raise ValueError(f"JSON nested deeper than {JSON_DEPTH} levels")
-        todo.extend((child, depth + 1) for child in children if type(child) in (dict, list))
+    _refuse_deep(text)
+    try:
+        return decoder.decode(text)
+    except RecursionError as error:  # not with the limit above; a refusal all the same
+        raise json.JSONDecodeError(f"JSON nested too deeply: {error}", text, 0) from error
+
+
+def _refuse_deep(text: str) -> None:
+    """Refuses JSON whose arrays and objects nest deeper than `JSON_DEPTH`, before it is read.
+
+    One pass over the brackets outside of texts, without recursion and without building
+    anything: Python's decoder would build the tree first and stop at the depth the stack
+    allows, which differs from one computer to the next. The limit is the encoder's.
+    """
+    # Fewer brackets than levels cannot nest too deep; counting them is cheap.
+    if text.count("[") + text.count("{") <= JSON_DEPTH:
+        return
+    depth = 0
+    for token in _JSON_TOKENS.finditer(text):
+        match token[0]:
+            case "[" | "{":
+                depth += 1
+                if depth > JSON_DEPTH:
+                    message = f"JSON nested deeper than {JSON_DEPTH} levels"
+                    raise json.JSONDecodeError(message, text, token.start())
+            case "]" | "}":
+                depth -= 1
 
 
 # Any (QUA-02): any value may come; each item's exact type is looked at before it is used.
@@ -402,7 +427,7 @@ def unreadable(text: str, language: Literal["json", "yaml", "toml"]) -> str | No
     try:
         match language:
             case "json":
-                json.loads(text, parse_constant=_no_constant)
+                _loads(text, _RECEIVED)
             case "yaml":
                 yaml.safe_load(text)
             case "toml":
@@ -417,7 +442,11 @@ def _no_constant(name: str) -> object:
 
 
 # Built once, as `json.loads` keeps its own: a call with arguments would build one each time.
+# The program's own JSON (`decode_json`), JSON from outside without `NaN` and `Infinity`, and
+# JSON as Python reads it.
 _DECODER = json.JSONDecoder(parse_constant=_no_constant, parse_float=_finite_float)
+_RECEIVED = json.JSONDecoder(parse_constant=_no_constant)
+_PLAIN = json.JSONDecoder()
 
 
 def _read_text(path: Path) -> str:

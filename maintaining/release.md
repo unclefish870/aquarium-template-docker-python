@@ -25,6 +25,35 @@ When a number rises, the numbers behind it go back to 0 (after 1.2.4, new rules 
 `-alpha.N` before `-beta.N` before `-rc.N` before the release. The owner may make an exception; it is named in the
 release pull request.
 
+## The CI of the template
+
+The template runs the same `ci.yml` as a project (REL-06), and the plan job knows the template by
+`.github/workflows/standards-release.yml`, which the setup step removes. Here it runs three stages
+([MAINTAINING.md](../MAINTAINING.md#a-piece-of-work-from-its-issue-to-its-merge)), each in parts side by side, within
+the 20 jobs GitHub runs at once on a free account. Every pull request runs the short `check`, aiming at 5 minutes, at
+most 10: on both architectures, in four parts each (`static`, the fast gates without their tests and Vitest; `unit-1/3`
+to `unit-3/3`, the unit, contract and structural tests, every third test by name, `pytest --slice K/N`), at the depth
+`short`, without integration tests and mutation testing. A push to `main`, after a merge, runs `check` over everything
+at the depth `thorough` on both architectures, in four parts each (`unit`, `integration`, `pruned`, the program without
+each of its blocks and without German, and `image`), aiming at 20 minutes, at most 40; it blocks no pull request. Other
+pushes run nothing; the summary of such a push is named `CI status (not run)`, so it never counts as the required `CI
+status`, and a push has a concurrency group of its own, so it never cancels the run of its pull request; only a newer
+run of the same event replaces a canceled one. Removing the template's own parts (`scripts/prune.py --template-only`,
+part of the setup step) gives a project one group for both. The pull request of a release branch `release-X.Y.Z` of the
+repository itself runs `full` on both architectures and `scripts/gates mutation --all` in 18 parallel shards, checked
+against the combined 80%, aiming at 45 minutes, at most 60; `full` started by hand does the same.
+`standards-release.yml` creates a release only for the merge commit of a release branch that held the newest `main` and
+whose head ran that whole suite green.
+
+| | The Aquarium template's own repository | A project made from the template |
+| --- | --- | --- |
+| when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 40); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
+| `check` | on a pull request four parts on each architecture: `static` and three slices of the unit tests; after a merge four parts: `unit`, `integration`, `pruned`, `image` | three parts; a project has no tests of the pruned program |
+| depth | `short` on a pull request, `thorough` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
+| Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
+| mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, when the user chose it; never `--all` |
+| release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
+
 ## How a fix reaches a project
 
 `scripts/update_standards apply` replaces only the skills, the pointer files, the template-owned blocks of `AGENTS.md`

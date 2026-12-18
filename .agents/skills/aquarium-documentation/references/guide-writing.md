@@ -130,6 +130,6 @@ checks; a further language adds its part the same way, under its name in itself 
 - [ ] One kind per section; the reader of this document can follow it with what they bring.
 - [ ] Plain sentences, one term per thing, headings that say the content.
 - [ ] Every command copyable and run, with its result.
-- [ ] Every documentation language complete and alike; German terms from the glossary.
+- [ ] Every documentation language complete and alike; the terms of each from the glossary.
 - [ ] No contradiction with the other documents; old names searched and gone.
 - [ ] No secret, token, password or personal datum.

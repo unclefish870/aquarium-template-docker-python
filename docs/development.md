@@ -130,17 +130,20 @@ things differ from Linux and Windows:
   `--vm-type vz --mount-type virtiofs`; with another tool, choose `virtiofs` where its settings offer a choice.
 
 ## The gates
+<!-- aquarium:begin template -->
 
 The template and the projects made from it test differently. The template proves Aquarium Core for every project, so
 it runs everything; a project tests what it changes, as deep as its user chose (QUA-14, REL-06):
 
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
-| when its CI runs | `check` on every pull request; `full` with the whole mutation suite on the pull request of a release | on every push, pull request and version tag, when the user chose the GitHub CI |
-| depth | `thorough` | the user's choice in `config/build/gates.toml` |
+| when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 40); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
+| `check` | on a pull request four parts side by side on each architecture: the fast gates without their tests and three slices of the unit tests; after a merge four parts over everything, the pruned program among them | three parts side by side in a public repository |
+| depth | `short` on a pull request, `thorough` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
-| mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
+| mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, when the user chose it; never `--all` |
 | release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
+<!-- aquarium:end template -->
 
 `scripts/gates` runs the same checks locally and in the CI (QUA-14), in four levels. The code gates run in the dev
 container; the image gates need Docker and run on the host.
@@ -179,7 +182,8 @@ own entries (`scripts/core_changed.py`). A new module is wired in the project's 
 `tests/support/project_stores.py` and `tests/support/project_strategies.py`. A change to the frontend or to those pages runs the browser checks of every page
 anyway. A changed version of a package or any other change to Aquarium Core runs its tests again, and `full` then takes
 noticeably longer. `fast` (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits,
-the image build and the end-to-end tests always run. Only the template itself runs every test at `thorough`.
+the image build and the end-to-end tests always run.
+Only the template itself runs every test at `thorough`. <!-- aquarium:template -->
 
 **`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
 not yet committed:
@@ -209,11 +213,18 @@ green gates. It can add a check, never skip one.
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
 break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
-`.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part` runs one quarter of
-it, so that the CI of a public repository runs all four side by side in about the same time; a part records no state:
-`unit` the fast gates, the tests with processes of their own, Vitest, the tests that need the machine for themselves
-and, in the template, the program without `external-access`; `integration` the integration and browser tests; `pruned`,
-in the template, the interface without each of its blocks and the program without German; `image` the image gates.
+`.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part` runs one part of it,
+so that the CI of a public repository runs the parts side by side in about the same time; a part records no state:
+
+- `unit`: the fast gates, the tests with processes of their own, Vitest and the tests that need the machine for
+  themselves;
+- `integration`: the integration and browser tests;
+- `image`: the image gates.
+<!-- aquarium:begin template -->
+
+In the template, `unit` checks the program without `external-access` as well, and a fourth part, `pruned`, the
+interface without each of its blocks and the program without German.
+<!-- aquarium:end template -->
 
 | A change to | adds |
 | --- | --- |

@@ -15,7 +15,8 @@ CLAUDE.local.md
 
 # Built from reference/seed and the reference migrations, never committed (DAT-09)
 /reference/reference.sqlite*
-/reference/.reference.sqlite.*.tmp
+# the file being built, and the journal SQLite keeps beside it meanwhile
+/reference/.reference.sqlite.*.tmp*
 
 # Built by scripts/vue.py (UI-10), never committed
 /src/app/entrypoints/web/static/build/

@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -226,7 +227,7 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
         (["fast", "--part", "checks"], "--part is only valid with check, full or mutation"),
         (
             ["check", "--part", "tests"],
-            "part tests of check is not unit, integration, pruned or image",
+            "part tests of check is not unit, integration, pruned, image, static or unit-K/N",
         ),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
         (
@@ -520,3 +521,38 @@ def test_a_heavy_run_checks_the_room_once_and_stops_without_it(
     assert "  room\n" in text.split("image_gates() {", 1)[1].split("\n}\n", 1)[0]
     assert "one_heavy_run && room" in text.split("\n  full)\n", 1)[1]
     assert "one_heavy_run\n      room\n" in text.split("\n  mutation)\n", 1)[1]
+
+
+def test_every_mutation_shard_of_the_ci_is_a_part_the_gates_take() -> None:
+    """REL-06: a shard with two digits, such as python-10/12, is no part the gates refuse."""
+    pattern = re.search(
+        r"\[\[ \$PART =~ \^\((python\|python-[^)]*)\)\$ \]\]", GATES.read_text(encoding="utf-8")
+    )
+    assert pattern is not None
+    ci = blocks.ROOT / ".github" / "workflows" / "ci.yml"
+    if not ci.is_file():
+        pytest.skip("no CI here")
+    shards = re.findall(r'"((?:python|frontend)-\d+/\d+)"', ci.read_text(encoding="utf-8"))
+    assert shards
+    assert [shard for shard in shards if not re.fullmatch(f"(?:{pattern[1]})", shard)] == []
+
+
+def _collected(*args: str) -> list[str]:
+    done = subprocess.run(  # noqa: S603 - fixed pytest call on one test file
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *args],
+        cwd=blocks.ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return [line for line in done.stdout.splitlines() if "::" in line]
+
+
+def test_the_slices_of_the_short_check_hold_every_test_once() -> None:
+    """REL-06: the parts unit-K/N of the CI together run every test, none twice."""
+    target = "tests/unit/scripts/test_gates.py"
+    whole = _collected(target)
+    slices = [_collected(target, "--slice", f"{index}/3") for index in (1, 2, 3)]
+    assert all(slices)
+    assert sorted(name for part in slices for name in part) == sorted(whole)

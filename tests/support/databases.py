@@ -92,14 +92,19 @@ def schema_copy(path: Path) -> Path:
     return path
 
 
-def core_database(path: Path, locks: Path | None = None, waits: Meter | None = None) -> Database:
+def core_database(
+    path: Path,
+    locks: Path | None = None,
+    waits: Meter | None = None,
+    reference_file: Path | None = None,
+) -> Database:
     """The core database at `path` and its program database, with the schema.
 
     Django is set up for it, so that the adapters on the ORM use it too; the next call moves
-    Django to its own file.
+    Django to its own file. `reference_file` takes the place of the shipped reference database.
     """
     schema_copy(path)
-    django_setup.setup(_settings(path, waits))
+    django_setup.setup(_settings(path, waits, reference_file))
     return Database(path, locks or path.parent, waits=waits)
 
 
@@ -109,10 +114,12 @@ def empty_database(path: Path) -> None:
     django_setup.setup(_settings(path))
 
 
-def _settings(database: Path, waits: Meter | None = None) -> dict[str, object]:
-    """As the program sets Django up, with the shipped reference database."""
-    reference = ROOT / "reference" / "reference.sqlite"
-    return django_core(database, program_beside(database), "en", waits, reference)
+def _settings(
+    database: Path, waits: Meter | None = None, reference_file: Path | None = None
+) -> dict[str, object]:
+    """As the program sets Django up, with the shipped reference database unless another."""
+    reference_file = reference_file or ROOT / "reference" / "reference.sqlite"
+    return django_core(database, program_beside(database), "en", waits, reference_file)
 
 
 def use(path: Path) -> None:

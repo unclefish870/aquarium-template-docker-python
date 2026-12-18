@@ -10,13 +10,24 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="ApprovalMoveRow",
             fields=[
-                ("move", models.TextField(primary_key=True, serialize=False)),
+                (
+                    "pk",
+                    models.CompositePrimaryKey(
+                        "move",
+                        "from_state",
+                        blank=True,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                ("move", models.TextField()),
                 ("from_state", models.TextField()),
                 ("to_state", models.TextField()),
             ],
             options={
                 "db_table": "approval_move",
-                "ordering": ("move",),
+                "ordering": ("move", "from_state"),
             },
         ),
     ]

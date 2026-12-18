@@ -655,6 +655,12 @@ memory_sample() {  # container: one line of what the watcher wrote and what the 
 
 memory_short() {  # CTR-16: above 85% of the limit the caches give first, then a minute later stage 1
   local container=$1 limit program parts value samples second start=$SECONDS
+  # The ballast follows every process of the container: one that comes and goes on a schedule leaves a moment below
+  # 85% when it ends, as Docker's health check did (the container starts without it).
+  if [[ $(docker inspect --format '{{json .Config.Healthcheck.Test}}' "$container") != '["NONE"]' ]]; then
+    echo "the container runs Docker's health check: its ends would start the minute of the stage anew"
+    return 1
+  fi
   limit=$(docker exec "$container" cat /sys/fs/cgroup/memory.max)
   samples="page size $(docker exec "$container" getconf PAGESIZE 2>&1)"$'\n'
   samples+="t=0 before the ballast: $(memory_sample "$container")"$'\n'
@@ -806,7 +812,11 @@ for _ in range(limit // step + 4):
   docker exec "$container" cat /run/aquarium/steward/web-counts.json
 }
 
-serve memory --memory 1g --memory-swap 1g
+# Without Docker's health check: every 30 s it runs `python3 -m app health` in the container, some 70 MB for half a
+# second. The ballast of memory_short gives that room back and takes it again only in steps once the check ended; for
+# that moment memory is below 85%, and a reading of the watcher then starts the minute of the stage anew. `health`
+# runs below as a check of its own.
+serve memory --memory 1g --memory-swap 1g --no-healthcheck
 short=$run_id-memory
 check "serve starts with a memory limit" 0 "" ready "$short"
 check "short memory shrinks the caches first, then steps down to stage 1 and stays healthy" 0 \

@@ -237,9 +237,9 @@ these names.
 ## DOC-08 Repository description and release notes from `pyproject.toml`
 
 **Rule.** The only source is `pyproject.toml`, for example `[tool.app.repository]` with `description_en`, `topics`
-and `homepage`, and `description_de` when German is a documentation language (DOC-06). The GitHub "About" description
-(at most 350 characters) shows the documentation languages in their order, separated by ` · `. Topics are English,
-lowercase, hyphenated. The agent sets them with `gh repo edit` only with permission. The same source fills the OCI
+and `homepage`, and `description_<code>` for every further documentation language, such as `description_de` for
+German (DOC-06). The GitHub "About" description (at most 350 characters) shows the documentation languages in their
+order, separated by ` · `. Topics are English, lowercase, hyphenated. The agent sets them with `gh repo edit` only with permission. The same source fills the OCI
 image labels and the head of the release notes. Release notes are in the documentation languages, English first.
 
 **Why.** One source keeps the repository page, the image and the releases saying the same thing.

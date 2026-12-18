@@ -22,6 +22,13 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 - **Time.** A test never derives "newer" from `time.time()` or file times without setting the order itself
   (`forward_clock` in `test_cache_backend.py`); clocks of virtual machines jump back. Ballast in an end-to-end memory
   test adjusts to what it measures instead of being sized once.
+- **Ballast and other processes.** Ballast that holds the memory of a whole container at a mark also follows every
+  other process that comes and goes. Docker's health check (`python3 -m app health` every 30 s, some 70 MB) made it
+  give room back; once the check ended, memory stayed below the mark until the ballast took the room again, and one
+  reading of the watcher in that moment started the minute of the emergency mode anew (stage 1 late or not within
+  120 s, on ARM64). Such a container runs with `--no-healthcheck`, and `health` is a check of its own. Prove such a
+  red with samples of the container's cgroup taken from the host (`memory.stat`, 20 a second): they cost the
+  container nothing, unlike `docker exec`.
 - **Git in tests.** `tests/conftest.py` removes Git's repository variables (`git rev-parse --local-env-vars`): a hook
   or the gates pass `GIT_INDEX_FILE` to the tests, and a test's `git add` would otherwise write into their index. Never
   pass `os.environ` to `git` in a test unless that holds; the hook's variables (`PRE_COMMIT_HOME`) count too. Only a

@@ -367,8 +367,8 @@ the project's own ones when the user chose it.
 - **doc drift:** every CLI command, configuration key, exit code, log event, database table and use case is documented
   (DOC-10),
 - **parity:** every use case reachable from an interface has its CLI command (CLI-01),
-- **documentation languages:** every document has the form of the chosen documentation languages, and with English
-  and German both parts have the same structure (DOC-06),
+- **documentation languages:** every document has the form of the chosen documentation languages, and with several
+  every part has the same structure (DOC-06),
 - **blocks:** every file is assigned exactly once in `blocks.toml` (BLK-03), no orphans after pruning; every block
   names its kind and the sentence it is explained with (BLK-02); `playground/` is excluded,
 - **playground:** no code outside `playground/` imports from it (PLN-20),
@@ -8434,9 +8434,9 @@ these names.
 ## DOC-08 Repository description and release notes from `pyproject.toml`
 
 **Rule.** The only source is `pyproject.toml`, for example `[tool.app.repository]` with `description_en`, `topics`
-and `homepage`, and `description_de` when German is a documentation language (DOC-06). The GitHub "About" description
-(at most 350 characters) shows the documentation languages in their order, separated by ` · `. Topics are English,
-lowercase, hyphenated. The agent sets them with `gh repo edit` only with permission. The same source fills the OCI
+and `homepage`, and `description_<code>` for every further documentation language, such as `description_de` for
+German (DOC-06). The GitHub "About" description (at most 350 characters) shows the documentation languages in their
+order, separated by ` · `. Topics are English, lowercase, hyphenated. The agent sets them with `gh repo edit` only with permission. The same source fills the OCI
 image labels and the head of the release notes. Release notes are in the documentation languages, English first.
 
 **Why.** One source keeps the repository page, the image and the releases saying the same thing.
@@ -9165,7 +9165,7 @@ checks; a further language adds its part the same way, under its name in itself 
 - [ ] One kind per section; the reader of this document can follow it with what they bring.
 - [ ] Plain sentences, one term per thing, headings that say the content.
 - [ ] Every command copyable and run, with its result.
-- [ ] Every documentation language complete and alike; German terms from the glossary.
+- [ ] Every documentation language complete and alike; the terms of each from the glossary.
 - [ ] No contradiction with the other documents; old names searched and gone.
 - [ ] No secret, token, password or personal datum.
 
@@ -9682,10 +9682,11 @@ apply` removes `.github/workflows/ci.yml`. The CI runs `scripts/gates` (QUA-14) 
 with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64):
 
 - **Feature branch pushes and pull requests** run `scripts/gates check` against the merge-base with the target branch
-  (the CI writes that tree into `.git/aquarium/green`); in the public profile in four jobs side by side per
-  architecture (`--part unit`, `integration`, `pruned` and `image`, of about the same time), in the private one in one
-  job. What runs stays decided in one place (`scripts/gates`); the workflow uses no path filters, because a skipped
-  workflow reports no status and would leave a required check pending.
+  (the CI writes that tree into `.git/aquarium/green`); in the public profile in three jobs side by side per
+  architecture (`--part unit`, `integration` and `image`, of about the same time), in the private one in one job.
+  `check` started by hand on `main` itself tests everything. What runs stays decided in one place (`scripts/gates`);
+  the workflow uses no path filters, because a skipped workflow reports no status and would leave a required check
+  pending.
 - **Pushes to `main` and version tags** run `scripts/gates full`, split across parallel jobs (`checks`, `tests`,
   `browser`, `image`), at the depth of `config/build/gates.toml`.
 - **Aquarium Core's tests** run only when Aquarium Core changed (QUA-14): each job writes the tree of the last green
@@ -9699,26 +9700,12 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   repositories within their free runner minutes (REL-10). When unset, private repositories default to `private` and
   public repositories to `public`. In `private`, branch pushes and pull requests run on x86-64 only; in `public`, on
   every chosen architecture. `main`, version tags and `release.yml` always run every chosen architecture.
-- **One status:** the job `CI status` sums up the run for a required check. Pushes to branches and pull requests
-  cancel the older run of the same branch; such a canceled run counts as replaced when the newer run started before
-  its jobs were canceled, while a run canceled by hand or after its time limit is red. Runs on `main` and tags are
-  never canceled.
-- **The template itself** (it has `.github/workflows/standards-release.yml`) runs `check` on every pull request and
-  nothing on a push; the summary of a push is named `CI status (not run)`, so it never counts as the required
-  `CI status`, and a push has a concurrency group of its own, so it never cancels the run of its pull request. The pull request of a release branch `release-X.Y.Z` of the repository itself runs `full` and
-  `scripts/gates mutation --all` in 14 parallel shards, checked against the combined 80%; `full` started by hand
-  does the same. `standards-release.yml` creates a release only for the merge commit of a release branch that held
-  the newest `main` and whose head ran that whole suite green.
-
-The same workflow behaves differently in the two kinds of repository:
-
-| | The Aquarium template's own repository | A project made from the template |
-| --- | --- | --- |
-| when its CI runs | `check` on every pull request; `full` with the whole mutation suite on the pull request of a release | on every push, pull request and version tag, when the user chose the GitHub CI |
-| depth | `thorough` | the user's choice in `config/build/gates.toml` |
-| Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
-| mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
-| release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
+- **One status:** the job `CI status` sums up the run for a required check. A failed job makes it red, whatever was
+  canceled beside it. Pushes to branches and pull requests cancel the older run of the same branch, a push and the
+  pull request of its branch in one group; such a canceled run counts as replaced only when a newer run of the same
+  branch and repository started after it and before its jobs were canceled, on another commit or as the other event
+  on the same one. A run canceled by hand or after its time limit is red, and so is one whose time of cancellation or
+  repository GitHub does not name. Runs on `main` and tags are never canceled: a canceled one is red.
 
 Without GitHub CI the agent runs the same gates locally and names any architecture it could not check (REV-03).
 

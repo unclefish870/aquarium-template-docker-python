@@ -217,8 +217,12 @@ def test_a_tool_of_the_role_runs_and_one_above_it_is_refused(web: WebFactory) ->
     assert json.loads(texts(refused)[-1])["error"]["exit_code"] == ExitCode.USAGE
 
 
-def test_calls_count_per_user_and_per_access(web: WebFactory) -> None:
+def test_calls_count_per_user_and_per_access(
+    web: WebFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
     browser = web(accounts=("anna", "ben", "cleo"))
+    moment = datetime.now(UTC)  # every call in one minute, even when the clock turns one
+    monkeypatch.setattr(browser.site.parts.call_limit, "_now", lambda: moment)
     app = browser.site.app
     commands = tuple(
         replace(c, calls_per_minute=1) if c.key == "status" else c for c in app.commands

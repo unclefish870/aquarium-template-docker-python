@@ -772,6 +772,104 @@ def _language_project(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def test_the_dry_run_names_the_ci_whose_concurrency_the_setup_step_changes(
+    tmp_path: Path,
+) -> None:
+    """REL-06: the dry run names ci.yml as the setup step changes it, and writes nothing."""
+    ci_file = ROOT / setup_tool.CI_PATH  # not in the copy mutation testing runs in
+    template = ci_file.read_text(encoding="utf-8") if ci_file.is_file() else ""
+    if "'push-'" not in template:
+        pytest.skip("no CI of the template here: a project's, or none")
+    ci = tmp_path / setup_tool.CI_PATH
+    ci.parent.mkdir(parents=True)
+    ci.write_text(template, encoding="utf-8")
+    config = setup_tool.SetupConfig(
+        name="app", description="d", owner="o", git_variant="github",
+        repository="https://github.com/u/app",
+    )  # fmt: skip
+
+    def updated() -> list[str]:
+        report = setup_tool._fill_dry_run_report(
+            tmp_path, config, setup_tool.SetupReport(), {}, regenerate=False
+        )
+        return report.updated_files
+
+    assert str(setup_tool.CI_PATH) in updated()
+    assert ci.read_text(encoding="utf-8") == template
+    ci.write_text(prune.project_ci(template), encoding="utf-8")
+    assert str(setup_tool.CI_PATH) not in updated()  # a project's already
+
+
+def _write_in_every_part(path: Path, heading: str, *, several: bool, english: bool) -> None:
+    """A mistake below the English heading, words of other languages in each other part.
+
+    With several languages, the notice below the title speaks each of them too (DOC-06). A document
+    in one language gets the mistake at its end in English, the words in any other.
+    """
+    lines = []
+    for line in path.read_text("utf-8").splitlines():
+        lines.append(line)
+        if line == heading:
+            lines.append(f"The {_MISTAKE}.")
+        elif line.startswith("## ") and several:
+            lines.append(_FOREIGN)
+        elif line.startswith("# ") and several:
+            lines += ["", f"> {_FOREIGN}"]
+    if not several:
+        lines.append(f"The {_MISTAKE}." if english else _FOREIGN)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# Words of other languages that typos takes for English mistakes, built so that none stands here.
+_FOREIGN = " ".join(("Adr" + "esse", "e" + "in", "Attri" + "but", "o" + "der", "Al" + "le")) + "."
+_MISTAKE = "adr" + "ess"  # an English mistake typos finds, built so that it stands in no file
+
+
+@pytest.mark.parametrize(
+    ("working", "docs"),
+    [("de", ("de",)), ("de", ("en", "fr")), ("fr", ("en", "de")), ("en", ("en",))],
+)
+def test_the_spelling_check_meets_only_english(
+    tmp_path: Path, working: str, docs: tuple[str, ...]
+) -> None:
+    """QUA-14: typos knows English words only; the setup leaves every other language out of it.
+
+    The records and the playground in another working language (PLN-02), the documents without an
+    English part, the glossary, the parts of other languages and the title that names them all
+    (DOC-06, DOC-07); a mistake in an English part is still found.
+    """
+    typos = shutil.which("typos")
+    assert typos, "typos is part of the development environment (QUA-14)"
+    root = _language_project(tmp_path)
+    config = setup_tool.SetupConfig(
+        name="x", description="x", owner="Jane Doe", working_language=working, doc_languages=docs
+    )
+    path = root / setup_tool.PYPROJECT_PATH
+    path.write_text(
+        setup_tool._spelling_of_languages(root, path.read_text("utf-8"), config), "utf-8"
+    )
+    created = setup_tool._ensure_doc_skeleton(root, config)
+    readme = setup_tool._doc_text(config, ("Overview", "\u00dcberblick", "x", "x"), "README.md")
+    created.append("README.md")
+    (root / "README.md").write_text(readme, encoding="utf-8")
+    english = setup_tool._part_name(setup_tool.doc_headings(root), "en")
+    for rel in created:
+        _write_in_every_part(
+            root / rel, f"## {english}", several=len(docs) > 1, english="en" in docs
+        )
+    # The glossary is left out whole: its rows hold every language.
+    expected = {rel for rel in created if rel != "docs/glossary.md"} if "en" in docs else set()
+    for rel in ("records/plan.md", "playground/first/README.md"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(_FOREIGN if working != "en" else "Plan.\n", encoding="utf-8")
+    found = subprocess.run(  # noqa: S603 - typos of the environment
+        [typos, "--format", "brief"], cwd=root, capture_output=True, text=True, check=False
+    ).stdout.splitlines()
+    assert all(f"`{_MISTAKE}`" in line for line in found), found
+    assert {line.split(":", 1)[0].removeprefix("./") for line in found} == expected
+    assert bool(expected) is ("en" in docs)
+
+
 def _absent_language(root: Path) -> tuple[str, str]:
     """A language the project has neither for its interface nor its documents, and its name."""
     headings = setup_tool.doc_headings(root)

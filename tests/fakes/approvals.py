@@ -11,17 +11,17 @@ from app.platform.files import read_csv
 SEED = Path(__file__).resolve().parents[2] / "reference" / "seed" / "approval_move.csv"
 
 
-def _moves() -> dict[tuple[str, str], str]:
-    _header, *rows = read_csv(SEED)
+def _moves(seed: Path) -> dict[tuple[str, str], str]:
+    _header, *rows = read_csv(seed)
     return {(str(move), str(was)): str(to) for move, was, to in rows}
 
 
 class InMemoryApprovalStore:
-    """The requests by ID."""
+    """The requests by ID; the moves from the seed, or from another file in its form."""
 
-    def __init__(self) -> None:
+    def __init__(self, seed: Path = SEED) -> None:
         self.rows: dict[str, PendingApproval] = {}
-        self.moves = _moves()
+        self.moves = _moves(seed)
 
     def add(self, approval: PendingApproval) -> None:
         self.rows[approval.id] = approval

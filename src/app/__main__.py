@@ -10,6 +10,7 @@ import sys
 from collections.abc import Sequence
 
 from app.entrypoints.cli.calls import CALL_VARIABLE, call_of
+from app.kernel.local_user import name_the_local_user
 
 
 def _here(words: Sequence[str]) -> int:
@@ -39,4 +40,5 @@ def _main() -> int:
 # What the program creates on the volumes belongs to group 0 as well, so that any user ID in that
 # group can work with it (CTR-13, SEC-10): folders 0770, files 0660.
 os.umask(0o007)
+name_the_local_user()
 sys.exit(_main())

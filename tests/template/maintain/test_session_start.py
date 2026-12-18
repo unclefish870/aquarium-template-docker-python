@@ -76,6 +76,18 @@ def test_a_repository_from_the_template_or_without_a_remote_asks(
     assert ("`someone/my-program`" if address else "no remote `origin`") in text
 
 
+# What GitHub gives as `permissions` of a repository to an account with each right.
+_NONE = {"admin": False, "maintain": False, "push": False, "triage": False, "pull": False}
+PERMISSIONS: dict[str, dict[str, bool]] = {
+    "admin": {key: True for key in _NONE},
+    "maintain": {**_NONE, "maintain": True, "push": True, "triage": True, "pull": True},
+    "write": {**_NONE, "push": True, "triage": True, "pull": True},
+    "triage": {**_NONE, "triage": True, "pull": True},
+    "read": {**_NONE, "pull": True},
+    "none": _NONE,
+}
+
+
 @pytest.mark.parametrize(
     ("login", "permission", "rules", "owner"),
     [
@@ -83,6 +95,7 @@ def test_a_repository_from_the_template_or_without_a_remote_asks(
         ("helper", "write", "MAINTAINING.md", False),
         ("helper", "maintain", "MAINTAINING.md", False),
         ("visitor", "read", "CONTRIBUTING.md", False),
+        ("visitor", "triage", "CONTRIBUTING.md", False),
         ("visitor", "none", "CONTRIBUTING.md", False),
     ],
 )
@@ -91,7 +104,7 @@ def test_the_rights_on_github_decide_the_rules(
 ) -> None:
     github: dict[str, object] = {
         "user": {"login": login},
-        f"repos/{TEMPLATE}/collaborators/{login}/permission": {"permission": permission},
+        f"repos/{TEMPLATE}": {"permissions": PERMISSIONS[permission]},
     }
     _github(monkeypatch, github)
     who = session_start.role(TEMPLATE)
@@ -130,8 +143,11 @@ def test_a_contributor_waits_for_their_person_not_for_the_maintainer() -> None:
 def test_rights_github_did_not_tell_are_never_taken_for_none(
     monkeypatch: pytest.MonkeyPatch, login: str, permission: str, rules: str
 ) -> None:
-    """An account whose rights could not be read is not told it has no write access."""
-    _github(monkeypatch, {"user": {"login": login}})
+    """An account whose rights could not be read is not told it has no write access.
+
+    GitHub gives a repository without `permissions` to a token that may not read them.
+    """
+    _github(monkeypatch, {"user": {"login": login}, f"repos/{TEMPLATE}": {"full_name": TEMPLATE}})
     who = session_start.role(TEMPLATE)
     assert who.permission == permission
     text = session_start.message(session_start.Place("template", TEMPLATE, TEMPLATE), who)

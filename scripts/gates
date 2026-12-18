@@ -25,6 +25,9 @@
 # another one for this run. gates.toml also holds the project's choice for the coverage limits and mutation testing.
 # `full --part checks|tests|browser|image` runs one slice of `full`, `check --part unit|integration|pruned|image` one
 # quarter of `check`, so the CI can run them in parallel without changing what `full` and `check` run locally (REL-06).
+# `check --part static|unit-K/N` is the short check of a pull request to the template itself, in parts side by side:
+# the fast gates without their tests and Vitest; slice K of N of the unit, contract and structural tests. A slice takes
+# every N-th test by name (`pytest --slice K/N`, tests/conftest.py).
 # A part records no green state: only the whole stage does.
 #
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
@@ -89,12 +92,12 @@ if [[ -n $PART ]]; then
       exit 2
     }
   elif [[ ${1:-} == check || ${1:-} == check-code ]]; then
-    [[ $PART =~ ^(unit|integration|pruned|image)$ ]] || {
-      echo "gates: part $PART of check is not unit, integration, pruned or image" >&2
+    [[ $PART =~ ^(unit|integration|pruned|image|static|unit-[1-9][0-9]*/[1-9][0-9]*)$ ]] || {
+      echo "gates: part $PART of check is not unit, integration, pruned, image, static or unit-K/N" >&2
       exit 2
     }
   elif [[ ${1:-} == mutation ]]; then
-    [[ $PART =~ ^(python|python-[1-9]/[1-9]|frontend|frontend-[1-9]/[1-9])$ ]] || {
+    [[ $PART =~ ^(python|python-[1-9][0-9]*/[1-9][0-9]*|frontend|frontend-[1-9][0-9]*/[1-9][0-9]*)$ ]] || {
       echo "gates: part $PART is not python, python-K/N, frontend or frontend-K/N" >&2
       exit 2
     }
@@ -310,6 +313,21 @@ in_part() { [[ -z $PART || $PART == "$1" ]]; }
 check_code() {  # $1 = changed paths, $2 = tree
   local changed=$1 tree=$2 files german
   unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
+  if [[ $PART == static ]]; then
+    export SKIP=pytest  # the parts unit-K/N run the hook's tests
+    fast
+    unset SKIP
+    echo "== Vitest, all tests"
+    python3 scripts/vue.py related
+    return
+  fi
+  if [[ $PART == unit-* ]]; then
+    [[ -f frontend/package-lock.json ]] && python3 scripts/vue.py install
+    echo "== slice ${PART#unit-} of the unit, contract and structural tests, in parallel (QUA-09)"
+    selected_tests pytest -q -n auto --slice "${PART#unit-}" -m "not heavy and not serial and not deep" \
+      tests/unit tests/contract tests/structure tests/template
+    return
+  fi
   if in_part unit; then fast; fi
   # The fast gates install the npm packages on the way (scripts/vue.py); a part without them installs them itself, or
   # the tests that build the interface would be skipped.
