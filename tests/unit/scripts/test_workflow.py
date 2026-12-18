@@ -59,6 +59,37 @@ def test_every_command_a_workflow_calls_is_one_the_script_has() -> None:
         assert shown.value.code == 0
 
 
+def _needs_the_repository(step: dict[str, Any]) -> bool:
+    return (
+        "scripts/workflow.py" in step.get("run", "")
+        or step.get("with", {}).get("path") == "ci-logs"
+    )
+
+
+def _waits_for_the_checkout(job: dict[str, Any], condition: str) -> bool:
+    checkouts = [step.get("id") for step in job["steps"] if _checks_out({"steps": [step]})]
+    return checkouts[:1] == ["checkout"] and "steps.checkout.outcome == 'success'" in condition
+
+
+def test_a_step_after_a_failure_runs_the_script_only_when_the_checkout_brought_it() -> None:
+    """When GitHub cannot be reached, the checkout fails and the repository is missing: the steps
+    that gather and upload the logs or open a terminal then stay quiet instead of adding a second
+    error that hides the first."""
+    if not WORKFLOWS.is_dir():
+        pytest.skip("no GitHub workflows here (REL-11)")
+    after_failure = re.compile(r"always\(\)|failure\(\)|!\s*success\(\)")
+    loose = [
+        f"{path.name}: {job_id}: {step.get('name')}"
+        for path in sorted(WORKFLOWS.glob("*.yml"))
+        for job_id, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items()
+        for step in job.get("steps", [])
+        if _needs_the_repository(step)
+        and after_failure.search(str(step.get("if", "")))
+        and not _waits_for_the_checkout(job, str(step["if"]))
+    ]
+    assert loose == []
+
+
 def test_the_release_runs_the_steps_of_its_own_commit_outside_the_tag() -> None:
     """An older tag is released by the steps of the workflow that releases it (REL-07)."""
     path = WORKFLOWS / "release.yml"

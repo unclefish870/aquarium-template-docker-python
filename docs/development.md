@@ -150,11 +150,13 @@ The GitHub workflows hold no logic of their own: every step of more than two lin
 `EVENT_NAME=pull_request PR_BASE_SHA=<commit> python3 scripts/workflow.py green` (REL-06). When a job of the CI turns
 red:
 
-1. Run the same part locally: the job's name shows it, `scripts/gates check --part <part>` or
+1. If the job failed in its first step, "Check out repository", GitHub could not be reached: no test ran, the
+   job has no logs, and running its failed jobs again is enough (`gh run rerun <run> --failed`).
+2. Otherwise run the same part locally: the job's name shows it, `scripts/gates check --part <part>` or
    `scripts/gates full --part <part>`.
-2. Download the artifact `logs-<job>-<number>-<attempt>` of the run: the runner's state, every container with its log,
+3. Download the artifact `logs-<job>-<number>-<attempt>` of the run: the runner's state, every container with its log,
    the kernel's messages and the tests that failed last (`gh run download <run> -p 'logs-*'`).
-3. Only when a failure shows on GitHub's runner alone: start the CI by hand with `debug`
+4. Only when a failure shows on GitHub's runner alone: start the CI by hand with `debug`
    (`gh workflow run ci.yml --ref <branch> -f debug=true`). A job that fails then opens a terminal on its runner for
    15 minutes, for the one who started the run and only with their SSH keys on GitHub; the address stands in the log
    of the step, and `touch /tmp/continue` ends it sooner. It runs over tmate's servers: never type a secret there.
