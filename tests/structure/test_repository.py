@@ -663,7 +663,8 @@ def _calls_and_imports(path: Path) -> list[str]:
         ),
         # SEC-02: an external program is called by the tool runner alone. The others start the
         # program itself: a job's process, the children of `serve`, the probe of the volume, the
-        # command line's child and its core, the watcher's database probe.
+        # command line's child and its core, the watcher's database probe, the build of the
+        # reference database for a start without Django.
         (
             {
                 "src/app/platform/tools.py",
@@ -673,6 +674,7 @@ def _calls_and_imports(path: Path) -> list[str]:
                 "src/app/platform/volumes.py",
                 "src/app/entrypoints/cli/parent.py",
                 "src/app/entrypoints/watcher.py",
+                "src/app/platform/reference/__init__.py",
             },
             {"subprocess", "pty", "os.system", "os.popen", "os.posix_spawn", "os.posix_spawnp"}
             | {f"os.{call}" for call in _OS_STARTS},
