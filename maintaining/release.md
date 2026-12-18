@@ -25,6 +25,27 @@ When a number rises, the numbers behind it go back to 0 (after 1.2.4, new rules 
 `-alpha.N` before `-beta.N` before `-rc.N` before the release. The owner may make an exception; it is named in the
 release pull request.
 
+## The CI of the template
+
+The template runs the same `ci.yml` as a project (REL-06), and the plan job knows the template by
+`.github/workflows/standards-release.yml`, which the setup step removes. Here it runs `check` on every pull request,
+in four parts side by side per architecture (`unit`, `integration`, `pruned`, the program without each of its blocks
+and without German, and `image`), and nothing on a push; the summary of a push is named `CI status (not run)`, so it
+never counts as the required `CI status`, and a push has a concurrency group of its own, so it never cancels the run
+of its pull request (the setup step gives a project one group for both). The pull request of a release branch
+`release-X.Y.Z` of the repository itself runs `full` and `scripts/gates mutation --all` in 14 parallel shards, checked
+against the combined 80%; `full` started by hand does the same. `standards-release.yml` creates a release only for
+the merge commit of a release branch that held the newest `main` and whose head ran that whole suite green.
+
+| | The Aquarium template's own repository | A project made from the template |
+| --- | --- | --- |
+| when its CI runs | `check` on every pull request; `full` with the whole mutation suite on the pull request of a release | on every push, pull request and version tag, when the user chose the GitHub CI |
+| `check` | four parts, `pruned` among them | three parts; a project has no tests of the pruned program |
+| depth | `thorough` | the user's choice in `config/build/gates.toml` |
+| Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
+| mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
+| release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
+
 ## How a fix reaches a project
 
 `scripts/update_standards apply` replaces only the skills, the pointer files, the template-owned blocks of `AGENTS.md`

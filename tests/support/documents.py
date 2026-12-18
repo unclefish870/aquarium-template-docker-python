@@ -20,6 +20,11 @@ _APP: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text(encodin
 ]
 LANGUAGES: list[str] = _APP["docs"]["languages"]
 # The working language (PLN-02): the records and the playground are written in it.
+if "language" not in _APP.get("records", {}):
+    raise RuntimeError(
+        "pyproject.toml has no working language: add [tool.app.records] with language = "
+        '"<code>" (the language the records and the playground are written in, e.g. "en")'
+    )
 WORKING_LANGUAGE: str = _APP["records"]["language"]
 GENERATED = {"cli.md"}
 # Per language: the name of its part, the frame of DOC-03, the sentence of the map link, the word

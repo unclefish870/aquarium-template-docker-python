@@ -17,16 +17,15 @@ Aquarium on Discord.
 
 ## Reporting a problem
 
-If you experience or witness behavior that breaks these rules, tell the maintainers privately:
-
-- **On GitHub:** open the **…** menu of the comment, issue or pull request, choose **Report content** and send the
-  report to the maintainers of the repository.
-- **On Discord:** send a direct message to `uncle_fish_87`. Without a server in common, Discord delivers it only once
-  a friend request is accepted: send the request first.
+If you experience or witness behavior that breaks these rules, tell the maintainers privately: send a direct message
+on Discord to `uncle_fish_87`. Without a server in common, Discord delivers it only once a friend request is accepted:
+send the request first.
 
 The maintainers read every report and keep it confidential; the person reported never learns who reported them.
-Abuse of GitHub itself, such as spam or threats from an account, can also be reported with **Report abuse** on that
-account's profile. That report goes to GitHub Support, not to the maintainers.
+
+Abuse such as spam, threats or harassment can also be reported to GitHub: open the **…** menu of the comment, issue or
+pull request and choose **Report content**, or use **Report abuse** on the account's profile. Such a report goes to
+GitHub Support, which decides on it under GitHub's own rules; the maintainers do not see it.
 
 ## What happens then
 

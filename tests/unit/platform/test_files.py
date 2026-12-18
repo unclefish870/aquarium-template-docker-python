@@ -21,9 +21,12 @@ from app.platform.files import (
     JSON_INT_MIN,
     decode_json,
     encode_json,
+    parse_json,
+    parse_received_json,
     read_json,
     read_toml,
     read_yaml,
+    unreadable,
 )
 
 
@@ -383,6 +386,43 @@ def test_json_nests_at_most_as_deep_as_it_is_written_whatever_the_stack() -> Non
         too_deep = opening * (JSON_DEPTH + 1) + b"0" + closing * (JSON_DEPTH + 1)
         with pytest.raises(json.JSONDecodeError, match="deeper than"):
             decode_json(too_deep)
+
+
+# Deeper than any stack allows: Python's decoder would end in a RecursionError.
+_FAR_TOO_DEEP = "[" * 100_000 + "]" * 100_000
+
+
+def test_every_reader_of_json_refuses_it_deeper_than_its_limit(tmp_path: Path) -> None:
+    """FMT-12: the limit holds for stored JSON, received JSON, settings and files alike."""
+    for text in (_FAR_TOO_DEEP, "[" * (JSON_DEPTH + 1) + "]" * (JSON_DEPTH + 1)):
+        with pytest.raises(ValueError, match="deeper than"):
+            parse_json(text)
+        with pytest.raises(ValueError, match="deeper than"):
+            parse_received_json(text.encode())
+        with pytest.raises(ValueError, match="deeper than"):
+            parse_received_json(text.encode("utf-16"))
+        with pytest.raises(json.JSONDecodeError, match="deeper than"):
+            decode_json(text.encode())
+        assert "deeper than" in (unreadable(text, "json") or "")
+        with pytest.raises(ConfigError) as refused:
+            read_json(_file(tmp_path, "deep.json", '{"a":' + text + "}"))
+        assert refused.value.message_key == "config_invalid"
+        assert "deeper than" in str(refused.value.params["detail"])
+
+
+def test_brackets_in_texts_do_not_count_as_nesting(tmp_path: Path) -> None:
+    deepest = "[" * JSON_DEPTH + "]" * JSON_DEPTH
+    # Texts full of brackets, one with escaped quotes, beside arrays as deep as the limit.
+    texts = ["[" * 1000, '"[' * 1000, "{" * 1000]
+    text = json.dumps(texts)[:-1] + "," + deepest[1:-1] + "]"
+    assert parse_json(text)[:3] == texts
+    assert parse_received_json(text.encode())[:3] == texts
+    assert decode_json(text.encode())[:3] == texts
+    assert unreadable(text, "json") is None
+    inside = deepest[1:-1]  # in an object, as deep as the limit
+    deep_file = _file(tmp_path, "texts.json", '{"a":' + inside + "}")
+    assert read_json(deep_file)["a"] == json.loads(inside)
+    assert parse_json(deepest) == json.loads(deepest)
 
 
 def test_json_keeps_keys_apart_whose_hashes_might_collide() -> None:

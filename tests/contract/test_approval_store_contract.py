@@ -1,6 +1,9 @@
 """The fake and the Django store of requests behave the same (QUA-09, DAT-10, DAT-11)."""
 
+import shutil
+import sqlite3
 import threading
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -17,8 +20,9 @@ from app.modules.example import (
     PendingApproval,
 )
 from app.modules.example.adapters.django_approvals import DjangoApprovalStore
+from conftest import ROOT
 from databases import core_database
-from fakes.approvals import InMemoryApprovalStore
+from fakes.approvals import SEED, InMemoryApprovalStore
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
 
@@ -54,6 +58,36 @@ def test_both_stores_know_the_same_moves(store: ApprovalStore) -> None:
         (ApprovalState.SENDING, ApprovalMove.SENT, ApprovalState.SENT),
         (ApprovalState.SENDING, ApprovalMove.FAILED, ApprovalState.FAILED),
     }
+
+
+# One more row: `reject` leaves from `sending` as well, to a state of its own.
+_ANOTHER_START = ("reject", "sending", "failed")
+_INSERT = "INSERT INTO approval_move (move, from_state, to_state) VALUES (?, ?, ?)"
+
+
+@pytest.fixture(params=["fake", "real"])
+def wider_store(request: pytest.FixtureRequest, tmp_path: Path) -> ApprovalStore:
+    """Both stores with the seed's moves and `_ANOTHER_START`."""
+    if request.param == "fake":
+        seed = tmp_path / SEED.name
+        seed.write_text(SEED.read_text("utf-8") + ",".join(_ANOTHER_START) + "\n", "utf-8")
+        return InMemoryApprovalStore(seed)
+    moves = tmp_path / "reference.sqlite"
+    shutil.copyfile(ROOT / "reference" / "reference.sqlite", moves)
+    with closing(sqlite3.connect(moves)) as database, database:
+        database.execute(_INSERT, _ANOTHER_START)
+        # The move and the state it leaves are the key: one move leads once from each state.
+        with pytest.raises(sqlite3.IntegrityError):
+            database.execute(_INSERT, _ANOTHER_START)
+    core_database(tmp_path / "core.sqlite", tmp_path, reference_file=moves)
+    return DjangoApprovalStore()
+
+
+def test_a_move_may_leave_from_several_states(wider_store: ApprovalStore) -> None:
+    """DAT-15: each row says where the move leads from its state, the same move from others."""
+    assert wider_store.target(ApprovalState.WAITING, ApprovalMove.REJECT) is ApprovalState.REJECTED
+    assert wider_store.target(ApprovalState.SENDING, ApprovalMove.REJECT) is ApprovalState.FAILED
+    assert wider_store.target(ApprovalState.SENT, ApprovalMove.REJECT) is None
 
 
 def test_a_request_is_stored_as_given(store: ApprovalStore) -> None:

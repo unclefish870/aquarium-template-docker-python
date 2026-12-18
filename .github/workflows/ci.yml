@@ -1,6 +1,6 @@
 # Continuous integration for Aquarium projects (REL-06, QUA-14, SEC-11).
 # Runs `scripts/gates check` against the merge-base on feature branch pushes and pull requests (in the public profile
-# its four parts side by side), `scripts/gates full` split across parallel jobs on `main` and version tags,
+# its parts side by side), `scripts/gates full` split across parallel jobs on `main` and version tags,
 # and `scripts/gates mutation` on the changed files as its own parallel job when `config/build/gates.toml` keeps it. Native GitHub-hosted
 # runners test each chosen architecture from `config/build/targets.toml`; `AQUARIUM_CI_PROFILE` (`private` or
 # `public`) controls the pull-request matrix. Aquarium Core's tests run only when Aquarium Core changed since
@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Gate mode: auto (check on branches, full on main/tags), check or full"
+        description: "Gate mode: auto (a project: check on branches, full on main and tags; the template: check), check or full"
         required: false
         default: "auto"
         type: choice
@@ -42,10 +42,12 @@ on:
           - standard
           - thorough
 
-# In the template repository a push runs nothing, so it has a group of its own: it must never cancel the run of its pull
-# request, which would then count as replaced by a run that tested nothing.
+# In the template, its forks included, a push runs nothing (`plan`), so it has a group of its own: it must never cancel
+# the run of its pull request, which would then count as replaced by a run that tested nothing. The setup step takes the
+# push group out, together with `standards-release.yml`, by which the plan knows the template: in a project a push and
+# the pull request of its branch share one group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.repository.is_template && github.event_name == 'push' && 'push-' || '' }}${{ github.event_name == 'pull_request' && format('{0}:refs/heads/{1}', github.event.pull_request.head.repo.full_name, github.head_ref) || format('{0}:{1}', github.repository, github.ref) }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.event_name == 'pull_request' && format('{0}:refs/heads/{1}', github.event.pull_request.head.repo.full_name, github.head_ref) || format('{0}:{1}', github.repository, github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions: {}
@@ -156,9 +158,15 @@ jobs:
               for entry in pr_chosen
               for part in ("checks", "tests", "browser", "image")
           ]
-          # `check` in the public profile in four parts side by side, of about the same time (REL-06); the private
-          # profile keeps one job, as every job costs its own minutes for setting up (REL-10).
-          check_parts = ("unit", "integration", "pruned", "image") if profile == "public" else ("whole",)
+          # `check` in the public profile in parts side by side, of about the same time (REL-06); the private profile
+          # keeps one job, as every job costs its own minutes for setting up (REL-10). Only the template has the tests of
+          # the pruned program (`tests/template/`), which the setup step removes.
+          if profile == "private":
+              check_parts = ("whole",)
+          elif is_template:
+              check_parts = ("unit", "integration", "pruned", "image")
+          else:
+              check_parts = ("unit", "integration", "image")
           check_matrix = [{**entry, "part": part} for entry in pr_chosen for part in check_parts]
 
           mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
@@ -370,12 +378,17 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
+          # On main itself the merge-base is the commit checked: nothing would count as changed. There `check` tests
+          # everything, as the mutation job does.
           base=""
           if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
             base=$(git merge-base "$PR_BASE_SHA" HEAD 2>/dev/null || true)
+          elif [[ "$REF" == "refs/heads/main" ]]; then
+            base=""
           elif [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
             if git rev-parse --verify origin/main >/dev/null 2>&1; then
               base=$(git merge-base origin/main HEAD 2>/dev/null || true)
@@ -704,24 +717,52 @@ jobs:
             echo "Template repository: a push runs nothing; its pull request runs the CI"
             exit 0
           fi
-          for res in "$PLAN_RESULT" "$PREPARE_RESULT" "$CHECK_RESULT" "$FULL_RESULT" "$MUTATION_RESULT" "$MUTATION_SCORE_RESULT"; do
+          results=("$PLAN_RESULT" "$PREPARE_RESULT" "$CHECK_RESULT" "$FULL_RESULT" "$MUTATION_RESULT" "$MUTATION_SCORE_RESULT")
+          # A failed job makes the run red, whatever was canceled beside it.
+          for res in "${results[@]}"; do
+            if [[ "$res" == failure ]]; then
+              echo "A required CI job failed" >&2
+              exit 1
+            fi
+          done
+          for res in "${results[@]}"; do
             if [[ "$res" == cancel* ]]; then
-              # Only a run that a newer run of the same branch replaced counts as covered: the newer run started
-              # before the jobs were canceled. A run canceled by hand or after its time limit is red, even when a
-              # newer run came later.
-              branch_repo=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '[.head_branch, .head_repository.full_name] | @tsv')
-              branch=${branch_repo%%$'\t'*}
-              head_repo=${branch_repo#*$'\t'}
-              canceled_at=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
-                --jq '[.jobs[] | select((.conclusion // "" | startswith("cancel")) and .completed_at != null) | .completed_at] | min // ""')
-              newer=$(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" -f branch="$branch" -f per_page=50 \
-                --jq "[.workflow_runs[] | select(.id > $RUN_ID and .head_repository.full_name == \"$head_repo\"
-                  and (\"$canceled_at\" == \"\" or .created_at <= \"$canceled_at\"))] | length")
-              if ((newer > 0)); then
-                echo "CI run canceled because a newer run of $branch replaced it"
+              # Only a run that a newer run replaced counts as covered: a run of the same event and branch on another
+              # commit, started before the jobs were canceled. A run canceled by hand or after its time limit is red,
+              # and so is one whose time of cancellation GitHub does not name.
+              if python3 - <<'PY'
+          import json, os, subprocess, sys
+
+          def gh(*args):
+              return json.loads(subprocess.check_output(["gh", "api", *args], text=True))
+
+          repo, run_id = os.environ["GH_REPO"], int(os.environ["RUN_ID"])
+          run = gh(f"repos/{repo}/actions/runs/{run_id}")
+          jobs = gh(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")["jobs"]
+          times = [j["completed_at"] for j in jobs if (j.get("conclusion") or "").startswith("cancel") and j.get("completed_at")]
+          if not times:
+              sys.exit("CI run canceled, and GitHub names no time it was: nothing shows a newer run replaced it")
+          canceled_at = min(times)
+          source = (run.get("head_repository") or {}).get("full_name")
+          runs = gh(
+              "-X", "GET", f"repos/{repo}/actions/workflows/ci.yml/runs",
+              "-f", f"branch={run['head_branch']}", "-f", f"event={run['event']}", "-f", "per_page=50",
+          )["workflow_runs"]
+          newer = [
+              r for r in runs
+              if r["id"] > run_id
+              and r["event"] == run["event"]
+              and (r.get("head_repository") or {}).get("full_name") == source
+              and r["head_sha"] != run["head_sha"]
+              and r["created_at"] <= canceled_at
+          ]
+          if not newer:
+              sys.exit("CI run canceled and not replaced by a newer run: nothing was proven")
+          print(f"CI run canceled because run {newer[0]['id']} of {run['head_branch']} replaced it")
+          PY
+              then
                 exit 0
               fi
-              echo "CI run canceled ($res) and not replaced by a newer run: nothing was proven" >&2
               exit 1
             fi
           done

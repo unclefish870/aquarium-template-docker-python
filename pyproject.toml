@@ -367,6 +367,13 @@ extend-exclude = [
     "uv.lock",
 ]
 
+# The parts of a document in its other documentation languages (DOC-06), from their `## <language>` heading to the
+# English part or the end, and the title that names every language: typos knows English words only. The setup step
+# writes them, and leaves out the records and the playground in another working language (PLN-02), the glossary, and
+# every document without an English part.
+[tool.typos.default]
+extend-ignore-re = []
+
 [tool.typos.default.extend-identifiers]
 PNGs = "PNGs"
 # Django's asynchronous `add` of a cache

@@ -26,6 +26,7 @@ from fsspec.exceptions import FSTimeoutError  # type: ignore[import-untyped]  # 
 
 from app.kernel.errors import AdapterError, DomainError, PathNotAllowedError
 from app.kernel.files import FileExistsAlreadyError, FileMissingError, Reach
+from app.kernel.local_user import name_the_local_user
 from app.kernel.paths import AppPaths
 from app.kernel.settings import ExternalPath
 from app.platform import outgoing, waiting_board
@@ -322,12 +323,16 @@ def test_the_folder_of_an_address_and_a_host_key_the_library_reads() -> None:
     assert raised.value.params == {"connection": "scans"}
 
 
+@pytest.mark.parametrize("logname", [None, ""])
 def test_a_connection_is_made_under_a_user_id_without_a_name(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, logname: str | None
 ) -> None:
+    """The program names the user once at its start (`name_the_local_user`), also over ""."""
     # Any user ID (SEC-10), like the image's 10001: not in /etc/passwd and no USER.
     for name in ("LOGNAME", "USER", "LNAME", "USERNAME"):
         monkeypatch.delenv(name, raising=False)
+    if logname is not None:
+        monkeypatch.setenv("LOGNAME", logname)
 
     def unknown(uid: int) -> None:
         raise KeyError(f"getpwuid(): uid not found: {uid}")
@@ -340,7 +345,14 @@ def test_a_connection_is_made_under_a_user_id_without_a_name(
 
     monkeypatch.setattr(sftp, "SSHFileSystem", connect)
     target = sftp.SftpTarget("scans", "sftp://aquarium@nas.lan/", "password", "pw", KEY)
+    with pytest.raises(OSError, match="No username"):  # what asyncssh does not catch
+        sftp._connect(target, lambda _host, _port: ["192.0.2.7"])
+    name_the_local_user()
+    assert os.environ["LOGNAME"] == "aquarium"
     sftp._connect(target, lambda _host, _port: ["192.0.2.7"])
+    monkeypatch.setenv("LOGNAME", "someone")
+    name_the_local_user()  # a name the environment gives stays
+    assert os.environ["LOGNAME"] == "someone"
 
 
 class _Client:

@@ -110,6 +110,23 @@ def test_exhausted_stays_while_it_waits_and_ends_once_the_memory_is_back() -> No
     assert not step.exhausted
 
 
+def test_short_again_with_every_cache_at_its_least_is_exhausted_at_once() -> None:
+    """One reading below the mark between two steps down leaves no gap of `SHRINK_SECONDS`."""
+    least = {name: kind.least for name, kind in KINDS.items()}
+    regulator, step = MemoryRegulator().observe(_reading(0.0, int(0.95 * LIMIT)))
+    assert step.exhausted
+    regulator, step = regulator.observe(_reading(1.0, int(0.77 * LIMIT), caches=_full(least)))
+    assert not step.exhausted
+    regulator, step = regulator.observe(_reading(2.0, int(0.95 * LIMIT), caches=_full(least)))
+    assert step.exhausted
+    assert step.change == ""  # still no second step down before `SHRINK_SECONDS`
+    # A cache above its least could still give memory back: not exhausted before the next step.
+    regulator, step = MemoryRegulator().observe(_reading(0.0, int(0.805 * LIMIT)))
+    assert not step.exhausted
+    _, step = regulator.observe(_reading(1.0, int(0.95 * LIMIT)))
+    assert (step.exhausted, step.reclaimable > 0) == (False, True)
+
+
 def test_pressure_shrinks_the_caches_also_below_the_mark() -> None:
     _, step = MemoryRegulator().observe(_reading(0.0, int(0.5 * LIMIT), pressure=12.0))
     assert step.change == SHRINK

@@ -22,6 +22,7 @@ from app.entrypoints.application import Terminal
 from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.json_value import JsonValue
+from app.kernel.local_user import name_the_local_user
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Language, LogSettings, Settings
 from app.modules.backup.adapters.tar_archives import Reader
@@ -81,6 +82,9 @@ def _forget_the_commit_that_runs_the_tests() -> None:
 
 
 _forget_the_commit_that_runs_the_tests()
+# As `python -m app` does at its start: a user without a name gets one (tests/e2e/storage runs the
+# tests so, like the image's 10001).
+name_the_local_user()
 # The fixtures of the browser tests (tests/browser/); they start a server and a browser when asked.
 pytest_plugins = ["browsing"]
 

@@ -217,7 +217,14 @@ def test_a_body_must_be_one_json_object(web: WebFactory) -> None:
     listed = browser.client.post(
         "/api/v1/backup", "[1]", content_type="application/json", HTTP_X_CSRFTOKEN=token
     )
-    assert (form.status_code, listed.status_code) == (415, 400)
+    # Nested deeper than any stack allows: refused like any other invalid body, never a 500.
+    deep = browser.client.post(
+        "/api/v1/backup",
+        '{"a":' + "[" * 100_000 + "]" * 100_000 + "}",
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert (form.status_code, listed.status_code, deep.status_code) == (415, 400, 400)
 
 
 def test_a_setting_changes_only_with_the_version_it_was_read_at(web: WebFactory) -> None:

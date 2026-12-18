@@ -130,6 +130,7 @@ things differ from Linux and Windows:
   `--vm-type vz --mount-type virtiofs`; with another tool, choose `virtiofs` where its settings offer a choice.
 
 ## The gates
+<!-- aquarium:begin template -->
 
 The template and the projects made from it test differently. The template proves Aquarium Core for every project, so
 it runs everything; a project tests what it changes, as deep as its user chose (QUA-14, REL-06):
@@ -137,10 +138,12 @@ it runs everything; a project tests what it changes, as deep as its user chose (
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
 | when its CI runs | `check` on every pull request; `full` with the whole mutation suite on the pull request of a release | on every push, pull request and version tag, when the user chose the GitHub CI |
+| `check` in a public repository | four parts side by side, `pruned` among them | three parts side by side |
 | depth | `thorough` | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
 | mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
 | release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
+<!-- aquarium:end template -->
 
 `scripts/gates` runs the same checks locally and in the CI (QUA-14), in four levels. The code gates run in the dev
 container; the image gates need Docker and run on the host.
@@ -209,11 +212,18 @@ green gates. It can add a check, never skip one.
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
 break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
-`.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part` runs one quarter of
-it, so that the CI of a public repository runs all four side by side in about the same time; a part records no state:
-`unit` the fast gates, the tests with processes of their own, Vitest, the tests that need the machine for themselves
-and, in the template, the program without `external-access`; `integration` the integration and browser tests; `pruned`,
-in the template, the interface without each of its blocks and the program without German; `image` the image gates.
+`.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part` runs one part of it,
+so that the CI of a public repository runs the parts side by side in about the same time; a part records no state:
+
+- `unit`: the fast gates, the tests with processes of their own, Vitest and the tests that need the machine for
+  themselves;
+- `integration`: the integration and browser tests;
+- `image`: the image gates.
+<!-- aquarium:begin template -->
+
+In the template, `unit` checks the program without `external-access` as well, and a fourth part, `pruned`, the
+interface without each of its blocks and the program without German.
+<!-- aquarium:end template -->
 
 | A change to | adds |
 | --- | --- |

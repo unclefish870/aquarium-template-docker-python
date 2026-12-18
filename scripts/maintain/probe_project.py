@@ -128,6 +128,8 @@ def replaceable(probe: Path, root: Path = ROOT) -> str:
     """Why `probe` may not be built into; "" when it may: new, empty, or an earlier probe."""
     if probe == root or probe in root.parents or root in probe.parents:
         return f"{probe} is the repository, a folder above it or one inside it"
+    if probe.exists() and not probe.is_dir():
+        return f"{probe} is a file, not a folder: name a folder with --to"
     if probe.exists() and any(probe.iterdir()) and not (probe / PROBE_MARK).is_file():
         return f"{probe} is there and is no probe: remove it or name another folder with --to"
     return ""

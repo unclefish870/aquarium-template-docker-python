@@ -141,22 +141,29 @@ def test_a_branch_named_like_an_option_is_refused(branch: str) -> None:
     assert "name the merged branch" in after_merge.checks(branch, Shell())[0]
 
 
-def _issue_shell(author: str, comments: list[dict[str, object]], state: str = "closed") -> Shell:
-    """A merged pull request #33 that closed issue #12; `ada` maintains, everyone else reads."""
+def _issue_shell(
+    author: str | None, comments: list[dict[str, object]], state: str = "closed"
+) -> Shell:
+    """A merged pull request #33 that closed issue #12; `ada` maintains, everyone else reads.
+
+    gh itself runs the filters of jq: the shell answers what they give. `None` is a deleted
+    account, which GitHub gives without a user.
+    """
     closed_by = (
         "gh api graphql -F owner={owner} -F name={repo} -F number=33"
-        f" -f query={after_merge.CLOSED_BY}"
-        " --jq .data.repository.pullRequest.closingIssuesReferences.nodes[].number"
+        f" -f query={after_merge.CLOSED_BY} --jq {after_merge.OWN_ISSUES}"
     )
+    written = "\n".join(f"{c['created_at']}\t{c['user'] or ''}" for c in comments)
     answers = {
         "gh pr view forms --json number,mergedAt": json.dumps(
             {"number": 33, "mergedAt": "2026-12-17T20:00:00Z"}
         ),
         closed_by: "12",
         "gh api repos/{owner}/{repo}/issues/12": json.dumps(
-            {"user": {"login": author}, "state": state}
+            {"user": author and {"login": author}, "state": state}
         ),
-        "gh api repos/{owner}/{repo}/issues/12/comments?per_page=100": json.dumps(comments),
+        "gh api --paginate repos/{owner}/{repo}/issues/12/comments?per_page=100"
+        f" --jq {after_merge.COMMENTS}": written,
     }
     for login, permission in (("ada", "write"), ("reporter", "read"), ("owner", "admin")):
         answers[
@@ -183,7 +190,7 @@ def test_a_fixed_issue_of_someone_else_waits_for_its_reply() -> None:
     [
         ("owner", []),  # a maintainer's own issue needs no reply
         ("ada", []),
-        ("reporter", [{"user": {"login": "ada"}, "created_at": "2026-12-17T20:05:00Z"}]),
+        ("reporter", [{"user": "ada", "created_at": "2026-12-17T20:05:00Z"}]),
     ],
 )
 def test_no_reply_is_due_for_a_maintainer_or_after_one(
@@ -195,11 +202,26 @@ def test_no_reply_is_due_for_a_maintainer_or_after_one(
 @pytest.mark.parametrize(
     "comment",
     [
-        {"user": {"login": "ada"}, "created_at": "2026-12-17T19:00:00Z"},  # before the merge
-        {"user": {"login": "reporter"}, "created_at": "2026-12-17T20:05:00Z"},  # not a maintainer
+        {"user": "ada", "created_at": "2026-12-17T19:00:00Z"},  # before the merge
+        {"user": "reporter", "created_at": "2026-12-17T20:05:00Z"},  # not a maintainer
     ],
 )
 def test_only_a_maintainer_answering_after_the_merge_counts_as_the_reply(
     comment: dict[str, object],
 ) -> None:
     assert len(after_merge.replies_due("forms", _issue_shell("reporter", [comment]))) == 1
+
+
+def test_a_deleted_account_is_neither_a_maintainer_nor_a_crash() -> None:
+    comments: list[dict[str, object]] = [{"user": None, "created_at": "2026-12-17T20:05:00Z"}]
+    assert after_merge.replies_due("forms", _issue_shell("reporter", comments)) != []
+    found = after_merge.replies_due("forms", _issue_shell(None, []))
+    assert found[0].startswith("issue #12 of @ghost is fixed by #33")
+
+
+def test_only_the_issues_of_this_repository_and_every_page_of_comments_count() -> None:
+    assert "repository{nameWithOwner}" in after_merge.CLOSED_BY
+    assert "select(.repository.nameWithOwner == $repo.nameWithOwner)" in after_merge.OWN_ISSUES
+    shell = _issue_shell("reporter", [])
+    after_merge.replies_due("forms", shell)
+    assert any(line.startswith("gh api --paginate ") for line in shell.given)

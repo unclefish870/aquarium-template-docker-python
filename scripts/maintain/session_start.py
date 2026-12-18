@@ -37,6 +37,13 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ROOT / "config" / "build" / "targets.toml"
 TOOLS = ("claude", "gemini", "antigravity")
 WRITE = frozenset({"admin", "maintain", "write"})
+RIGHTS = (
+    ("admin", "admin"),
+    ("maintain", "maintain"),
+    ("push", "write"),
+    ("triage", "triage"),
+    ("pull", "read"),
+)
 GH_SECONDS = 8
 STDIN_SECONDS = 2
 # owner/repo of a GitHub address, over HTTPS or SSH, with or without `.git`.
@@ -126,18 +133,23 @@ def place(template: str, address: str) -> Place:
 def role(template: str) -> Role:
     """The signed-in account and its permission on `template`; empty parts when unknown.
 
-    The owner of a repository has `admin` on it; for any other account GitHub has to tell.
+    The owner of a repository has `admin` on it; for any other account GitHub has to tell. The
+    repository itself tells every signed-in account its own rights (`permissions`); the list of
+    collaborators answers only those who can push.
     """
     user = _gh_json("user") or {}
     login = user.get("login")
     if not isinstance(login, str) or not template:
         return Role("", "", owner=False)
     owner = login.lower() == template.split("/", 1)[0].lower()
-    rights = _gh_json(f"repos/{template}/collaborators/{login}/permission")
-    if rights is None:
+    rights = (_gh_json(f"repos/{template}") or {}).get("permissions")
+    if not isinstance(rights, dict):
         return Role(login, "admin" if owner else "", owner=owner)
-    permission = rights.get("permission")
-    return Role(login, permission if isinstance(permission, str) else "none", owner=owner)
+    # The highest right GitHub grants, by the names of the collaborators' list.
+    for right, permission in RIGHTS:
+        if rights.get(right) is True:
+            return Role(login, permission, owner=owner)
+    return Role(login, "none", owner=owner)
 
 
 def message(where: Place, who: Role) -> str:

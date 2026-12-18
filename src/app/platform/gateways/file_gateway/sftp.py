@@ -31,10 +31,8 @@ above.
 """
 
 import errno
-import getpass
 import io
 import logging
-import os
 import posixpath
 import stat
 import threading
@@ -384,20 +382,6 @@ def _as_os_errors() -> Iterator[None]:
         raise TimeoutError("no answer within the limit") from error
 
 
-def _local_user_named() -> None:
-    """Gives the local user a name for asyncssh when the system knows none.
-
-    asyncssh asks for the local user's name on every connection, though it reads no SSH
-    configuration here. A container may run under any user ID (SEC-10), such as the image's
-    10001, with no entry in `/etc/passwd` and no `USER`: `getpass.getuser()` then raises
-    `OSError`, which asyncssh does not catch. The name is never sent to the server.
-    """
-    try:
-        getpass.getuser()
-    except OSError:
-        os.environ.setdefault("LOGNAME", "aquarium")
-
-
 def _connect(target: SftpTarget, resolve: outgoing.Resolver) -> SSHFileSystem:
     """Connects to the checked address with the pinned host key only.
 
@@ -414,7 +398,6 @@ def _connect(target: SftpTarget, resolve: outgoing.Resolver) -> SSHFileSystem:
     if not addresses or any(outgoing.refused_address(a) for a in addresses):
         raise outgoing.OutgoingRefusedError("outgoing_host_refused", connection=target.name)
     pinned = asyncssh.import_public_key(target.host_key)
-    _local_user_named()
     sign_in: dict[str, Any] = (
         {"password": target.secret, "client_keys": [], "preferred_auth": "password"}
         if target.auth == "password"

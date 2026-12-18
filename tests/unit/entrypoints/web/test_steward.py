@@ -548,6 +548,8 @@ def test_a_browser_page_gets_a_page_in_its_language_that_asks_again(places: Plac
     [
         ("pt-BR,en;q=0.8", "pt-br"),
         ("zh-Hans,en;q=0.8", "zh-hans"),
+        ("zh-Hans-CN,en;q=0.8", "zh-hans"),
+        ("zh-Hant-TW,de;q=0.5", "de"),
         ("de-DE,en;q=0.8", "de"),
         ("fr-CA,fr;q=0.9", "en"),
     ],
@@ -555,7 +557,7 @@ def test_a_browser_page_gets_a_page_in_its_language_that_asks_again(places: Plac
 def test_a_language_with_a_region_or_a_script_is_found_whole(
     places: Places, accept: str, language: str
 ) -> None:
-    """`pt-BR` finds `pt-br` before `pt`, `de-DE` falls back to `de`."""
+    """`pt-BR` finds `pt-br` before `pt`, `zh-Hans-CN` `zh-hans`, `de-DE` falls back to `de`."""
     _run_workers(places, {})
     texts = {code: TEXTS["en"] for code in ("en", "de", "pt-br", "zh-hans")}
     workers = Workers(lambda _n, _r: _answer(200))

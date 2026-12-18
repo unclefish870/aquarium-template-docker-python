@@ -4413,8 +4413,8 @@ OCI labels and `aquarium.commands`, `aquarium.cli-reference`, `aquarium.mcp` in 
 **What the agent changes:**
 
 - `[tool.app.repository]` in `pyproject.toml`: `topics` for the program (English, lowercase, hyphenated; the template's
-  `template` and `agent-skills` go), `description_de` when German is a documentation language, `homepage` if there is
-  one (DOC-08). The GitHub "About" text and topics are set from there with `gh repo edit` only with permission.
+  `template` and `agent-skills` go), `description_<code>` for every further documentation language (such as
+  `description_de`), `homepage` if there is one (DOC-08). The GitHub "About" text and topics are set from there with `gh repo edit` only with permission.
 - A check that no example still shows the template's command, also in files outside the ones `apply` reads (a
   deployment file, a README section written by hand):
 

@@ -1279,7 +1279,11 @@ _TRANSLATION = re.compile(
 
 # The documents written in the documentation languages (DOC-06): with several, one part per
 # language; only the English part is English text.
-_IN_DOC_LANGUAGES = re.compile(r"docs/(?!reference/)[^/]+\.md$|CHANGELOG\.md$")
+_IN_DOC_LANGUAGES = re.compile(
+    r"(?:docs/(?!reference/)(?:adr/)?[^/]+\.md|README\.md|CHANGELOG\.md|SECURITY\.md)$"
+)
+# The glossary (DOC-07): its tables have a column per language, only the English one is English.
+_GLOSSARY = "docs/glossary.md"
 # What is written in the working language (PLN-02): English text only when that is English.
 _IN_WORKING_LANGUAGE = ("records/", "playground/")
 
@@ -1305,6 +1309,23 @@ def _english_lines(name: str, lines: list[str]) -> list[str] | None:
     for line in lines:
         english = parts.get(line.rstrip(), "en" if english else "") == "en"
         kept.append(line if english else "")
+    return _english_column(kept) if name == _GLOSSARY else kept
+
+
+def _english_column(lines: list[str]) -> list[str]:
+    """The lines of the glossary with each table cut to its English column (DOC-07)."""
+    kept = []
+    column: int | None = None
+    for line in lines:
+        if not line.startswith("|"):
+            column = None
+            kept.append(line)
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if column is None:
+            english = PART_HEADINGS["en"]
+            column = cells.index(english) if english in cells else len(cells)
+        kept.append(cells[column] if column < len(cells) else "")
     return kept
 
 
@@ -1343,6 +1364,9 @@ def test_the_check_for_american_english_reads_only_english(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Translations and the parts of other languages are no English text."""
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "LANGUAGES", ["en", "fr"])
+    monkeypatch.setattr(module, "WORKING_LANGUAGE", "en")
     british = "program" + "me"
     assert _english_lines("config/frontend/i18n/fr.json", [british]) is None
     assert _english_lines("README.fr.md", [british]) is None
@@ -1350,17 +1374,30 @@ def test_the_check_for_american_english_reads_only_english(
     monkeypatch.setitem(PART_HEADINGS, "fr", "Fran\u00e7ais")
     lines = ["# Guide", "> links", "## English", "the color", "## Fran\u00e7ais", f"le {british}"]
     assert _english_lines("docs/guide.md", lines) == [*lines[:4], "", ""]
+    for name in ("README.md", "SECURITY.md", "docs/adr/0001-storage.md", "docs/adr/README.md"):
+        assert _english_lines(name, lines) == [*lines[:4], "", ""]
+    glossary = ["## English", "| English | Fran\u00e7ais |", "| --- | --- |"]
+    glossary.append(f"| color | {british} |")
+    assert _english_lines("docs/glossary.md", [*glossary, "", "the color"]) == [
+        "## English",
+        "English",
+        "---",
+        "color",
+        "",
+        "the color",
+    ]
     assert _english_lines("CHANGELOG.md", ["## Fran\u00e7ais", "x", "## English", "y"]) == [
         "",
         "",
         "## English",
         "y",
     ]
-    monkeypatch.setattr(sys.modules[__name__], "LANGUAGES", ["de"])
+    monkeypatch.setattr(module, "LANGUAGES", ["de"])
     assert _english_lines("docs/guide.md", [british.title()]) is None
+    assert _english_lines("README.md", [british]) is None
     assert _english_lines("AGENTS.md", ["a"]) == ["a"]
     assert _english_lines("records/plan.md", [british]) == [british]
-    monkeypatch.setattr(sys.modules[__name__], "WORKING_LANGUAGE", "de")
+    monkeypatch.setattr(module, "WORKING_LANGUAGE", "de")
     assert _english_lines("records/plan.md", [british]) is None
     assert _english_lines("playground/x/README.md", [british]) is None
     assert _english_lines("src/app/x.py", ["a"]) == ["a"]

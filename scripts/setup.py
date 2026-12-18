@@ -73,6 +73,18 @@ SETTINGS_XML_PATH = Path("config/settings/settings.xml")
 # template repository itself gets no update pull requests.
 DEPENDABOT_TEMPLATE = Path(".agents/skills/aquarium-main/assets/templates/dependabot.yml")
 DEPENDABOT_PATH = Path(".github/dependabot.yml")
+CI_PATH = Path(".github/workflows/ci.yml")
+# The concurrency of the template's CI, where a push runs nothing and so has a group of its own,
+# and a project's, where a push and the pull request of its branch share one (REL-06).
+_TEMPLATE_CONCURRENCY = re.compile(
+    r"^# In the template, its forks included, a push runs nothing.*?\n(?=concurrency:\n)"
+    r"|\$\{\{ github\.event_name == 'push' && 'push-' \|\| '' \}\}",
+    re.MULTILINE | re.DOTALL,
+)
+_PROJECT_CONCURRENCY = (
+    "# A push and the pull request of its branch share one group:"
+    " the newer run replaces the older.\n"
+)
 DEPTHS = ("short", "standard", "thorough")
 LICENSE_PATH = Path("LICENSE")
 README_PATH = Path("README.md")
@@ -669,11 +681,72 @@ def _update_pyproject(root: Path, config: SetupConfig) -> None:
         text = re.sub(r"(?m)^\[project\.urls\]\nRepository = \"[^\"]*\"\n\n?", "", text)
     text = _replace_toml_list(text, "tool.app.docs", "languages", list(config.doc_languages))
     text = _replace_toml_string(text, "tool.app.records", "language", config.working_language)
+    text = _spelling_of_languages(root, text, config)
     text = _replace_toml_string(text, "tool.app.repository", "description_en", config.description)
     uv_envs = [UV_ENV_BY_ARCH[arch] for arch in config.architectures]
     text = _replace_toml_list(text, "tool.uv", "environments", uv_envs)
     text = _replace_toml_list(text, "tool.uv", "required-environments", uv_envs)
     path.write_text(text, encoding="utf-8")
+
+
+# What is written in the working language (PLN-02).
+_IN_WORKING_LANGUAGE = ("records/", "playground/")
+# What is written in the documentation languages (DOC-06), for typos without English among them.
+_DOCUMENTS_IN_DOC_LANGUAGES = (
+    "/README.md",
+    "/CHANGELOG.md",
+    "/SECURITY.md",
+    "docs/*.md",
+    "docs/adr/",
+)
+
+
+def _spelling_of_languages(root: Path, text: str, config: SetupConfig) -> str:
+    """`pyproject.toml` with typos reading only English (QUA-14): it knows English words only.
+
+    Left out: the records and the playground in another working language (PLN-02); without English
+    among the documentation languages, their documents; with English and others, the glossary,
+    whose rows hold every language, and in each document the part of every other language, from
+    its `## <language>` heading to the English part or the end, with the title that names them all
+    (DOC-06, DOC-07).
+    """
+    excluded: list[tuple[str, str]] = []
+    if config.working_language != "en":
+        excluded += [(folder, "the working language (PLN-02)") for folder in _IN_WORKING_LANGUAGE]
+    ignored: list[str] = []
+    if "en" not in config.doc_languages:
+        why = "the documentation languages (DOC-06)"
+        excluded += [(path, why) for path in _DOCUMENTS_IN_DOC_LANGUAGES]
+    elif len(config.doc_languages) > 1:
+        excluded.append(("docs/glossary.md", "every documentation language (DOC-07)"))
+        headings = doc_headings(root)
+        english = re.escape(_part_name(headings, "en"))
+        ignored = [r"(?m)^# .+ · .+$"] + [
+            rf"(?sm)^## {re.escape(_part_name(headings, code))}$.*?(?:^## {english}$|\z)"
+            for code in config.doc_languages
+            if code != "en"
+        ]
+    if excluded:
+        start = text.find("extend-exclude = [", text.find("\n[tool.typos.files]\n"))
+        end = text.find("\n]\n", start)
+        if start < 0 or end < 0:
+            raise ValueError(f"{PYPROJECT_PATH} has no `extend-exclude` in [tool.typos.files]")
+        lines = "".join(f'\n    "{path}",  # in {why}' for path, why in excluded)
+        text = text[:end] + lines + text[end:]
+    if ignored:
+        empty = "\n[tool.typos.default]\nextend-ignore-re = []\n"
+        if empty not in text:
+            raise ValueError(
+                f"{PYPROJECT_PATH} has no empty `extend-ignore-re` [tool.typos.default]"
+            )
+        patterns = "".join(f"\n    {json.dumps(item, ensure_ascii=False)}," for item in ignored)
+        text = text.replace(empty, f"\n[tool.typos.default]\nextend-ignore-re = [{patterns}\n]\n")
+    return text
+
+
+def _part_name(headings: dict[str, dict[str, object]], code: str) -> str:
+    """The heading of a language's part in a document (DOC-06): `## English`, `## Deutsch`."""
+    return str(headings.get(code, {}).get("part") or language_name(code))
 
 
 def _update_dockerfile_labels(root: Path, config: SetupConfig) -> None:
@@ -1228,10 +1301,7 @@ def _doc_text(
     languages = config.doc_languages
     if len(languages) == 1:
         return f"# {titles.get(languages[0], en_title)}\n\n{part(languages[0], '##')}\n"
-    names = {
-        language: str(headings.get(language, {}).get("part") or language_name(language))
-        for language in languages
-    }
+    names = {language: _part_name(headings, language) for language in languages}
     title = " · ".join(dict.fromkeys(titles.get(language, en_title) for language in languages))
     notice = " · ".join(f"[{names[code]}](#{_anchor(names[code])})" for code in languages)
     body = "\n\n---\n\n".join(
@@ -1335,6 +1405,27 @@ def unused_github_files(config: SetupConfig) -> list[str]:
     if not config.has_ci() and not config.does_publish():
         unused.append(".github/zizmor.yml")
     return unused
+
+
+def _project_ci(root: Path) -> list[str]:
+    """Gives a project's CI the concurrency of a project (REL-06); the files changed.
+
+    In the template a push runs nothing and has a group of its own; the plan knows the template
+    by `standards-release.yml`, which the setup step removes, so the push group goes as well.
+    """
+    path = root / CI_PATH
+    if not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8")
+    changed, count = _TEMPLATE_CONCURRENCY.subn(
+        lambda found: _PROJECT_CONCURRENCY if found[0].startswith("#") else "", text
+    )
+    if count == 0 and "'push-'" not in text:
+        return []  # a project's already
+    if count != 2:  # noqa: PLR2004 - the comment and the expression
+        raise ValueError(f"{CI_PATH}: the template's concurrency is not where the setup step looks")
+    path.write_text(changed, encoding="utf-8")
+    return [str(CI_PATH)]
 
 
 def _remove_unused_github_files(root: Path, config: SetupConfig) -> tuple[list[str], list[str]]:
@@ -1694,7 +1785,7 @@ def apply_setup(
     report.updated_files.extend(_write_install_source(root, config))
     removed, unlinked = _remove_unused_github_files(root, config)
     report.removed_files.extend(removed)
-    report.updated_files.extend(unlinked)
+    report.updated_files.extend([*unlinked, *_project_ci(root)])
     report.created_files.extend(_write_dependabot(root, config))
     if report.git_files:
         report.updated_files.append(".gitignore")
