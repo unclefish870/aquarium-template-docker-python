@@ -97,7 +97,7 @@ def _summary(plan: dict[str, str]) -> tuple[str, str, str, str]:
                 "head_ref": "fix-x",
                 "head_repo": REPO,
             },
-            ("true", "check", "true", "false"),
+            ("true", "check", "false", "false"),
         ),
         (
             "template release pull request",
@@ -127,7 +127,7 @@ def _summary(plan: dict[str, str]) -> tuple[str, str, str, str]:
                 "head_ref": "release-1.3.0",
                 "head_repo": "a/fork",
             },
-            ("true", "check", "true", "false"),
+            ("true", "check", "false", "false"),
         ),
         (
             "branch that only starts like a release",
@@ -137,7 +137,7 @@ def _summary(plan: dict[str, str]) -> tuple[str, str, str, str]:
                 "head_ref": "release-notes",
                 "head_repo": REPO,
             },
-            ("true", "check", "true", "false"),
+            ("true", "check", "false", "false"),
         ),
         (
             "template full by hand",
@@ -147,12 +147,12 @@ def _summary(plan: dict[str, str]) -> tuple[str, str, str, str]:
         (
             "template check by hand",
             {"event": "workflow_dispatch", "ref": "refs/heads/fix-x", "mode": "check"},
-            ("true", "check", "true", "false"),
+            ("true", "check", "false", "false"),
         ),
         (
             "template auto by hand on main",
             {"event": "workflow_dispatch", "ref": "refs/heads/main"},
-            ("true", "check", "true", "false"),
+            ("true", "check", "false", "false"),
         ),
     ],
 )
@@ -239,16 +239,19 @@ def test_a_run_that_tests_nothing_never_carries_the_name_of_the_required_check()
 @pytest.mark.parametrize(
     ("template", "private", "parts"),
     [
-        (True, "false", ("unit", "integration", "pruned", "image")),
+        (True, "false", ("fast", "light")),
         (False, "false", ("unit", "integration", "image")),
-        (True, "true", ("whole",)),
+        (True, "true", ("fast", "light")),
         (False, "true", ("whole",)),
     ],
 )
 def test_check_runs_its_parts_side_by_side_only_in_the_public_profile(
     tmp_path: Path, template: bool, private: str, parts: tuple[str, ...]
 ) -> None:
-    """A project has no tests of the pruned program (`tests/template/`): no part runs nothing."""
+    """A project has no tests of the pruned program (`tests/template/`): no part runs nothing.
+
+    A pull request to the template runs the short check on both architectures (MAINTAINING.md).
+    """
     plan = _plan(
         tmp_path,
         template=template,
@@ -258,7 +261,7 @@ def test_check_runs_its_parts_side_by_side_only_in_the_public_profile(
         head_repo=REPO,
         private=private,
     )
-    arches = ("x86_64",) if private == "true" else ("x86_64", "aarch64")
+    arches = ("x86_64",) if private == "true" and not template else ("x86_64", "aarch64")
     expected = [(arch, part) for arch in arches for part in parts]
     assert [(job["arch"], job["part"]) for job in json.loads(plan["check_matrix"])] == expected
 
@@ -562,3 +565,33 @@ def test_a_project_s_canceled_run_counts_as_replaced_only_by_a_run_of_its_group(
     results = {"CHECK_RESULT": _CANCEL, "TEMPLATE": "false"}
     jobs: list[dict[str, object]] = [_CANCELED]
     assert _status(tmp_path, results, jobs, [newer], {**_RUN, **run}) == code, case
+
+
+@pytest.mark.parametrize(
+    ("head_ref", "depth", "arches", "parts"),
+    [
+        ("fix-x", "short", ["x86_64", "aarch64"], ["fast", "light"]),
+        (
+            "release-1.3.0",
+            "thorough",
+            ["x86_64", "aarch64"],
+            ["checks", "tests", "browser", "image"],
+        ),
+    ],
+)
+def test_a_pull_request_to_the_template_is_short_and_its_release_runs_everything(
+    tmp_path: Path, head_ref: str, depth: str, arches: list[str], parts: list[str]
+) -> None:
+    """MAINTAINING.md: at most 15 minutes for a pull request, 60 for the release pull request."""
+    plan = _plan(
+        tmp_path,
+        template=True,
+        event="pull_request",
+        ref="refs/pull/7/merge",
+        head_ref=head_ref,
+        head_repo=REPO,
+    )
+    assert plan["depth"] == depth
+    matrix = json.loads(plan["check_matrix" if parts[0] == "fast" else "full_matrix"])
+    assert sorted({job["arch"] for job in matrix}) == sorted(arches)
+    assert sorted({job["part"] for job in matrix}) == sorted(parts)

@@ -137,11 +137,11 @@ it runs everything; a project tests what it changes, as deep as its user chose (
 
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
-| when its CI runs | `check` on every pull request; `full` with the whole mutation suite on the pull request of a release | on every push, pull request and version tag, when the user chose the GitHub CI |
-| `check` in a public repository | four parts side by side, `pruned` among them | three parts side by side |
-| depth | `thorough` | the user's choice in `config/build/gates.toml` |
+| when its CI runs | the short `check` on every pull request (both architectures, within 15 minutes); `full` with the whole mutation suite on the pull request of a release (both architectures, within 60 minutes) | on every push, pull request and version tag, when the user chose the GitHub CI |
+| `check` | two parts side by side on each architecture, `fast` and `light`; the pruned program only in `full` | three parts side by side in a public repository |
+| depth | `short` on a pull request, `thorough` on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
-| mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
+| mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, when the user chose it; never `--all` |
 | release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
 <!-- aquarium:end template -->
 

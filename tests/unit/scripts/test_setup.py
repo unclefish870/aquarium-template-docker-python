@@ -776,9 +776,10 @@ def test_the_dry_run_names_the_ci_whose_concurrency_the_setup_step_changes(
     tmp_path: Path,
 ) -> None:
     """REL-06: the dry run names ci.yml as the setup step changes it, and writes nothing."""
-    template = (ROOT / setup_tool.CI_PATH).read_text(encoding="utf-8")
+    ci_file = ROOT / setup_tool.CI_PATH  # not in the copy mutation testing runs in
+    template = ci_file.read_text(encoding="utf-8") if ci_file.is_file() else ""
     if "'push-'" not in template:
-        pytest.skip("a project's CI has a project's concurrency already")
+        pytest.skip("no CI of the template here: a project's, or none")
     ci = tmp_path / setup_tool.CI_PATH
     ci.parent.mkdir(parents=True)
     ci.write_text(template, encoding="utf-8")

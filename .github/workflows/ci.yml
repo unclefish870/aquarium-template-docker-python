@@ -118,8 +118,9 @@ jobs:
           is_template = pathlib.Path(".github/workflows/standards-release.yml").is_file()
           pr_head = os.environ.get("PR_HEAD_REPO", "")
           repo = os.environ.get("REPO_FULL_NAME", "")
-          # The template checks every pull request and runs nothing on a push; the release pull request of the
-          # repository itself, never one from a fork, runs everything before the release.
+          # The template checks every pull request briefly (x86-64, within 15 minutes) and runs nothing on a push;
+          # the release pull request of the repository itself, never one from a fork, runs everything before the
+          # release, within 60 minutes (MAINTAINING.md).
           is_release_pr = (
               event_name == "pull_request"
               and pr_head == repo
@@ -144,13 +145,20 @@ jobs:
           else:
               profile = "private" if os.environ.get("IS_PRIVATE") == "true" else "public"
 
+          # A pull request to the template that is no release runs the short check on both architectures: the fast
+          # gates and the integration tests without the heavy, serial and deep ones, within 15 minutes. Everything
+          # else, the pruned program, the image and the whole mutation suite, runs in the release pull request,
+          # within 60 minutes (MAINTAINING.md).
+          short_check = is_template and mode == "check"
           input_depth = os.environ.get("INPUT_DEPTH", "auto") or "auto"
           if input_depth in {"short", "standard", "thorough"}:
               depth = input_depth
+          elif short_check:
+              depth = "short"
           else:
               depth = str(gates.get("depth", "standard"))
 
-          if mode == "check" and profile == "private":
+          if mode == "check" and profile == "private" and not short_check:
               pr_chosen = [r for r in chosen if r["arch"] == "x86_64"] or chosen[:1]
           else:
               pr_chosen = chosen
@@ -163,7 +171,9 @@ jobs:
           # `check` in the public profile in parts side by side, of about the same time (REL-06); the private profile
           # keeps one job, as every job costs its own minutes for setting up (REL-10). Only the template has the tests of
           # the pruned program (`tests/template/`), which the setup step removes.
-          if profile == "private":
+          if short_check:
+              check_parts = ("fast", "light")
+          elif profile == "private":
               check_parts = ("whole",)
           elif is_template:
               check_parts = ("unit", "integration", "pruned", "image")
@@ -175,17 +185,23 @@ jobs:
           # A project mutates only the changed files, and only when gates.toml keeps it (QUA-11); the whole suite
           # in parallel shards runs only for the template itself.
           mutation_all = run and is_template and mode == "full"
-          mutation_enabled = run and (mutation_all or str(gates.get("mutation", "changed")) != "off")
+          mutation_enabled = run and (
+              mutation_all or (not short_check and str(gates.get("mutation", "changed")) != "off")
+          )
           mutation_matrix = (
               [
-                  "python-1/8",
-                  "python-2/8",
-                  "python-3/8",
-                  "python-4/8",
-                  "python-5/8",
-                  "python-6/8",
-                  "python-7/8",
-                  "python-8/8",
+                  "python-1/12",
+                  "python-2/12",
+                  "python-3/12",
+                  "python-4/12",
+                  "python-5/12",
+                  "python-6/12",
+                  "python-7/12",
+                  "python-8/12",
+                  "python-9/12",
+                  "python-10/12",
+                  "python-11/12",
+                  "python-12/12",
                   "frontend-1/6",
                   "frontend-2/6",
                   "frontend-3/6",
@@ -254,7 +270,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 10 || 30 }}
     permissions:
       contents: read # fetch repository and toolchain release assets
     strategy:
@@ -307,7 +323,9 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'check'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90 # private repositories run on 2 vCPU (REL-10)
+    # The template: a pull request at most 15 minutes, its release at most 60 (MAINTAINING.md); a private
+    # repository runs on 2 vCPU (REL-10).
+    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 15 || 90 }}
     permissions:
       contents: read # check out history for merge-base and fetch toolchain
     strategy:
@@ -436,7 +454,7 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'full'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 60 || 90 }}
     permissions:
       contents: read # check out history and fetch toolchain
     strategy:
@@ -531,8 +549,9 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mutation_enabled == 'true'
     runs-on: ${{ needs.plan.outputs.mutation_runner }}
-    # The template's shards of the whole suite take up to 150 minutes; a project's changed files far less (QUA-11).
-    timeout-minutes: ${{ needs.plan.outputs.mutation_all == 'true' && 150 || 60 }}
+    # The template's shards of the whole suite end within 60 minutes (MAINTAINING.md); a project's changed
+    # files take far less (QUA-11).
+    timeout-minutes: 60
     permissions:
       contents: read # check out history for changed-file mutation scope
     strategy:

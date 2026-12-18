@@ -105,6 +105,11 @@ important lives only in an agent's memory: it belongs in the repository or in th
    `## Changes` and `## Checks` ([the template](.github/pull_request_template.md)). The checks are those that matter:
    the gates with their level and architecture, mutation testing, the tests that prove the change; never checks that
    only read texts. `python3 scripts/maintain/check_pr.py` checks title, branch and description.
+   **The CI's time is a fixed rule.** The CI of a pull request finishes within 15 minutes, aiming at 10: on x86-64 and
+   ARM64, the fast gates and the light integration tests, no mutation testing. The pruned program, the image, the
+   heavy, serial and deep tests and the whole mutation suite run only on the pull request of a release, within 60
+   minutes, aiming at 45. Every job has a timeout of these limits. A test that fails by chance, without a change that explains it, leaves the pull request's run at
+   once: it gets an issue and is fixed before the release; nobody runs a pull request again until it turns green.
 7. **Review.** A change to rules or documents gets an independent review before its merge: an agent in a fresh
    context that sees only the change, or a second person.
 8. **Merge.** Always with "Create a merge commit", never squash or rebase: the commits of the steps with their

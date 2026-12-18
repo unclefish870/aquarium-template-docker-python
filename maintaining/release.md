@@ -28,23 +28,25 @@ release pull request.
 ## The CI of the template
 
 The template runs the same `ci.yml` as a project (REL-06), and the plan job knows the template by
-`.github/workflows/standards-release.yml`, which the setup step removes. Here it runs `check` on every pull request,
-in four parts side by side per architecture (`unit`, `integration`, `pruned`, the program without each of its blocks
-and without German, and `image`), and nothing on a push; the summary of a push is named `CI status (not run)`, so it
+`.github/workflows/standards-release.yml`, which the setup step removes. Here it runs the short `check` on every pull request,
+within 15 minutes ([MAINTAINING.md](../MAINTAINING.md#a-piece-of-work-from-its-issue-to-its-merge)): on both architectures, in two parts side by side
+(`fast`, the fast gates, and `light`, the integration tests without the heavy, serial and deep ones), at the depth
+`short` and without mutation testing; and nothing on a push; the summary of a push is named `CI status (not run)`, so it
 never counts as the required `CI status`, and a push has a concurrency group of its own, so it never cancels the run
 of its pull request; only a newer run of the same event replaces a canceled one. Removing the template's own parts
 (`scripts/prune.py --template-only`, part of the setup step) gives a project one group for both. The pull request of a release branch
-`release-X.Y.Z` of the repository itself runs `full` and `scripts/gates mutation --all` in 14 parallel shards, checked
-against the combined 80%; `full` started by hand does the same. `standards-release.yml` creates a release only for
+`release-X.Y.Z` of the repository itself runs `full` on both architectures (with the pruned program, the image and
+the deep tests) and `scripts/gates mutation --all` in 18 parallel shards, checked against the combined 80%, within
+60 minutes; `full` started by hand does the same. `standards-release.yml` creates a release only for
 the merge commit of a release branch that held the newest `main` and whose head ran that whole suite green.
 
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
-| when its CI runs | `check` on every pull request; `full` with the whole mutation suite on the pull request of a release | on every push, pull request and version tag, when the user chose the GitHub CI |
-| `check` | four parts, `pruned` among them | three parts; a project has no tests of the pruned program |
-| depth | `thorough` | the user's choice in `config/build/gates.toml` |
+| when its CI runs | the short `check` on every pull request (both architectures, within 15 minutes); `full` with the whole mutation suite on the pull request of a release (both architectures, within 60 minutes) | on every push, pull request and version tag, when the user chose the GitHub CI |
+| `check` | two parts on each architecture, `fast` and `light`; the pruned program only in `full` | three parts; a project has no tests of the pruned program |
+| depth | `short` on a pull request, `thorough` on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
-| mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |
+| mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, when the user chose it; never `--all` |
 | release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
 
 ## How a fix reaches a project

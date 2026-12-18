@@ -757,7 +757,7 @@ def test_the_template_s_ci_gets_a_project_s_concurrency_with_template_only(
     ci_file = ROOT / prune.CI_PATH
     template = ci_file.read_text(encoding="utf-8") if ci_file.is_file() else ""
     if "'push-'" not in template:
-        pytest.skip("a project's CI has a project's concurrency already")
+        pytest.skip("no CI of the template here: a project's, or none")
     repo = _make_repo(tmp_path / "proj")
     _write(repo, prune.CI_PATH.as_posix(), template)
     ci = repo / prune.CI_PATH

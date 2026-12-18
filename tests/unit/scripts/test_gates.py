@@ -226,7 +226,7 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
         (["fast", "--part", "checks"], "--part is only valid with check, full or mutation"),
         (
             ["check", "--part", "tests"],
-            "part tests of check is not unit, integration, pruned or image",
+            "part tests of check is not unit, integration, pruned, image, fast or light",
         ),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
         (
