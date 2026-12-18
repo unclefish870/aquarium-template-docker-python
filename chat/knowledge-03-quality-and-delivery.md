@@ -9701,10 +9701,11 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   public repositories to `public`. In `private`, branch pushes and pull requests run on x86-64 only; in `public`, on
   every chosen architecture. `main`, version tags and `release.yml` always run every chosen architecture.
 - **One status:** the job `CI status` sums up the run for a required check. A failed job makes it red, whatever was
-  canceled beside it. Pushes to branches and pull requests cancel the older run of the same branch; such a canceled
-  run counts as replaced only when a newer run of the same event, on another commit, started before its jobs were
-  canceled. A run canceled by hand or after its time limit is red, and so is one whose time of cancellation GitHub
-  does not name. Runs on `main` and tags are never canceled.
+  canceled beside it. Pushes to branches and pull requests cancel the older run of the same branch, a push and the
+  pull request of its branch in one group; such a canceled run counts as replaced only when a newer run of the same
+  branch and repository started after it and before its jobs were canceled, on another commit or as the other event
+  on the same one. A run canceled by hand or after its time limit is red, and so is one whose time of cancellation or
+  repository GitHub does not name. Runs on `main` and tags are never canceled: a canceled one is red.
 
 Without GitHub CI the agent runs the same gates locally and names any architecture it could not check (REV-03).
 

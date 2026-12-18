@@ -13,7 +13,6 @@ import tomllib
 from pathlib import Path
 
 import pytest
-import yaml
 
 import licenses as license_tool
 import prune
@@ -773,29 +772,38 @@ def _language_project(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_a_project_s_ci_gives_a_push_and_its_pull_request_one_group(tmp_path: Path) -> None:
-    """REL-06: the template's push group goes with `standards-release.yml`; nothing else changes."""
+def test_the_dry_run_names_the_ci_whose_concurrency_the_setup_step_changes(
+    tmp_path: Path,
+) -> None:
+    """REL-06: the dry run names ci.yml as the setup step changes it, and writes nothing."""
+    template = (ROOT / setup_tool.CI_PATH).read_text(encoding="utf-8")
+    if "'push-'" not in template:
+        pytest.skip("a project's CI has a project's concurrency already")
     ci = tmp_path / setup_tool.CI_PATH
     ci.parent.mkdir(parents=True)
-    template = (ROOT / setup_tool.CI_PATH).read_text(encoding="utf-8")
     ci.write_text(template, encoding="utf-8")
-    assert setup_tool._project_ci(tmp_path) == [str(setup_tool.CI_PATH)]
-    project = ci.read_text(encoding="utf-8")
-    group = yaml.safe_load(project)["concurrency"]["group"]
-    assert "push-" not in group
-    assert group == yaml.safe_load(template)["concurrency"]["group"].replace(
-        "${{ github.event_name == 'push' && 'push-' || '' }}", ""
-    )
-    assert "In the template, its forks included" not in project
-    assert setup_tool._project_ci(tmp_path) == []  # a project's already
-    assert ci.read_text(encoding="utf-8") == project
-    assert setup_tool._project_ci(tmp_path / "none") == []  # a project without CI
+    config = setup_tool.SetupConfig(
+        name="app", description="d", owner="o", git_variant="github",
+        repository="https://github.com/u/app",
+    )  # fmt: skip
+
+    def updated() -> list[str]:
+        report = setup_tool._fill_dry_run_report(
+            tmp_path, config, setup_tool.SetupReport(), {}, regenerate=False
+        )
+        return report.updated_files
+
+    assert str(setup_tool.CI_PATH) in updated()
+    assert ci.read_text(encoding="utf-8") == template
+    ci.write_text(prune.project_ci(template), encoding="utf-8")
+    assert str(setup_tool.CI_PATH) not in updated()  # a project's already
 
 
 def _write_in_every_part(path: Path, heading: str, *, several: bool, english: bool) -> None:
     """A mistake below the English heading, words of other languages in each other part.
 
-    A document in one language other than English gets them at its end.
+    With several languages, the notice below the title speaks each of them too (DOC-06). A document
+    in one language gets the mistake at its end in English, the words in any other.
     """
     lines = []
     for line in path.read_text("utf-8").splitlines():
@@ -804,8 +812,10 @@ def _write_in_every_part(path: Path, heading: str, *, several: bool, english: bo
             lines.append(f"The {_MISTAKE}.")
         elif line.startswith("## ") and several:
             lines.append(_FOREIGN)
-    if not several and not english:
-        lines.append(_FOREIGN)
+        elif line.startswith("# ") and several:
+            lines += ["", f"> {_FOREIGN}"]
+    if not several:
+        lines.append(f"The {_MISTAKE}." if english else _FOREIGN)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -847,11 +857,7 @@ def test_the_spelling_check_meets_only_english(
             root / rel, f"## {english}", several=len(docs) > 1, english="en" in docs
         )
     # The glossary is left out whole: its rows hold every language.
-    expected = {
-        rel
-        for rel in created
-        if rel != "docs/glossary.md" and f"## {english}" in (root / rel).read_text("utf-8")
-    }
+    expected = {rel for rel in created if rel != "docs/glossary.md"} if "en" in docs else set()
     for rel in ("records/plan.md", "playground/first/README.md"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(_FOREIGN if working != "en" else "Plan.\n", encoding="utf-8")
@@ -860,7 +866,7 @@ def test_the_spelling_check_meets_only_english(
     ).stdout.splitlines()
     assert all(f"`{_MISTAKE}`" in line for line in found), found
     assert {line.split(":", 1)[0].removeprefix("./") for line in found} == expected
-    assert bool(expected) is ("en" in docs and len(docs) > 1)
+    assert bool(expected) is ("en" in docs)
 
 
 def _absent_language(root: Path) -> tuple[str, str]:

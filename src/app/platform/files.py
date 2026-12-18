@@ -272,7 +272,9 @@ def decode_json(content: bytes | memoryview) -> Any:  # Any (QUA-02): whatever J
 
 
 # A text of JSON, escapes included, or a bracket outside of one: what `_refuse_deep` counts.
-_JSON_TOKENS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|[\[\]{}]')
+# A text left open runs to the end, a last lone backslash too: tried again from every later
+# quote, it would cost time that grows with the square of the length.
+_JSON_TOKENS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*(?:"|\\?\Z)|[\[\]{}]', re.DOTALL)
 
 
 def _loads(text: str, decoder: json.JSONDecoder) -> Any:  # Any (QUA-02): whatever JSON holds

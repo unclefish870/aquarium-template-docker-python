@@ -32,7 +32,7 @@ A command runs as two processes in the same terminal: the command line announces
 
 ## Verbs
 
-Every verb has one fixed meaning (CLI-04); the program's own verbs (CLI-10) name the verbs they differ from.
+The verbs the commands of this program use, from the fixed verbs of the CLI and those kept for added functions; the fixed verbs no command uses yet are not listed. Every verb has one fixed meaning (CLI-04); the program's own verbs (CLI-10) name the verbs they differ from.
 
 | Verb | Meaning |
 | --- | --- |
@@ -370,7 +370,7 @@ Output with `--json`: schema version 1; `aquarium dir audit --help --json` shows
 
 Export the audit log as CSV.
 
-Writes every row of dir audit, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir audit, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> audits.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|schedule] [--access <text>]
@@ -428,7 +428,7 @@ Output with `--json`: schema version 1; `aquarium dir metric --help --json` show
 
 Export the counted series of /metrics as CSV.
 
-Writes every row of dir metric, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir metric, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> metrics.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export metric [--name request|sqlite_commit|sqlite_retry|cache_wait|cache_refused|web_vital]
@@ -617,7 +617,7 @@ Output with `--json`: schema version 1; `aquarium dir backup --help --json` show
 
 Export the backups as CSV.
 
-Writes every row of dir backup, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir backup, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> backups.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export backup [--reverse]
@@ -954,7 +954,7 @@ Output with `--json`: schema version 1; `aquarium dir file --help --json` shows 
 
 Export the files of a folder as CSV.
 
-Writes every row of dir file, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir file, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> files.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export file <path> [--sort name|date|size] [--reverse]
@@ -1085,7 +1085,7 @@ Output with `--json`: schema version 1; `aquarium dir exclusion --help --json` s
 
 Export the exclusions as CSV.
 
-Writes every row of dir exclusion, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir exclusion, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> exclusions.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export exclusion
@@ -1189,7 +1189,7 @@ Output with `--json`: schema version 1; `aquarium dir checksum-run --help --json
 
 Export the kept checksum runs as CSV.
 
-Writes every row of dir checksum-run, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir checksum-run, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> checksum-runs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export checksum-run
@@ -1238,7 +1238,7 @@ Output with `--json`: schema version 1; `aquarium dir user --help --json` shows 
 
 Export the users as CSV.
 
-Writes every row of dir user, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir user, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> users.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export user
@@ -2128,7 +2128,7 @@ Output with `--json`: schema version 1; `aquarium dir schedule --help --json` sh
 
 Export the schedules as CSV.
 
-Writes every row of dir schedule, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir schedule, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> schedules.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export schedule

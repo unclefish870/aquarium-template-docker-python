@@ -74,17 +74,6 @@ SETTINGS_XML_PATH = Path("config/settings/settings.xml")
 DEPENDABOT_TEMPLATE = Path(".agents/skills/aquarium-main/assets/templates/dependabot.yml")
 DEPENDABOT_PATH = Path(".github/dependabot.yml")
 CI_PATH = Path(".github/workflows/ci.yml")
-# The concurrency of the template's CI, where a push runs nothing and so has a group of its own,
-# and a project's, where a push and the pull request of its branch share one (REL-06).
-_TEMPLATE_CONCURRENCY = re.compile(
-    r"^# In the template, its forks included, a push runs nothing.*?\n(?=concurrency:\n)"
-    r"|\$\{\{ github\.event_name == 'push' && 'push-' \|\| '' \}\}",
-    re.MULTILINE | re.DOTALL,
-)
-_PROJECT_CONCURRENCY = (
-    "# A push and the pull request of its branch share one group:"
-    " the newer run replaces the older.\n"
-)
 DEPTHS = ("short", "standard", "thorough")
 LICENSE_PATH = Path("LICENSE")
 README_PATH = Path("README.md")
@@ -707,8 +696,8 @@ def _spelling_of_languages(root: Path, text: str, config: SetupConfig) -> str:
     Left out: the records and the playground in another working language (PLN-02); without English
     among the documentation languages, their documents; with English and others, the glossary,
     whose rows hold every language, and in each document the part of every other language, from
-    its `## <language>` heading to the English part or the end, with the title that names them all
-    (DOC-06, DOC-07).
+    its `## <language>` heading to the English part or the end, with the title and the notice
+    above the English part, which speak every language (DOC-06, DOC-07).
     """
     excluded: list[tuple[str, str]] = []
     if config.working_language != "en":
@@ -721,7 +710,9 @@ def _spelling_of_languages(root: Path, text: str, config: SetupConfig) -> str:
         excluded.append(("docs/glossary.md", "every documentation language (DOC-07)"))
         headings = doc_headings(root)
         english = re.escape(_part_name(headings, "en"))
-        ignored = [r"(?m)^# .+ · .+$"] + [
+        # The title and the notice: from the title at the start to the English part, with no
+        # heading between them, so a guide that shows the headings of the parts stays checked.
+        ignored = [r"(?m)^# .+ · .+$", rf"(?m)\A# [^\n]*\n(?:[^#\n][^\n]*\n|\n)*## {english}$"] + [
             rf"(?sm)^## {re.escape(_part_name(headings, code))}$.*?(?:^## {english}$|\z)"
             for code in config.doc_languages
             if code != "en"
@@ -1407,27 +1398,6 @@ def unused_github_files(config: SetupConfig) -> list[str]:
     return unused
 
 
-def _project_ci(root: Path) -> list[str]:
-    """Gives a project's CI the concurrency of a project (REL-06); the files changed.
-
-    In the template a push runs nothing and has a group of its own; the plan knows the template
-    by `standards-release.yml`, which the setup step removes, so the push group goes as well.
-    """
-    path = root / CI_PATH
-    if not path.is_file():
-        return []
-    text = path.read_text(encoding="utf-8")
-    changed, count = _TEMPLATE_CONCURRENCY.subn(
-        lambda found: _PROJECT_CONCURRENCY if found[0].startswith("#") else "", text
-    )
-    if count == 0 and "'push-'" not in text:
-        return []  # a project's already
-    if count != 2:  # noqa: PLR2004 - the comment and the expression
-        raise ValueError(f"{CI_PATH}: the template's concurrency is not where the setup step looks")
-    path.write_text(changed, encoding="utf-8")
-    return [str(CI_PATH)]
-
-
 def _remove_unused_github_files(root: Path, config: SetupConfig) -> tuple[list[str], list[str]]:
     """Removes the GitHub files this project does not use (REL-11).
 
@@ -1707,6 +1677,11 @@ def _fill_dry_run_report(
         report.updated_files.append(str(INSTALLATION_PATH))
     unused = unused_github_files(config)
     report.removed_files.extend(rel for rel in unused if (root / rel).is_file())
+    ci = root / CI_PATH
+    if str(CI_PATH) not in report.removed_files and ci.is_file():
+        text = ci.read_text(encoding="utf-8")
+        if prune.project_ci(text) != text:
+            report.updated_files.append(str(CI_PATH))
     if config.git_variant != "local-only" and not (root / DEPENDABOT_PATH).is_file():
         report.created_files.append(str(DEPENDABOT_PATH))
     report.git_files = _keep_in_git(root, config, targets)
@@ -1736,6 +1711,16 @@ def _inventory_ready(root: Path, *, needed: bool) -> None:
     """
     if needed:
         license_tool.collect_shipped(root)
+
+
+def _take_from_prune(report: SetupReport, pruned: prune.PruneReport, *, keep_ci: bool) -> None:
+    """The orphans of the prune and the CI it gave a project's concurrency (REL-06), for the report.
+
+    The CI counts only when the setup step keeps it; otherwise it removes the file afterward.
+    """
+    report.orphans = list(pruned.orphans)
+    if keep_ci and CI_PATH.as_posix() in pruned.updated_files:
+        report.updated_files.append(str(CI_PATH))
 
 
 def apply_setup(
@@ -1768,7 +1753,7 @@ def apply_setup(
         pruned = prune.prune_repository(
             root, selection, dry_run=False, relock=relock, regenerate_docs=False
         )
-        report.orphans = list(pruned.orphans)
+        _take_from_prune(report, pruned, keep_ci=config.has_ci())
     _update_pyproject(root, config)
     if relock:
         _relock_python(root)
@@ -1785,7 +1770,7 @@ def apply_setup(
     report.updated_files.extend(_write_install_source(root, config))
     removed, unlinked = _remove_unused_github_files(root, config)
     report.removed_files.extend(removed)
-    report.updated_files.extend([*unlinked, *_project_ci(root)])
+    report.updated_files.extend(unlinked)
     report.created_files.extend(_write_dependabot(root, config))
     if report.git_files:
         report.updated_files.append(".gitignore")

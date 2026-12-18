@@ -33,6 +33,19 @@ TARGETS_PATH = Path("config/build/targets.toml")
 PYPROJECT_PATH = Path("pyproject.toml")
 PACKAGE_JSON_PATH = Path("frontend/package.json")
 I18N_DIR = Path("config/frontend/i18n")
+CI_PATH = Path(".github/workflows/ci.yml")
+# The concurrency of the template's CI, where a push runs nothing and so has a group of its own,
+# and a project's, where a push and the pull request of its branch share one (REL-06). It goes
+# with `standards-release.yml`, by which the plan knows the template: both are template-only.
+_TEMPLATE_CONCURRENCY = re.compile(
+    r"^# In the template, its forks included, a push runs nothing.*?\n(?=concurrency:\n)"
+    r"|\$\{\{ github\.event_name == 'push' && 'push-' \|\| '' \}\}",
+    re.MULTILINE | re.DOTALL,
+)
+_PROJECT_CONCURRENCY = (
+    "# A push and the pull request of its branch share one group:"
+    " the newer run replaces the older.\n"
+)
 
 # Matches single-line and region markers for blocks, optional languages and pointer files, and
 # the nameless ones of the parts of a document that speak only about the template (SET-04). These
@@ -956,15 +969,7 @@ def _prune_structured_files(
         )
 
     if effective.template_only:
-        for name, keys in template_settings(manifest).items():
-            settings_file = root / name
-            if name in report.removed_files or not settings_file.is_file():
-                continue
-            before_settings = settings_file.read_text(encoding="utf-8")
-            after_settings = without_settings(before_settings, keys)
-            _record_write(
-                settings_file, name, before_settings, after_settings, report, dry_run=dry_run
-            )
+        _prune_template_settings(root, manifest, report, dry_run=dry_run)
 
     targets_file = root / TARGETS_PATH
     gone_tools = leaving(manifest, effective, "toolchain")
@@ -980,6 +985,35 @@ def _prune_structured_files(
             report,
             dry_run=dry_run,
         )
+
+
+def _prune_template_settings(
+    root: Path, manifest: dict[str, Any], report: PruneReport, *, dry_run: bool
+) -> None:
+    """Takes out what starts the template's own work: its CI concurrency and its settings keys."""
+    names: dict[str, list[tuple[str, ...]] | None] = {
+        CI_PATH.as_posix(): None,  # a project's concurrency (REL-06)
+        **template_settings(manifest),
+    }
+    for name, keys in names.items():
+        path = root / name
+        if name in report.removed_files or not path.is_file():
+            continue
+        before = path.read_text(encoding="utf-8")
+        after = project_ci(before) if keys is None else without_settings(before, keys)
+        _record_write(path, name, before, after, report, dry_run=dry_run)
+
+
+def project_ci(text: str) -> str:
+    """The CI workflow `text` with the concurrency of a project (REL-06); a project's stays."""
+    changed, count = _TEMPLATE_CONCURRENCY.subn(
+        lambda found: _PROJECT_CONCURRENCY if found[0].startswith("#") else "", text
+    )
+    if count == 0 and "'push-'" not in text:
+        return text  # a project's already
+    if count != 2:  # noqa: PLR2004 - the comment and the expression
+        raise ValueError(f"{CI_PATH}: the template's concurrency is not where the prune looks")
+    return changed
 
 
 def _record_write(  # noqa: PLR0913 - helper avoiding repeated write/track boilerplate

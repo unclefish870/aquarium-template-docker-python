@@ -182,7 +182,8 @@ own entries (`scripts/core_changed.py`). A new module is wired in the project's 
 `tests/support/project_stores.py` and `tests/support/project_strategies.py`. A change to the frontend or to those pages runs the browser checks of every page
 anyway. A changed version of a package or any other change to Aquarium Core runs its tests again, and `full` then takes
 noticeably longer. `fast` (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits,
-the image build and the end-to-end tests always run. Only the template itself runs every test at `thorough`.
+the image build and the end-to-end tests always run.
+Only the template itself runs every test at `thorough`. <!-- aquarium:template -->
 
 **`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
 not yet committed:

@@ -125,6 +125,12 @@ def test_short_again_with_every_cache_at_its_least_is_exhausted_at_once() -> Non
     assert not step.exhausted
     _, step = regulator.observe(_reading(1.0, int(0.95 * LIMIT)))
     assert (step.exhausted, step.reclaimable > 0) == (False, True)
+    # Every cache at its least for one reading, then full again: exhausted only for that one.
+    regulator, step = regulator.observe(_reading(2.0, int(0.95 * LIMIT), caches=_full(least)))
+    assert step.exhausted
+    assert not regulator.exhausted
+    _, step = regulator.observe(_reading(3.0, int(0.95 * LIMIT)))
+    assert (step.exhausted, step.reclaimable > 0, step.change) == (False, True, "")
 
 
 def test_pressure_shrinks_the_caches_also_below_the_mark() -> None:

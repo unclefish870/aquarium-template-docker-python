@@ -149,6 +149,11 @@ def _summary(plan: dict[str, str]) -> tuple[str, str, str, str]:
             {"event": "workflow_dispatch", "ref": "refs/heads/fix-x", "mode": "check"},
             ("true", "check", "true", "false"),
         ),
+        (
+            "template auto by hand on main",
+            {"event": "workflow_dispatch", "ref": "refs/heads/main"},
+            ("true", "check", "true", "false"),
+        ),
     ],
 )
 def test_template_checks_every_pull_request_and_runs_everything_for_a_release(
@@ -186,6 +191,16 @@ def test_template_checks_every_pull_request_and_runs_everything_for_a_release(
             ("true", "check", "true", "false"),
         ),
         (
+            "project auto by hand on main",
+            {"event": "workflow_dispatch", "ref": "refs/heads/main"},
+            ("true", "full", "true", "false"),
+        ),
+        (
+            "project auto by hand on a branch",
+            {"event": "workflow_dispatch", "ref": "refs/heads/fix-x"},
+            ("true", "check", "true", "false"),
+        ),
+        (
             "project branch named like a release",
             {
                 "event": "pull_request",
@@ -201,6 +216,16 @@ def test_a_project_runs_its_ci_on_every_push_and_never_the_whole_mutation_suite(
     tmp_path: Path, case: str, kwargs: dict[str, str], expected: tuple[str, str, str, str]
 ) -> None:
     assert _summary(_plan(tmp_path, template=False, **kwargs)) == expected, case
+
+
+def test_the_mode_by_hand_names_what_auto_runs_in_a_project_and_in_the_template() -> None:
+    """What the plan does with `auto`, as the cases above prove it, is what the form says."""
+    workflow = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    on = workflow.get("on", workflow.get(True))  # YAML 1.1 reads the key `on` as true
+    assert on["workflow_dispatch"]["inputs"]["mode"]["description"] == (
+        "Gate mode: auto (a project: check on branches, full on main and tags;"
+        " the template: check), check or full"
+    )
 
 
 def test_a_run_that_tests_nothing_never_carries_the_name_of_the_required_check() -> None:
@@ -267,6 +292,7 @@ def _git(repo: Path, *args: str) -> str:
     [
         ("workflow_dispatch", "refs/heads/main", False),
         ("push", "refs/heads/main", False),
+        ("workflow_dispatch", "refs/tags/v1.3.0", False),
         ("workflow_dispatch", "refs/heads/fix-x", True),
         ("push", "refs/heads/fix-x", True),
     ],
@@ -274,7 +300,7 @@ def _git(repo: Path, *args: str) -> str:
 def test_check_on_main_itself_tests_everything(
     tmp_path: Path, event: str, ref: str, recorded: bool
 ) -> None:
-    """On main the merge-base is the commit itself: as the green tree, nothing would be tested."""
+    """On main and its tags the merge-base is the commit itself: as the green tree, nothing ran."""
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
@@ -292,17 +318,20 @@ def test_check_on_main_itself_tests_everything(
     assert (repo / ".git/aquarium/green").is_file() is recorded
 
 
-# The run whose status is checked, on commit `aaa`; its jobs were canceled at 10:05.
+# The run whose status is checked, on commit `aaa`, in its first attempt; its jobs were canceled
+# at 10:05.
 _RUN = {
     "id": 100,
     "event": "pull_request",
     "head_branch": "fix-x",
     "head_sha": "aaa",
     "head_repository": {"full_name": REPO},
+    "run_attempt": 1,
+    "run_started_at": "2026-12-18T10:00:00Z",
 }
 # The result GitHub gives a canceled job, in its spelling.
 _CANCEL = "cancel" + "led"
-_CANCELED = {"conclusion": _CANCEL, "completed_at": "2026-12-18T10:05:00Z"}
+_CANCELED: dict[str, object] = {"conclusion": _CANCEL, "completed_at": "2026-12-18T10:05:00Z"}
 
 
 def _newer(**changed: object) -> dict[str, object]:
@@ -311,11 +340,20 @@ def _newer(**changed: object) -> dict[str, object]:
 
 
 def _status(
-    tmp_path: Path, results: dict[str, str], jobs: list[dict[str, object]], runs: list[object]
+    tmp_path: Path,
+    results: dict[str, str],
+    jobs: list[dict[str, object]],
+    runs: list[object],
+    run: dict[str, object] | None = None,
 ) -> int:
-    """The exit code of the status step, with a `gh` that answers from the given runs and jobs."""
+    """The exit code of the status step, with a `gh` that answers from the given runs and jobs.
+
+    Like GitHub, the stand-in filters the runs of the branch by their event only when asked.
+    """
     answers = tmp_path / "answers.json"
-    answers.write_text(json.dumps({"run": _RUN, "jobs": jobs, "runs": runs}), encoding="utf-8")
+    answers.write_text(
+        json.dumps({"run": run or _RUN, "jobs": jobs, "runs": runs}), encoding="utf-8"
+    )
     fake = tmp_path / "bin" / "gh"
     fake.parent.mkdir()
     fake.write_text(
@@ -326,8 +364,8 @@ def _status(
         "if '/jobs' in args:\n"
         "    print(json.dumps({'jobs': answers['jobs']}))\n"
         "elif 'workflows/ci.yml/runs' in args:\n"
-        "    event = next(a for a in sys.argv if a.startswith('event='))[6:]\n"
-        "    runs = [r for r in answers['runs'] if r['event'] == event]\n"
+        "    event = next((a[6:] for a in sys.argv if a.startswith('event=')), None)\n"
+        "    runs = [r for r in answers['runs'] if event in (None, r['event'])]\n"
         "    print(json.dumps({'workflow_runs': runs}))\n"
         "else:\n"
         "    print(json.dumps(answers['run']))\n",
@@ -347,6 +385,8 @@ def _status(
         "MUTATION_ENABLED": "true",
         "MUTATION_ALL": "false",
         "MODE": "check",
+        "TEMPLATE": "true",
+        "REF": "refs/pull/7/merge",
         "GH_TOKEN": "x",
         "GH_REPO": REPO,
         "RUN_ID": "100",
@@ -410,7 +450,60 @@ def _status(
             ([_CANCELED], [_newer(head_repository={"full_name": "a/fork"})]),
             1,
         ),
+        (
+            "only an older run of the branch",
+            {"CHECK_RESULT": _CANCEL},
+            ([_CANCELED], [_newer(id=99, head_sha="000", created_at="2026-12-18T09:59:00Z")]),
+            1,
+        ),
+        (
+            "in the template, the push of the same commit",
+            {"CHECK_RESULT": _CANCEL},
+            ([_CANCELED], [_newer(event="push", head_sha="aaa")]),
+            1,
+        ),
+        (
+            "in a project, the push of the same commit",
+            {"CHECK_RESULT": _CANCEL, "TEMPLATE": "false"},
+            ([_CANCELED], [_newer(event="push", head_sha="aaa")]),
+            0,
+        ),
+        (
+            "in a project, the push of the next commit",
+            {"CHECK_RESULT": _CANCEL, "TEMPLATE": "false"},
+            ([_CANCELED], [_newer(event="push")]),
+            0,
+        ),
+        (
+            "in a project, a newer run of the same event and commit",
+            {"CHECK_RESULT": _CANCEL, "TEMPLATE": "false"},
+            ([_CANCELED], [_newer(head_sha="aaa")]),
+            1,
+        ),
+        (
+            "canceled on main, where no run cancels another",
+            {"CHECK_RESULT": _CANCEL, "REF": "refs/heads/main"},
+            ([_CANCELED], [_newer()]),
+            1,
+        ),
+        (
+            "canceled on a tag",
+            {"CHECK_RESULT": _CANCEL, "REF": "refs/tags/v1.3.0"},
+            ([_CANCELED], [_newer()]),
+            1,
+        ),
         ("a push in the template that runs nothing", {"RUN": "false"}, ([], []), 0),
+        (
+            "a plan that named no answer",
+            {
+                "RUN": "",
+                "PREPARE_RESULT": "skipped",
+                "CHECK_RESULT": "skipped",
+                "MUTATION_RESULT": "skipped",
+            },
+            ([], []),
+            1,
+        ),
     ],
 )
 def test_the_status_is_green_only_for_a_run_that_proved_its_commit(
@@ -425,3 +518,47 @@ def test_the_status_is_green_only_for_a_run_that_proved_its_commit(
     `github` holds the jobs of the run and the runs of its branch, as `gh` gives them.
     """
     assert _status(tmp_path, results, *github) == code, case
+
+
+@pytest.mark.parametrize(
+    ("case", "run", "newer", "code"),
+    [
+        (
+            "in a project, a push canceled by the pull request of its commit",
+            {"event": "push"},
+            _newer(event="pull_request", head_sha="aaa"),
+            0,
+        ),
+        (
+            "started again, and canceled by a run that was there before",
+            {"run_attempt": 2, "run_started_at": "2026-12-18T10:04:30Z"},
+            _newer(),
+            1,
+        ),
+        (
+            "started again, and canceled by a run that came after",
+            {"run_attempt": 2, "run_started_at": "2026-12-18T10:04:30Z"},
+            _newer(event="push", created_at="2026-12-18T10:04:40Z"),
+            0,
+        ),
+        (
+            "started again, and GitHub names no time it started",
+            {"run_attempt": 2, "run_started_at": None},
+            _newer(event="push", created_at="2026-12-18T10:04:40Z"),
+            1,
+        ),
+        (
+            "from a deleted fork, beside another deleted fork",
+            {"head_repository": None},
+            _newer(head_repository=None),
+            1,
+        ),
+    ],
+)
+def test_a_project_s_canceled_run_counts_as_replaced_only_by_a_run_of_its_group(
+    tmp_path: Path, case: str, run: dict[str, object], newer: dict[str, object], code: int
+) -> None:
+    """REL-06: in a project a push and the pull request of its branch share one group."""
+    results = {"CHECK_RESULT": _CANCEL, "TEMPLATE": "false"}
+    jobs: list[dict[str, object]] = [_CANCELED]
+    assert _status(tmp_path, results, jobs, [newer], {**_RUN, **run}) == code, case

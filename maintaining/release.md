@@ -32,7 +32,8 @@ The template runs the same `ci.yml` as a project (REL-06), and the plan job know
 in four parts side by side per architecture (`unit`, `integration`, `pruned`, the program without each of its blocks
 and without German, and `image`), and nothing on a push; the summary of a push is named `CI status (not run)`, so it
 never counts as the required `CI status`, and a push has a concurrency group of its own, so it never cancels the run
-of its pull request (the setup step gives a project one group for both). The pull request of a release branch
+of its pull request; only a newer run of the same event replaces a canceled one. Removing the template's own parts
+(`scripts/prune.py --template-only`, part of the setup step) gives a project one group for both. The pull request of a release branch
 `release-X.Y.Z` of the repository itself runs `full` and `scripts/gates mutation --all` in 14 parallel shards, checked
 against the combined 80%; `full` started by hand does the same. `standards-release.yml` creates a release only for
 the merge commit of a release branch that held the newest `main` and whose head ran that whole suite green.

@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import yaml
 
 import prune
 from blocks import ROOT
@@ -747,6 +748,36 @@ def test_the_template_s_own_parts_go_with_template_only_and_stay_otherwise(
     assert "the template" not in doc
     assert "| alpha's | " in doc
     assert doc.startswith("# Guide\n\nKeep this.\n\n| row | note |\n")
+
+
+def test_the_template_s_ci_gets_a_project_s_concurrency_with_template_only(
+    tmp_path: Path,
+) -> None:
+    """REL-06: the push group goes with `standards-release.yml`, by `--template-only` alone too."""
+    ci_file = ROOT / prune.CI_PATH
+    template = ci_file.read_text(encoding="utf-8") if ci_file.is_file() else ""
+    if "'push-'" not in template:
+        pytest.skip("a project's CI has a project's concurrency already")
+    repo = _make_repo(tmp_path / "proj")
+    _write(repo, prune.CI_PATH.as_posix(), template)
+    ci = repo / prune.CI_PATH
+    selection = prune.Selection(template_only=True)
+    report = prune.prune_repository(
+        repo, selection, dry_run=True, relock=False, regenerate_docs=False
+    )
+    assert prune.CI_PATH.as_posix() in report.updated_files
+    assert ci.read_text(encoding="utf-8") == template
+    report = prune.prune_repository(repo, selection, relock=False, regenerate_docs=False)
+    assert prune.CI_PATH.as_posix() in report.updated_files
+    project = ci.read_text(encoding="utf-8")
+    push = "${{ github.event_name == 'push' && 'push-' || '' }}"
+    group = yaml.safe_load(project)["concurrency"]["group"]
+    assert group == yaml.safe_load(template)["concurrency"]["group"].replace(push, "")
+    assert "In the template, its forks included" not in project
+    assert prune.project_ci(project) == project  # a project's already
+    moved = template.replace("# In the template, its forks included", "# Elsewhere")
+    with pytest.raises(ValueError, match="concurrency"):
+        prune.project_ci(moved)
 
 
 def test_a_restored_block_brings_nothing_back_that_speaks_only_about_the_template(

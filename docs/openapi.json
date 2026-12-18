@@ -7994,7 +7994,7 @@
       "post": {
         "operationId": "export_audit",
         "summary": "export the audit log as CSV",
-        "description": "Writes every row of dir audit, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir audit, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > audits.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "audit"
         ],
@@ -8235,7 +8235,7 @@
       "post": {
         "operationId": "export_backup",
         "summary": "export the backups as CSV",
-        "description": "Writes every row of dir backup, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir backup, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > backups.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "backup"
         ],
@@ -8440,7 +8440,7 @@
       "post": {
         "operationId": "export_checksum-run",
         "summary": "export the kept checksum runs as CSV",
-        "description": "Writes every row of dir checksum-run, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir checksum-run, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > checksum-runs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "checksum-run"
         ],
@@ -9091,7 +9091,7 @@
       "post": {
         "operationId": "export_exclusion",
         "summary": "export the exclusions as CSV",
-        "description": "Writes every row of dir exclusion, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir exclusion, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > exclusions.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "exclusion"
         ],
@@ -9286,7 +9286,7 @@
       "post": {
         "operationId": "export_file",
         "summary": "export the files of a folder as CSV",
-        "description": "Writes every row of dir file, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir file, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > files.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "file"
         ],
@@ -9789,7 +9789,7 @@
       "post": {
         "operationId": "export_metric",
         "summary": "export the counted series of /metrics as CSV",
-        "description": "Writes every row of dir metric, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir metric, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > metrics.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "metric"
         ],
@@ -10383,7 +10383,7 @@
       "post": {
         "operationId": "export_schedule",
         "summary": "export the schedules as CSV",
-        "description": "Writes every row of dir schedule, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir schedule, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > schedules.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "schedule"
         ],
@@ -10802,7 +10802,7 @@
       "post": {
         "operationId": "export_user",
         "summary": "export the users as CSV",
-        "description": "Writes every row of dir user, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir user, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > users.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "user"
         ],

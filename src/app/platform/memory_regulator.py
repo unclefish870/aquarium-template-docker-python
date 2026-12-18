@@ -214,11 +214,11 @@ class MemoryRegulator:
         pressed = reading.pressure >= PRESSURE_HIGH
         if reading.need > high or pressed:
             if reading.now - state.shrunk_at < SHRINK_SECONDS:
-                # Between two steps down: exhausted as at the last one, or once every cache holds
-                # its least, also after a reading below the mark in between.
+                # Between two steps down: exhausted as at the last one, or while every cache holds
+                # its least, also after a reading below the mark in between. Read anew each
+                # time and never kept: a cache that fills again has memory to give back.
                 step = state._step(reading, aim=aim)
-                state = replace(state, exhausted=state.exhausted or step.reclaimable == 0)
-                return state, replace(step, exhausted=state.exhausted)
+                return state, replace(step, exhausted=state.exhausted or step.reclaimable == 0)
             need = max(reading.need - aim, SHRINK_SHARE * reading.limit if pressed else 0.0)
             return state._shrink(reading, int(need), aim)
         state = replace(state, exhausted=False)

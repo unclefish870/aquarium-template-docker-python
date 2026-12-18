@@ -425,6 +425,16 @@ def test_brackets_in_texts_do_not_count_as_nesting(tmp_path: Path) -> None:
     assert parse_json(deepest) == json.loads(deepest)
 
 
+@pytest.mark.timeout(10)
+def test_a_text_left_open_is_refused_in_time_that_grows_with_its_length() -> None:
+    """Escaped quotes without a closing one before many brackets: one megabyte, read once."""
+    for end in ("", "\\", "\\\n"):
+        text = "[" + '\\"' * 500_000 + "[" * (JSON_DEPTH + 10) + end
+        with pytest.raises(json.JSONDecodeError):
+            parse_received_json(text.encode())
+        assert unreadable(text, "json")
+
+
 def test_json_keeps_keys_apart_whose_hashes_might_collide() -> None:
     """PYSEC-2026-4403: a key read before never stands for another key read later."""
     first = bytes.fromhex("e8beac3920044b3e2d41412cf481ad9c6162636465666768696a6b6c6d6e6f70")

@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+import subprocess
 from contextlib import closing
 from pathlib import Path
 
@@ -47,6 +48,23 @@ def test_the_shipped_seeds_build_a_read_only_database(
         "reference.sqlite",
         "reference.sqlite.built",
     ]
+
+
+def test_what_the_build_keeps_beside_the_shipped_file_for_a_while_is_no_file_of_git() -> None:
+    """DAT-09: the tests build it in the checkout while others list every file Git would commit.
+
+    The file being built and what SQLite keeps beside it, as the build removes them afterward.
+    """
+    building = f"reference/.reference.sqlite.{'0' * 8}.tmp"
+    names = [building + end for end in ("", "-journal", "-wal", "-shm")]
+    ignored = subprocess.run(  # noqa: S603 - git on fixed names
+        ["git", "check-ignore", "--no-index", *names],  # noqa: S607 - git from PATH
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ignored.stdout.split() == names
 
 
 def test_the_program_reads_it_through_its_own_alias_and_never_writes(tmp_path: Path) -> None:

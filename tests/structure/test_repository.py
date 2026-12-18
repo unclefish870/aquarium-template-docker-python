@@ -1293,7 +1293,8 @@ def _english_lines(name: str, lines: list[str]) -> list[str] | None:
 
     A translation is never English, the records and the playground only in an English working
     language. A document of the documentation languages without English is
-    not English either; with several languages, each part runs from its `## <language>` heading.
+    not English either; with several languages, each part runs from its `## <language>` heading,
+    and the title and the notice above the parts name every language (DOC-06).
     """
     if _TRANSLATION.search(name):
         return None
@@ -1304,7 +1305,7 @@ def _english_lines(name: str, lines: list[str]) -> list[str] | None:
     if "en" not in LANGUAGES:
         return None
     parts = {f"## {heading}": language for language, heading in PART_HEADINGS.items()}
-    english = True
+    english = not any(line.rstrip() in parts for line in lines)
     kept = []
     for line in lines:
         english = parts.get(line.rstrip(), "en" if english else "") == "en"
@@ -1372,10 +1373,20 @@ def test_the_check_for_american_english_reads_only_english(
     assert _english_lines("README.fr.md", [british]) is None
     assert _english_lines("src/app/x.py", ["a"]) == ["a"]
     monkeypatch.setitem(PART_HEADINGS, "fr", "Fran\u00e7ais")
-    lines = ["# Guide", "> links", "## English", "the color", "## Fran\u00e7ais", f"le {british}"]
-    assert _english_lines("docs/guide.md", lines) == [*lines[:4], "", ""]
+    # The title and the notice above the parts are in every language (DOC-06).
+    lines = [
+        f"# Guide \u00b7 Guide du {british}",
+        f"> English first. Le texte anglais fait foi, 100 % ({british}).",
+        "## English",
+        "the color",
+        "## Fran\u00e7ais",
+        f"le {british}",
+    ]
+    english = ["", "", "## English", "the color", "", ""]
+    assert _english_lines("docs/guide.md", lines) == english
     for name in ("README.md", "SECURITY.md", "docs/adr/0001-storage.md", "docs/adr/README.md"):
-        assert _english_lines(name, lines) == [*lines[:4], "", ""]
+        assert _english_lines(name, lines) == english
+    assert _english_lines("docs/guide.md", ["# Guide", "the color"]) == ["# Guide", "the color"]
     glossary = ["## English", "| English | Fran\u00e7ais |", "| --- | --- |"]
     glossary.append(f"| color | {british} |")
     assert _english_lines("docs/glossary.md", [*glossary, "", "the color"]) == [
