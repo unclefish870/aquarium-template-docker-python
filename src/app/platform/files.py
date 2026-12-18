@@ -271,10 +271,9 @@ def decode_json(content: bytes | memoryview) -> Any:  # Any (QUA-02): whatever J
     return value
 
 
-# A text of JSON, escapes included, or a bracket outside of one: what `_refuse_deep` counts.
-# A text left open runs to the end, a last lone backslash too: tried again from every later
-# quote, it would cost time that grows with the square of the length.
-_JSON_TOKENS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*(?:"|\\?\Z)|[\[\]{}]', re.DOTALL)
+# A bracket or the quote that opens a text of JSON: what `_refuse_deep` looks at. One character
+# each, no repetition a search could try again; the end of a text is found by `_text_end`.
+_JSON_MARKS = re.compile(r'["\[\]{}]')
 
 
 def _loads(text: str, decoder: json.JSONDecoder) -> Any:  # Any (QUA-02): whatever JSON holds
@@ -301,15 +300,33 @@ def _refuse_deep(text: str) -> None:
     if text.count("[") + text.count("{") <= JSON_DEPTH:
         return
     depth = 0
-    for token in _JSON_TOKENS.finditer(text):
-        match token[0]:
+    position = 0
+    while mark := _JSON_MARKS.search(text, position):
+        position = mark.end()
+        match mark[0]:
+            case '"':
+                position = _text_end(text, position)
             case "[" | "{":
                 depth += 1
                 if depth > JSON_DEPTH:
                     message = f"JSON nested deeper than {JSON_DEPTH} levels"
-                    raise json.JSONDecodeError(message, text, token.start())
-            case "]" | "}":
+                    raise json.JSONDecodeError(message, text, mark.start())
+            case _:
                 depth -= 1
+
+
+def _text_end(text: str, start: int) -> int:
+    """Where the text of JSON that begins at `start`, after its quote, ends: after its quote.
+
+    A quote ends the text unless an odd number of backslashes stands before it; a text left open
+    ends with `text`. Every character is looked at once: time that grows with the length.
+    """
+    while (quote := text.find('"', start)) >= 0:
+        before = text[start:quote]
+        if (len(before) - len(before.rstrip("\\"))) % 2 == 0:
+            return quote + 1
+        start = quote + 1
+    return len(text)
 
 
 # Any (QUA-02): any value may come; each item's exact type is looked at before it is used.

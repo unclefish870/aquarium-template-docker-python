@@ -8,7 +8,9 @@
 # vX.Y.Z --confirm` then attaches the toolchain to the draft and checks every attachment (REL-01); only after that
 # the owner publishes the draft as latest. Actions are pinned by commit SHA, the job that checks the repository
 # only reads, and the job that publishes runs no code of the repository and no action (SEC-11). Values reach a script
-# only through `env`, never as an expression inside it.
+# only through `env`, never as an expression inside it. Every step of more than two lines is a command of
+# `scripts/standards_release.py`, which runs the same on a computer; the job that publishes keeps its few lines, as
+# it runs no code of the repository.
 
 name: Standards Release
 
@@ -50,79 +52,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Resolve and validate the target version
-        id: meta
-        shell: bash
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-          REF_NAME: ${{ github.ref_name }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            raw="${INPUT_VERSION#v}"
-            publish=false
-          else
-            raw="${REF_NAME#v}"
-            publish=true
-          fi
-          # SemVer only: a tag name may carry quotes, `;` or `$(`, and nothing else may pass on.
-          if [[ ! "$raw" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "not a SemVer version: $raw" >&2
-            exit 1
-          fi
-          prerelease=false
-          [[ "$raw" == *-* ]] && prerelease=true
-          {
-            echo "version=$raw"
-            echo "tag=v$raw"
-            echo "publish=$publish"
-            echo "prerelease=$prerelease"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Check that the release pull request ran the whole suite green
-        if: steps.meta.outputs.publish == 'true'
-        shell: bash
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-          GH_TOKEN: ${{ github.token }} # read the CI runs of the release pull request
-          GH_REPO: ${{ github.repository }}
-        run: |
-          # The tag is the merge commit of the release branch, and that branch held the newest main: then the tree
-          # the pull request's CI tested is the tree of the tag.
-          read -r -a commits <<< "$(git rev-list --parents -n 1 "$TAG^{commit}")"
-          if ((${#commits[@]} != 3)); then
-            echo "$TAG is not the merge commit of a release pull request" >&2
-            exit 1
-          fi
-          base=${commits[1]}
-          head=${commits[2]}
-          if ! git merge-base --is-ancestor "$base" "$head"; then
-            echo "The release branch of $TAG did not hold the newest main when it was merged" >&2
-            exit 1
-          fi
-          if [[ "$(git rev-parse "$TAG^{tree}")" != "$(git rev-parse "$head^{tree}")" ]]; then
-            echo "$TAG does not hold the tree of its release branch" >&2
-            exit 1
-          fi
-          # A green CI run of the pull request with the whole mutation suite: only a release pull request has the
-          # job "Mutation scores".
-          runs=$(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" -f event=pull_request \
-            -f head_sha="$head" -f status=success --jq '.workflow_runs[].id')
-          for run in $runs; do
-            scores=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name == "Mutation scores" and .conclusion == "success") | .id')
-            if [[ -n "$scores" ]]; then
-              echo "The release pull request ran the whole suite green: run $run on $head"
-              exit 0
-            fi
-          done
-          echo "No green CI run with the whole mutation suite for $head, the head of the release branch of $TAG" >&2
-          exit 1
-
       - name: Set up Python for release checks
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+
+      - name: Resolve and validate the target version
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: python3 scripts/standards_release.py version
+
+      - name: Check that the release pull request ran the whole suite green
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          GH_TOKEN: ${{ github.token }} # read the CI runs of the release pull request
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/standards_release.py pr-green
 
       - name: Validate standards version, skill checksums and migration notes
         env:
@@ -134,14 +83,7 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           GH_TOKEN: ${{ github.token }} # read the author and pull request of each change
-        run: |
-          python3 scripts/standards_release.py notes --version "$VERSION" --output "$RUNNER_TEMP/notes.md"
-          delimiter="notes-$(openssl rand -hex 16)"
-          {
-            echo "notes<<$delimiter"
-            cat "$RUNNER_TEMP/notes.md"
-            echo "$delimiter"
-          } >> "$GITHUB_OUTPUT"
+        run: python3 scripts/standards_release.py notes --version "$VERSION" --github-output notes
 
   publish:
     name: Create draft release

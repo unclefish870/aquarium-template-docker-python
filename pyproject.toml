@@ -148,7 +148,7 @@ src = ["src", "scripts", "tests", "tests/support"]
 extend-exclude = ["playground", "toolchain"]
 # Run with the host's python3 (FIN-08, agent hooks): formatted and checked for the oldest one a host may bring. The
 # template's release workflow runs standards_release.py and what it imports with the Python of setup-python (3.13).
-per-file-target-version = { "scripts/agent_format.py" = "py39", "scripts/commit_message.py" = "py39", "scripts/finish_secrets.py" = "py39", "scripts/standards_release.py" = "py313", "scripts/chat_package.py" = "py313", "scripts/update_standards.py" = "py313", "scripts/prune.py" = "py313" }
+per-file-target-version = { "scripts/agent_format.py" = "py39", "scripts/commit_message.py" = "py39", "scripts/finish_secrets.py" = "py39", "scripts/standards_release.py" = "py313", "scripts/chat_package.py" = "py313", "scripts/update_standards.py" = "py313", "scripts/prune.py" = "py313", "scripts/workflow.py" = "py312" }
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "C90", "PL", "D", "S", "PTH",

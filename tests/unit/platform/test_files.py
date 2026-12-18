@@ -425,11 +425,28 @@ def test_brackets_in_texts_do_not_count_as_nesting(tmp_path: Path) -> None:
     assert parse_json(deepest) == json.loads(deepest)
 
 
+@pytest.mark.parametrize("backslashes", [0, 1, 2, 3, 4])
+def test_a_text_ends_at_a_quote_after_an_even_number_of_backslashes(backslashes: int) -> None:
+    """Brackets after the text count; inside it, after an escaped quote, they do not."""
+    text = '["' + "a" + "\\" * backslashes + '",' + "[" * JSON_DEPTH + "]" * (JSON_DEPTH + 1)
+    if backslashes % 2:
+        assert unreadable(text, "json")  # the text never ends: no nesting, but no JSON either
+        assert "deeper than" not in (unreadable(text, "json") or "")
+    else:
+        with pytest.raises(ValueError, match="deeper than"):
+            parse_json(text)
+
+
 @pytest.mark.timeout(10)
 def test_a_text_left_open_is_refused_in_time_that_grows_with_its_length() -> None:
     """Escaped quotes without a closing one before many brackets: one megabyte, read once."""
     for end in ("", "\\", "\\\n"):
         text = "[" + '\\"' * 500_000 + "[" * (JSON_DEPTH + 10) + end
+        with pytest.raises(json.JSONDecodeError):
+            parse_received_json(text.encode())
+        assert unreadable(text, "json")
+    # What CodeQL named for the search before (py/polynomial-redos): a text of `\"\a` repeated.
+    for text in ('"\\a' + '\\"\\a' * 300_000, "[" * (JSON_DEPTH + 1) + '"\\a' + '\\"\\a' * 300_000):
         with pytest.raises(json.JSONDecodeError):
             parse_received_json(text.encode())
         assert unreadable(text, "json")

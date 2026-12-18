@@ -466,7 +466,10 @@ print("job done", flush=True)
 def test_output_a_daemon_still_holds_after_the_job_ended_is_cut_and_its_threads_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(child_processes, "OUTPUT_WAIT_SECONDS", 0.5)
+    # The reader sees the cut when it wakes, every `OUTPUT_FLUSH_SECONDS`: the wait after the cut
+    # is far longer, or a reader that went to sleep just before it would still run under load.
+    monkeypatch.setattr(child_processes, "OUTPUT_FLUSH_SECONDS", 0.05)
+    monkeypatch.setattr(child_processes, "OUTPUT_WAIT_SECONDS", 1.0)
     pid_file = tmp_path / "daemon"
     kept = _Kept()
     started = time.monotonic()

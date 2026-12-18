@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/unclefish870/aquarium-template-docker-python/actions/workflows/ci.yml?query=event%3Apull_request"><img src="https://github.com/unclefish870/aquarium-template-docker-python/actions/workflows/ci.yml/badge.svg?event=pull_request" alt="CI"></a>
-  <a href="https://github.com/unclefish870/aquarium-template-docker-python/releases"><img src="https://img.shields.io/github/v/release/unclefish870/aquarium-template-docker-python?color=8957e5" alt="Release"></a>
+  <a href="https://github.com/unclefish870/aquarium-template-docker-python/releases"><img src="https://img.shields.io/github/v/release/unclefish870/aquarium-template-docker-python?display_name=tag&amp;color=8957e5" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-bf3989" alt="License: MIT"></a>
   <img src="https://img.shields.io/static/v1?label=docker&amp;message=linux/amd64%20%C2%B7%20linux/arm64&amp;color=2496ed" alt="Docker (linux/amd64, linux/arm64)">
   <br>

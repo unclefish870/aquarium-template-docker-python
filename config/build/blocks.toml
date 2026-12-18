@@ -45,7 +45,7 @@ files = [
     "reference/seed/reference.tinydb",
     "docs/README.md", "docs/installation.md", "docs/development.md", "docs/faq.md", "docs/troubleshooting.md", "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md",
     "docs/data.md", "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
-    "pyproject.toml", "uv.lock", "scripts/agent_format.py", "scripts/chat_package.py", "scripts/commit_message.py", "scripts/core_changed.py", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/hooks/**",
+    "pyproject.toml", "uv.lock", "scripts/agent_format.py", "scripts/chat_package.py", "scripts/commit_message.py", "scripts/core_changed.py", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/workflow.py", "scripts/hooks/**",
     "scripts/licenses", "scripts/licenses.py", "scripts/prune", "scripts/prune.py", "scripts/setup", "scripts/setup.py",
     "scripts/finish", "scripts/finish.py", "scripts/finish_secrets.py", "scripts/update_standards",
     "scripts/update_standards.py",

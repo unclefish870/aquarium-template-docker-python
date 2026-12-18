@@ -21,6 +21,7 @@ import chat_package
 import current_state
 import prune
 import setup as setup_script
+import workflow
 from app.bootstrap import Bootstrap
 from app.catalog.commands import COMMANDS
 from app.entrypoints.application import StartOptions
@@ -2547,19 +2548,15 @@ def test_ci_and_release_workflows_keep_their_contracts() -> None:
             assert rel["jobs"][job]["runs-on"] == "${{ matrix.runner }}"
         assert "${{ vars.RELEASE_RUNNER_X86_64 }}" in rel_text
         assert "${{ vars.RELEASE_RUNNER_AARCH64 }}" in rel_text
-        assert rel_text.count("sudo rm -rf") == rel_text.count(
-            "RUNNER_ENVIRONMENT == github-hosted"
-        )
-        _check_release_runner(rel)
+        assert (
+            "sudo rm -rf" not in rel_text
+        )  # scripts/workflow.py disk clears GitHub's runners only
+        _check_release_runner()
 
 
-def _check_release_runner(rel: dict[str, Any]) -> None:
+def _check_release_runner() -> None:
     """The runner variable of release.yml: empty is GitHub-hosted, else one label or a list."""
-    run = next(s["run"] for s in rel["jobs"]["validate"]["steps"] if s.get("id") == "meta")
-    code = run.split("<<'PY'")[1].split("\nPY")[0]
-    names: dict[str, Any] = {"os": os, "json": json, "re": re}
-    exec(code[code.index("def runner") : code.index("runner_map = {")], names)  # noqa: S102 - the workflow's own code
-    runner = names["runner"]
+    runner = workflow.release_runner
     good = {
         "": "hosted",
         "release-x64": "release-x64",

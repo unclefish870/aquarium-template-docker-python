@@ -702,8 +702,11 @@ def test_an_area_that_cannot_be_opened_is_unhealthy_and_never_raises_for_it(
 ) -> None:
     assert area.healthy()
     if not storage.tells_refusals:
+        before = area.children()
         with storage.forbid("."):
-            assert area.children() == []
+            # rclone shows the folder empty, or, when it could not read it again, as it read it
+            # last; it never raises
+            assert area.children() in ([], before)
         return
     with storage.forbid("."):
         with pytest.raises(AdapterError) as raised:
