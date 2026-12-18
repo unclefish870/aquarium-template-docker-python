@@ -159,6 +159,24 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         items[:] = kept
 
 
+@pytest.fixture(autouse=True)
+def _django_keeps_the_programs_apps() -> Iterator[None]:
+    """Fails the test that leaves Django's apps without the program's, not every test after it.
+
+    Django's apps are set up once per process; a test that left them without the program's apps
+    would make every later start in its worker fail (`Activity ... isn't in an application in
+    INSTALLED_APPS`).
+    """
+    yield
+    django_apps = sys.modules.get("django.apps")
+    if django_apps is None:
+        return
+    registry = django_apps.apps
+    if registry.ready and not registry.is_installed("app.modules.system.adapters"):
+        left = ", ".join(registry.app_configs)
+        pytest.fail(f"the test left Django's apps without the program's: {left}")
+
+
 # `fast` in the fast gate, `full` in the full gate (scripts/gates sets HYPOTHESIS_PROFILE).
 settings.register_profile("fast", max_examples=50, deadline=None)
 settings.register_profile("standard", max_examples=200, deadline=None)

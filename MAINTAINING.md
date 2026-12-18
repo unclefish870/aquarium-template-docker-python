@@ -106,15 +106,16 @@ important lives only in an agent's memory: it belongs in the repository or in th
    the gates with their level and architecture, mutation testing, the tests that prove the change; never checks that
    only read texts. `python3 scripts/maintain/check_pr.py` checks title, branch and description.
    **The CI's time is a fixed rule, in three stages.** A pull request runs the short check, aiming at 5 minutes, at most
-   10: on x86-64 and ARM64, the fast gates, the unit tests and the light integration tests, no mutation testing. A push
-   to `main`, after a merge, runs `full` without mutation testing, aiming at 20 minutes, at most 40; it blocks no pull
-   request but reports at once what the short check leaves out. The pull request of a release runs `full` and the whole
-   mutation suite, aiming at 45 minutes, at most 60. Every stage runs in as many parts side by side as GitHub runs at
-   once, and every job has a timeout of its stage's limit. A stage that takes longer than its aim is a defect: its tests
-   are made faster or cut into more parts at once, never dropped. A test that fails by chance, without a change that
-   explains it, leaves the pull request's run at once: it gets an issue and is fixed before the release; no release
-   ships while such an issue is open, and nobody runs a pull request again until it turns green. A red `main` comes
-   first: it is fixed or its merge reverted before the next merge.
+   10: on x86-64 and ARM64, the fast gates and the unit, contract and structural tests, no integration tests and no
+   mutation testing. A push to `main`, after a merge, runs `check` over everything at the template's depth, with the
+   pruned program and the image, aiming at 20 minutes, at most 40; it blocks no pull request but reports at once what
+   the short check leaves out. The pull request of a release runs `full` and the whole mutation suite, aiming at 45
+   minutes, at most 60. Every stage runs in as many parts side by side as GitHub runs at once, and every job has a
+   timeout of its stage's limit. A stage that takes longer than its aim is a defect: its tests are made faster or cut
+   into more parts at once, never dropped. A test that fails by chance, without a change that explains it, leaves the
+   pull request's run at once: it gets an issue and is fixed before the release; no release ships while such an issue is
+   open, and nobody runs a pull request again until it turns green. A red `main` comes first: it is fixed or its merge
+   reverted before the next merge.
 7. **Review.** A change to rules or documents gets an independent review before its merge: an agent in a fresh
    context that sees only the change, or a second person.
 8. **Merge.** Always with "Create a merge commit", never squash or rebase: the commits of the steps with their

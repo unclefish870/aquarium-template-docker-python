@@ -227,8 +227,7 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
         (["fast", "--part", "checks"], "--part is only valid with check, full or mutation"),
         (
             ["check", "--part", "tests"],
-            "part tests of check is not unit, integration, pruned, image, static, unit-K/N or "
-            "light-K/N",
+            "part tests of check is not unit, integration, pruned, image, static or unit-K/N",
         ),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
         (
@@ -551,7 +550,7 @@ def _collected(*args: str) -> list[str]:
 
 
 def test_the_slices_of_the_short_check_hold_every_test_once() -> None:
-    """REL-06: the parts unit-K/N and light-K/N of the CI together run every test, none twice."""
+    """REL-06: the parts unit-K/N of the CI together run every test, none twice."""
     target = "tests/unit/scripts/test_gates.py"
     whole = _collected(target)
     slices = [_collected(target, "--slice", f"{index}/3") for index in (1, 2, 3)]

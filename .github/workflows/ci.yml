@@ -8,7 +8,7 @@
 #
 # In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), the CI has
 # three stages (MAINTAINING.md): every pull request runs the short `check` (aiming at 5 minutes, at most 10); a push
-# to `main`, after a merge, runs `full` without mutation testing (aiming at 20, at most 40); a pull request from a
+# to `main`, after a merge, runs `check` over everything (aiming at 20, at most 40); a pull request from a
 # release branch `release-X.Y.Z` of the repository runs `full` with the template's whole mutation suite in parallel
 # shards (aiming at 45, at most 60), and so does `full` started by hand. Other pushes run nothing there, and their
 # summary job is named `CI status (not run)`, so it never stands in for the required `CI status`.
@@ -121,8 +121,8 @@ jobs:
           pr_head = os.environ.get("PR_HEAD_REPO", "")
           repo = os.environ.get("REPO_FULL_NAME", "")
           # The template's three stages (MAINTAINING.md): every pull request the short check; a push to main, after
-          # a merge, `full` without mutation testing; the release pull request of the repository itself, never one
-          # from a fork, everything. Other pushes run nothing.
+          # a merge, `check` over everything; the release pull request of the repository itself, never one from a
+          # fork, `full` and the whole mutation suite. Other pushes run nothing.
           is_release_pr = (
               event_name == "pull_request"
               and pr_head == repo
@@ -138,7 +138,7 @@ jobs:
           if input_mode in {"check", "full"}:
               mode = input_mode
           elif is_template:
-              mode = "full" if is_release_pr or is_main_push else "check"
+              mode = "full" if is_release_pr else "check"
           else:
               mode = "full" if is_main_or_tag else "check"
 
@@ -149,10 +149,10 @@ jobs:
               profile = "private" if os.environ.get("IS_PRIVATE") == "true" else "public"
 
           # A pull request to the template that is no release runs the short check on both architectures: the fast
-          # gates, the unit tests and the integration tests without the heavy, serial and deep ones. Everything else,
-          # the pruned program, the image, the browser and the whole mutation suite, runs after the merge and in the
-          # release pull request (MAINTAINING.md).
-          short_check = is_template and mode == "check"
+          # gates and the unit, contract and structural tests. A push to main, after a merge, runs `check` over
+          # everything at the template's depth, with the pruned program and the image; the release pull request
+          # `full` and the whole mutation suite (MAINTAINING.md).
+          short_check = is_template and mode == "check" and not is_main_push
           input_depth = os.environ.get("INPUT_DEPTH", "auto") or "auto"
           if input_depth in {"short", "standard", "thorough"}:
               depth = input_depth
@@ -175,14 +175,10 @@ jobs:
           # keeps one job, as every job costs its own minutes for setting up (REL-10). Only the template has the tests of
           # the pruned program (`tests/template/`), which the setup step removes.
           if short_check:
-              # The short check in as many parts as GitHub runs at once for both architectures: the fast gates
-              # without their tests, and slices of the tests (scripts/gates check --part).
-              unit_slices, light_slices = 3, 4
-              check_parts = (
-                  "static",
-                  *(f"unit-{k}/{unit_slices}" for k in range(1, unit_slices + 1)),
-                  *(f"light-{k}/{light_slices}" for k in range(1, light_slices + 1)),
-              )
+              # The short check in parts side by side on both architectures: the fast gates without their tests,
+              # and slices of the unit tests (scripts/gates check --part).
+              unit_slices = 3
+              check_parts = ("static", *(f"unit-{k}/{unit_slices}" for k in range(1, unit_slices + 1)))
           elif profile == "private":
               check_parts = ("whole",)
           elif is_template:
@@ -195,7 +191,7 @@ jobs:
           # A project mutates only the changed files, and only when gates.toml keeps it (QUA-11); the whole suite
           # in parallel shards runs only for the template itself, in its release pull request and by hand, never
           # after a merge.
-          mutation_all = run and is_template and mode == "full" and not is_main_push
+          mutation_all = run and is_template and mode == "full"
           mutation_enabled = run and (
               mutation_all or (not is_template and str(gates.get("mutation", "changed")) != "off")
           )
@@ -334,8 +330,10 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'check'
     runs-on: ${{ matrix.runner }}
-    # The template: a pull request at most 10 minutes (MAINTAINING.md); a private repository runs on 2 vCPU (REL-10).
-    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 10 || 90 }}
+    # The template: a pull request at most 10 minutes, a push to main after a merge at most 40 (MAINTAINING.md);
+    # a private repository runs on 2 vCPU (REL-10).
+    timeout-minutes: >-
+      ${{ needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.depth == 'short' && 10 || 40 }}
     permissions:
       contents: read # check out history for merge-base and fetch toolchain
     strategy:
@@ -464,9 +462,8 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'full'
     runs-on: ${{ matrix.runner }}
-    # The template: after a merge at most 40 minutes, the release pull request at most 60 (MAINTAINING.md).
-    timeout-minutes: >-
-      ${{ needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.mutation_all == 'true' && 60 || 40 }}
+    # The template: the release pull request at most 60 minutes (MAINTAINING.md).
+    timeout-minutes: ${{ needs.plan.outputs.template == 'true' && 60 || 90 }}
     permissions:
       contents: read # check out history and fetch toolchain
     strategy:
