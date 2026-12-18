@@ -80,7 +80,9 @@ class Passing(BaseHTTPRequestHandler):
         kept = [
             (name, value)
             for name, value in answer.getheaders()
-            if name.lower() not in _HOP and name.lower() != "content-length"
+            if name.lower() not in _HOP
+            and name.lower() != "content-length"
+            and not {"\r", "\n"} & set(name + value)  # a header never splits the answer
         ]
         self._send(answer.status, answer.reason, kept, content)
 
@@ -117,6 +119,7 @@ def start(  # noqa: PLR0913 - what a proxy is set up with
     passing = handler(web, mcp, base)
     server = ThreadingHTTPServer(("0.0.0.0", port), passing)  # noqa: S104 - a test's proxy
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert, key)
     server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()

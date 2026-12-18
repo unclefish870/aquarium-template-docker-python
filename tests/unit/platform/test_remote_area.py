@@ -322,6 +322,27 @@ def test_the_folder_of_an_address_and_a_host_key_the_library_reads() -> None:
     assert raised.value.params == {"connection": "scans"}
 
 
+def test_a_connection_is_made_under_a_user_id_without_a_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Any user ID (SEC-10), like the image's 10001: not in /etc/passwd and no USER.
+    for name in ("LOGNAME", "USER", "LNAME", "USERNAME"):
+        monkeypatch.delenv(name, raising=False)
+
+    def unknown(uid: int) -> None:
+        raise KeyError(f"getpwuid(): uid not found: {uid}")
+
+    monkeypatch.setattr("pwd.getpwuid", unknown)
+
+    def connect(*_args: object, **_kwargs: object) -> None:
+        # What asyncssh does first on every connection, before it reaches the server.
+        asyncssh.SSHClientConnectionOptions(config=[], known_hosts=None)
+
+    monkeypatch.setattr(sftp, "SSHFileSystem", connect)
+    target = sftp.SftpTarget("scans", "sftp://aquarium@nas.lan/", "password", "pw", KEY)
+    sftp._connect(target, lambda _host, _port: ["192.0.2.7"])
+
+
 class _Client:
     """An SFTP client that answers like a server, on a dictionary of paths."""
 

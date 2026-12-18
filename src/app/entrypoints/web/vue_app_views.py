@@ -55,13 +55,21 @@ def page(request: HttpRequest, view: str = "") -> HttpResponse:
     app = web.assets.links().app
     if app is None:
         return render(request, "pages/vue_app.html")
-    base = f"{base_of(request)}/"
+    page = filled(app, f"{base_of(request)}/", str(get_nonce(request)))
+    return HttpResponse(page, content_type="text/html; charset=utf-8")
+
+
+def filled(app: str, base: str, nonce: str) -> str:
+    """The built page with the base path where the build left it open, and the nonce.
+
+    Both are escaped wherever they go into the page: the setting only allows a plain path, and
+    the page stays safe even so.
+    """
     head = (
-        f'<meta name="csp-nonce" content="{escape(str(get_nonce(request)))}">\n'
+        f'<meta name="csp-nonce" content="{escape(nonce)}">\n'
         f'<meta name="aquarium-base" content="{escape(base)}">\n</head>'
     )
-    page = app.replace(BASE_PLACEHOLDER, base).replace("</head>", head, 1)
-    return HttpResponse(page, content_type="text/html; charset=utf-8")
+    return app.replace(BASE_PLACEHOLDER, str(escape(base))).replace("</head>", head, 1)
 
 
 @require_safe

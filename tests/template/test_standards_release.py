@@ -2,10 +2,12 @@
 
 import ast
 import hashlib
+import os
 import re
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -604,11 +606,115 @@ def test_the_scripts_of_the_workflow_run_on_its_python() -> None:
         assert per_file.get(f"scripts/{name}.py") == f"py{major}{minor}", name
 
 
-def test_only_the_notes_step_reads_github_with_a_token() -> None:
+def test_only_the_ci_check_and_the_notes_step_read_github_with_a_token() -> None:
     workflow = yaml.safe_load(
         (ROOT / ".github/workflows/standards-release.yml").read_text(encoding="utf-8")
     )
     check = workflow["jobs"]["check"]
-    assert check["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert check["permissions"] == {"contents": "read", "pull-requests": "read", "actions": "read"}
     with_token = [s["name"] for s in check["steps"] if "GH_TOKEN" in s.get("env", {})]
-    assert with_token == ["Render release notes"]
+    assert with_token == [_CI_CHECK, "Render release notes"]
+
+
+_CI_CHECK = "Check that the release pull request ran the whole suite green"
+
+
+def _tag_git(repo: Path, *args: str) -> str:
+    env = {"PATH": os.environ["PATH"], "HOME": str(repo.parent), "GIT_CONFIG_NOSYSTEM": "1"}
+    return subprocess.run(  # noqa: S603 - fixed git calls on a temporary repository
+        ["git", "-C", str(repo), *args],  # noqa: S607 - git from PATH
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def _tag_commit(repo: Path, name: str) -> str:
+    (repo / name).write_text(name, encoding="utf-8")
+    _tag_git(repo, "add", name)
+    _tag_git(repo, "commit", "-q", "-m", f"chore: {name}")
+    return _tag_git(repo, "rev-parse", "HEAD")
+
+
+def _ci_check(
+    tmp_path: Path, *, behind_main: bool = False, merge: bool = True, jobs: str = "Mutation scores"
+) -> tuple[int, str]:
+    """Run the tag check of the workflow against a release merged into a throwaway repository."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _tag_git(repo, "init", "-q", "-b", "main")
+    _tag_git(repo, "config", "user.name", "t")
+    _tag_git(repo, "config", "user.email", "t@example.invalid")
+    _tag_commit(repo, "a")
+    _tag_git(repo, "switch", "-q", "-c", "release-1.3.0")
+    head = _tag_commit(repo, "release")
+    _tag_git(repo, "switch", "-q", "main")
+    if behind_main:
+        _tag_commit(repo, "later")
+    if merge:
+        _tag_git(repo, "merge", "-q", "--no-ff", "-m", "Merge pull request #9", "release-1.3.0")
+    else:
+        _tag_git(repo, "merge", "-q", "--ff-only", "release-1.3.0")
+    _tag_git(repo, "tag", "v1.3.0")
+    # A stand-in for `gh`: one green run of the pull request's head, with the jobs given.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "gh"
+    fake.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        f'  *"workflows/ci.yml/runs"*"head_sha={head}"*) echo 41 ;;\n'
+        '  *"runs/41/jobs"*) [ "$GH_FAKE_JOBS" = "Mutation scores" ] && echo 7 ;;\n'
+        "esac\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/standards-release.yml").read_text(encoding="utf-8")
+    )
+    step = next(s for s in workflow["jobs"]["check"]["steps"] if s.get("name") == _CI_CHECK)
+    env = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "TAG": "v1.3.0",
+        "GH_REPO": "example/tpl",
+        "GH_TOKEN": "x",
+        "GH_FAKE_JOBS": jobs,
+    }
+    done = subprocess.run(  # noqa: S603 - the step of the workflow on a temporary repository
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],  # noqa: S607 - bash as on GitHub
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode, done.stdout + done.stderr
+
+
+def test_the_release_needs_the_green_whole_suite_of_its_pull_request(tmp_path: Path) -> None:
+    code, out = _ci_check(tmp_path)
+    assert code == 0, out
+    assert "ran the whole suite green" in out
+
+
+@pytest.mark.parametrize(
+    ("case", "kwargs", "message"),
+    [
+        ("tag on a commit that is no merge", {"merge": False}, "not the merge commit"),
+        ("release branch behind main", {"behind_main": True}, "did not hold the newest main"),
+        (
+            "pull request without the whole mutation suite",
+            {"jobs": "Check gates"},
+            "No green CI run",
+        ),
+    ],
+)
+def test_no_release_without_the_whole_suite_for_the_tree_of_its_tag(
+    tmp_path: Path, case: str, kwargs: dict[str, Any], message: str
+) -> None:
+    code, out = _ci_check(tmp_path, **kwargs)
+    assert code != 0, case
+    assert message in out, out

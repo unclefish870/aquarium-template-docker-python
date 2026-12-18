@@ -9682,8 +9682,10 @@ apply` removes `.github/workflows/ci.yml`. The CI runs `scripts/gates` (QUA-14) 
 with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64):
 
 - **Feature branch pushes and pull requests** run `scripts/gates check` against the merge-base with the target branch
-  (the CI writes that tree into `.git/aquarium/green`). What runs stays decided in one place (`scripts/gates`); the
-  workflow uses no path filters, because a skipped workflow reports no status and would leave a required check pending.
+  (the CI writes that tree into `.git/aquarium/green`); in the public profile in four jobs side by side per
+  architecture (`--part unit`, `integration`, `pruned` and `image`, of about the same time), in the private one in one
+  job. What runs stays decided in one place (`scripts/gates`); the workflow uses no path filters, because a skipped
+  workflow reports no status and would leave a required check pending.
 - **Pushes to `main` and version tags** run `scripts/gates full`, split across parallel jobs (`checks`, `tests`,
   `browser`, `image`), at the depth of `config/build/gates.toml`.
 - **Aquarium Core's tests** run only when Aquarium Core changed (QUA-14): each job writes the tree of the last green
@@ -9701,14 +9703,18 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   cancel the older run of the same branch; such a canceled run counts as replaced when the newer run started before
   its jobs were canceled, while a run canceled by hand or after its time limit is red. Runs on `main` and tags are
   never canceled.
-- **The template itself** (it has `.github/workflows/standards-release.yml`) runs its CI only when started by hand;
-  `full` there also runs `scripts/gates mutation --all` in 14 parallel shards, checked against the combined 80%.
+- **The template itself** (it has `.github/workflows/standards-release.yml`) runs `check` on every pull request and
+  nothing on a push; the summary of a push is named `CI status (not run)`, so it never counts as the required
+  `CI status`, and a push has a concurrency group of its own, so it never cancels the run of its pull request. The pull request of a release branch `release-X.Y.Z` of the repository itself runs `full` and
+  `scripts/gates mutation --all` in 14 parallel shards, checked against the combined 80%; `full` started by hand
+  does the same. `standards-release.yml` creates a release only for the merge commit of a release branch that held
+  the newest `main` and whose head ran that whole suite green.
 
 The same workflow behaves differently in the two kinds of repository:
 
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
-| when its CI runs | only when started by hand (`workflow_dispatch`) | on every push, pull request and version tag, when the user chose the GitHub CI |
+| when its CI runs | `check` on every pull request; `full` with the whole mutation suite on the pull request of a release | on every push, pull request and version tag, when the user chose the GitHub CI |
 | depth | `thorough` | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
 | mutation testing | every file (`--all`), 14 parallel shards, about an hour | only the changed files, minutes, when the user chose it; never `--all` |

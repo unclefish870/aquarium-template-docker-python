@@ -18,7 +18,8 @@ Every report and every question starts as an issue, with one of three forms:
 Never report a security vulnerability in an issue: report it privately, as [SECURITY.md](SECURITY.md) explains.
 Known problems and their fixes are listed in [docs/troubleshooting.md](docs/troubleshooting.md).
 
-The maintainers assess every issue and decide in it: a change, or a decline with its reasons.
+The maintainers assess every issue and decide in it: a change, or a decline with its reasons. Once a fix is merged,
+you hear back in the issue: what was fixed and the release it ships with.
 
 ## Before a pull request
 

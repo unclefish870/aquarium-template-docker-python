@@ -67,8 +67,11 @@ for kind in webdav sftp; do
 done
 
 echo "== the file gateway on a WebDAV and an SFTP server"
+# The user has no name, like the image's 10001 (SEC-10): an empty /etc/passwd, so a library that asks for the name
+# fails here too and not only in the CI.
 code=0
 output=$(docker run --rm --name "$run_id-test" --network "$run_id" --user "$(id -u):$(id -g)" \
+  -v /dev/null:/etc/passwd:ro \
   -e AQUARIUM_DEV_CONTAINER=1 -e HOME=/home/dev -e AQUARIUM_TEST_WEBDAV=http://webdav:8080/ \
   -e AQUARIUM_TEST_SFTP=sftp://aquarium@sftp:2022/ -e AQUARIUM_TEST_SERVER_SECRETS=/run/servers \
   -e AQUARIUM_TEST_SERVED=/served \
@@ -78,6 +81,10 @@ output=$(docker run --rm --name "$run_id-test" --network "$run_id" --user "$(id 
   tests/integration/test_connections_program.py 2>&1) || code=$?
 if ((code != 0)) || grep -q SKIPPED <<<"$output"; then
   echo "$output"
+  for kind in webdav sftp; do  # what each server did, for a failure that shows only on another machine
+    echo "-- the last lines of the $kind server's log:"
+    docker logs "$run_id-$kind" 2>&1 | tail -40
+  done
   echo "e2e storage: failed" >&2
   exit 1
 fi

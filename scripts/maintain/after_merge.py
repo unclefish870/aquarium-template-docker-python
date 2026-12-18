@@ -15,6 +15,10 @@ branch with `git branch -d`, which refuses a branch that is not merged. A branch
 GitHub stays there unless --remote deletes it too; GitHub deletes the head branch of a merged
 pull request by itself when the repository is set so.
 
+Last it names every issue of someone else that the pull request fixed (`Closes #<n>`) and that has
+no answer of a maintainer since the merge: it gets a short reply with thanks, what was fixed and
+the release it ships with, and is closed.
+
     python3 scripts/maintain/after_merge.py [BRANCH] [--remote]   the current branch by default
 
 The way of a piece of work to its merge: MAINTAINING.md.
@@ -31,6 +35,7 @@ import sys
 from collections.abc import Callable
 
 MERGE_PARENTS = 2  # a merge commit; a squash or a rebase leaves one
+MAINTAINERS = {"admin", "maintain", "write"}  # the permissions of a maintainer (MAINTAINING.md)
 
 
 def run(command: list[str]) -> str:
@@ -92,6 +97,72 @@ def checks(branch: str, sh: Callable[[list[str]], str], *, remote: bool = False)
     return found
 
 
+CLOSED_BY = (
+    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
+    "{pullRequest(number:$number){closingIssuesReferences(first:50){nodes{number}}}}}"
+)
+
+
+def replies_due(branch: str, sh: Callable[[list[str]], str]) -> list[str]:
+    """The issues of other people the merged pull request fixed that still wait for their reply.
+
+    Someone else is anyone without write access: the rights on GitHub decide (MAINTAINING.md).
+    """
+    view = json.loads(sh(["gh", "pr", "view", branch, "--json", "number,mergedAt"]))
+    rights: dict[str, bool] = {}
+
+    def maintainer(login: str) -> bool:
+        if login not in rights:
+            permission = sh(
+                [
+                    "gh",
+                    "api",
+                    f"repos/{{owner}}/{{repo}}/collaborators/{login}/permission",
+                    "--jq",
+                    ".permission",
+                ]
+            )
+            rights[login] = permission in MAINTAINERS
+        return rights[login]
+
+    closed = sh(
+        [
+            "gh",
+            "api",
+            "graphql",
+            "-F",
+            "owner={owner}",
+            "-F",
+            "name={repo}",
+            "-F",
+            f"number={view['number']}",
+            "-f",
+            f"query={CLOSED_BY}",
+            "--jq",
+            ".data.repository.pullRequest.closingIssuesReferences.nodes[].number",
+        ]
+    )
+    due = []
+    for number in closed.split():
+        issue = json.loads(sh(["gh", "api", f"repos/{{owner}}/{{repo}}/issues/{number}"]))
+        author = issue["user"]["login"]
+        if maintainer(author):
+            continue
+        comments = json.loads(
+            sh(["gh", "api", f"repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100"])
+        )
+        if any(
+            c["created_at"] >= view["mergedAt"] and maintainer(c["user"]["login"]) for c in comments
+        ):
+            continue
+        close = ", then close it" if issue["state"] == "open" else ""
+        due.append(
+            f"issue #{number} of @{author} is fixed by #{view['number']}: thank them, say what"
+            f" was fixed and the release it ships with{close} (MAINTAINING.md)"
+        )
+    return due
+
+
 def clean_up(branch: str, remote: bool, sh: Callable[[list[str]], str]) -> list[str]:
     """Bring main up to date and delete the merged branch; what was done, line by line."""
     sh(["git", "switch", "--quiet", "main"])
@@ -123,7 +194,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"after merge: {problem}\n")
     if found:
         return 1
+    due = replies_due(branch, run)
     sys.stdout.write("\n".join(clean_up(branch, args.remote, run)) + "\n")
+    for reply in due:
+        sys.stdout.write(f"reply due: {reply}\n")
     return 0
 
 

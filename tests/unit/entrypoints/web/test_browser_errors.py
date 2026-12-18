@@ -1,5 +1,6 @@
 """The errors the Vue app reports for the log (LOG-05): form, addresses without queries, budget."""
 
+import time
 from http import HTTPStatus
 
 import pytest
@@ -72,6 +73,18 @@ def test_a_report_of_another_form_is_refused(body: dict[str, object]) -> None:
 )
 def test_addresses_lose_their_query_and_fragment_and_nothing_else(text: str, kept: str) -> None:
     assert without_queries(text) == kept
+
+
+@pytest.mark.parametrize("piece", ["(/", "http://", "'/"])
+def test_removing_queries_takes_linear_time_on_any_text(piece: str) -> None:
+    """A report comes from outside: a text built to make the search backtrack stays fast.
+
+    Quadratic, 40,000 characters took seconds; linear, they take milliseconds.
+    """
+    text = piece * (40_000 // len(piece))
+    started = time.perf_counter()
+    assert without_queries(text) == text
+    assert time.perf_counter() - started < 0.5
 
 
 def test_the_budget_logs_so_many_a_minute_and_says_the_first_drop() -> None:

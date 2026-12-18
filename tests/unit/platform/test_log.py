@@ -20,7 +20,10 @@ from app.platform.secrets import SecretRegistry
 
 ROOT = Path(__file__).resolve().parents[3]
 LOGGING = yaml.safe_load((ROOT / "config" / "backend" / "logging.yaml").read_text(encoding="utf-8"))
-LINE = re.compile(r'^(\w+=("(\\.|[^"\\])*"|[^ "=]+) ?)+$')
+# One pair after the other, a space between them: with an optional space a key and a value could
+# split the same characters, and a line that does not match took exponential time.
+_PAIR = r'\w+=(?:"(?:\\.|[^"\\])*"|[^ "=]+)'
+LINE = re.compile(rf"^{_PAIR}(?: {_PAIR})* ?$")
 
 
 def _record(

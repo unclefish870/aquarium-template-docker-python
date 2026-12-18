@@ -30,7 +30,10 @@ MINUTE = 60.0
 
 # A query string or fragment of an address in a message or stack trace: it can carry tokens or
 # personal data (LOG-10), the path stays.
-_QUERY = re.compile(r"((?:https?://|(?<![^\s(\"'])/)[^\s?#)\"']*)[?#][^\s)\"']*")
+# A whole address with its query, so that the search goes on behind it: one that had to find `?` or
+# `#` went back over the rest of the text from every `/` after a parenthesis, in quadratic time.
+_ADDRESS = re.compile(r"(?:https?://|(?<![^\s(\"'])/)[^\s)\"']*")
+_QUERY_START = re.compile(r"[?#]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +96,12 @@ def without_queries(text: str) -> str:
     Returns:
         The text; `/app/jobs?state=failed` becomes `/app/jobs`.
     """
-    return _QUERY.sub(r"\1", text)
+    return _ADDRESS.sub(_without_query, text)
+
+
+def _without_query(address: re.Match[str]) -> str:
+    found = _QUERY_START.search(address[0])
+    return address[0] if found is None else address[0][: found.start()]
 
 
 class LogBudget:

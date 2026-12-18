@@ -139,3 +139,67 @@ def test_a_missing_git_or_gh_ends_with_a_message(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.parametrize("branch", ["-d", "--force"])
 def test_a_branch_named_like_an_option_is_refused(branch: str) -> None:
     assert "name the merged branch" in after_merge.checks(branch, Shell())[0]
+
+
+def _issue_shell(author: str, comments: list[dict[str, object]], state: str = "closed") -> Shell:
+    """A merged pull request #33 that closed issue #12; `ada` maintains, everyone else reads."""
+    closed_by = (
+        "gh api graphql -F owner={owner} -F name={repo} -F number=33"
+        f" -f query={after_merge.CLOSED_BY}"
+        " --jq .data.repository.pullRequest.closingIssuesReferences.nodes[].number"
+    )
+    answers = {
+        "gh pr view forms --json number,mergedAt": json.dumps(
+            {"number": 33, "mergedAt": "2026-12-17T20:00:00Z"}
+        ),
+        closed_by: "12",
+        "gh api repos/{owner}/{repo}/issues/12": json.dumps(
+            {"user": {"login": author}, "state": state}
+        ),
+        "gh api repos/{owner}/{repo}/issues/12/comments?per_page=100": json.dumps(comments),
+    }
+    for login, permission in (("ada", "write"), ("reporter", "read"), ("owner", "admin")):
+        answers[
+            f"gh api repos/{{owner}}/{{repo}}/collaborators/{login}/permission --jq .permission"
+        ] = permission
+    return Shell(**answers)
+
+
+def test_a_fixed_issue_of_someone_else_waits_for_its_reply() -> None:
+    found = after_merge.replies_due("forms", _issue_shell("reporter", []))
+    assert found == [
+        "issue #12 of @reporter is fixed by #33: thank them, say what was fixed and the release"
+        " it ships with (MAINTAINING.md)"
+    ]
+    still_open = after_merge.replies_due("forms", _issue_shell("reporter", [], state="open"))
+    assert still_open == [
+        "issue #12 of @reporter is fixed by #33: thank them, say what was fixed and the release"
+        " it ships with, then close it (MAINTAINING.md)"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("author", "comments"),
+    [
+        ("owner", []),  # a maintainer's own issue needs no reply
+        ("ada", []),
+        ("reporter", [{"user": {"login": "ada"}, "created_at": "2026-12-17T20:05:00Z"}]),
+    ],
+)
+def test_no_reply_is_due_for_a_maintainer_or_after_one(
+    author: str, comments: list[dict[str, object]]
+) -> None:
+    assert after_merge.replies_due("forms", _issue_shell(author, comments)) == []
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        {"user": {"login": "ada"}, "created_at": "2026-12-17T19:00:00Z"},  # before the merge
+        {"user": {"login": "reporter"}, "created_at": "2026-12-17T20:05:00Z"},  # not a maintainer
+    ],
+)
+def test_only_a_maintainer_answering_after_the_merge_counts_as_the_reply(
+    comment: dict[str, object],
+) -> None:
+    assert len(after_merge.replies_due("forms", _issue_shell("reporter", [comment]))) == 1

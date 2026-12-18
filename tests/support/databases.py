@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import cast
 
 from app.bootstrap import django_core
-from app.platform import django_setup
+from app.platform import django_setup, reference
 from app.platform.database import Database, reading
 from app.platform.meter import Meter
 from conftest import ROOT
@@ -57,6 +57,11 @@ def _template() -> Path:
         database = folder / "core.sqlite"
         django_setup.setup(_settings(database))
         django_setup.migrate(folder / "locks" / "migrate.lock", None)
+        # The shipped reference database is no file of Git (DAT-09): a fresh checkout, like the
+        # CI's, has none until something builds it, and no test may count on another one having
+        # run first (QUA-09). The build replaces the file in one step, so workers that do it at
+        # the same time never see half of it.
+        reference.refresh(ROOT / "reference" / "seed", ROOT / "reference" / "reference.sqlite")
         from django.db import connections  # noqa: PLC0415 - set up above
 
         connections.close_all()

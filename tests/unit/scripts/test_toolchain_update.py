@@ -15,6 +15,7 @@ from pathlib import Path
 # Any (QUA-02): entries as tomllib reads them, and stand-ins.
 from typing import Any
 from urllib.error import URLError
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -428,7 +429,7 @@ def test_a_pool_file_is_taken_from_the_first_place_that_has_it(
 
     def store(_folder: Path, _name: str, url: str, expected: str | None) -> tuple[str, int]:
         tried.append(url)
-        if "deb.debian.org" in url:
+        if urlsplit(url).hostname == "deb.debian.org":
             return expected or "", 7
         raise failure
 
