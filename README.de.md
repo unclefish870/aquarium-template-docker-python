@@ -53,8 +53,8 @@ für viele weitere Ideen.
 
 Für eine kleine App, etwa ein einfaches Notizbuch oder einen Kalender, kann dieser Stack mehr sein, als sie braucht.
 Dafür ist eine kleine Version namens Cove geplant. Und wo dieser Stack zu klein sein könnte, weil die Arbeit eine GPU,
-einen eigenen Cache-Server, mehrere Datenbankserver oder andere Spezialisten braucht, ist eine größere namens Atoll
-geplant.
+einen eigenen Cache-Server, mehrere Datenbankserver oder andere Spezialisten braucht, ist eine größere, asynchrone
+Variante namens Atoll geplant.
 
 <p align="center">
   <picture>
@@ -225,8 +225,8 @@ wartbar.
 | du willst das Fundament entschieden haben, damit deine Aufmerksamkeit ins Programm geht | du willst jeden Teil des Stacks selbst wählen |
 
 Ein Teil der rechten Spalte ist unterwegs. Aquarium ist als Familie in drei Größen geplant, und dieses Template ist
-die mittlere. Eine leichtere Variante namens Cove ist für kleine Programme geplant und eine größere namens Atoll mit
-mehreren Containern und Raum für Dinge wie eine GPU. Sobald es sie gibt, trägt dieses Template den Namen Reef.
+die mittlere. Eine leichtere Variante namens Cove ist für kleine Programme geplant und eine größere, asynchrone namens
+Atoll mit mehreren Containern und Raum für Dinge wie eine GPU. Sobald es sie gibt, trägt dieses Template den Namen Reef.
 
 Wenn du deinen Stack lieber selbst wählst, bist du mit einem anderen Template besser bedient, und das ist völlig in
 Ordnung.
@@ -597,6 +597,12 @@ Die Gründe, die Kosten und die abgewogenen Alternativen stehen in [docs/build.m
 - [docs/security.md](docs/security.md) ist das Bedrohungsmodell: für jede Art von Eingabe die Gefahr, die
   Gegenmaßnahme, die Stelle im Code und der Test, der sie belegt. Der letzte Abschnitt nennt die bekannten Grenzen.
 
+Für die Sicherheit deines Programms bleibst du selbst verantwortlich. Aquarium setzt auf bewährte Pakete wie Django
+für die Anmeldung und `cryptography` für Signaturen und Verschlüsselung, und muss sich auf deren Sicherheit ebenso
+verlassen wie du. Ich entwickle und pflege Aquarium nach bestem Wissen und Gewissen, kann die Verantwortung für dein
+Projekt aber nicht übernehmen: Du musst für dein eigenes Projekt prüfen und entscheiden, welche Sicherheitsmaßnahmen
+es braucht.
+
 ## Gezeigt, nicht behauptet
 
 Ein README kann alles behaupten. Das hier steht hinter den Sätzen oben:
@@ -847,7 +853,7 @@ Aquarium ist als Familie in drei Größen geplant.
 
 - **Cove** wird die leichte, für kleine Programme.
 - **Reef** ist die mittlere. Das ist dieses Template, und es trägt den Namen, sobald es die anderen gibt.
-- **Atoll** wird die große, mit mehreren Containern und Raum für mehr Last und für Dinge wie eine GPU.
+- **Atoll** wird die große, asynchrone Variante, mit mehreren Containern und Raum für mehr Last und für Dinge wie eine GPU.
 
 Cove und Atoll sind geplant und existieren noch nicht, deshalb hängt nichts auf dieser Seite von ihnen ab.
 

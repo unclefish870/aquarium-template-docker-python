@@ -206,7 +206,7 @@ jobs:
             type=gha,scope=dev-${{ matrix.arch }}-${{ needs.plan.outputs.lock_hash }}
 
       - name: Build runtime image from cache
-        if: matrix.part == 'image' || matrix.part == 'whole'
+        if: startsWith(matrix.part, 'image') || matrix.part == 'whole'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .

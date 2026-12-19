@@ -227,8 +227,8 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
         (["fast", "--part", "checks"], "--part is only valid with check, full or mutation"),
         (
             ["check", "--part", "tests"],
-            "part tests of check is not unit, integration, pruned, image, static, heavy, serial, "
-            "unit-K/N or int-K/N",
+            "part tests of check is not unit, integration, pruned, image, image-app, "
+            "image-gateways, static, heavy, serial, unit-K/N or int-K/N",
         ),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
         (
@@ -275,12 +275,16 @@ def test_full_parts_cover_every_stage_of_full_code_and_never_record_green() -> N
 
 
 def test_check_parts_cover_all_of_check_and_never_record_green() -> None:
-    """REL-06, QUA-14: `--part image` runs the image gates, the others the code; none records."""
+    """REL-06, QUA-14: `--part image*` runs the image gates, the others the code; none records."""
     gates = GATES.read_text(encoding="utf-8")
     cases = gates.split("\ncase ${1:-} in\n", 1)[1]
     check = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))["check"]
-    image, rest = check.split("if [[ $PART == image ]]; then", 1)[1].split("\n    fi\n", 1)
+    image, rest = check.split(
+        "if [[ $PART == image || $PART == image-app || $PART == image-gateways ]]; then", 1
+    )[1].split("\n    fi\n", 1)
     assert "image_gates" in image
+    assert "image_gates app" in image
+    assert "image_gates gateways" in image
     assert "check_code" not in image
     assert image.rstrip().endswith("exit 0")
     code, whole = rest.split("if [[ -n $PART ]]; then", 1)
@@ -289,6 +293,48 @@ def test_check_parts_cover_all_of_check_and_never_record_green() -> None:
     assert whole.split("\n    fi\n", 1)[0].rstrip().endswith("exit 0")
     assert 'record "$GREEN"' in whole.split("\n    fi\n", 1)[1]
     assert 'record "$GREEN"' not in image + code
+
+
+def test_the_image_parts_of_check_run_every_step_of_image_gates_exactly_once(
+    tmp_path: Path,
+) -> None:
+    """REL-06: image-app and image-gateways together run every check of image_gates once."""
+    stubs = """
+room() { :; }
+scripts/mirror_images() { :; }
+docker() {
+  if [[ ${1:-} == compose ]]; then echo app-image; else return 0; fi
+}
+ldd_gate() { echo "step: ldd $2"; }
+tests/e2e/run() { echo "step: run"; }
+tests/e2e/serve() { echo "step: serve"; }
+tests/e2e/storage() { echo "step: storage"; }
+tests/e2e/database() { echo "step: database"; }
+"""
+    script = f'{stubs}\n{_function("image_gates")}\nimage_gates "$1"'
+    env = {**GIT_ENV, "AQUARIUM_APP_NO_BUILD": "1", "DEPTH": "thorough"}
+
+    def steps(scope: str) -> list[str]:
+        out = _bash(script, scope, cwd=tmp_path, env=env)
+        return [line for line in out.splitlines() if line.startswith("step: ")]
+
+    whole = steps("all")
+    app = steps("app")
+    gateways = steps("gateways")
+    assert app and gateways
+    assert sorted(app + gateways) == sorted(whole)
+    assert set(app).isdisjoint(gateways)
+
+
+def test_every_merge_part_of_the_ci_is_a_part_the_gates_take() -> None:
+    """REL-06: every part of `_MERGE_PARTS` in scripts/workflow.py is accepted by scripts/gates."""
+    pattern = "".join(re.findall(r"check_parts\+?='([^']+)'", GATES.read_text(encoding="utf-8")))
+    assert pattern
+    workflow_text = (blocks.ROOT / "scripts" / "workflow.py").read_text(encoding="utf-8")
+    merge_block = workflow_text.split("_MERGE_PARTS = (", 1)[1].split(")", 1)[0]
+    parts = re.findall(r'"([^"]+)"', merge_block)
+    assert len(parts) == 10
+    assert [part for part in parts if not re.fullmatch(pattern, part)] == []
 
 
 def test_the_code_parts_of_check_run_every_step_of_it_exactly_once(tmp_path: Path) -> None:

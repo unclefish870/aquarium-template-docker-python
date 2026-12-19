@@ -55,12 +55,11 @@ needs no approval of a second person; once there are several maintainers, `CODEO
 
 An agent works for one maintainer, inside a piece of work whose scope that maintainer approved in its issue:
 
-- **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, once the
-  message passes `check_commit.py` and the pull request `check_pr.py`.
-- **With the maintainer's confirmation:** every merge until the CI runs on GitHub; after that the agent merges when
-  the required checks are green.
+- **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, and merge when
+  the required checks are green, once the message passes `check_commit.py` and the pull request `check_pr.py`.
 - **With the owner's confirmation, each one by itself:** every release (before the tag and before it is published);
-  repository settings, rulesets, visibility, secrets, labels; a push to the container registry.
+  repository settings, rulesets, visibility, secrets, creating or changing the repository's label definitions
+  (assigning existing labels to an issue is normal work); a push to the container registry.
 - **Delete:** only branches it merged, and its own throwaway things (temporary folders, its own Docker containers,
   images and volumes). Deleting a file inside a pull request is ordinary work. Everything else is confirmed first:
   releases, tags, packages and images in the registry, issues, branches that are not merged, data.
@@ -85,7 +84,8 @@ important lives only in an agent's memory: it belongs in the repository or in th
 
 1. **Start.** Bring `main` up to date, look at the state of the branch, the open issues and pull requests, and check
    that `gh` is signed in. Before every statement about the state, ask Git and GitHub again; never answer from memory.
-2. **Issue.** Every piece of work is an issue, never only a note; planned work carries a milestone on GitHub. Before
+2. **Issue.** Every piece of work is an issue, never only a note; planned work carries a milestone on GitHub, and every
+   issue carries at least one matching label (if none is set, a maintainer or agent adds it). Before
    the work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes or
    postpones parts there, and every decision stays in the issue or pull request that led to it, with who made it.
    An issue keeps its full scope: a part goes only with a note in the issue. Before asking, search the issues, the
