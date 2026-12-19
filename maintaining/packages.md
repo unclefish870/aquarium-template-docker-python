@@ -7,7 +7,10 @@ How the packages, tools and images of Aquarium change. The commands are in
 
 Dependencies change only in the package check of a preparation branch before a release
 ([release.md](release.md#1-the-preparation-branch)) or as a security fix. Asking the registries what is newer
-(`uv tree --outdated`, `npm outdated`) is a search for updates and belongs there too.
+(`uv tree --outdated`, `npm outdated`) is a search for updates and belongs there too. Never hold a package back
+quietly: every finding and every non-obvious package decision (including any held-back, core, or self-provided package)
+is discussed with the maintainer immediately, and anything deferred past the release receives its own labeled issue at
+once.
 
 - A package is added pinned exactly: `scripts/dev uv add <name>==<version>`, in `frontend/`
   `npm install --save-exact <name>@<version>`. It goes into the list of its block in `config/build/blocks.toml` and

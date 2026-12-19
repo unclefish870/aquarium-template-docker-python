@@ -213,3 +213,34 @@ def test_the_mutants_of_a_package_s_own_file_are_matched_once(tmp_path: Path) ->
             assert len(hits) == 1, f"{full} matched {hits}"
     globs = python_mutation.module_globs("app.kernel.__init__")
     assert globs == ["app.kernel.x_*", "app.kernel.xǁ*"]
+
+
+def test_every_also_copy_file_has_its_parent_directory_in_mutants() -> None:
+    """QUA-11: mutmut's copy2 fails on a single file whose parent directory was not copied first."""
+    import tomllib  # noqa: PLC0415 - stdlib
+
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["mutmut"]
+    copied_dirs: set[Path] = {Path()}
+    missing_parents: list[str] = []
+    for entry in config.get("also_copy", []):
+        rel = Path(entry)
+        target = ROOT / rel
+        if entry.endswith("/") or target.is_dir():
+            for parent in (rel, *rel.parents):
+                copied_dirs.add(parent)
+        elif rel.parent not in copied_dirs:
+            missing_parents.append(entry)
+    assert missing_parents == []
+
+
+def test_summarize_prints_log_when_mutmut_produced_no_mutants(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mutants = tmp_path / "mutants"
+    mutants.mkdir()
+    log = tmp_path / "mutants.log"
+    log.write_text("Traceback:\nFileNotFoundError: missing\n", encoding="utf-8")
+    assert python_mutation.summarize(mutants, 80.0, log_path=log) == 2
+    err = capsys.readouterr().err
+    assert "no mutants" in err
+    assert "FileNotFoundError: missing" in err

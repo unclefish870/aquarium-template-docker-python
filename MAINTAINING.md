@@ -108,7 +108,7 @@ important lives only in an agent's memory: it belongs in the repository or in th
    **The CI's time is a fixed rule, in three stages.** A pull request runs the short check, aiming at 5 minutes, at most
    10: on x86-64 and ARM64, the fast gates and the unit, contract and structural tests, no integration tests and no
    mutation testing. A push to `main`, after a merge, runs `check` over everything but the pruned program, with the stress
-   tests and the image, aiming at 20 minutes, at most 40; it blocks no pull request but reports at once what the short
+   tests and the image, aiming at 15 minutes, at most 30; it blocks no pull request but reports at once what the short
    check leaves out. The pull request of a release runs `full` and the whole mutation suite, aiming at 45 minutes, at
    most 60. Every stage runs in as many parts side by side as GitHub runs at once, and every job has a timeout of its
    stage's limit. A stage that takes longer than its aim is a defect: its tests are made faster or cut into more parts

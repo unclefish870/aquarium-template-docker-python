@@ -5377,9 +5377,9 @@
       "name": "@lucide/vue",
       "notice": "",
       "part_of": "",
-      "source": "https://registry.npmjs.org/@lucide/vue/-/vue-1.90.0.tgz",
+      "source": "https://registry.npmjs.org/@lucide/vue/-/vue-1.91.0.tgz",
       "texts": [],
-      "version": "1.90.0"
+      "version": "1.91.0"
     },
     "418": {
       "changes": "unchanged",
@@ -6066,9 +6066,9 @@
       "name": "bootstrap-vue-next",
       "notice": "",
       "part_of": "",
-      "source": "https://registry.npmjs.org/bootstrap-vue-next/-/bootstrap-vue-next-1.4.2.tgz",
+      "source": "https://registry.npmjs.org/bootstrap-vue-next/-/bootstrap-vue-next-1.5.0.tgz",
       "texts": [],
-      "version": "1.4.2"
+      "version": "1.5.0"
     },
     "466": {
       "changes": "unchanged",
@@ -6705,9 +6705,9 @@
       "name": "motion-v",
       "notice": "",
       "part_of": "",
-      "source": "https://registry.npmjs.org/motion-v/-/motion-v-2.14.0.tgz",
+      "source": "https://registry.npmjs.org/motion-v/-/motion-v-2.14.1.tgz",
       "texts": [],
-      "version": "2.14.0"
+      "version": "2.14.1"
     },
     "51": {
       "changes": "unchanged",
@@ -7264,9 +7264,9 @@
       "name": "vue-echarts",
       "notice": "",
       "part_of": "",
-      "source": "https://registry.npmjs.org/vue-echarts/-/vue-echarts-8.3.2.tgz",
+      "source": "https://registry.npmjs.org/vue-echarts/-/vue-echarts-8.4.0.tgz",
       "texts": [],
-      "version": "8.3.2"
+      "version": "8.4.0"
     },
     "549": {
       "changes": "unchanged",
@@ -7394,7 +7394,7 @@
       "name": "apt",
       "notice": "Copyright and license text in /usr/share/doc/apt/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.0.4"
     },
@@ -7407,7 +7407,7 @@
       "name": "base-files",
       "notice": "Copyright and license text in /usr/share/doc/base-files/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "13.8+deb13u8"
     },
@@ -7420,7 +7420,7 @@
       "name": "base-passwd",
       "notice": "Copyright and license text in /usr/share/doc/base-passwd/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.6.7"
     },
@@ -7446,7 +7446,7 @@
       "name": "bash",
       "notice": "Copyright and license text in /usr/share/doc/bash/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "5.2.37-2+b10"
     },
@@ -7459,7 +7459,7 @@
       "name": "bsdutils",
       "notice": "Copyright and license text in /usr/share/doc/bsdutils/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:2.41.5-0+deb13u1"
     },
@@ -7472,7 +7472,7 @@
       "name": "ca-certificates",
       "notice": "Copyright and license text in /usr/share/doc/ca-certificates/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "20250419+deb13u1"
     },
@@ -7485,7 +7485,7 @@
       "name": "coreutils",
       "notice": "Copyright and license text in /usr/share/doc/coreutils/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "9.7-3"
     },
@@ -7498,7 +7498,7 @@
       "name": "dash",
       "notice": "Copyright and license text in /usr/share/doc/dash/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "0.5.12-12"
     },
@@ -7511,7 +7511,7 @@
       "name": "debconf",
       "notice": "Copyright and license text in /usr/share/doc/debconf/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.5.91"
     },
@@ -7524,7 +7524,7 @@
       "name": "debian-archive-keyring",
       "notice": "Copyright and license text in /usr/share/doc/debian-archive-keyring/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2025.1"
     },
@@ -7537,7 +7537,7 @@
       "name": "debianutils",
       "notice": "Copyright and license text in /usr/share/doc/debianutils/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "5.23.2"
     },
@@ -7550,7 +7550,7 @@
       "name": "diffutils",
       "notice": "Copyright and license text in /usr/share/doc/diffutils/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:3.10-4"
     },
@@ -7563,7 +7563,7 @@
       "name": "dpkg",
       "notice": "Copyright and license text in /usr/share/doc/dpkg/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.22.22"
     },
@@ -7589,7 +7589,7 @@
       "name": "findutils",
       "notice": "Copyright and license text in /usr/share/doc/findutils/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "4.10.0-3"
     },
@@ -7602,7 +7602,7 @@
       "name": "gcc-14-base",
       "notice": "Copyright and license text in /usr/share/doc/gcc-14-base/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "14.2.0-19"
     },
@@ -7615,7 +7615,7 @@
       "name": "grep",
       "notice": "Copyright and license text in /usr/share/doc/grep/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.11-4 (x86-64), 3.11-4+b1 (ARM64)"
     },
@@ -7628,7 +7628,7 @@
       "name": "gzip",
       "notice": "Copyright and license text in /usr/share/doc/gzip/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.13-1+deb13u1"
     },
@@ -7641,7 +7641,7 @@
       "name": "hostname",
       "notice": "Copyright and license text in /usr/share/doc/hostname/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.25"
     },
@@ -7654,7 +7654,7 @@
       "name": "init-system-helpers",
       "notice": "Copyright and license text in /usr/share/doc/init-system-helpers/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.69~deb13u1"
     },
@@ -7667,7 +7667,7 @@
       "name": "libacl1",
       "notice": "Copyright and license text in /usr/share/doc/libacl1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.3.2-2+b1"
     },
@@ -7680,7 +7680,7 @@
       "name": "libapt-pkg7.0",
       "notice": "Copyright and license text in /usr/share/doc/libapt-pkg7.0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.0.4"
     },
@@ -7693,7 +7693,7 @@
       "name": "libattr1",
       "notice": "Copyright and license text in /usr/share/doc/libattr1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:2.5.2-3"
     },
@@ -7706,7 +7706,7 @@
       "name": "libaudit-common",
       "notice": "Copyright and license text in /usr/share/doc/libaudit-common/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:4.0.2-2+deb13u1"
     },
@@ -7732,7 +7732,7 @@
       "name": "libaudit1",
       "notice": "Copyright and license text in /usr/share/doc/libaudit1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:4.0.2-2+deb13u1"
     },
@@ -7745,7 +7745,7 @@
       "name": "libblkid1",
       "notice": "Copyright and license text in /usr/share/doc/libblkid1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41.5-0+deb13u1"
     },
@@ -7758,7 +7758,7 @@
       "name": "libbsd0",
       "notice": "Copyright and license text in /usr/share/doc/libbsd0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "0.12.2-2"
     },
@@ -7771,7 +7771,7 @@
       "name": "libbz2-1.0",
       "notice": "Copyright and license text in /usr/share/doc/libbz2-1.0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.0.8-6"
     },
@@ -7784,7 +7784,7 @@
       "name": "libc-bin",
       "notice": "Copyright and license text in /usr/share/doc/libc-bin/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41-12+deb13u5"
     },
@@ -7797,7 +7797,7 @@
       "name": "libc6",
       "notice": "Copyright and license text in /usr/share/doc/libc6/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41-12+deb13u5"
     },
@@ -7810,7 +7810,7 @@
       "name": "libcap-ng0",
       "notice": "Copyright and license text in /usr/share/doc/libcap-ng0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "0.8.5-4+b1"
     },
@@ -7823,7 +7823,7 @@
       "name": "libcap2",
       "notice": "Copyright and license text in /usr/share/doc/libcap2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:2.75-10+deb13u1+b3"
     },
@@ -7836,7 +7836,7 @@
       "name": "libcom-err2",
       "notice": "Copyright and license text in /usr/share/doc/libcom-err2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.47.2-3+b12"
     },
@@ -7849,7 +7849,7 @@
       "name": "libcrypt1",
       "notice": "Copyright and license text in /usr/share/doc/libcrypt1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:4.4.38-1"
     },
@@ -7875,7 +7875,7 @@
       "name": "libdb5.3t64",
       "notice": "Copyright and license text in /usr/share/doc/libdb5.3t64/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "5.3.28+dfsg2-9"
     },
@@ -7888,7 +7888,7 @@
       "name": "libdebconfclient0",
       "notice": "Copyright and license text in /usr/share/doc/libdebconfclient0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "0.280"
     },
@@ -7901,7 +7901,7 @@
       "name": "libgcc-s1",
       "notice": "Copyright and license text in /usr/share/doc/libgcc-s1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "14.2.0-19"
     },
@@ -7914,7 +7914,7 @@
       "name": "libgmp10",
       "notice": "Copyright and license text in /usr/share/doc/libgmp10/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2:6.3.0+dfsg-3"
     },
@@ -7927,7 +7927,7 @@
       "name": "libgssapi-krb5-2",
       "notice": "Copyright and license text in /usr/share/doc/libgssapi-krb5-2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.21.3-5+deb13u2"
     },
@@ -7940,7 +7940,7 @@
       "name": "libhogweed6t64",
       "notice": "Copyright and license text in /usr/share/doc/libhogweed6t64/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.10.1-1"
     },
@@ -7953,7 +7953,7 @@
       "name": "libk5crypto3",
       "notice": "Copyright and license text in /usr/share/doc/libk5crypto3/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.21.3-5+deb13u2"
     },
@@ -7966,7 +7966,7 @@
       "name": "libkeyutils1",
       "notice": "Copyright and license text in /usr/share/doc/libkeyutils1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.6.3-6"
     },
@@ -7979,7 +7979,7 @@
       "name": "libkrb5-3",
       "notice": "Copyright and license text in /usr/share/doc/libkrb5-3/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.21.3-5+deb13u2"
     },
@@ -7992,7 +7992,7 @@
       "name": "libkrb5support0",
       "notice": "Copyright and license text in /usr/share/doc/libkrb5support0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.21.3-5+deb13u2"
     },
@@ -8033,7 +8033,7 @@
       "name": "liblastlog2-2",
       "notice": "Copyright and license text in /usr/share/doc/liblastlog2-2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41.5-0+deb13u1"
     },
@@ -8046,7 +8046,7 @@
       "name": "libldap2",
       "notice": "Copyright and license text in /usr/share/doc/libldap2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.6.10+dfsg-1"
     },
@@ -8059,7 +8059,7 @@
       "name": "liblz4-1",
       "notice": "Copyright and license text in /usr/share/doc/liblz4-1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.10.0-4"
     },
@@ -8072,7 +8072,7 @@
       "name": "liblzma5",
       "notice": "Copyright and license text in /usr/share/doc/liblzma5/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "5.8.1-1+deb13u2"
     },
@@ -8085,7 +8085,7 @@
       "name": "libmd0",
       "notice": "Copyright and license text in /usr/share/doc/libmd0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.1.0-2+b1"
     },
@@ -8098,7 +8098,7 @@
       "name": "libmount1",
       "notice": "Copyright and license text in /usr/share/doc/libmount1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41.5-0+deb13u1"
     },
@@ -8111,7 +8111,7 @@
       "name": "libnettle8t64",
       "notice": "Copyright and license text in /usr/share/doc/libnettle8t64/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.10.1-1"
     },
@@ -8124,7 +8124,7 @@
       "name": "libpam-modules",
       "notice": "Copyright and license text in /usr/share/doc/libpam-modules/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.7.0-5"
     },
@@ -8137,7 +8137,7 @@
       "name": "libpam-modules-bin",
       "notice": "Copyright and license text in /usr/share/doc/libpam-modules-bin/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.7.0-5"
     },
@@ -8150,7 +8150,7 @@
       "name": "libpam-runtime",
       "notice": "Copyright and license text in /usr/share/doc/libpam-runtime/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.7.0-5"
     },
@@ -8176,7 +8176,7 @@
       "name": "libpam0g",
       "notice": "Copyright and license text in /usr/share/doc/libpam0g/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.7.0-5"
     },
@@ -8189,7 +8189,7 @@
       "name": "libpcre2-8-0",
       "notice": "Copyright and license text in /usr/share/doc/libpcre2-8-0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "10.46-1~deb13u3"
     },
@@ -8202,7 +8202,7 @@
       "name": "libpq5",
       "notice": "Copyright and license text in /usr/share/doc/libpq5/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "17.12-0+deb13u1"
     },
@@ -8215,7 +8215,7 @@
       "name": "libsasl2-2",
       "notice": "Copyright and license text in /usr/share/doc/libsasl2-2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.1.28+dfsg1-9"
     },
@@ -8228,7 +8228,7 @@
       "name": "libsasl2-modules-db",
       "notice": "Copyright and license text in /usr/share/doc/libsasl2-modules-db/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.1.28+dfsg1-9"
     },
@@ -8241,7 +8241,7 @@
       "name": "libseccomp2",
       "notice": "Copyright and license text in /usr/share/doc/libseccomp2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.6.0-2"
     },
@@ -8254,7 +8254,7 @@
       "name": "libselinux1",
       "notice": "Copyright and license text in /usr/share/doc/libselinux1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.8.1-1"
     },
@@ -8267,7 +8267,7 @@
       "name": "libsemanage-common",
       "notice": "Copyright and license text in /usr/share/doc/libsemanage-common/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.8.1-1"
     },
@@ -8280,7 +8280,7 @@
       "name": "libsemanage2",
       "notice": "Copyright and license text in /usr/share/doc/libsemanage2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.8.1-1"
     },
@@ -8293,7 +8293,7 @@
       "name": "libsepol2",
       "notice": "Copyright and license text in /usr/share/doc/libsepol2/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.8.1-1"
     },
@@ -8319,7 +8319,7 @@
       "name": "libsmartcols1",
       "notice": "Copyright and license text in /usr/share/doc/libsmartcols1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41.5-0+deb13u1"
     },
@@ -8332,7 +8332,7 @@
       "name": "libsqlite3-0",
       "notice": "Copyright and license text in /usr/share/doc/libsqlite3-0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.46.1-7+deb13u2"
     },
@@ -8345,7 +8345,7 @@
       "name": "libssl3t64",
       "notice": "Copyright and license text in /usr/share/doc/libssl3t64/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.5.10-1~deb13u1"
     },
@@ -8358,7 +8358,7 @@
       "name": "libstdc++6",
       "notice": "Copyright and license text in /usr/share/doc/libstdc++6/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "14.2.0-19"
     },
@@ -8371,7 +8371,7 @@
       "name": "libsystemd0",
       "notice": "Copyright and license text in /usr/share/doc/libsystemd0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "257.13-1~deb13u1"
     },
@@ -8384,7 +8384,7 @@
       "name": "libtinfo6",
       "notice": "Copyright and license text in /usr/share/doc/libtinfo6/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "6.5+20250216-2"
     },
@@ -8397,7 +8397,7 @@
       "name": "libudev1",
       "notice": "Copyright and license text in /usr/share/doc/libudev1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "257.13-1~deb13u1"
     },
@@ -8410,7 +8410,7 @@
       "name": "libuuid1",
       "notice": "Copyright and license text in /usr/share/doc/libuuid1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41.5-0+deb13u1"
     },
@@ -8423,7 +8423,7 @@
       "name": "libxxhash0",
       "notice": "Copyright and license text in /usr/share/doc/libxxhash0/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "0.8.3-2"
     },
@@ -8436,7 +8436,7 @@
       "name": "libzstd1",
       "notice": "Copyright and license text in /usr/share/doc/libzstd1/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.5.7+dfsg-1"
     },
@@ -8462,7 +8462,7 @@
       "name": "login",
       "notice": "Copyright and license text in /usr/share/doc/login/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:4.16.0-2+really2.41.5-0+deb13u1"
     },
@@ -8475,7 +8475,7 @@
       "name": "login.defs",
       "notice": "Copyright and license text in /usr/share/doc/login.defs/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:4.17.4-2"
     },
@@ -8488,7 +8488,7 @@
       "name": "mawk",
       "notice": "Copyright and license text in /usr/share/doc/mawk/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.3.4.20250131-1"
     },
@@ -8501,7 +8501,7 @@
       "name": "mount",
       "notice": "Copyright and license text in /usr/share/doc/mount/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41.5-0+deb13u1"
     },
@@ -8514,7 +8514,7 @@
       "name": "ncurses-base",
       "notice": "Copyright and license text in /usr/share/doc/ncurses-base/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "6.5+20250216-2"
     },
@@ -8527,7 +8527,7 @@
       "name": "ncurses-bin",
       "notice": "Copyright and license text in /usr/share/doc/ncurses-bin/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "6.5+20250216-2"
     },
@@ -8540,7 +8540,7 @@
       "name": "openssl",
       "notice": "Copyright and license text in /usr/share/doc/openssl/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.5.10-1~deb13u1"
     },
@@ -8553,7 +8553,7 @@
       "name": "openssl-provider-legacy",
       "notice": "Copyright and license text in /usr/share/doc/openssl-provider-legacy/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.5.10-1~deb13u1"
     },
@@ -8566,7 +8566,7 @@
       "name": "passwd",
       "notice": "Copyright and license text in /usr/share/doc/passwd/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:4.17.4-2"
     },
@@ -8579,7 +8579,7 @@
       "name": "perl-base",
       "notice": "Copyright and license text in /usr/share/doc/perl-base/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "5.40.1-6+deb13u1"
     },
@@ -8605,7 +8605,7 @@
       "name": "sed",
       "notice": "Copyright and license text in /usr/share/doc/sed/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "4.9-2+deb13u1"
     },
@@ -8618,7 +8618,7 @@
       "name": "sqv",
       "notice": "Copyright and license text in /usr/share/doc/sqv/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.3.0-3+b2"
     },
@@ -8631,7 +8631,7 @@
       "name": "sysvinit-utils",
       "notice": "Copyright and license text in /usr/share/doc/sysvinit-utils/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "3.14-4"
     },
@@ -8644,7 +8644,7 @@
       "name": "tar",
       "notice": "Copyright and license text in /usr/share/doc/tar/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1.35+dfsg-3.1"
     },
@@ -8657,7 +8657,7 @@
       "name": "tzdata",
       "notice": "Copyright and license text in /usr/share/doc/tzdata/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2026f-0+deb13u1"
     },
@@ -8670,7 +8670,7 @@
       "name": "util-linux",
       "notice": "Copyright and license text in /usr/share/doc/util-linux/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "2.41.5-0+deb13u1"
     },
@@ -8683,7 +8683,7 @@
       "name": "zlib1g",
       "notice": "Copyright and license text in /usr/share/doc/zlib1g/copyright.",
       "part_of": "",
-      "source": "Debian snapshot 20261211T000000Z (source packages in each release's sources, REL-04)",
+      "source": "Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04)",
       "texts": [],
       "version": "1:1.3.dfsg+really1.3.1-1+deb13u1"
     },
@@ -8988,7 +8988,7 @@
       "part_of": "",
       "source": "https://github.com/sysid/sse-starlette",
       "texts": [],
-      "version": "3.7.1"
+      "version": "3.8.0"
     },
     "86": {
       "changes": "unchanged",
