@@ -65,9 +65,9 @@ dev = [
     "git-cliff==2.14.2",
     "httpcore==1.0.9",
     "httpx==0.29.0",
-    "hypothesis==6.173.0",
+    "hypothesis==6.173.3",
     "import-linter==2.17",
-    "linkify-it-py==2.2.0",
+    "linkify-it-py==2.2.1",
     "mutmut==3.10.0",
     "mypy==2.4.1",
     "packaging==26.4",
@@ -82,7 +82,7 @@ dev = [
     "pytest-timeout==2.4.0",
     "pytest-xdist==3.9.0",
     "ruff==0.17.7",
-    "schemathesis==4.35.3",
+    "schemathesis==4.36.0",
     "skills-ref==0.1.1",
     "typos==1.53.0",
     "vulture==2.16",
@@ -549,11 +549,11 @@ do_not_mutate = ["src/app/modules/*/application/ports/*"]
 # rewrites (SET-11); LICENSE, THIRD_PARTY_NOTICES.md and uv.lock for the license inventory (LIC-05), Dockerfile and
 # .gitignore for the base image and the files the setup keeps in Git (SET-07, SET-08); .git/, so that the copy counts
 # as the dev checkout and the program skips the mount check of /data (CTR-13).
-# mutmut copies a single file only into a folder that is already there: frontend/build/ goes as a whole.
+# mutmut copies a single file only into a folder that is already there: frontend/build/ and .github/workflows/ go as folders.
 also_copy = [
     ".agents/", "chat/", "config/", "docs/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/",
     "frontend/package-lock.json", "frontend/stryker.config.json", ".git/", "LICENSE", "THIRD_PARTY_NOTICES.md",
-    "uv.lock", "Dockerfile", ".gitignore", "biome.json", ".github/workflows/ci.yml",
+    "uv.lock", "Dockerfile", ".gitignore", "biome.json", ".github/workflows/",
 ]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]
 # Every mutant meets the tests in the same order, so that two runs give the same score; keep

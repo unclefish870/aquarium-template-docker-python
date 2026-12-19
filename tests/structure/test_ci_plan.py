@@ -606,7 +606,7 @@ def test_a_pull_request_to_the_template_is_short_and_its_release_runs_everything
 
 
 def test_a_merge_to_the_template_checks_everything_on_both_architectures(tmp_path: Path) -> None:
-    """MAINTAINING.md: a push to main after a merge, at most 40 minutes, no mutation testing."""
+    """MAINTAINING.md: a push to main after a merge, at most 30 minutes, no mutation testing."""
     plan = _plan(tmp_path, template=True, event="push", ref="refs/heads/main")
     assert (plan["run"], plan["mode"], plan["depth"], plan["mutation_enabled"]) == (
         "true",
@@ -631,3 +631,5 @@ def test_a_merge_to_the_template_checks_everything_on_both_architectures(tmp_pat
     ]
     build_step = _step("check", "Build runtime image from cache")
     assert build_step["if"] == "startsWith(matrix.part, 'image') || matrix.part == 'whole'"
+    check_job = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["check"]
+    assert "&& 10 || 30" in check_job["timeout-minutes"]

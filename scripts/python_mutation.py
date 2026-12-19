@@ -200,6 +200,20 @@ def _print_breakdown(summary: Summary) -> None:
         sys.stderr.write(f"mutmut suspicious exit codes: {codes}\n")
 
 
+def _print_log_tail(log_path: Path | None) -> None:
+    if log_path is None or not log_path.is_file():
+        return
+    lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    highlights = [
+        line
+        for line in lines
+        if any(k in line for k in ("FAILED ", "ERROR ", "failed to collect stats"))
+    ]
+    if highlights:
+        sys.stderr.write("".join(highlights[-20:]))
+    sys.stderr.write("".join(lines[-40:]))
+
+
 def summarize(
     mutants_dir: Path,
     minimum: float,
@@ -211,19 +225,11 @@ def summarize(
     summary = collect_meta(mutants_dir)
     if not summary.counts:
         sys.stderr.write("no mutants: check only_mutate in pyproject.toml\n")
+        _print_log_tail(log_path)
         return 2
     if summary.checked == 0:
         sys.stderr.write("no mutant was checked: the unmutated test run in mutants/ failed\n")
-        if log_path is not None and log_path.is_file():
-            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
-            highlights = [
-                line
-                for line in lines
-                if any(k in line for k in ("FAILED ", "ERROR ", "failed to collect stats"))
-            ]
-            if highlights:
-                sys.stderr.write("".join(highlights[-20:]))
-            sys.stderr.write("".join(lines[-40:]))
+        _print_log_tail(log_path)
         return 2
     score = 100.0 * summary.caught / summary.checked
     sys.stdout.write(f"{summary.caught} of {summary.checked} mutants killed ({score:.1f}%)\n")

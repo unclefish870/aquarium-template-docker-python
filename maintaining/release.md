@@ -37,7 +37,7 @@ to `unit-3/3`, the unit, contract and structural tests, every third test by name
 architectures over everything but the program without each of its blocks and without German, the stress tests
 (`deep`) included, in ten parts each (`static`; `unit-1/2` and `unit-2/2`; `int-1/3` to `int-3/3`, the integration tests;
 `heavy`, the browser tests and the tests with a program of their own; `serial`; `image-app` and `image-gateways`),
-aiming at 20 minutes, at most 40; it blocks no pull request. Other pushes run nothing; the summary of such a push is named `CI status (not run)`, so
+aiming at 15 minutes, at most 30; it blocks no pull request. Other pushes run nothing; the summary of such a push is named `CI status (not run)`, so
 it never counts as the required `CI status`, and a push has a concurrency group of its own, so it never cancels the run
 of its pull request; only a newer run of the same event replaces a canceled one. Removing the template's own parts
 (`scripts/prune.py --template-only`, part of the setup step) gives a project one group for both. The pull request of a
@@ -48,7 +48,7 @@ newest `main` and whose head ran that whole suite green.
 
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
-| when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 40); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
+| when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 30); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
 | `check` | on a pull request four parts on each architecture: `static` and three slices of the unit tests; after a merge ten parts, without the pruned program | three parts; a project has no tests of the pruned program |
 | depth | `short` on a pull request, `thorough` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
@@ -75,8 +75,11 @@ Before every release comes a preparation branch with its own pull request. It ho
    branch and tested.** A package stays behind only when another package does not support it yet (a peer or
    dependency limit), when its waiting time has not passed, or when a package Aquarium provides itself cannot follow
    yet. "Needs a step of its own" is no reason; an obstacle in Aquarium's own tools (a script, a test, a setting) is
-   fixed, not taken as a reason. What stays behind is named with its reason in the pull request. A mirrored image
-   (the base image, uv, PostgreSQL) needs a push to the registry, and with it the owner's confirmation.
+   fixed, not taken as a reason. What stays behind is named with its reason in the pull request. **Never hold a package
+   back quietly:** every finding and every package decision that is not completely clear-cut (especially any core,
+   self-provided, or major update) is discussed with the maintainer immediately, and anything deferred past the release
+   gets its own labeled issue at once so nothing is ever forgotten. A mirrored image (the base image, uv, PostgreSQL)
+   needs a push to the registry, and with it the owner's confirmation.
 2. **Every open Dependabot alert** of the repository (Security → Dependabot): read, fix, and after the merge check
    that GitHub closed it; otherwise close it with a link to the pull request.
 3. Then `scripts/update_toolchain update`, `scripts/licenses generate`, and the checks of every branch:

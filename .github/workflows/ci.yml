@@ -8,7 +8,7 @@
 #
 # In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), the CI has
 # three stages (MAINTAINING.md): every pull request runs the short `check` (aiming at 5 minutes, at most 10); a push
-# to `main`, after a merge, runs `check` over everything (aiming at 20, at most 40); a pull request from a
+# to `main`, after a merge, runs `check` over everything (aiming at 15, at most 30); a pull request from a
 # release branch `release-X.Y.Z` of the repository runs `full` with the template's whole mutation suite in parallel
 # shards (aiming at 45, at most 60), and so does `full` started by hand. Other pushes run nothing there, and their
 # summary job is named `CI status (not run)`, so it never stands in for the required `CI status`.
@@ -160,10 +160,10 @@ jobs:
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'check'
     runs-on: ${{ matrix.runner }}
-    # The template: a pull request at most 10 minutes, a push to main after a merge at most 40 (MAINTAINING.md);
+    # The template: a pull request at most 10 minutes, a push to main after a merge at most 30 (MAINTAINING.md);
     # a private repository runs on 2 vCPU (REL-10). A run by hand with a terminal (`debug`) keeps 90 for it.
     timeout-minutes: >-
-      ${{ inputs.debug && 90 || needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.depth == 'short' && 10 || 40 }}
+      ${{ inputs.debug && 90 || needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.depth == 'short' && 10 || 30 }}
     permissions:
       contents: read # check out history for merge-base and fetch toolchain
     strategy:
