@@ -40,11 +40,11 @@ recommendation. When a new version of an AI tool no longer finds this section, i
 <!-- project-owned -->
 - Name: not decided yet – run the planning workflow
 - Purpose: not decided yet – run the planning workflow
-- Built with: Aquarium v1.2.1 (see `[standards]` in `config/build/targets.toml`)
+- Built with: Aquarium v1.3.0 (see `[standards]` in `config/build/targets.toml`)
 
 ## 2. Mandatory first action
 
-<!-- aquarium:begin first-action v1.2.1 -->
+<!-- aquarium:begin first-action v1.3.0 -->
 Before any planning, coding, review or answer about this project, load the Aquarium main skill:
 `.agents/skills/aquarium-main/SKILL.md`. If your tool does not load skills automatically, read that file directly.
 Then load the skills in `.agents/skills/` that it names for the current phase and topic.
@@ -55,7 +55,7 @@ round in the skill `aquarium-planning`.
 
 ## 3. Binding rules summary
 
-<!-- aquarium:begin rules-summary v1.2.1 -->
+<!-- aquarium:begin rules-summary v1.3.0 -->
 1. Load the Aquarium main skill (`.agents/skills/aquarium-main/SKILL.md`) before any planning, coding, review or
    answer about this project, and the skills it names for the current phase and topic.
 2. Precedence: skill rules, then user decisions, then project rules in `AGENTS.md`, then everything else. Owner
@@ -140,7 +140,7 @@ round in the skill `aquarium-planning`.
 
 ## 4. Commands
 
-<!-- aquarium:begin commands v1.2.1 -->
+<!-- aquarium:begin commands v1.3.0 -->
 | Purpose | Command |
 | --- | --- |
 | Open the dev container | `scripts/dev` (or the editor's dev container support) |

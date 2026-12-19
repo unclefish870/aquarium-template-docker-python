@@ -2,6 +2,135 @@
 
 All notable changes to Aquarium are documented in this file.
 
+## [1.3.0] - 2026-12-19
+
+### Highlights
+
+Aquarium is now public on GitHub under the MIT license, with its own three-stage CI, issue forms, a contributing guide,
+maintainer rules and tools, and a knowledge base of its ideas, terms and architecture decisions. Workflow steps live in
+`scripts/workflow.py`, packages and the toolchain are up to date, and fixes harden JSON nesting checks, SFTP under
+unnamed user IDs, fresh-checkout reference database builds and CI reliability across x86-64 and ARM64.
+
+### Security
+
+- **Code scanning alerts closed:** removed quadratic backtracking in browser error URL stripping and JSON nesting
+  scans, escaped the Vue app base path everywhere, limited the test HTTPS proxy to TLS 1.2 without header line breaks,
+  and moved `scripts/workflow.py` execution in `.github/workflows/release.yml` before the tag checkout so release gates
+  never run tag code in a job that writes to the default branch's cache.
+- **Deep JSON nesting check:** `decode_json` in `src/app/platform/files.py` counts nesting depth directly against
+  `JSON_DEPTH` instead of relying on Python's `RecursionError`, which does not fire on runners with an unlimited stack.
+- **minimatch updated:** updated `minimatch` in `frontend/package-lock.json` and removed the resolved
+  `GHSA-3924-r96c-gp9w` entry from `config/build/audit_exceptions.toml`.
+
+### Added
+
+- **Public repository and maintainer workflow:** added issue forms (`bug`, `rule-feedback`, `wish-or-question`), a pull
+  request template, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `MAINTAINING.md` with `maintaining/`, a session-start
+  check (`scripts/maintain/session_start.py`) for sessions developing Aquarium itself, and Aquarium's maintenance tools
+  in `scripts/maintain/` (all template-only and removed from user projects by `scripts/setup apply`, SET-04).
+- **Knowledge base:** added `docs/why.md`, `docs/terms.md` and 15 architecture decision records in `docs/decisions/`,
+  including ADR 0004 listing Aquarium Core's exceptions to database-first. DAT-15 now requires a recorded deviation with
+  a reason for any exception.
+- **Three-stage CI and `scripts/workflow.py`:** pull requests run a short check on x86-64 and ARM64 (aiming at 5
+  minutes, at most 10), merges to `main` run 20 parallel check jobs including stress tests and split image suites
+  (`image-app` and `image-gateways`, aiming at 15 minutes, at most 30), and release pull requests run `full` plus the
+  complete mutation suite in 18 shards (aiming at 45 minutes, at most 60). All multi-line logic of `ci.yml` and
+  `release.yml` lives in `scripts/workflow.py`, failed jobs upload `logs-*` artifacts, and manual `debug` runs open a
+  15-minute terminal on the runner (REL-06).
+- **Approval moves as data:** moved approval state transitions of the example module from code into
+  `reference/seed/approval_move.csv` and reference migration `0002_approval_move` (DAT-15).
+- **Working language setting:** `scripts/setup` stores `[tool.app.records].language` in `pyproject.toml`, so the check
+  for American English only inspects `records/` and `playground/` when the working language is English.
+
+### Changed
+
+- **Packages and toolchain:** updated Python development and test dependencies (`hypothesis 6.173.3`,
+  `linkify-it-py 2.2.1`, `schemathesis 4.36.0`, plus transitive `filelock`, `jsonschema-rs`, `python-discovery`,
+  `sse-starlette` and `virtualenv`), frontend npm packages (`@lucide/vue 1.91.0`, `bootstrap-vue-next 1.5.0`,
+  `motion-v 2.14.1`, `vue-echarts 8.4.0`, `@biomejs/biome 2.6.11`, `eslint 10.17.0`, `jsdom 31.3.0`, `knip 6.56.0`,
+  `type-coverage 2.31.3` and `vite 8.4.3`), `oasdiff 1.44.0`, and the Debian snapshot (`20261214T000000Z`, including
+  OpenSSL `3.5.10-1~deb13u1`). Regenerated `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`.
+- **Personal Git hooks:** `scripts/hooks/commit-msg`, `scripts/hooks/pre-commit` and the new `scripts/hooks/pre-push`
+  hand over to personal hooks in `.git/hooks`.
+- **README (English and German):** describes Atoll as the planned asynchronous variant, adds a security responsibility
+  note under the security section, restores the CI badge, and updates the release badge.
+- **American English and spelling checks:** replaced British punctuation wording with "period" across rules, scripts
+  and texts, expanded the British spelling check, excluded non-English document parts and glossary translations from the
+  American English check, and updated CSV export descriptions in `config/frontend/i18n/en.json` and `de.json` to name
+  each command's own example filename.
+
+### Fixed
+
+- **SFTP under unnamed user IDs:** `src/app/kernel/local_user.py` supplies a local user name when running as UID 10001
+  or 1001 without `/etc/passwd` or `USER`, so `asyncssh` no longer raises `OSError` on connect.
+- **Reference database on fresh checkouts:** processes that start without Django (`health`, `serve`, CLI deputy) build
+  `reference/reference.sqlite` in a separate process (`--apart`) instead of configuring Django with only the
+  `reference` app; `.gitignore` ignores `/reference/.reference.sqlite.*.tmp*`; `tests/support/databases.py` exposes
+  `reference_database()` and `tests/contract/test_approval_store_contract.py` uses it so random test order never hits
+  `FileNotFoundError` on a fresh checkout.
+- **Mutation testing startup:** fixed `[tool.mutmut].also_copy` in `pyproject.toml` to copy `.github/workflows/` as a
+  directory instead of a single file into a missing parent, and updated `scripts/python_mutation.py` to print
+  `mutants.log` when a run produces zero mutants.
+- **Setup, doctor, steward, memory regulator and restore:** adding a UI language after pruning pointers falls back
+  cleanly in `scripts/setup.py`; `scripts/doctor` counts only the project's own images; the steward matches regional
+  language tags such as `zh-Hans-CN` to `zh-hans`; the memory regulator reports exhaustion cleanly without keeping a
+  stale reading across steps; failed job switches keep their call counts; restore checks stop within their limit; and
+  the `mariadb_client.cnf` mount in `compose.database.yaml` carries `:ro,z` for SELinux.
+- **Test and CI reliability:** fixed the FIFO turn-queue phase-lock in `tests/integration/test_crashes_program.py`, ran
+  the memory test of `serve` with `--no-healthcheck`, skipped `serial` tests inside xdist workers (`tests/conftest.py`),
+  stabilized child-process, ballast, throttle and scribe tests under load, and gated CI log gathering on a successful
+  checkout.
+
+### Code changes
+
+Carry these steps out in a project built with 1.2.1 (one built with an older version carries out the steps of each
+version in between first). The files come from the tag `v1.3.0` of the template (`git -C <template checkout> show
+v1.3.0:<path>`, or the release's source archive). The security step comes first, as a commit of its own
+(`fix(core): apply security fixes of Aquarium 1.3.0`); the others follow as one step (`fix(core): apply the code
+changes of Aquarium 1.3.0`).
+
+1. **Security: JSON nesting, URL stripping, base path escaping, release workflow and minimatch.** Take
+   `src/app/platform/files.py`, `src/app/entrypoints/web/browser_errors.py`, `src/app/entrypoints/web/vue_app_views.py`,
+   `tests/support/https_proxy.py`, `scripts/workflow.py` and (when using GitHub CI) `.github/workflows/release.yml` from
+   `v1.3.0`, update `minimatch` in `frontend/package-lock.json` (`scripts/dev bash -c 'cd frontend && npm update
+   minimatch --package-lock-only'`), and remove the resolved `GHSA-3924-r96c-gp9w` entry from
+   `config/build/audit_exceptions.toml`. Verify with `scripts/dev python3 scripts/vue.py audit` and `scripts/gates
+   fast`, then commit.
+2. **The remaining files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.2.1 v1.3.0 -- src tests
+   scripts docs reference/seed/approval_move.csv` lists them: take each changed (`M`) and new (`A`) file whose owner in
+   `config/build/blocks.toml` of `v1.3.0` is Aquarium Core, a building block the project kept, or a UI language it has
+   (leave template-only files such as `scripts/maintain/` and `docs/decisions/` out). A file the project changed
+   itself: merge the change in, never overwrite it. Key additions and updates include `src/app/kernel/local_user.py`,
+   `src/app/platform/memory_regulator.py`, `src/app/platform/reference/__init__.py`,
+   `src/app/platform/reference/models.py`, `src/app/platform/reference/migrations/0002_approval_move.py`,
+   `src/app/entrypoints/web/steward.py`, `src/app/entrypoints/jobs.py`, `src/app/modules/example/` (with
+   `reference/seed/approval_move.csv`), `scripts/gates`, `scripts/python_mutation.py`, `scripts/setup.py`,
+   `scripts/prune.py`, `scripts/doctor`, `scripts/hooks/pre-push`, `tests/conftest.py`, `tests/support/databases.py`,
+   `tests/contract/test_approval_store_contract.py`, `tests/integration/test_crashes_program.py`, `tests/e2e/serve`,
+   `tests/e2e/storage` and `docs/reference/tabler/`.
+3. **GitHub CI workflow (when the project uses GitHub CI):** take `.github/workflows/ci.yml` from `v1.3.0` and run
+   `scripts/dev python scripts/prune.py --template-only` (so `ci.yml` uses the project's single concurrency group
+   without the template's `push-` prefix).
+4. **Shared configuration and translation files, keeping the project's own entries:**
+   - `.gitignore`: change `/reference/.reference.sqlite.*.tmp` to `/reference/.reference.sqlite.*.tmp*`;
+   - `config/build/blocks.toml` and `config/build/targets.toml` (`oasdiff 1.44.0` and Debian snapshot
+     `20261214T000000Z`);
+   - `config/frontend/i18n/en.json` and `config/frontend/i18n/de.json` (plus any other UI language the project keeps):
+     update the example CSV filenames in the `export_*` descriptions;
+   - with the block `external-db`: change the `mariadb_client.cnf` volume mount in `compose.database.yaml` to `:ro,z`.
+5. **Project settings and packages (`pyproject.toml`, `frontend/package.json`, `frontend/package-lock.json`):**
+   - in `pyproject.toml`, add `[tool.app.records]` with the project's working language (`language = "en"` or another),
+     add `"scripts/workflow.py" = "py312"` to `[tool.ruff].per-file-target-version`, update `[tool.mutmut].also_copy`
+     to copy `.github/workflows/` as a directory, and align `[tool.typos.default]` language exclusions;
+   - update the pinned Python and npm packages in `pyproject.toml` and `frontend/package.json` to the versions in
+     `v1.3.0` (keeping the project's own packages unchanged), then run `scripts/dev --no-build uv lock`,
+     `scripts/dev bash -c 'cd frontend && npm install'` (updating `frontend/package-lock.json`),
+     `scripts/update_toolchain update`, `scripts/licenses generate` (updating `THIRD_PARTY_NOTICES.md` and
+     `reference/seed/reference.tinydb`) and `scripts/dev python scripts/generate_docs.py` (updating `docs/cli.md`,
+     `docs/openapi.json` and `frontend/src/api/generated.ts`).
+6. **Verify:** run `scripts/gates full`, then commit with "Current state" (GIT-12). Documents, backups and settings
+   stay as they are.
+
 ## [1.2.1] - 2026-12-17
 
 ### Highlights
