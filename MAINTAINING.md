@@ -57,6 +57,13 @@ An agent works for one maintainer, inside a piece of work whose scope that maint
 
 - **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, and merge when
   the required checks are green, once the message passes `check_commit.py` and the pull request `check_pr.py`.
+  When a test or a CI run on `main` fails, the agent runs the full fix loop automatically without waiting for a new
+  approval: open a labeled `bug` issue, create a `fix-…` branch from `main`, find and prove the root cause locally,
+  fix it with a test, verify locally, commit, push, open the pull request, get CI green, merge with a merge commit,
+  run `after_merge.py`, wait for the merge run on `main` to turn green, and only then continue with the next step
+  (such as a release); a failure on an already open branch is fixed directly on that branch. The owner's confirmation
+  is still required if the fix would touch a gated area below (architecture, scope, security, license, release, or an
+  irreversible change).
 - **With the owner's confirmation, each one by itself:** every release (before the tag and before it is published);
   repository settings, rulesets, visibility, secrets, creating or changing the repository's label definitions
   (assigning existing labels to an issue is normal work); a push to the container registry.
@@ -92,7 +99,8 @@ important lives only in an agent's memory: it belongs in the repository or in th
    pull requests, the documents and the rules.
 3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
    is done (`issue-forms`, `fix-test-ports`); never a milestone or a step of a plan. A run that turns red on `main`,
-   with no branch open, gets a branch `fix-…` at once; the fix comes as its own pull request.
+   with no branch open, gets a labeled `bug` issue and a branch `fix-…` at once, automatically; the fix comes as its
+   own pull request, merges to `main`, and its merge run must turn green before the next step continues.
 4. **Work.** Tests first: a bug is shown by a test that fails without the fix. Documentation, rules and their
    generated files change in the same pull request as the code. Run the tests a change touches while working, once;
    the large runs belong to the release branch ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
