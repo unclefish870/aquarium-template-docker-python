@@ -56,10 +56,15 @@ UP_SECONDS = 90.0
 DOWN_SECONDS = 150.0
 # How long the watcher may take to end a frozen worker: its `/health` fails twice (CTR-15).
 FROZEN_SECONDS = 30.0
-# How often the test freezes a worker until it caught one holding the write lock, and how long it
-# waits each time for a write to get through.
+# How often the test freezes a worker until it caught one holding the write lock, how long writes
+# must stay still to prove it holds the lock, and how long each try watches so responses already
+# committed (or writers already ahead in multiwriter's FIFO turn queue) can drain before the stall.
 FREEZE_TRIES = 120
 STILL_SECONDS = 0.5
+FREEZE_OBSERVE_SECONDS = 1.2
+FREEZE_POLL_SECONDS = 0.05
+FREEZE_PAUSE_STEP = 0.05
+FREEZE_PAUSE_STEPS = 5
 # Documents through the scribe: writers and how many each sets.
 DOCUMENT_WRITERS = 4
 DOCUMENTS_EACH = 60
@@ -335,6 +340,62 @@ def _kill_while_they_are_drained(serving: Serving) -> set[str]:
     return {first, second}
 
 
+def _live_workers(serving: Serving) -> list[int]:
+    """The live worker process IDs of the web workers, sorted by worker name."""
+    pids = serving.state().pids
+    return [
+        worker
+        for name in sorted(pids)
+        if name.startswith("web-") and (worker := _worker_of(pids[name])) is not None
+    ]
+
+
+def _writes_stopped(
+    load: Load, *, still: float = STILL_SECONDS, within: float = FREEZE_OBSERVE_SECONDS
+) -> bool:
+    """Whether no write completes for `still` seconds in a row within `within` seconds.
+
+    After `SIGSTOP` on a worker that holds multiwriter's turn or write lock, responses that already
+    committed may still return over HTTP and writers already ahead of it in multiwriter's FIFO turn
+    queue finish first; only then do all writes stall behind the frozen worker.
+    """
+    now = time.monotonic()
+    deadline = now + within
+    seen = load.written
+    quiet_since = now
+    while quiet_since + still <= deadline:
+        time.sleep(FREEZE_POLL_SECONDS)
+        now = time.monotonic()
+        current = load.written
+        if current != seen:
+            seen = current
+            quiet_since = now
+        elif now - quiet_since >= still:
+            return True
+    return False
+
+
+def _freeze_write_holder(serving: Serving, load: Load) -> int | None:
+    """Freezes web workers in turn until one stops all writes for `STILL_SECONDS`; returns PID."""
+    for attempt in range(FREEZE_TRIES):
+        workers = _live_workers(serving)
+        if not workers:
+            time.sleep(0.1)
+            continue
+        candidate = workers[attempt % len(workers)]
+        os.kill(candidate, signal.SIGSTOP)
+        stopped = False
+        try:
+            stopped = _writes_stopped(load)
+        finally:
+            if not stopped and _alive(candidate):
+                os.kill(candidate, signal.SIGCONT)
+        if stopped:
+            return candidate
+        time.sleep(FREEZE_PAUSE_STEP * ((attempt % FREEZE_PAUSE_STEPS) + 1))
+    return None
+
+
 def test_a_web_worker_frozen_with_the_write_lock_costs_no_caller_an_error(
     serving: Serving, admin: Browser
 ) -> None:
@@ -351,18 +412,7 @@ def test_a_web_worker_frozen_with_the_write_lock_costs_no_caller_an_error(
     frozen = None
     try:
         _until(30.0, lambda: load.written > 50)
-        for _ in range(FREEZE_TRIES):
-            pids = serving.state().pids
-            workers = [_worker_of(pids[name]) for name in sorted(pids) if name.startswith("web-")]
-            candidate = next(w for w in workers if w is not None)
-            os.kill(candidate, signal.SIGSTOP)
-            before = load.written
-            time.sleep(STILL_SECONDS)
-            if load.written == before:
-                frozen = candidate  # no write got through: it holds the lock
-                break
-            os.kill(candidate, signal.SIGCONT)
-            time.sleep(0.2)
+        frozen = _freeze_write_holder(serving, load)
         assert frozen is not None, f"no worker caught with the write lock in {FREEZE_TRIES} tries"
         _until(FROZEN_SECONDS, lambda: not _alive(frozen))  # the watcher ended it
         progressed = load.written

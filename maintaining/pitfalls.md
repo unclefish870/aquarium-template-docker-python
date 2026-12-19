@@ -54,6 +54,12 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 - **The cause first.** Never explain a rare red from reading the code and fix that: prove the cause with measuring
   points first (a throwaway image whose points write to a file under `/tmp` in the container; the source back at once,
   the image built clean afterward).
+- **Freezing a worker behind a FIFO lock.** After `SIGSTOP` on a worker under write load, responses that already
+  committed are still in flight over HTTP and writers already ahead of the stopped worker in sqlite-multiwriter's FIFO
+  turn queue still finish first before all writes stall. Checking `written == before` once after a fixed sleep rejects
+  real stalls, and freezing the same worker with a fixed pause shorter than one turn around the writer queue
+  phase-locks on slower ARM64 runners. Rotate across live workers, vary the pause between tries, and watch for a
+  continuous quiet window (`_writes_stopped`) after the in-flight writes drain.
 - **Small changes.** After a small change only the tests it touches run, once. Before changing a text, search its old
   wording in `tests/` and `frontend/tests/`. The page's content security policy forbids Playwright's
   `wait_for_function`; use `page.evaluate`. Stop a run in the background before changing the working tree.
