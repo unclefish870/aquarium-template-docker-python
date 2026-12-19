@@ -20,8 +20,7 @@ from app.modules.example import (
     PendingApproval,
 )
 from app.modules.example.adapters.django_approvals import DjangoApprovalStore
-from conftest import ROOT
-from databases import core_database
+from databases import core_database, reference_database
 from fakes.approvals import SEED, InMemoryApprovalStore
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
@@ -73,7 +72,7 @@ def wider_store(request: pytest.FixtureRequest, tmp_path: Path) -> ApprovalStore
         seed.write_text(SEED.read_text("utf-8") + ",".join(_ANOTHER_START) + "\n", "utf-8")
         return InMemoryApprovalStore(seed)
     moves = tmp_path / "reference.sqlite"
-    shutil.copyfile(ROOT / "reference" / "reference.sqlite", moves)
+    shutil.copyfile(reference_database(), moves)
     with closing(sqlite3.connect(moves)) as database, database:
         database.execute(_INSERT, _ANOTHER_START)
         # The move and the state it leaves are the key: one move leads once from each state.

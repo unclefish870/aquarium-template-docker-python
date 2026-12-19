@@ -2598,3 +2598,22 @@ def test_dependabot_covers_every_ecosystem_with_cooldown_and_groups() -> None:
         entry = by_eco[eco]
         assert entry.get("cooldown", {}).get("default-days", 0) >= 5, eco
         assert entry.get("groups"), eco
+
+
+def test_no_test_reads_the_shipped_reference_database_without_building_it() -> None:
+    """DAT-09, QUA-09: tests get `reference/reference.sqlite` via `databases.reference_database`.
+
+    The file is built from its seeds and never committed; a test that reads it straight from `ROOT`
+    passes locally on an old file and fails on a fresh checkout when it runs first in random order.
+    """
+    direct = re.compile(r'ROOT\s*/\s*["\']reference["\']\s*/\s*["\']reference\.sqlite["\']')
+    offenders = [
+        name
+        for name in files()
+        if name.startswith("tests/")
+        and name.endswith(".py")
+        and name != "tests/support/databases.py"
+        and (content := text(name)) is not None
+        and direct.search(content)
+    ]
+    assert offenders == []
