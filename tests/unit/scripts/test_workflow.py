@@ -380,6 +380,8 @@ def test_a_shard_of_the_template_names_its_report_and_mutates_its_part(
     [
         ("whole", ("check", "--depth", "thorough")),
         ("int-2/3", ("check", "--depth", "thorough", "--part", "int-2/3")),
+        ("image-app", ("check", "--depth", "thorough", "--part", "image-app")),
+        ("image-gateways", ("check", "--depth", "thorough", "--part", "image-gateways")),
     ],
 )
 def test_check_runs_its_part_of_the_gates(

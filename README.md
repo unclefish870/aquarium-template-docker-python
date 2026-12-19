@@ -50,7 +50,7 @@ a schedule and shows them as charts: these are only examples, and there is room 
 
 For a small app, such as a simple notebook or a calendar, this stack can be more than it needs. For those, a small
 version named Cove is planned. And where this stack could be too small, because the work needs a GPU, a cache server
-of its own, several database servers or other specialists, a larger one named Atoll is planned.
+of its own, several database servers or other specialists, a larger, asynchronous variant named Atoll is planned.
 
 <p align="center">
   <picture>
@@ -215,8 +215,8 @@ session to the next.
 | wanting the foundation decided, so that your attention goes into the program | wanting to pick each part of the stack yourself |
 
 Some of the right column is on its way. Aquarium is planned as a family of three sizes, and this template is the
-middle one. A lighter variant named Cove is planned for small programs, and a larger one named Atoll with several
-containers and room for things like a GPU. Once they exist, this template will carry the name Reef.
+middle one. A lighter variant named Cove is planned for small programs, and a larger, asynchronous one named Atoll with
+several containers and room for things like a GPU. Once they exist, this template will carry the name Reef.
 
 If you would rather choose your own stack, another template will serve you better, and that is perfectly fine.
 
@@ -578,6 +578,11 @@ The reasons, the costs and the alternatives that were weighed are in [docs/build
 - [docs/security.md](docs/security.md) is the threat model: for every kind of input the danger, the countermeasure,
   the place in the code and the test that proves it. Its last section lists the known limits.
 
+Security remains your own responsibility. Aquarium builds on proven packages such as Django for sign-in and
+`cryptography` for signatures and encryption, and depends on their security just as you do. I build and maintain
+Aquarium to the best of my knowledge and ability, but I cannot take responsibility for your program: you have to
+assess your own project and decide which security measures it needs.
+
 ## Shown, not claimed
 
 A README can say anything. This is what stands behind the sentences above:
@@ -820,7 +825,7 @@ Aquarium is planned as a family of three sizes.
 
 - **Cove** will be the light one, for small programs.
 - **Reef** is the middle one. That is this template, and it will carry the name once the others exist.
-- **Atoll** will be the large one, with several containers and room for more load and for things like a GPU.
+- **Atoll** will be the large, asynchronous one, with several containers and room for more load and for things like a GPU.
 
 Cove and Atoll are planned and do not exist yet, so nothing on this page depends on them.
 

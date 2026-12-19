@@ -35,9 +35,9 @@ most 10: on both architectures, in four parts each (`static`, the fast gates wit
 to `unit-3/3`, the unit, contract and structural tests, every third test by name, `pytest --slice K/N`), at the depth
 `short`, without integration tests and mutation testing. A push to `main`, after a merge, runs `check` on both
 architectures over everything but the program without each of its blocks and without German, the stress tests
-(`deep`) included, in nine parts each (`static`; `unit-1/2` and `unit-2/2`; `int-1/3` to `int-3/3`, the integration tests;
-`heavy`, the browser tests and the tests with a program of their own; `serial`; `image`), aiming at 20 minutes, at most
-40; it blocks no pull request. Other pushes run nothing; the summary of such a push is named `CI status (not run)`, so
+(`deep`) included, in ten parts each (`static`; `unit-1/2` and `unit-2/2`; `int-1/3` to `int-3/3`, the integration tests;
+`heavy`, the browser tests and the tests with a program of their own; `serial`; `image-app` and `image-gateways`),
+aiming at 20 minutes, at most 40; it blocks no pull request. Other pushes run nothing; the summary of such a push is named `CI status (not run)`, so
 it never counts as the required `CI status`, and a push has a concurrency group of its own, so it never cancels the run
 of its pull request; only a newer run of the same event replaces a canceled one. Removing the template's own parts
 (`scripts/prune.py --template-only`, part of the setup step) gives a project one group for both. The pull request of a
@@ -49,7 +49,7 @@ newest `main` and whose head ran that whole suite green.
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
 | when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 40); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
-| `check` | on a pull request four parts on each architecture: `static` and three slices of the unit tests; after a merge nine parts, without the pruned program | three parts; a project has no tests of the pruned program |
+| `check` | on a pull request four parts on each architecture: `static` and three slices of the unit tests; after a merge ten parts, without the pruned program | three parts; a project has no tests of the pruned program |
 | depth | `short` on a pull request, `thorough` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
 | mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, when the user chose it; never `--all` |

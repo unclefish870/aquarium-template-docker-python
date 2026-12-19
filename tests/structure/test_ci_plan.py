@@ -615,6 +615,7 @@ def test_a_merge_to_the_template_checks_everything_on_both_architectures(tmp_pat
         "false",
     )
     matrix = json.loads(plan["check_matrix"])
+    assert len(matrix) == 20
     assert sorted({job["arch"] for job in matrix}) == ["aarch64", "x86_64"]
     assert [job["part"] for job in matrix if job["arch"] == "x86_64"] == [
         "static",
@@ -625,5 +626,8 @@ def test_a_merge_to_the_template_checks_everything_on_both_architectures(tmp_pat
         "int-3/3",
         "heavy",
         "serial",
-        "image",
+        "image-app",
+        "image-gateways",
     ]
+    build_step = _step("check", "Build runtime image from cache")
+    assert build_step["if"] == "startsWith(matrix.part, 'image') || matrix.part == 'whole'"

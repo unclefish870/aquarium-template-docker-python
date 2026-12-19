@@ -28,8 +28,8 @@
 # `check --part static|unit-K/N` is the short check of a pull request to the template itself, in parts side by side:
 # the fast gates without their tests and Vitest; slice K of N of the unit, contract and structural tests. After a merge
 # the template adds `int-K/N`, slice K of N of the integration tests, `heavy`, the browser tests and the tests with a
-# program of their own, and `serial`, the tests that need the machine for themselves. A slice takes every N-th test by
-# name (`pytest --slice K/N`, tests/conftest.py).
+# program of their own, `serial`, the tests that need the machine for themselves, and `image-app` / `image-gateways`,
+# the two halves of the image gates. A slice takes every N-th test by name (`pytest --slice K/N`, tests/conftest.py).
 # A part records no green state: only the whole stage does.
 #
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
@@ -94,9 +94,11 @@ if [[ -n $PART ]]; then
       exit 2
     }
   elif [[ ${1:-} == check || ${1:-} == check-code ]]; then
-    [[ $PART =~ ^(unit|integration|pruned|image|static|heavy|serial|(unit|int)-[1-9][0-9]*/[1-9][0-9]*)$ ]] || {
-      echo "gates: part $PART of check is not unit, integration, pruned, image, static, heavy, serial, unit-K/N or" \
-        "int-K/N" >&2
+    check_parts='^(unit|integration|pruned|image|image-app|image-gateways|static|heavy|serial'
+    check_parts+='|(unit|int)-[1-9][0-9]*/[1-9][0-9]*)$'
+    [[ $PART =~ $check_parts ]] || {
+      echo "gates: part $PART of check is not unit, integration, pruned, image, image-app, image-gateways, static," \
+        "heavy, serial, unit-K/N or int-K/N" >&2
       exit 2
     }
   elif [[ ${1:-} == mutation ]]; then
@@ -670,8 +672,8 @@ ldd_gate() {  # $1 = image, then the folders to check
   [[ -z $missing ]] || { echo "$image: missing libraries (CTR-10):" >&2; echo "$missing" >&2; return 1; }
 }
 
-image_gates() {
-  local image
+image_gates() {  # $1 = scope: all (default), app (ldd, run, serve) or gateways (storage, database)
+  local scope=${1:-all} image
   room
   local compose=(docker compose)
   # With the images kept as files, the build takes the base image and uv from their layouts (SET-08).
@@ -684,20 +686,24 @@ image_gates() {
     echo "== image build ($(uname -m))"
     "${compose[@]}" build app
   fi
-  echo "== ldd gate"
-  ldd_gate "$image" /opt /app
-  ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core
-  echo "== end-to-end tests of the image"
-  tests/e2e/run "$image"
-  echo "== end-to-end tests of serve: health over HTTP, load test, memory emergency mode"
-  case $DEPTH in short) LOAD_SECONDS=0 ;; standard) LOAD_SECONDS=10 ;; *) LOAD_SECONDS=30 ;; esac
-  LOAD_SECONDS=$LOAD_SECONDS tests/e2e/serve "$image"
-  echo "== end-to-end tests of the file gateway against a WebDAV and an SFTP server"
-  tests/e2e/storage
-  # aquarium:begin block external-db
-  echo "== end-to-end tests of the relational database gateway against PostgreSQL, MariaDB and MySQL"
-  tests/e2e/database "$image"
-  # aquarium:end block external-db
+  if [[ $scope == all || $scope == app ]]; then
+    echo "== ldd gate"
+    ldd_gate "$image" /opt /app
+    ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core
+    echo "== end-to-end tests of the image"
+    tests/e2e/run "$image"
+    echo "== end-to-end tests of serve: health over HTTP, load test, memory emergency mode"
+    case $DEPTH in short) LOAD_SECONDS=0 ;; standard) LOAD_SECONDS=10 ;; *) LOAD_SECONDS=30 ;; esac
+    LOAD_SECONDS=$LOAD_SECONDS tests/e2e/serve "$image"
+  fi
+  if [[ $scope == all || $scope == gateways ]]; then
+    echo "== end-to-end tests of the file gateway against a WebDAV and an SFTP server"
+    tests/e2e/storage
+    # aquarium:begin block external-db
+    echo "== end-to-end tests of the relational database gateway against PostgreSQL, MariaDB and MySQL"
+    tests/e2e/database "$image"
+    # aquarium:end block external-db
+  fi
 }
 
 run_full_part() {  # $1 = part, $2 = tree
@@ -751,13 +757,23 @@ case ${1:-} in
       exit 0
     fi
     inside || one_heavy_run
-    if [[ $PART == image ]]; then
+    if [[ $PART == image || $PART == image-app || $PART == image-gateways ]]; then
       if inside; then
-        echo "The image gates need Docker: run scripts/gates check --part image on the host." >&2
+        echo "The image gates need Docker: run scripts/gates check --part $PART on the host." >&2
         exit 3
       fi
-      if touches "$changed" "$IMAGE"; then image_gates; else echo "The change does not reach the image."; fi
-      echo "Check gates (image) green."
+      if touches "$changed" "$IMAGE"; then
+        if [[ $PART == image-app ]]; then
+          image_gates app
+        elif [[ $PART == image-gateways ]]; then
+          image_gates gateways
+        else
+          image_gates
+        fi
+      else
+        echo "The change does not reach the image."
+      fi
+      echo "Check gates ($PART) green."
       exit 0
     fi
     if inside; then

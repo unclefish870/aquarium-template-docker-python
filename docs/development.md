@@ -138,7 +138,7 @@ it runs everything; a project tests what it changes, as deep as its user chose (
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
 | when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 40); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
-| `check` | on a pull request four parts side by side on each architecture: the fast gates without their tests and three slices of the unit tests; after a merge nine parts, without the pruned program | three parts side by side in a public repository |
+| `check` | on a pull request four parts side by side on each architecture: the fast gates without their tests and three slices of the unit tests; after a merge ten parts, without the pruned program | three parts side by side in a public repository |
 | depth | `short` on a pull request, `thorough` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
 | mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, when the user chose it; never `--all` |

@@ -88,7 +88,7 @@ _MUTATION_SHARDS = [
     "frontend-6/6",
 ]
 # The parts of `check` after a merge to the template: everything but the pruned program, which the
-# release pull request runs; nine parts on each architecture, 18 jobs within the 20 GitHub runs at
+# release pull request runs; ten parts on each architecture, 20 jobs within the 20 GitHub runs at
 # once (MAINTAINING.md).
 _MERGE_PARTS = (
     "static",
@@ -99,7 +99,8 @@ _MERGE_PARTS = (
     "int-3/3",
     "heavy",
     "serial",
-    "image",
+    "image-app",
+    "image-gateways",
 )
 # The preinstalled tools of GitHub's runners that no job uses: removed when the disk is short.
 _UNUSED_TOOLS = ("/usr/share/dotnet", "/usr/local/lib/android", "/opt/ghc", "/usr/local/.ghcup")
