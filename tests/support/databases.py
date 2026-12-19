@@ -79,6 +79,15 @@ def set_up() -> None:
     _template()
 
 
+def reference_database() -> Path:
+    """The shipped reference database, built from its seed when a fresh checkout has none."""
+    path = ROOT / "reference" / "reference.sqlite"
+    set_up()
+    if not path.is_file():
+        reference.refresh(ROOT / "reference" / "seed", path)
+    return path
+
+
 def schema_copy(path: Path) -> Path:
     """Writes an empty core database with every table of this version to `path`.
 
