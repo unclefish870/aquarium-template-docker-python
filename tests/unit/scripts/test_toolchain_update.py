@@ -1535,8 +1535,11 @@ def test_check_released_and_prerelease_publish_only_unreleased_files(tmp_path: P
 
     # After prerelease: check-released exits 0, and fetch loads the `~` filename cleanly.
     assert _run_ut(project, tools, "check-released").returncode == 0
+    (project / "toolchain/browsers").mkdir(parents=True)
+    (project / "toolchain/browsers/chrome.zip").write_bytes(browser)
     (project / "toolchain/tools/mw-0.7.0~rc1.tar.gz").unlink()
-    _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    fetched = _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    assert fetched.returncode == 0, fetched.stderr
     assert (project / "toolchain/tools/mw-0.7.0~rc1.tar.gz").read_bytes() == new_mw
 
 

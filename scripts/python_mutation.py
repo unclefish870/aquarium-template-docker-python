@@ -81,21 +81,30 @@ def mutated_files(root: Path = ROOT) -> list[Path]:
 
 
 # Kernel modules are exercised by tests from every module, so each mutant runs many more tests.
-# `app/kernel/background.py` is split across four exhaustive, disjoint mutmut mangled-name globs
-# so its slow thread/timer mutants run in parallel across separate shards; backup use-case files
-# are weighted higher so heavy snapshot/restore tests do not stack in one shard.
+# `app/kernel/background.py` and `app/kernel/paths.py` are split across exhaustive, disjoint mutmut
+# mangled-name globs so their slow thread/timer and path mutants run in parallel across separate
+# shards instead of timing out a single job; backup use-case files are weighted higher so heavy
+# snapshot/restore tests do not stack in one shard.
 _KERNEL_WEIGHT = 8
 _HEAVY_USE_CASE_WEIGHT = 4
 _SLOW_KERNEL_WEIGHTS: dict[str, int] = {
-    "app/kernel/background.py": 32,
-    "app/kernel/paths.py": 16,
+    "app/kernel/background.py": 56,
+    "app/kernel/paths.py": 20,
 }
-_METHOD_PARTITIONS: tuple[tuple[str, float], ...] = (
-    ("x_*", 0.15),
-    ("xǁ*ǁ_*", 0.40),
-    ("xǁ*ǁ[a-m]*", 0.25),
-    ("xǁ*ǁ[!_a-m]*", 0.20),
-)
+_FILE_PARTITIONS: dict[str, tuple[tuple[str, float], ...]] = {
+    "app/kernel/background.py": (
+        ("x_*", 0.02),
+        ("xǁ[A-M]*ǁ__*", 0.24),
+        ("xǁ[!A-M]*ǁ__*", 0.14),
+        ("xǁ*ǁ_[!_]*", 0.26),
+        ("xǁ*ǁ[a-m]*", 0.18),
+        ("xǁ*ǁ[!_a-m]*", 0.16),
+    ),
+    "app/kernel/paths.py": (
+        ("x_*", 0.60),
+        ("xǁ*", 0.40),
+    ),
+}
 
 
 def module_globs(module: str) -> list[str]:
@@ -118,11 +127,11 @@ def _file_units(root: Path, path: Path) -> list[tuple[str, int]]:
     if module.endswith(".__init__"):
         globs = module_globs(module)
         return [(glob, max(1, size // len(globs))) for glob in globs]
-    if rel == "app/kernel/background.py":
+    if rel in _FILE_PARTITIONS:
         total = size * _SLOW_KERNEL_WEIGHTS[rel]
         return [
             (f"{module}.{suffix}", max(1, int(total * share)))
-            for suffix, share in _METHOD_PARTITIONS
+            for suffix, share in _FILE_PARTITIONS[rel]
         ]
     if rel in _SLOW_KERNEL_WEIGHTS:
         return [(f"{module}.*", size * _SLOW_KERNEL_WEIGHTS[rel])]

@@ -394,6 +394,10 @@ ensure_bundle() {  # $1 = tag, $2 = archive
     FAILED_BUNDLES="$FAILED_BUNDLES $key"
     return 1
   fi
+  if ! sums_has_name "toolchain/.release/$1/SHA256SUMS" "$2"; then
+    FAILED_BUNDLES="$FAILED_BUNDLES $key"
+    return 1
+  fi
   if ! download "$1" "$2" "toolchain/.release/$1/$2.part"; then
     rm -f "toolchain/.release/$1/$2.part"
     FAILED_BUNDLES="$FAILED_BUNDLES $key"
