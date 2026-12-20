@@ -29,7 +29,7 @@ After a change to a skill, in this order: the index first, since it is one of th
 | `check_commit.py` | a commit message: its form (GIT-08), a body and no trace; the `commit-msg` hook runs it here | host |
 | `check_pr.py` | a pull request: title, branch, the sections of its description, no trace | host |
 | `check_release_notes.py` | the notes of a release: every change names its account and pull request, no trace | host |
-| `after_merge.py` | after a merge: checks it was a merge commit, brings `main` up to date, deletes the branch, names the fixed issues of others that wait for their reply | host |
+| `after_merge.py` | after a merge (`--pr <n>` or `[BRANCH]`): checks it was a squash merge matching any remaining local branch tip, brings `main` up to date, deletes the local branch if still present, names the fixed issues of others that wait for their reply | host |
 | `session_start.py` | the start hook of Claude Code, Gemini CLI and Antigravity: tells the agent whether it develops Aquarium or builds a program with it, and which rules apply, from `origin` and the account's rights on GitHub | host |
 | `traces.py` | what does not belong in the repository: decision and session numbers, how the template came about, a line crediting an AI tool, German in English text; `--file` checks files, where German counts only as prose | host |
 

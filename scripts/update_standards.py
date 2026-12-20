@@ -65,6 +65,9 @@ _SUMMARY_LINES = 12
 # Tool settings go and come with their tool in setup/prune, yet stay project-editable afterward so
 # standards updates never overwrite a project's own permissions or hooks (SET-05).
 _PROJECT_EDITABLE_POINTER_FILES = frozenset({".claude/settings.json", ".gemini/settings.json"})
+# Marker written by `scripts/update_toolchain prerelease` for pre-releases that only carry
+# prepared toolchain assets ahead of the next release (never offered as a standards update).
+TOOLCHAIN_PRERELEASE_MARKER = "<!-- aquarium:toolchain-prerelease -->"
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,7 +331,9 @@ def check_updates(
         (
             rel
             for rel in all_releases
-            if rel.version > config.version and (include_prerelease or not rel.prerelease)
+            if rel.version > config.version
+            and (include_prerelease or not rel.prerelease)
+            and not (rel.prerelease and TOOLCHAIN_PRERELEASE_MARKER in rel.body)
         ),
         key=lambda rel: rel.version,
     )

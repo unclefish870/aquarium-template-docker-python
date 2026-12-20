@@ -2,12 +2,13 @@
 
 import ast
 import hashlib
+import json
 import os
 import re
 import subprocess
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
@@ -637,33 +638,83 @@ def _tag_commit(repo: Path, name: str) -> str:
     return _tag_git(repo, "rev-parse", "HEAD")
 
 
-def _ci_check(
-    tmp_path: Path, *, behind_main: bool = False, merge: bool = True, jobs: str = "Mutation scores"
-) -> tuple[int, str]:
-    """Run the tag check of the workflow against a release merged into a throwaway repository."""
+@dataclass(frozen=True)
+class _CiCase:
+    tag: str = "v1.3.0"
+    behind_main: bool = False
+    squash: bool = True
+    base_ref: str = "main"
+    head_ref: str = "release-1.3.0"
+    head_repo: str | None = "example/tpl"
+    extra_pr: bool = False
+    jobs: str = "Mutation scores"
+    release_json: dict[str, object] | None = None
+
+
+def _ci_check(tmp_path: Path, case: _CiCase = _CiCase()) -> tuple[int, str, dict[str, str]]:
+    """Run the tag check of the workflow against a release squashed onto main."""
     repo = tmp_path / "repo"
-    repo.mkdir()
+    repo.mkdir(parents=True)
     _tag_git(repo, "init", "-q", "-b", "main")
     _tag_git(repo, "config", "user.name", "t")
     _tag_git(repo, "config", "user.email", "t@example.invalid")
     _tag_commit(repo, "a")
-    _tag_git(repo, "switch", "-q", "-c", "release-1.3.0")
+    _tag_git(repo, "switch", "-q", "-c", case.head_ref)
     head = _tag_commit(repo, "release")
+    head_tree = _tag_git(repo, "rev-parse", f"{head}^{{tree}}")
     _tag_git(repo, "switch", "-q", "main")
-    if behind_main:
+    if case.behind_main:
         _tag_commit(repo, "later")
-    if merge:
-        _tag_git(repo, "merge", "-q", "--no-ff", "-m", "Merge pull request #9", "release-1.3.0")
+    if case.squash:
+        _tag_git(repo, "merge", "-q", "--squash", case.head_ref)
+        _tag_git(repo, "commit", "-q", "-m", "chore(release): prepare v1.3.0 (#9)")
     else:
-        _tag_git(repo, "merge", "-q", "--ff-only", "release-1.3.0")
-    _tag_git(repo, "tag", "v1.3.0")
-    # A stand-in for `gh`: one green run of the pull request's head, with the jobs given.
+        _tag_git(repo, "merge", "-q", "--no-ff", "-m", "Merge pull request #9", case.head_ref)
+    tag_sha = _tag_git(repo, "rev-parse", "HEAD")
+    _tag_git(repo, "tag", case.tag)
+    # Simulate a deleted remote branch: the checkout does not necessarily hold `head` locally.
+    _tag_git(repo, "branch", "-D", case.head_ref)
+    pulls: list[dict[str, object]] = []
+    if case.extra_pr:
+        pulls.append(
+            {
+                "number": 8,
+                "merged_at": "2026-12-19T09:00:00Z",
+                "merge_commit_sha": "0" * 40,
+                "base": {"ref": "main"},
+                "head": {"ref": "unrelated", "sha": "1" * 40, "repo": {"full_name": "example/tpl"}},
+            }
+        )
+    pulls.append(
+        {
+            "number": 9,
+            "merged_at": "2026-12-20T09:00:00Z",
+            "merge_commit_sha": tag_sha,
+            "base": {"ref": case.base_ref},
+            "head": {
+                "ref": case.head_ref,
+                "sha": head,
+                "repo": None if case.head_repo is None else {"full_name": case.head_repo},
+            },
+        }
+    )
+    pulls_json = json.dumps(pulls)
+    head_commit_json = json.dumps({"sha": head, "commit": {"tree": {"sha": head_tree}}})
+    release_cmd = (
+        f"printf %s {json.dumps(case.release_json)!r}"
+        if case.release_json is not None
+        else "exit 1"
+    )
+    # A stand-in for `gh`: answers releases/tags, commits/{sha}/pulls, commits/{head}, and CI runs.
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "gh"
     fake.write_text(
         "#!/bin/sh\n"
         'case "$*" in\n'
+        f'  *"releases/tags/{case.tag}"*) {release_cmd} ;;\n'
+        f'  *"commits/{tag_sha}/pulls?per_page=100"*) printf %s {pulls_json!r} ;;\n'
+        f'  *"commits/{head}"*) printf %s {head_commit_json!r} ;;\n'
         f'  *"workflows/ci.yml/runs"*"head_sha={head}"*) echo 41 ;;\n'
         '  *"runs/41/jobs"*) [ "$GH_FAKE_JOBS" = "Mutation scores" ] && echo 7 ;;\n'
         "esac\n"
@@ -675,13 +726,15 @@ def _ci_check(
         (ROOT / ".github/workflows/standards-release.yml").read_text(encoding="utf-8")
     )
     step = next(s for s in workflow["jobs"]["check"]["steps"] if s.get("name") == _CI_CHECK)
+    gh_out = tmp_path / "github_output.txt"
     env = {
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "HOME": str(tmp_path),
-        "TAG": "v1.3.0",
+        "TAG": case.tag,
         "GH_REPO": "example/tpl",
         "GH_TOKEN": "x",
-        "GH_FAKE_JOBS": jobs,
+        "GH_FAKE_JOBS": case.jobs,
+        "GITHUB_OUTPUT": str(gh_out),
     }
     done = subprocess.run(  # noqa: S603 - the step of the workflow on a temporary repository
         [  # noqa: S607 - bash as on GitHub, with the script of this repository
@@ -701,30 +754,139 @@ def _ci_check(
         text=True,
         check=False,
     )
-    return done.returncode, done.stdout + done.stderr
+    outputs = (
+        dict(
+            line.split("=", 1)
+            for line in gh_out.read_text(encoding="utf-8").splitlines()
+            if "=" in line
+        )
+        if gh_out.is_file()
+        else {}
+    )
+    return done.returncode, done.stdout + done.stderr, outputs
 
 
 def test_the_release_needs_the_green_whole_suite_of_its_pull_request(tmp_path: Path) -> None:
-    code, out = _ci_check(tmp_path)
+    code, out, outputs = _ci_check(tmp_path / "single")
     assert code == 0, out
     assert "ran the whole suite green" in out
+    assert outputs["toolchain_prerelease"] == "false"
+
+    code_multi, out_multi, _ = _ci_check(tmp_path / "multi", _CiCase(extra_pr=True))
+    assert code_multi == 0, out_multi
 
 
 @pytest.mark.parametrize(
-    ("case", "kwargs", "message"),
+    ("label", "case", "message"),
     [
-        ("tag on a commit that is no merge", {"merge": False}, "not the merge commit"),
-        ("release branch behind main", {"behind_main": True}, "did not hold the newest main"),
+        ("tag on a merge commit instead of a squash", _CiCase(squash=False), "squash commit"),
+        ("release branch behind main", _CiCase(behind_main=True), "does not hold the tree"),
+        ("pull request targeting wrong base branch", _CiCase(base_ref="develop"), "release-1.3.0"),
+        ("pull request from another branch", _CiCase(head_ref="other-branch"), "release-1.3.0"),
+        ("pull request from a fork", _CiCase(head_repo="other/tpl"), "release-1.3.0"),
+        ("pull request from a deleted fork", _CiCase(head_repo=None), "release-1.3.0"),
         (
             "pull request without the whole mutation suite",
-            {"jobs": "Check gates"},
+            _CiCase(jobs="Check gates"),
             "No green CI run",
+        ),
+        (
+            "mistagged code pre-release without toolchain marker",
+            _CiCase(tag="v2.0.0-rc.1"),
+            "release-2.0.0-rc.1",
         ),
     ],
 )
 def test_no_release_without_the_whole_suite_for_the_tree_of_its_tag(
-    tmp_path: Path, case: str, kwargs: dict[str, Any], message: str
+    tmp_path: Path, label: str, case: _CiCase, message: str
 ) -> None:
-    code, out = _ci_check(tmp_path, **kwargs)
-    assert code != 0, case
+    code, out, outputs = _ci_check(tmp_path, case)
+    assert code != 0, label
     assert message in out, out
+    assert outputs["toolchain_prerelease"] == "false"
+
+
+def test_toolchain_prerelease_skips_only_when_published_with_marker(tmp_path: Path) -> None:
+    """Published toolchain pre-releases skip cleanly; drafts and real Code-RCs still fail."""
+    published_toolchain = {
+        "draft": False,
+        "prerelease": True,
+        "body": f"{std.TOOLCHAIN_PRERELEASE_MARKER}\n\nPrepared toolchain files.",
+    }
+    code, out, outputs = _ci_check(
+        tmp_path / "ok", _CiCase(tag="v1.4.0-rc.1", release_json=published_toolchain)
+    )
+    assert code == 0, out
+    assert outputs["toolchain_prerelease"] == "true"
+
+    draft_toolchain = {**published_toolchain, "draft": True}
+    code_draft, _, out_draft = _ci_check(
+        tmp_path / "draft", _CiCase(tag="v1.4.0-rc.1", release_json=draft_toolchain)
+    )
+    assert code_draft != 0
+    assert out_draft["toolchain_prerelease"] == "false"
+
+    code_rc = {"draft": False, "prerelease": True, "body": "Regular code release candidate."}
+    code_unmarked, _, out_unmarked = _ci_check(
+        tmp_path / "code-rc", _CiCase(tag="v2.0.0-rc.1", release_json=code_rc)
+    )
+    assert code_unmarked != 0
+    assert out_unmarked["toolchain_prerelease"] == "false"
+
+
+def test_release_version_handles_tags_prereleases_and_workflow_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Version step stays token-free, validates SemVer, and flags prereleases and dry runs."""
+
+    def run_version(
+        ref_name: str, *, event: str = "push", input_version: str = ""
+    ) -> tuple[int, dict[str, str]]:
+        out = tmp_path / f"out-{event}-{ref_name or input_version}.txt"
+        out.unlink(missing_ok=True)
+        monkeypatch.setenv("EVENT_NAME", event)
+        monkeypatch.setenv("REF_NAME", ref_name)
+        monkeypatch.setenv("INPUT_VERSION", input_version)
+        monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+        code = rel.release_version()
+        pairs = (
+            dict(
+                line.split("=", 1)
+                for line in out.read_text(encoding="utf-8").splitlines()
+                if "=" in line
+            )
+            if out.is_file()
+            else {}
+        )
+        return code, pairs
+
+    code, out_stable = run_version("v1.3.0")
+    assert code == 0
+    assert out_stable == {
+        "version": "1.3.0",
+        "tag": "v1.3.0",
+        "publish": "true",
+        "prerelease": "false",
+    }
+
+    code, out_pre = run_version("v1.4.0-rc.1")
+    assert code == 0
+    assert out_pre == {
+        "version": "1.4.0-rc.1",
+        "tag": "v1.4.0-rc.1",
+        "publish": "true",
+        "prerelease": "true",
+    }
+
+    code, out_dry = run_version("", event="workflow_dispatch", input_version="2.0.0-rc.1")
+    assert code == 0
+    assert out_dry == {
+        "version": "2.0.0-rc.1",
+        "tag": "v2.0.0-rc.1",
+        "publish": "false",
+        "prerelease": "true",
+    }
+
+    code_bad, _ = run_version("v1.0.0;id")
+    assert code_bad == 1
+    assert rel.pep440_version(std.parse_version("1.4.0-rc.01")) == "1.4.0rc1"

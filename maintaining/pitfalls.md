@@ -141,10 +141,12 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 
 ## Build and toolchain
 
-- **New toolchain files on another computer.** What `scripts/update_toolchain update` newly downloads (a browser after a
-  package round) is attached to no release until the next one; `fetch` takes the file of the old release and reports it
-  as damaged. Load it from its `source` address in `config/build/targets.toml`, check it against its SHA-256 and size,
-  then `scripts/update_toolchain verify`.
+- **New toolchain files before a release.** Never download `from = "release"` files directly from their upstream
+  `source` URL in CI or on another machine: every archived file is fetched once during development and then comes
+  exclusively from our own releases. Run `scripts/update_toolchain check-released` after `update` or `add`; if any
+  `from = "release"` file is not yet in a published release, publish a SemVer pre-release with the owner's confirmation
+  (`scripts/update_toolchain prerelease v<next>-rc.1 --confirm`), and `scripts/update_toolchain fetch` picks it up
+  automatically everywhere (CI, release pull requests, and other machines).
 - **An honest build time** comes only from `docker compose build --no-cache --pull` in a fresh clone; then count the
   `CACHED` lines in the log. The build cache is limited; a full disk shows as strange errors first.
 - **BuildKit** loads the base image into its own cache, not into `docker images`: a script that needs it locally pulls

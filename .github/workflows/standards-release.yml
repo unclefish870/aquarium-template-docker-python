@@ -1,6 +1,7 @@
 # Template-only workflow for Aquarium standards releases (SET-04, REL-08, REL-12).
 # Removed from user projects during M1-S1 setup (`scripts/prune --template-only`).
-# Triggered by a SemVer tag `vX.Y.Z` (never `toolchain-*`) or manually as a validation dry-run.
+# Triggered by a SemVer tag `vX.Y.Z` (including SemVer pre-releases; published toolchain pre-releases carrying the
+# toolchain marker skip cleanly without creating a draft) or manually as a validation dry-run.
 #
 # The gates run before the tag, in the CI of the release pull request on both architectures (`scripts/gates full`,
 # `scripts/gates mutation --all`); this workflow checks that this run was green for the tree of the tag, checks the
@@ -42,7 +43,7 @@ jobs:
       actions: read # find the green CI run of the release pull request
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
-      publish: ${{ steps.meta.outputs.publish }}
+      publish: ${{ steps.meta.outputs.publish == 'true' && steps.pr.outputs.toolchain_prerelease != 'true' }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
       notes: ${{ steps.notes.outputs.notes }}
     steps:
@@ -66,6 +67,7 @@ jobs:
         run: python3 scripts/standards_release.py version
 
       - name: Check that the release pull request ran the whole suite green
+        id: pr
         if: steps.meta.outputs.publish == 'true'
         env:
           TAG: ${{ steps.meta.outputs.tag }}
@@ -74,12 +76,14 @@ jobs:
         run: python3 scripts/standards_release.py pr-green
 
       - name: Validate standards version, skill checksums and migration notes
+        if: steps.pr.outputs.toolchain_prerelease != 'true'
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: python3 scripts/standards_release.py check --version "$VERSION"
 
       - name: Render release notes
         id: notes
+        if: steps.pr.outputs.toolchain_prerelease != 'true'
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           GH_TOKEN: ${{ github.token }} # read the author and pull request of each change
