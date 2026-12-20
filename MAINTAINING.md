@@ -55,18 +55,20 @@ needs no approval of a second person; once there are several maintainers, `CODEO
 
 An agent works for one maintainer, inside a piece of work whose scope that maintainer approved in its issue:
 
-- **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, and merge when
-  the required checks are green, once the message passes `check_commit.py` and the pull request `check_pr.py`.
+- **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, and merge
+  with squash and merge (`gh pr merge <n> --squash --delete-branch`) when the required checks are green, once the
+  message passes `check_commit.py` and the pull request `check_pr.py`.
   When a test or a CI run on `main` fails, the agent runs the full fix loop automatically without waiting for a new
   approval: open a labeled `bug` issue, create a `fix-…` branch from `main`, find and prove the root cause locally,
-  fix it with a test, verify locally, commit, push, open the pull request, get CI green, merge with a merge commit,
-  run `after_merge.py`, wait for the merge run on `main` to turn green, and only then continue with the next step
-  (such as a release); a failure on an already open branch is fixed directly on that branch. The owner's confirmation
-  is still required if the fix would touch a gated area below (architecture, scope, security, license, release, or an
-  irreversible change).
-- **With the owner's confirmation, each one by itself:** every release (before the tag and before it is published);
-  repository settings, rulesets, visibility, secrets, creating or changing the repository's label definitions
-  (assigning existing labels to an issue is normal work); a push to the container registry.
+  fix it with a test, verify locally, commit, push, open the pull request, get CI green, merge with squash and merge
+  (`gh pr merge <n> --squash --delete-branch`), run `after_merge.py --pr <n>`, wait for the merge run on `main` to turn
+  green, and only then continue with the next step (such as a release); a failure on an already open branch is fixed
+  directly on that branch. The owner's confirmation is still required if the fix would touch a gated area below
+  (architecture, scope, security, license, release, or an irreversible change).
+- **With the owner's confirmation, each one by itself:** every release and pre-release (before the tag, before
+  `scripts/update_toolchain prerelease --confirm`, before `release --confirm`, and before publishing); repository
+  settings, rulesets, visibility, secrets, creating or changing the repository's label definitions (assigning existing
+  labels to an issue is normal work); a push to the container registry.
 - **Delete:** only branches it merged, and its own throwaway things (temporary folders, its own Docker containers,
   images and volumes). Deleting a file inside a pull request is ordinary work. Everything else is confirmed first:
   releases, tags, packages and images in the registry, issues, branches that are not merged, data.
@@ -104,15 +106,20 @@ important lives only in an agent's memory: it belongs in the repository or in th
 4. **Work.** Tests first: a bug is shown by a test that fails without the fix. Documentation, rules and their
    generated files change in the same pull request as the code. Run the tests a change touches while working, once;
    the large runs belong to the release branch ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
-5. **Commit.** One commit per piece of work, unless the maintainer sets otherwise. The message is English, in the form
-   of every project (GIT-08: Conventional Commits, a subject of at most 72 characters that starts in lowercase and
-   does not end with a period), then a blank line and a body of lines of at most 72 characters: what and why, then the
-   main parts as a list; one or two sentences for a small commit. Never a line that credits an AI tool. The
-   `commit-msg` hook runs `python3 scripts/maintain/check_commit.py`; run it on the message before the commit.
-6. **Pull request.** The title has the form of a commit subject; the description has the sections `## What and why`,
-   `## Changes` and `## Checks` ([the template](.github/pull_request_template.md)). The checks are those that matter:
-   the gates with their level and architecture, mutation testing, the tests that prove the change; never checks that
-   only read texts. `python3 scripts/maintain/check_pr.py` checks title, branch and description.
+5. **Commit.** One commit per piece of work, unless the maintainer sets otherwise (a fix found on an open branch
+   adds its own clean commit there). The message is English, in the form of every project (GIT-08: Conventional
+   Commits, a subject of at most 72 characters that starts in lowercase and does not end with a period), then a blank
+   line and a body of lines of at most 72 characters: what and why, then the main parts as a list; one or two
+   sentences for a small commit. Never a line that credits an AI tool. The `commit-msg` hook runs
+   `python3 scripts/maintain/check_commit.py`; run it on the message before the commit. After any change to
+   `config/build/targets.toml`, run `scripts/update_toolchain check-released` before pushing so a needed SemVer
+   pre-release (`vX.Y.Z-rc.N`) is caught immediately ([maintaining/packages.md](maintaining/packages.md)).
+6. **Pull request.** The title has the form of a commit subject (GIT-08) — under squash and merge, GitHub uses the
+   pull request title plus `(#<n>)` as the commit subject on `main` and places the branch's commit details in the
+   commit body. The description has the sections `## What and why` (with `Closes #<n>`), `## Changes` and `## Checks`
+   ([the template](.github/pull_request_template.md)). The checks are those that matter: the gates with their level
+   and architecture, mutation testing, the tests that prove the change; never checks that only read texts.
+   `python3 scripts/maintain/check_pr.py` checks title, branch and description.
    **The CI's time is a fixed rule, in three stages.** A pull request runs the short check, aiming at 5 minutes, at most
    10: on x86-64 and ARM64, the fast gates and the unit, contract and structural tests, no integration tests and no
    mutation testing. A push to `main`, after a merge, runs `check` over everything but the pruned program, with the stress
@@ -133,9 +140,12 @@ important lives only in an agent's memory: it belongs in the repository or in th
    account: a push is made once the change is green locally.
 7. **Review.** A change to rules or documents gets an independent review before its merge: an agent in a fresh
    context that sees only the change, or a second person.
-8. **Merge.** Always with "Create a merge commit", never squash or rebase: the commits of the steps with their
-   descriptions and pull request numbers make up the release page. Then
-   `python3 scripts/maintain/after_merge.py` checks the merge, brings `main` up to date and deletes the branch.
+8. **Merge.** Always with "Squash and merge" (`gh pr merge <n> --squash --delete-branch`), never a merge commit or
+   rebase: `main` stays linear, every commit carries the clickable `(#<n>)` pull request number in its subject
+   ("Pull request title and commit details"), and the individual commits stay in the body and in the linked pull
+   request. GitHub also has "Automatically delete head branches" enabled. Then
+   `python3 scripts/maintain/after_merge.py --pr <n>` verifies the squash merge, brings `main` up to date, deletes any
+   remaining local branch, and lists fixed issues of other people waiting for a reply.
 9. **Reply.** An issue someone else opened (anyone without write access) that the pull request fixed gets a short,
    friendly reply: thanks for the report, in one or two sentences what was fixed, the pull request, and the release it
    ships with (the next one, until it is out). Plain words, no list of changes, nothing promised beyond the fix. Then
@@ -170,9 +180,12 @@ steps (`### Code changes`). A security fix of a package never waits for the usua
 
 The owner keeps the repository's settings so:
 
-- A ruleset for `main`: no direct push, only branches and pull requests, the required status check `CI status` of
-  `ci.yml` green before a merge, no force push, no deletion. A ruleset for the release tags `v*`: only the owner sets
-  them.
+- Repository settings (*General → Pull Requests*): only "Allow squash merging" enabled with default squash message
+  "Pull request title and commit details" (`PR_TITLE` + `COMMIT_MESSAGES`), and "Automatically delete head branches"
+  enabled.
+- A ruleset for `main`: no direct push, only pull requests merged by squash and merge (`allowed_merge_methods: squash`),
+  the required status check `CI status` of `ci.yml` green before a merge, no force push, no deletion. A ruleset for the
+  release tags `v*`: only the owner sets them.
 - The public has read access; contributions come through forks and pull requests. Workflows of a pull request from a
   fork run only after a maintainer approved them.
 - No workflow uses `pull_request_target` together with a checkout of the pull request's code; zizmor checks the

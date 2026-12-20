@@ -227,6 +227,36 @@ def test_check_offers_update_respects_declined_and_offers_newer_version(tmp_path
     assert str(pre_res.latest) == "2.0.0-beta.1"
     assert pre_res.kind == "major"
 
+    # A SemVer toolchain pre-release is skipped even when --include-prerelease is passed.
+    toolchain_only = [
+        *[rel for rel in releases if not rel.prerelease],
+        std.ReleaseInfo(
+            std.parse_version("1.3.0-rc.1"),
+            "v1.3.0-rc.1",
+            "https://example/1.3-rc1",
+            "<!-- aquarium:toolchain-prerelease -->\n\nPrepared toolchain files.",
+            True,
+        ),
+    ]
+    skip_res = std.check_updates(
+        project, include_prerelease=True, fetcher=lambda _repo: toolchain_only
+    )
+    assert str(skip_res.latest) == "1.2.0"
+
+    # A stable release mentioning the marker in its notes is still offered normally.
+    stable_with_marker = [
+        *toolchain_only,
+        std.ReleaseInfo(
+            std.parse_version("1.3.0"),
+            "v1.3.0",
+            "https://example/1.3",
+            "Documents <!-- aquarium:toolchain-prerelease --> in release notes.",
+            False,
+        ),
+    ]
+    stable_res = std.check_updates(project, fetcher=lambda _repo: stable_with_marker)
+    assert str(stable_res.latest) == "1.3.0"
+
 
 def test_check_handles_disabled_and_offline_gracefully(tmp_path: Path) -> None:
     project = _make_project(tmp_path / "proj", "1.0.0", update_check=False)

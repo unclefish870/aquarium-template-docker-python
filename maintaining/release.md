@@ -43,7 +43,7 @@ of its pull request; only a newer run of the same event replaces a canceled one.
 (`scripts/prune.py --template-only`, part of the setup step) gives a project one group for both. The pull request of a
 release branch `release-X.Y.Z` of the repository itself runs `full` on both architectures and `scripts/gates mutation
 --all` in 18 parallel shards, checked against the combined 80%, aiming at 45 minutes, at most 60; `full` started by hand
-does the same. `standards-release.yml` creates a release only for the merge commit of a release branch that held the
+does the same. `standards-release.yml` creates a release only for the squashed commit of a release branch that held the
 newest `main` and whose head ran that whole suite green.
 
 | | The Aquarium template's own repository | A project made from the template |
@@ -82,9 +82,18 @@ Before every release comes a preparation branch with its own pull request. It ho
    needs a push to the registry, and with it the owner's confirmation.
 2. **Every open Dependabot alert** of the repository (Security → Dependabot): read, fix, and after the merge check
    that GitHub closed it; otherwise close it with a link to the pull request.
-3. Then `scripts/update_toolchain update`, `scripts/licenses generate`, and the checks of every branch:
-   `scripts/gates fast`, before the commit `scripts/gates check`. The full gates and mutation testing run in the
-   CI of the release pull request.
+3. Then `scripts/update_toolchain update`, `scripts/update_toolchain check-released`, `scripts/licenses generate`,
+   and the checks of every branch: `scripts/gates fast`, before the commit `scripts/gates check`. The full gates and
+   mutation testing run in the CI of the release pull request.
+   **Automatic pre-release check (mandatory):** `scripts/update_toolchain check-released` checks every
+   `from = "release"` file in `config/build/targets.toml` across all architectures against the published releases and
+   SemVer pre-releases (`vX.Y.Z-rc.N`). When it exits 0, all archived files are already published and no pre-release is
+   needed. When it exits 1 (for example after a Playwright browser update, a `sqlite-multiwriter` update, or a new
+   self-provided wheel), a SemVer pre-release is required **before pushing the pull request** (CI never downloads
+   `from = "release"` files from upstream sources): show `scripts/update_toolchain prerelease v<next>-rc.1`, get the
+   owner's confirmation, and publish it with `scripts/update_toolchain prerelease v<next>-rc.1 --confirm` (marked as a
+   pre-release, never latest, never offered as a standards update). Then rerun `scripts/update_toolchain check-released`
+   to confirm exit 0 before pushing.
 
 How packages are updated is in [packages.md](packages.md).
 
@@ -110,6 +119,9 @@ request; then only the red test and the stages that never ran are repeated, noth
    - `python3 scripts/standards_release.py check --version X.Y.Z`: the versions, the rules summary, `SHA256SUMS`, the
      changelog sections. It checks against `HEAD`; before the commit, run it in a throwaway clone with a trial commit
      of the working tree;
+   - `scripts/update_toolchain check-released`: confirms that every `from = "release"` file across all architectures is
+     already present in a published release or SemVer pre-release (exit 0; if exit 1, publish a SemVer pre-release
+     `vX.Y.Z-rc.N` with the owner's confirmation first);
    - the client configurations in `docs/mcp.md` against their makers' documentation (MCP-06);
    - the pictures of the README, only when a change affects them (the logo, colors, fonts, a page they show):
      `python3 scripts/maintain/readme_pictures.py all`, and every picture looked at. A mistake in a picture is fixed as
@@ -126,12 +138,17 @@ request; then only the red test and the stages that never ran are repeated, noth
 
 ## 3. Publishing
 
-With the owner's confirmation, after the release pull request is merged:
+With the owner's confirmation, after the release pull request is merged with squash and merge
+(`gh pr merge <n> --squash --delete-branch`), cleaned up with `python3 scripts/maintain/after_merge.py --pr <n>`, and
+its merge CI run on `main` is green:
 
-1. The tag `vX.Y.Z` on the merge commit of the release pull request, never `toolchain-*`. The workflow
-   `standards-release.yml` checks that the CI of that pull request ran the whole suite green for the same tree, checks
-   the tag again and creates the release as a **draft** with its page (logo, two sentences, highlights,
-   "What's Changed", the attachments, "Verify", "Release checks").
+1. Set the SemVer tag `vX.Y.Z` on the squashed commit of the release pull request on `main` and push only that single
+   tag (never `--tags`, never non-SemVer tag names). The workflow `standards-release.yml` checks that the squashed
+   commit belongs to `release-X.Y.Z`, holds the exact tree tested by the pull request's green CI run (including
+   `Mutation scores`), checks the versions and creates the release as a **draft** with its page (logo, two sentences,
+   highlights, "What's Changed", the attachments, "Verify", "Release checks"). Published toolchain pre-releases
+   (`vX.Y.Z-rc.N` created by `scripts/update_toolchain prerelease` carrying the toolchain marker) skip
+   `standards-release.yml` cleanly; code pre-releases without that marker still run the full checks.
 2. `scripts/update_toolchain release vX.Y.Z` shows the attachments; with the owner's confirmation `--confirm`
    attaches them to the draft and checks every one. The toolchain, the license sources and the SBOMs go bundled with
    every release.

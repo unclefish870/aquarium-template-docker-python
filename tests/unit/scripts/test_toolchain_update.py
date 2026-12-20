@@ -1105,6 +1105,743 @@ def test_fetch_loads_every_file_it_can_and_counts_the_ones_it_cannot(tmp_path: P
     assert sorted(path.name for path in browsers.iterdir()) == ["there.zip"]
 
 
+def _make_tar(archive: Path, files: dict[str, bytes]) -> tuple[int, str]:
+    """Create a plain tar archive with relative member paths; return (size, sha256)."""
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "w") as tar:
+        for arcname, content in files.items():
+            info = tarfile.TarInfo(name=arcname)
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
+    data = archive.read_bytes()
+    return len(data), hashlib.sha256(data).hexdigest()
+
+
+def _setup_shell_project(
+    tmp_path: Path,
+    *,
+    project_version: str,
+    entries: list[dict[str, object]],
+    releases: dict[str, dict[str, object]],
+    project_name: str = "aquarium",
+) -> tuple[Path, Path, Path]:
+    """Build a throwaway project with scripts/update_toolchain and a fake `gh` CLI."""
+    project = tmp_path / "project"
+    (project / "scripts").mkdir(parents=True)
+    shutil.copy(toolchain.ROOT / "scripts" / "update_toolchain", project / "scripts")
+    (project / "scripts" / "mirror_images").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (project / "scripts" / "mirror_images").chmod(0o755)
+    (project / "pyproject.toml").write_text(
+        f'[project]\nname = "{project_name}"\nversion = "{project_version}"\n', encoding="utf-8"
+    )
+    blocks = "".join(_block(**entry) for entry in entries)
+    (project / "config" / "build").mkdir(parents=True)
+    (project / "config" / "build" / "targets.toml").write_text(HEAD + blocks, encoding="utf-8")
+
+    store = tmp_path / "gh_store"
+    store.mkdir()
+    state_file = store / "state.json"
+    assets_root = store / "assets"
+    assets_root.mkdir()
+    serializable: dict[str, dict[str, object]] = {}
+    for tag, spec in releases.items():
+        tag_dir = assets_root / tag
+        tag_dir.mkdir(parents=True)
+        asset_map: dict[str, dict[str, object]] = {}
+        raw_assets = spec.get("assets", {})
+        assert isinstance(raw_assets, dict)
+        for asset_name, payload in raw_assets.items():
+            assert isinstance(payload, bytes)
+            (tag_dir / asset_name).write_bytes(payload)
+            asset_map[asset_name] = {
+                "size": len(payload),
+                "digest": "sha256:" + hashlib.sha256(payload).hexdigest(),
+            }
+        serializable[tag] = {
+            "isDraft": bool(spec.get("isDraft", False)),
+            "isLatest": bool(spec.get("isLatest", False)),
+            "isPrerelease": bool(spec.get("isPrerelease", False)),
+            "title": str(spec.get("title", "")),
+            "body": str(spec.get("body", "")),
+            "assets": asset_map,
+        }
+    state_file.write_text(json.dumps(serializable), encoding="utf-8")
+
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    gh_script = tools / "gh"
+    gh_script.write_text(
+        f"#!{sys.executable}\n"
+        "import hashlib, json, os, re, shutil, sys\n"
+        "from pathlib import Path\n"
+        f"STATE = Path({str(state_file)!r})\n"
+        f"ASSETS = Path({str(assets_root)!r})\n"
+        "LOG = STATE.parent / 'calls.log'\n"
+        "args = sys.argv[1:]\n"
+        "with LOG.open('a', encoding='utf-8') as f: f.write(' '.join(args) + '\\n')\n"
+        "data = json.loads(STATE.read_text(encoding='utf-8'))\n"
+        "def save(): STATE.write_text(json.dumps(data), encoding='utf-8')\n"
+        "def flag(name, default=''):\n"
+        "    if name in args:\n"
+        "        i = args.index(name)\n"
+        "        return args[i + 1] if i + 1 < len(args) else ''\n"
+        "    return default\n"
+        "def asset_of(name): return re.sub(r'[^A-Za-z0-9._+-]', '.', name)\n"
+        "if args[:2] == ['auth', 'status']:\n"
+        "    sys.exit(0)\n"
+        "if os.environ.get('GH_FAKE_FAIL') and args[:1] == ['release']:\n"
+        "    sys.stderr.write('HTTP 503: upstream error\\n')\n"
+        "    sys.exit(1)\n"
+        "if args[:2] == ['release', 'list']:\n"
+        "    items = []\n"
+        "    for tag, info in data.items():\n"
+        "        if '--exclude-drafts' in args and info['isDraft']: continue\n"
+        "        items.append({\n"
+        "            'tagName': tag,\n"
+        "            'isLatest': info['isLatest'],\n"
+        "            'isPrerelease': info['isPrerelease'],\n"
+        "        })\n"
+        "    jq = flag('--jq')\n"
+        "    if '\\\\t' in jq or '\\t' in jq:\n"
+        "        for it in items:\n"
+        "            la = 'true' if it['isLatest'] else 'false'\n"
+        "            pr = 'true' if it['isPrerelease'] else 'false'\n"
+        "            print(f\"{it['tagName']}\\t{la}\\t{pr}\")\n"
+        "    else:\n"
+        "        print(json.dumps(items))\n"
+        "    sys.exit(0)\n"
+        "if args[:2] == ['release', 'view']:\n"
+        "    tag = args[2]\n"
+        "    if tag not in data:\n"
+        "        sys.stderr.write('release not found\\n')\n"
+        "        sys.exit(1)\n"
+        "    jq = flag('--jq')\n"
+        "    if jq == '.isDraft':\n"
+        "        print('true' if data[tag]['isDraft'] else 'false')\n"
+        "    elif jq == '.isPrerelease':\n"
+        "        print('true' if data[tag]['isPrerelease'] else 'false')\n"
+        "    elif jq == '.body':\n"
+        "        print(data[tag]['body'])\n"
+        "    elif jq == '.apiUrl':\n"
+        "        print(f'https://api.github.com/repos/owner/repo/releases/{tag}')\n"
+        "    else:\n"
+        "        print(json.dumps(data[tag]))\n"
+        "    sys.exit(0)\n"
+        "if args[:2] == ['release', 'download']:\n"
+        "    tag = args[2]\n"
+        "    pattern = flag('-p')\n"
+        "    out = Path(flag('-O'))\n"
+        "    src = ASSETS / tag / pattern\n"
+        "    if tag not in data or not src.is_file():\n"
+        "        sys.stderr.write('release not found\\n')\n"
+        "        sys.exit(1)\n"
+        "    out.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    shutil.copyfile(src, out)\n"
+        "    sys.exit(0)\n"
+        "if args[:2] == ['release', 'create']:\n"
+        "    tag = args[2]\n"
+        "    data[tag] = {\n"
+        "        'isDraft': '--draft' in args,\n"
+        "        'isLatest': '--latest=false' not in args and '--prerelease' not in args,\n"
+        "        'isPrerelease': '--prerelease' in args,\n"
+        "        'title': flag('--title'),\n"
+        "        'body': flag('--notes'),\n"
+        "        'assets': {},\n"
+        "    }\n"
+        "    (ASSETS / tag).mkdir(parents=True, exist_ok=True)\n"
+        "    save()\n"
+        "    sys.exit(0)\n"
+        "if args[:2] == ['release', 'upload']:\n"
+        "    tag = args[2]\n"
+        "    i = 3\n"
+        "    files = []\n"
+        "    while i < len(args):\n"
+        "        if args[i] in ('-R',):\n"
+        "            i += 2\n"
+        "        elif args[i].startswith('-'):\n"
+        "            i += 1\n"
+        "        else:\n"
+        "            files.append(Path(args[i])); i += 1\n"
+        "    for f in files:\n"
+        "        aname = asset_of(f.name)\n"
+        "        dst = ASSETS / tag / aname\n"
+        "        shutil.copyfile(f, dst)\n"
+        "        raw = dst.read_bytes()\n"
+        "        dig = 'sha256:' + hashlib.sha256(raw).hexdigest()\n"
+        "        data[tag]['assets'][aname] = {'size': len(raw), 'digest': dig}\n"
+        "    save()\n"
+        "    sys.exit(0)\n"
+        "if args[:2] == ['release', 'edit']:\n"
+        "    tag = args[2]\n"
+        "    if '--draft=false' in args: data[tag]['isDraft'] = False\n"
+        "    if '--prerelease' in args: data[tag]['isPrerelease'] = True\n"
+        "    if '--latest=false' in args: data[tag]['isLatest'] = False\n"
+        "    save()\n"
+        "    sys.exit(0)\n"
+        "if args[:1] == ['api']:\n"
+        "    path = next(a for a in args[1:] if not a.startswith('-') and 'releases/' in a)\n"
+        "    tag = path.split('releases/')[1].split('/')[0]\n"
+        "    for name, meta in data[tag]['assets'].items():\n"
+        "        print(f\"{name} {meta['size']} {meta['digest']}\")\n"
+        "    sys.exit(0)\n"
+        "sys.stderr.write(f'unexpected gh call: {args}\\n')\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    gh_script.chmod(0o755)
+    return project, tools, state_file
+
+
+def _run_ut(
+    project: Path, tools: Path, *cmd: str, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    env = {"PATH": f"{tools}:/usr/bin:/bin", "HOME": str(project)}
+    if extra_env:
+        env.update(extra_env)
+    return subprocess.run(  # noqa: S603 - copied script, fixed args
+        [shutil.which("bash") or "bash", "scripts/update_toolchain", *cmd],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_fetch_falls_back_to_latest_release_when_version_is_not_published_yet(
+    tmp_path: Path,
+) -> None:
+    """REL-01: on a release PR before v1.3.0 exists, fetch loads unchanged files once per tag."""
+    browser = b"chrome-160-bytes"
+    tool = b"multiwriter-0.6.5-bytes"
+    bundle_path = tmp_path / "aquarium-v1.2.1-toolchain-x86-64.tar"
+    _, bundle_sha = _make_tar(
+        bundle_path,
+        {"browsers/chrome.zip": browser, "tools/mw-0.6.5.tar.gz": tool},
+    )
+    sums = f"{bundle_sha}  aquarium-v1.2.1-toolchain-x86-64.tar\n".encode()
+    entries = [
+        {
+            "name": "chrome.zip",
+            "kind": "browser",
+            "arch": "x86_64",
+            "sha256": hashlib.sha256(browser).hexdigest(),
+            "size": len(browser),
+            "source": "https://unreachable.invalid/chrome.zip",
+            "from": "release",
+        },
+        {
+            "name": "mw-0.6.5.tar.gz",
+            "kind": "tool",
+            "arch": "any",
+            "sha256": hashlib.sha256(tool).hexdigest(),
+            "size": len(tool),
+            "source": "https://unreachable.invalid/mw.tar.gz",
+            "from": "release",
+        },
+    ]
+    project, tools, state_file = _setup_shell_project(
+        tmp_path,
+        project_version="1.3.0",
+        entries=entries,
+        releases={
+            "v1.2.1": {
+                "isLatest": True,
+                "assets": {
+                    "aquarium-v1.2.1-toolchain-x86-64.tar": bundle_path.read_bytes(),
+                    "SHA256SUMS": sums,
+                },
+            }
+        },
+    )
+
+    done = _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    assert done.returncode == 0, done.stderr
+    assert done.stderr.count("not published yet") == 1
+    assert "v1.3.0" in done.stderr and "v1.2.1" in done.stderr
+    assert (project / "toolchain/browsers/chrome.zip").read_bytes() == browser
+    assert (project / "toolchain/tools/mw-0.6.5.tar.gz").read_bytes() == tool
+    # Cache proof: across 2 files, release view and release list each run only once.
+    calls = (state_file.parent / "calls.log").read_text(encoding="utf-8").splitlines()
+    assert sum(1 for c in calls if c.startswith("release view ")) == 1
+    assert sum(1 for c in calls if c.startswith("release list ")) == 1
+
+    # With --release-only, fallback is refused so a missing release fails loudly.
+    shutil.rmtree(project / "toolchain")
+    strict = _run_ut(project, tools, "fetch", "--arch", "x86_64", "--release-only")
+    assert strict.returncode == 1
+    assert not (project / "toolchain/browsers/chrome.zip").exists()
+
+
+def test_fetch_loads_updated_file_from_semver_prerelease_without_touching_upstream(
+    tmp_path: Path,
+) -> None:
+    """REL-01: unchanged files come from v1.3.0; updated or bundled RC files from pre-releases."""
+    browser = b"chrome-160-bytes"
+    old_mw = b"multiwriter-0.6.5"
+    new_mw = b"multiwriter-0.7.0-controlled"
+    extra_model = b"bundled-rc-model-bytes"
+    bundle_130 = tmp_path / "aquarium-v1.3.0-toolchain-x86-64.tar"
+    _, bundle_130_sha = _make_tar(
+        bundle_130,
+        {"browsers/chrome.zip": browser, "tools/mw-0.6.5.tar.gz": old_mw},
+    )
+    bundle_rc2 = tmp_path / "aquarium-v1.4.0-rc.2-toolchain-x86-64.tar"
+    _, bundle_rc2_sha = _make_tar(bundle_rc2, {"models/extra.bin": extra_model})
+    sums_130 = f"{bundle_130_sha}  aquarium-v1.3.0-toolchain-x86-64.tar\n".encode()
+    sums_rc1 = f"{hashlib.sha256(new_mw).hexdigest()}  mw-0.7.0.tar.gz\n".encode()
+    sums_rc2 = f"{bundle_rc2_sha}  aquarium-v1.4.0-rc.2-toolchain-x86-64.tar\n".encode()
+    entries = [
+        {
+            "name": "chrome.zip",
+            "kind": "browser",
+            "arch": "x86_64",
+            "sha256": hashlib.sha256(browser).hexdigest(),
+            "size": len(browser),
+            "source": "https://unreachable.invalid/chrome.zip",
+            "from": "release",
+        },
+        {
+            "name": "mw-0.7.0.tar.gz",
+            "kind": "tool",
+            "arch": "any",
+            "sha256": hashlib.sha256(new_mw).hexdigest(),
+            "size": len(new_mw),
+            "source": "https://unreachable.invalid/mw-0.7.0.tar.gz",
+            "from": "release",
+        },
+        {
+            "name": "extra.bin",
+            "kind": "model",
+            "arch": "x86_64",
+            "sha256": hashlib.sha256(extra_model).hexdigest(),
+            "size": len(extra_model),
+            "source": "https://unreachable.invalid/extra.bin",
+            "from": "release",
+        },
+    ]
+    project, tools, _ = _setup_shell_project(
+        tmp_path,
+        project_version="1.3.0",
+        entries=entries,
+        releases={
+            "v1.4.0-rc.2": {
+                "isPrerelease": True,
+                "assets": {
+                    "aquarium-v1.4.0-rc.2-toolchain-x86-64.tar": bundle_rc2.read_bytes(),
+                    "SHA256SUMS": sums_rc2,
+                },
+            },
+            "v1.4.0-rc.1": {
+                "isPrerelease": True,
+                "body": "<!-- aquarium:toolchain-prerelease -->\n",
+                "assets": {"mw-0.7.0.tar.gz": new_mw, "SHA256SUMS": sums_rc1},
+            },
+            "v1.3.0": {
+                "isLatest": True,
+                "assets": {
+                    "aquarium-v1.3.0-toolchain-x86-64.tar": bundle_130.read_bytes(),
+                    "SHA256SUMS": sums_130,
+                },
+            },
+        },
+    )
+
+    done = _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    assert done.returncode == 0, done.stderr
+    assert (project / "toolchain/browsers/chrome.zip").read_bytes() == browser
+    assert (project / "toolchain/tools/mw-0.7.0.tar.gz").read_bytes() == new_mw
+    assert (project / "toolchain/models/extra.bin").read_bytes() == extra_model
+
+
+def test_check_released_and_prerelease_publish_only_unreleased_files(tmp_path: Path) -> None:
+    """REL-01, REL-02: check-released finds gaps; prerelease publishes only missing files."""
+    browser = b"chrome-160-bytes"
+    new_mw = b"multiwriter-0.7.0~rc1-controlled"
+    listing_130 = json.dumps(
+        [
+            {
+                "file": "chrome.zip",
+                "size": len(browser),
+                "sha256": hashlib.sha256(browser).hexdigest(),
+            }
+        ]
+    ).encode()
+    sums_130 = f"{hashlib.sha256(listing_130).hexdigest()}  myproj-v1.3.0-toolchain.json\n".encode()
+    entries = [
+        {
+            "name": "chrome.zip",
+            "kind": "browser",
+            "arch": "x86_64",
+            "sha256": hashlib.sha256(browser).hexdigest(),
+            "size": len(browser),
+            "source": "https://example.invalid/chrome.zip",
+            "from": "release",
+        },
+        {
+            "name": "mw-0.7.0~rc1.tar.gz",
+            "kind": "tool",
+            "arch": "any",
+            "sha256": hashlib.sha256(new_mw).hexdigest(),
+            "size": len(new_mw),
+            "source": "https://example.invalid/mw.tar.gz",
+            "from": "release",
+        },
+    ]
+    project, tools, state_file = _setup_shell_project(
+        tmp_path,
+        project_name="myproj",
+        project_version="1.3.0",
+        entries=entries,
+        releases={
+            "v1.3.0": {
+                "isLatest": True,
+                "assets": {
+                    "myproj-v1.3.0-toolchain.json": listing_130,
+                    "SHA256SUMS": sums_130,
+                },
+            }
+        },
+    )
+    (project / "toolchain/tools").mkdir(parents=True)
+    (project / "toolchain/tools/mw-0.7.0~rc1.tar.gz").write_bytes(new_mw)
+
+    # Before prerelease: check-released exits 1 and names only the unreleased file.
+    before = _run_ut(project, tools, "check-released")
+    assert before.returncode == 1
+    assert "mw-0.7.0~rc1.tar.gz" in before.stderr
+    assert "chrome.zip" not in before.stderr
+
+    # Dry run without --confirm prints only the missing file and changes nothing.
+    preview = _run_ut(project, tools, "prerelease", "v1.4.0-rc.1")
+    assert preview.returncode == 0, preview.stderr
+    assert "mw-0.7.0~rc1.tar.gz" in preview.stderr
+    assert "chrome.zip" not in preview.stderr
+    assert "v1.4.0-rc.1" not in json.loads(state_file.read_text(encoding="utf-8"))
+
+    # With --confirm: publishes v1.4.0-rc.1 with dynamic project title, marker, and sanitized `~`.
+    published = _run_ut(project, tools, "prerelease", "v1.4.0-rc.1", "--confirm")
+    assert published.returncode == 0, published.stderr
+    rc1 = json.loads(state_file.read_text(encoding="utf-8"))["v1.4.0-rc.1"]
+    assert (rc1["isDraft"], rc1["isPrerelease"], rc1["isLatest"]) == (False, True, False)
+    assert rc1["title"] == "myproj v1.4.0-rc.1 (toolchain pre-release)"
+    assert "<!-- aquarium:toolchain-prerelease -->" in rc1["body"]
+    assert sorted(rc1["assets"].keys()) == ["SHA256SUMS", "mw-0.7.0.rc1.tar.gz"]
+
+    # Already published tag is rejected even in dry-run.
+    again = _run_ut(project, tools, "prerelease", "v1.4.0-rc.1")
+    assert again.returncode == 1
+    assert "already published" in again.stderr
+
+    # After prerelease: check-released exits 0, and fetch loads the `~` filename cleanly.
+    assert _run_ut(project, tools, "check-released").returncode == 0
+    (project / "toolchain/tools/mw-0.7.0~rc1.tar.gz").unlink()
+    _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    assert (project / "toolchain/tools/mw-0.7.0~rc1.tar.gz").read_bytes() == new_mw
+
+
+def test_prerelease_guards_code_rc_drafts_api_errors_and_bad_tags(tmp_path: Path) -> None:
+    """REL-01: API errors fail loudly, bad tags are refused, and Code-RC drafts are untouched."""
+    new_mw = b"multiwriter-0.7.0-guard"
+    entries = [
+        {
+            "name": "mw-0.7.0.tar.gz",
+            "kind": "tool",
+            "arch": "any",
+            "sha256": hashlib.sha256(new_mw).hexdigest(),
+            "size": len(new_mw),
+            "source": "https://example.invalid/mw.tar.gz",
+            "from": "release",
+        }
+    ]
+    project, tools, state_file = _setup_shell_project(
+        tmp_path,
+        project_version="1.3.0",
+        entries=entries,
+        releases={
+            "v2.0.0-rc.1": {
+                "isDraft": True,
+                "isPrerelease": True,
+                "body": "Code release candidate draft without toolchain marker",
+                "assets": {},
+            }
+        },
+    )
+    (project / "toolchain/tools").mkdir(parents=True)
+    (project / "toolchain/tools/mw-0.7.0.tar.gz").write_bytes(new_mw)
+
+    # API errors fail loudly instead of pretending all files need a pre-release.
+    api_err = _run_ut(project, tools, "check-released", extra_env={"GH_FAKE_FAIL": "1"})
+    assert api_err.returncode == 1
+    assert "HTTP 503" in api_err.stderr
+    assert "missing from published releases" not in api_err.stderr
+
+    # Non-SemVer names, stable tags, and leading zeros are refused.
+    for bad in ("toolchain-1", "v1.4.0", "v1.4.0-rc.0", "v1.4.0-rc.01"):
+        assert _run_ut(project, tools, "prerelease", bad).returncode == 2
+
+    # Existing Code-RC draft without toolchain marker is never overwritten or published.
+    hijack = _run_ut(project, tools, "prerelease", "v2.0.0-rc.1", "--confirm")
+    assert hijack.returncode == 1
+    assert "not a toolchain pre-release draft" in hijack.stderr
+    assert json.loads(state_file.read_text(encoding="utf-8"))["v2.0.0-rc.1"]["isDraft"] is True
+
+
+def test_fetch_replaces_same_name_file_from_prerelease_and_blocks_fallback_on_published_tag(
+    tmp_path: Path,
+) -> None:
+    """REL-01: same-name browser updates come from the pre-release; a published tag stays strict."""
+    old_chrome = b"chrome-160-old"
+    new_chrome = b"chrome-161-new-version"
+    bundle_path = tmp_path / "aquarium-v1.3.0-toolchain-x86-64.tar"
+    _, bundle_sha = _make_tar(bundle_path, {"browsers/chrome.zip": old_chrome})
+    sums_130 = f"{bundle_sha}  aquarium-v1.3.0-toolchain-x86-64.tar\n".encode()
+    sums_rc1 = f"{hashlib.sha256(new_chrome).hexdigest()}  chrome.zip\n".encode()
+    entries = [
+        {
+            "name": "chrome.zip",
+            "kind": "browser",
+            "arch": "x86_64",
+            "sha256": hashlib.sha256(new_chrome).hexdigest(),
+            "size": len(new_chrome),
+            "source": "https://unreachable.invalid/chrome.zip",
+            "from": "release",
+        }
+    ]
+    project, tools, _ = _setup_shell_project(
+        tmp_path,
+        project_version="1.3.0",
+        entries=entries,
+        releases={
+            "v1.4.0-rc.1": {
+                "isPrerelease": True,
+                "body": "<!-- aquarium:toolchain-prerelease -->\n",
+                "assets": {"chrome.zip": new_chrome, "SHA256SUMS": sums_rc1},
+            },
+            "v1.3.0": {
+                "isLatest": True,
+                "assets": {
+                    "aquarium-v1.3.0-toolchain-x86-64.tar": bundle_path.read_bytes(),
+                    "SHA256SUMS": sums_130,
+                },
+            },
+        },
+    )
+
+    done = _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    assert done.returncode == 0, done.stderr
+    assert (project / "toolchain/browsers/chrome.zip").read_bytes() == new_chrome
+
+    # Once HEAD sits directly on the published tag v1.3.0, fallback to v1.4.0-rc.1 is refused.
+    shutil.rmtree(project / "toolchain")
+    git_env = {"PATH": "/usr/bin:/bin", "HOME": str(project), "GIT_CONFIG_NOSYSTEM": "1"}
+    for git_args in (
+        ["git", "init", "-q", "-b", "main"],
+        ["git", "config", "user.name", "t"],
+        ["git", "config", "user.email", "t@example.invalid"],
+        ["git", "add", "pyproject.toml"],
+        ["git", "commit", "-q", "-m", "chore: tag"],
+        ["git", "tag", "v1.3.0"],
+    ):
+        subprocess.run(git_args, cwd=project, env=git_env, check=True)  # noqa: S603
+    tagged = _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    assert tagged.returncode == 1
+    assert not (project / "toolchain/browsers/chrome.zip").exists()
+
+
+def test_prerelease_refuses_stale_draft_assets_and_check_released_catches_size_mismatch(
+    tmp_path: Path,
+) -> None:
+    """REL-01: extra assets in a resumed draft abort, and wrong size fails check-released."""
+    browser = b"chrome-160-bytes"
+    new_mw = b"multiwriter-0.7.0"
+    listing_130 = json.dumps(
+        [
+            {
+                "file": "chrome.zip",
+                "size": len(browser) + 1,
+                "sha256": hashlib.sha256(browser).hexdigest(),
+            }
+        ]
+    ).encode()
+    sums_130 = (
+        f"{hashlib.sha256(listing_130).hexdigest()}  aquarium-v1.3.0-toolchain.json\n".encode()
+    )
+    entries = [
+        {
+            "name": "chrome.zip",
+            "kind": "browser",
+            "arch": "x86_64",
+            "sha256": hashlib.sha256(browser).hexdigest(),
+            "size": len(browser),
+            "source": "https://example.invalid/chrome.zip",
+            "from": "release",
+        },
+        {
+            "name": "mw-0.7.0.tar.gz",
+            "kind": "tool",
+            "arch": "any",
+            "sha256": hashlib.sha256(new_mw).hexdigest(),
+            "size": len(new_mw),
+            "source": "https://example.invalid/mw.tar.gz",
+            "from": "release",
+        },
+    ]
+    project, tools, state_file = _setup_shell_project(
+        tmp_path,
+        project_version="1.3.0",
+        entries=entries,
+        releases={
+            "v1.3.0": {
+                "isLatest": True,
+                "assets": {
+                    "aquarium-v1.3.0-toolchain.json": listing_130,
+                    "SHA256SUMS": sums_130,
+                },
+            },
+            "v1.4.0-rc.1": {
+                "isDraft": True,
+                "isPrerelease": True,
+                "body": "<!-- aquarium:toolchain-prerelease -->\n",
+                "assets": {"stale-old-file.bin": b"old"},
+            },
+        },
+    )
+    (project / "toolchain/browsers").mkdir(parents=True)
+    (project / "toolchain/browsers/chrome.zip").write_bytes(browser)
+    (project / "toolchain/tools").mkdir(parents=True)
+    (project / "toolchain/tools/mw-0.7.0.tar.gz").write_bytes(new_mw)
+
+    # Size mismatch in toolchain.json causes check-released to report chrome.zip as missing.
+    chk = _run_ut(project, tools, "check-released")
+    assert chk.returncode == 1
+    assert "chrome.zip" in chk.stderr
+    assert "mw-0.7.0.tar.gz" in chk.stderr
+
+    # Resuming a toolchain draft that holds unexpected extra assets aborts cleanly.
+    stale = _run_ut(project, tools, "prerelease", "v1.4.0-rc.1", "--confirm")
+    assert stale.returncode == 1
+    assert "unexpected assets: stale-old-file.bin" in stale.stderr
+
+    # Resuming a clean toolchain draft without extra assets completes and publishes it.
+    (project / "toolchain/browsers/chrome.zip").write_bytes(browser)
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    state["v1.4.0-rc.1"]["assets"] = {}
+    state_file.write_text(json.dumps(state), encoding="utf-8")
+    resumed = _run_ut(project, tools, "prerelease", "v1.4.0-rc.1", "--confirm")
+    assert resumed.returncode == 0, resumed.stderr
+    assert "continuing toolchain pre-release draft v1.4.0-rc.1" in resumed.stderr
+    updated = json.loads(state_file.read_text(encoding="utf-8"))
+    assert updated["v1.4.0-rc.1"]["isDraft"] is False
+    assert updated["v1.4.0-rc.1"]["isPrerelease"] is True
+
+
+def test_curl_path_parses_prereleases_as_json_and_keeps_strict_mode_without_sums(
+    tmp_path: Path,
+) -> None:
+    """REL-01: without gh, curl parses API JSON safely and uses /releases/tag HTTP 200."""
+    new_mw = b"multiwriter-0.7.0-curl"
+    sha_mw = hashlib.sha256(new_mw).hexdigest()
+    sums_rc1 = f"{sha_mw}  mw.tar.gz\n".encode()
+    entries = [
+        {
+            "name": "mw.tar.gz",
+            "kind": "tool",
+            "arch": "any",
+            "sha256": sha_mw,
+            "size": len(new_mw),
+            "source": "https://unreachable.invalid/mw.tar.gz",
+            "from": "release",
+        }
+    ]
+    project, tools, _ = _setup_shell_project(
+        tmp_path, project_version="1.3.0", entries=entries, releases={}
+    )
+    # Remove fake `gh` so `scripts/update_toolchain` takes the pure `curl` branch.
+    (tools / "gh").unlink()
+    (tools / "python3").symlink_to(sys.executable)
+
+    fixtures = tmp_path / "curl_fixtures"
+    fixtures.mkdir()
+    (fixtures / "releases.json").write_text(
+        json.dumps(
+            [
+                {
+                    "tag_name": "v1.2.1",
+                    "draft": False,
+                    "prerelease": False,
+                    "body": (
+                        'Mentions "tag_name": "v9.9.9-rc.1", "draft": false, "prerelease": true'
+                    ),
+                },
+                {
+                    "tag_name": "v1.4.0-rc.1",
+                    "draft": False,
+                    "prerelease": True,
+                    "body": "<!-- aquarium:toolchain-prerelease -->\n",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (fixtures / "rc1-sums").write_bytes(sums_rc1)
+    (fixtures / "rc1-mw").write_bytes(new_mw)
+
+    fake_curl = tools / "curl"
+    fake_curl.write_text(
+        f"#!{sys.executable}\n"
+        "import pathlib, sys\n"
+        f"FIX = pathlib.Path({str(fixtures)!r})\n"
+        "args = sys.argv[1:]\n"
+        "url = args[-1]\n"
+        "out = args[args.index('-o') + 1] if '-o' in args else None\n"
+        "fmt = args[args.index('-w') + 1] if '-w' in args else None\n"
+        "if url.endswith('/releases/latest'):\n"
+        "    if fmt == '%{redirect_url}':\n"
+        "        print('https://github.com/example/tpl/releases/tag/v1.2.1', end='')\n"
+        "    sys.exit(0)\n"
+        "if url.endswith('/releases/tag/v1.3.0'):\n"
+        "    code = (FIX / 'v130_code').read_text() if (FIX / 'v130_code').exists() else '404'\n"
+        "    if fmt == '%{http_code}':\n"
+        "        print(code, end='')\n"
+        "    sys.exit(0)\n"
+        "if 'api.github.com/repos/' in url:\n"
+        "    pathlib.Path(out).write_bytes((FIX / 'releases.json').read_bytes())\n"
+        "    sys.exit(0)\n"
+        "if '/v1.4.0-rc.1/SHA256SUMS' in url:\n"
+        "    pathlib.Path(out).write_bytes((FIX / 'rc1-sums').read_bytes())\n"
+        "    sys.exit(0)\n"
+        "if '/v1.4.0-rc.1/mw.tar.gz' in url:\n"
+        "    pathlib.Path(out).write_bytes((FIX / 'rc1-mw').read_bytes())\n"
+        "    sys.exit(0)\n"
+        "sys.exit(22)\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+
+    done = _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    assert done.returncode == 0, done.stderr
+    assert (project / "toolchain/tools/mw.tar.gz").read_bytes() == new_mw
+
+    # Even when SHA256SUMS is missing on published tag v1.3.0 (HTTP 200 on /releases/tag/v1.3.0),
+    # strict release-only mode stays ON and refuses fallback to v1.4.0-rc.1.
+    shutil.rmtree(project / "toolchain")
+    (fixtures / "v130_code").write_text("200", encoding="utf-8")
+    git_env = {"PATH": "/usr/bin:/bin", "HOME": str(project), "GIT_CONFIG_NOSYSTEM": "1"}
+    for git_args in (
+        ["git", "init", "-q", "-b", "main"],
+        ["git", "config", "user.name", "t"],
+        ["git", "config", "user.email", "t@example.invalid"],
+        ["git", "add", "pyproject.toml"],
+        ["git", "commit", "-q", "-m", "chore: tag"],
+        ["git", "tag", "v1.3.0"],
+    ):
+        subprocess.run(git_args, cwd=project, env=git_env, check=True)  # noqa: S603
+    tagged = _run_ut(project, tools, "fetch", "--arch", "x86_64")
+    assert tagged.returncode == 1
+    assert not (project / "toolchain/tools/mw.tar.gz").exists()
+
+
 def test_a_recorded_sbom_stays_without_a_release_and_without_its_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

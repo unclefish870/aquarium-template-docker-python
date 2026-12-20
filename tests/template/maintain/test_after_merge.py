@@ -16,15 +16,26 @@ class Shell:
     """Answers commands from a table and keeps every command it was given."""
 
     def __init__(self, **changed: str) -> None:
+        pr_view = json.dumps(
+            {
+                "state": "MERGED",
+                "number": 33,
+                "mergeCommit": {"oid": MERGE},
+                "headRefOid": TIP,
+                "headRefName": "forms",
+            }
+        )
         self.answers = {
             "git status --porcelain": "",
-            "gh pr view forms --json state,number,mergeCommit": json.dumps(
-                {"state": "MERGED", "number": 33, "mergeCommit": {"oid": MERGE}}
-            ),
+            "gh pr view forms --json state,number,mergeCommit,headRefOid,headRefName": pr_view,
+            "gh pr view 33 --json state,number,mergeCommit,headRefOid,headRefName": pr_view,
+            "gh pr view 33 --json headRefName": json.dumps({"headRefName": "forms"}),
             "git fetch --prune origin": "",
-            f"git rev-list --parents -n 1 {MERGE}": f"{MERGE} {'c' * 40} {TIP}",
-            "git rev-parse refs/heads/forms": TIP,
-            f"git branch --remotes --contains {TIP} --list origin/main": "  origin/main",
+            f"git rev-list --parents -n 1 {MERGE}": f"{MERGE} {'c' * 40}",
+            f"git branch --remotes --contains {MERGE} --list origin/main": "  origin/main",
+            "git for-each-ref --format=%(objectname)\t%(refname) refs/heads/forms": (
+                f"{TIP}\trefs/heads/forms"
+            ),
             "git rev-list --count origin/main..refs/heads/main": "0",
             "git rev-parse HEAD": HEAD,
             "git rev-parse origin/main": HEAD,
@@ -50,7 +61,8 @@ def test_a_merged_branch_is_cleaned_up() -> None:
         "git merge --ff-only --quiet origin/main",
         "git rev-parse HEAD",
         "git rev-parse origin/main",
-        "git branch -d -- forms",
+        "git for-each-ref --format=%(objectname)\t%(refname) refs/heads/forms",
+        "git branch -D -- forms",
         "git ls-remote --heads origin refs/heads/forms",
     ]
 
@@ -61,25 +73,82 @@ def test_a_merged_branch_is_cleaned_up() -> None:
         ({"git status --porcelain": " M a.py"}, "the working tree has changes"),
         (
             {
-                "gh pr view forms --json state,number,mergeCommit": json.dumps(
-                    {"state": "OPEN", "number": 33, "mergeCommit": None}
+                "gh pr view forms --json state,number,mergeCommit,headRefOid,headRefName": (
+                    json.dumps(
+                        {
+                            "state": "OPEN",
+                            "number": 33,
+                            "mergeCommit": None,
+                            "headRefOid": TIP,
+                            "headRefName": "forms",
+                        }
+                    )
                 )
             },
             "#33 of forms is open, not merged",
         ),
         (
-            {f"git rev-list --parents -n 1 {MERGE}": f"{MERGE} {TIP}"},
-            "not merged by a merge commit",
+            {
+                "gh pr view 33 --json state,number,mergeCommit,headRefOid,headRefName": json.dumps(
+                    {
+                        "state": "MERGED",
+                        "number": 33,
+                        "mergeCommit": {"oid": MERGE},
+                        "headRefOid": TIP,
+                        "headRefName": "main",
+                    }
+                )
+            },
+            "invalid head branch 'main'",
         ),
-        ({f"git branch --remotes --contains {TIP} --list origin/main": ""}, "not in origin/main"),
+        (
+            {f"git rev-list --parents -n 1 {MERGE}": f"{MERGE} {'c' * 40} {TIP}"},
+            "not merged by squash and merge",
+        ),
+        (
+            {f"git branch --remotes --contains {MERGE} --list origin/main": ""},
+            "not in origin/main",
+        ),
+        (
+            {
+                "git for-each-ref --format=%(objectname)\t%(refname) refs/heads/forms": (
+                    f"{'e' * 40}\trefs/heads/forms"
+                )
+            },
+            "differs from merged PR head",
+        ),
         ({"git rev-list --count origin/main..refs/heads/main": "1"}, "origin/main lacks"),
     ],
 )
 def test_nothing_is_changed_while_a_check_fails(changed: dict[str, str], problem: str) -> None:
     shell = Shell(**changed)
-    found = after_merge.checks("forms", shell)
+    ref = "33" if any("view 33 " in key for key in changed) else "forms"
+    found = after_merge.checks(ref, shell)
     assert any(problem in line for line in found)
-    assert not any(line.startswith(("git switch", "git branch -d")) for line in shell.given)
+    assert not any(line.startswith(("git switch", "git branch -D")) for line in shell.given)
+
+
+def test_pr_mode_succeeds_after_delete_branch_and_still_reports_replies_due(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """After `--squash --delete-branch`, the local branch is gone and replies still run."""
+    shell = _issue_shell("reporter", [], ref="33")
+    shell.answers["git for-each-ref --format=%(objectname)\t%(refname) refs/heads/forms"] = (
+        f"{TIP}\trefs/heads/forms/nested"
+    )
+    monkeypatch.setattr(after_merge, "run", shell)
+    assert after_merge.main(["--pr", "33"]) == 0
+    out = capsys.readouterr().out
+    assert "main at 67efd7e, the same as origin/main" in out
+    assert "local branch forms already deleted" in out
+    assert "reply due: issue #12 of @reporter is fixed by #33" in out
+    assert not any(line.startswith("git branch -D") for line in shell.given)
+
+
+@pytest.mark.parametrize("argv", [["--pr", "33", "forms"], ["--pr", "0"]])
+def test_conflicting_or_non_positive_pr_arguments_fail(argv: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        after_merge.main(argv)
 
 
 @pytest.mark.parametrize("branch", ["main", ""])
@@ -109,7 +178,7 @@ def test_a_branch_on_github_with_commits_after_the_merge_stays() -> None:
     )
     found = after_merge.checks("forms", shell, remote=True)
     assert found == [
-        f"forms on GitHub ({later[:7]}) has commits that origin/main lacks: it stays there"
+        f"forms on GitHub ({later[:7]}) differs from merged PR head ({TIP[:7]}): it stays there"
     ]
     assert after_merge.checks("forms", shell) == []  # without --remote it is not touched
 
@@ -124,7 +193,7 @@ def test_main_that_did_not_move_to_origin_main_stops_the_clean_up() -> None:
     shell = Shell(**{"git rev-parse origin/main": "f" * 40})
     with pytest.raises(SystemExit, match="not moved"):
         after_merge.clean_up("forms", remote=False, sh=shell)
-    assert not any(line.startswith("git branch -d") for line in shell.given)
+    assert not any(line.startswith("git branch -D") for line in shell.given)
 
 
 def test_a_missing_git_or_gh_ends_with_a_message(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -142,7 +211,11 @@ def test_a_branch_named_like_an_option_is_refused(branch: str) -> None:
 
 
 def _issue_shell(
-    author: str | None, comments: list[dict[str, object]], state: str = "closed"
+    author: str | None,
+    comments: list[dict[str, object]],
+    state: str = "closed",
+    *,
+    ref: str = "forms",
 ) -> Shell:
     """A merged pull request #33 that closed issue #12; `ada` maintains, everyone else reads.
 
@@ -155,7 +228,7 @@ def _issue_shell(
     )
     written = "\n".join(f"{c['created_at']}\t{c['user'] or ''}" for c in comments)
     answers = {
-        "gh pr view forms --json number,mergedAt": json.dumps(
+        f"gh pr view {ref} --json number,mergedAt": json.dumps(
             {"number": 33, "mergedAt": "2026-12-17T20:00:00Z"}
         ),
         closed_by: "12",

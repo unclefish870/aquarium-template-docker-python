@@ -76,7 +76,7 @@ The title has the form of a commit subject (`fix(setup): …`). Under "Checks" e
 the gates you ran and the tests that prove the change, never only a check that reads texts.
 `python3 scripts/maintain/check_pr.py --title "…" --branch <branch> --body-file <file>` checks the title, the branch
 and the description before you open it. A maintainer approves the workflows of a pull request from a fork before they
-run, reviews it and merges it with a merge commit.
+run, reviews it and merges it with squash and merge.
 
 The CI runs in three stages, on x86-64 and ARM64, each in as many jobs side by side as GitHub allows
 ([MAINTAINING.md](MAINTAINING.md#a-piece-of-work-from-its-issue-to-its-merge)):

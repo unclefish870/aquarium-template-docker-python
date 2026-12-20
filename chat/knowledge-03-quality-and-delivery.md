@@ -9470,7 +9470,10 @@ too: `<name>-vX.Y.Z-toolchain-x86-64.tar` and `…-arm64.tar` with the files the
 `…-toolchain.json` listing every file (tool, version, architecture, kind, SHA-256, source, archives) and `SHA256SUMS` of
 the attachments. `scripts/update_toolchain release vX.Y.Z` bundles them from the local toolchain, the unchanged files
 taken from the newest published release; `fetch` loads only the archive of its architecture and checks it against
-`SHA256SUMS` and every file against its entry. A project on GitHub that does not publish (REL-07) keeps the files
+`SHA256SUMS` and every file against its entry — always from `vX.Y.Z` first (exclusively on a published release tag or
+with `--release-only`), falling back to the newest published regular release for unchanged files when `vX.Y.Z` is not
+published yet, and to published SemVer pre-releases (`vX.Y.Z-rc.N`, never latest) for newly updated archived files
+ahead of the next release, never to an upstream source URL. A project on GitHub that does not publish (REL-07) keeps the files
 outside the small zone in a release `toolchain-<date>` of its own and its source packages and SBOMs in
 `toolchain-<date>-sources`, both marked as not latest (`scripts/update_toolchain upload`, SET-07). The archives hold
 only the files that have no dependable source. A source is dependable when it keeps every published version at a fixed
@@ -9534,10 +9537,15 @@ the user's machine on its branch, and for major updates after reviewing breaking
 Python, the tools, the browser and the Debian snapshot are versions in `config/build/targets.toml`. After one of them
 changes (a new Playwright in `uv.lock` brings a new browser), `scripts/update_toolchain update` loads the new files,
 checks them against the vendor's checksums and rewrites their entries and the source packages that go into the release's
-`…-sources.tar` (REL-04). The new files go with the next release (`scripts/update_toolchain release vX.Y.Z`, REL-01); a
-project on GitHub that does not publish uploads them into a `toolchain-<date>` of its own (`scripts/update_toolchain
-upload`, W4, only with permission, SET-07). Every run also checks whether the newest Python version has become possible
-(QUA-01). After decoupling (SET-07), the agent offers on updates to take over newer Aquarium versions of these entries.
+`…-sources.tar` (REL-04). Running `scripts/update_toolchain check-released` afterward verifies whether every
+`from = "release"` file is already present in a published release or SemVer pre-release; if an archived file changed
+ahead of the next release, `scripts/update_toolchain prerelease vX.Y.Z-rc.N --confirm` (with the owner's permission,
+GIT-10) publishes only the new archived files with `SHA256SUMS` in a SemVer pre-release (never latest) so CI and other
+machines can fetch them without touching upstream sources. The full bundle goes with the next release
+(`scripts/update_toolchain release vX.Y.Z`, REL-01); a project on GitHub that does not publish uploads them into a
+`toolchain-<date>` of its own (`scripts/update_toolchain upload`, W4, only with permission, SET-07). Every run also
+checks whether the newest Python version has become possible (QUA-01). After decoupling (SET-07), the agent offers on
+updates to take over newer Aquarium versions of these entries.
 
 A file the project brings itself, such as a program behind a tool adapter (PRI-12, SEC-02) or a model file, is added
 with `scripts/update_toolchain add`, one call per architecture: it loads the file from its https source, checks it

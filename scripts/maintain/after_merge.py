@@ -4,21 +4,25 @@
 It checks first and changes nothing until every check passes:
 
 - the working tree is clean,
-- the pull request of the branch is merged, by a merge commit (two parents; never a squash or a
-  rebase, which would lose the commits of the steps),
-- the branch's last commit is in `origin/main` after the fetch,
+- the pull request of the branch is merged by squash and merge (one parent commit on `main`,
+  carrying the clickable `(#<n>)` pull request number),
+- the squashed commit is in `origin/main` after the fetch,
+- the local branch tip, if the local branch still exists, matches the pull request's merged head
+  commit (no unmerged local commits; an already-deleted local branch after
+  `gh pr merge <n> --squash --delete-branch` is accepted),
 - the local `main` has no commit that `origin/main` lacks, so it can move there,
-- with --remote, the branch on GitHub holds no commit that `origin/main` lacks.
+- with --remote, the branch on GitHub holds no commit beyond the merged pull request head.
 
-Then it switches to `main`, moves it to `origin/main` (fast-forward only) and deletes the local
-branch with `git branch -d`, which refuses a branch that is not merged. A branch that is still on
-GitHub stays there unless --remote deletes it too; GitHub deletes the head branch of a merged
-pull request by itself when the repository is set so.
+Then it switches to `main`, moves it to `origin/main` (fast-forward only) and deletes the verified
+local branch if it is still there. A branch that is still on GitHub stays there unless --remote
+deletes it too; GitHub deletes the head branch of a merged pull request by itself when the
+repository is set so (and `gh pr merge <n> --squash --delete-branch` deletes it as well).
 
 Last it names every issue of someone else that the pull request fixed (`Closes #<n>`) and that has
 no answer of a maintainer since the merge: it gets a short reply with thanks, what was fixed and
 the release it ships with, and is closed.
 
+    python3 scripts/maintain/after_merge.py --pr <n> [--remote]   after gh pr merge --delete-branch
     python3 scripts/maintain/after_merge.py [BRANCH] [--remote]   the current branch by default
 
 The way of a piece of work to its merge: MAINTAINING.md.
@@ -34,7 +38,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 
-MERGE_PARENTS = 2  # a merge commit; a squash or a rebase leaves one
+SQUASH_PARENTS = 1  # a squash merge leaves one parent on main; a merge commit has two
 MAINTAINERS = {"admin", "maintain", "write"}  # the permissions of a maintainer (MAINTAINING.md)
 
 
@@ -61,38 +65,64 @@ def on_github(branch: str, sh: Callable[[list[str]], str]) -> str:
     return ""
 
 
+def local_tip(branch: str, sh: Callable[[list[str]], str]) -> str:
+    """The last commit of local `branch`, exact name match; "" when it is already gone."""
+    listed = sh(
+        ["git", "for-each-ref", "--format=%(objectname)\t%(refname)", f"refs/heads/{branch}"]
+    )
+    for line in listed.splitlines():
+        commit, _, ref = line.partition("\t")
+        if ref == f"refs/heads/{branch}":
+            return commit
+    return ""
+
+
 def _in_main(commit: str, sh: Callable[[list[str]], str]) -> bool:
     return sh(["git", "branch", "--remotes", "--contains", commit, "--list", "origin/main"]) != ""
 
 
-def checks(branch: str, sh: Callable[[list[str]], str], *, remote: bool = False) -> list[str]:
-    """What stands against cleaning up after the merge of `branch`; empty when nothing does."""
-    if branch in ("main", "HEAD", "") or branch.startswith("-"):
-        return [f"name the merged branch: the current one is '{branch or 'none'}'"]
+def _invalid_branch(name: str) -> bool:
+    return name in ("main", "HEAD", "") or name.startswith("-")
+
+
+def checks(ref: str, sh: Callable[[list[str]], str], *, remote: bool = False) -> list[str]:
+    """What stands against cleaning up after the merge of `ref` (branch or PR number)."""
+    if _invalid_branch(ref):
+        return [f"name the merged branch or --pr <n>: the current one is '{ref or 'none'}'"]
     if sh(["git", "status", "--porcelain"]):
         return ["the working tree has changes: commit or put them aside first"]
-    view = json.loads(sh(["gh", "pr", "view", branch, "--json", "state,number,mergeCommit"]))
+    view = json.loads(
+        sh(["gh", "pr", "view", ref, "--json", "state,number,mergeCommit,headRefOid,headRefName"])
+    )
+    branch = str(view.get("headRefName") or ref)
+    if _invalid_branch(branch):
+        return [f"pull request #{view['number']} names an invalid head branch '{branch}'"]
     if view["state"] != "MERGED":
         return [
             f"pull request #{view['number']} of {branch} is {view['state'].lower()}, not merged"
         ]
-    merge = view["mergeCommit"]["oid"]
+    merge = str((view.get("mergeCommit") or {}).get("oid") or "")
+    pr_head = str(view["headRefOid"])
     sh(["git", "fetch", "--prune", "origin"])
-    parents = sh(["git", "rev-list", "--parents", "-n", "1", merge]).split()[1:]
+    parents = sh(["git", "rev-list", "--parents", "-n", "1", merge]).split()[1:] if merge else []
     found = []
-    if len(parents) != MERGE_PARENTS:
-        found.append(f"#{view['number']} was not merged by a merge commit ({merge[:7]})")
-    tip = sh(["git", "rev-parse", f"refs/heads/{branch}"])
-    if not _in_main(tip, sh):
-        found.append(f"the last commit of {branch} ({tip[:7]}) is not in origin/main")
+    if len(parents) != SQUASH_PARENTS:
+        found.append(f"#{view['number']} was not merged by squash and merge ({merge[:7]})")
+    if not merge or not _in_main(merge, sh):
+        found.append(f"the squash commit of #{view['number']} ({merge[:7]}) is not in origin/main")
+    tip = local_tip(branch, sh)
+    if tip and tip != pr_head and not _in_main(tip, sh):
+        found.append(
+            f"the last commit of {branch} ({tip[:7]}) differs from merged PR head ({pr_head[:7]})"
+        )
     ahead = sh(["git", "rev-list", "--count", "origin/main..refs/heads/main"])
     if ahead not in ("", "0"):
         found.append(f"main has {ahead} commit(s) that origin/main lacks: it cannot move there")
     remote_tip = on_github(branch, sh) if remote else ""
-    if remote_tip and not _in_main(remote_tip, sh):
+    if remote_tip and remote_tip != pr_head and not _in_main(remote_tip, sh):
         found.append(
-            f"{branch} on GitHub ({remote_tip[:7]}) has commits that origin/main lacks: "
-            "it stays there"
+            f"{branch} on GitHub ({remote_tip[:7]}) differs from merged PR head "
+            f"({pr_head[:7]}): it stays there"
         )
     return found
 
@@ -112,12 +142,12 @@ OWN_ISSUES = (
 COMMENTS = '.[] | [.created_at, (.user.login // "")] | @tsv'
 
 
-def replies_due(branch: str, sh: Callable[[list[str]], str]) -> list[str]:
+def replies_due(ref: str, sh: Callable[[list[str]], str]) -> list[str]:
     """The issues of other people the merged pull request fixed that still wait for their reply.
 
     Someone else is anyone without write access: the rights on GitHub decide (MAINTAINING.md).
     """
-    view = json.loads(sh(["gh", "pr", "view", branch, "--json", "number,mergedAt"]))
+    view = json.loads(sh(["gh", "pr", "view", ref, "--json", "number,mergedAt"]))
     rights: dict[str, bool] = {}
 
     def maintainer(login: str) -> bool:
@@ -188,8 +218,13 @@ def clean_up(branch: str, remote: bool, sh: Callable[[list[str]], str]) -> list[
     if head != upstream:
         raise SystemExit(f"main is at {head[:7]}, origin/main at {upstream[:7]}: not moved")
     done = [f"main at {head[:7]}, the same as origin/main"]
-    sh(["git", "branch", "-d", "--", branch])
-    done.append(f"local branch {branch} deleted")
+    # `checks()` verified that the branch tip (if still present) equals the squashed PR's head and
+    # the squash commit is in `origin/main`; `git branch -d` does not treat squashes as ancestors.
+    if local_tip(branch, sh):
+        sh(["git", "branch", "-D", "--", branch])
+        done.append(f"local branch {branch} deleted")
+    else:
+        done.append(f"local branch {branch} already deleted")
     still = on_github(branch, sh)
     if still and remote:
         sh(["git", "push", "--quiet", "--delete", "origin", f"refs/heads/{branch}"])
@@ -199,19 +234,40 @@ def clean_up(branch: str, remote: bool, sh: Callable[[list[str]], str]) -> list[
     return done
 
 
+def _resolve_target(args: argparse.Namespace, sh: Callable[[list[str]], str]) -> str:
+    if args.branch and args.pr is not None:
+        raise SystemExit("after merge: give either a branch name or --pr, not both")
+    if args.pr is not None:
+        if args.pr <= 0:
+            raise SystemExit("after merge: --pr must be a positive pull request number")
+        return str(args.pr)
+    return str(args.branch or sh(["git", "branch", "--show-current"]))
+
+
 def main(argv: list[str] | None = None) -> int:
     """Check, then clean up; name what stands against it or what was done."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("branch", nargs="?", help="the merged branch; the current one by default")
+    parser.add_argument(
+        "--pr",
+        type=int,
+        default=None,
+        help="the merged pull request number (works even after gh pr merge --delete-branch)",
+    )
     parser.add_argument("--remote", action="store_true", help="also delete it on GitHub")
     args = parser.parse_args(argv)
-    branch = args.branch or run(["git", "branch", "--show-current"])
-    found = checks(branch, run, remote=args.remote)
+    ref = _resolve_target(args, run)
+    found = checks(ref, run, remote=args.remote)
     for problem in found:
         sys.stderr.write(f"after merge: {problem}\n")
     if found:
         return 1
-    due = replies_due(branch, run)
+    due = replies_due(ref, run)
+    branch = (
+        str(json.loads(run(["gh", "pr", "view", ref, "--json", "headRefName"]))["headRefName"])
+        if args.pr is not None
+        else ref
+    )
     sys.stdout.write("\n".join(clean_up(branch, args.remote, run)) + "\n")
     for reply in due:
         sys.stdout.write(f"reply due: {reply}\n")

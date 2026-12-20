@@ -2,7 +2,7 @@
 
 All notable changes to Aquarium are documented in this file.
 
-## [1.3.0] - 2026-12-19
+## [1.3.0] - 2026-12-20
 
 ### Highlights
 
@@ -52,6 +52,10 @@ unnamed user IDs, fresh-checkout reference database builds and CI reliability ac
   OpenSSL `3.5.10-1~deb13u1`). Regenerated `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`.
 - **Personal Git hooks:** `scripts/hooks/commit-msg`, `scripts/hooks/pre-commit` and the new `scripts/hooks/pre-push`
   hand over to personal hooks in `.git/hooks`.
+- **Maintainer squash-and-merge workflow:** switched Aquarium's own pull request merges to squash and merge
+  (`gh pr merge <n> --squash --delete-branch` with PR title and commit details), updated
+  `scripts/standards_release.py` (`pr-green`) to verify the squashed release commit's tree against the tested PR head,
+  and updated `scripts/maintain/after_merge.py` to verify the merged head before cleaning up the local branch.
 - **README (English and German):** describes Atoll as the planned asynchronous variant, adds a security responsibility
   note under the security section, restores the CI badge, and updates the release badge.
 - **American English and spelling checks:** replaced British punctuation wording with "period" across rules, scripts
@@ -76,6 +80,15 @@ unnamed user IDs, fresh-checkout reference database builds and CI reliability ac
   language tags such as `zh-Hans-CN` to `zh-hans`; the memory regulator reports exhaustion cleanly without keeping a
   stale reading across steps; failed job switches keep their call counts; restore checks stop within their limit; and
   the `mariadb_client.cnf` mount in `compose.database.yaml` carries `:ro,z` for SELinux.
+- **Toolchain fetch before a release and SemVer pre-releases:** `scripts/update_toolchain fetch` now loads
+  `from = "release"` files strictly from published releases (never upstream sources) in three stages: `v<version>`
+  first (exclusive on published release tags or `--release-only`), then the newest published regular release for
+  unchanged files while `v<version>` is not published yet (unblocking release pull requests and `release.yml`), then
+  published SemVer pre-releases (`vX.Y.Z-rc.N`) for newly updated archived files. Added
+  `scripts/update_toolchain check-released` and `prerelease vX.Y.Z-rc.N [--confirm]`, updated
+  `.github/workflows/standards-release.yml` and `scripts/standards_release.py` so toolchain pre-releases skip the
+  standards release build cleanly, and updated `scripts/update_standards.py` to skip toolchain pre-releases even under
+  `--include-prerelease`.
 - **Test and CI reliability:** fixed the FIFO turn-queue phase-lock in `tests/integration/test_crashes_program.py`, ran
   the memory test of `serve` with `--no-healthcheck`, skipped `serial` tests inside xdist workers (`tests/conftest.py`),
   stabilized child-process, ballast, throttle and scribe tests under load, and gated CI log gathering on a successful
@@ -105,7 +118,8 @@ changes of Aquarium 1.3.0`).
    `src/app/platform/reference/models.py`, `src/app/platform/reference/migrations/0002_approval_move.py`,
    `src/app/entrypoints/web/steward.py`, `src/app/entrypoints/jobs.py`, `src/app/modules/example/` (with
    `reference/seed/approval_move.csv`), `scripts/gates`, `scripts/python_mutation.py`, `scripts/setup.py`,
-   `scripts/prune.py`, `scripts/doctor`, `scripts/hooks/pre-push`, `tests/conftest.py`, `tests/support/databases.py`,
+   `scripts/prune.py`, `scripts/doctor`, `scripts/update_toolchain`, `scripts/update_standards.py`,
+   `scripts/hooks/pre-push`, `tests/conftest.py`, `tests/support/databases.py`,
    `tests/contract/test_approval_store_contract.py`, `tests/integration/test_crashes_program.py`, `tests/e2e/serve`,
    `tests/e2e/storage` and `docs/reference/tabler/`.
 3. **GitHub CI workflow (when the project uses GitHub CI):** take `.github/workflows/ci.yml` from `v1.3.0` and run

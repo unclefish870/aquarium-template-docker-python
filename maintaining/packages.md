@@ -22,8 +22,12 @@ once.
 - After an update of `@tabler/core`: `python3 scripts/maintain/tabler_reference.py`. After every package update, the
   traps and guides of the skills that name the package follow, with a note "earlier so, now so" in the skill of its
   area (`aquarium-frontend`, `aquarium-ui`, `aquarium-backend`, `aquarium-stack`).
-- The toolchain follows with `scripts/update_toolchain update`; files it newly downloads are attached to no release
-  until the next one ([pitfalls.md](pitfalls.md#build-and-toolchain)).
+- The toolchain follows with `scripts/update_toolchain update`, followed immediately by
+  `scripts/update_toolchain check-released`. If `check-released` exits 1 (a `from = "release"` file changed or was
+  added, such as a new Playwright browser, a new `sqlite-multiwriter`, or a self-provided wheel), never fall back to
+  an upstream source in CI: show `scripts/update_toolchain prerelease v<next>-rc.1`, get the owner's confirmation,
+  and run `scripts/update_toolchain prerelease v<next>-rc.1 --confirm` before pushing the pull request
+  ([release.md](release.md#1-the-preparation-branch), [pitfalls.md](pitfalls.md#build-and-toolchain)).
 
 ## Security fixes
 

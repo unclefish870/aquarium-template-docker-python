@@ -27,9 +27,12 @@ Commands:
 - `version`: the version of the release from the tag pushed (`REF_NAME`) or the input of a dry
   run (`INPUT_VERSION`, `EVENT_NAME` workflow_dispatch); SemVer only, as the step's outputs
   `version`, `tag`, `publish` and `prerelease`.
-- `pr-green` (`TAG`, `GH_REPO`): the tag is the merge commit of a release branch that held the
-  newest main, and the release pull request's head ran the whole suite green: only such a run
-  has the job "Mutation scores" (`maintaining/release.md`).
+- `pr-green` (`TAG`, `GH_REPO`): verifies that a published toolchain pre-release (SemVer
+  pre-release carrying the toolchain marker) skips the release build cleanly
+  (`toolchain_prerelease=true`); for every stable release and code pre-release, proves that the
+  tag is the squashed commit of `release-X.Y.Z` on `main` holding the exact tree tested by CI,
+  and that the pull request's head ran the whole suite green with the job "Mutation scores"
+  (`maintaining/release.md`).
 """
 
 from __future__ import annotations
@@ -84,7 +87,7 @@ def pep440_version(version: std.SemVer) -> str:
     mapping = {"alpha": "a", "beta": "b", "rc": "rc"}
     match = re.fullmatch(r"(alpha|beta|rc)\.(\d+)", version.prerelease)
     if match:
-        return f"{base}{mapping[match.group(1)]}{match.group(2)}"
+        return f"{base}{mapping[match.group(1)]}{int(match.group(2))}"
     return f"{base}-{version.prerelease}"
 
 
@@ -918,28 +921,59 @@ def _git_out(*args: str) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
-def release_pr_green() -> int:
-    """0 when the tag holds the tree its release pull request's CI ran green with every mutant.
+def _is_toolchain_prerelease(repo: str, tag: str) -> bool:
+    """True only for a published GitHub pre-release carrying the toolchain marker."""
+    try:
+        info = json.loads(_gh_api(f"repos/{repo}/releases/tags/{tag}"))
+    except (subprocess.CalledProcessError, json.JSONDecodeError):
+        return False
+    if not isinstance(info, dict):
+        return False
+    body = info.get("body")
+    return (
+        info.get("draft") is False
+        and info.get("prerelease") is True
+        and isinstance(body, str)
+        and std.TOOLCHAIN_PRERELEASE_MARKER in body
+    )
 
-    The tag is the merge commit of the release branch, and that branch held the newest main:
-    then the tree the pull request's CI tested is the tree of the tag.
-    """
-    tag, repo = os.environ["TAG"], os.environ["GH_REPO"]
-    commits = (_git_out("rev-list", "--parents", "-n", "1", f"{tag}^{{commit}}") or "").split()
-    if len(commits) != 3:  # noqa: PLR2004 - a merge commit and its two parents
-        sys.stderr.write(f"{tag} is not the merge commit of a release pull request\n")
-        return 1
-    base, head = commits[1], commits[2]
-    if _git_out("merge-base", "--is-ancestor", base, head) is None:
-        sys.stderr.write(
-            f"The release branch of {tag} did not hold the newest main when it was merged\n"
-        )
-        return 1
-    if _git_out("rev-parse", f"{tag}^{{tree}}") != _git_out("rev-parse", f"{head}^{{tree}}"):
-        sys.stderr.write(f"{tag} does not hold the tree of its release branch\n")
-        return 1
-    # A green CI run of the pull request with the whole mutation suite: only a release pull
-    # request has the job "Mutation scores".
+
+def _release_pr_head(repo: str, commit: str, expected_branch: str) -> str | None:
+    """Head SHA of the merged release PR squashed onto `main` as `commit`, or None."""
+    pulls = json.loads(_gh_api(f"repos/{repo}/commits/{commit}/pulls?per_page=100"))
+    if not isinstance(pulls, list):
+        return None
+    for item in pulls:
+        if not isinstance(item, dict) or not item.get("merged_at"):
+            continue
+        if item.get("merge_commit_sha") != commit:
+            continue
+        base = item.get("base")
+        if not isinstance(base, dict) or base.get("ref") != "main":
+            continue
+        head = item.get("head")
+        if not isinstance(head, dict):
+            continue
+        head_repo = head.get("repo")
+        if not isinstance(head_repo, dict) or head_repo.get("full_name") != repo:
+            continue
+        sha = head.get("sha")
+        if head.get("ref") == expected_branch and isinstance(sha, str):
+            return sha
+    return None
+
+
+def _head_tree_sha(repo: str, head: str) -> str | None:
+    """Git tree SHA of `head` as recorded on GitHub, or None if malformed."""
+    head_info = json.loads(_gh_api(f"repos/{repo}/commits/{head}"))
+    commit_obj = head_info.get("commit") if isinstance(head_info, dict) else None
+    tree_obj = commit_obj.get("tree") if isinstance(commit_obj, dict) else None
+    sha = tree_obj.get("sha") if isinstance(tree_obj, dict) else None
+    return sha if isinstance(sha, str) else None
+
+
+def _green_mutation_run(repo: str, head: str) -> str | None:
+    """ID of a green pull_request CI run on `head` that passed `Mutation scores`, or None."""
     runs = _gh_api(
         "-X", "GET", f"repos/{repo}/actions/workflows/ci.yml/runs", "-f", "event=pull_request",
         "-f", f"head_sha={head}", "-f", "status=success", "--jq", ".workflow_runs[].id",
@@ -951,10 +985,48 @@ def release_pr_green() -> int:
             '.jobs[] | select(.name == "Mutation scores" and .conclusion == "success") | .id',
         )
         if scores.strip():
-            sys.stdout.write(
-                f"The release pull request ran the whole suite green: run {run} on {head}\n"
-            )
-            return 0
+            return run
+    return None
+
+
+def release_pr_green() -> int:
+    """0 when the tag holds the tree its squashed release PR's CI ran green with every mutant.
+
+    Published toolchain pre-releases (SemVer pre-releases carrying the toolchain marker) skip
+    cleanly with `toolchain_prerelease=true`. Every stable tag and every code pre-release must
+    sit on the squash commit of `release-X.Y.Z` on `main`, match the tested PR head's tree on
+    GitHub, and have a green release CI run with the `Mutation scores` job.
+    """
+    tag, repo = os.environ["TAG"], os.environ["GH_REPO"]
+    if "-" in tag and _is_toolchain_prerelease(repo, tag):
+        _step_output("toolchain_prerelease", "true")
+        sys.stdout.write(
+            f"{tag} is a published toolchain pre-release: skipping standards release build\n"
+        )
+        return 0
+    _step_output("toolchain_prerelease", "false")
+    commits = (_git_out("rev-list", "--parents", "-n", "1", f"{tag}^{{commit}}") or "").split()
+    if len(commits) != 2:  # noqa: PLR2004 - a squash commit has exactly one parent
+        sys.stderr.write(f"{tag} is not a squash commit of a release pull request\n")
+        return 1
+    commit = commits[0]
+    expected_branch = f"release-{tag.removeprefix('v')}"
+    head = _release_pr_head(repo, commit, expected_branch)
+    if head is None:
+        sys.stderr.write(
+            f"{tag} ({commit[:7]}) is not the squashed release pull request of {expected_branch}\n"
+        )
+        return 1
+    tag_tree = _git_out("rev-parse", f"{commit}^{{tree}}")
+    if not tag_tree or tag_tree != _head_tree_sha(repo, head):
+        sys.stderr.write(f"{tag} does not hold the tree of its release branch ({head[:7]})\n")
+        return 1
+    run = _green_mutation_run(repo, head)
+    if run is not None:
+        sys.stdout.write(
+            f"The release pull request ran the whole suite green: run {run} on {head}\n"
+        )
+        return 0
     sys.stderr.write(
         f"No green CI run with the whole mutation suite for {head}, the head of the release branch"
         f" of {tag}\n"

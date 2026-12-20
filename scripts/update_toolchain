@@ -4,16 +4,32 @@
 # of it: uv.lock and frontend/package-lock.json pin them (uv lock, npm install --save-exact in the dev container). Runs
 # on the host, like scripts/gates; needs Docker, Git and gh or curl.
 #
-#   scripts/update_toolchain fetch [--arch x86_64|aarch64|all]
+#   scripts/update_toolchain fetch [--arch x86_64|aarch64|all] [--release-only]
 #       Loads every file that the build takes from a release (`from = "release"`, such as the browser of the dev
 #       stage) into the local cache toolchain/, with gh (private repositories too) or curl, and checks size and
-#       SHA-256: from the attachments of the release vX.Y.Z of pyproject.toml (the archive of the architecture, checked
-#       against the release's SHA256SUMS), or from the release an entry names in `release`. A file already there is
-#       kept when its SHA-256 matches and loaded again when not. Without --arch: this host's architecture. With
+#       SHA-256 — never from an upstream source URL:
+#         1. First (always primary): from the published release vX.Y.Z of pyproject.toml (checked against its
+#            SHA256SUMS), or from the release an entry names in `release`.
+#         2. Automatic fallback when vX.Y.Z is not published yet (e.g. a release pull request or release.yml):
+#            unchanged files from the newest published regular release.
+#         3. Automatic fallback only for files not yet matching in (1) or (2): from published SemVer pre-releases
+#            (vX.Y.Z-rc.N, checked against their SHA256SUMS).
+#       With --release-only (or when HEAD is tagged with the published regular release vX.Y.Z), fallbacks (2) and
+#       (3) stay off so a broken or incomplete release always fails. A file already in toolchain/ is kept when its
+#       size and SHA-256 match and loaded again when not. Without --arch: this host's architecture. With
 #       [toolchain] images = "local" it then loads the images kept in toolchain/images/ (scripts/mirror_images --load,
 #       SET-08). scripts/dev runs it before every build.
 #   scripts/update_toolchain verify [--arch x86_64|aarch64|all]
 #       Checks the SHA-256 of every file the build takes from the local cache (not the source packages).
+#   scripts/update_toolchain check-released [--arch x86_64|aarch64|all]
+#       Checks (read-only, without downloading archives) that every `from = "release"` file in targets.toml (for all
+#       architectures by default) is already present in a published release (matching size and SHA-256 from
+#       toolchain.json) or SemVer pre-release (matching SHA-256 from SHA256SUMS). Exits 0 when covered, or 1 naming
+#       every file that needs a SemVer pre-release first.
+#   scripts/update_toolchain prerelease vX.Y.Z-(alpha|beta|rc).N [--confirm]
+#       Publishes a SemVer pre-release (never marked latest, never offered as a standards update) holding only the
+#       `from = "release"` files that are not yet in any published release or pre-release, together with SHA256SUMS.
+#       Without --confirm it only shows what it would upload; publishing needs the owner's permission (GIT-10).
 #   scripts/update_toolchain update
 #       Brings the entries to the pinned versions (after a new version in [python], [tools], a new Playwright in
 #       uv.lock or a new Debian snapshot): copies the dpkg status of the base image per architecture ([toolchain]
@@ -135,10 +151,39 @@ asset_name() {  # $1 = file name
   sed 's/[^A-Za-z0-9._+-]/./g' <<<"$1"
 }
 
+PRERELEASE_MARKER="<!-- aquarium:toolchain-prerelease -->"
+TOOLCHAIN_RELEASE_ONLY=${TOOLCHAIN_RELEASE_ONLY:-0}
+FAILED_BUNDLES=""
+FAILED_SUMS=""
+STATE_CACHE=""
+RELEASE_STATE=""
+RESOLVED_PRIMARY=""
+RESOLVED_LATEST=""
+PRERELEASE_LIST=""
+RELEASES_LOADED=0
+FALLBACK_NOTED=0
+QUERY_ERROR=""
+
+gh_ready() {
+  [[ -z ${TOOLCHAIN_MIRROR:-} ]] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1
+}
+
+pep440_of() {  # $1 = SemVer without leading v (e.g. 1.4.0-rc.1 -> 1.4.0rc1)
+  local v=$1
+  v=${v/-alpha./a}
+  v=${v/-beta./b}
+  v=${v/-rc./rc}
+  printf '%s' "$v"
+}
+
+sums_has_name() {  # $1 = SHA256SUMS file, $2 = exact asset filename
+  awk -v name="$2" '$2 == name { found = 1 } END { exit !found }' "$1"
+}
+
 download() {  # $1 = release, $2 = name, $3 = target file
   local attempt asset
   asset=$(asset_name "$2")
-  if [[ -z ${TOOLCHAIN_MIRROR:-} ]] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+  if gh_ready; then
     for attempt in 1 2 3; do
       gh release download "$1" -R "$REPOSITORY" -p "$asset" -O "$3" --clobber </dev/null && return 0
       echo "update_toolchain: attempt $attempt for $2 failed" >&2
@@ -154,6 +199,154 @@ download() {  # $1 = release, $2 = name, $3 = target file
   }
 }
 
+# One-shot download without retry sleep for probing optional metadata (e.g. SHA256SUMS of a tag).
+download_once() {  # $1 = release, $2 = name, $3 = target file
+  local asset
+  asset=$(asset_name "$2")
+  if gh_ready; then
+    gh release download "$1" -R "$REPOSITORY" -p "$asset" -O "$3" --clobber </dev/null 2>/dev/null
+    return $?
+  fi
+  curl -fsSL -o "$3" </dev/null \
+    "${TOOLCHAIN_MIRROR:-https://github.com}/$REPOSITORY/releases/download/$1/${asset//+/%2B}" 2>/dev/null
+}
+
+# Sets global RELEASE_STATE to published | draft | none | error (cached per tag, no subshell loss).
+check_release_state() {  # $1 = tag
+  local tag=$1 cached="" line draft err_file err code tmp
+  while IFS= read -r line; do
+    [[ -n $line ]] || continue
+    if [[ ${line%% *} == "$tag" ]]; then
+      cached=${line#* }
+      break
+    fi
+  done <<<"$STATE_CACHE"
+  if [[ -n $cached ]]; then
+    RELEASE_STATE=$cached
+    return 0
+  fi
+  if gh_ready; then
+    err_file=$(mktemp)
+    if draft=$(gh release view "$tag" -R "$REPOSITORY" --json isDraft --jq .isDraft 2>"$err_file"); then
+      case $draft in
+        false) RELEASE_STATE=published ;;
+        true) RELEASE_STATE=draft ;;
+        *) RELEASE_STATE=none ;;
+      esac
+    else
+      err=$(cat "$err_file")
+      if grep -qiE 'release not found|not found|HTTP 404' <<<"$err"; then
+        RELEASE_STATE=none
+      else
+        RELEASE_STATE=error
+        QUERY_ERROR="gh release view $tag failed: $err"
+      fi
+    fi
+    rm -f "$err_file"
+  elif [[ -z ${TOOLCHAIN_MIRROR:-} ]]; then
+    code=$(curl -sSL -I -o /dev/null -w '%{http_code}' \
+      "https://github.com/$REPOSITORY/releases/tag/$tag" 2>/dev/null || echo 000)
+    case $code in
+      200) RELEASE_STATE=published ;;
+      404) RELEASE_STATE=none ;;
+      *)
+        RELEASE_STATE=error
+        QUERY_ERROR="checking release $tag on GitHub answered HTTP $code"
+        ;;
+    esac
+  else
+    tmp=$(mktemp)
+    if download_once "$tag" SHA256SUMS "$tmp"; then
+      RELEASE_STATE=published
+    else
+      RELEASE_STATE=none
+    fi
+    rm -f "$tmp"
+  fi
+  STATE_CACHE="${STATE_CACHE}${STATE_CACHE:+$'\n'}${tag} ${RELEASE_STATE}"
+}
+
+# Populates global RESOLVED_LATEST and PRERELEASE_LIST once per run (no subshell loss).
+load_release_lists() {
+  ((RELEASES_LOADED == 0)) || return 0
+  RELEASES_LOADED=1
+  local raw err_file err url json_tmp
+  if gh_ready; then
+    err_file=$(mktemp)
+    if raw=$(gh release list -R "$REPOSITORY" --exclude-drafts --limit 200 \
+      --json tagName,isLatest,isPrerelease \
+      --jq '.[] | "\(.tagName)\t\(.isLatest)\t\(.isPrerelease)"' 2>"$err_file"); then
+      local tag is_latest is_pre first_regular=""
+      while IFS=$'\t' read -r tag is_latest is_pre; do
+        [[ -n $tag ]] || continue
+        if [[ $is_latest == true && $tag == v* && -z $RESOLVED_LATEST ]]; then
+          RESOLVED_LATEST=$tag
+        fi
+        if [[ $is_pre == false && $tag == v* && -z $first_regular ]]; then
+          first_regular=$tag
+        fi
+        if [[ $is_pre == true && $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+          PRERELEASE_LIST="${PRERELEASE_LIST}${PRERELEASE_LIST:+$'\n'}${tag}"
+        fi
+      done <<<"$raw"
+      [[ -n $RESOLVED_LATEST ]] || RESOLVED_LATEST=$first_regular
+    else
+      err=$(cat "$err_file")
+      QUERY_ERROR="gh release list failed: $err"
+    fi
+    rm -f "$err_file"
+  elif [[ -z ${TOOLCHAIN_MIRROR:-} ]]; then
+    url=$(curl -fsSI -o /dev/null -w '%{redirect_url}' \
+      "https://github.com/$REPOSITORY/releases/latest" 2>/dev/null || true)
+    if [[ $url == */releases/tag/v* ]]; then
+      RESOLVED_LATEST=${url##*/}
+    fi
+    json_tmp=$(mktemp)
+    if curl -fsSL -o "$json_tmp" \
+      "https://api.github.com/repos/$REPOSITORY/releases?per_page=100" 2>/dev/null; then
+      if command -v python3 >/dev/null 2>&1; then
+        PRERELEASE_LIST=$(python3 -c '
+import json, re, sys
+data = json.loads(open(sys.argv[1], encoding="utf-8").read())
+for item in data if isinstance(data, list) else []:
+    if (
+        isinstance(item, dict)
+        and not item.get("draft")
+        and item.get("prerelease")
+        and re.match(r"^v\d+\.\d+\.\d+-", str(item.get("tag_name", "")))
+    ):
+        print(item["tag_name"])
+' "$json_tmp" 2>/dev/null || true)
+      elif command -v jq >/dev/null 2>&1; then
+        PRERELEASE_LIST=$(jq -r \
+          '.[] | select((.draft | not) and .prerelease) | .tag_name' "$json_tmp" 2>/dev/null \
+          | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-' || true)
+      else
+        QUERY_ERROR="python3 or jq is required to inspect pre-releases without gh"
+      fi
+    else
+      QUERY_ERROR="cannot reach GitHub releases API for $REPOSITORY (use gh auth login for private repos)"
+    fi
+    rm -f "$json_tmp"
+  fi
+}
+
+# Strict release-only mode: --release-only, TOOLCHAIN_RELEASE_ONLY=1, or HEAD sitting directly on
+# the published regular release tag v<project.version>. Fallbacks stay off there.
+is_strict_release_only() {
+  [[ $TOOLCHAIN_RELEASE_ONLY == 1 ]] && return 0
+  local wanted
+  wanted=v$(project_field version)
+  wanted=${wanted#vv}
+  if [[ $wanted =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && command -v git >/dev/null 2>&1; then
+    if git tag --points-at HEAD 2>/dev/null | grep -qxF "$wanted"; then
+      check_release_state "$wanted"
+      [[ $RELEASE_STATE == published ]] && return 0
+    fi
+  fi
+  return 1
+}
+
 # Prints the files of the chosen architecture that come from a release: those the build takes, and with
 # `sources` also the source packages and SBOMs.
 selected() {  # $1 = x86_64, aarch64 or all, $2 = release or sources
@@ -165,34 +358,127 @@ selected() {  # $1 = x86_64, aarch64 or all, $2 = release or sources
   done < <(entries)
 }
 
-# A file of the release of the version, from its attachment: the archive of the architecture, the sources or the
-# SBOMs. Each archive is loaded once and checked against the release's SHA256SUMS; its files go in unchanged.
-from_bundle() {  # $1 = name, $2 = kind, $3 = architecture, $4 = target file
-  local tag name archive
-  tag=v${BUNDLE_VERSION:-$(project_field version)}
-  tag=${tag#vv}
-  [[ $tag == v* ]] || tag=v$tag
+matches_entry() {  # $1 = file, $2 = expected size, $3 = expected sha256
+  [[ -f $1 && $(size_of "$1") == "$2" && $(sha256_of "$1") == "$3" ]]
+}
+
+bundle_archive() {  # $1 = tag, $2 = kind, $3 = architecture
+  local name
   name=$(project_field name)
   case $2 in
-    source) archive=$name-$tag-sources.tar ;;
-    sbom) archive=$name-$tag-sbom.tar.zst ;;
-    *) archive=$name-$tag-toolchain-$([[ $3 == aarch64 ]] && echo arm64 || echo x86-64).tar ;;
+    source) echo "$name-$1-sources.tar" ;;
+    sbom) echo "$name-$1-sbom.tar.zst" ;;
+    *) echo "$name-$1-toolchain-$([[ $3 == aarch64 ]] && echo arm64 || echo x86-64).tar" ;;
   esac
-  mkdir -p "toolchain/.release/$tag"
-  if [[ ! -f toolchain/.release/$tag/$archive ]]; then
-    download "$tag" SHA256SUMS "toolchain/.release/$tag/SHA256SUMS" || return 1
-    download "$tag" "$archive" "toolchain/.release/$tag/$archive.part" || return 1
-    grep -qxF "$(sha256_of "toolchain/.release/$tag/$archive.part")  $archive" "toolchain/.release/$tag/SHA256SUMS" || {
-      echo "update_toolchain: $archive does not match SHA256SUMS of $tag" >&2
-      rm -f "toolchain/.release/$tag/$archive.part"
-      return 1
-    }
-    mv "toolchain/.release/$tag/$archive.part" "toolchain/.release/$tag/$archive"
+}
+
+ensure_sums() {  # $1 = tag
+  local sums="toolchain/.release/$1/SHA256SUMS"
+  [[ -f $sums ]] && return 0
+  case " $FAILED_SUMS " in *" $1 "*) return 1 ;; esac
+  mkdir -p "toolchain/.release/$1"
+  if ! download_once "$1" SHA256SUMS "$sums.part"; then
+    rm -f "$sums.part"
+    FAILED_SUMS="$FAILED_SUMS $1"
+    return 1
   fi
+  mv "$sums.part" "$sums"
+}
+
+ensure_bundle() {  # $1 = tag, $2 = archive
+  local key="$1/$2"
+  [[ -f toolchain/.release/$1/$2 ]] && return 0
+  case " $FAILED_BUNDLES " in *" $key "*) return 1 ;; esac
+  mkdir -p "toolchain/.release/$1"
+  if ! ensure_sums "$1"; then
+    FAILED_BUNDLES="$FAILED_BUNDLES $key"
+    return 1
+  fi
+  if ! download "$1" "$2" "toolchain/.release/$1/$2.part"; then
+    rm -f "toolchain/.release/$1/$2.part"
+    FAILED_BUNDLES="$FAILED_BUNDLES $key"
+    return 1
+  fi
+  if ! grep -qxF "$(sha256_of "toolchain/.release/$1/$2.part")  $2" "toolchain/.release/$1/SHA256SUMS"; then
+    echo "update_toolchain: $2 does not match SHA256SUMS of $1" >&2
+    rm -f "toolchain/.release/$1/$2.part"
+    FAILED_BUNDLES="$FAILED_BUNDLES $key"
+    return 1
+  fi
+  mv "toolchain/.release/$1/$2.part" "toolchain/.release/$1/$2"
+}
+
+# Extracts one file from the release bundle of $1 into $5.
+from_bundle_tag() {  # $1 = tag, $2 = name, $3 = kind, $4 = architecture, $5 = target file
+  local archive
+  archive=$(bundle_archive "$1" "$3" "$4")
+  ensure_bundle "$1" "$archive" || return 1
   if [[ $archive == *.zst ]]; then  # the host needs no zstd: the dev container's Python reads it
-    scripts/dev --no-build python3 -c "$UNZST" "toolchain/.release/$tag/$archive" "$(folder "$2")/$1" >"$4"
+    scripts/dev --no-build python3 -c "$UNZST" "toolchain/.release/$1/$archive" "$(folder "$3")/$2" >"$5" 2>/dev/null
   else
-    tar -xOf "toolchain/.release/$tag/$archive" "$(folder "$2")/$1" >"$4"
+    tar -xOf "toolchain/.release/$1/$archive" "$(folder "$3")/$2" >"$5" 2>/dev/null
+  fi
+}
+
+# Stage 3 fallback: looks for a single file in published SemVer pre-releases (never upstream source).
+# Supports both lightweight toolchain pre-releases (direct file + SHA256SUMS) and bundled RCs.
+from_prerelease() {  # $1 = name, $2 = kind, $3 = arch, $4 = sha, $5 = size, $6 = target file
+  local pretag sums asset archive
+  load_release_lists
+  while IFS= read -r pretag; do
+    [[ -n $pretag ]] || continue
+    ensure_sums "$pretag" || continue
+    sums="toolchain/.release/$pretag/SHA256SUMS"
+    asset=$(asset_name "$1")
+    if grep -qxF "$4  $asset" "$sums" || grep -qxF "$4  $1" "$sums"; then
+      rm -f "$6"
+      download "$pretag" "$1" "$6" || continue
+      if matches_entry "$6" "$5" "$4"; then
+        echo "update_toolchain: taking $1 ($(( $5 / 1000000 )) MB) from pre-release $pretag" >&2
+        return 0
+      fi
+      rm -f "$6"
+    fi
+    archive=$(bundle_archive "$pretag" "$2" "$3")
+    if sums_has_name "$sums" "$archive"; then
+      rm -f "$6"
+      if from_bundle_tag "$pretag" "$1" "$2" "$3" "$6" && matches_entry "$6" "$5" "$4"; then
+        echo "update_toolchain: taking $1 ($(( $5 / 1000000 )) MB) from pre-release $pretag" >&2
+        return 0
+      fi
+      rm -f "$6"
+    fi
+  done <<<"$PRERELEASE_LIST"
+  return 1
+}
+
+# Sets global RESOLVED_PRIMARY once per run (no subshell loss):
+#   Stage 1: explicit BUNDLE_VERSION, or published v<project.version> (always first)
+#   Stage 2: newest published regular release when v<project.version> is not published yet (unless strict)
+resolve_primary_tag() {
+  [[ -z $RESOLVED_PRIMARY ]] || return 0
+  local wanted
+  wanted=v${BUNDLE_VERSION:-$(project_field version)}
+  wanted=${wanted#vv}
+  [[ $wanted == v* ]] || wanted=v$wanted
+  if [[ -n ${BUNDLE_VERSION:-} ]]; then
+    RESOLVED_PRIMARY=$wanted
+    return 0
+  fi
+  check_release_state "$wanted"
+  if [[ $RELEASE_STATE == published ]] || is_strict_release_only; then
+    RESOLVED_PRIMARY=$wanted
+    return 0
+  fi
+  load_release_lists
+  if [[ -n $RESOLVED_LATEST && $RESOLVED_LATEST != "$wanted" ]]; then
+    if ((FALLBACK_NOTED == 0)); then
+      echo "update_toolchain: release $wanted is not published yet, taking unchanged files from $RESOLVED_LATEST" >&2
+      FALLBACK_NOTED=1
+    fi
+    RESOLVED_PRIMARY=$RESOLVED_LATEST
+  else
+    RESOLVED_PRIMARY=$wanted
   fi
 }
 
@@ -202,11 +488,14 @@ with tarfile.open(sys.argv[1], "r:zst") as archive:
     sys.stdout.buffer.write(archive.extractfile(sys.argv[2]).read())'
 
 fetch() {  # $1 = architecture, $2 = release (default) or sources
-  local name kind sha size release arch file status loaded=0 kept=0 failed=0
+  local name kind sha size release arch file status strict=0 loaded=0 kept=0 failed=0
+  if is_strict_release_only; then
+    strict=1
+  fi
   while read -r name kind sha size release arch; do
     file=toolchain/$(folder "$kind")/$name
     if [[ -f $file ]]; then
-      if [[ $(size_of "$file") == "$size" && $(sha256_of "$file") == "$sha" ]]; then
+      if matches_entry "$file" "$size" "$sha"; then
         kept=$((kept + 1))
         continue
       fi
@@ -217,13 +506,23 @@ fetch() {  # $1 = architecture, $2 = release (default) or sources
     # A failed load is counted and the next file loaded, also under set -e: the status is caught, never raised.
     status=0
     if [[ $release == - ]]; then
-      echo "update_toolchain: taking $name ($((size / 1000000)) MB) from the release of the version" >&2
-      from_bundle "$name" "$kind" "$arch" "$file.part" || status=$?
+      resolve_primary_tag
+      from_bundle_tag "$RESOLVED_PRIMARY" "$name" "$kind" "$arch" "$file.part" || status=$?
+      if ((status == 0)) && matches_entry "$file.part" "$size" "$sha"; then
+        echo "update_toolchain: taking $name ($((size / 1000000)) MB) from release $RESOLVED_PRIMARY" >&2
+      else
+        rm -f "$file.part"
+        status=1
+        if ((strict == 0)); then
+          status=0
+          from_prerelease "$name" "$kind" "$arch" "$sha" "$size" "$file.part" || status=$?
+        fi
+      fi
     else
       echo "update_toolchain: loading $name ($((size / 1000000)) MB) from $release" >&2
       download "$release" "$name" "$file.part" || status=$?
     fi
-    if ((status == 0)) && [[ $(size_of "$file.part") == "$size" && $(sha256_of "$file.part") == "$sha" ]]; then
+    if ((status == 0)) && matches_entry "$file.part" "$size" "$sha"; then
       mv "$file.part" "$file"
       loaded=$((loaded + 1))
     else
@@ -394,18 +693,239 @@ upload() {  # $1 = --confirm or empty
   fi
 }
 
-# The attachments of the release vX.Y.Z (see the header).
-release() {  # $1 = vX.Y.Z, $2 = --confirm or empty
-  local version=${1#v} name latest out list file
-  name=$(project_field name)
-  [[ $version == "$(project_field version)" ]] || {
-    echo "update_toolchain: $1 is not the version of pyproject.toml ($(project_field version))" >&2
+# Parses `<name>-vX.Y.Z-toolchain.json` into lines `<name> <size> <sha256>` (POSIX awk, works on
+# both pretty-printed and compact JSON without requiring Python on the host).
+parse_toolchain_json() {  # $1 = json file
+  awk '
+    BEGIN { RS="}" }
+    {
+      file = size = sha = ""
+      if (match($0, /"file"[[:space:]]*:[[:space:]]*"[^"]+"/)) {
+        s = substr($0, RSTART, RLENGTH); sub(/^"file"[[:space:]]*:[[:space:]]*"/, "", s); sub(/"$/, "", s); file = s
+      }
+      if (match($0, /"size"[[:space:]]*:[[:space:]]*[0-9]+/)) {
+        s = substr($0, RSTART, RLENGTH); sub(/^"size"[[:space:]]*:[[:space:]]*/, "", s); size = s
+      }
+      if (match($0, /"sha256"[[:space:]]*:[[:space:]]*"[0-9a-fA-F]+"/)) {
+        s = substr($0, RSTART, RLENGTH); sub(/^"sha256"[[:space:]]*:[[:space:]]*"/, "", s); sub(/"$/, "", s); sha = s
+      }
+      if (file != "" && size != "" && sha != "") print file, size, sha
+    }' "$1"
+}
+
+# Collects lines `<name> <size-or-dash> <sha256>` of every file already covered by a published release's
+# toolchain.json (size + SHA-256) or a published SemVer pre-release's SHA256SUMS (SHA-256) / toolchain.json.
+collect_released_index() {  # $1 = output file
+  local project_name listing sums pretag
+  : >"$1"
+  project_name=$(project_field name)
+  resolve_primary_tag
+  load_release_lists
+  if [[ -n $QUERY_ERROR ]]; then
+    echo "update_toolchain: $QUERY_ERROR" >&2
+    return 1
+  fi
+  if [[ -n $RESOLVED_PRIMARY ]] && ensure_sums "$RESOLVED_PRIMARY"; then
+    listing="$project_name-$RESOLVED_PRIMARY-toolchain.json"
+    sums="toolchain/.release/$RESOLVED_PRIMARY/SHA256SUMS"
+    if sums_has_name "$sums" "$listing"; then
+      if [[ ! -f toolchain/.release/$RESOLVED_PRIMARY/$listing ]]; then
+        if download_once "$RESOLVED_PRIMARY" "$listing" \
+          "toolchain/.release/$RESOLVED_PRIMARY/$listing.part"; then
+          if grep -qxF \
+            "$(sha256_of "toolchain/.release/$RESOLVED_PRIMARY/$listing.part")  $listing" "$sums"; then
+            mv "toolchain/.release/$RESOLVED_PRIMARY/$listing.part" \
+              "toolchain/.release/$RESOLVED_PRIMARY/$listing"
+          else
+            rm -f "toolchain/.release/$RESOLVED_PRIMARY/$listing.part"
+          fi
+        else
+          rm -f "toolchain/.release/$RESOLVED_PRIMARY/$listing.part"
+        fi
+      fi
+      if [[ -f toolchain/.release/$RESOLVED_PRIMARY/$listing ]]; then
+        parse_toolchain_json "toolchain/.release/$RESOLVED_PRIMARY/$listing" >>"$1"
+      fi
+    fi
+  fi
+  while IFS= read -r pretag; do
+    [[ -n $pretag ]] || continue
+    ensure_sums "$pretag" || continue
+    sums="toolchain/.release/$pretag/SHA256SUMS"
+    awk 'NF >= 2 { print $2, "-", $1 }' "$sums" >>"$1"
+    listing="$project_name-$pretag-toolchain.json"
+    if sums_has_name "$sums" "$listing"; then
+      if [[ ! -f toolchain/.release/$pretag/$listing ]]; then
+        if download_once "$pretag" "$listing" "toolchain/.release/$pretag/$listing.part"; then
+          if grep -qxF "$(sha256_of "toolchain/.release/$pretag/$listing.part")  $listing" "$sums"; then
+            mv "toolchain/.release/$pretag/$listing.part" "toolchain/.release/$pretag/$listing"
+          else
+            rm -f "toolchain/.release/$pretag/$listing.part"
+          fi
+        else
+          rm -f "toolchain/.release/$pretag/$listing.part"
+        fi
+      fi
+      if [[ -f toolchain/.release/$pretag/$listing ]]; then
+        parse_toolchain_json "toolchain/.release/$pretag/$listing" >>"$1"
+      fi
+    fi
+  done <<<"$PRERELEASE_LIST"
+}
+
+# Prints every `from = "release"` entry (without an explicit `release = "..."`) not covered by $2 index.
+unreleased_entries() {  # $1 = arch, $2 = released index file
+  local name kind sha size release arch asset
+  while read -r name kind sha size release arch; do
+    [[ $release == - ]] || continue
+    asset=$(asset_name "$name")
+    if grep -qxF "$name $size $sha" "$2" || grep -qxF "$asset $size $sha" "$2" \
+      || grep -qxF "$name - $sha" "$2" || grep -qxF "$asset - $sha" "$2"; then
+      continue
+    fi
+    echo "$name $kind $sha $size $arch"
+  done < <(selected "$1" release)
+}
+
+check_released() {  # $1 = arch (default: all)
+  local total=0 missing=0 name kind sha size release arch
+  CHECK_TMP=$(mktemp -d)
+  trap 'rm -rf "${CHECK_TMP:-}"' EXIT
+  local index="$CHECK_TMP/index" missing_file="$CHECK_TMP/missing"
+  collect_released_index "$index" || return 1
+  while read -r name kind sha size release arch; do
+    [[ $release == - ]] || continue
+    total=$((total + 1))
+  done < <(selected "$1" release)
+  unreleased_entries "$1" "$index" >"$missing_file"
+  while read -r name kind sha size arch; do
+    [[ -n $name ]] || continue
+    echo "update_toolchain: missing from published releases: $name ($arch, $((size / 1000000)) MB)" >&2
+    missing=$((missing + 1))
+  done <"$missing_file"
+  if ((missing == 0)); then
+    echo "update_toolchain: all $total release file(s) are available in published releases (no pre-release needed)" >&2
+    return 0
+  fi
+  echo "update_toolchain: $missing of $total release file(s) need a SemVer pre-release first:" \
+    "scripts/update_toolchain prerelease v<next>-rc.1 [--confirm]" >&2
+  return 1
+}
+
+prerelease() {  # $1 = vX.Y.Z-(alpha|beta|rc).N, $2 = --confirm or empty
+  local tag=$1 confirm=${2:-} name kind sha size arch file asset count=0 bytes=0
+  PRERELEASE_TMP=$(mktemp -d)
+  trap 'rm -rf "${PRERELEASE_TMP:-}"' EXIT
+  local index="$PRERELEASE_TMP/index" list="$PRERELEASE_TMP/list" work="$PRERELEASE_TMP/work"
+  mkdir -p "$work"
+  collect_released_index "$index" || return 1
+  check_release_state "$tag"
+  if [[ $RELEASE_STATE == error ]]; then
+    echo "update_toolchain: $QUERY_ERROR" >&2
+    return 1
+  fi
+  if [[ $RELEASE_STATE == published ]]; then
+    echo "update_toolchain: pre-release $tag is already published; choose the next pre-release number" >&2
+    return 1
+  fi
+  : >"$list"
+  while read -r name kind sha size arch; do
+    [[ -n $name ]] || continue
+    file=toolchain/$(folder "$kind")/$name
+    if ! matches_entry "$file" "$size" "$sha"; then
+      echo "update_toolchain: $file is missing or damaged; run scripts/update_toolchain update or add first" >&2
+      return 1
+    fi
+    ((size < 2147483648)) || { echo "update_toolchain: $name is 2 GiB or larger (REL-03, REL-10)" >&2; return 1; }
+    echo "$name $file $size $sha $arch" >>"$list"
+    count=$((count + 1))
+    bytes=$((bytes + size))
+  done < <(unreleased_entries all "$index")
+  if ((count == 0)); then
+    echo "update_toolchain: every release file is already in a published release; no pre-release needed" >&2
+    return 0
+  fi
+  ((count + 1 <= 1000)) || {
+    echo "update_toolchain: $((count + 1)) files, a release holds at most 1000 (REL-10)" >&2
     return 1
   }
-  # The files that did not change come from the newest published release, which has them all.
-  latest=$(gh release list -R "$REPOSITORY" --exclude-drafts --limit 50 --json tagName,isLatest \
-    --jq '.[] | select(.isLatest) | .tagName' 2>/dev/null || true)
-  [[ $latest != v* ]] || BUNDLE_VERSION=$latest
+  local clash
+  clash=$(while read -r name _ _ _ _; do asset_name "$name"; done <"$list" | sort | uniq -d)
+  [[ -z $clash ]] || { echo "update_toolchain: these files get the same name on GitHub: $clash" >&2; return 1; }
+  clash=$(cut -d' ' -f1 "$list" | grep -F '#' || true)
+  [[ -z $clash ]] || { echo "update_toolchain: gh cannot upload file names with #: $clash" >&2; return 1; }
+  if [[ $confirm != --confirm ]]; then
+    while read -r name _ size _ arch; do
+      echo "  $name ($arch, $((size / 1000000)) MB)" >&2
+    done <"$list"
+    echo "update_toolchain: publishing pre-release $tag ($count file(s), $((bytes / 1000000)) MB)" \
+      "to $REPOSITORY needs the owner's confirmation; then add --confirm (GIT-10)" >&2
+    return 0
+  fi
+  gh auth status >/dev/null 2>&1 || { echo "update_toolchain: gh is missing or not logged in" >&2; return 1; }
+  local sums="$work/SHA256SUMS" check_list="$work/assets.list" notes title
+  : >"$sums"
+  : >"$check_list"
+  local uploads=() start=0
+  while read -r name file size sha _; do
+    asset=$(asset_name "$name")
+    echo "$sha  $asset" >>"$sums"
+    echo "$name $file $size $sha" >>"$check_list"
+    uploads+=("$file")
+  done <"$list"
+  echo "SHA256SUMS $sums $(size_of "$sums") $(sha256_of "$sums")" >>"$check_list"
+  uploads+=("$sums")
+  if [[ $RELEASE_STATE == draft ]]; then
+    local is_pre body present extra
+    is_pre=$(gh release view "$tag" -R "$REPOSITORY" --json isPrerelease --jq .isPrerelease 2>/dev/null || true)
+    body=$(gh release view "$tag" -R "$REPOSITORY" --json body --jq .body 2>/dev/null || true)
+    if [[ $is_pre != true ]] || ! grep -qF "$PRERELEASE_MARKER" <<<"$body"; then
+      echo "update_toolchain: draft $tag is not a toolchain pre-release draft; refusing to touch it" >&2
+      return 1
+    fi
+    present=$(release_assets "$tag")
+    extra=$(comm -23 <(cut -d' ' -f1 <<<"$present" | sed '/^$/d' | sort) \
+      <(while read -r name _ _ _; do asset_name "$name"; done <"$check_list" | sort))
+    [[ -z $extra ]] || {
+      echo "update_toolchain: draft $tag holds unexpected assets: $extra" >&2
+      echo "update_toolchain: delete it with: gh release delete $tag -R $REPOSITORY" >&2
+      return 1
+    }
+    echo "update_toolchain: continuing toolchain pre-release draft $tag" >&2
+  else
+    title="$(project_field name) $tag (toolchain pre-release)"
+    notes=$(printf '%s\n\n%s\n%s\n' \
+      "$PRERELEASE_MARKER" \
+      "Prepared toolchain files ahead of the next release (REL-01, REL-02)." \
+      "This is a pre-release and never becomes latest; the full release bundles every file.")
+    gh release create "$tag" -R "$REPOSITORY" --draft --prerelease --latest=false \
+      --title "$title" --notes "$notes"
+  fi
+  while ((start < ${#uploads[@]})); do
+    gh release upload "$tag" -R "$REPOSITORY" --clobber "${uploads[@]:start:20}"
+    start=$((start + 20))
+  done
+  check_assets "$tag" "$check_list" || {
+    echo "update_toolchain: the draft $tag stays unpublished; rerun prerelease $tag --confirm" >&2
+    return 1
+  }
+  gh release edit "$tag" -R "$REPOSITORY" --draft=false --prerelease --latest=false >/dev/null
+  echo "update_toolchain: pre-release $tag published with $count file(s) and SHA256SUMS" >&2
+}
+
+# The attachments of the release vX.Y.Z (see the header).
+release() {  # $1 = vX.Y.Z, $2 = --confirm or empty
+  local version=${1#v} proj_ver name out list file
+  name=$(project_field name)
+  proj_ver=$(project_field version)
+  [[ $version == "$proj_ver" || $(pep440_of "$version") == "$proj_ver" ]] || {
+    echo "update_toolchain: $1 is not the version of pyproject.toml ($proj_ver)" >&2
+    return 1
+  }
+  # The files that did not change come from the newest published regular release; any newly
+  # updated files already in toolchain/ (or in a SemVer pre-release) are picked up too.
+  load_release_lists
+  [[ $RESOLVED_LATEST != v* ]] || BUNDLE_VERSION=$RESOLVED_LATEST
   fetch all sources || return 1
   out=toolchain/.release/$1
   rm -rf "$out"
@@ -429,8 +949,9 @@ release() {  # $1 = vX.Y.Z, $2 = --confirm or empty
 }
 
 usage() {
-  usage="usage: scripts/update_toolchain fetch|verify [--arch x86_64|aarch64|all] | update | add …"
-  echo "$usage | release vX.Y.Z [--confirm] | upload [--confirm]" >&2
+  usage="usage: scripts/update_toolchain fetch [--arch x86_64|aarch64|all] [--release-only]"
+  echo "$usage | verify [--arch x86_64|aarch64|all] | check-released [--arch x86_64|aarch64|all]" \
+    "| update | add … | prerelease vX.Y.Z-rc.N [--confirm] | release vX.Y.Z [--confirm] | upload [--confirm]" >&2
   exit 2
 }
 
@@ -453,19 +974,51 @@ case $command in
     [[ $# -eq 0 || ($# -eq 1 && $1 == --confirm) ]] || usage
     upload "${1:-}"
     ;;
+  prerelease)
+    [[ $# -ge 1 && $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[1-9][0-9]*$ ]] || usage
+    [[ $# -eq 1 || ($# -eq 2 && $2 == --confirm) ]] || usage
+    prerelease "$1" "${2:-}"
+    ;;
   release)
     [[ $# -ge 1 && $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]] || usage
     [[ $# -eq 1 || ($# -eq 2 && $2 == --confirm) ]] || usage
     release "$1" "${2:-}"
     ;;
-  fetch | verify)
+  check-released)
+    arch=all
+    case $# in
+      0) ;;
+      2) [[ $1 == --arch && $2 =~ ^(x86_64|aarch64|all)$ ]] || usage; arch=$2 ;;
+      *) usage ;;
+    esac
+    check_released "$arch"
+    ;;
+  fetch)
+    arch=$(host_arch)
+    while (($# > 0)); do
+      case $1 in
+        --arch)
+          [[ $# -ge 2 && $2 =~ ^(x86_64|aarch64|all)$ ]] || usage
+          arch=$2
+          shift 2
+          ;;
+        --release-only)
+          TOOLCHAIN_RELEASE_ONLY=1
+          shift
+          ;;
+        *) usage ;;
+      esac
+    done
+    fetch "$arch"
+    ;;
+  verify)
     arch=$(host_arch)
     case $# in
       0) ;;
       2) [[ $1 == --arch && $2 =~ ^(x86_64|aarch64|all)$ ]] || usage; arch=$2 ;;
       *) usage ;;
     esac
-    "$command" "$arch"
+    verify "$arch"
     ;;
   *) usage ;;
 esac
