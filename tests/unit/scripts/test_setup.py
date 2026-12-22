@@ -756,8 +756,29 @@ def test_a_document_in_three_languages_has_a_part_for_each() -> None:
     assert "\n---\n\n## Français\n\n### Overview\n" in text
 
 
+def _without_spelling_of_languages(text: str) -> str:
+    """`pyproject.toml` as before the setup step wrote its languages into the spelling check.
+
+    These tests also run in a project that is set up: what its own languages leave out would hide
+    the mistakes a case expects typos to find, and patterns already there stop the next setup.
+    """
+    paths = (
+        *setup_tool._IN_WORKING_LANGUAGE,
+        *setup_tool._DOCUMENTS_IN_DOC_LANGUAGES,
+        "docs/glossary.md",
+    )
+    written = "|".join(re.escape(path) for path in paths)
+    text = re.sub(rf'(?m)^    "(?:{written})",.*\n', "", text)
+    return re.sub(
+        r"(?ms)^extend-ignore-re = \[(?:\n.*?\n)?\]$", "extend-ignore-re = []", text, count=1
+    )
+
+
 def _language_project(tmp_path: Path) -> Path:
-    """The files a new language touches, copied from the template (German only when it is there)."""
+    """The files a new language touches, copied from the template (German only when it is there).
+
+    The spelling check starts without the languages of the project the tests run in.
+    """
     texts = [path.relative_to(ROOT) for path in (ROOT / setup_tool.I18N_DIR).glob("*.json")]
     for rel in (
         *texts,
@@ -769,6 +790,9 @@ def _language_project(tmp_path: Path) -> Path:
     ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, tmp_path / rel)
+    pyproject = tmp_path / setup_tool.PYPROJECT_PATH
+    text = _without_spelling_of_languages(pyproject.read_text("utf-8"))
+    pyproject.write_text(text, encoding="utf-8")
     return tmp_path
 
 
@@ -868,6 +892,23 @@ def test_the_spelling_check_meets_only_english(
     assert all(f"`{_MISTAKE}`" in line for line in found), found
     assert {line.split(":", 1)[0].removeprefix("./") for line in found} == expected
     assert bool(expected) is ("en" in docs)
+
+
+@pytest.mark.parametrize(
+    ("working", "docs"),
+    [("de", ("de",)), ("de", ("en",)), ("de", ("en", "de")), ("en", ("en", "de", "fr"))],
+)
+def test_the_spelling_cases_start_without_the_languages_of_the_project(
+    working: str, docs: tuple[str, ...]
+) -> None:
+    """QUA-14, SET-04: whatever languages a project was set up with, the cases start the same."""
+    config = setup_tool.SetupConfig(
+        name="x", description="x", owner="Jane Doe", working_language=working, doc_languages=docs
+    )
+    start = _without_spelling_of_languages((ROOT / setup_tool.PYPROJECT_PATH).read_text("utf-8"))
+    installed = setup_tool._spelling_of_languages(ROOT, start, config)
+    assert installed != start
+    assert _without_spelling_of_languages(installed) == start
 
 
 def _absent_language(root: Path) -> tuple[str, str]:
