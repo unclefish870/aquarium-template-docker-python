@@ -110,6 +110,12 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 | `example` | file store, checksummer, exclusion store, fingerprint store, run history, foreign catalog, change guard | the file gateway, `sha256sum` through the tool runner, Django models, SQLAlchemy models | <!-- aquarium:block example -->
 | `dashboard` | layout store | TinyDB, one document per account (`documents/dashboard.tinydb`) | <!-- aquarium:block dashboard -->
 
+An external program opens only local paths, and a file on a WebDAV or SFTP server has none. So a program's file reaches
+a tool, and a tool's result reaches its area, only through the file gateway's port `ToolFiles`
+(`src/app/platform/gateways/file_gateway/tool_files.py`): a local file is given as it lies there, a remote one as a
+private copy in a place of large intermediate data (DAT-08), gone after the call; a result enters its area as one atomic
+write once the tool ended well (SEC-02). The use case is the same for every area.
+
 ## The Glass Wall
 
 Every piece of data the program keeps or reads is internal or external, and the wall between the two is never crossed

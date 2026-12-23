@@ -13,7 +13,8 @@ from app.kernel.files import FileExistsAlreadyError
 from app.kernel.paths import AppPaths
 from app.modules.example import FileEntry, FileMissingError, FileStore
 from app.modules.example.adapters.area_files import AreaFileStore
-from app.platform.gateways.file_gateway import areas
+from app.platform.gateways.file_gateway import StagedToolFiles, areas
+from app.platform.scratch import places
 from fakes.files import InMemoryFileStore
 
 MOMENT = datetime(2026, 10, 22, 9, 30, tzinfo=UTC)
@@ -37,7 +38,9 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[FileStore, Pa
     for entry in entries:
         os.utime(entry.path, (MOMENT.timestamp(), MOMENT.timestamp()))
     paths = AppPaths(Path("/app"), tmp_path / "config", data, tmp_path / "secrets")
-    return AreaFileStore(areas(paths, reserve_mb=1), paths.data), data
+    return AreaFileStore(
+        areas(paths, reserve_mb=1), paths.data, StagedToolFiles(places(paths))
+    ), data
 
 
 def test_an_entry_describes_the_file(store: tuple[FileStore, Path]) -> None:
@@ -153,4 +156,19 @@ def test_only_files_open(store: tuple[FileStore, Path]) -> None:
     with pytest.raises(FileMissingError), files.reading(data / "inbox" / "missing", 0):
         pass
     with pytest.raises(PathNotAllowedError), files.reading(data.parent / "outside.txt", 0):
+        pass
+
+
+def test_a_tool_gets_a_file_as_a_local_path(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    with files.for_tool(data / "inbox" / "a.txt") as local:
+        assert local == data / "inbox" / "a.txt"  # a local file as it lies there, no copy
+    for missing in ("missing.txt", "sub"):
+        with (
+            pytest.raises(FileMissingError) as raised,
+            files.for_tool(data / "inbox" / missing),
+        ):
+            pass
+        assert raised.value.params == {"path": str(data / "inbox" / missing)}
+    with pytest.raises(PathNotAllowedError), files.for_tool(Path("/etc/passwd")):
         pass

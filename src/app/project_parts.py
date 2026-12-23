@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from app.kernel.files import ToolFiles
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Settings
 from app.modules.accounts import AccountCleanup
@@ -67,6 +68,8 @@ class ProjectParts:
         runner: Runs the items of a job, for `RunJob`.
         directory: The tool directory, for `RequireTools` (DAT-07).
         tools: Runs an external program with the time limit of `tools.timeout_seconds`.
+        tool_files: Gives a wrapper the files of any area as local files, and takes its results
+            into an area (SEC-02).
         protect: Keeps a file a job changes for `undo job` (DAT-12).
         now: The time now, in UTC.
         connections: Other services (UI-20).
@@ -98,6 +101,7 @@ class ProjectParts:
     runner: JobRunner
     directory: TinyDbToolDirectory
     tools: ToolRunner
+    tool_files: ToolFiles
     protect: ProtectChange
     now: Callable[[], datetime]
     connections: Connections

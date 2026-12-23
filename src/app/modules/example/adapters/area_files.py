@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 
 from app.kernel.errors import PathNotAllowedError
-from app.kernel.files import FileArea, FileInfo
+from app.kernel.files import FileArea, FileInfo, LocalFile, ToolFiles
 from app.kernel.files import FileMissingError as AreaMissingError
 from app.modules.example.domain.file_entry import FileEntry, FileMissingError, SavedFile
 from app.platform.gateways.file_gateway import locate
@@ -30,11 +30,13 @@ class AreaFileStore:
         areas: The areas by the folder each lies in: the data volume first, then the external
             paths.
         data: The data volume's folder, whose `backups/` is never written here.
+        tool_files: Gives an external program the files of the areas.
     """
 
-    def __init__(self, areas: Mapping[Path, FileArea], data: Path) -> None:
+    def __init__(self, areas: Mapping[Path, FileArea], data: Path, tool_files: ToolFiles) -> None:
         self._areas = areas
         self._data = data
+        self._tool_files = tool_files
 
     def entry(self, path: Path) -> FileEntry:
         """Returns one file or folder.
@@ -117,6 +119,19 @@ class AreaFileStore:
         """
         _, area, relative = self._find(path)
         with _missing(path, "file_missing"), area.read(relative, start=start) as file:
+            yield file
+
+    @contextmanager
+    def for_tool(self, path: Path) -> Iterator[LocalFile]:
+        """A file as an external program can open it; a copy when its area is remote.
+
+        Raises:
+            PathNotAllowedError: The path lies outside every area.
+            FileMissingError: It does not exist, is a folder or a link.
+            AdapterError: No place has room for the copy.
+        """
+        _, area, relative = self._find(path)
+        with _missing(path, "file_missing"), self._tool_files.source(area, relative) as file:
             yield file
 
     def _writable(self, path: Path) -> tuple[Path, FileArea, str]:

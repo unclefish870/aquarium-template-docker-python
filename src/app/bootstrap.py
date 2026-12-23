@@ -325,7 +325,7 @@ from app.platform.event_table import (
 )
 from app.platform.file_cache import FileCache
 from app.platform.files import Document, parse_json, read_yaml
-from app.platform.gateways.file_gateway import Area, StaleParts
+from app.platform.gateways.file_gateway import Area, StagedToolFiles, StaleParts
 from app.platform.gateways.file_gateway import areas as file_areas
 from app.platform.gateways.file_gateway.remote import Backend, RemoteStore, remote_areas
 from app.platform.gateways.file_gateway.sftp import CAPABILITIES as SFTP_CAPABILITIES
@@ -785,6 +785,7 @@ class Bootstrap:
             runner=runner,
             directory=directory,
             tools=ToolRunner(settings.tools.timeout_seconds, self._environ),
+            tool_files=StagedToolFiles(scratch.places(paths)),
             protect=ProtectChange(undo_log, originals),
             now=_now,
             connections=services,
@@ -2164,18 +2165,19 @@ def _remote_store(
             f"external_paths.{name}.connection",
             f"names no file server of connections.needs: {external.connection}",
         )
-    folder = external.folder
 
     def values() -> Reach:
         return connections.reach(need.name, need=need.name)
 
-    def build(reach: Reach) -> RemoteStore:
-        if need.kind == "webdav":
-            return WebdavStore(caller_of(reach), reach.base_url, folder)
-        return SftpStore(sftp_target(reach), folder)
-
     capabilities = WEBDAV_CAPABILITIES if need.kind == "webdav" else SFTP_CAPABILITIES
-    return capabilities, Backend(values, build)
+    return capabilities, Backend(values, functools.partial(_file_server, external.folder))
+
+
+def _file_server(folder: str, reach: Reach) -> RemoteStore:
+    """The store of a folder on a file server, for the values of its connection."""
+    if reach.kind == "webdav":
+        return WebdavStore(caller_of(reach), reach.base_url, folder)
+    return SftpStore(sftp_target(reach), folder)
 
 
 def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, Need]:

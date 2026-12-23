@@ -1266,6 +1266,7 @@
     "tool_failed": "Das Programm {tool} ist fehlgeschlagen (Exit-Code {returncode}).",
     "tool_not_found": "Das Programm {tool} fehlt im Image.",
     "tool_output_invalid": "Das Programm {tool} hat eine Ausgabe geschrieben, die dieses Programm nicht versteht.",
+    "tool_result_missing": "Das Programm hinter {path} endete, ohne sein Ergebnis zu schreiben.",
     "tool_timeout": "Das Programm {tool} wurde nicht innerhalb von {seconds, plural, one {# Sekunde} other {# Sekunden}} fertig und wurde beendet.",
     "tool_unusable": "Das Programm {tool} ist im Image, hat aber beim Start dieses Programms nicht wie erwartet geantwortet; das Log des Starts nennt den Grund.",
     "tool_unfit": "Das Programm {tool} {version} im Image passt nicht zu diesem Programm.",

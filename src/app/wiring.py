@@ -53,7 +53,7 @@ from app.project_parts import ProjectParts
 def wire_example(parts: ProjectParts) -> None:
     """The reference module (ARC-08): files of /data, exclusions, approvals and `run checksum`."""
     actions = parts.actions
-    files = AreaFileStore(parts.areas, parts.paths.data)
+    files = AreaFileStore(parts.areas, parts.paths.data, parts.tool_files)
     actions |= {"dir_file": ListFiles(files), "type_file": ShowFile(files)}
     fingerprints = DjangoFingerprintStore()
     actions["check_file"] = CheckFile(files, fingerprints)

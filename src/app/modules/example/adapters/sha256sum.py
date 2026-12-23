@@ -9,6 +9,7 @@ import string
 from pathlib import Path
 
 from app.kernel.errors import AdapterError
+from app.kernel.files import LocalFile
 from app.platform.tools import ToolFacts, ToolRunner
 
 SHA256SUM = Path("/usr/bin/sha256sum")
@@ -44,7 +45,7 @@ class Sha256sumTool:
         """
         return ToolFacts(parse_version(self._runner.run(self._tool, ["--version"]).stdout))
 
-    def digest(self, path: Path) -> str:
+    def digest(self, path: LocalFile) -> str:
         """Returns the SHA-256 of a file.
 
         Raises:

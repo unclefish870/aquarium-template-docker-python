@@ -13,6 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kernel.errors import AdapterError, ToolNotFoundError
+from app.kernel.files import LocalFile
 from app.modules.example import ChecksumFiles, ExampleSettings, Exclusion, FileEntry
 from app.modules.example.adapters.sha256sum import (
     SHA256SUM,
@@ -86,7 +87,7 @@ def test_unexpected_output_is_an_adapter_error(output: str) -> None:
 
 
 def test_the_real_tool_computes_the_checksum(tmp_path: Path) -> None:
-    file = tmp_path / "-"  # what sha256sum would read as stdin, also after --
+    file = LocalFile(tmp_path / "-")  # what sha256sum would read as stdin, also after --
     file.write_bytes(b"abc")
     tool = Sha256sumTool(ToolRunner(10))
     assert tool.digest(file) == hashlib.sha256(b"abc").hexdigest()
@@ -147,7 +148,7 @@ class Context:
 
 
 class FakeChecksummer:
-    def digest(self, path: Path) -> str:
+    def digest(self, path: LocalFile) -> str:
         return hashlib.sha256(str(path).encode()).hexdigest()
 
 
@@ -221,7 +222,7 @@ def test_the_settings_leave_out_hidden_files_and_other_extensions() -> None:
 def test_a_missing_checksum_file_is_written_without_a_kept_original() -> None:
     task, store, guard = _task()
     assert task.process("/data/b.jpg", Context(job=1)) == "done"
-    digest = FakeChecksummer().digest(DATA / "b.jpg")
+    digest = FakeChecksummer().digest(LocalFile(DATA / "b.jpg"))
     assert store.texts[DATA / "b.jpg.sha256"] == f"{digest}  b.jpg\n"
     assert guard.kept == guard.recorded == [(DATA / "b.jpg.sha256", 1)]
 

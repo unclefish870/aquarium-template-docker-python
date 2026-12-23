@@ -437,7 +437,7 @@ ceilings and reserve nothing:
 | --- | --- | --- |
 | `/run/aquarium` (tmpfs) | `size=33%`, a third of the host's memory, at least 64 MiB | the rack cache, which may hold at most half of it, the sockets, the marks of running requests and the state files of `serve` and the Watcher |
 | `/dev/shm` (`shm_size`) | `1g` | the files the processes of a database share (multiwriter); every process checks at its start that those of three databases fit whole |
-| `/tmp` (tmpfs) | `128m` | the temporary files of the tools, and in `aquarium-work/` the temporary databases of large intermediate data, which leave three quarters of it free (DAT-08) |
+| `/tmp` (tmpfs) | `128m` | the temporary files of the tools, and in `aquarium-work/` the temporary databases of large intermediate data and the local copies of remote files for a tool, which leave three quarters of it free (DAT-08, SEC-02) |
 
 ## Emergency modes
 

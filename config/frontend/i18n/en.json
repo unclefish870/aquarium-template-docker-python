@@ -1266,6 +1266,7 @@
     "tool_failed": "The program {tool} failed (exit code {returncode}).",
     "tool_not_found": "The program {tool} is missing from the image.",
     "tool_output_invalid": "The program {tool} wrote output that this program does not understand.",
+    "tool_result_missing": "The program behind {path} ended without writing its result.",
     "tool_timeout": "The program {tool} did not finish within {seconds, plural, one {# second} other {# seconds}} and was stopped.",
     "tool_unusable": "The program {tool} is in the image but did not answer as expected when this program started; the log of the start names the reason.",
     "tool_unfit": "The program {tool} {version} in the image does not fit this program.",

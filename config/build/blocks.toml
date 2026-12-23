@@ -65,6 +65,7 @@ files = [
     "src/app/platform/volumes.py", "src/app/platform/config_files.py", "src/app/platform/signing.py",
     "src/app/platform/safe_walk.py", "src/app/platform/gateways/__init__.py",
     "src/app/platform/gateways/file_gateway/**", "tests/unit/platform/test_file_gateway.py",
+    "tests/unit/platform/test_tool_files.py",
     "tests/contract/test_file_area_contract.py",
     "src/app/platform/outbox.py", "tests/unit/platform/test_outbox.py",
     "src/app/modules/transfer/**", "tests/unit/modules/transfer/**", "tests/integration/test_transfer_program.py",

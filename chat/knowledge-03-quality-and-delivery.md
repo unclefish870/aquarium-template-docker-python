@@ -2222,7 +2222,7 @@ Each danger has one place in the template. A module uses it; it never builds its
 
 | Danger | The one place | What a module does |
 | --- | --- | --- |
-| a tool reads a name as an option, a shell runs a string | `platform/tools.py` (`ToolRunner`): list arguments, absolute tool path, timeout, environment without secrets | one wrapper per tool in its adapters, `--` or absolute paths before file names (SEC-02) |
+| a tool reads a name as an option, a shell runs a string | `platform/tools.py` (`ToolRunner`): list arguments, absolute tool path, timeout, environment without secrets | one wrapper per tool in its adapters, `--` or absolute paths before file names; files as `LocalFile` from `ToolFiles` (SEC-02) |
 | path traversal, symbolic links, writing into `/config` or the backups | the file gateway (`platform/gateways/file_gateway/`, `safe_walk.py`) | gets a `FileArea` through its port (SEC-03, DAT-01) |
 | a call into the home network, a redirect elsewhere, a token in a log line | `platform/outgoing.py` (`Outgoing`) and its bridges | declares its need, calls through `Outgoing` (UI-20) |
 | huge or endless uploads, a file for the wrong user | `transfer` with an `UploadPurpose` and the body limits | registers a purpose with rights, size and endings (UI-19) |
@@ -2503,6 +2503,20 @@ A tool has no way of its own to data (ARC-14): its wrapper opens, writes, connec
 data and holds no path of data; the files a tool reads and writes it gets only from its caller, who has them from a
 port of the file gateway. `test_data_worlds.py` checks every wrapper.
 
+A tool opens only local paths, and a file in a remote area (WebDAV, SFTP) has none. So a wrapper takes every file as a
+`LocalFile` (`app.kernel.files`), which only the file gateway makes, through its port `ToolFiles`
+(`parts.tool_files`), the same way for every area:
+
+- `source(area, path)` gives a file to read for the `with`: a local one as it lies there, a remote one as a private
+  copy, which is removed afterward, also after an error, a timeout or a kill.
+- `result(area, path, size=…)` gives a path to write to; the file enters the area as one atomic write once the `with`
+  ended well, after the area's own checks (rights, name, free space). A tool that fails changes nothing there.
+- The copies lie where large intermediate data does (DAT-08), in a folder only the program's user opens. Only files of
+  areas go there, never a secret: a tool gets one through its wrapper, never through a file beside the copies.
+
+The type checker refuses any other path, and `test_data_worlds.py` refuses a wrapper that takes a plain path or a
+`LocalFile` made elsewhere.
+
 Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
 build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in `parts.wrappers` of `wiring.py`) to the tool
 directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
@@ -2518,7 +2532,10 @@ item, that a tool is missing or another version than the wrapper was written for
 
 **Rejected alternatives.** "`shell=True` with careful quoting": quoting is the part that goes wrong. "Call the tool
 where its result is needed": the calls spread, each with its own timeout and error handling, and a use case can no
-longer be tested without the tool.
+longer be tested without the tool. "Mount the remote folder, so that a tool can open it": mounting needs rights the
+container does not have (SEC-10), and a server that is away would hang the tool. "Each wrapper copies the file
+itself": every module would build the place, the limits and the clean-up again, and the wrapper would reach data on its
+own.
 
 **Applies when.** Every external program call.
 
@@ -3353,12 +3370,16 @@ Example: a module `photos` reads pictures from an external folder, takes their d
            self._runner = runner
            self._tool = tool
 
-       def read(self, path: Path) -> PhotoFacts:
+       def read(self, path: LocalFile) -> PhotoFacts:
            result = self._runner.run(
                self._tool, ["-json", "-DateTimeOriginal", "-Model", "--", path.absolute()], item=str(path)
            )
            return parse_facts(result.stdout)
    ```
+
+   The file store of the module gives the use case the file as the tool can open it, wherever the folder lies:
+   `with self._store.for_tool(path) as file: facts = self._reader.read(file)`. Its adapter asks
+   `parts.tool_files.source(area, path)`: a folder on a WebDAV or SFTP server works like a local one.
 
 4. **The upload.** An `UploadPurpose` `photo`: for the level that may add pictures, endings `.jpg`, `.jpeg`, `.png`,
    the largest size a setting; its `take` reads the first bytes to check the type, so a renamed file is refused.
@@ -7325,7 +7346,7 @@ Before any tool, look for the mechanism that covers the need or can be extended 
 | a setting, an event, a status line, a metric, an audit entry | extend the existing ones, never a parallel store |
 | a figure over time | ECharts with vue-echarts |
 | a list the user orders, a dashboard, panes | the blocks `sortable`, `dashboard`, `panes` (restore when pruned) |
-| an external program | the tool runner `platform/tools.py` with one wrapper (SEC-02) |
+| an external program | the tool runner `platform/tools.py` with one wrapper (SEC-02); its files, also remote ones, through `ToolFiles` |
 
 Grep before deciding: `git grep -n "<word of the need>" src/app frontend/src docs`. A mechanism found late means a
 second way already written.

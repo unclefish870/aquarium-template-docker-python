@@ -44,7 +44,7 @@ Each danger has one place in the template. A module uses it; it never builds its
 
 | Danger | The one place | What a module does |
 | --- | --- | --- |
-| a tool reads a name as an option, a shell runs a string | `platform/tools.py` (`ToolRunner`): list arguments, absolute tool path, timeout, environment without secrets | one wrapper per tool in its adapters, `--` or absolute paths before file names (SEC-02) |
+| a tool reads a name as an option, a shell runs a string | `platform/tools.py` (`ToolRunner`): list arguments, absolute tool path, timeout, environment without secrets | one wrapper per tool in its adapters, `--` or absolute paths before file names; files as `LocalFile` from `ToolFiles` (SEC-02) |
 | path traversal, symbolic links, writing into `/config` or the backups | the file gateway (`platform/gateways/file_gateway/`, `safe_walk.py`) | gets a `FileArea` through its port (SEC-03, DAT-01) |
 | a call into the home network, a redirect elsewhere, a token in a log line | `platform/outgoing.py` (`Outgoing`) and its bridges | declares its need, calls through `Outgoing` (UI-20) |
 | huge or endless uploads, a file for the wrong user | `transfer` with an `UploadPurpose` and the body limits | registers a purpose with rights, size and endings (UI-19) |

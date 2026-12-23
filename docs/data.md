@@ -104,7 +104,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
 | `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
 | `update/` | copies of the databases while an update migrates them, with the list of the databases that were there; removed when it is done, put back when it fails | during an update | no |
-| `work/` | large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, when `/tmp` has no room; 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left | no |
+| `work/` | large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, or the local copy of a remote file for a tool (SEC-02), when `/tmp` has no room; 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left | no |
 | `update.partial/` | the copies while they are made; renamed to `update/` once complete, removed at the next start if a stop cut it off | while copying | no |
 | `update.failed` | the two versions and the backup of a failed update, so that trying it again does not back up again | until an update succeeds | no |
 | `data.id` | the identity of the data volume the config volume belongs to (`/data/.aquarium`); a restore keeps the current one | one file | no |
@@ -141,7 +141,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `files/` | `/data` | the working data: what you enter or upload and what the program produces from it | until you or a command removes it |
 | `exports/` | `/data` | settings documents (JSON) that administrators exported or uploaded to import, delivered from the outbox | until you remove them |
 | `originals/` | `/data` | copies of files before a job changes them, for `undo job` (`protection.originals`) | with their job: `jobs.keep_days` (90) days after it ended |
-| `.work/` | `/data` | large intermediate data of a running command when neither `/tmp` nor `/config` has room, one process at a time; 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left |
+| `.work/` | `/data` | large intermediate data of a running command when neither `/tmp` nor `/config` has room: a temporary database, one process at a time, or the local copy of a remote file for a tool (SEC-02); 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left |
 | `backups/` | `/data` | the backups of `/config` as signed archives; the one fixed folder of the data volume | the newest `backup.keep` (5) |
 | `checksum_run` | `external-db` | the runs of `run checksum`: folder, numbers of files, times and account of each (`dir checksum-run`) | without end: every run stays, the example removes none | <!-- aquarium:block example-db -->
 <!-- end generated -->
@@ -157,6 +157,11 @@ An external folder on a WebDAV or SFTP server ([configuration.md](configuration.
 rules through its connection: the part file lies on the server, next to its target, and the server renames it into
 place in one step (`MOVE`, or SFTP's rename), without replacing a file that must be new. The clean-up removes old part
 files there too while the server answers, and leaves the folder alone while it is away.
+
+An external program cannot open a file on such a server. The program copies it to a private folder first, in
+`/tmp/aquarium-work/`, `/config/work/` or `/data/.work/`, the first of them with room, and removes the copy when the
+program ended, also after an error; what a killed process left, the upkeep of the worker removes. The result of an
+external program is written there too and enters its folder in one step, only when the program succeeded.
 
 ## Databases
 

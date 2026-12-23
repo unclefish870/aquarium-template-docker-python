@@ -6,6 +6,7 @@ network, and the refusal is what the commands and the status show.
 """
 
 import contextlib
+import hashlib  # aquarium:block example
 import io
 import json
 import re
@@ -382,9 +383,10 @@ def _remote_program(tmp_path: Path, entry: str, kind: str = "sftp") -> tuple[App
     )
     _name_needs(paths, {"scans": "Scans", "home_assistant": "Home Assistant"})
 
-    def cli(*args: str, stdin: str = "") -> Run:
+    def cli(*args: str, stdin: str = "", environ: dict[str, str] | None = None) -> Run:
         stdout, stderr = io.StringIO(), io.StringIO()
-        code = main(list(args), Bootstrap(paths, {}), Terminal(io.StringIO(stdin), stdout, stderr))
+        terminal = Terminal(io.StringIO(stdin), stdout, stderr)
+        code = main(list(args), Bootstrap(paths, environ or {}), terminal)
         return Run(code, stdout.getvalue(), stderr.getvalue())
 
     return paths, cli
@@ -461,6 +463,37 @@ def test_the_program_reaches_a_remote_area_on_a_real_server(tmp_path: Path, serv
     assert (volume["files"]["reach"], volume["writable"]) == ("remote", True)
     assert (volume["free_bytes"] > 0) is volume["files"]["free_space"]
     assert not Path("/mnt/scans").exists()
+
+
+# aquarium:begin block example
+@pytest.mark.parametrize("executor", ["thread", "process"])
+@pytest.mark.parametrize("server", file_servers.SERVERS)
+def test_a_tool_of_a_job_reads_a_remote_area_on_a_real_server(
+    tmp_path: Path, server: str, executor: str
+) -> None:
+    """SEC-02: `sha256sum` gets local copies, in the threads and the processes of a job."""
+    folder = Path(tempfile.mkdtemp(prefix="tool-", dir=file_servers.served()))
+    reach = file_servers.reach(server)
+    entry = (
+        "  scans: {path: /mnt/scans, read_only: false, purpose: scans,"
+        f" connection: scans, folder: {folder.name}}}"
+    )
+    paths, cli = _remote_program(tmp_path, entry, reach.kind)
+    (paths.secrets / "connection_scans").write_text(reach.secret or "", encoding="utf-8")
+    more = ("--host-key", reach.host_key) if reach.host_key is not None else ()
+    for values in (("--url", reach.base_url, "--auth", reach.auth), more):
+        if values:
+            edited = cli("edit", "connection", "scans", *values)
+            assert edited.code == ExitCode.SUCCESS, edited.stderr
+    (folder / "a b.txt").write_bytes(b"abc")
+    run = cli("run", "checksum", "/mnt/scans", "--yes", environ={"JOBS_EXECUTOR": executor})
+    assert run.code == ExitCode.SUCCESS, run.stderr
+    line = (folder / "a b.txt.sha256").read_text(encoding="utf-8")
+    assert line == f"{hashlib.sha256(b'abc').hexdigest()}  a b.txt\n"
+    assert not Path("/mnt/scans").exists()
+
+
+# aquarium:end block example
 
 
 @pytest.mark.parametrize(

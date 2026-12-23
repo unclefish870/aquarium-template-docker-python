@@ -295,7 +295,8 @@ external_paths:
 ```
 
 A server tells its free space only over SFTP; on WebDAV a large write is not checked against a reserve, and a file
-keeps the time the server gave it. A program never removes a whole folder there. An SFTP server must not replace a
+keeps the time the server gave it. A program never removes a whole folder there. A command that hands such a file to an
+external program needs room for a local copy of it ([data.md](data.md#what-config-holds)). An SFTP server must not replace a
 file on a plain rename, as the protocol asks and OpenSSH does. On one that does (`rclone serve sftp`, for example), of
 two writers that create the same new file at the same moment the later one wins. Some servers show a folder they may
 not read as empty instead of refusing it.

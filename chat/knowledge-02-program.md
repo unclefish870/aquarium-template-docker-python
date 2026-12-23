@@ -665,7 +665,8 @@ database or another kind of storage, comes only as an adapter behind its gateway
 SQLAlchemy, an area behind the port `FileArea`. There is never a direct path, a fast path, a special case or a fallback
 beside a gateway, neither for speed nor to save work. Local storage (`/data` and mounted shares) is the file gateway's
 own adapter (fsspec to list, boltons to write atomically, a walk that never follows a link); every remote target is an
-fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
+fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). An external program gets
+the files of any area, and gives its results back, only through the gateway's port `ToolFiles` (SEC-02). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
 wrappers are fine; a private
 part of a package only with its version pinned exactly and a test that turns red with another version; code is copied
 only from a small helper package that has no wheel, never from the tool of a data world.
@@ -4773,8 +4774,9 @@ atomic rename, server-side copy, range reads, free space, set times), which `sta
 names the key and the path as the caller gave them. A remote area writes through a part file that the server renames
 into place in one step, never follows a link, keeps the reserve free only where the server tells its free space, keeps
 the server's time where it cannot set one, and is never removed as a tree; a server that is away makes the area
-unhealthy, never the program, and the area works again as soon as the server answers. The full gate runs the contract
-against a real WebDAV and a real SFTP server (`tests/e2e/storage`). The port has no `exists` and no `glob`: whether an
+unhealthy, never the program, and the area works again as soon as the server answers. An external program gets the files
+of any area, and gives its results back, only through `ToolFiles` (SEC-02), which copies a remote one to a private place
+first. The full gate runs the contract against a real WebDAV and a real SFTP server (`tests/e2e/storage`). The port has no `exists` and no `glob`: whether an
 entry is there `info` tells with its `FileMissingError`, and a module that looks for names filters `children` or
 `files_below`, so that no check can race the act that follows it.
 
@@ -5708,6 +5710,11 @@ writes there only where it is not `read_only`, and holds no lock there.
 | write atomically | `write(path, content_or_pieces, new_only=True, size=expected)` returns `Written(size, sha256)` |
 | copy, move, delete | `copy(..., new_only=...)`, `move(...)`, `delete(path)`; `delete_tree` only in the program's own area |
 | space, reachable | `free_bytes()`, `healthy()`, `capabilities` |
+
+An external program gets no path of an area: its adapter in the module asks `parts.tool_files` for the file
+(`source(area, path)`, a local copy when the area is remote) or for a place for the result
+(`result(area, path, size=...)`, written into the area once the tool succeeded), each for a `with` (SEC-02). The
+example's `AreaFileStore.for_tool` is the pattern.
 
 A write goes to a part file and is renamed when complete; a killed write leaves a part file the upkeep removes after a
 day. A full volume stops the one write with `data_volume_full`, before the reserve is touched. A `/data` that is away

@@ -10,7 +10,8 @@ from app.kernel.errors import PathNotAllowedError
 from app.kernel.paths import AppPaths
 from app.modules.example import FileMissingError
 from app.modules.example.adapters.area_files import AreaFileStore
-from app.platform.gateways.file_gateway import areas
+from app.platform.gateways.file_gateway import StagedToolFiles, areas
+from app.platform.scratch import places
 
 NAMES = st.text(
     st.characters(codec="utf-8", exclude_characters="/\x00"), min_size=1, max_size=20
@@ -49,4 +50,4 @@ def test_any_path_is_inside_the_roots_or_refused(
 
 def _store(data: Path) -> AreaFileStore:
     paths = AppPaths(Path("/app"), data.parent / "config", data, data.parent / "secrets")
-    return AreaFileStore(areas(paths, reserve_mb=1), data)
+    return AreaFileStore(areas(paths, reserve_mb=1), data, StagedToolFiles(places(paths)))

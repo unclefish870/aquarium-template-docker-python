@@ -215,6 +215,15 @@ class LocalArea:
             with io.BufferedReader(window, _CHUNK) as reader:
                 yield reader
 
+    def local_path(self, path: FilePath) -> Path:
+        """The file's own path, for an external program (`tool_files.py`); never through a link.
+
+        Raises:
+            FileMissingError: The file does not exist, is a folder or a symbolic link.
+        """
+        with self.read(path):
+            return self._root.joinpath(*self._steps(path))
+
     def write(
         self,
         path: FilePath,
@@ -464,7 +473,7 @@ def copy_between(  # noqa: PLR0913 - two places and how to copy
     with source.read(source_path) as original:
         return target.write(
             target_path,
-            _chunks(original),
+            chunks(original),
             new_only=new_only,
             size=info.size,
             modified=info.modified if keep_times else None,
@@ -557,7 +566,8 @@ def _exists(name: str, parent: int) -> bool:
     return True
 
 
-def _chunks(file: IO[bytes] | BinaryIO) -> Iterator[bytes]:
+def chunks(file: IO[bytes] | BinaryIO) -> Iterator[bytes]:
+    """What is left of an open file, piece by piece."""
     while piece := file.read(_CHUNK):
         yield piece
 

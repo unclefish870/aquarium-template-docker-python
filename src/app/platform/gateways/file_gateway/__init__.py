@@ -16,11 +16,13 @@ from app.kernel.errors import PathNotAllowedError
 from app.kernel.files import FileArea
 from app.kernel.paths import AppPaths
 from app.platform.gateways.file_gateway.area import MEGABYTE, PART_SECONDS, LocalArea, copy_between
+from app.platform.gateways.file_gateway.tool_files import StagedToolFiles
 
 __all__ = [
     "DATA",
     "Area",
     "LocalArea",
+    "StagedToolFiles",
     "StaleParts",
     "areas",
     "copy_between",

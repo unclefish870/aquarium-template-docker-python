@@ -62,12 +62,16 @@ Example: a module `photos` reads pictures from an external folder, takes their d
            self._runner = runner
            self._tool = tool
 
-       def read(self, path: Path) -> PhotoFacts:
+       def read(self, path: LocalFile) -> PhotoFacts:
            result = self._runner.run(
                self._tool, ["-json", "-DateTimeOriginal", "-Model", "--", path.absolute()], item=str(path)
            )
            return parse_facts(result.stdout)
    ```
+
+   The file store of the module gives the use case the file as the tool can open it, wherever the folder lies:
+   `with self._store.for_tool(path) as file: facts = self._reader.read(file)`. Its adapter asks
+   `parts.tool_files.source(area, path)`: a folder on a WebDAV or SFTP server works like a local one.
 
 4. **The upload.** An `UploadPurpose` `photo`: for the level that may add pictures, endings `.jpg`, `.jpeg`, `.png`,
    the largest size a setting; its `take` reads the first bytes to check the type, so a renamed file is refused.

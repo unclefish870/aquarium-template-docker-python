@@ -35,6 +35,11 @@ writes there only where it is not `read_only`, and holds no lock there.
 | copy, move, delete | `copy(..., new_only=...)`, `move(...)`, `delete(path)`; `delete_tree` only in the program's own area |
 | space, reachable | `free_bytes()`, `healthy()`, `capabilities` |
 
+An external program gets no path of an area: its adapter in the module asks `parts.tool_files` for the file
+(`source(area, path)`, a local copy when the area is remote) or for a place for the result
+(`result(area, path, size=...)`, written into the area once the tool succeeded), each for a `with` (SEC-02). The
+example's `AreaFileStore.for_tool` is the pattern.
+
 A write goes to a part file and is renamed when complete; a killed write leaves a part file the upkeep removes after a
 day. A full volume stops the one write with `data_volume_full`, before the reserve is touched. A `/data` that is away
 fails only the commands that need it, with exit code 4.

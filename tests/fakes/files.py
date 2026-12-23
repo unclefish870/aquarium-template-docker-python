@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from app.kernel.errors import PathNotAllowedError
-from app.kernel.files import FileExistsAlreadyError
+from app.kernel.files import FileExistsAlreadyError, LocalFile
 from app.modules.example import FileEntry, FileMissingError, SavedFile
 
 
@@ -78,6 +78,13 @@ class InMemoryFileStore:
         stream = io.BytesIO(self.contents.get(entry.path, b"\0" * entry.size))
         stream.seek(start)
         yield stream
+
+    @contextmanager
+    def for_tool(self, path: Path) -> Iterator[LocalFile]:
+        entry = self.entry(path)
+        if entry.folder:
+            raise FileMissingError("file_missing", path=str(path))
+        yield LocalFile(entry.path)
 
     def _resolve(self, path: Path) -> Path:
         """Resolves `..` lexically; the fake has no symbolic links."""

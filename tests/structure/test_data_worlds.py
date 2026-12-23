@@ -15,7 +15,9 @@ Every storage target is an area of the file gateway: only the gateway implements
 backend of the relational database gateway: only the gateway makes an engine, and only the wiring
 makes the gateway. An external program has no way of its own to data (SEC-02): its wrapper opens,
 writes, connects and imports nothing of a data world, holds no path of data, and gets the files a
-tool reads and writes only from its caller, who has them from a port of the file gateway.
+tool reads and writes only from its caller, who has them from a port of the file gateway. That
+gateway alone makes a `LocalFile`, and a wrapper takes a file as nothing else, so that the path of a
+file in a remote area never reaches a tool: the type checker refuses it (`ToolFiles`, DAT-01).
 """
 
 import ast
@@ -427,6 +429,55 @@ def _wrapper_classes(tree: ast.AST) -> list[ast.ClassDef]:
     ]
 
 
+def _arguments(function: ast.FunctionDef) -> list[ast.arg]:
+    named = [*function.args.posonlyargs, *function.args.args, *function.args.kwonlyargs]
+    return named + [extra for extra in (function.args.vararg, function.args.kwarg) if extra]
+
+
+# What a wrapper's argument is called when it is a file or folder, whatever its type says.
+_FILE_NAMES = re.compile(r"(^|_)(path|file|folder|dir|directory|source|target)s?$")
+
+
+def _takes_any_path(argument: ast.arg) -> bool:
+    """Whether a wrapper's argument is a path that need not be a `LocalFile`."""
+    kinds = set(re.findall(r"\w+", ast.unparse(argument.annotation or ast.Constant(None))))
+    if kinds & {"Path", "PurePath", "PosixPath", "PurePosixPath", "PathLike", "FilePath"}:
+        return True
+    return bool(_FILE_NAMES.search(argument.arg)) and "str" in kinds
+
+
+def local_file_findings(relative: str, tree: ast.AST) -> list[str]:
+    """Where a `LocalFile` is made, by its call or by a cast, outside the file gateway."""
+    if relative.startswith(FILE_GATEWAY):
+        return []
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = ast.unparse(node.func).rsplit(".", 1)[-1]
+        cast = name == "cast" and node.args and "LocalFile" in ast.unparse(node.args[0])
+        if name == "LocalFile" or cast:
+            found.append(f"{relative}:{node.lineno}: makes a LocalFile")
+    return found
+
+
+def _path_arguments(method: ast.FunctionDef) -> list[str]:
+    """The arguments of a wrapper's method that hand it a path past the file gateway."""
+    if method.name == "__init__":
+        return [
+            f"{method.lineno}: built with the path {argument.arg}"
+            for argument in _arguments(method)
+            if argument.annotation is not None
+            and "Path" in ast.unparse(argument.annotation)
+            and argument.arg != "tool"
+        ]
+    return [
+        f"{method.lineno}: takes {argument.arg} as {ast.unparse(argument.annotation)}"
+        for argument in _arguments(method)
+        if argument.annotation is not None and _takes_any_path(argument)
+    ]
+
+
 def wrapper_findings(source: str) -> list[str]:
     """What gives a wrapper a way of its own to data."""
     tree = ast.parse(source)
@@ -450,17 +501,13 @@ def wrapper_findings(source: str) -> list[str]:
                 or (owner and name in _PATH_CALLS)
             ):
                 found.append(f"{node.lineno}: calls {call}")
-    for wrapper in _wrapper_classes(tree):
-        for item in wrapper.body:
-            if isinstance(item, ast.FunctionDef) and item.name == "__init__":
-                found += [
-                    f"{item.lineno}: built with the path {argument.arg}"
-                    for argument in item.args.args + item.args.kwonlyargs
-                    if argument.annotation is not None
-                    and "Path" in ast.unparse(argument.annotation)
-                    and argument.arg != "tool"
-                ]
-    return found
+    methods = (
+        item
+        for wrapper in _wrapper_classes(tree)
+        for item in wrapper.body
+        if isinstance(item, ast.FunctionDef)
+    )
+    return found + [finding for method in methods for finding in _path_arguments(method)]
 
 
 def test_a_tool_s_wrapper_has_no_way_of_its_own_to_data() -> None:
@@ -472,13 +519,44 @@ def test_a_tool_s_wrapper_has_no_way_of_its_own_to_data() -> None:
     assert found == []
 
 
+def test_only_the_file_gateway_makes_a_local_file() -> None:
+    found = [
+        finding
+        for relative, tree in _modules().items()
+        for finding in local_file_findings(relative, tree)
+    ]
+    assert found == []
+    wiring = "src/app/wiring.py"
+    for breach in ("f = LocalFile(p)", "f = files.LocalFile(p)", "f = cast('LocalFile', p)"):
+        assert local_file_findings(wiring, ast.parse(breach)), breach
+        assert local_file_findings(f"{FILE_GATEWAY}tool_files.py", ast.parse(breach)) == []
+    assert local_file_findings(wiring, ast.parse("def f(p: LocalFile): return cast(str, p)")) == []
+
+
+def test_the_wrapper_check_finds_a_path_that_may_lie_in_a_remote_area() -> None:
+    head = "class Tool:\n    def __init__(self, runner: ToolRunner) -> None: ...\n"
+    for argument in ("path: LocalFile", "files: Sequence[LocalFile]", "width: int", "text: str"):
+        assert wrapper_findings(f"{head}    def run(self, {argument}) -> str: ...\n") == []
+    for argument in (
+        "path: Path",
+        "p: Path | None",
+        "files: Sequence[Path]",
+        "p: PurePosixPath",
+        "path: str",
+        "source_file: str",
+        "*paths: Path",
+        "*, target: Path",
+    ):
+        assert wrapper_findings(f"{head}    def run(self, {argument}) -> str: ...\n"), argument
+
+
 def test_the_wrapper_check_finds_each_way_of_its_own() -> None:
     head = "from app.platform.tools import ToolRunner\n"
     wrapper = (
         "class Tool:\n"
         "    def __init__(self, runner: ToolRunner, tool: Path = Path('/usr/bin/x')) -> None:\n"
         "        self._runner = runner\n"
-        "    def digest(self, path: Path) -> str:\n"
+        "    def digest(self, path: LocalFile) -> str:\n"
         "        return self._runner.run(self._tool, ['--', path.absolute()]).stdout\n"
     )
     assert wrapper_findings(head + wrapper) == []

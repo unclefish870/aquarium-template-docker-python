@@ -1,4 +1,4 @@
-"""Room for large intermediate data: temporary SQLite databases in three places (DAT-08).
+"""Room for large intermediate data: temporary databases and files in three places (DAT-08).
 
 The places, in this order: `/tmp`, a tmpfs of 128 MiB in memory that keeps three quarters of it
 free, so that its databases take at most 32 MiB together; `/config/work/`; `/data/.work/`, where
@@ -24,6 +24,9 @@ The database is set for speed, since it lives only as long as the work: no journ
 process at a time uses the place. Each database is held by its process through a lock file beside
 it; the worker's upkeep removes the databases no process holds any more (`remove_unheld`), and a
 backup holds none of them.
+
+The local copies a tool gets of remote files lie in a folder of the same places (`held_folder`,
+SEC-02), held and cleaned up in the same way; the file gateway keeps them above the line.
 """
 
 import contextlib
@@ -57,6 +60,8 @@ KEEP_SHARE = 0.10
 # SQLite's page cache of one database, in KiB (a negative cache_size).
 CACHE_KIB = 8192
 _LOCK = ".lock"
+_DATABASE = ".sqlite"
+_FILES = ".files"
 _SHARED = ".place.lock"
 # A lock file this young may belong to a database whose process has not locked it yet.
 _YOUNG_SECONDS = 60
@@ -236,7 +241,7 @@ def _database(place: Place, name: str) -> Iterator[sqlite3.Connection]:
     with contextlib.ExitStack() as stack:
         if place.alone:
             stack.enter_context(_held(place.folder / _SHARED, wait=True))
-        path = place.folder / f"{os.getpid()}-{secrets.token_hex(6)}.sqlite"
+        path = place.folder / f"{os.getpid()}-{secrets.token_hex(6)}{_DATABASE}"
         stack.enter_context(_held(path.with_suffix(_LOCK), wait=False))
         stack.callback(path.unlink, missing_ok=True)
         database = sqlite3.connect(f"{path.as_uri()}?vfs={name}", uri=True, isolation_level=None)
@@ -250,6 +255,24 @@ def _database(place: Place, name: str) -> Iterator[sqlite3.Connection]:
         ):
             database.execute(f"PRAGMA {pragma}")
         yield database
+
+
+@contextlib.contextmanager
+def held_folder(place: Place) -> Iterator[Path]:
+    """A new folder in the place, open only to the program's user, removed after the `with`.
+
+    It is held by its lock file like a database, so that the upkeep removes the one of a killed
+    process. Several processes may have one in the same place, also in `/data/.work`: each writes
+    only into its own.
+    """
+    place.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = place.folder / f"{os.getpid()}-{secrets.token_hex(6)}{_FILES}"
+    with _held(path.with_suffix(_LOCK), wait=False):
+        path.mkdir(mode=0o700)
+        try:
+            yield path
+        finally:
+            shutil.rmtree(path, ignore_errors=True)  # what stays, the upkeep tries again
 
 
 @contextlib.contextmanager
@@ -269,7 +292,7 @@ def _held(lock: Path, *, wait: bool) -> Iterator[None]:
 
 
 def remove_unheld(chosen: Sequence[Place]) -> int:
-    """Removes the databases whose process ended without removing them; returns how many.
+    """Removes the databases and folders whose process ended without removing them; how many.
 
     A place that cannot be read is skipped, and so is a lock file that is gone or younger than a
     minute; the next upkeep looks again.
@@ -277,6 +300,8 @@ def remove_unheld(chosen: Sequence[Place]) -> int:
     removed = 0
     for place in chosen:
         try:
+            # The folders first: each has its lock file before it is made and until it is gone.
+            folders = list(place.folder.glob(f"*{_FILES}"))
             locks = [lock for lock in place.folder.glob(f"*{_LOCK}") if lock.name != _SHARED]
         except OSError:  # the volume is gone or unreadable
             continue
@@ -284,11 +309,16 @@ def remove_unheld(chosen: Sequence[Place]) -> int:
             if not _unheld(lock):
                 continue
             try:
-                lock.with_suffix(".sqlite").unlink(missing_ok=True)
+                lock.with_suffix(_DATABASE).unlink(missing_ok=True)
+                shutil.rmtree(lock.with_suffix(_FILES), ignore_errors=True)
                 lock.unlink(missing_ok=True)
             except OSError:  # the volume turned read-only or went away
                 continue
             removed += 1
+        for folder in folders:  # those a removal left behind without their lock file
+            if folder.exists() and not folder.with_suffix(_LOCK).exists():
+                shutil.rmtree(folder, ignore_errors=True)
+                removed += not folder.exists()
     return removed
 
 

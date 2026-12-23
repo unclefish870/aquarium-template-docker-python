@@ -47,6 +47,20 @@ A tool has no way of its own to data (ARC-14): its wrapper opens, writes, connec
 data and holds no path of data; the files a tool reads and writes it gets only from its caller, who has them from a
 port of the file gateway. `test_data_worlds.py` checks every wrapper.
 
+A tool opens only local paths, and a file in a remote area (WebDAV, SFTP) has none. So a wrapper takes every file as a
+`LocalFile` (`app.kernel.files`), which only the file gateway makes, through its port `ToolFiles`
+(`parts.tool_files`), the same way for every area:
+
+- `source(area, path)` gives a file to read for the `with`: a local one as it lies there, a remote one as a private
+  copy, which is removed afterward, also after an error, a timeout or a kill.
+- `result(area, path, size=…)` gives a path to write to; the file enters the area as one atomic write once the `with`
+  ended well, after the area's own checks (rights, name, free space). A tool that fails changes nothing there.
+- The copies lie where large intermediate data does (DAT-08), in a folder only the program's user opens. Only files of
+  areas go there, never a secret: a tool gets one through its wrapper, never through a file beside the copies.
+
+The type checker refuses any other path, and `test_data_worlds.py` refuses a wrapper that takes a plain path or a
+`LocalFile` made elsewhere.
+
 Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
 build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in `parts.wrappers` of `wiring.py`) to the tool
 directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
@@ -62,7 +76,10 @@ item, that a tool is missing or another version than the wrapper was written for
 
 **Rejected alternatives.** "`shell=True` with careful quoting": quoting is the part that goes wrong. "Call the tool
 where its result is needed": the calls spread, each with its own timeout and error handling, and a use case can no
-longer be tested without the tool.
+longer be tested without the tool. "Mount the remote folder, so that a tool can open it": mounting needs rights the
+container does not have (SEC-10), and a server that is away would hang the tool. "Each wrapper copies the file
+itself": every module would build the place, the limits and the clean-up again, and the wrapper would reach data on its
+own.
 
 **Applies when.** Every external program call.
 
