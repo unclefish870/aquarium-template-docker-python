@@ -107,7 +107,7 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
   to deviate under all six criteria of AUT-07 with an ADR; then the criterion counts as not met and the rest goes on.
   The block list is never crossed (AUT-08); questions only the user can answer are collected (AUT-10), and the final
   report opens with the deviation log (AUT-11).
-- **A red run outside an open branch** (`full`, `mutation` or any other test run after a milestone end or an
+- **A red run outside an open branch** (`verify`, `full`, `mutation` or any other test run after a milestone end or an
   update) is fixed at once (GIT-13): without GitHub directly on `main` with a commit `fix: …`; with GitHub on a branch
   `fix/<slug>` from `main`, the red run again until everything is green, then commit, pull request, merge, and the
   branch deleted on GitHub and locally.
@@ -116,10 +116,10 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 
 ## 6. The milestone end
 
-1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates full`, and
-   `scripts/gates mutation` when the project keeps it, at the user's choices, QUA-14); every criterion of the milestone proven by a
-   test; the image builds, starts and answers `health`; the reviews and the user acceptance of the working agreement
-   (REV-01); what could not run is named.
+1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates verify`, and `scripts/gates
+   mutation` when the test package has it, QUA-14); every criterion of the milestone proven by a test; the image builds,
+   starts and answers `health` (`verify` checks it when the change reaches the image); the reviews and the user
+   acceptance of the working agreement (REV-01); what could not run is named.
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).
 3. **The version step** as the last commit: `chore(version): set version X.Y.Z` (GIT-07, `aquarium-release` §3).
 4. **Without GitHub:** the annotated tag on `main`. **With GitHub:** push, pull request, CI green, "Create a merge
@@ -177,7 +177,7 @@ project (PRI-06).
 | --- | --- |
 | `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>` | the tests of what you touch, while working |
 | `scripts/gates check` | the proof of a step (QUA-14); on the host when the dev container exits with 3 |
-| `scripts/gates full`, `scripts/gates mutation` | the milestone end |
+| `scripts/gates verify`, `scripts/gates mutation` | the milestone end; `scripts/gates full` before a release and in the closing milestone |
 | `scripts/dev python3 scripts/current_state.py` | the form of "Current state" (the hook also checks that a commit changes it) |
 | `git grep -n "M2-S3-AC1" tests frontend/tests` | the test of a criterion |
 | `git log --oneline --grep "Refs: M2-S3"` | the commits of a step |

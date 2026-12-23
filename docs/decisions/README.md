@@ -16,10 +16,11 @@ A program built with Aquarium keeps its own records in `docs/adr/`; these belong
 | [0008](0008-caches-and-jobs-without-servers-of-their-own.md) | caches on a tmpfs and jobs in the database, without a cache server or a task system |
 | [0009](0009-one-command-catalog-and-fixed-verbs.md) | one command catalog behind every way in, and a closed set of verbs |
 | [0010](0010-polling-instead-of-live-connections.md) | the web app polls instead of keeping live connections |
-| [0011](0011-packages-before-custom-code.md) | a finished package first, fitted around instead of changed; custom code last |
+| [0011](0011-packages-before-custom-code.md) | a finished package first, fitted with code around it; custom code last |
 | [0012](0012-the-logic-outside-the-framework.md) | Django serves the web, and the logic lives outside it |
 | [0013](0013-the-look-from-tabler-and-design-tokens.md) | the look comes from Tabler and one file of design tokens |
 | [0014](0014-building-blocks-shipped-and-removed.md) | building blocks are shipped and tested, and removed when unused |
 | [0015](0015-rules-for-agents-as-skills.md) | the rules for agents are skills, updated without touching a program's code |
 | [0016](0016-a-job-that-waits-has-no-process.md) | a job that needs a person's approval waits without a process and runs again from its start |
 | [0017](0017-access-data-of-users-in-a-vault.md) | what a user signs in with at another service is sealed and theirs alone, in a building block |
+| [0018](0018-change-a-package-when-a-fix-around-it-is-not-enough.md) | a package is changed itself, if its license allows it, where a fix around it does not work, costs far more or is impossible |

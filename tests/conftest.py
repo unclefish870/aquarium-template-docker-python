@@ -177,7 +177,9 @@ def _django_keeps_the_programs_apps() -> Iterator[None]:
         pytest.fail(f"the test left Django's apps without the program's: {left}")
 
 
-# `fast` in the fast gate, `full` in the full gate (scripts/gates sets HYPOTHESIS_PROFILE).
+# `fast` in the fast and check gates; in the verify and full gates by the test package: `fast` for
+# light and standard, `standard` for heavy, `full` for complete (scripts/gates sets
+# HYPOTHESIS_PROFILE).
 settings.register_profile("fast", max_examples=50, deadline=None)
 settings.register_profile("standard", max_examples=200, deadline=None)
 settings.register_profile("full", max_examples=1000, deadline=None)

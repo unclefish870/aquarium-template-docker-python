@@ -1491,25 +1491,25 @@ def test_the_check_for_long_shell_lines_finds_each_kind() -> None:
     assert _too_long("x" * 120 + "\n" + "y" * 121 + "\n  " + "z" * 119) == [2, 3]
 
 
-def test_the_depth_of_the_gates_is_one_the_gates_know() -> None:
-    """QUA-14: gates.toml names short, standard or thorough, and scripts/gates reads it."""
-    depth = tomllib.loads((ROOT / "config/build/gates.toml").read_text(encoding="utf-8"))["depth"]
-    assert depth in {"short", "standard", "thorough"}
+def test_the_test_package_is_one_the_gates_know() -> None:
+    """QUA-14: gates.toml names one of the four packages, and scripts/gates reads it."""
+    chosen = tomllib.loads((ROOT / "config/build/gates.toml").read_text(encoding="utf-8"))
+    assert list(chosen) == ["package"]
+    assert chosen["package"] in {"light", "standard", "heavy", "complete"}
     gates = (ROOT / "scripts/gates").read_text(encoding="utf-8")
     assert "config/build/gates.toml" in gates
-    assert "^(short|standard|thorough)$" in gates
+    assert "^(light|standard|heavy|complete)$" in gates
 
 
-def test_gates_evaluate_core_green_at_every_depth_of_a_project() -> None:
-    """QUA-14: an unchanged Aquarium Core is skipped at every depth; not the template's thorough."""
+def test_gates_evaluate_core_green_with_every_package_of_a_project() -> None:
+    """QUA-14: an unchanged Aquarium Core is skipped with every package; not in the template."""
     gates = (ROOT / "scripts/gates").read_text(encoding="utf-8")
     assert "aquarium/core-green" in gates
     assert "AQUARIUM_PROJECT_TESTS_ONLY=1" in gates
     assert "scripts/core_changed.py" in gates
     helper = gates.split("core_tests_needed() {", 1)[1].split("\n}", 1)[0]
-    assert helper.index("[[ $DEPTH == thorough && -d tests/template ]] && return 0") < helper.index(
-        'changed_since "$CORE_GREEN"'
-    )
+    template = "[[ $PACKAGE == complete && -d tests/template ]] && return 0"
+    assert helper.index(template) < helper.index('changed_since "$CORE_GREEN"')
 
 
 # What mutmut copies into mutants/ on its own besides source_paths and also_copy.

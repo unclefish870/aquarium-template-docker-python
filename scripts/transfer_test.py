@@ -3,9 +3,10 @@
     python3 transfer_test.py <base-url> --download <backup name> --size <bytes> [--upload-mb 512]
     python3 transfer_test.py <base-url> --download <backup name> --size <bytes> --sha256 <hex>
 
-`tests/e2e/serve` runs it next to the image's `serve` after the load test, which created the
-account it signs in with (load_test.py), and measures the container's memory meanwhile: the web
-workers never hold a file whole, so their memory stays flat. Standard library only.
+`tests/e2e/serve` runs it next to the image's `serve` after the load test, or the step that
+stands in for it, created the account it signs in with (load_test.py), and measures the container's
+memory meanwhile: the web workers never hold a file whole, so their memory stays flat. Standard
+library only.
 
 Checked: an upload of `--upload-mb` of zeros in pieces of `transfer.chunk_mb` reaches its end,
 where the purpose `backup` refuses it (no backup) with 422 and removes it; the download of the

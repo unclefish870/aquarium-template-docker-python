@@ -3,7 +3,7 @@
 # over the network (with the block external-access), the memory regulator and the emergency mode with
 # `docker run --memory`, and `docker stop`.
 #
-#   tests/e2e/serve <image> [report-file]    on the host; scripts/gates full runs it after tests/e2e/run
+#   tests/e2e/serve <image> [report-file]    on the host; scripts/gates verify and full run it after tests/e2e/run
 #
 # Like tests/e2e/run: read-only, without network and capabilities, fresh volumes removed at the end. The load test
 # runs in a second container of the same image in the network namespace of the first (scripts/load_test.py, standard
@@ -163,6 +163,19 @@ load_test() {  # container: the load test against it, from a second container in
     --security-opt no-new-privileges:true -v "$PWD/scripts/load_test.py:/load_test.py:ro" \
     --entrypoint python3 "$image" /load_test.py http://127.0.0.1:8080 --code "$code" --seconds "${LOAD_SECONDS:-30}" \
     | tee "${report:-/dev/null}"
+}
+
+first_account() {  # container: the account the load test creates otherwise; the checks after it sign in with it
+  local container=$1 code
+  code=$(docker exec "$container" cat /config/web/setup_code)
+  docker run --rm --read-only --network "container:$container" --cap-drop ALL \
+    --security-opt no-new-privileges:true -v "$PWD/scripts/load_test.py:/tools/load_test.py:ro" \
+    -e PYTHONPATH=/tools --entrypoint python3 "$image" -c '
+import sys
+from load_test import Browser
+Browser(sys.argv[1]).set_up(sys.argv[2])
+print("the first account exists")
+' http://127.0.0.1:8080 "$code"
 }
 
 large_files() {  # container: 1 GiB up in pieces, 1 GiB down as a stream (module `transfer`); memory stays flat
@@ -598,9 +611,11 @@ check "a frozen web worker is bypassed: every request answers" 0 "request 7 200"
 check "the watcher ends a web worker that answers no more, serve starts it again" 0 "" \
   watcher_ends_a_frozen_worker "$web"
 check "the watcher ends a web worker its killed Granian left behind" 0 "" watcher_ends_an_orphan "$web"
-# The depth of the gates sets its length (QUA-14): none at short, 10 seconds at standard, 30 at thorough.
+# The test package sets its length (QUA-14): none with light, 10 seconds with standard, 30 with heavy and complete.
 if ((${LOAD_SECONDS:-30} > 0)); then
   check "the load test: correct under load, times within the limits" 0 "Load test on" load_test "$web"
+else
+  check "the setup page creates the first account" 0 "the first account exists" first_account "$web"
 fi
 check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
 check "a download goes on when its web worker is killed in the middle" 0 "SHA-256 matches" \

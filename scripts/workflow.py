@@ -102,6 +102,8 @@ _MERGE_PARTS = (
     "image-app",
     "image-gateways",
 )
+# The test packages of a project (QUA-14, config/build/gates.toml).
+_PACKAGES = ("light", "standard", "heavy", "complete")
 # The preinstalled tools of GitHub's runners that no job uses: removed when the disk is short.
 _UNUSED_TOOLS = ("/usr/share/dotnet", "/usr/local/lib/android", "/opt/ghc", "/usr/local/.ghcup")
 # How long the terminal of a failed job stays open, and the file that closes it sooner.
@@ -178,16 +180,19 @@ def _is_release_pr(event_name: str, pr_head: str, repo: str) -> bool:
 
 
 def _mode(is_template: bool, is_release_pr: bool, ref: str) -> str:
-    """`check` or `full`, as chosen by hand or as the event asks for.
+    """`check`, `verify` or `full`, as chosen by hand or as the event asks for (QUA-14).
 
-    The template runs `full` for its release pull request, a project on main and its tags.
+    The template runs `full` for its release pull request and `check` else. A project runs
+    `verify` on main, where a milestone ends, and `full` on its version tags.
     """
     chosen = _env("INPUT_MODE", "auto") or "auto"
-    if chosen in {"check", "full"}:
+    if chosen in {"check", "verify", "full"}:
         return chosen
     if is_template:
         return "full" if is_release_pr else "check"
-    return "full" if ref == "refs/heads/main" or ref.startswith("refs/tags/") else "check"
+    if ref.startswith("refs/tags/"):
+        return "full"
+    return "verify" if ref == "refs/heads/main" else "check"
 
 
 def _profile() -> str:
@@ -267,11 +272,11 @@ def plan() -> int:
     profile = _profile()
 
     short_check = is_template and mode == "check" and not is_main_push
-    input_depth = _env("INPUT_DEPTH", "auto") or "auto"
-    if input_depth in {"short", "standard", "thorough"}:
-        depth = input_depth
+    input_package = _env("INPUT_PACKAGE", "auto") or "auto"
+    if input_package in _PACKAGES:
+        package = input_package
     else:
-        depth = "short" if short_check else str(gates.get("depth", "standard"))
+        package = "light" if short_check else str(gates.get("package", "standard"))
 
     if mode == "check" and profile == "private" and not short_check:
         pr_chosen = [r for r in chosen if r["arch"] == "x86_64"] or chosen[:1]
@@ -288,11 +293,11 @@ def plan() -> int:
     check_matrix = [{**entry, "part": part} for entry in pr_chosen for part in parts]
 
     mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
-    # A project mutates only the changed files, and only when gates.toml keeps it (QUA-11); the
+    # A project mutates only the changed files, and only when its package has it (QUA-11); the
     # whole suite in shards runs only for the template itself, in its release pull request and by
     # hand, never after a merge.
     mutation_all = run and is_template and mode == "full"
-    keeps = str(gates.get("mutation", "changed")) != "off"
+    keeps = package in {"heavy", "complete"}
     mutation_enabled = run and (mutation_all or (not is_template and keeps))
     # Aquarium Core's tests are left out while it has not changed since the last green run on main
     # (QUA-14); without one, scripts/gates compares with the setup commit.
@@ -304,7 +309,7 @@ def plan() -> int:
         "mutation_enabled": _flag(mutation_enabled),
         "mode": mode,
         "template": _flag(is_template),
-        "depth": depth,
+        "package": package,
         "profile": profile,
         "lock_hash": _lock_hash(),
         "arch_matrix": json.dumps(pr_chosen),
@@ -349,7 +354,7 @@ def status() -> int:
         ("PREPARE", True, "Required CI job"),
         ("MUTATION", _env("MUTATION_ENABLED") == "true", "Mutation testing job"),
         ("MUTATION_SCORE", _env("MUTATION_ALL") == "true", "Mutation scores job"),
-        ("FULL", _env("MODE") == "full", "Full gates job"),
+        ("FULL", _env("MODE") in {"verify", "full"}, "Verify or full gates job"),
         ("CHECK", _env("MODE") == "check", "Check gates job"),
     )
     for job, needed, name in required:
@@ -511,10 +516,15 @@ def _core_green_sha() -> str:
 
 
 def core_green() -> int:
-    """Records the last green run on main as Aquarium Core's green state (QUA-14)."""
+    """Records the last green run on main as Aquarium Core's green state (QUA-14).
+
+    It is also the last green `verify`: the image gates then run only when the push reaches the
+    image.
+    """
     green_sha = _core_green_sha()
     if green_sha:
         _record_tree(green_sha, "core-green")
+        _record_tree(green_sha, "verify-green")
     return 0
 
 
@@ -532,20 +542,21 @@ def _gates(*args: str) -> int:
 
 def check() -> int:
     """Runs one part of `scripts/gates check`; `whole` runs all of it in one job."""
-    part, depth = _env("PART"), _env("DEPTH")
-    return _gates("check", "--depth", depth, *([] if part == "whole" else ["--part", part]))
+    part, package = _env("PART"), _env("PACKAGE")
+    return _gates("check", "--package", package, *([] if part == "whole" else ["--part", part]))
 
 
 def mutation() -> int:
     """Runs mutation testing: a shard of the template's suite, or a project's changed files."""
     part = _env("PART")
+    package = ("--package", _env("PACKAGE")) if _env("PACKAGE") else ()
     if _env("MUTATION_ALL") == "true":
         _output("artifact_name", "mutation-" + part.replace("/", "-"))
         return _gates("mutation", "--all", "--part", part)
     base = _mutation_base()
     if base:
         _record_tree(base, "mutation-green")
-    return _gates("mutation") if part == "all" else _gates("mutation", "--part", part)
+    return _gates("mutation", *package, *([] if part == "all" else ["--part", part]))
 
 
 def _pushed_base(ref: str, before: str) -> str:
@@ -801,8 +812,6 @@ def release_plan() -> int:
         raise SystemExit(f"release: unsupported [toolchain].architectures: {arches}")
     full_parts = ("checks", "tests", "browser", "image")
     full_matrix = [{**entry, "part": part} for entry in chosen for part in full_parts]
-    gates_toml = Path("config/build/gates.toml")
-    gates = tomllib.loads(gates_toml.read_text(encoding="utf-8")) if gates_toml.is_file() else {}
     latest = _latest((int(major), int(minor), int(patch)), prerelease)
 
     should_run = (not is_template) or dry_run
@@ -819,7 +828,6 @@ def release_plan() -> int:
         "publish": _flag(publish),
         "tag": tag,
         "commit_sha": commit_sha,
-        "depth": str(gates.get("depth", "standard")),
         "green_sha": _last_green_on_main(repo) if should_run else "",
         "latest": _flag(latest["latest"]),
         "major_latest": _flag(latest["major_latest"]),

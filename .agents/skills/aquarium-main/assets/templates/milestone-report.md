@@ -25,7 +25,7 @@ Date: <YYYY-MM-DD> · Version: <X.Y.Z, tag `vX.Y.Z`, or "none"> · With GitHub: 
 | --- | --- | --- |
 | M<n>-S<m>-AC<k> | `<test id>` | <passed> |
 
-Gates: <fast and full, results> · Mutation testing: <score for the changed modules, or "off by the user's choice"> · Reviews: <records/reviews/…>
+Gates: <fast and verify, in the closing milestone full; test package; results> · Mutation testing: <score for the changed modules, or "not in the test package"> · Reviews: <records/reviews/…>
 
 ## 6. Decisions made by the agent
 

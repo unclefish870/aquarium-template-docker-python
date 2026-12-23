@@ -7,15 +7,17 @@ events or a service outside, and the steward sends a worker at most `SHORT_REQUE
 at once, which run Python (platform/capacity.py). So this warning would be noise as well.
 
 Granian also warns "Killing worker-1 after it refused to gracefully stop" when its `join` of a
-worker returns before the end of the time it gives the worker. In Granian 2.8.5 that happens
-without any refusal: a thread of Granian waits for each worker all the time, and when the worker
-ends, both that thread and the one that stops the workers wait for the same process. The thread
-that comes second finds the process already collected, `multiprocessing` takes that for "still
-running", and Granian "kills" a worker that ended on its own (seen on ARM64 at `docker stop`,
-worker ended after 0.3 s of the 2 s). A worker that really refuses is still there when the warning
-is written. So the warning is left out only when no child of Granian other than the resource
-tracker is alive; a web worker or MCP's that runs on past `--workers-kill-timeout` (a stream it
-still serves) is reported as before.
+worker returns before the end of the time it gives the worker. That also happens without any
+refusal, last checked with Granian 2.8.10: a thread of Granian waits for each worker all the time,
+and when the worker ends, both that thread and the one that stops the workers wait for the same
+process. The thread that comes second finds the process already collected, `multiprocessing` takes
+that for "still running", and Granian "kills" a worker that ended on its own. Granian looks a
+second time after a millisecond, which is not always enough: with 12 programs on 12 cores of an
+ARM64 machine 3 of 100 stops warned wrongly, on x86-64 none did. A worker that really refuses is
+still there when the warning is written. So the warning is left out only when no child of Granian
+other than the resource tracker is alive; a web worker or MCP's that runs on past
+`--workers-kill-timeout` (a stream it still serves) is reported as before. When Granian replaces a
+worker at its memory limit, the new one is alive already, so there a wrong warning still shows.
 
 granian_log.json replaces Granian's handlers (Granian merges only the top level of the file into
 its own configuration) and adds the filter to its console handler; its formatters stay.

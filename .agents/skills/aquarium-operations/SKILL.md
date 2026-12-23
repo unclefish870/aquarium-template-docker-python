@@ -211,7 +211,7 @@ cache", the classes in "Leftovers in Docker".
 | `docker compose logs -f app`, `docker stats` | the log of every process; the container's CPU and memory |
 | `scripts/dev python -m cProfile -s cumtime -m app <command>` | where a command spends its time |
 | `scripts/dev scripts/benchmark -- run <task> {folder} --yes` | a job's time and peak memory per executor |
-| `scripts/gates full` | among the image gates, the load test against the image (QUA-14) |
+| `scripts/gates verify`, `full` | among the image gates, the load test against the image, except with the test package `light` (QUA-14) |
 | `scripts/doctor` | checks the host |
 
 ## 11. Rules of this area

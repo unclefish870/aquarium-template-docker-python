@@ -101,6 +101,11 @@ class WatchedStore:
         self._inner = inner
         self._opened: list[tuple[str, BinaryIO]] = []
 
+    @property
+    def links(self) -> bool:
+        """As the store."""
+        return self._inner.links
+
     def held(self) -> list[str]:
         """The files opened for reading and not closed."""
         return sorted(path for path, file in self._opened if not file.closed)

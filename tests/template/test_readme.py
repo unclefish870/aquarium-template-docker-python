@@ -181,12 +181,17 @@ def test_the_time_budgets_of_the_gates_are_those_of_the_rule() -> None:
     )
     table = rules.split("## QUA-14 ")[1].split("\n## ")[0]
     budgets = dict(
-        re.findall(r"^\| `(fast|check|full)` \|[^|]*\| ([^|]+?) \|", table, re.MULTILINE)
+        re.findall(r"^\| `(fast|check|verify|full)` \|[^|]*\| ([^|]+?) \|", table, re.MULTILINE)
     )
-    assert budgets == {"fast": "≤ 3 min", "check": "1\u20135 min", "full": "≤ 15 min"}
+    assert budgets == {
+        "fast": "≤ 3 min",
+        "check": "≤ 4 min",
+        "verify": "≤ 10 min",
+        "full": "≤ 15 min",
+    }
     sentence = (
-        "3 minutes before every commit, 1 to 5 minutes after a step "
-        "and 15 minutes at the end of a milestone"
+        "3 minutes before every commit, 4 minutes after a step, 10 minutes at the end of a "
+        "milestone and 15 minutes before a release"
     )
     assert sentence in " ".join(_readme().split())
 

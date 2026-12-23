@@ -75,7 +75,7 @@ logger = logging.getLogger(__name__)
 
 pytestmark = [
     pytest.mark.serial,  # under load, with times that count
-    pytest.mark.deep,  # a stress test of Aquarium Core: only at the depth thorough (QUA-14)
+    pytest.mark.deep,  # a stress test of Aquarium Core: only with the package complete (QUA-14)
     pytest.mark.skipif(
         (os.process_cpu_count() or 1) < 4, reason="more web workers need more cores, and load"
     ),

@@ -96,7 +96,7 @@ gateway is silent and nothing loads SQLAlchemy.
    of work in `with self._database.transaction() as session:`, which commits at its end and rolls back on an error;
    domain objects out, never a row object.
 5. A fake and the contract test (against SQLite in memory in the fast gate); the e2e test against real servers in the
-   full gate.
+   verify and full gates.
 6. A clean-up command of the module (`schedulable`, a dry run, its limit as a setting) when the user decided the data
    goes after a time or beyond a number (DAT-17).
 

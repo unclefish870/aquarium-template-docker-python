@@ -78,15 +78,19 @@ deleted image upstream changes nothing.
 ### Self-provided packages
 
 By exception to installing from PyPI or npm (REL-03), a package may be archived unmodified in the attachments of the
-release (`from = "release"`) with its license files beside it when a holistic review (adoption, maintainer base, currency and
-fit to current versions — age alone is never a reason) meets one of five grounds: (1) no dependable registry or
-official download path, (2) uncertain alpha/pre-stable foundation with minimal adoption, (3) unmaintained for at least
-three years with no maintained replacement chosen and working only with our glue code, (4) dubious installers run
-during installation, or (5) a wheel that links a library in statically whose license the program cannot meet in that
-form, then built from the unchanged source archive against the shared library of the Debian snapshot. The build takes each entry only from the local toolchain (`[tool.uv.sources]`, no fallback to
-the registry), while `pip-audit` still checks every package by name and version. Every package update reviews whether
-an exception can return to its registry; a structural test keeps `config/build/targets.toml`, `pyproject.toml` and
-this table in agreement.
+release (`from = "release"`) with its license files beside it when a holistic review (adoption, maintainer base,
+currency and fit to current versions — age alone is never a reason) meets one of five grounds: (1) no dependable
+registry or official download path, (2) uncertain alpha/pre-stable foundation with minimal adoption, (3) unmaintained
+for at least three years with no maintained replacement chosen and working only with our glue code, (4) dubious
+installers run during installation, or (5) a wheel that links a library in statically whose license the program cannot
+meet in that form, then built from the unchanged source archive against the shared library of the Debian snapshot. A
+package that had to be changed inside (STK-08: a fix around it does not work, costs far more, or is impossible, and the
+license allows the change) needs none of these grounds: it is built from the unchanged source plus one patch file in
+`config/build/patches/<package>-<version>.patch`, with a version label of its own (`1.4.2+patched.1`), and listed here
+with the change as its reason. The build takes each entry only from the local toolchain (`[tool.uv.sources]`, no
+fallback to the registry), while `pip-audit` still checks every package by name and version. Every package update
+reviews whether an exception can return to its registry; a structural test keeps `config/build/targets.toml`,
+`pyproject.toml` and this table in agreement.
 
 | Package | Origin & SHA-256 | Reason | License | Glue / wrapper | Date | Exit condition |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -141,7 +145,7 @@ rest. Python and npm packages are not part of it; their lock files pin them.
 | --- | --- | --- |
 | `browser` | the Chrome Headless Shell for Playwright, per architecture | `browsers/` |
 | `tool`, `model` | the source archive of sqlite-multiwriter, and programs and model files the project adds without a dependable source (`from = "release"`) | `tools/`, `models/` |
-| `wheel`, `license` | unmodified wheels of self-provided packages and their `LICENSE` / `NOTICE` files beside them (`from = "release"`, REL-03) | `wheels/` |
+| `wheel`, `license` | wheels of self-provided packages, unmodified or with a recorded change (STK-08), and their `LICENSE` / `NOTICE` files beside them (`from = "release"`, REL-03) | `wheels/` |
 | `source`, `sbom` | source packages and SBOMs for the licenses; never read by the build | `sources/` |
 
 Every file is stored exactly as its vendor delivers it, checked against the checksum the vendor publishes: the GitHub
@@ -257,17 +261,16 @@ All commands start on the host; what needs Python, uv or npm runs in the dev con
 | `scripts/dev uv remove <name>` | removes a package and what only it needed |
 | `scripts/dev bash -c 'cd frontend && npm install --save-exact <name>@<version>'` | adds or updates an npm package with an exact version and updates `package-lock.json` |
 
-A new package also goes into the list of its block in `config/build/blocks.toml` (`requirements`,
-`requirements_dev` or `npm`) and needs a license check (PRI-07, LIC-02). The dev container gets it with its next
-start, because `scripts/dev` builds the image again. In a project on GitHub, Dependabot proposes updates of the
-Python and npm packages and the pinned GitHub Actions, grouped per ecosystem with a cooldown of 5 days; its security
-updates come at once, since GitHub applies the cooldown to version updates only. `scripts/setup apply` writes its
-settings to `.github/dependabot.yml`. With the GitHub CI, its pull requests build the dev image
-from their updated lock files in the CI cache; each is merged only after a green `scripts/gates full`, in the CI or
-on the user's machine (REL-02). The base image and uv follow `config/build/targets.toml` through
-`scripts/update_toolchain` and `scripts/mirror_images`. The WebDAV and SFTP server of `tests/e2e/storage` (rclone) is
-pinned there too, but has no mirror and no kept file: Docker takes it from its official image, and only the tests use
-it.
+A new package also goes into the list of its block in `config/build/blocks.toml` (`requirements`, `requirements_dev` or
+`npm`) and needs a license check (PRI-07, LIC-02). The dev container gets it with its next start, because `scripts/dev`
+builds the image again. In a project on GitHub, Dependabot proposes updates of the Python and npm packages and the
+pinned GitHub Actions, grouped per ecosystem with a cooldown of 5 days; its security updates come at once, since GitHub
+applies the cooldown to version updates only. `scripts/setup apply` writes its settings to `.github/dependabot.yml`.
+With the GitHub CI, its pull requests build the dev image from their updated lock files in the CI cache; each is merged
+only after a green `scripts/gates verify`, in the CI or on the user's machine (REL-02). The base image and uv follow
+`config/build/targets.toml` through `scripts/update_toolchain` and `scripts/mirror_images`. The WebDAV and SFTP server
+of `tests/e2e/storage` (rclone) is pinned there too, but has no mirror and no kept file: Docker takes it from its
+official image, and only the tests use it.
 <!-- aquarium:begin block external-db -->
 
 PostgreSQL follows the same file with a mirror of its own; MariaDB and MySQL are pinned there like rclone.
@@ -310,7 +313,7 @@ scripts/update_toolchain check-released
 # Only if check-released exits 1 (a `from = "release"` file changed ahead of the next release):
 scripts/update_toolchain prerelease v1.4.0-rc.1            # preview only
 scripts/update_toolchain prerelease v1.4.0-rc.1 --confirm  # only with the owner's permission (GIT-10)
-scripts/gates full
+scripts/gates verify
 scripts/update_toolchain release v1.4.0            # at the next release: shows its attachments
 scripts/update_toolchain release v1.4.0 --confirm  # only with the owner's permission (GIT-10)
 ```

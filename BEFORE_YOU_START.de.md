@@ -23,7 +23,8 @@ alles mit, um solche Fehler systematisch zu finden und sauber zu beheben.
 
 ## Warum sich die Tests lohnen
 
-Während des ganzen Baus laufen regelmäßig Tests, und das ist Absicht. Wie gründlich sie sind, entscheidest du selbst.
+Während des ganzen Baus laufen regelmäßig Tests, und das ist Absicht. Wie gründlich sie sind, entscheidest du selbst:
+mit einem von vier Testpaketen, von leicht bis vollständig, das du jederzeit wechseln kannst.
 
 Das ständige Testen hat zwei große Vorteile:
 

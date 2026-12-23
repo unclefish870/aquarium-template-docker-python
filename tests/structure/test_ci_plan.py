@@ -41,7 +41,7 @@ def _plan(tmp_path: Path, *, template: bool, **case: str) -> dict[str, str]:
         '[toolchain]\narchitectures = ["x86_64", "aarch64"]\n', encoding="utf-8"
     )
     (work / "config/build/gates.toml").write_text(
-        'depth = "thorough"\nmutation = "changed"\n', encoding="utf-8"
+        f'package = "{case.get("package", "complete")}"\n', encoding="utf-8"
     )
     if template:
         (work / ".github/workflows/standards-release.yml").write_text("name: x\n", encoding="utf-8")
@@ -52,7 +52,7 @@ def _plan(tmp_path: Path, *, template: bool, **case: str) -> dict[str, str]:
         "EVENT_NAME": case["event"],
         "REF": case["ref"],
         "INPUT_MODE": case.get("mode", "auto"),
-        "INPUT_DEPTH": "",
+        "INPUT_PACKAGE": case.get("input_package", ""),
         "VAR_PROFILE": "",
         "IS_PRIVATE": case.get("private", "false"),
         "PR_HEAD_REPO": case.get("head_repo", ""),
@@ -179,9 +179,9 @@ def test_template_checks_every_pull_request_and_runs_everything_for_a_release(
             ("true", "check", "true", "false"),
         ),
         (
-            "project push to main",
+            "project push to main, where a milestone ends",
             {"event": "push", "ref": "refs/heads/main"},
-            ("true", "full", "true", "false"),
+            ("true", "verify", "true", "false"),
         ),
         (
             "project tag",
@@ -201,6 +201,11 @@ def test_template_checks_every_pull_request_and_runs_everything_for_a_release(
         (
             "project auto by hand on main",
             {"event": "workflow_dispatch", "ref": "refs/heads/main"},
+            ("true", "verify", "true", "false"),
+        ),
+        (
+            "project full by hand on main",
+            {"event": "workflow_dispatch", "ref": "refs/heads/main", "mode": "full"},
             ("true", "full", "true", "false"),
         ),
         (
@@ -226,13 +231,39 @@ def test_a_project_runs_its_ci_on_every_push_and_never_the_whole_mutation_suite(
     assert _summary(_plan(tmp_path, template=False, **kwargs)) == expected, case
 
 
+@pytest.mark.parametrize(
+    ("package", "by_hand", "expected"),
+    [
+        ("light", "", ("light", "false")),
+        ("standard", "", ("standard", "false")),
+        ("heavy", "", ("heavy", "true")),
+        ("complete", "auto", ("complete", "true")),
+        ("standard", "heavy", ("heavy", "true")),
+        ("heavy", "light", ("light", "false")),
+    ],
+)
+def test_the_test_package_decides_about_mutation_testing_in_a_project(
+    tmp_path: Path, package: str, by_hand: str, expected: tuple[str, str]
+) -> None:
+    """QUA-11, QUA-14: `heavy` and `complete` have it; a run by hand may take another package."""
+    plan = _plan(
+        tmp_path,
+        template=False,
+        event="workflow_dispatch",
+        ref="refs/heads/fix-x",
+        package=package,
+        input_package=by_hand,
+    )
+    assert (plan["package"], plan["mutation_enabled"]) == expected
+
+
 def test_the_mode_by_hand_names_what_auto_runs_in_a_project_and_in_the_template() -> None:
     """What the plan does with `auto`, as the cases above prove it, is what the form says."""
     workflow = yaml.safe_load(CI.read_text(encoding="utf-8"))
     on = workflow.get("on", workflow.get(True))  # YAML 1.1 reads the key `on` as true
     assert on["workflow_dispatch"]["inputs"]["mode"]["description"] == (
-        "Gate mode: auto (a project: check on branches, full on main and tags;"
-        " the template: check), check or full"
+        "Gate mode: auto (a project: check on branches, verify on main, full on tags;"
+        " the template: check), check, verify or full"
     )
 
 
@@ -576,19 +607,19 @@ def test_a_project_s_canceled_run_counts_as_replaced_only_by_a_run_of_its_group(
 
 
 @pytest.mark.parametrize(
-    ("head_ref", "depth", "arches", "parts"),
+    ("head_ref", "package", "arches", "parts"),
     [
-        ("fix-x", "short", ["x86_64", "aarch64"], list(_SHORT)),
+        ("fix-x", "light", ["x86_64", "aarch64"], list(_SHORT)),
         (
             "release-1.3.0",
-            "thorough",
+            "complete",
             ["x86_64", "aarch64"],
             ["checks", "tests", "browser", "image"],
         ),
     ],
 )
 def test_a_pull_request_to_the_template_is_short_and_its_release_runs_everything(
-    tmp_path: Path, head_ref: str, depth: str, arches: list[str], parts: list[str]
+    tmp_path: Path, head_ref: str, package: str, arches: list[str], parts: list[str]
 ) -> None:
     """MAINTAINING.md: at most 15 minutes for a pull request, 60 for the release pull request."""
     plan = _plan(
@@ -599,7 +630,7 @@ def test_a_pull_request_to_the_template_is_short_and_its_release_runs_everything
         head_ref=head_ref,
         head_repo=REPO,
     )
-    assert plan["depth"] == depth
+    assert plan["package"] == package
     matrix = json.loads(plan["check_matrix" if parts[0] == "static" else "full_matrix"])
     assert sorted({job["arch"] for job in matrix}) == sorted(arches)
     assert sorted({job["part"] for job in matrix}) == sorted(parts)
@@ -608,10 +639,10 @@ def test_a_pull_request_to_the_template_is_short_and_its_release_runs_everything
 def test_a_merge_to_the_template_checks_everything_on_both_architectures(tmp_path: Path) -> None:
     """MAINTAINING.md: a push to main after a merge, at most 30 minutes, no mutation testing."""
     plan = _plan(tmp_path, template=True, event="push", ref="refs/heads/main")
-    assert (plan["run"], plan["mode"], plan["depth"], plan["mutation_enabled"]) == (
+    assert (plan["run"], plan["mode"], plan["package"], plan["mutation_enabled"]) == (
         "true",
         "check",
-        "thorough",
+        "complete",
         "false",
     )
     matrix = json.loads(plan["check_matrix"])

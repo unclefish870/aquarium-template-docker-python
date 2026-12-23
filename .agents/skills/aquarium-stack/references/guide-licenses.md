@@ -96,7 +96,7 @@ the SPDX list; a list is never extended to let a stricter license pass as a loos
 `reference/seed/reference.tinydb`: every Python and npm package that is shipped, the tools and files of `targets.toml`,
 the Debian runtime packages, what the runtime wheels and CPython compile in, and the Aquarium template. It reads only
 the repository and the dev container, so it gives the same result on every machine. `scripts/licenses audit` (in
-`scripts/gates full`, and blocking the release workflow) checks every component against the policy:
+`scripts/gates verify` and `full`, and blocking the release workflow) checks every component against the policy:
 
 | Message | Meaning | What to do |
 | --- | --- | --- |

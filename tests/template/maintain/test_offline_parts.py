@@ -228,9 +228,11 @@ def test_the_probe_is_set_up_with_fixed_answers() -> None:
         encryption=True,
         external_access="no",
         external_db=False,
+        package="heavy",
     )
     answers = probe_project.setup_answers("probe-a", "owner", options)
     pairs = dict(zip(answers[::2], answers[1::2], strict=True))
     assert pairs["--repository"] == "https://github.com/owner/probe-a"
     assert pairs["--backup-encryption"] == "yes" and pairs["--external-db"] == "no"
+    assert pairs["--package"] == "heavy"
     assert pairs["--ui-languages"] == "en,de" and pairs["--external-access"] == "no"

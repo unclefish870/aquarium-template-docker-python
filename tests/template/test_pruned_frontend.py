@@ -35,7 +35,7 @@ pytestmark = [
         reason="needs Node.js and the installed npm packages of the dev container",
     ),
     pytest.mark.heavy,  # builds a copy of the interface in its own folder, on every core
-    pytest.mark.deep,  # the template's own matrix: only at the depth thorough (QUA-14)
+    pytest.mark.deep,  # the template's own matrix: only with the package complete (QUA-14)
 ]
 
 

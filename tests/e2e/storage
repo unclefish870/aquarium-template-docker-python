@@ -3,7 +3,7 @@
 # contract of the file gateway (tests/contract/test_file_area_contract.py) and the program with a remote area
 # (tests/integration/test_connections_program.py) in the dev image.
 #
-#   tests/e2e/storage    on the host; scripts/gates full runs it with the gates of the image
+#   tests/e2e/storage    on the host; scripts/gates verify and full run it with the gates of the image
 #
 # Both servers are `rclone serve` from the pinned image (config/build/targets.toml [rclone]), which is only here and
 # never in the program's image. They serve one folder, which the tests see as well, as the user of the tests and in an

@@ -58,15 +58,14 @@ the map of all skills are there. The plan and its mandatory items are in `aquari
 4. **Run** the same without `--dry-run`. It prunes the unused blocks, `example` and `example-db`, the template-only
    files and parts of the documents, the pointer files of unused AI tools and an unused interface language (SET-03 to
    SET-05, SET-11); sets name, version `0.0.0`, description, license and owner (SET-09, SET-10); writes the project's
-   source into `docs/installation.md` (SET-11); decouples toolchain and images (SET-07, SET-08);
-   writes `LICENSE`, the project README, the document skeleton, `AGENTS.md` sections 1, 6 (a summary the agent
-   completes, DOC-11) and 9, and the missing `records/` (SET-11, SET-12); removes the GitHub files that `permissions`
-   and `ci` do not need and writes Dependabot's settings for a project on GitHub (REL-11, REL-02); writes the depth,
-   the coverage limits and mutation testing of `testing` into `config/build/gates.toml` (QUA-14); records Aquarium
-   Core's green state; formats the files the pruning changed and relocks `uv.lock` and `package-lock.json`. Exit 1
-   means leftovers: remove each, run again until exit 0.
+   source into `docs/installation.md` (SET-11); decouples toolchain and images (SET-07, SET-08); writes `LICENSE`, the
+   project README, the document skeleton, `AGENTS.md` sections 1, 6 (a summary the agent completes, DOC-11) and 9, and
+   the missing `records/` (SET-11, SET-12); removes the GitHub files that `permissions` and `ci` do not need and writes
+   Dependabot's settings for a project on GitHub (REL-11, REL-02); writes the test package of `testing` into
+   `config/build/gates.toml` (QUA-14); records Aquarium Core's green state; formats the files the pruning changed and
+   relocks `uv.lock` and `package-lock.json`. Exit 1 means leftovers: remove each, run again until exit 0.
 5. **By hand,** in the order of the `next:` lines (§3).
-6. **Check:** `scripts/setup check`, `scripts/dev scripts/generate_docs.py`, `scripts/gates full` (SET-13, QUA-14).
+6. **Check:** `scripts/setup check`, `scripts/dev scripts/generate_docs.py`, `scripts/gates verify` (SET-13, QUA-14).
 7. **"Current state" and the one commit:** `chore(setup): set up <program_name> from Aquarium vX.Y.Z` with
    `Refs: M1-S1`, including the archived files kept in Git and `records/` (GIT-08, GIT-12).
 8. **Report** to the user (§3, last line), then the next step from the plan.
@@ -85,13 +84,13 @@ The setup step runs once. Extension cycles never repeat it (PLN-18); a later blo
 | documents | the skeleton's first lines; the list of documents to bring into two languages | what the plan already says; the form of DOC-06; `docs/backup.md` by BAK-08; README and `AGENTS.md` sections 7, 8 |
 | deployment targets | – | one file per target in `deploy/<target>/`, tested (SET-06, CTR-12) |
 | `records/` | the missing files and folders | commits the planning records for the first time |
-| GitHub files, test choices | removes `ci.yml` without `ci`, `release.yml` without publishing, Dependabot's settings without GitHub, `zizmor.yml` without a workflow; writes `.github/dependabot.yml` with GitHub; writes `depth`, `coverage`, `mutation` to `config/build/gates.toml`; records `core-green` and `mutation-green` | compares `removed:` and `gates.toml` with the plan; tells the user which files went |
+| GitHub files, test package | removes `ci.yml` without `ci`, `release.yml` without publishing, Dependabot's settings without GitHub, `zizmor.yml` without a workflow; writes `.github/dependabot.yml` with GitHub; writes the test package to `config/build/gates.toml`; records `core-green` and `mutation-green` | compares `removed:` and `gates.toml` with the plan; tells the user which files went |
 | proof | – | the checks, "Current state", the commit, the report |
 
 The report names: the program and `0.0.0`; the blocks pruned and kept in the user's words; license and owner; whether
-the project uses the GitHub CI and the GitHub files that went; the test choices; where the toolchain and the images
-live; the deployment files and how each was tested; what waits for permission; what was not
-verified, and why. Each statement rests on a command of this step.
+the project uses the GitHub CI and the GitHub files that went; the test package; where the toolchain and the images
+live; the deployment files and how each was tested; what waits for permission; what was not verified, and why. Each
+statement rests on a command of this step.
 
 ## 4. Decoupling in brief (SET-07, SET-08)
 
@@ -138,7 +137,7 @@ command: [guide-decoupling.md](references/guide-decoupling.md).
 | `scripts/mirror_images --confirm`, `scripts/update_toolchain upload --confirm` | the uploads of full GitHub, with permission |
 | `scripts/dev scripts/generate_docs.py` | `docs/cli.md` and the API documents with the program's name |
 | `scripts/dev pytest tests/structure/test_banner.py` | the banner's form |
-| `scripts/gates full` | the proof of the step (QUA-14) |
+| `scripts/gates verify` | the proof of the step (QUA-14) |
 
 ## 7. Rules of this area
 

@@ -66,13 +66,13 @@ series type), and the standard library. Take at least two candidates into the we
 | Data | where it keeps anything follows DAT-01 and the data map; nothing in `localStorage` or IndexedDB that is program data |
 
 **Packages before custom code** (STK-08). The best candidate is taken and made to fit: a wrapper, glue code, a
-translation of names and values, configuration, also when that costs more code and time than writing the function
-would. A finished package with a weakness is taken, and the weakness closed with code around it first: the program's
-own `Disk` for diskcache, a lock around cachetools. A change inside
-the package only as the controlled exception of STK-08: no wrapper can solve it, the license allows it, one patch file
-in `config/build/patches/` built into a self-provided package (REL-03), an ADR, and a pull request upstream if the
-project is maintained; never a copy of the package's code in the program. A detour that keeps a package beats a
-shortcut with custom code, and a tie goes to the package.
+translation of names and values, configuration, also when that costs more code and time than writing the function would.
+A finished package with a weakness is taken, and the weakness closed with code around it first: the program's own `Disk`
+for diskcache, a lock around cachetools. Where that does not work, costs far more than a change inside, or is
+impossible, the package itself is changed (STK-08): if its license allows it, with one patch file in
+`config/build/patches/` built into a self-provided package (REL-03), an ADR, and a pull request upstream if the project
+is maintained; never a copy of the package's code in the program. A detour that keeps a package beats a shortcut with
+custom code, and a tie goes to the package.
 
 **Custom code** only under a proven limit, each with its evidence in the ADR:
 

@@ -1,30 +1,33 @@
 #!/usr/bin/env bash
-# Quality gates (QUA-14), the same script locally and in the CI. Four levels, each with its time budget:
+# Quality gates (QUA-14), the same script locally and in the CI. Five levels, each with its time budget:
 #
 #   scripts/gates fast             every commit (≤ 3 min): the pre-commit hooks on all files, uncommitted ones included
-#   scripts/gates check            every work step (1–5 min): the fast gates, then only the slower tests the change
-#                                  since the last green check or full gate can break (see `selected` below)
-#   scripts/gates full             milestone end, release, closing milestone (≤ 15 min): fast
-#                                  gates, all tests with coverage and Hypothesis at full strength, Vitest with coverage,
-#                                  the security gate (SEC-13), the image build, the ldd gate (CTR-10), the end-to-end
-#                                  tests of the image and the load test against it
+#   scripts/gates check            every work step (≤ 4 min): the fast gates, then only the slower tests the change
+#                                  since the last green check, verify or full can break (see `check_code` below)
+#   scripts/gates verify           milestone end (≤ 10 min): the fast gates, all tests with coverage, Vitest with
+#                                  coverage, the security gate (SEC-13), and the image gates when the change since the
+#                                  last green verify or full reaches the image
+#   scripts/gates full             release and closing milestone (≤ 15 min, it says so first): as verify, and always the
+#                                  image gates: the image build, the ldd gate (CTR-10), the end-to-end tests of it
+#                                  and the load test against it
 # aquarium:begin block external-db
 #                                  and of the relational database gateway against PostgreSQL, MariaDB
 #                                  and MySQL
 # aquarium:end block external-db
-#   scripts/gates mutation [--all] milestone end: mutation testing (QUA-11) of the files changed since the last green
-#                                  mutation run, unless config/build/gates.toml turns it off; --all mutates everything,
-#                                  which only the template itself does
-#   scripts/gates full --failed    after a red `full` and its fix: the fast gates, then only the Python and browser
-#                                  tests that failed on their last run
+#   scripts/gates mutation [--all] milestone end, when the package has it: mutation testing (QUA-11) of the files that
+#                                  changed since its last green run; --all mutates everything, which only the template
+#                                  itself does
+#   scripts/gates verify --failed  after a red `verify` or `full` and its fix: the fast gates, then only the Python and
+#                                  browser tests that failed on their last run (`full --failed` is the same)
 #
-# One `full` or `mutation` runs on a machine at a time: a second one, from another agent, worktree or project, waits
-# until the first has ended (QUA-14), as both would share the CPUs, the memory and /dev/shm.
+# One `check`, `verify`, `full` or `mutation` runs on a machine at a time: a second one, from another agent, worktree or
+# project, waits until the first has ended (QUA-14), as both would share the CPUs, the memory and /dev/shm.
 #
-# `check` and `full` test as deep as config/build/gates.toml says (short, standard, thorough); `--depth <depth>` takes
-# another one for this run. gates.toml also holds the project's choice for the coverage limits and mutation testing.
-# `full --part checks|tests|browser|image` runs one slice of `full`, `check --part unit|integration|pruned|image` one
-# quarter of `check`, so the CI can run them in parallel without changing what `full` and `check` run locally (REL-06).
+# How much the levels test is the project's test package in config/build/gates.toml (light, standard, heavy, complete);
+# `--package <package>` takes another one for this run.
+# `verify` and `full` take `--part checks|tests|browser|image` for one slice, `check --part
+# unit|integration|pruned|image` one quarter of `check`, so the CI can run them in parallel without changing what the
+# levels run locally (REL-06).
 # `check --part static|unit-K/N` is the short check of a pull request to the template itself, in parts side by side:
 # the fast gates without their tests and Vitest; slice K of N of the unit, contract and structural tests. After a merge
 # the template adds `int-K/N`, slice K of N of the integration tests, `heavy`, the browser tests and the tests with a
@@ -33,30 +36,21 @@
 # A part records no green state: only the whole stage does.
 #
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
-# the dev container has no Docker socket; inside it, `check` and `full` run the code gates and then name the host
-# command when the image gates are due. A green `check` or `full` records the state it checked, a green `full` that
-# ran Aquarium Core's tests also as Core's last green state, a green `mutation` its own: a Git tree of every file Git
-# would commit, in .git/aquarium/, never in the index or a commit. Without a recorded state, `check` takes everything;
-# Aquarium Core's tests and `mutation` then compare with the setup commit of the project (`chore(setup): set up …`),
-# whose state a tested template release had checked, and take everything only when there is none (the template).
+# the dev container has no Docker socket; inside it, `check`, `verify` and `full` run the code gates and then name the
+# host command when the image gates are due. A green `check`, `verify` or `full` records the state it checked, a green
+# `verify` or `full` that ran Aquarium Core's tests also as Core's last green state, a green `mutation` its own: a Git
+# tree of every file Git would commit, in .git/aquarium/, never in the index or a commit. Without a recorded state,
+# `check` takes everything; Aquarium Core's tests and `mutation` then compare with the setup commit of the project
+# (`chore(setup): set up …`), whose state a tested template release had checked, and take everything only when there is
+# none (the template).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 GREEN=$(git rev-parse --git-path aquarium/green)
 CORE_GREEN=$(git rev-parse --git-path aquarium/core-green)
-# How deep `check` and `full` test (QUA-14): from config/build/gates.toml, or --depth for one run.
-DEPTH=$(sed -n 's/^depth *= *"\([a-z]*\)".*/\1/p' config/build/gates.toml 2>/dev/null | head -n 1)
-DEPTH=${DEPTH:-standard}
-# The project's choice (QUA-10, QUA-11): coverage limits "on" or "off" (measured and shown, no limit), mutation testing
-# of the changed files "changed" or "off".
-COVERAGE=$(sed -n 's/^coverage *= *"\([a-z]*\)".*/\1/p' config/build/gates.toml 2>/dev/null | head -n 1)
-COVERAGE=${COVERAGE:-on}
-MUTATION_MODE=$(sed -n 's/^mutation *= *"\([a-z]*\)".*/\1/p' config/build/gates.toml 2>/dev/null | head -n 1)
-MUTATION_MODE=${MUTATION_MODE:-changed}
-[[ $COVERAGE =~ ^(on|off)$ && $MUTATION_MODE =~ ^(changed|off)$ ]] || {
-  echo "gates: config/build/gates.toml: coverage must be \"on\" or \"off\", mutation \"changed\" or \"off\"" >&2
-  exit 2
-}
+VERIFY_GREEN=$(git rev-parse --git-path aquarium/verify-green)
+# The project's test package (QUA-14): from config/build/gates.toml, or --package for one run.
+PACKAGE=$(sed -n 's/^package *= *"\([^"]*\)".*/\1/p' config/build/gates.toml 2>/dev/null | head -n 1)
 PART=""
 MUTATION_ALL=0
 FAILED=0
@@ -66,9 +60,17 @@ while [[ $# -ge 2 ]]; do
       FAILED=1
       set -- "$1" "${@:3}"
       ;;
-    --depth)
-      DEPTH=${3:-}
+    --package)
+      [[ -n ${3:-} ]] || {
+        echo "gates: --package needs a value: light, standard, heavy or complete (QUA-14)" >&2
+        exit 2
+      }
+      PACKAGE=$3
       set -- "$1" "${@:4}"
+      ;;
+    --depth)
+      echo "gates: --depth became --package light|standard|heavy|complete (QUA-14)" >&2
+      exit 2
       ;;
     --part)
       PART=${3:-}
@@ -83,12 +85,19 @@ while [[ $# -ge 2 ]]; do
       ;;
   esac
 done
-[[ $DEPTH =~ ^(short|standard|thorough)$ ]] || {
-  echo "gates: depth $DEPTH is not short, standard or thorough" >&2
+if grep -qE '^(depth|coverage|mutation) *=' config/build/gates.toml 2>/dev/null; then
+  echo "gates: config/build/gates.toml: depth, coverage and mutation became one, the test package; ask the user" \
+    "which one and write it there: package = \"light\", \"standard\", \"heavy\" or \"complete\" (QUA-14)" >&2
+  exit 2
+fi
+PACKAGE=${PACKAGE:-standard}
+[[ $PACKAGE =~ ^(light|standard|heavy|complete)$ ]] || {
+  echo "gates: package $PACKAGE is not light, standard, heavy or complete (config/build/gates.toml, QUA-14)" >&2
   exit 2
 }
+export AQUARIUM_TEST_PACKAGE=$PACKAGE  # scripts/vue.py: the coverage limits of the interface
 if [[ -n $PART ]]; then
-  if [[ ${1:-} == full || ${1:-} == full-part ]]; then
+  if [[ ${1:-} == verify || ${1:-} == full || ${1:-} == full-part ]]; then
     [[ $PART =~ ^(checks|tests|browser|image)$ ]] || {
       echo "gates: part $PART is not checks, tests, browser or image" >&2
       exit 2
@@ -107,24 +116,24 @@ if [[ -n $PART ]]; then
       exit 2
     }
   else
-    echo "gates: --part is only valid with check, full or mutation" >&2
+    echo "gates: --part is only valid with check, verify, full or mutation" >&2
     exit 2
   fi
 fi
-if ((FAILED)) && [[ ${1:-} != full || -n $PART ]]; then
-  echo "gates: --failed is only valid with full, without --part" >&2
+if ((FAILED)) && [[ (${1:-} != verify && ${1:-} != full) || -n $PART ]]; then
+  echo "gates: --failed is only valid with verify or full, without --part" >&2
   exit 2
 fi
 MUTATION_GREEN=$(git rev-parse --git-path aquarium/mutation-green)
 
-# Waits until no other `check`, `full` or `mutation` of this user runs on the machine, so that agents working side by
-# side never load it with several test runs at once; the lock goes with this process. Without flock (macOS) runs are
-# not kept apart.
+# Waits until no other `check`, `verify`, `full` or `mutation` of this user runs on the machine, so that agents working
+# side by side never load it with several test runs at once; the lock goes with this process. Without flock (macOS) runs
+# are not kept apart.
 one_heavy_run() {
   command -v flock >/dev/null || return 0
   exec 9>"${TMPDIR:-/tmp}/aquarium-gates-heavy-$(id -u).lock"
   flock --nonblock 9 && return 0
-  echo "== another check, full or mutation run is going on on this machine: waiting until it has ended (QUA-14)"
+  echo "== another check, verify, full or mutation run is going on on this machine: waiting until it has ended (QUA-14)"
   flock 9
 }
 
@@ -178,7 +187,7 @@ changed_since() {
   git diff --no-renames --name-only "$base" "$2"
 }
 
-record() {  # $1 = file, $2 = tree
+record() {  # $1 = file, $2 = what it keeps: a tree, or the package it was tested with
   mkdir -p "$(dirname "$1")"
   echo "$2" >"$1"
 }
@@ -187,15 +196,31 @@ commit_core_green() {
   [[ -f $CORE_GREEN.pending ]] && mv "$CORE_GREEN.pending" "$CORE_GREEN" || true
 }
 
-# Leaves out Aquarium Core pytest tests at every depth when Core is unchanged since CORE_GREEN (QUA-14); only the
-# template itself (it has tests/template/) runs them all at thorough. Returns 0 when Aquarium Core tests stay active,
-# 1 when they are left out. Only scripts/core_changed.py's answer that no file of Aquarium Core changed (1) leaves
-# them out; when it or the list of changes fails, they run. The tests of Aquarium Core it names for the project's
-# changes (its pages: CSP, axe, labels) run anyway, through AQUARIUM_CORE_TESTS_ALSO.
+rank() { case $1 in light) echo 1 ;; standard) echo 2 ;; heavy) echo 3 ;; complete) echo 4 ;; *) echo 0 ;; esac; }
+
+# Succeeds when the recorded green state was tested with a package that tests less than this run's (QUA-14). A state the
+# CI recorded names no package: the settings of its tree do.
+tested_with_less() {  # $1 = file
+  local package base
+  package=$(cat "$1.package" 2>/dev/null || true)
+  if [[ -z $package ]]; then
+    base=$(recorded_base "$1")
+    [[ -n $base ]] || return 0
+    package=$(git show "$base:config/build/gates.toml" 2>/dev/null | sed -n 's/^package *= *"\([^"]*\)".*/\1/p' || true)
+  fi
+  (($(rank "$package") < $(rank "$PACKAGE")))
+}
+
+# Leaves out Aquarium Core pytest tests with every package when Core is unchanged since CORE_GREEN (QUA-14); only the
+# template itself (it has tests/template/) runs them all with `complete`. Returns 0 when Aquarium Core tests stay
+# active, 1 when they are left out. Only scripts/core_changed.py's answer that no file of Aquarium Core changed (1)
+# leaves them out; when it or the list of changes fails, they run. The tests of Aquarium Core it names for the
+# project's changes (its pages: CSP, axe, labels) run anyway, through AQUARIUM_CORE_TESTS_ALSO, except with the
+# package light.
 core_tests_needed() {  # $1 = tree
   local core_changed base also='' status=0
   unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
-  [[ $DEPTH == thorough && -d tests/template ]] && return 0
+  [[ $PACKAGE == complete && -d tests/template ]] && return 0
   core_changed=$(changed_since "$CORE_GREEN" "$1" setup) || {
     echo "== the changes since Aquarium Core's last green run are unknown: its tests run (QUA-14)"
     return 0
@@ -211,7 +236,9 @@ core_tests_needed() {  # $1 = tree
   fi
   export AQUARIUM_PROJECT_TESTS_ONLY=1
   echo "== Aquarium Core unchanged since its last green run: its tests are left out (QUA-14)"
-  if [[ -n $also ]]; then
+  if [[ -n $also && $PACKAGE == light ]]; then
+    echo "== ... and the browser checks of the project's pages: the package light has none"
+  elif [[ -n $also ]]; then
     export AQUARIUM_CORE_TESTS_ALSO=$also
     echo "== ... except those the project's changes need: ${also//$'\n'/ }"
   fi
@@ -269,10 +296,12 @@ WORKERS+=' tests/integration/test_crashes_program.py tests/integration/test_stea
 WORKERS+=' tests/support/serving.py'
 # The VFS of the temporary databases, whose tests of the line need /dev/shm for themselves (DAT-08).
 SCRATCH='src/native/* src/app/platform/scratch.py tests/unit/platform/test_scratch.py'
-# Inputs of the image and its end-to-end tests.
+# Inputs of the image and its end-to-end tests; of config/build/ only the build targets and the patches of packages
+# (STK-08) reach it.
 IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json'
-IMAGE+=' frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/processes.py'
-IMAGE+=' src/app/__main__.py src/native/* tests/e2e/* tests/support/https_proxy.py scripts/gates'
+IMAGE+=' frontend/package-lock.json config/build/targets.toml config/build/patches/* src/app/entrypoints/*'
+IMAGE+=' src/app/bootstrap.py src/app/processes.py src/app/__main__.py src/native/* tests/e2e/*'
+IMAGE+=' tests/support/https_proxy.py scripts/gates'
 
 # Succeeds when one of the changed paths ($1, one per line, `*` for all) matches one of the patterns in $2.
 touches() {
@@ -420,11 +449,19 @@ check_code() {  # $1 = changed paths, $2 = tree
   unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
 }
 
-# The properties' strength and the tests of a depth: the stress tests (`deep`) only at thorough.
-profile() { case $DEPTH in short) echo fast ;; standard) echo standard ;; *) echo full ;; esac; }
-deep() { [[ $DEPTH == thorough ]] && echo "$1" || echo "($1) and not deep"; }
+# What a package adds (QUA-14): the examples of the properties, the stress tests (`deep`), the coverage limits
+# (QUA-10), mutation testing of the changed files (QUA-11) and the seconds of the load test.
+profile() { case $PACKAGE in light | standard) echo fast ;; heavy) echo standard ;; *) echo full ;; esac; }
+deep() { [[ $PACKAGE == complete ]] && echo "$1" || echo "($1) and not deep"; }
+coverage_limits() { [[ $PACKAGE != light ]]; }
+mutates() { [[ $PACKAGE == heavy || $PACKAGE == complete ]]; }
+# `check` takes no load test in a project; the template tests every merge with it.
+load_seconds() {  # $1 = level
+  if [[ $1 == check && ! -d tests/template ]]; then echo 0; return; fi
+  case $PACKAGE in light) echo 0 ;; standard) echo 10 ;; *) echo 30 ;; esac
+}
 
-# pytest ends with 5 when a marker selects no test, which a depth may do.
+# pytest ends with 5 when a marker selects no test, which a package may do.
 selected_tests() {
   local status=0
   "$@" || status=$?
@@ -461,7 +498,7 @@ api_stability() {
 full_pytest() {  # $1 = tree, $2 = core_ran (1 or 0), remaining args passed to pytest (e.g. --ignore=tests/browser)
   local tree=$1 core_ran=$2 include
   shift 2
-  echo "== all tests with coverage, depth $DEPTH: in parallel, in a random order (QUA-09)"
+  echo "== all tests with coverage, package $PACKAGE: in parallel, in a random order (QUA-09)"
   HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n auto "$@" -m "$(deep "not serial and not heavy")" --cov \
     --cov-report=
   echo "== the tests with their own serve and browser or a build of the interface, $HEAVY_WORKERS at a time"
@@ -470,7 +507,7 @@ full_pytest() {  # $1 = tree, $2 = core_ran (1 or 0), remaining args passed to p
   echo "== the tests that need the machine or a shared file for themselves, one at a time"
   HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q "$@" -m "$(deep serial)" --cov --cov-append --cov-report=term
   local limit=(--fail-under=90) wording="at least 90%"
-  if [[ $COVERAGE == off ]]; then limit=(); wording="shown, no limit (config/build/gates.toml)"; fi
+  if ! coverage_limits; then limit=(); wording="shown, no limit (package $PACKAGE)"; fi
   if ((core_ran)); then
     echo "== coverage of kernel, domain and application, $wording (QUA-10)"
     coverage report --include="$CORE" ${limit[@]+"${limit[@]}"} --skip-covered
@@ -486,7 +523,7 @@ full_pytest() {  # $1 = tree, $2 = core_ran (1 or 0), remaining args passed to p
   fi
 }
 
-# The tests that failed on their last run, as pytest's cache keeps them, in the groups of `full`. Named one by one:
+# The tests that failed on their last run, as pytest's cache keeps them, in the groups of `verify`. Named one by one:
 # `--last-failed` would run a whole group that holds none of them.
 failed_tests() {
   local ids=() id
@@ -672,8 +709,8 @@ ldd_gate() {  # $1 = image, then the folders to check
   [[ -z $missing ]] || { echo "$image: missing libraries (CTR-10):" >&2; echo "$missing" >&2; return 1; }
 }
 
-image_gates() {  # $1 = scope: all (default), app (ldd, run, serve) or gateways (storage, database)
-  local scope=${1:-all} image
+image_gates() {  # $1 = level, $2 = scope: all (default), app (ldd, run, serve) or gateways (storage, database)
+  local level=$1 scope=${2:-all} image load
   room
   local compose=(docker compose)
   # With the images kept as files, the build takes the base image and uv from their layouts (SET-08).
@@ -692,9 +729,9 @@ image_gates() {  # $1 = scope: all (default), app (ldd, run, serve) or gateways 
     ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core
     echo "== end-to-end tests of the image"
     tests/e2e/run "$image"
-    echo "== end-to-end tests of serve: health over HTTP, load test, memory emergency mode"
-    case $DEPTH in short) LOAD_SECONDS=0 ;; standard) LOAD_SECONDS=10 ;; *) LOAD_SECONDS=30 ;; esac
-    LOAD_SECONDS=$LOAD_SECONDS tests/e2e/serve "$image"
+    load=$(load_seconds "$level")
+    echo "== end-to-end tests of serve: health over HTTP, load test ($load s), memory emergency mode"
+    LOAD_SECONDS=$load tests/e2e/serve "$image"
   fi
   if [[ $scope == all || $scope == gateways ]]; then
     echo "== end-to-end tests of the file gateway against a WebDAV and an SFTP server"
@@ -706,23 +743,66 @@ image_gates() {  # $1 = scope: all (default), app (ldd, run, serve) or gateways 
   fi
 }
 
-run_full_part() {  # $1 = part, $2 = tree
-  case $1 in
+run_part() {  # $1 = level (verify or full), $2 = part, $3 = tree
+  case $2 in
     image)
       if inside; then
-        echo "The image gates need Docker: run scripts/gates full --part image on the host." >&2
+        echo "The image gates need Docker: run scripts/gates $1 --part image on the host." >&2
         exit 3
       fi
-      image_gates
+      if image_due "$1" "$3"; then image_gates "$1"; fi
       ;;
     checks | tests | browser)
       if inside; then
-        scripts/gates full-part --depth "$DEPTH" --part "$1" "$2"
+        scripts/gates full-part --package "$PACKAGE" --part "$2" "$3"
       else
-        scripts/dev scripts/gates full-part --depth "$DEPTH" --part "$1" "$2"
+        scripts/dev scripts/gates full-part --package "$PACKAGE" --part "$2" "$3"
       fi
       ;;
   esac
+}
+
+# Succeeds when the image gates run: always in `full`, in `verify` when the change since the last green `verify` or
+# `full` reaches the image.
+image_due() {  # $1 = level, $2 = tree
+  [[ $1 == full ]] && return 0
+  tested_with_less "$VERIFY_GREEN" && return 0
+  touches "$(changed_since "$VERIFY_GREEN" "$2")" "$IMAGE" && return 0
+  echo "== the change since the last green verify or full does not reach the image: no image gates (QUA-14)"
+  return 1
+}
+
+# `verify` and `full`: the code gates in the dev container, then the image gates on the host.
+whole_run() {  # $1 = level, $2 = tree
+  local level=$1 tree=$2
+  if ((FAILED)); then
+    if inside; then fast && failed_tests; else scripts/dev scripts/gates full-failed --package "$PACKAGE"; fi
+    # No green state: Vitest, the audits and the image gates may not have run, so the next `check` tests every
+    # change since the last green `check`, `verify` or `full` (QUA-14).
+    echo "The tests that failed are green. Vitest, the audits and the image gates run again by their own command" \
+      "or in the next verify or full; the next check tests every change since the last green check, verify or full."
+    exit 0
+  fi
+  if [[ -n $PART ]]; then
+    run_part "$level" "$PART" "$tree"
+    if [[ $level == full ]]; then echo "Full gates ($PART) green."; else echo "Verify gates ($PART) green."; fi
+    exit 0
+  fi
+  if inside; then
+    full_code "$tree"
+    if image_due "$level" "$tree"; then
+      echo "Code gates green. The image gates need Docker: run scripts/gates $level on the host." >&2
+      exit 3
+    fi
+  else
+    scripts/dev scripts/gates full-code --package "$PACKAGE" "$tree"
+    if image_due "$level" "$tree"; then image_gates "$level"; fi
+  fi
+  record "$GREEN" "$tree"
+  record "$VERIFY_GREEN" "$tree"
+  record "$GREEN.package" "$PACKAGE"
+  record "$VERIFY_GREEN.package" "$PACKAGE"
+  commit_core_green
 }
 
 full_part_inside() {  # $1 = part, $2 = tree
@@ -753,8 +833,11 @@ case ${1:-} in
     tree=$(worktree)
     changed=$(changed_since "$GREEN" "$tree")
     if [[ -z $changed ]]; then
-      echo "Nothing changed since the last green gates."
-      exit 0
+      if ! tested_with_less "$GREEN"; then
+        echo "Nothing changed since the last green gates."
+        exit 0
+      fi
+      changed='*'
     fi
     inside || one_heavy_run
     if [[ $PART == image || $PART == image-app || $PART == image-gateways ]]; then
@@ -764,11 +847,11 @@ case ${1:-} in
       fi
       if touches "$changed" "$IMAGE"; then
         if [[ $PART == image-app ]]; then
-          image_gates app
+          image_gates check app
         elif [[ $PART == image-gateways ]]; then
-          image_gates gateways
+          image_gates check gateways
         else
-          image_gates
+          image_gates check
         fi
       else
         echo "The change does not reach the image."
@@ -785,14 +868,16 @@ case ${1:-} in
     else
       paths=()
       while IFS= read -r path; do paths+=("$path"); done <<<"$changed"
-      scripts/dev scripts/gates check-code --depth "$DEPTH" ${PART:+--part "$PART"} "$tree" ${paths[@]+"${paths[@]}"}
-      if [[ -z $PART ]] && touches "$changed" "$IMAGE"; then image_gates; fi
+      scripts/dev scripts/gates check-code --package "$PACKAGE" ${PART:+--part "$PART"} "$tree" \
+        ${paths[@]+"${paths[@]}"}
+      if [[ -z $PART ]] && touches "$changed" "$IMAGE"; then image_gates check; fi
     fi
     if [[ -n $PART ]]; then
       echo "Check gates ($PART) green."
       exit 0
     fi
     record "$GREEN" "$tree"
+    record "$GREEN.package" "$PACKAGE"
     echo "Check gates green."
     ;;
   check-code)  # internal: the code part of `check`, in the dev container; tree, then changed paths
@@ -800,41 +885,35 @@ case ${1:-} in
     shift 2
     check_code "$(printf '%s\n' "$@")" "$tree"
     ;;
+  verify)
+    tree=$(worktree)
+    if [[ -z $PART ]] && ((!FAILED)) && [[ -z $(changed_since "$VERIFY_GREEN" "$tree") ]] &&
+      ! tested_with_less "$VERIFY_GREEN"; then
+      echo "Nothing changed since the last green verify or full."
+      exit 0
+    fi
+    inside || { one_heavy_run && room; }
+    whole_run verify "$tree"
+    echo "Verify gates green."
+    ;;
   full)
+    if [[ -z $PART ]] && ((!FAILED)); then
+      echo "== full takes long: up to 15 minutes, more when Aquarium Core changed; for a release and the closing" \
+        "milestone; a milestone ends with scripts/gates verify (QUA-14)"
+    fi
     tree=$(worktree)
     inside || { one_heavy_run && room; }
-    if ((FAILED)); then
-      if inside; then fast && failed_tests; else scripts/dev scripts/gates full-failed --depth "$DEPTH"; fi
-      # No green state: Vitest, the audits and the image gates may not have run, so the next `check` tests every
-      # change since the last green `check` or `full` (QUA-14).
-      echo "The tests that failed are green. Vitest, the audits and the image gates run again by their own command" \
-        "or in the next full; the next check tests every change since the last green check or full."
-      exit 0
-    fi
-    if [[ -n $PART ]]; then
-      run_full_part "$PART" "$tree"
-      echo "Full gates ($PART) green."
-      exit 0
-    fi
-    if inside; then
-      full_code "$tree"
-      echo "Code gates green. The image gates need Docker: run scripts/gates full on the host." >&2
-      exit 3
-    fi
-    scripts/dev scripts/gates full-code --depth "$DEPTH" "$tree"
-    image_gates
-    record "$GREEN" "$tree"
-    commit_core_green
+    whole_run full "$tree"
     echo "Full gates green."
     ;;
-  full-failed)  # internal: the code part of `full --failed`, in the dev container
+  full-failed)  # internal: the code part of `verify --failed` and `full --failed`, in the dev container
     fast
     failed_tests
     ;;
-  full-code)  # internal: the code part of `full`, in the dev container; optional tree as $2
+  full-code)  # internal: the code part of `verify` and `full`, in the dev container; optional tree as $2
     full_code "${2:-$(worktree)}"
     ;;
-  full-part)  # internal: one parallel CI slice of `full` in the dev container (checks, tests, browser)
+  full-part)  # internal: one parallel CI slice of `verify` and `full` in the dev container (checks, tests, browser)
     full_part_inside "$PART" "${2:-$(worktree)}"
     ;;
   record-core)  # internal (setup step): the current tree as the last green state of Aquarium Core and of mutation
@@ -846,7 +925,7 @@ case ${1:-} in
     if ! inside; then
       one_heavy_run
       room
-      args=(mutation)
+      args=(mutation --package "$PACKAGE")
       ((MUTATION_ALL)) && args+=(--all)
       [[ -n $PART ]] && args+=(--part "$PART")
       exec scripts/dev scripts/gates "${args[@]}"
@@ -857,8 +936,9 @@ case ${1:-} in
         "changed since its last green mutation run (QUA-11)" >&2
       exit 2
     fi
-    if [[ $MUTATION_MODE == off ]] && ((!MUTATION_ALL)); then
-      echo "Mutation testing is off for this project (config/build/gates.toml, QUA-11)."
+    if ! mutates && ((!MUTATION_ALL)); then
+      echo "The test package $PACKAGE has no mutation testing; heavy and complete have it (config/build/gates.toml," \
+        "QUA-11)."
       exit 0
     fi
     tree=$(worktree)
@@ -879,8 +959,8 @@ case ${1:-} in
     ;;
   *)
     echo "usage: scripts/gates fast|check [--part unit|integration|pruned|image]" \
-      "|full [--depth short|standard|thorough] [--part checks|tests|browser|image | --failed]" \
-      "|mutation [--all] [--part python|frontend]" >&2
+      "|verify|full [--part checks|tests|browser|image | --failed]" \
+      "|mutation [--all] [--part python|frontend]; each with [--package light|standard|heavy|complete]" >&2
     exit 2
     ;;
 esac

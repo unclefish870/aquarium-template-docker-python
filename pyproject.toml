@@ -429,7 +429,7 @@ markers = [
     "ac(id): acceptance criterion ID the test proves (QUA-10)",
     "heavy: starts its own serve and browser or builds a copy of the interface; the gates run these after the parallel run, a few at a time (QUA-09)",
     "serial: needs the machine or a shared file for itself, such as web workers under load, the interface built into its folder or the free space of /dev/shm; the gates run these one at a time at the end (QUA-09)",
-    "deep: a stress test of Aquarium Core or the template's matrix of pruned copies; only the depth thorough runs it (QUA-09, QUA-14)",
+    "deep: a stress test of Aquarium Core or the template's matrix of pruned copies; only the test package complete runs it (QUA-09, QUA-14)",
 ]
 # No test hangs for good, and none reaches another computer: only this one, where the tests start their own servers.
 timeout = 300

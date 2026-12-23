@@ -4,7 +4,7 @@
 # contracts of the gateway and of the external backup, tests/integration/test_external_db_backup.py) in the dev image.
 # It takes nothing for granted that a project may not have: its own tables, encrypted backups or none, the example.
 #
-#   tests/e2e/database <image>    on the host; scripts/gates full runs it after tests/e2e/serve
+#   tests/e2e/database <image>    on the host; scripts/gates verify and full run it after tests/e2e/serve
 #
 # The servers are the pinned images of compose.database.yaml (config/build/targets.toml [postgres], [mariadb] and
 # [mysql]), hardened like there, in an internal network of their own without a way out. A user name of its own and a

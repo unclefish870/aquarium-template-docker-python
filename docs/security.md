@@ -9,14 +9,14 @@ How to report a vulnerability is in `SECURITY.md` in the repository root.
 
 ## How this document is kept
 
-The full gate checks the known patterns with tools (below). Walking the threat model finds the gaps between them: at
-every milestone, release and the closing milestone, the agent goes through each section, checks that the code
-locations and tests still hold, and adds a row for every new input, such as a new module, adapter or building block.
-A countermeasure without a code location is a gap and goes under [Known limits](#known-limits).
+The verify and full gates check the known patterns with tools (below). Walking the threat model finds the gaps between
+them: at every milestone, release and the closing milestone, the agent goes through each section, checks that the code
+locations and tests still hold, and adds a row for every new input, such as a new module, adapter or building block. A
+countermeasure without a code location is a gap and goes under [Known limits](#known-limits).
 
 ## Security gate
 
-`scripts/gates full` runs these checks; any finding stops the gate.
+`scripts/gates verify` and `scripts/gates full` run these checks; any finding stops the gate.
 
 | Check | What it finds | Where |
 | --- | --- | --- |
@@ -47,7 +47,6 @@ rises above that, one past its review date and one npm no longer reports stop th
 | [GHSA-6pq8-jhm2-2vcw](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw) (moderate) | `qs` 6.15.1 | `qs.stringify` with `arrayFormat: 'comma'` throws on array elements with a non-callable own `toString`, fixed only above 6.16.0, while `typed-rest-client` pins `qs` to 6.15.1. Only in development: `@stryker-mutator/core` → `typed-rest-client`, the HTTP client of Stryker's dashboard reporter, which the project does not use; nothing of it is in the image or the browser | 2027-02-12 |
 | [GHSA-q8mj-m7cp-5q26](https://github.com/advisories/GHSA-q8mj-m7cp-5q26) (moderate) | `qs` 6.15.1 | `qs.stringify` throws on null or undefined entries in comma-format arrays with `encodeValuesOnly`, fixed only above 6.16.0, while `typed-rest-client` pins `qs` to 6.15.1. Only in development: `@stryker-mutator/core` → `typed-rest-client`, the HTTP client of Stryker's dashboard reporter, which the project does not use; nothing of it is in the image or the browser | 2027-02-12 |
 | [GHSA-x5fp-wj9c-mxmx](https://github.com/advisories/GHSA-x5fp-wj9c-mxmx) (moderate) | `qs` 6.15.1 | Array-limit bypass through bracket-key comma parsing, fixed only above 6.16.0, while `typed-rest-client` pins `qs` to 6.15.1. Only in development: `@stryker-mutator/core` → `typed-rest-client`, the HTTP client of Stryker's dashboard reporter, which the project does not use; nothing of it is in the image or the browser | 2027-02-12 |
-| [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) (moderate) | `glob` 13.0.6, 11.1.0 | Absolute `ignore` pattern bypassed when `root`/`cwd` contains braces, fixed only in 14.0.6, which neither `js-beautify` nor `workbox-build` accepts. Only in development and build: `@vue/test-utils` → `js-beautify` and `workbox-build` search with the project's own patterns; nothing of it is in the image or the browser | 2027-03-05 |
 
 A Python package's advisory (pip-audit, `scripts/python_audit.py`) passes only as a `[[python_exception]]` in the same
 file: without a fixed version, in a path the program never takes, with the test that proves it, its reason and a
@@ -258,7 +257,7 @@ Manipulated binaries or packages.
 | `npm ci` installs `package-lock.json` unchanged, each package checked against its integrity value; Node.js and `node_modules` stay out of the image | `scripts/vue.py` (`install`), `Dockerfile` (stages `fetch`, `frontend`) | `tests/integration/test_vue_script.py`: `test_the_packages_are_installed_once_per_lock_file`; `tests/e2e/run` |
 | Debian packages come only from the fixed snapshot, checked against Debian's signed index; an unreachable snapshot or a package apt cannot install stops the build, with no fallback | `Dockerfile` (stage `fetch`), `scripts/fetch_toolchain.py` (`apt_download`) | `tests/structure/test_repository.py`: `test_the_debian_snapshot_is_the_only_source_and_stops_the_build_when_it_fails`; `tests/unit/scripts/test_fetch_toolchain.py`: `test_a_package_apt_cannot_install_stops_the_build` |
 | Only `fetch` may reach the network; every later step runs with `--network=none` | `Dockerfile` | the build itself |
-| Known vulnerabilities: pip-audit and npm audit in the full gate | `scripts/gates` | the gate itself |
+| Known vulnerabilities: pip-audit and npm audit in the verify and full gates | `scripts/gates` | the gate itself |
 
 ## The program's own errors
 

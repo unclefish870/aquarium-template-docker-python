@@ -83,11 +83,12 @@ hook is slow or red": the commit then carries what the gates would have stopped.
 **Rule.** Before a milestone is closed (its version, and with GitHub its merge, GIT-07), its functional check must be
 positive:
 
-- the gates of a milestone end green: `scripts/gates full`, and mutation testing of the changed files
-  (`scripts/gates mutation`, QUA-11) when the project keeps it, at the depth and with the options the user chose in
-  `config/build/gates.toml` (QUA-14); what could not run on this machine is named in the milestone report,
+- the gates of a milestone end green: `scripts/gates verify`, and mutation testing of the changed files
+  (`scripts/gates mutation`, QUA-11) when the test package in `config/build/gates.toml` has it (QUA-14); in the closing
+  milestone `scripts/gates full` (FIN-02); what could not run on this machine is named in the milestone report,
 - every acceptance criterion of the milestone proven by a test,
-- the container builds, starts and answers `health` (smoke test),
+- the container builds, starts and answers `health` (smoke test; `verify` runs it when the change since its last green
+  run reaches the image),
 - reviews (REV-01) and user acceptance done as agreed in the working agreement (AUT-04),
 - milestone report written and the resumable state reached (GIT-12).
 
@@ -357,7 +358,7 @@ separate commit": a crash between the two commits leaves a state that does not m
 
 ## GIT-13 A red run outside an open branch is fixed at once
 
-**Rule.** When `scripts/gates full`, `scripts/gates mutation` or any other run of the tests turns red while no branch
+**Rule.** When `scripts/gates verify`, `full`, `mutation` or any other run of the tests turns red while no branch
 of the work is open (after a milestone end, after an update, or a run the user asked for), the agent fixes it at once
 and does not leave it for a later milestone:
 

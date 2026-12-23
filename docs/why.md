@@ -71,9 +71,10 @@ Aquarium does not try to be clever where others already were. How a tool is chos
 1. **Proven first.** Where a finished, maintained package solves the problem, it is used, by its rule of use.
    Popularity alone is never the reason; what counts is stability, reliability, how much of the machine it needs, and
    speed, for a program that has to run for years.
-2. **Fit it instead of rebuilding it.** Where a package has a limit or a bug for this kind of program, the package
-   stays exactly as its authors publish it, and Aquarium's own code around it closes the gap, with tests. That is
-   what the label **Aquarium Edition** stands for.
+2. **Fit it instead of rebuilding it.** Where a package has a limit or a bug for this kind of program, Aquarium's
+   own code around it closes the gap, with tests. That is what the label **Aquarium Edition** stands for. Where that
+   does not work, would cost far more, or is impossible, the package itself is changed, if its license allows it, and
+   comes with Aquarium's own release.
 3. **A fair chance.** A young or imperfect package that does the right thing gets its chance, together with the code
    and the tests that make it safe.
 4. **A clear point for custom code.** Only where no package fits, or where fitting one would cost more than writing
@@ -98,7 +99,7 @@ are in the [FAQ](faq.md#the-stack) and in the [decision records](decisions/READM
 | --- | --- |
 | "Why not FastAPI?" | Django brings accounts, sessions and security middleware that are mature and well known; the business logic lives outside it, in use cases the CLI, the API and the jobs share |
 | "A database server is the safer choice inside." | inside, SQLite with many writers needs no second container to run, back up and keep in step; a database server is welcome outside, for working data |
-| "SQLite cannot take many writers." | with sqlite-multiwriter every transaction works on a snapshot of its own; the full gate runs a load test against exactly this |
+| "SQLite cannot take many writers." | with sqlite-multiwriter every transaction works on a snapshot of its own; the verify and full gates run a load test against exactly this |
 | "Where is Redis, where is Celery?" | for one container on one machine, files on a tmpfs do what the cache needs and a queue in the database does what the jobs need |
 | "Why polling instead of WebSockets?" | live connections across several processes need a shared channel, which would be another service; a poll with an ETag costs almost nothing while nothing changes |
 | "Two ORMs are one too many." | the Glass Wall: Django's ORM for the internal data, SQLAlchemy for an external database, each made for its side, and no code crosses |

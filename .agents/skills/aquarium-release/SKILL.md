@@ -82,7 +82,7 @@ After the positive functional check (GIT-05), in every variant and every mode:
 4. **The tag:** `git tag -a vX.Y.Z -m "M<n>: <milestone title>"`, without GitHub on that commit on `main`; with
    GitHub after the merge of the pull request on the merge commit, pushed with the branch (GIT-07). A tag publishes
    nothing.
-5. **In a project that does not publish, the archive:** the image of the full gate named `localhost/<program>:X.Y.Z`
+5. **In a project that does not publish, the archive:** the image of this commit named `localhost/<program>:X.Y.Z`
    and saved as `dist/<program>-X.Y.Z-<arch>.tar` for `docker load` on the system (CTR-14).
 
 No version when the milestone brought only `chore(playground)` commits. Details and the cases in between:
@@ -131,10 +131,9 @@ If it does:
 - **At every milestone end, before the version step,** the user chooses, all options as equals: publish this version
   as a release; publish it as a pre-release `X.Y.Z-<stage>.N` (alpha, beta, rc); or not now. A version not published
   now can be published later from its tag.
-- **Ready:** `scripts/gates full` green, and `scripts/gates mutation` when the project keeps it, at the user's
-  choices (QUA-14),
-  the license audit, the documentation, `docs/installation.md` with update and rollback (REL-09), the open-source
-  files (REL-11).
+- **Ready:** `scripts/gates full` green (say first that it takes long), and `scripts/gates mutation` when the test
+  package has it (QUA-14), the license audit, the documentation, `docs/installation.md` with update and rollback
+  (REL-09), the open-source files (REL-11).
 - **Publish,** after the user's yes: `gh workflow run release.yml -f tag=vX.Y.Z`. The workflow checks tag against
   version, runs the gates on native runners, builds and pushes the multi-arch image, creates the `.tar` archives,
   `SHA256SUMS`, the SBOM and the attestations, and writes the release from the changelog entry (REL-07).
@@ -204,7 +203,8 @@ not exist.
 | `git tag -a vX.Y.Z -m "M<n>: <title>"` | the version's tag; pushed with GitHub, publishes nothing |
 | `docker save -o dist/<program>-X.Y.Z-<arch>.tar localhost/<program>:X.Y.Z` | the archive of a version in a project that does not publish (CTR-14) |
 | `scripts/dev python3 scripts/api_stability.py` | the API against the last version from `1.0.0` on (block `external-access`) |
-| `scripts/gates full`, `scripts/gates mutation` | every milestone end; mutation on the changed files when the project keeps it |
+| `scripts/gates verify`, `scripts/gates mutation` | every milestone end; mutation on the changed files when the test package has it |
+| `scripts/gates full` | before a version is published, and in the closing milestone |
 | `gh workflow run release.yml -f tag=vX.Y.Z`, `gh run watch <id>` | publishes a version (project that publishes, with the user's yes) |
 | `gh release view vX.Y.Z` | the published release |
 | `scripts/update_standards check / apply / decline` | the standards update (§7) |

@@ -82,7 +82,7 @@ KINDS = {
 
 pytestmark = [
     pytest.mark.serial,  # under load, with the machine for itself
-    pytest.mark.deep,  # a stress test of Aquarium Core: only at the depth thorough (QUA-14)
+    pytest.mark.deep,  # a stress test of Aquarium Core: only with the package complete (QUA-14)
 ]
 
 # The program's command line, as `python -m app` runs it: the parent and its child.

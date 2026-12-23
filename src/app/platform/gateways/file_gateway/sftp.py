@@ -141,6 +141,8 @@ class SftpStore:
         resolve: Resolves a host; tests pass their own.
     """
 
+    links = True  # SFTP follows a link on the way to an entry; `lstat` tells only the last step
+
     def __init__(
         self,
         target: SftpTarget,
@@ -173,7 +175,7 @@ class SftpStore:
         ]
 
     def entry(self, path: str) -> RemoteEntry | None:
-        """One file or folder, never through a link; `None` for a link or a missing entry."""
+        """One file or folder; `None` for a link itself or a missing entry."""
         try:
             attrs = self._call("lstat", self._path(path))
         except FileNotFoundError, NotADirectoryError:

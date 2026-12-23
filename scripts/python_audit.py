@@ -1,4 +1,6 @@
-"""pip-audit over every package of uv.lock, with the accepted advisories (SEC-13), full gates.
+"""pip-audit over every package of uv.lock, with the accepted advisories (SEC-13).
+
+Part of the verify and full gates.
 
 An advisory passes only as a `[[python_exception]]` in config/build/audit_exceptions.toml: no fixed
 version exists, the program never takes the affected path, and a test proves it (`guard`, a test

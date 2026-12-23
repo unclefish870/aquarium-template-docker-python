@@ -6,8 +6,8 @@
 # In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`),
 # this workflow never publishes; `standards-release.yml` handles template standards releases.
 # When the CI already ran green for the tag's commit, the gates are not run again, in a dry run too; otherwise they
-# run at the project's depth (`config/build/gates.toml`), without mutation testing (QUA-11). The job that creates
-# the release and moves the image tags checks out no repository code (SEC-11).
+# run with the test package the tag has in `config/build/gates.toml`, without mutation testing (QUA-11). The job that
+# creates the release and moves the image tags checks out no repository code (SEC-11).
 #
 # The gates and the build run per architecture on GitHub-hosted runners, or on runners of the project's own when the
 # repository variables RELEASE_RUNNER_X86_64 and RELEASE_RUNNER_AARCH64 name them: one label (`release-x64`) or a JSON
@@ -55,7 +55,6 @@ jobs:
       publish: ${{ steps.meta.outputs.publish }}
       tag: ${{ steps.meta.outputs.tag }}
       commit_sha: ${{ steps.meta.outputs.commit_sha }}
-      depth: ${{ steps.meta.outputs.depth }}
       green_sha: ${{ steps.meta.outputs.green_sha }}
       latest: ${{ steps.meta.outputs.latest }}
       major_latest: ${{ steps.meta.outputs.major_latest }}
@@ -211,13 +210,12 @@ jobs:
           TREE: ${{ needs.validate.outputs.core_green_tree }}
         run: path=$(git rev-parse --git-path aquarium/core-green) && mkdir -p "${path%/*}" && echo "$TREE" > "$path"
 
-      - name: Run full gate slice at the project's depth
+      - name: Run full gate slice with the tag's test package
         env:
           AQUARIUM_DEV_NO_BUILD: "1"
           AQUARIUM_APP_NO_BUILD: "1"
-          DEPTH: ${{ needs.validate.outputs.depth }}
           PART: ${{ matrix.part }}
-        run: scripts/gates full --depth "$DEPTH" --part "$PART"
+        run: scripts/gates full --part "$PART"
 
   build:
     name: Build image, tar and SBOM

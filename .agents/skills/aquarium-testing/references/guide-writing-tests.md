@@ -158,8 +158,9 @@ Good properties: read back what was written (round trip), never crash on any inp
 error, stay inside the roots for any path, keep the order for any list. A property that only repeats the code's
 formula is no better than a tautological example.
 
-The profiles are in `tests/conftest.py`: `fast` (50 examples) in the fast and check gates, `full` (1000) in the full
-gate, both without a deadline. A test that writes files takes `tmp_path_factory.mktemp(...)` inside the test, since a
+The profiles are in `tests/conftest.py`: `fast` (50 examples) in the fast and check gates; in the verify and full gates
+the test package decides: `fast` for `light` and `standard`, `standard` (200) for `heavy`, `full` (1000) for `complete`,
+all without a deadline. A test that writes files takes `tmp_path_factory.mktemp(...)` inside the test, since a
 function-scoped `tmp_path` is shared by all examples. A strategy for a type of the program used in several files goes
 into `PROJECT_STRATEGIES` of `tests/support/project_strategies.py`, a file of the project, which `tests/conftest.py`
 registers (`st.register_type_strategy`) as it does `Path` and `JsonValue`. A command's result that nests lists of

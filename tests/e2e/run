@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end tests of the image as it ships (QUA-09): real start, real volumes, hardened like compose.yaml.
 #
-#   tests/e2e/run <image>    on the host; scripts/gates full runs it after the image build
+#   tests/e2e/run <image>    on the host; scripts/gates verify and full run it after the image build
 #
 # Runs on the host because the dev container has no Docker socket (CTR-11). Every container runs read-only, without
 # network and capabilities; the volumes are fresh and removed at the end.

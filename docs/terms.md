@@ -15,7 +15,7 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 | **Cove** | the planned light size, for small programs that need less than this stack |
 | **Atoll** | the planned large size, with several containers and room for more load and for a GPU |
 | **program** | what a user builds with Aquarium, in a repository made with "Use this template"; it carries its own name everywhere |
-| **Aquarium Edition** | a package used exactly as its authors publish it, with Aquarium's own code around it that closes a gap for this kind of program, tested together |
+| **Aquarium Edition** | a package with Aquarium's own code around it that closes a gap for this kind of program, tested together; the package is as its authors publish it, unless [build.md](build.md#self-provided-packages) lists a change |
 
 ## Aquarium Core and its parts
 
@@ -72,8 +72,8 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 | **building block** | a part that is shipped and tested and removed with all of its files when the program does not use it; it is **asked** for in planning, kept **by need**, or a **reference** that the setup step removes |
 | **the setup step** | `scripts/setup apply`, which turns a copy of the template into a program of its own: it removes the building blocks the plan does not keep and what belongs to the template only, names the program and writes its README, documents, `AGENTS.md` and records |
 | **the closing step** | the last milestone of a program's plan: the final check before done, with the cleanup of what the program does not use (`scripts/finish`) |
-| **gates** | `scripts/gates` in four levels, `fast`, `check`, `full` and `mutation`, the same locally and in the CI |
-| **depth** | how thoroughly the gates test: `standard` or `thorough` |
+| **gates** | `scripts/gates` in five levels, `fast`, `check`, `verify`, `full` and `mutation`, the same locally and in the CI |
+| **test package** | how much the gates test: `light`, `standard`, `heavy` or `complete`, chosen by the user in `config/build/gates.toml` |
 | **the image** | the container image of the program; it holds everything, and the running container never downloads anything |
 
 ## Rules and releases

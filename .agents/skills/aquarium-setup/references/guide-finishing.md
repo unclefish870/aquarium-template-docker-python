@@ -153,15 +153,15 @@ there, the three steps of the start test, the target's chapter in `docs/installa
 ```bash
 scripts/setup check                                # the start conditions still hold
 scripts/dev scripts/generate_docs.py               # docs/cli.md and the API documents with the program's name
-scripts/gates full                                 # every gate, the image per architecture, start and health
+scripts/gates verify                               # all tests, the image per architecture, start and health
 ```
 
-`full` is the level of a milestone end: it proves that the pruned project still builds, starts and answers `health`,
-and that the block, orphan, owner, pointer-file and banner tests pass. It runs at the depth and with the options the
-user chose (`config/build/gates.toml`, QUA-14); Aquarium Core's own tests stay out, since the setup recorded the state
-of the tested template release. A red gate is fixed, never weakened (AUT-08). An architecture
-this machine cannot build, or Docker missing, is said plainly with what was not checked; the step is then not "done"
-but "done except", and the user decides.
+`verify` is the level of a milestone end: it proves that the pruned project still builds, starts and answers `health`,
+and that the block, orphan, owner, pointer-file and banner tests pass; without an earlier green run it always tests the
+image. It runs with the test package the user chose (`config/build/gates.toml`, QUA-14); Aquarium Core's own tests stay
+out, since the setup recorded the state of the tested template release. A red gate is fixed, never weakened (AUT-08). An
+architecture this machine cannot build, or Docker missing, is said plainly with what was not checked; the step is then
+not "done" but "done except", and the user decides.
 
 ## 8. "Current state" and the one commit
 

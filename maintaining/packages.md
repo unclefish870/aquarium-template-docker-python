@@ -61,15 +61,34 @@ it should and fits the current versions) that meets one of the grounds in
 [docs/build.md](../docs/build.md#self-provided-packages). Age alone is never a reason. Always:
 
 - the license allows passing it on;
-- the original file is unchanged (the same SHA-256), or, where no finished wheel exists, built from the original
-  source without a change of code, in a throwaway container without credentials, everything it loads checked, the
-  recipe and the sources kept;
-- corrections only in Aquarium's glue code;
+- the original file is unchanged (the same SHA-256), or, where no finished wheel exists or the package is changed
+  (below), built from the original source in a throwaway container without credentials, everything it loads checked,
+  the recipe and the sources kept;
 - the finished form (a wheel or a binary per architecture) with its license text beside it, an entry in
   `config/build/targets.toml` (the build takes it only from the release, never from the registry), and a row with
   reason and date in [docs/build.md](../docs/build.md#self-provided-packages).
 
 Every such package is approved by the owner.
+
+### Changing a package
+
+A correction goes into Aquarium's own code around the package first. The package itself is changed when one of these
+holds:
+
+- the correction around it does not solve the problem, or not reliably;
+- it would take far more effort or code than the change in the package;
+- the problem can only be solved inside the package.
+
+Condition in every case: the license of the package allows changing it and passing the changed version on. Then:
+
+- the change is as small as possible and in one place, a patch file in `config/build/patches/`, applied to the
+  unchanged source with its checksum, with a test that fails without it;
+- the changed package has its own version label (`1.4.2+patched.1`) and a note of the change beside its license, and
+  Aquarium provides it through the toolchain of its own release, never from the registry (above);
+- a decision record in [docs/decisions/](../docs/decisions/README.md) names the reason of the three, the change, and
+  when Aquarium returns to the unchanged package;
+- the change is offered to the package's authors: the agent drafts the report, the maintainer sends it. Aquarium does
+  not wait for them.
 
 ## A license that is hard to find
 

@@ -18,7 +18,7 @@
 ---
 
 # Skill: aquarium-testing
-> **When to use:** Testing an Aquarium program: which level proves a change (unit against fakes, contract, integration through the CLI and the web client, Vitest over MSW, browser tests with Playwright, end-to-end in the image, structural tests), test first with the acceptance criterion IDs, what makes a test worth keeping, fakes instead of mocks, property-based tests, mutation testing, the gates fast, check, full and mutation, reading a red gate, and how deep to test: the minimum every project keeps, the options the user chooses with an honest time for each. Use when: writing, changing or running a test, a fake or a contract test, running or reading a gate, coverage or mutants are short, deciding which tests a change needs, offering further checks. Not for: finding the cause of a bug, a flaky test or an unclear red gate (aquarium-debugging), style, types and refactoring (aquarium-code-quality), the milestone review (aquarium-review).
+> **When to use:** Testing an Aquarium program: which level proves a change (unit against fakes, contract, integration through the CLI and the web client, Vitest over MSW, browser tests with Playwright, end-to-end in the image, structural tests), test first with the acceptance criterion IDs, what makes a test worth keeping, fakes instead of mocks, property-based tests, mutation testing, the gates fast, check, verify, full and mutation, reading a red gate, and how much to test: the test packages light, standard, heavy and complete, chosen by the user with an honest time for each. Use when: writing, changing or running a test, a fake or a contract test, running or reading a gate, coverage or mutants are short, deciding which tests a change needs, offering further checks. Not for: finding the cause of a bug, a flaky test or an unclear red gate (aquarium-debugging), style, types and refactoring (aquarium-code-quality), the milestone review (aquarium-review).
 > **Files:** `SKILL.md`, `references/rules-testing.md`, `references/guide-gates.md`, `references/guide-interface-tests.md`, `references/guide-writing-tests.md`
 
 > **File:** `.agents/skills/aquarium-testing/SKILL.md`
@@ -99,7 +99,7 @@ finds it (FIN-03).
   shows. A test that breaks when the code is restructured but behaves the same was testing the structure.
 - **Its expected value comes from somewhere else than the code:** the criterion, a worked example, a literal
   (`assert total == 15`). An expectation computed the way the code computes it passes by construction.
-- **It can fail.** Every assertion would catch a real mistake; mutation testing, when the project chose it, finds the
+- **It can fail.** Every assertion would catch a real mistake; mutation testing, when the test package has it, finds the
   ones that cannot (QUA-11).
 - **One behavior per test**, its name a sentence of what holds; `parametrize` only for the same check over many
   inputs.
@@ -111,29 +111,29 @@ finds it (FIN-03).
   through module state.
 - **It waits for a state, never for a time.** `expect(...)` in Playwright, `shown(...)` and `vi.waitFor` in Vitest,
   fake timers for polling; never `time.sleep` or `setTimeout` to let something happen.
-- **It is short.** A test adds seconds to the full gate; a run of hours or a repeat under load belongs to no gate.
+- **It is short.** A test adds seconds to the gates; a run of hours or a repeat under load belongs to no gate.
 
 Examples, the fixtures and the traps per level: [guide-writing-tests.md](references/guide-writing-tests.md) and
 [guide-interface-tests.md](references/guide-interface-tests.md).
 
 ## 5. The gates
 
-Four levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step
-(1–5 min, what the diff reaches), `full` at a milestone end, a release and the closing milestone (≤ 15 min), `mutation`
-at a milestone end on the changed files when `config/build/gates.toml` says `mutation = "changed"`. `check` and `full`
-test at the depth of `config/build/gates.toml`, with or without coverage limits as it says; at every depth they leave
-out Aquarium Core's pytest tests while Aquarium Core has not changed since `.git/aquarium/core-green`, while `fast`, the
-project's own tests, Vitest, the audits and the image gates always run. A new module, a new package or another change
-to Aquarium Core beyond its Markdown and registers runs them again, and `full` then takes noticeably longer (QUA-14).
+Five levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step
+(≤ 4 min, what the diff reaches), `verify` at a milestone end (≤ 10 min), `full` for a release and the closing milestone
+(≤ 15 min; tell the user first that it takes long), `mutation` at a milestone end on the changed files when the test
+package has it. All test with the package of `config/build/gates.toml` (§6); with every package they leave out
+Aquarium Core's pytest tests while Aquarium Core has not changed since `.git/aquarium/core-green`, while `fast`, the
+project's own tests, Vitest and the audits always run. A new module, a new package or another change to Aquarium Core
+beyond its Markdown and registers runs them again, and `verify` and `full` then take noticeably longer (QUA-14).
 
-- Run them from the host; in the dev container `check` and `full` run the code part and exit with 3 when the image
-  gates are due: then run the same command on the host.
+- Run them from the host; in the dev container `check`, `verify` and `full` run the code part and exit with 3 when the
+  image gates are due: then run the same command on the host.
 - A red gate names its stage. Fix the cause, repeat that stage or test, then `check` again; never a second full run
   to see whether it was chance.
-- Before `full`, `mutation` and every image build the gates check the room (`scripts/doctor --space`) and stop below
-  15 GiB free for the engine or, under WSL2, on the Windows drive: a build that fills the disk stops WSL mid-run. Show
-  the user what it names; a prune needs the user's yes (`aquarium-security` §9), and a build cache without a limit is
-  set up as `aquarium-operations` §9 says. Never run a heavy gate around the check. The same check names the
+- Before `verify`, `full`, `mutation` and every image build the gates check the room (`scripts/doctor --space`) and stop
+  below 15 GiB free for the engine or, under WSL2, on the Windows drive: a build that fills the disk stops WSL mid-run.
+  Show the user what it names; a prune needs the user's yes (`aquarium-security` §9), and a build cache without a limit
+  is set up as `aquarium-operations` §9 says. Never run a heavy gate around the check. The same check names the
   project's expired items in Docker (CTR-17) and a virtual disk far larger than its content: read them to the user,
   remove only with their yes.
 - A run that turns red while no branch of the work is open is fixed at once (GIT-13): without GitHub on `main`, with
@@ -144,18 +144,28 @@ to Aquarium Core beyond its Markdown and registers runs them again, and `full` t
 Reading a red gate, coverage and surviving mutants, a flaky test, a gate over its budget:
 [guide-gates.md](references/guide-gates.md).
 
-## 6. How deep: the minimum, then the user decides
+## 6. How much: the test package is the user's choice
 
-Every project keeps the minimum of QUA-14: the gates `fast`, `check` and `full`, a test for every acceptance criterion
-written first, the contract test of every port, and Aquarium Core's tests when Aquarium Core changed. Everything else is
-an option the user chose at setup (PLN-05 `testing`, in `records/plan.md` and `config/build/gates.toml`; a later change
-in `records/decisions.md`): the depth, the coverage limits, mutation testing of the changed files, property-based,
-browser and end-to-end tests of the project's own code. Where a change touches something an option the user left out
-would check (a payment, a migration of user data, a parser of foreign files, a change under many writers), the agent
-**asks** once whether the user wants it now: it names what the check would find, its realistic time on this machine and
-in the CI and when it would run (every push, before a release, on demand), and recommends neither way. The user decides;
-a changed option names the decision in its commit. The agent never changes an option on its own, and never to turn a
-gate green (QUA-14, AUT-08). Typical further checks with their cost: [guide-gates.md](references/guide-gates.md) §6.
+The user chooses one of four test packages at setup (PLN-05 `testing`, in `records/plan.md` and
+`config/build/gates.toml`; a later change in `records/decisions.md`), and can change it at any time:
+
+| Package | What it adds |
+| --- | --- |
+| `light` | the minimum: a test for every acceptance criterion written first, the contract test of every port, properties with few examples |
+| `standard` | coverage limits, the browser tests of the project's pages, a short load test |
+| `heavy` | mutation testing of the changed files, more property examples, a longer load test |
+| `complete` | everything, as the template tests itself |
+
+Always ask, name what each package finds and costs, recommend none; without an answer `standard` stands, and say so.
+The levels run with every package, and Aquarium Core's tests when Aquarium Core changed. Property-based and end-to-end
+tests of the project's own code are further tests the user may add to any package.
+
+**Ask again when it matters:** before the first release, and where a change touches something the package leaves out (a
+payment, a migration of user data, a parser of foreign files, a change under many writers). Once, naming what the
+check would find, its realistic time on this machine and in the CI and when it would run (every push, before a
+release, on demand), recommending neither way. The user decides; a changed package names the decision in its commit.
+The agent never changes it on its own, and never to turn a gate green (QUA-14, AUT-08). Typical further checks with
+their cost: [guide-gates.md](references/guide-gates.md) §6.
 
 ## 7. When a test fails
 
@@ -183,7 +193,7 @@ A test is never deleted, skipped, marked `xfail` or loosened to reach green (AUT
 | `scripts/dev pytest tests/browser/test_screens.py --update-screenshots` | new reference images after a meant change of the look; look at each |
 | `scripts/dev scripts/vue.py related <file>` | the Vitest tests that import a file |
 | `scripts/dev scripts/vue.py test` | all Vitest tests with coverage |
-| `scripts/gates fast`, `check`, `full`, `mutation` | the gates (§5) |
+| `scripts/gates fast`, `check`, `verify`, `full`, `mutation` | the gates (§5) |
 | `scripts/dev mutmut results`, `scripts/dev mutmut show <mutant>` | the surviving mutants after a red mutation gate |
 
 ## 9. Rules of this area
@@ -191,11 +201,11 @@ A test is never deleted, skipped, marked `xfail` or loosened to reach green (AUT
 | Rule | In one sentence |
 | --- | --- |
 | QUA-09 | Unit, contract, integration, end-to-end and structural tests; random order, time limit, no network; tests stay short |
-| QUA-10 | Test first; every criterion has a test with its ID; coverage limits (90% for kernel, domain and application, the interface's limits in Vitest) when the user chose them |
-| QUA-11 | Mutation testing of the changed files with mutmut and Stryker when the user chose it, at least 80% killed, every survivor killed or justified; every file only in the template |
+| QUA-10 | Test first; every criterion has a test with its ID; coverage limits (90% for kernel, domain and application, the interface's limits in Vitest) with every test package but `light` |
+| QUA-11 | Mutation testing of the changed files with mutmut and Stryker when the test package has it, at least 80% killed, every survivor killed or justified; every file only in the template |
 | QUA-12 | Hypothesis for every parser and adapter of Aquarium Core, fast-check for its interface's reading and formatting functions; for the project's own ones when the user chose it |
 | QUA-13 | Structural tests check the repository's own rules |
-| QUA-14 | The gates `fast`, `check`, `full`, `mutation`; the script picks the tests; the minimum every project keeps, the rest is the user's choice |
+| QUA-14 | The gates `fast`, `check`, `verify`, `full`, `mutation`; the script picks the tests; the test package `light`, `standard`, `heavy` or `complete` is the user's choice |
 
 All in [rules-testing.md](references/rules-testing.md). Close by: AUT-08 (in `aquarium-workflow`), FIN-03 (in
 `aquarium-closing`), REV-03 (in `aquarium-review`), UI-14 and the browser checks (in `aquarium-ui`).
@@ -265,17 +275,17 @@ Fixtures have a clear license, preferably generated by the tests themselves.
 
 pytest runs the tests in a random order (`pytest-randomly`; the run names its seed, and `--randomly-seed=<seed>` repeats
 the order), ends each test after five minutes (`pytest-timeout`) and blocks every connection except to the computer
-itself (`pytest-socket`). The check and full gates run them in parallel (`pytest-xdist`). A test that starts its own
-server and browser or builds a copy of the interface carries the marker `heavy` and runs after the others, one per two
-CPUs and at most four at a time, each worker with its own server and browser. A test that needs the machine or a shared
-file for itself, because it puts web workers under load, changes the built interface the servers share or relies on the
-free space of `/dev/shm`, carries the marker `serial` and runs last, one at a time, never in the parallel runs, even
-when it is `heavy` too (QUA-14). A stress test of Aquarium Core (crash series, capacity, a long run, web workers under
-load) and the template's matrix of pruned copies carry the marker `deep`: only the depth `thorough` runs them. At every
-depth, `check` and `full` leave out Aquarium Core's own pytest tests while Aquarium Core has not changed since its last
-green run (QUA-14).
+itself (`pytest-socket`). The slower gates run them in parallel (`pytest-xdist`). A test that starts its own server and
+browser or builds a copy of the interface carries the marker `heavy` and runs after the others, one per two CPUs and at
+most four at a time, each worker with its own server and browser. A test that needs the machine or a shared file for
+itself, because it puts web workers under load, changes the built interface the servers share or relies on the free
+space of `/dev/shm`, carries the marker `serial` and runs last, one at a time, never in the parallel runs, even when it
+is `heavy` too (QUA-14). A stress test of Aquarium Core (crash series, capacity, a long run, web workers under load) and
+the template's matrix of pruned copies carry the marker `deep`: only the package `complete` runs them. With every
+package `check`, `verify` and `full` leave out Aquarium Core's own pytest tests while Aquarium Core has not changed
+since its last green run (QUA-14).
 
-The tests a program ships are short and compact: a new test adds seconds to the full gate, never a long run. Repeating
+The tests a program ships are short and compact: a new test adds seconds to the gates, never a long run. Repeating
 a test under load for hours or running the program for days belongs to no gate of a program; the agent may offer it as
 a check of its own, with its time, and the user decides (QUA-14).
 
@@ -295,12 +305,12 @@ end-to-end tests": slow, and failures do not point to the cause.
 criterion has at least one test that names its ID (for example in the test name or a marker). This holds for every
 project.
 
-Coverage limits are the user's choice (`coverage` in `config/build/gates.toml`, asked at setup, PLN-05 `testing`). With
-`on`, the full gate fails below 90% for the kernel and for the domain and application layers of every module, and
-Vitest fails below 90% of the lines and statements, 85% of the functions and 75% of the branches of
-`frontend/src/` (`@vitest/coverage-v8`); the generated client and the entry files, which only start the app, are left
-out. With `off`, both still measure and show the coverage, without a limit. While Aquarium Core is unchanged, the full
-gate measures the project's modules only (QUA-14).
+Coverage limits belong to the test packages `standard`, `heavy` and `complete` (QUA-14). With them, `verify` and `full`
+fail below 90% for the kernel and for the domain and application layers of every module, and Vitest fails below 90% of
+the lines and statements, 85% of the functions and 75% of the branches of `frontend/src/` (`@vitest/coverage-v8`); the
+generated client and the entry files, which only start the app, are left out. With `light`, both still measure and
+show the coverage, without a limit. While Aquarium Core is unchanged, the project's modules alone are measured
+(QUA-14).
 
 **Why.** Test first proves that the test can fail. The ID connects plan, test and proof (FIN-03). A limit makes the
 gaps visible at once, but it costs tests the user may not want to pay for; the measurement stays either way.
@@ -314,19 +324,18 @@ keep": the template would decide what is the user's to weigh.
 ## QUA-11 Mutation testing
 
 **Rule.** Mutation testing checks whether the tests really detect errors: mutmut for the Python code, Stryker for the
-TypeScript modules of the interface. Whether a project uses it is the user's choice (`mutation` in
-`config/build/gates.toml`, asked at setup, PLN-05 `testing`): `changed` or `off`. With `changed`, `scripts/gates
-mutation` runs at every milestone end on the files changed since its last green run, never on all of them: Aquarium
-Core is mutated only where the user changed it, since setup records the starting tree as its green state. At least
-80% of mutants are killed, for mutmut in the kernel and the domain and application layers; every surviving mutant is
-killed by a new test or justified in the report. With GitHub CI it runs there as its own job on the changed files, not
-in the agent's session: the agent does not wait for it and evaluates the result before the merge. Without GitHub CI the
-agent starts it locally in the dev container as a separate run. With `off`, no gate and no CI job runs it. Stryker
-ignores static mutants (values computed once at load); a module without logic, such as a list of modules to register or
-a call handed to the browser, is excluded with a `Stryker disable` comment that names the reason, never with a test that
-only executes it. Mutation testing of every file (`scripts/gates mutation --all`, an hour and more) is the template's
-own test before its releases, never a duty of a project: a project's `scripts/gates` refuses it, and without a green
-run or a setup commit to compare with it mutates nothing and records the state for the next run.
+TypeScript modules of the interface. A project has it with the test packages `heavy` and `complete` (QUA-14). Then
+`scripts/gates mutation` runs at every milestone end on the files changed since its last green run, never on all of
+them: Aquarium Core is mutated only where the user changed it, since setup records the starting tree as its green state.
+At least 80% of mutants are killed, for mutmut in the kernel and the domain and application layers; every surviving
+mutant is killed by a new test or justified in the report. With GitHub CI it runs there as its own job on the changed
+files, not in the agent's session: the agent does not wait for it and evaluates the result before the merge. Without
+GitHub CI the agent starts it locally in the dev container as a separate run. With `light` and `standard`, no gate and
+no CI job runs it. Stryker ignores static mutants (values computed once at load); a module without logic, such as a list
+of modules to register or a call handed to the browser, is excluded with a `Stryker disable` comment that names the
+reason, never with a test that only executes it. Mutation testing of every file (`scripts/gates mutation --all`, an hour
+and more) is the template's own test before its releases, never a duty of a project: a project's `scripts/gates` refuses
+it, and without a green run or a setup commit to compare with it mutates nothing and records the state for the next run.
 
 **Why.** Coverage shows which lines ran, not whether a wrong line would be noticed. Mutation testing does. Limited to
 the changed files, it costs minutes at a milestone instead of an hour, in the CI too, where many users have only free
@@ -337,7 +346,7 @@ and more of the user's machine or CI minutes for files that did not change. "A d
 weighs its minutes against what it finds. "Stryker's incremental mode": old results could hide a test that changed;
 the selection from the diff is just as fast.
 
-**Applies when.** The project chose `changed`: milestones and the closing milestone.
+**Applies when.** The project's test package is `heavy` or `complete`: milestones and the closing milestone.
 
 ---
 
@@ -404,85 +413,93 @@ some.
 
 ---
 
-## QUA-14 Quality gates (fast / check / full / mutation)
+## QUA-14 Quality gates (fast / check / verify / full / mutation) and test packages
 
 **Rule.** Gates run with `scripts/gates <level>`: the code gates in the dev container, the image gates with the host's
-Docker (CTR-11). Four levels, each with a time budget on a current developer machine:
+Docker (CTR-11). Five levels, four of them with a time budget, measured on the maintainers' machines; on a
+user's machine a level may take more or less time:
 
 | Level | When | Budget | What |
 | --- | --- | --- | --- |
-| `fast` | every commit (pre-commit hook); part of `check` and `full` in CI | ≤ 3 min | the hooks on every file Git would commit, uncommitted ones included |
-| `check` | after every step, before the step counts as done; branch pushes and pull requests in CI (against merge-base) | 1–5 min | `fast`, then only what the change since the last green `check` or `full` can break, chosen by the script from `git diff` |
-| `full` | milestone end, release, closing milestone; pushes to `main`, version tags and `release.yml` in CI (split across parallel jobs via `--part`: `checks`, `tests`, `browser`, `image`) | ≤ 15 min | everything below except mutation testing |
-| `mutation` | milestone end, when the project chose `changed` (QUA-11); with GitHub CI its own parallel job on pull requests and pushes | – | mutation testing of the files changed since its last green run; `--all` only in the template itself |
+| `fast` | every commit (pre-commit hook); part of every level below | ≤ 3 min | the hooks on every file Git would commit, uncommitted ones included |
+| `check` | after every step, before the step counts as done; branch pushes and pull requests in CI (against merge-base) | ≤ 4 min | `fast`, then only what the change since the last green `check`, `verify` or `full` can break, chosen by the script from `git diff`; about 5 minutes more when the change reaches the image |
+| `verify` | milestone end, the setup step, a Dependabot pull request; pushes to `main` in CI | ≤ 10 min | all tests, with coverage, the audits, and the image gates when the change since the last green `verify` or `full` reaches the image |
+| `full` | release, closing milestone; version tags and `release.yml` in CI | ≤ 15 min | everything below except mutation testing, always with the image gates; it says first that it takes long, and so does the agent |
+| `mutation` | milestone end, when the test package has it (QUA-11); with GitHub CI its own parallel job on pull requests and pushes | – | mutation testing of the files changed since its last green run; `--all` only in the template itself |
 
-| Gate | Fast | Check | Full |
-| --- | --- | --- | --- |
-| ruff check and format, mypy strict, import-linter | yes | yes | yes |
-| deptry, vulture, typos (QUA-16) | yes | yes | yes |
-| actionlint and zizmor on the GitHub workflows and Dependabot's settings (SEC-11) | yes | yes | yes |
-| unit, contract and structural tests | yes | yes | yes |
-| `AGENTS.md` "Current state": its form; in the commit hook also that the commit updates it (GIT-12) | yes | yes | yes |
-| gitleaks | yes | yes | yes |
-| Biome, ESLint, stylelint, `vue-tsc`, type coverage, knip, dependency-cruiser (UI-09, QUA-16) | yes | yes | yes |
-| integration tests in parallel (QUA-09), Schemathesis against the API's document among them (UI-18) | – | on a change to Python code, tests or configuration | yes, with coverage (QUA-10) |
-| no breaking change of the API against the last stable version, oasdiff (UI-18, block `external-access`) | yes | yes | yes |
-| property-based tests with the examples of the depth (below) | – | – | yes |
-| Vitest | – | the tests of the changed frontend files; all on a change to its configuration | yes, with coverage (QUA-10) |
-| Playwright with contrast and focus measurement, `axe-core` and the visual comparison per architecture (UI-14) | – | on a change to the interface, the web entry point, the kernel, the texts, the tokens or the browser tests | yes |
-| pip-audit, license audit, security gate (SEC-13) | – | – | yes |
-| image build per chosen architecture, ldd gate, start and `health` | – | on a change to the Dockerfile, the packages, the entry points or `serve` | yes |
-| end-to-end tests in the container (any user ID, read-only root, `docker stop` with a running job, memory emergency mode with `docker run --memory`) | – | with the image build | yes |
-| load test against the image for the seconds of the depth (below): correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the status codes each kind of request may answer, such as 412 when another user changed a record first), times with generous limits per architecture: the p95 of each kind of request with at least 50 requests against its limit, the rarer kinds that change data together with `change setting` as one p95 `changes` against three times the limit; the measurements go into the gate log, and the agent carries their table into `docs/operations.md` | – | with the image build | yes |
-| log tests (LOG-12), web header, debug and health tests | in unit tests | in unit tests | yes |
+The CI splits `verify` and `full` across parallel jobs with `--part` (`checks`, `tests`, `browser`, `image`).
 
-The agent runs `check` after every step and never picks tests by hand instead; the pre-commit hook runs `fast`; `full`,
-and `mutation` when the project chose it, close the milestone. A green `check` or `full` records the state it checked
-(a Git tree in `.git/`, never a commit), so the next `check` sees what changed; without one it checks everything. A
-level that outgrows its budget is a defect: slow tests are made faster, run in parallel or merged with tests that check
-the same thing, never dropped from the gate. The CI runs the same script, when the user chose GitHub CI (REL-06,
-PLN-05 `ci`); the agent does not wait for its mutation job (QUA-11). A gate is never weakened to turn it green
-(AUT-08). `playground/` is excluded from every gate except gitleaks (PLN-20).
+| Gate | Fast | Check | Verify | Full |
+| --- | --- | --- | --- | --- |
+| ruff check and format, mypy strict, import-linter | yes | yes | yes | yes |
+| deptry, vulture, typos (QUA-16) | yes | yes | yes | yes |
+| actionlint and zizmor on the GitHub workflows and Dependabot's settings (SEC-11) | yes | yes | yes | yes |
+| unit, contract and structural tests | yes | yes | yes | yes |
+| `AGENTS.md` "Current state": its form; in the commit hook also that the commit updates it (GIT-12) | yes | yes | yes | yes |
+| gitleaks | yes | yes | yes | yes |
+| Biome, ESLint, stylelint, `vue-tsc`, type coverage, knip, dependency-cruiser (UI-09, QUA-16) | yes | yes | yes | yes |
+| integration tests in parallel (QUA-09), Schemathesis against the API's document among them (UI-18) | – | on a change to Python code, tests or configuration | yes, with coverage (QUA-10) | yes, with coverage (QUA-10) |
+| no breaking change of the API against the last stable version, oasdiff (UI-18, block `external-access`) | yes | yes | yes | yes |
+| property-based tests with the examples of the package (below) | – | – | yes | yes |
+| Vitest | – | the tests of the changed frontend files; all on a change to its configuration | yes, with coverage (QUA-10) | yes, with coverage (QUA-10) |
+| Playwright with contrast and focus measurement, `axe-core` and the visual comparison per architecture (UI-14) | – | on a change to the interface, the web entry point, the kernel, the texts, the tokens or the browser tests | yes | yes |
+| pip-audit, license audit, security gate (SEC-13) | – | – | yes | yes |
+| image build per chosen architecture, ldd gate, start and `health` | – | on a change to the Dockerfile, the packages, the entry points or `serve` | when the change reaches the image | yes |
+| end-to-end tests in the container (any user ID, read-only root, `docker stop` with a running job, memory emergency mode with `docker run --memory`) | – | with the image build | with the image build | yes |
+| load test against the image for the seconds of the package (below): correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the status codes each kind of request may answer, such as 412 when another user changed a record first), times with generous limits per architecture: the p95 of each kind of request with at least 50 requests against its limit, the rarer kinds that change data together with `change setting` as one p95 `changes` against three times the limit; the measurements go into the gate log, and the agent carries their table into `docs/operations.md` | – | – | with the image build | yes |
+| log tests (LOG-12), web header, debug and health tests | in unit tests | in unit tests | yes | yes |
+
+The agent runs `check` after every step and never picks tests by hand instead; the pre-commit hook runs `fast`;
+`verify`, and `mutation` when the package has it, close a milestone; `full` is for a release and the closing milestone,
+and the agent tells the user before it starts that it takes long. A green `check`, `verify` or `full` records the state
+it checked (a Git tree in `.git/`, never a commit), so the next `check` sees what changed; without one it checks
+everything. A level that outgrows its budget is a defect, unless the machine is only slower: slow tests are made faster,
+run in parallel or merged with tests that check the same thing, never dropped from the gate. The CI runs the same
+script, when the user chose GitHub CI (REL-06, PLN-05 `ci`); the agent does not wait for its mutation job (QUA-11). A
+gate is never weakened to turn it green (AUT-08). `playground/` is excluded from every gate except gitleaks (PLN-20).
 
 **Several agents at once** (sub-agents, parallel sessions, worktrees; when and how many: AUT-12) share one machine,
 and each heavy run takes all of it. A helper agent runs only `fast`, through the commit hook, and hands its branch
-over. The main agent merges the
-branches into the milestone and runs `full` once at the milestone end, and `mutation` when the project chose it, which
-mutates only the files changed since its last green run. When `full` is red, the main agent alone fixes it, one
-failure after the other, and runs only what failed again: `scripts/gates full --failed` for the Python and browser
-tests, the failed stage's own command for Vitest, an audit or the image gates; never the whole `full` for one fix.
-`full --failed` records no green state: it ran only part of the tests, so the next `check` tests every change since
-the last green `check` or `full`. One `check`, `full` or `mutation` runs on a machine at a time: `scripts/gates` makes
-a second one wait for the first; a `check` with nothing changed ends at once without waiting.
+over. The main agent merges the branches into the milestone and runs `verify` once at the milestone end, and
+`mutation` when the package has it, which mutates only the files changed since its last green run. When `verify` or
+`full` is red, the main agent alone fixes it, one failure after the other, and runs only what failed again:
+`scripts/gates verify --failed` for the Python and browser tests, the failed stage's own command for Vitest, an audit
+or the image gates; never the whole level for one fix. `--failed` records no green state: it ran only part of the
+tests, so the next `check` tests every change since the last green `check`, `verify` or `full`. One `check`, `verify`,
+`full` or `mutation` runs on a machine at a time: `scripts/gates` makes a second one wait for the first; a `check` or
+`verify` with nothing changed ends at once without waiting, unless its package tests more than the last green run's.
 
-**The minimum every project keeps:** the gate levels `fast`, `check` and `full` as above, run when the table says; a
-test for every acceptance criterion, written first and named by its ID (QUA-10); the contract test of every port
-(ARC-06); and Aquarium Core's own tests whenever Aquarium Core changed (below). Everything else about the project's own
-code is the user's choice, asked at setup (PLN-05 `testing`) and changeable at any time: the depth, the coverage limits
-(QUA-10), mutation testing of the changed files (QUA-11), and further kinds of tests: property-based tests (QUA-12),
-browser tests of its pages, end-to-end tests of its functions in the container. The agent names what each option finds
-and what it costs in time on the user's machine and in the CI, and recommends none; the user decides, not the agent and
-not the template. The answers stand in the plan's mandatory items (`records/plan.md`), the setup step writes `depth`,
-`coverage` and `mutation` into `config/build/gates.toml`; a later change goes into `records/decisions.md` and names the
-decision in its commit. The agent never changes a choice on its own, and never to turn a gate green (AUT-08). The tests
-a project adds stay short (QUA-09); a long run is a task on demand, never a stage of a gate.
+**The test package** says how much the levels test. The user chooses it, by `package` in `config/build/gates.toml`
+(`--package` for one run); no test of the program is ever removed by the choice:
 
-How deep `check` and `full` test is set in `config/build/gates.toml` (`--depth` for one run):
-
-| Depth | Runs | Costs |
+| Package | What it adds | Costs |
 | --- | --- | --- |
-| `short` | every test but the stress tests (`deep`), properties with 50 examples, no load test | the shortest runs |
-| `standard` | as `short`, properties with 200 examples, a load test of 10 seconds | within the budgets above |
-| `thorough` | as `standard`, properties with 1,000 examples, the stress tests of Aquarium Core when it changed, a load test of 30 seconds | minutes more per `full`, more when Aquarium Core changed; the template tests itself at this depth |
+| `light` | the minimum: a test for every acceptance criterion, written first and named by its ID (QUA-10), the contract test of every port (ARC-06), properties with 50 examples; coverage is shown without a limit | the shortest runs |
+| `standard` | the coverage limits (QUA-10), the browser checks of every page of the project (CSP, axe, labels) and a journey for each flow, a load test of 10 seconds | within the budgets above |
+| `heavy` | mutation testing of the changed files (QUA-11), properties with 200 examples, a load test of 30 seconds | minutes more per milestone |
+| `complete` | everything, as the template tests itself: properties with 1,000 examples, the stress tests of Aquarium Core (`deep`) when it changed | the longest runs, more when Aquarium Core changed |
 
-At every depth, `scripts/gates check` and `scripts/gates full` leave out the pytest tests owned by Aquarium Core
-(`core`, `block.*` and `language.*` in `config/build/blocks.toml`) while no file of Aquarium Core has changed since
+Each package holds what the one before it holds. Browser tests the project has of its own run with every package. The
+levels `fast`, `check`, `verify` and `full` run when the table says with every package, and so do Aquarium Core's own
+tests whenever Aquarium Core changed (below). The agent always asks which package the project uses (PLN-05 `testing`):
+it names what each one finds and what it costs in time on the user's machine and in the CI, and recommends none. When
+the user gives no answer, `standard` stands, and the agent says so. The user can change the package at any time, and the
+agent asks again when it matters (guide-gates.md §6): before the first release, or when a step touches what the package
+leaves out. Property-based tests of the project's own parsers and adapters (QUA-12) and end-to-end tests of its
+functions in the container are further tests the user may add to any package. The answers stand in the plan's mandatory
+items (`records/plan.md`), the setup step writes the package into `config/build/gates.toml`; a later change goes into
+`records/decisions.md` and names the decision in its commit. The agent never changes the package on its own, and never
+to turn a gate green (AUT-08). The tests a project adds stay short (QUA-09); a long run is a task on demand, never a
+stage of a gate.
+
+With every package `scripts/gates check`, `verify` and `full` leave out the pytest tests owned by Aquarium Core (`core`,
+`block.*` and `language.*` in `config/build/blocks.toml`) while no file of Aquarium Core has changed since
 `.git/aquarium/core-green`, the Git tree of its last green run. `scripts/setup apply` records the starting tree, since a
-tested template release ran every test; after that only a green `full` that ran the Core tests updates it, never
-`check`, which runs a selection; without it, the setup commit's tree counts, and without that, Aquarium Core counts as
-changed. The CI takes it from the last green run on `main` (REL-06). A moved file counts under its old and its new path.
-Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks do not
-count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
+tested template release ran every test; after that only a green `verify` or `full` that ran the Core tests updates it,
+never `check`, which runs a selection; without it, the setup commit's tree counts, and without that, Aquarium Core
+counts as changed. The CI takes it from the last green run on `main` (REL-06). A moved file counts under its old and its
+new path. Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks
+do not count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
 `config/build/gates.toml`, `config/build/doc_headings.toml`, `docs/openapi.json`, `frontend/src/api/generated.ts`,
 `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`; the fast gate and the license audit check them against
 the code and the locks. Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`):
@@ -502,11 +519,12 @@ apps, through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the 
 tables and its caches) and `tests/support/project_strategies.py` (the Hypothesis strategies of its types);
 `src/app/banner.txt`, which shows the program's name, is the project's too. A change to the project's frontend or to its
 pages runs the browser checks of every page anyway (`tests/browser/test_interface.py`,
-`tests/browser/test_accessibility.py`). Any other change to Aquarium Core runs its tests again: a changed version of a
-package, a change to the kernel, a block or a script. `full` then takes noticeably longer; that is expected, the budget
-of `full` counts a run without them. The fast gate (all unit, contract and structural tests), the project's own pytest
-tests (owned by `[project]`), coverage of the project's own modules, Vitest, the audits, the image build and the
-end-to-end tests always run. Only the template itself runs every test at `thorough`.
+`tests/browser/test_accessibility.py`), except with the package `light`. Any other change to Aquarium Core runs its
+tests again: a changed version of a package, a change to the kernel, a block or a script. `verify` and `full` then take
+noticeably longer; that is expected, their budgets count a run without them. The fast gate (all unit, contract and
+structural tests), the project's own pytest tests (owned by `[project]`), coverage of the project's own modules, Vitest,
+the audits, the image build and the end-to-end tests run at their levels as before. Only the template itself runs every
+test, with `complete`.
 
 Every shipped test file belongs to the core or to a block in `config/build/blocks.toml` and is shipped and pruned with
 it; a project's own test files belong to `[project]` (BLK-03). Only tests of the template itself are `template_only`
@@ -517,22 +535,24 @@ and go in the setup step (SET-04):
 | unit, contract, integration, browser and end-to-end tests of the program; structural tests of the repository's rules; tests of the scripts the project keeps | the matrix of pruned block combinations; the check that no file names the template makers' internal decisions |
 
 **Why.** Fast gates keep every commit sound; the check level gives each step the slower tests it can break, within
-minutes, so the agent runs it every time instead of skipping it; full gates prove the milestone without the hour
-mutation testing takes. Running the same script locally and in the CI means "green here" equals "green there". The
-user carries the cost and the risk of the program and pays for every minute, many with free CI minutes only, so beyond
-the minimum how much testing is worth its time is the user's to weigh; the agent's part is honest numbers for each
-option. A tested template release ran every test of Aquarium Core, so running them again on an unchanged Core finds
-nothing.
+minutes, so the agent runs it every time instead of skipping it; `verify` proves the milestone in minutes, and `full`
+proves what is given away, without the hour mutation testing takes. Running the same script locally and in the CI means
+"green here" equals "green there". The user carries the cost and the risk of the program and pays for every minute, many
+with free CI minutes only, so beyond the minimum how much testing is worth its time is the user's to weigh: one choice
+between four packages, which can be explained in a minute; the agent's part is honest numbers for each. A tested
+template release ran every test of Aquarium Core, so running them again on an unchanged Core finds nothing.
 
-**Rejected alternatives.** "All gates on every commit": too slow, so they get skipped. "Gates only in the CI":
-problems surface after pushing, or never, for local projects. "The agent picks the tests for a step": it forgets the
-browser test a template change breaks; the script decides from the diff. "Mutation testing in the full gate": it
-tripled the time. "Every shipped check as a minimum no user may go below": the template would decide what is the
-user's to decide. "The agent tests as deep as it sees fit, or recommends a setting": the user would pay in time for
-checks nobody chose. "Aquarium Core's tests on every run, or at `thorough`": an unchanged Core was tested by its
-release; they would only cost the user's minutes. "Every touched file of Aquarium Core counts": nearly every step
-wired a command into `bootstrap.py`, a view into `router.ts` or added a package, so Core's tests ran almost always;
-the project's wiring has files of its own, and a register counts by Core's entries in it.
+**Rejected alternatives.** "All gates on every commit": too slow, so they get skipped. "Gates only in the CI": problems
+surface after pushing, or never, for local projects. "The agent picks the tests for a step": it forgets the browser test
+a template change breaks; the script decides from the diff. "Mutation testing in the full gate": it tripled the time.
+"`full` at every milestone": a quarter of an hour that mostly repeats what `check` proved. "Single switches for
+examples, coverage and mutation testing": three questions few users can weigh, with combinations nobody needs. "Every
+shipped check as a minimum no user may go below": the template would decide what is the user's to decide. "The agent
+tests as deep as it sees fit, or recommends a setting": the user would pay in time for checks nobody chose. "Aquarium
+Core's tests on every run, or with `complete`": an unchanged Core was tested by its release; they would only cost the
+user's minutes. "Every touched file of Aquarium Core counts": nearly every step wired a command into `bootstrap.py`, a
+view into `router.ts` or added a package, so Core's tests ran almost always; the project's wiring has files of its own,
+and a register counts by Core's entries in it.
 
 > **File:** `.agents/skills/aquarium-testing/references/guide-gates.md`
 
@@ -549,39 +569,43 @@ how it offers checks beyond the minimum. The binding rules are QUA-10, QUA-11 an
 | while working on a step | the tests of the file at hand: `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>` | quick feedback; it decides nothing |
 | a step is done | `scripts/gates check` | green: the step may count as done and be committed |
 | every commit | `scripts/gates fast`, run by the pre-commit hook | never `--no-verify` |
-| a milestone ends, a release, the closing milestone | `scripts/gates full`, then `scripts/gates mutation` when `config/build/gates.toml` says `mutation = "changed"` | the milestone report names both results, or that the project left mutation testing off |
-| `full` was red and the failure is fixed | `scripts/gates full --failed`, or the failed stage's own command | only what failed runs again, never the whole `full` for one fix |
-| a helper agent works beside the main agent | only `scripts/gates fast`, through the commit hook | the main agent merges and runs `full` once at the milestone end (QUA-14, AUT-12) |
+| a milestone ends | `scripts/gates verify`, then `scripts/gates mutation` when the test package is `heavy` or `complete` | the milestone report names both results, or that the package has no mutation testing |
+| a release, the closing milestone | tell the user that it takes long (up to 15 minutes, more when Aquarium Core changed), then `scripts/gates full`, and `mutation` as above | the readiness check or the final report names both |
+| `verify` or `full` was red and the failure is fixed | `scripts/gates verify --failed`, or the failed stage's own command | only what failed runs again, never the whole level for one fix |
+| a helper agent works beside the main agent | only `scripts/gates fast`, through the commit hook | the main agent merges and runs `verify` once at the milestone end (QUA-14, AUT-12) |
 
-Run the gates on the host. In the dev container `check` and `full` run the code part only and end with exit code 3
-when the image gates are due; then run the same command on the host. Without Docker on the host the image gates
+Run the gates on the host. In the dev container `check`, `verify` and `full` run the code part only and end with exit
+code 3 when the image gates are due; then run the same command on the host. Without Docker on the host the image gates
 cannot run: say so in the report (REV-03), never call the step done as if they had.
 
-`check` compares the files Git would commit with the state of its last green run (a Git tree in
-`.git/aquarium/green`) and adds what the difference can break: the integration tests after a change of Python code,
-tests or configuration; the Vitest tests of the changed frontend files (all of them after a change of the frontend's
-configuration); the browser tests after a change of the interface, the web entry point, the kernel, texts or tokens;
-the image and its end-to-end tests after a change of the Dockerfile, the packages or the entry points. Without a
-recorded state, after work on another machine for one, it runs everything; that takes longer and is expected.
+`check` compares the files Git would commit with the state of its last green run (a Git tree in `.git/aquarium/green`)
+and adds what the difference can break: the integration tests after a change of Python code, tests or configuration; the
+Vitest tests of the changed frontend files (all of them after a change of the frontend's configuration); the browser
+tests after a change of the interface, the web entry point, the kernel, texts or tokens; the image and its end-to-end
+tests after a change of the Dockerfile, the packages or the entry points (about 5 minutes more). Without a recorded
+state, after work on another machine for one, it runs everything; that takes longer and is expected. `verify` runs all
+tests with coverage and the audits, and compares with its own last green state (`.git/aquarium/verify-green`, which a
+green `full` writes too) to decide about the image gates; `full` always runs them.
 
-At every depth, both `check` and `full` also compare the files of Aquarium Core (`core`, `block.*` and `language.*` in
-`config/build/blocks.toml`) with `.git/aquarium/core-green`. While Aquarium Core has not changed since its last green
-run (`scripts/setup apply` records the starting state from the tested template release; without the record the setup
-commit counts), the pytest tests owned by Aquarium Core are left out and coverage measures only the project's own
-modules (`[project]`). The fast gate (all unit, contract and structural tests), the project's own pytest tests, Vitest,
-the audits, the image build and the end-to-end tests always run. Markdown in `docs/`, `AGENTS.md`, the generated files
-and the registers a new command, text, file or test choice changes (`src/app/catalog/commands.py`,
-`config/frontend/i18n/*.json`, `config/build/gates.toml`) do not count as a change of Aquarium Core. A new package,
-module in `blocks.toml`, setting group, place of the data map or section of `app_config.yaml` counts only by what it
-changes of Core's own entries (`scripts/core_changed.py`). The project's wiring files are the project's: a new module
-goes into `src/app/wiring.py`, its output into `render_project.py`, its views into `frontend/src/project/routes.ts`,
-their addresses into `tests/support/project_pages.py`, the bounds of its tables into `tests/support/project_stores.py`,
-the Hypothesis strategies of its types into `tests/support/project_strategies.py`.
-A change to the frontend or to the pages runs the browser checks of every page (`test_interface.py`,
-`test_accessibility.py`) anyway, and the gate names them. Any other change runs Core's tests again: a changed version of
-a package, a change to the kernel, a block or a script. `full` then takes noticeably longer than its budget; that is
-expected, not a defect. Only a green `full` that ran them updates `core-green`, never `check`. With GitHub CI the jobs
-take Aquarium Core's green state from the last green run on `main`.
+With every test package `check`, `verify` and `full` also compare the files of Aquarium Core (`core`, `block.*` and
+`language.*` in `config/build/blocks.toml`) with `.git/aquarium/core-green`. While Aquarium Core has not changed since
+its last green run (`scripts/setup apply` records the starting state from the tested template release; without the
+record the setup commit counts), the pytest tests owned by Aquarium Core are left out and coverage measures only the
+project's own modules (`[project]`). The fast gate (all unit, contract and structural tests), the project's own pytest
+tests, Vitest, the audits, the image build and the end-to-end tests run at their levels as before. Markdown in `docs/`,
+`AGENTS.md`, the generated files and the registers a new command, text, file or test choice changes
+(`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`, `config/build/gates.toml`) do not count as a change of
+Aquarium Core. A new package, module in `blocks.toml`, setting group, place of the data map or section of
+`app_config.yaml` counts only by what it changes of Core's own entries (`scripts/core_changed.py`). The project's wiring
+files are the project's: a new module goes into `src/app/wiring.py`, its output into `render_project.py`, its views into
+`frontend/src/project/routes.ts`, their addresses into `tests/support/project_pages.py`, the bounds of its tables into
+`tests/support/project_stores.py`, the Hypothesis strategies of its types into `tests/support/project_strategies.py`. A
+change to the frontend or to the pages runs the browser checks of every page (`test_interface.py`,
+`test_accessibility.py`) anyway, except with the package `light`, and the gate names them. Any other change runs Core's
+tests again: a changed version of a package, a change to the kernel, a block or a script. `verify` and `full` then take
+noticeably longer than their budgets; that is expected, not a defect. Only a green `verify` or `full` that ran them
+updates `core-green`, never `check`. With GitHub CI the jobs take Aquarium Core's green state from the last green run on
+`main`.
 
 ## 2. Reading a red gate
 
@@ -594,7 +618,7 @@ that stage or the one test, then run `check` again. Never start the whole gate a
 | pytest | the first failure, its assertion and the seed in the first lines of the run | classify (SKILL §7), repeat with `--randomly-seed=<seed>` and the one test |
 | Vitest | the test name, the expected and the received value; a console message that failed it | the same; a console warning is a real finding |
 | the browser tests | the locator and what it found, a console or CSP error | run the one test alone with `-n 0` (`guide-interface-tests.md` §7) |
-| coverage below 90% (with `coverage = "on"`) | the table of `coverage report`: file and missing lines | §3 |
+| coverage below 90% (with every package but `light`) | the table of `coverage report`: file and missing lines | §3 |
 | the image build, ldd gate, `tests/e2e/*` | the log of the container the script prints | on the host; a missing library is a package of the stage `runtime` (`aquarium-container`) |
 | the load test | the kind of request, the status codes it got, its p95 against the limit | a 5xx or a job twice is a bug; a time over the limit is measured again once before it is called a regression |
 | pip-audit, npm audit, the license audit | the package and the finding | `aquarium-stack`, `aquarium-security`; never an exception without the user |
@@ -602,11 +626,11 @@ that stage or the one test, then run `check` again. Never start the whole gate a
 
 ## 3. Coverage
 
-With `coverage = "on"` in `config/build/gates.toml`, the limit is 90% of the lines and branches of the kernel and of
-every module's domain and application layers, and the limits of `vite.config.ts` for the interface (QUA-10); with
-`off` the gate shows the coverage and sets no limit. When it is short:
+With the test packages `standard`, `heavy` and `complete`, the limit is 90% of the lines and branches of the kernel and
+of every module's domain and application layers, and the limits of `vite.config.ts` for the interface (QUA-10); with
+`light` the gate shows the coverage and sets no limit. When it is short:
 
-1. Look at the missing lines: the full gate prints them; `scripts/dev coverage report --show-missing
+1. Look at the missing lines: `verify` and `full` print them; `scripts/dev coverage report --show-missing
    --include='src/app/modules/invoices/*'` after a run with `--cov` shows one module.
 2. Ask what behavior the missing lines are: an error nobody tested, a branch of a rule, a dry run. Write the test of
    that behavior, with its criterion where there is one.
@@ -616,11 +640,11 @@ every module's domain and application layers, and the limits of `vite.config.ts`
 
 ## 4. Mutation testing
 
-When the project chose it (`mutation = "changed"` in `config/build/gates.toml`), `scripts/gates mutation` mutates the
-files changed since its last green run: mutmut the kernel and the domain and application layers, Stryker the
-TypeScript modules of the interface. It needs at least 80% killed of each. Aquarium Core is mutated only where it was
-changed: setup records the starting tree as its green state. With `mutation = "off"` it ends at once and says so; a
-project never runs `--all`, which is the template's own test of every file, and `scripts/gates` refuses it there.
+With the test packages `heavy` and `complete`, `scripts/gates mutation` mutates the files changed since its last green
+run: mutmut the kernel and the domain and application layers, Stryker the TypeScript modules of the interface. It needs
+at least 80% killed of each. Aquarium Core is mutated only where it was changed: setup records the starting tree as its
+green state. With `light` and `standard` it ends at once and says so; a project never runs `--all`, which is the
+template's own test of every file, and `scripts/gates` refuses it there.
 
 When it is red:
 
@@ -649,19 +673,36 @@ the line it mutated without asking whether the line was needed.
    state instead; pass the time in.
 4. Fix it, then run the test several times with different seeds before calling it fixed.
 
-**Over its budget** (QUA-14) a gate is a defect too. `scripts/dev pytest --durations=20 <folder>` names the slowest
+**Over its budget** (QUA-14) a gate is a defect too, unless the machine is only slower than those the budgets were
+measured on; then tell the user the time it takes here. `scripts/dev pytest --durations=20 <folder>` names the slowest
 tests. Make them faster (less data, a fake where the real adapter proves nothing more, one program for several
 checks), run them in parallel, or merge tests that check the same thing. A test never leaves the gate for being slow.
 
-## 6. Going deeper: ask, the user decides
+## 6. The test package: ask, the user decides
 
-The minimum (QUA-14) and the options the user chose at setup are where a project stands. When a change touches what
-an option the user left out would check, the agent asks once whether the user wants that check, in one message, with:
+The test package (QUA-14) is asked in planning and written by the setup step. Name the four in one message, each with
+what it finds and its time on this machine, measured or called an estimate, and in the CI when the project has one;
+recommend none. "Decide for me" and no answer mean `standard`; say so. For example:
+
+> How much should the gates test your program? You can change it at any time.
+> - `light`: every function you ordered has its test. The quickest runs.
+> - `standard`: also a limit for untested code, automatic checks of your pages in a real browser and a short load test. Some minutes more
+>   at the end of a milestone.
+> - `heavy`: also checks whether the tests would notice a mistake (mutation testing), with more generated inputs and a
+>   longer load test. Several minutes more per milestone.
+> - `complete`: everything, as Aquarium tests itself. The longest runs.
+
+**Changing it:** the line `package = "…"` in `config/build/gates.toml`, a line in `records/decisions.md`, one commit
+that names the decision. From `light` or `standard` to `heavy` or `complete` the first `scripts/gates mutation` takes
+every file changed since the setup; say so. `scripts/gates verify --package heavy` tries another one for one run.
+
+**Ask again when it matters:** before the first release, and when a change touches what the package leaves out. Then
+ask once whether the user wants that check, in one message, with:
 
 - **what it would find** that the current gates do not,
 - **its time**, measured on this machine or honestly estimated and called an estimate, and in the CI when the project
   has one,
-- **when it would run:** once now, before every release, on every push, on demand.
+- **when it would run:** once now, before every release, on every push, on demand, or with another package.
 
 The agent recommends neither way; the user decides: yes or no. The decision goes into `records/decisions.md` with its
 reason; a change of `config/build/gates.toml`, a limit or a stage names it in its commit. Never on the agent's own,
@@ -669,11 +710,11 @@ never to turn a gate green (AUT-08).
 
 | Further check | Finds | Time |
 | --- | --- | --- |
-| `scripts/gates full` in the middle of a milestone | what `check` did not pick: audits, every browser test, the full Hypothesis profile | up to 15 minutes, its budget |
+| `scripts/gates verify` in the middle of a milestone | what `check` did not pick: audits, coverage, every browser test | up to 10 minutes, its budget |
 | `HYPOTHESIS_PROFILE=full scripts/dev pytest tests/unit/modules/<module>` | rare inputs of one parser or rule | seconds to minutes; measure once |
 | a property-based test for a rule that has none | inputs nobody wrote down | minutes to write, seconds per run |
 | a browser journey for a flow not yet covered | the view and the server out of step | some minutes to write, seconds per run, `heavy` |
-| the full gate on the other architecture (ARM64 or x86-64) | a package or a binary that differs there | up to 15 minutes on that machine |
+| `scripts/gates full` on the other architecture (ARM64 or x86-64) | a package or a binary that differs there | up to 15 minutes on that machine |
 | the program against a copy of the user's real data | sizes, names and contents no fixture has | depends on the data; measure once |
 | a test repeated with many seeds | a test that depends on the order | the test's time times the repeats |
 
@@ -1044,8 +1085,9 @@ Good properties: read back what was written (round trip), never crash on any inp
 error, stay inside the roots for any path, keep the order for any list. A property that only repeats the code's
 formula is no better than a tautological example.
 
-The profiles are in `tests/conftest.py`: `fast` (50 examples) in the fast and check gates, `full` (1000) in the full
-gate, both without a deadline. A test that writes files takes `tmp_path_factory.mktemp(...)` inside the test, since a
+The profiles are in `tests/conftest.py`: `fast` (50 examples) in the fast and check gates; in the verify and full gates
+the test package decides: `fast` for `light` and `standard`, `standard` (200) for `heavy`, `full` (1000) for `complete`,
+all without a deadline. A test that writes files takes `tmp_path_factory.mktemp(...)` inside the test, since a
 function-scoped `tmp_path` is shared by all examples. A strategy for a type of the program used in several files goes
 into `PROJECT_STRATEGIES` of `tests/support/project_strategies.py`, a file of the project, which `tests/conftest.py`
 registers (`st.register_type_strategy`) as it does `Path` and `JsonValue`. A command's result that nests lists of
@@ -1418,7 +1460,8 @@ is cheaper than jumping several versions later. Missing wheels are the one legit
 **Rejected alternatives.** "Stay on an older version for stability": security support ends, and the eventual jump is
 larger. "Build missing wheels ourselves": the image would contain files nobody else verified; uv builds no package
 (`no-build`, FMT-14). The one exception is a self-provided package (REL-03): built once, outside the build, from the
-unmodified upstream source, archived with its checksum, and only with the user's approval.
+upstream source, unmodified or with the one recorded patch of STK-08, archived with its checksum, and only with the
+user's approval.
 
 **Applies when.** Always; on every update of `targets.toml` and before every release.
 
@@ -2316,16 +2359,16 @@ Decision table and examples: [guide-access.md](references/guide-access.md).
 - **Every file the build installs is pinned with its checksum** (`uv.lock`, `package-lock.json`, `targets.toml`); new
   versions wait five days; npm runs no install scripts; only the stage `fetch` reaches the network. A package is added
   as `aquarium-stack` describes, never with a loosened pin.
-- **An advisory stops the full gate.** It passes only as an exception in `config/build/audit_exceptions.toml` with every
-  condition of SEC-13 met, its reason, a review date and a row in `docs/security.md`. Never `npm audit fix --force`,
-  never a lower audit level, never an `overrides` entry that breaks the tool (decision tree:
-  [guide-review.md](references/guide-review.md) §4).
+- **An advisory stops the verify and full gates.** It passes only as an exception in
+  `config/build/audit_exceptions.toml` with every condition of SEC-13 met, its reason, a review date and a row in
+  `docs/security.md`. Never `npm audit fix --force`, never a lower audit level, never an `overrides` entry that breaks
+  the tool (decision tree: [guide-review.md](references/guide-review.md) §4).
 - **Workflows** pin third-party actions by commit SHA and declare only the `permissions:` they need (SEC-11).
 
 ## 8. The security gate and its evidence
 
-`scripts/gates full` runs ruff's `S` rules, pip-audit over `uv.lock`, the npm audit, gitleaks over the history and
-`git check-ignore .secrets/` (SEC-13). Then the agent walks the threat model:
+`scripts/gates verify`, and `full` before a release, run ruff's `S` rules, pip-audit over `uv.lock`, the npm audit,
+gitleaks over the history and `git check-ignore .secrets/` (SEC-13). Then the agent walks the threat model:
 
 1. Each section of `docs/security.md`: do the code locations still exist, do the named tests still pass and still prove
    the claim?
@@ -2384,7 +2427,7 @@ Passes, the finding form and severities: [guide-review.md](references/guide-revi
 | `git check-ignore .secrets/` | the agent's secrets folder is ignored |
 | `scripts/dev pytest tests/structure/test_environment.py` | `.env`, `.env.example` and Compose hold no secret |
 | `scripts/dev pytest tests/unit/entrypoints/web/test_web_protection.py tests/unit/entrypoints/web/test_proxies.py` | host check, throttle, secret key, proxies |
-| `scripts/gates full` | the whole security gate with everything else |
+| `scripts/gates verify` | the whole security gate with everything else |
 
 ## 12. Rules of this area
 
@@ -2874,17 +2917,16 @@ locally.
 
 ## SEC-13 Security gate with evidence in `docs/security.md`
 
-**Rule.** The security gate is part of the full gates: ruff `S` rules, pip-audit (and the npm audit for frontend
-blocks), gitleaks over the history, `git check-ignore .secrets/`, and the agent walks through the threat model
-(SEC-01) row by row and proves every countermeasure with the code location. The evidence is in `docs/security.md`.
-An advisory the npm audit reports passes only as an exception in `config/build/audit_exceptions.toml`: low, or
-moderate in a package only development and build use (`npm audit --omit=dev` does not report it, and it is none of
-the build packages whose own code goes into the browser's files, such as Vite's helpers or the service worker's
-Workbox modules; the gate checks both), without a fixed version the depending packages accept, in a package that never
-runs on input from outside, with
-its reason and a review date, and as a row in `docs/security.md`; above that, after the review date or once no longer
-reported, it stops the gate. An advisory with a fixed version the depending packages accept is never an exception, in
-npm or Python: the package is updated at once, without the waiting time (CTR-05, REL-02).
+**Rule.** The security gate is part of the verify and full gates: ruff `S` rules, pip-audit (and the npm audit for
+frontend blocks), gitleaks over the history, `git check-ignore .secrets/`, and the agent walks through the threat model
+(SEC-01) row by row and proves every countermeasure with the code location. The evidence is in `docs/security.md`. An
+advisory the npm audit reports passes only as an exception in `config/build/audit_exceptions.toml`: low, or moderate in
+a package only development and build use (`npm audit --omit=dev` does not report it, and it is none of the build
+packages whose own code goes into the browser's files, such as Vite's helpers or the service worker's Workbox modules;
+the gate checks both), without a fixed version the depending packages accept, in a package that never runs on input from
+outside, with its reason and a review date, and as a row in `docs/security.md`; above that, after the review date or
+once no longer reported, it stops the gate. An advisory with a fixed version the depending packages accept is never an
+exception, in npm or Python: the package is updated at once, without the waiting time (CTR-05, REL-02).
 
 pip-audit checks every package of `uv.lock` (`scripts/python_audit.py`). An advisory of a Python package passes only
 as a `[[python_exception]]` in the same file: no fixed version exists, the program never takes the affected path, and
@@ -2904,7 +2946,7 @@ second downgrades packages to old major versions. "Drop a Python package with an
 is the tool of the rack cache (STK-02); a guard that keeps the program off the affected path, proved by a test, is
 safer than a cache of its own.
 
-**Applies when.** Full gates: milestones, releases, the closing milestone.
+**Applies when.** Verify and full gates: milestones, releases, the closing milestone.
 
 > **File:** `.agents/skills/aquarium-security/references/guide-access.md`
 
@@ -3645,7 +3687,7 @@ Skeletons per system, the translation of the Unraid XML, the test as commands, `
 | image build | the Dockerfile builds offline after `fetch`, for this architecture | `docker compose build app` |
 | ldd gate | every bundled binary finds its libraries in the image and the dev image | part of the image gates |
 | end-to-end tests | the image starts, serves, stops cleanly; the file gateway against a WebDAV and an SFTP server; with `external-db` against PostgreSQL, MariaDB and MySQL | `tests/e2e/run`, `serve`, `storage`, `database` through the image gates |
-| image gates | build, ldd gate, end-to-end tests, load test | `scripts/gates check` (when the change reaches the image) or `full`, on the host |
+| image gates | build, ldd gate, end-to-end tests, load test | `scripts/gates check` (without the load test) and `verify` when the change reaches the image, `full` always, on the host |
 | deployment files | §7 | by hand, per file |
 
 The image gates run only on the host. Before a run of more than a few minutes, the agent names its duration (QUA-14).
@@ -3674,7 +3716,7 @@ on the system (CTR-14). Publishing needs the user's yes every time (GIT-10); the
 | `docker history <image>`, `docker image inspect <image>` | layers and sizes; user, labels, health check |
 | `scripts/update_toolchain fetch\|verify\|update\|add\|upload` | the archived files; after a new version; a new tool; the upload (only with permission) |
 | `scripts/mirror_images --save\|--load\|--confirm` | base image and uv as files or in the project's registry (SET-08) |
-| `scripts/gates check`, `scripts/gates full` | the code gates, and on the host the image gates |
+| `scripts/gates check`, `verify`, `full` | the code gates, and on the host the image gates |
 | `scripts/doctor` | checks the host before the first start (`aquarium-operations`) |
 
 ## 11. Rules of this area
@@ -4016,8 +4058,8 @@ is slow.
 inside it with `docker exec` and use the same data. The image has a `HEALTHCHECK` that calls `myprog health` with the
 bundled runtime (no curl); it reports unhealthy while `serve` starts, when the web server or the worker process is not
 running, and when the web does not answer its `/health` over HTTP within two seconds. The web's own `/health` runs the
-same checks without asking itself. The ldd gate in the full gates checks every bundled binary against the libraries of
-the base image.
+same checks without asking itself. The ldd gate, one of the image gates, checks every bundled binary against the
+libraries of the base image.
 
 One container works with the data of a config volume at a time: a second container on the same `/config`, also one
 of `docker compose run`, is refused while a process of the first works with the databases (DAT-11). Every process that
@@ -5332,7 +5374,7 @@ cache", the classes in "Leftovers in Docker".
 | `docker compose logs -f app`, `docker stats` | the log of every process; the container's CPU and memory |
 | `scripts/dev python -m cProfile -s cumtime -m app <command>` | where a command spends its time |
 | `scripts/dev scripts/benchmark -- run <task> {folder} --yes` | a job's time and peak memory per executor |
-| `scripts/gates full` | among the image gates, the load test against the image (QUA-14) |
+| `scripts/gates verify`, `full` | among the image gates, the load test against the image, except with the test package `light` (QUA-14) |
 | `scripts/doctor` | checks the host |
 
 ## 11. Rules of this area
@@ -6195,7 +6237,7 @@ tools of the dev container.
 | is the interface slow for the user | `web_vitals_*` (LCP, INP, CLS, FCP, TTFB) by rating | from real browsers; the frontend's own work is `aquarium-frontend` |
 | where a command spends its time | `scripts/dev python -m cProfile -s cumtime -m app <command>` | the functions with the most time, children included |
 | a job: threads or processes, time and peak memory | `scripts/dev scripts/benchmark --files 2000 --size 200000 -- run <task> {folder} --yes` | a table per executor, the median of `--repeat` runs |
-| the program under many users | the load test of `scripts/gates full` against the image | p95 per kind of request, correctness under load |
+| the program under many users | the load test of `scripts/gates verify` and `full` against the image | p95 per kind of request, correctness under load |
 | memory of a process now | `status`, `docker stats`, `/metrics` `memory_*` | in use against the limit, per cache against its budget |
 | which code holds memory | `tracemalloc` in a test or a short script in the dev container (§5) | the lines that allocated what is still alive |
 
@@ -6556,7 +6598,8 @@ table "Purpose table" of `docs/architecture.md`, each with its ADR.
    distributions); weigh at least two candidates by the selection rules (native first, license, maintenance, both
    architectures and the image's Python, CSP, offline, size, accessibility, overlap, data). The best one is taken and
    made to fit with a wrapper, glue and translation, even at considerable effort; a weakness is closed around it
-   first, a change inside it only as a controlled exception (isolated patch, licensed, recorded, offered upstream). A
+   first; where that does not work, costs far more or is impossible, the package itself is changed, if its license
+   allows it (isolated patch, provided through the program's own release, recorded, offered upstream). A
    detour that keeps a package beats a shortcut with custom code, and a tie goes to the package. Custom code only where
    a limit is proven: none exists; unsuitable (misses the core even with a change inside); out of proportion (the glue
    does the core and leaves an empty shell, fragile private internals, or an extreme dependency weight); harm elsewhere
@@ -6621,11 +6664,11 @@ Step by step, removing, the self-provided exception and what to run afterward:
 
 - **The program's license is the user's** (`license`): the agent recommends MIT and explains the others; the notice of
   the Aquarium template stays in `THIRD_PARTY_NOTICES.md` and the license collection (LIC-01).
-- **Everything shipped is in the inventory:** Python and npm packages, the tools and files of `targets.toml`, the
-  Debian runtime packages, what the runtime wheels and CPython compile in. `scripts/licenses generate` writes it,
-  `scripts/licenses audit` (full gates) checks it against `config/build/licenses.toml` and stops a release on a class
-  that is not allowed or a decision that is missing (LIC-05); a component the user decided to keep against its license
-  (`[[user_decision]]`) is a warning (PRI-08).
+- **Everything shipped is in the inventory:** Python and npm packages, the tools and files of `targets.toml`, the Debian
+  runtime packages, what the runtime wheels and CPython compile in. `scripts/licenses generate` writes it,
+  `scripts/licenses audit` (verify and full gates) checks it against `config/build/licenses.toml` and stops a release on
+  a class that is not allowed or a decision that is missing (LIC-05); a component the user decided to keep against its
+  license (`[[user_decision]]`) is a warning (PRI-08).
 - **Metadata that lies or is missing** gets a `[[metadata_override]]` with the evidence where the license was found;
   a compiled wheel without an SBOM gets a `[[native_wheel]]` entry for exactly its version.
 
@@ -6661,10 +6704,10 @@ The procedure with the checks before and after, TypeScript and Python updates, D
 | `scripts/dev uv tree --outdated --depth 1`, `scripts/dev bash -c 'cd frontend && npm outdated'` | lists newer versions (asks the registries) |
 | `scripts/dev uv tree --invert --package <name>`, `scripts/dev bash -c 'cd frontend && npm ls <name>'` | who pulls a package in |
 | `scripts/licenses generate`, `scripts/licenses audit` | writes the notices and the list of "About"; checks every license |
-| `scripts/dev python3 scripts/python_audit.py`, `scripts/dev python3 scripts/vue.py audit` | pip-audit and the npm audit, as in the full gates |
+| `scripts/dev python3 scripts/python_audit.py`, `scripts/dev python3 scripts/vue.py audit` | pip-audit and the npm audit, as in `verify` and `full` |
 | `scripts/update_toolchain update`, `scripts/update_toolchain release vX.Y.Z` | after a new version in `targets.toml`; the toolchain goes with the next release, attached only with permission |
 | `scripts/prune --restore <block>` | brings a pruned building block back |
-| `scripts/gates fast`, `scripts/gates full` | deptry, the blocked tools and the block lists in `fast`; the audits in `full` |
+| `scripts/gates fast`, `scripts/gates verify` | deptry, the blocked tools and the block lists in `fast`; the audits in `verify` (and `full`) |
 
 ## 8. Rules of this area
 
@@ -6677,7 +6720,7 @@ The procedure with the checks before and after, TypeScript and Python updates, D
 | STK-05 | No alternative to a package tool, not even on request; the rule cannot be loosened |
 | STK-06 | Extending beyond the package: base first, search, nothing twice, one wrapper, an ADR; the selection rules |
 | STK-07 | The blocked tools in `config/build/blocked.toml`, checked by a structural test |
-| STK-08 | Packages before custom code: made to fit even at effort, a tie goes to the package; custom code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a change inside a package as a controlled exception; existing custom code left alone unless an occasion comes |
+| STK-08 | Packages before custom code: made to fit even at effort, a tie goes to the package; custom code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a package is changed inside, if its license allows it, where a fix around it does not work, costs far more or is impossible; existing custom code left alone unless an occasion comes |
 | LIC-01 | The program's license is the user's choice; the Aquarium notice stays visible |
 | LIC-02 | The class matrix decides what may be imported, linked or called |
 | LIC-03 | Calling a program is aggregation; its license does not reach the program's code |
@@ -6722,7 +6765,7 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
   the purpose table.
 - Custom code for a general task without a proven limit of STK-08 and its ADR; "fewer lines", "fewer dependencies" or
   "custom code would be just as good" as the reason.
-- A change inside a package outside the controlled exception of STK-08: edits in an installed package, a copy of its
+- A change inside a package without the reasons and conditions of STK-08: edits in an installed package, a copy of its
   code in the program, a patch without its ADR.
 - Replacing an Aquarium part (base, building block, Aquarium Core) with another package (STK-05).
 - `pip`, a hand-edited lock file, a range instead of an exact pin, a package younger than 5 days without a recorded
@@ -6864,34 +6907,34 @@ tool legal.
 
 **Rule.** `THIRD_PARTY_NOTICES.md` is generated: component, version, SPDX identifier, how it is included, source
 location, changes. It covers Python packages, npm packages, the tools and files in `targets.toml`, the Debian runtime
-packages, what is compiled into the shipped binaries (the Rust crates and libraries of the runtime wheels, the
-libraries in CPython) and the Aquarium template itself (LIC-01). NOTICE files of Apache-2.0 components go into the
-image's license collection, and so do the license text and source reference of every weak-copyleft library (LIC-02),
-for example `psycopg` (LGPL-3.0) of the block `external-db` and `jwcrypto` (LGPL-3.0-or-later) of the block
-`external-access`, and the license texts of every Rust crate and library compiled into a shipped binary.
-`scripts/licenses generate` writes the notices and the directory of the page "About" in `reference.tinydb` from one
-inventory; it reads only what the repository and the dev container hold, never the running system, so the result is the
-same on every machine and architecture. `scripts/update_toolchain update` writes two inventories for every image
-architecture. The Debian packages come from `config/build/debian_runtime.toml`: each package with its version per
-architecture and the licenses its Debian copyright file names, as SPDX identifiers (`LicenseRef-…` where SPDX has none).
-What the binaries compile in comes from `config/build/bundled_runtime.toml`: for each runtime wheel with a compiled part
-the components of its SBOM (`*.dist-info/sboms/`), or, for a wheel without one, the `[[native_wheel]]` entry of
-`config/build/licenses.toml` for exactly the locked version, checked against the wheel's build (every library it
-compiles in that is not the project's own, with its license text checked against a SHA-256); for CPython the libraries
-its extension modules link, read from the full python-build-standalone archive of the same build, without the modules
-the runtime image leaves out (CTR-03). Every Rust crate brings the license files it ships with (`LICENSE*`, `COPYING*`,
-`NOTICE*`), as MIT and Apache-2.0 ask for in a compiled program too: from its archive on crates.io, checked against the
-checksum of the crates.io index (one published without them: from its repository at the commit it was packaged from), a
-Git crate from its repository at the fixed commit, a crate of the wheel's own source distribution under the wheel's
-license files. Equal texts are kept once, and they stand once in the notices, the license collection and the page
-"About", with every component that ships them. A missing source, a compiled wheel without its entry, an entry for
-another version and a component without a license text stop the inventory; it is never written smaller. The license
-audit (`scripts/licenses audit`, over `uv.lock` with `importlib.metadata`, `package-lock.json`,
-`targets.toml` and the policy in `config/build/licenses.toml`) runs in the full gates and blocks the release workflow
-if a component's class is not allowed or its decision is missing; an approval of a weak-copyleft component holds for
-the license it was given for. A component the user decided to keep against its license (`[[user_decision]]`, PRI-08) is
-reported as a warning and blocks nothing. Published images come with an SBOM (syft) and with the base image's source packages and
-SBOM (REL-04). The license table is drafted in the plan (`dependencies`).
+packages, what is compiled into the shipped binaries (the Rust crates and libraries of the runtime wheels, the libraries
+in CPython) and the Aquarium template itself (LIC-01). NOTICE files of Apache-2.0 components go into the image's license
+collection, and so do the license text and source reference of every weak-copyleft library (LIC-02), for example
+`psycopg` (LGPL-3.0) of the block `external-db` and `jwcrypto` (LGPL-3.0-or-later) of the block `external-access`, and
+the license texts of every Rust crate and library compiled into a shipped binary. `scripts/licenses generate` writes the
+notices and the directory of the page "About" in `reference.tinydb` from one inventory; it reads only what the
+repository and the dev container hold, never the running system, so the result is the same on every machine and
+architecture. `scripts/update_toolchain update` writes two inventories for every image architecture. The Debian packages
+come from `config/build/debian_runtime.toml`: each package with its version per architecture and the licenses its Debian
+copyright file names, as SPDX identifiers (`LicenseRef-…` where SPDX has none). What the binaries compile in comes from
+`config/build/bundled_runtime.toml`: for each runtime wheel with a compiled part the components of its SBOM
+(`*.dist-info/sboms/`), or, for a wheel without one, the `[[native_wheel]]` entry of `config/build/licenses.toml` for
+exactly the locked version, checked against the wheel's build (every library it compiles in that is not the project's
+own, with its license text checked against a SHA-256); for CPython the libraries its extension modules link, read from
+the full python-build-standalone archive of the same build, without the modules the runtime image leaves out (CTR-03).
+Every Rust crate brings the license files it ships with (`LICENSE*`, `COPYING*`, `NOTICE*`), as MIT and Apache-2.0 ask
+for in a compiled program too: from its archive on crates.io, checked against the checksum of the crates.io index (one
+published without them: from its repository at the commit it was packaged from), a Git crate from its repository at the
+fixed commit, a crate of the wheel's own source distribution under the wheel's license files. Equal texts are kept once,
+and they stand once in the notices, the license collection and the page "About", with every component that ships them. A
+missing source, a compiled wheel without its entry, an entry for another version and a component without a license text
+stop the inventory; it is never written smaller. The license audit (`scripts/licenses audit`, over `uv.lock` with
+`importlib.metadata`, `package-lock.json`, `targets.toml` and the policy in `config/build/licenses.toml`) runs in the
+verify and full gates and blocks the release workflow if a component's class is not allowed or its decision is missing;
+an approval of a weak-copyleft component holds for the license it was given for. A component the user decided to keep
+against its license (`[[user_decision]]`, PRI-08) is reported as a warning and blocks nothing. Published images come
+with an SBOM (syft) and with the base image's source packages and SBOM (REL-04). The license table is drafted in the
+plan (`dependencies`).
 
 **Why.** Compliance that is generated and checked does not depend on someone remembering a new dependency.
 
@@ -6988,7 +7031,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Passwords | Django (scrypt), catalog commands with secret arguments (SEC-09) | never through MCP, only in a `POST` body | base |
 | Two-factor sign-in | TOTP of its own, QR code with `segno` (SEC-09) | the user decides in planning | building block `two-factor` |
 | Backup | `backup`, schedule as a preset entry (BAK) | internal data; working data only on request | base |
-| Measuring | `/metrics`, `dir metric`, the Core Web Vitals of the app with `web-vitals`, load test in the full gate | the browser reports fixed names only (LOG-13) | base |
+| Measuring | `/metrics`, `dir metric`, the Core Web Vitals of the app with `web-vitals`, load test in the verify and full gates | the browser reports fixed names only (LOG-13) | base |
 | Tests | pytest with `pytest-xdist`, `pytest-randomly`, `pytest-timeout` and `pytest-socket`, Hypothesis, Schemathesis against the API's document (UI-18), Vitest with MSW, `@vitest/coverage-v8` and `fast-check`, Playwright with `axe-core` and a visual comparison with Pillow, mutmut and Stryker (QUA-09) | – | base |
 | Code checks | ruff, mypy, import-linter, deptry, vulture, typos; Biome, ESLint, stylelint, `vue-tsc`, type-coverage, knip, dependency-cruiser (QUA-14, QUA-16) | every finding is fixed; an exception names its reason | base |
 | API stability | oasdiff, `docs/openapi.json` against the last stable version in the fast gate (UI-18) | no breaking change inside `v1`; a breaking change waits for `/api/v2/` | building block `external-access` |
@@ -7147,11 +7190,11 @@ Five things hold for every addition:
 1. **The base first.** Whatever the base can do is built with it (tokens, texts, components, the generated client,
    jobs, charts, `transfer`, the workbench), never beside it and never a second time. The agent checks the purpose
    table (STK-02): is the purpose covered, possibly by a pruned building block (then it is restored, BLK-05)?
-2. **Packages before custom code (STK-08).** Before writing code of its own the agent searches widely for finished
-   tools and packages and weighs several candidates by the selection rules below. Custom code is written only where a
-   limit of STK-08 is proven and recorded. A finished package that does the task with a
-   weakness is still taken, and the weakness is closed with code around it rather than written again: the program's
-   own `Disk` for diskcache (SEC-04), a lock around cachetools. It is built around; a change inside a package only as the controlled exception of STK-08 (ARC-14).
+2. **Packages before custom code (STK-08).** Before writing code of its own the agent searches widely for finished tools
+   and packages and weighs several candidates by the selection rules below. Custom code is written only where a limit of
+   STK-08 is proven and recorded. A finished package that does the task with a weakness is still taken, and the weakness
+   is closed with code around it rather than written again: the program's own `Disk` for diskcache (SEC-04), a lock
+   around cachetools. The package itself is changed where STK-08 calls for it.
 3. **Nothing twice.** An addition brings no second tool for a purpose of the package, not through its dependencies
    either (a second library for motion, dates, charts or HTTP). Such a candidate is dropped, or bound in so that it
    uses what is there. A blocked tool is never chosen (STK-07).
@@ -7279,15 +7322,15 @@ The order, always:
    (GitHub, GitLab, Codeberg, SourceForge), the packages of the Linux distributions and the authors' own pages. At least
    two candidates are weighed by the selection rules of STK-06. The best one is taken and **made to fit**: a wrapper,
    glue code, a translation of names and values, an adapter behind a port, configuration, also when that costs
-   considerably more code and time than writing the function would. A weakness is closed around the package first;
-   a change inside it only as the controlled exception below. A package that is only on a code host enters as an
-   archive with its checksum (REL-03).
+   considerably more code and time than writing the function would. A weakness is closed around the package first; where
+   that does not work, costs far more, or is impossible, the package itself is changed (below). A package that is only
+   on a code host enters as an archive with its checksum (REL-03).
 4. **Custom code,** only when one of these limits is proven:
 
 | Limit | When it holds | Evidence in the ADR |
 | --- | --- | --- |
 | **None exists** | the wide search of step 3 finds no package or program for the task | where and with which terms it was searched, what was found and why it is not for this task |
-| **Unsuitable** | every candidate misses the core of the task, and neither a wrapper, glue or adaptation around it nor a controlled change inside it can add the missing part | per candidate: what it does, what the task needs, why the gap cannot be closed (documentation, a test, a playground experiment, PLN-20) |
+| **Unsuitable** | every candidate misses the core of the task, and neither a wrapper, glue or adaptation around it nor a change inside it can add the missing part | per candidate: what it does, what the task needs, why the gap cannot be closed (documentation, a test, a playground experiment, PLN-20) |
 | **Out of proportion** | at least one of the three criteria below is proven | the criterion, with sizes, the list of internals touched, or the dependency tree and its measurements |
 | **Harm elsewhere** | the package would break something that matters more: a security finding, a second tool for a purpose of the package (STK-05), a blocked tool (STK-07), the CSP, the architecture or a data world (ARC-14), no wheels for both architectures or for the image's Python (QUA-01), memory or start time of its own beyond the limits of the processes, a vulnerability nobody fixes | the problem, where it shows, and the measurement or source that proves it |
 | **Excluded** by license or rule | its license class is not allowed or not chosen by the user (LIC-02, PRI-08), or a fixed rule excludes it | the license or the rule |
@@ -7315,23 +7358,29 @@ finished package that still does its task is finished, not dead).
 around an awkward interface, a format converted before and after) and a shortcut with custom code, the detour is taken.
 The glue stays in the wrapper; the rest of the program sees the program's own interface (ARC-06).
 
-**A change inside a package: the controlled exception.** The standard is to close a weakness around the package
-(wrapper, adapter, configuration, translation layer). A targeted patch, a fork or a wheel built for the program is allowed only
-when all of these hold:
+**A change inside a package.** A weakness or a bug is closed around the package first (wrapper, adapter,
+configuration, translation layer). The package itself is changed when one of these holds:
 
-1. A wrapper or adapter cannot technically solve the problem.
-2. The package's license clearly allows changing and redistributing it (LIC-02).
-3. The change is minimal and isolated in one place: one patch file in `config/build/patches/<package>-<version>.patch`
+- the fix around it does not solve the problem, or not reliably;
+- the fix around it would take far more effort or code than the change inside, or hang on private internals;
+- the problem can only be solved inside the package.
+
+The change, a targeted patch or a fork, meets all of these conditions:
+
+1. The package's license clearly allows changing and redistributing it (LIC-02). Otherwise the package stays
+   unchanged, and another way is taken.
+2. The change is minimal and isolated in one place: one patch file in `config/build/patches/<package>-<version>.patch`
    (or one fork with the change as its only commits), applied to the unchanged upstream source in a disposable
-   container; the result is archived as a self-provided package with its checksum, its license and a note of the
-   change (REL-03), with a local version label (`1.4.2+patched.1`). Never edits spread through an installed package,
-   never a copy of the package's code inside the program.
-4. An ADR records the problem, why no wrapper suffices, the change, and the condition to return to the unchanged
-   package; `docs/build.md` lists it.
-5. If the upstream project is still maintained, the agent checks whether the change can be offered upstream as a pull
+   container; the result is archived as a self-provided package with its checksum, its license and a note of the change
+   and comes only from the toolchain of the program's own release (REL-03), with a local version label
+   (`1.4.2+patched.1`). A test fails without the change. Never edits spread through an installed package, never a copy
+   of the package's code inside the program.
+3. An ADR records the problem, which of the three reasons holds and why, the change, and the condition to return to the
+   unchanged package; `docs/build.md` lists it.
+4. If the upstream project is still maintained, the agent checks whether the change can be offered upstream as a pull
    request; the user sends it (GIT-10). Once upstream has it, the program returns to the unchanged package.
 
-Before custom code is chosen because a gap could only be closed inside the package, such a controlled change is weighed
+Before custom code is chosen because a gap could only be closed inside the package, such a change is weighed
 against the custom code; the change inside wins unless it fails a condition above.
 
 **Existing custom code.** Custom code that was written because no package existed is not examined again at routine
@@ -7360,10 +7409,11 @@ package that handles the edge cases is never looked at again. "The standard libr
 for large tasks": that is how programs grow their own date parsers, retry loops and CSV dialects. "Packages always,
 whatever it costs": a package that breaks security, the architecture or a license is worse than custom code, so the
 limits "harm elsewhere" and "excluded" are fixed. "Never change a package inside": a bug in one place of an otherwise
-good package would force a whole rebuild. "Patch packages freely": scattered edits break silently at the next update, so
-a change inside is isolated, licensed, recorded and offered upstream. "Examine custom code at every update": it
-unsettles stable code for no gain. "Let the agent judge without evidence": "unsuitable" and "out of proportion" are then
-just preferences; the criteria and the ADR make them checkable.
+good package would force a whole rebuild. "Change a package only when no wrapper can technically solve it": a large,
+fragile workaround then has to be built and kept, although a few changed lines would do. "Patch packages freely":
+scattered edits break silently at the next update, so a change inside is isolated, licensed, recorded and offered
+upstream. "Examine custom code at every update": it unsettles stable code for no gain. "Let the agent judge without
+evidence": "unsuitable" and "out of proportion" are then just preferences; the criteria and the ADR make them checkable.
 
 **Applies when.** Planning and the build, before writing any code for a general task or changing a package; when
 existing custom code is extended, causes problems or a major upgrade is planned.
@@ -7438,13 +7488,13 @@ series type), and the standard library. Take at least two candidates into the we
 | Data | where it keeps anything follows DAT-01 and the data map; nothing in `localStorage` or IndexedDB that is program data |
 
 **Packages before custom code** (STK-08). The best candidate is taken and made to fit: a wrapper, glue code, a
-translation of names and values, configuration, also when that costs more code and time than writing the function
-would. A finished package with a weakness is taken, and the weakness closed with code around it first: the program's
-own `Disk` for diskcache, a lock around cachetools. A change inside
-the package only as the controlled exception of STK-08: no wrapper can solve it, the license allows it, one patch file
-in `config/build/patches/` built into a self-provided package (REL-03), an ADR, and a pull request upstream if the
-project is maintained; never a copy of the package's code in the program. A detour that keeps a package beats a
-shortcut with custom code, and a tie goes to the package.
+translation of names and values, configuration, also when that costs more code and time than writing the function would.
+A finished package with a weakness is taken, and the weakness closed with code around it first: the program's own `Disk`
+for diskcache, a lock around cachetools. Where that does not work, costs far more than a change inside, or is
+impossible, the package itself is changed (STK-08): if its license allows it, with one patch file in
+`config/build/patches/` built into a self-provided package (REL-03), an ADR, and a pull request upstream if the project
+is maintained; never a copy of the package's code in the program. A detour that keeps a package beats a shortcut with
+custom code, and a tie goes to the package.
 
 **Custom code** only under a proven limit, each with its evidence in the ADR:
 
@@ -7624,7 +7674,7 @@ the SPDX list; a list is never extended to let a stricter license pass as a loos
 `reference/seed/reference.tinydb`: every Python and npm package that is shipped, the tools and files of `targets.toml`,
 the Debian runtime packages, what the runtime wheels and CPython compile in, and the Aquarium template. It reads only
 the repository and the dev container, so it gives the same result on every machine. `scripts/licenses audit` (in
-`scripts/gates full`, and blocking the release workflow) checks every component against the policy:
+`scripts/gates verify` and `full`, and blocking the release workflow) checks every component against the policy:
 
 | Message | Meaning | What to do |
 | --- | --- | --- |
@@ -7750,7 +7800,7 @@ In this order, each once:
 2. The tests the package touches, the wrapper's tests, the workbench section's browser test for a visible part.
 3. `scripts/gates fast`: deptry, the block lists, the blocked tools, the types, the style.
 4. `scripts/licenses audit` and the audit of its ecosystem (`scripts/dev python3 scripts/python_audit.py` or
-   `scripts/dev python3 scripts/vue.py audit`); both also run in `scripts/gates full`.
+   `scripts/dev python3 scripts/vue.py audit`); both also run in `scripts/gates verify`.
 5. The ADR and the row in the purpose table of `docs/architecture.md` ([guide-choosing.md](guide-choosing.md) §5), and
    the decision in `records/decisions.md`.
 
@@ -7782,13 +7832,13 @@ grounds, and only with the user's approval (REL-03):
 5. the registry's wheel links a library in statically whose license the program cannot meet in that form (an LGPL
    library a user must be able to replace).
 
-It is archived unchanged as a wheel (or built from the unchanged upstream source in a disposable container when no
-wheel exists) with its license files; `[tool.uv.sources]` points only at the local file, with no fallback to the
-registry; `targets.toml` has its `[[file]]` entry with SHA-256 and reason; `docs/build.md` lists it with its exit
-condition; a structural test keeps the three in agreement. Fixes stay in the glue code; a change inside the package
-only as the controlled exception of STK-08 (one patch file, a local version label, an ADR). Every
-update reviews whether it can return to its registry. The template's two examples are `adaptive-concurrency` (ground
-2) and `tinydb-smartcache` (ground 3).
+It is archived unchanged as a wheel (or built from the unchanged upstream source in a disposable container when no wheel
+exists) with its license files; `[tool.uv.sources]` points only at the local file, with no fallback to the registry;
+`targets.toml` has its `[[file]]` entry with SHA-256 and reason; `docs/build.md` lists it with its exit condition; a
+structural test keeps the three in agreement. Fixes go into the glue code first. A package that STK-08 has changed
+inside needs none of the five grounds; it is built from the unchanged source plus one patch file, with a local version
+label and an ADR. Every update reviews whether it can return to its registry. The template's two examples are
+`adaptive-concurrency` (ground 2) and `tinydb-smartcache` (ground 3).
 
 **Built from the source archive (ground 5).** In a disposable container from the base image, without network once the
 inputs are there: the unchanged source archive from PyPI and its build backend, both checked by SHA-256, Python from
@@ -7896,9 +7946,10 @@ holds the version, `min-release-age` applies only to the next install.
 4. **The audits** of the ecosystem and the licenses once: `scripts/dev python3 scripts/python_audit.py` or
    `scripts/dev python3 scripts/vue.py audit`, `scripts/licenses audit`; `scripts/licenses generate` when the notices
    changed.
-5. **Further checks are the user's choice:** the full gates run at every milestone end anyway, and mutation testing
-   of the changed files when the project keeps it (QUA-14); when the update is large, the agent asks whether the user
-   wants a further check now, says what it finds and how long it takes, and the user decides (`aquarium-testing`).
+5. **Further checks are the user's choice:** `scripts/gates verify` runs at every milestone end anyway, and mutation
+   testing of the changed files when the test package has it (QUA-14); when the update is large, the agent asks whether
+   the user wants a further check now, says what it finds and how long it takes, and the user decides
+   (`aquarium-testing`).
 
 **Fixing what breaks:**
 
@@ -7964,7 +8015,7 @@ of the bundled Python: `[sqlite_multiwriter] sqlite` in `targets.toml`. Every st
 `sqlite3.sqlite_version` and refuses to start on a difference (`platform/multiwriter.py`). A new Python build that
 brings another SQLite therefore stops the program; there is no fallback to plain SQLite. Stay on the build whose
 SQLite matches, or take the pair from a standards update that tested it. Changing `sqlite` or the extension's
-`version` in a project is a change of the data's core: only with the user's yes and the full gates.
+`version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`.
 
 **Node.js, actionlint, gitleaks, syft, zizmor, oasdiff, the browser.** The version in `[tools]` (the browser follows the Playwright pin in
 `uv.lock`), then `scripts/update_toolchain update`. A Node.js major also raises what the npm packages may require;
@@ -7976,9 +8027,10 @@ read their `engines` before.
 
 **The base image and uv** are mirrored by digest (`scripts/mirror_images`, SET-08, `aquarium-container`).
 
-After any of these: `scripts/gates full` on the host (it builds the image), and at the next release `scripts/update_toolchain release vX.Y.Z`
-for new archived files only with the user's permission (GIT-10). A compiled wheel that `update` stops at needs its
-`[[native_wheel]]` entry for the new version ([guide-licenses.md](guide-licenses.md) §4).
+After any of these: `scripts/gates verify` on the host (the change reaches the image, so it builds it), and at the next
+release `scripts/update_toolchain release vX.Y.Z` for new archived files only with the user's permission (GIT-10). A
+compiled wheel that `update` stops at needs its `[[native_wheel]]` entry for the new version
+([guide-licenses.md](guide-licenses.md) §4).
 
 ## 7. Security advisories
 
@@ -9329,7 +9381,7 @@ After the positive functional check (GIT-05), in every variant and every mode:
 4. **The tag:** `git tag -a vX.Y.Z -m "M<n>: <milestone title>"`, without GitHub on that commit on `main`; with
    GitHub after the merge of the pull request on the merge commit, pushed with the branch (GIT-07). A tag publishes
    nothing.
-5. **In a project that does not publish, the archive:** the image of the full gate named `localhost/<program>:X.Y.Z`
+5. **In a project that does not publish, the archive:** the image of this commit named `localhost/<program>:X.Y.Z`
    and saved as `dist/<program>-X.Y.Z-<arch>.tar` for `docker load` on the system (CTR-14).
 
 No version when the milestone brought only `chore(playground)` commits. Details and the cases in between:
@@ -9378,10 +9430,9 @@ If it does:
 - **At every milestone end, before the version step,** the user chooses, all options as equals: publish this version
   as a release; publish it as a pre-release `X.Y.Z-<stage>.N` (alpha, beta, rc); or not now. A version not published
   now can be published later from its tag.
-- **Ready:** `scripts/gates full` green, and `scripts/gates mutation` when the project keeps it, at the user's
-  choices (QUA-14),
-  the license audit, the documentation, `docs/installation.md` with update and rollback (REL-09), the open-source
-  files (REL-11).
+- **Ready:** `scripts/gates full` green (say first that it takes long), and `scripts/gates mutation` when the test
+  package has it (QUA-14), the license audit, the documentation, `docs/installation.md` with update and rollback
+  (REL-09), the open-source files (REL-11).
 - **Publish,** after the user's yes: `gh workflow run release.yml -f tag=vX.Y.Z`. The workflow checks tag against
   version, runs the gates on native runners, builds and pushes the multi-arch image, creates the `.tar` archives,
   `SHA256SUMS`, the SBOM and the attestations, and writes the release from the changelog entry (REL-07).
@@ -9451,7 +9502,8 @@ not exist.
 | `git tag -a vX.Y.Z -m "M<n>: <title>"` | the version's tag; pushed with GitHub, publishes nothing |
 | `docker save -o dist/<program>-X.Y.Z-<arch>.tar localhost/<program>:X.Y.Z` | the archive of a version in a project that does not publish (CTR-14) |
 | `scripts/dev python3 scripts/api_stability.py` | the API against the last version from `1.0.0` on (block `external-access`) |
-| `scripts/gates full`, `scripts/gates mutation` | every milestone end; mutation on the changed files when the project keeps it |
+| `scripts/gates verify`, `scripts/gates mutation` | every milestone end; mutation on the changed files when the test package has it |
+| `scripts/gates full` | before a version is published, and in the closing milestone |
 | `gh workflow run release.yml -f tag=vX.Y.Z`, `gh run watch <id>` | publishes a version (project that publishes, with the user's yes) |
 | `gh release view vX.Y.Z` | the published release |
 | `scripts/update_standards check / apply / decline` | the standards update (§7) |
@@ -9598,18 +9650,19 @@ lock file:
 | npm | `npm install --save-exact <name>@<version>`, `npm uninstall <name>` | `frontend/package-lock.json` |
 
 Direct dependencies are pinned exactly (`==` in `pyproject.toml`, exact versions in `package.json`), and the waiting
-time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`),
-npm packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting
-time; `scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
+time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`), npm
+packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting time;
+`scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
 project without GitHub has none. A security fix does not wait (CTR-05): when the npm audit, pip-audit or a Dependabot
 alert names an advisory for a package in a lock file, the agent updates that package at once to the smallest version
-that fixes it, in a change of its own without other updates, and names the advisory in the commit message.
-Dependabot's security updates are not under the cooldown either: GitHub applies it to version updates only. The base image, uv and the database servers are not Dependabot's: their digests live in
-`config/build/targets.toml` and follow `scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are
-the dev image's own tools (`repo: local`). Dependabot pull requests receive a read-only token and change only the lock
-or pinning files; with the GitHub CI they build the dev image from those files in the CI cache without pushing an
-image. A Dependabot pull request is merged only after a green `scripts/gates full` (not on `check` alone), in the CI or, without GitHub CI, on
-the user's machine on its branch, and for major updates after reviewing breaking changes.
+that fixes it, in a change of its own without other updates, and names the advisory in the commit message. Dependabot's
+security updates are not under the cooldown either: GitHub applies it to version updates only. The base image, uv and
+the database servers are not Dependabot's: their digests live in `config/build/targets.toml` and follow
+`scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are the dev image's own tools (`repo:
+local`). Dependabot pull requests receive a read-only token and change only the lock or pinning files; with the GitHub
+CI they build the dev image from those files in the CI cache without pushing an image. A Dependabot pull request is
+merged only after a green `scripts/gates verify` (not on `check` alone), in the CI or, without GitHub CI, on the user's
+machine on its branch, and for major updates after reviewing breaking changes.
 
 Python, the tools, the browser and the Debian snapshot are versions in `config/build/targets.toml`. After one of them
 changes (a new Playwright in `uv.lock` brings a new browser), `scripts/update_toolchain update` loads the new files,
@@ -9688,18 +9741,19 @@ current versions meets one of five grounds — **age alone is never a reason**:
 5. the registry's wheel links a library in statically whose license the program cannot meet in that form, such as an
    LGPL library a user must be able to replace.
 
-Every self-provided package requires the user's approval and a license that permits redistribution (LIC-02, REL-04).
-It is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
+Every self-provided package requires the user's approval and a license that permits redistribution (LIC-02, REL-04). It
+is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
 unmodified upstream source in a disposable container when no wheel exists or for ground 5, there against the shared
-library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE`
-(and `NOTICE`, if any) beside it. Fixes stay in the program's own glue code. The one exception is the controlled change inside a package of STK-08:
-the unchanged upstream source plus one patch file from `config/build/patches/`, built in a disposable container, with a
-local version label (`1.4.2+patched.1`), a note of the change beside the license and an ADR. Its `[[file]]` entry in `targets.toml` records
-the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`) points exclusively to the local
-toolchain path with no fallback to the registry, `docs/build.md` lists every self-provided package with its fixed
-fields including an exit condition, and a structural test keeps `targets.toml`, `pyproject.toml` and `docs/build.md`
-in agreement. Security audits (`pip-audit`, `npm audit`) still check the package by name and version, and every package
-update reviews whether an exception can return to its registry.
+library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE` (and
+`NOTICE`, if any) beside it. Fixes go into the program's own glue code first. Where STK-08 calls for a change inside the
+package, that change is the reason to provide it, without one of the five grounds: the unchanged upstream source plus
+one patch file from `config/build/patches/`, built in a disposable container, with a local version label
+(`1.4.2+patched.1`), a note of the change beside the license, a test that fails without it and an ADR. Its `[[file]]`
+entry in `targets.toml` records the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`)
+points exclusively to the local toolchain path with no fallback to the registry, `docs/build.md` lists every
+self-provided package with its fixed fields including an exit condition, and a structural test keeps `targets.toml`,
+`pyproject.toml` and `docs/build.md` in agreement. Security audits (`pip-audit`, `npm audit`) still check the package by
+name and version, and every package update reviews whether an exception can return to its registry.
 
 **Why.** A dependable source already keeps every version; archiving it again costs storage and a release for every
 update. A source that may vanish needs an archive, and the zones keep that archive within the limits of Git and GitHub.
@@ -9772,15 +9826,16 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   `check` started by hand on `main` itself tests everything. What runs stays decided in one place (`scripts/gates`);
   the workflow uses no path filters, because a skipped workflow reports no status and would leave a required check
   pending.
-- **Pushes to `main` and version tags** run `scripts/gates full`, split across parallel jobs (`checks`, `tests`,
-  `browser`, `image`), at the depth of `config/build/gates.toml`.
-- **Aquarium Core's tests** run only when Aquarium Core changed (QUA-14): each job writes the tree of the last green
-  CI run on `main` into `.git/aquarium/core-green` when that commit is an ancestor; without one, `scripts/gates`
-  compares with the setup commit.
-- **Mutation testing**, when `config/build/gates.toml` keeps it (`mutation = "changed"`, QUA-11), runs as its own
-  parallel job on one Linux runner, on the files changed against the merge-base (pull requests and branches) or the
-  previous commit of `main`, never against a state before the setup commit, within 60 minutes; a project never runs
-  `--all`, and without any earlier state it mutates nothing. With `off`, the job does not run.
+- **Pushes to `main`**, where a milestone ends, run `scripts/gates verify`; **version tags**, which a release takes
+  over, run `scripts/gates full`. Both are split across parallel jobs (`checks`, `tests`, `browser`, `image`) and test
+  with the package of `config/build/gates.toml`.
+- **Aquarium Core's tests** run only when Aquarium Core changed (QUA-14): each job writes the tree of the last green CI
+  run on `main` into `.git/aquarium/core-green` and `verify-green` when that commit is an ancestor; without one,
+  `scripts/gates` compares with the setup commit.
+- **Mutation testing**, when the test package has it (`heavy` and `complete`, QUA-11), runs as its own parallel job on
+  one Linux runner, on the files changed against the merge-base (pull requests and branches) or the previous commit of
+  `main`, never against a state before the setup commit, within 60 minutes; a project never runs `--all`, and without
+  any earlier state it mutates nothing. With `light` and `standard`, the job does not run.
 - **Private profile brake:** the repository variable `AQUARIUM_CI_PROFILE` (`private` or `public`) keeps private
   repositories within their free runner minutes (REL-10). When unset, private repositories default to `private` and
   public repositories to `public`. In `private`, branch pushes and pull requests run on x86-64 only; in `public`, on
@@ -9804,10 +9859,10 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
 
 Without GitHub CI the agent runs the same gates locally and names any architecture it could not check (REV-03).
 
-**Why.** Native runners test what is shipped, at native speed. Splitting `full` into parallel jobs keeps feedback fast,
-leaving selection in `scripts/gates` avoids missing status checks, and the private profile protects free-plan minutes
-without giving up full multi-arch coverage on `main` and releases. Leaving out an unchanged Aquarium Core and
-mutating only changed files keeps a run within minutes, which is what users with free minutes can pay for.
+**Why.** Native runners test what is shipped, at native speed. Splitting `verify` and `full` into parallel jobs keeps
+feedback fast, leaving selection in `scripts/gates` avoids missing status checks, and the private profile protects
+free-plan minutes without giving up full multi-arch coverage on `main` and releases. Leaving out an unchanged Aquarium
+Core and mutating only changed files keeps a run within minutes, which is what users with free minutes can pay for.
 
 **Rejected alternatives.** "One architecture in the CI, trust the other": architecture-specific wheels and binaries
 break exactly there. "Path filters on the workflow": a skipped workflow reports no status check. "The CI for every
@@ -9830,9 +9885,9 @@ release.yml -f tag=vX.Y.Z`; `-f dry_run=true` runs the same checks and builds wi
 1. checks out the repository with full tag history (`fetch-depth: 0`), checks that the tag equals the version in
    `pyproject.toml` at its commit (compared normalized for pre-releases, REL-08), and builds every later job from that
    checked commit, never from the tag's name again;
-2. runs `scripts/gates full` (QUA-14) at the project's depth on native runners for every chosen architecture, unless
-   the CI already ran green for the tag (then it takes that run, in a dry run too); with the `external-access` block
-   the full gates include `scripts/api_stability.py` against the previous stable tag; a release runs no mutation
+2. runs `scripts/gates full` (QUA-14) with the tag's test package on native runners for every chosen architecture,
+   unless the CI already ran green for the tag (then it takes that run, in a dry run too); with the `external-access`
+   block the full gates include `scripts/api_stability.py` against the previous stable tag; a release runs no mutation
    testing (QUA-11);
 3. builds the multi-arch image, pushes it to `ghcr.io`, creates the `.tar` archives (CTR-14);
 4. creates `SHA256SUMS` and the SBOM (syft);
@@ -10333,16 +10388,16 @@ stops the publication; a WARN is named to the user.
 | Check | How | FAIL when |
 | --- | --- | --- |
 | The tag | `git rev-parse vX.Y.Z`; the version in `pyproject.toml` at that commit | missing, or not equal (normalized for a pre-release) |
-| Gates | `scripts/gates full`, and `scripts/gates mutation` when the project keeps it, at the user's choices (QUA-14), green on the tagged commit | either red or not run on it |
+| Gates | `scripts/gates full` (tell the user that it takes long), and `scripts/gates mutation` when the test package has it (QUA-14), green on the tagged commit | either red or not run on it |
 | CI | with the GitHub CI: `gh run list --branch main --limit 5`; without it: `scripts/gates full` on the tagged commit | the run of the tagged commit is not green |
 | Architectures | the chosen architectures checked natively by the CI (REL-06) | one not checked and not named |
 | Review | all passes of `aquarium-review` (its guide-passes §2) over the changes since the last published version, the closing milestone's review when it covers them | a blocking finding open, or no review of these changes |
 | Breaking changes | [guide-compatibility.md](guide-compatibility.md) §3 against the last published version | a break without its migration row |
-| API (block `external-access`) | `scripts/dev python3 scripts/api_stability.py` (also part of the full gate) | a breaking change inside `/api/v1/` |
+| API (block `external-access`) | `scripts/dev python3 scripts/api_stability.py` (also in `fast`, `verify` and `full`) | a breaking change inside `/api/v1/` |
 | MCP (block `external-access`) | review client setups and tool tables in `docs/mcp.md` (MCP-06) | a client setup or tool list is outdated |
 | Changelog | the version's entry by [guide-changelog.md](guide-changelog.md) §2 to §6, with highlights (§4) when the version brings something users should hear about | missing or incomplete |
 | Documentation | generated references current (fast gate); `docs/installation.md` has update and rollback for every deployment target (REL-09); new functions in `docs/user-guide.md` | an item missing |
-| Licenses | `scripts/licenses audit` (in the full gate) | a class not allowed or a decision missing |
+| Licenses | `scripts/licenses audit` (in `verify` and `full`) | a class not allowed or a decision missing |
 | Open-source files | REL-11: `LICENSE`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md`, `SECURITY.md`, `.github/workflows/release.yml`; on GitHub `.github/dependabot.yml`; with the GitHub CI `.github/workflows/ci.yml` | one missing |
 | Toolchain | every `release` named in `config/build/targets.toml` exists with its files | a file only local that the build needs |
 | Permission | `permissions` allows publishing, and the user said yes to this version (GIT-10) | no yes |
@@ -10698,10 +10753,11 @@ At the end of every milestone, after the positive functional check (GIT-05), as 
 
    With GitHub the pull request is merged first (GIT-07), then `git switch main && git pull --ff-only`, the tag on
    the merge commit, and `git push origin v0.5.0`. Only the one tag, never `--tags`. Pushing a tag publishes nothing.
-6. In a project that does not publish, the archive of the version (CTR-14), from the image the full gate built for
-   this machine's architecture:
+6. In a project that does not publish, the archive of the version (CTR-14), from the image of this commit for this
+   machine's architecture (`verify` builds it only when the change reached the image):
 
    ```bash
+   docker compose build app
    docker tag "$(docker compose config --images app)" localhost/<program>:0.5.0
    mkdir -p dist && docker save -o dist/<program>-0.5.0-$(uname -m).tar localhost/<program>:0.5.0
    (cd dist && sha256sum <program>-0.5.0-*.tar > SHA256SUMS-0.5.0)

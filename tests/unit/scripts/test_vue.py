@@ -330,15 +330,17 @@ def test_mutation_score_combines_shards_with_exact_stryker_formula(tmp_path: Pat
     ("gates", "kept"),
     [
         (None, True),
-        ('coverage = "on"\n', True),
-        ('depth = "short"\n', True),
-        ('coverage = "off"\n', False),
+        ("", True),
+        ('package = "standard"\n', True),
+        ('package = "complete"\n', True),
+        ('package = "light"\n', False),
     ],
 )
-def test_the_coverage_limits_hold_unless_the_project_turned_them_off(
-    tmp_path: Path, gates: str | None, kept: bool
+def test_the_coverage_limits_hold_with_every_package_but_light(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, gates: str | None, kept: bool
 ) -> None:
-    """QUA-10: `coverage = "off"` in gates.toml measures without a limit; all else keeps them."""
+    """QUA-10: the package `light` in gates.toml measures without a limit; all else keeps them."""
+    monkeypatch.delenv("AQUARIUM_TEST_PACKAGE", raising=False)
     if gates is not None:
         (tmp_path / "config" / "build").mkdir(parents=True)
         (tmp_path / "config" / "build" / "gates.toml").write_text(gates, encoding="utf-8")
@@ -347,13 +349,16 @@ def test_the_coverage_limits_hold_unless_the_project_turned_them_off(
     assert vue.coverage_limits(tmp_path) is kept
     assert vue._passed_on(test) == ([] if kept else ["--", *vue.NO_COVERAGE_LIMITS])
     assert all(limit.endswith("=0") for limit in vue.NO_COVERAGE_LIMITS)
+    # `scripts/gates verify --package <package>` names another one for its run.
+    monkeypatch.setenv("AQUARIUM_TEST_PACKAGE", "standard" if gates and not kept else "light")
+    assert vue.coverage_limits(tmp_path) is bool(gates and not kept)
 
 
 def test_build_passes_its_folder_on_and_never_the_limits(tmp_path: Path) -> None:
     """QUA-10: only `test` hears of the coverage limits; `build --out` passes its folder on."""
     (tmp_path / "config" / "build").mkdir(parents=True)
     (tmp_path / "config" / "build" / "gates.toml").write_text(
-        'coverage = "off"\n', encoding="utf-8"
+        'package = "light"\n', encoding="utf-8"
     )
     build = argparse.Namespace(
         command="build", frontend=tmp_path / "frontend", out=tmp_path / "dist"

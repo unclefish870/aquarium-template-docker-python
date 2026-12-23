@@ -74,7 +74,8 @@ SETTINGS_XML_PATH = Path("config/settings/settings.xml")
 DEPENDABOT_TEMPLATE = Path(".agents/skills/aquarium-main/assets/templates/dependabot.yml")
 DEPENDABOT_PATH = Path(".github/dependabot.yml")
 CI_PATH = Path(".github/workflows/ci.yml")
-DEPTHS = ("short", "standard", "thorough")
+# The test packages (QUA-14); without an answer of the user `standard` stands.
+PACKAGES = ("light", "standard", "heavy", "complete")
 LICENSE_PATH = Path("LICENSE")
 README_PATH = Path("README.md")
 INSTALLATION_PATH = Path("docs/installation.md")
@@ -261,9 +262,7 @@ class SetupConfig:
     backup_working_data: bool = False
     publishes: bool | None = None
     ci: bool = True
-    depth: str = "standard"
-    coverage: str = "on"
-    mutation: str = "changed"
+    package: str = "standard"
 
     def has_ci(self) -> bool:
         """Whether the project keeps the GitHub CI (`ci`, REL-06): never without GitHub."""
@@ -348,13 +347,11 @@ class SetupConfig:
             raise ValueError(f"unknown Git variant {self.git_variant!r} (GIT-09)")
 
     def _validate_testing(self) -> None:
-        if self.depth not in DEPTHS or self.coverage not in ("on", "off"):
+        if self.package not in PACKAGES:
             raise ValueError(
-                f"testing: depth {self.depth!r} is not short, standard or thorough, or coverage "
-                f"{self.coverage!r} is not on or off (QUA-14)"
+                f"testing: package {self.package!r} is not light, standard, heavy or complete"
+                " (QUA-14)"
             )
-        if self.mutation not in ("changed", "off"):
-            raise ValueError(f"testing: mutation {self.mutation!r} is not changed or off (QUA-11)")
 
     def _validate_git(self) -> None:
         if self.git_variant == "local-only" and self.publishes is True:
@@ -851,20 +848,16 @@ def _decouple_targets(root: Path, config: SetupConfig) -> list[str]:
 
 
 def _set_gates(root: Path, config: SetupConfig) -> None:
-    """Writes the user's answer to `testing` into the gates' settings (QUA-10, QUA-11, QUA-14).
+    """Writes the user's test package into the gates' settings (QUA-14).
 
-    The template tests at `thorough` with every limit; the project as its user chose.
+    The template tests itself with `complete`; the project as its user chose.
     """
     path = root / GATES_PATH
     text = path.read_text(encoding="utf-8")
-    for key, value in (
-        ("depth", config.depth),
-        ("coverage", config.coverage),
-        ("mutation", config.mutation),
-    ):
-        text, found = re.subn(rf'^{key} = "[a-z]+"', f'{key} = "{value}"', text, flags=re.MULTILINE)
-        if not found:
-            text = text.rstrip("\n") + f'\n{key} = "{value}"\n'
+    line = f'package = "{config.package}"'
+    text, found = re.subn(r'^package = "[a-z]+"', line, text, flags=re.MULTILINE)
+    if not found:
+        text = text.rstrip("\n") + f"\n{line}\n"
     path.write_text(text, encoding="utf-8")
 
 
@@ -1860,7 +1853,7 @@ def _next_actions(
     actions += [
         "Draw the program name as ASCII art in src/app/banner.txt (SET-10).",
         "Write the skeleton's documents and deploy/<target>/ for the targets (SET-06, SET-11).",
-        "Run scripts/generate_docs.py and scripts/gates full before committing M1-S1 (SET-13).",
+        "Run scripts/generate_docs.py and scripts/gates verify before committing M1-S1 (SET-13).",
     ]
     if report.git_files:
         actions.append(
@@ -2116,7 +2109,7 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         else _plan_publishes(plan.get("permissions", ""))
     )
     ci = _ci_choice(args.ci, plan.get("ci", "")) if variant != "local-only" else False
-    depth, coverage, mutation = _testing_choice(args, plan.get("testing", ""))
+    package = args.package or _plan_package(plan.get("testing", "")) or "standard"
     return SetupConfig(
         name=name,
         description=description,
@@ -2140,9 +2133,7 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         backup_working_data=bool(yes_no(args.backup_working_data)),
         publishes=publishes,
         ci=ci,
-        depth=depth,
-        coverage=coverage,
-        mutation=mutation,
+        package=package,
     )
 
 
@@ -2157,46 +2148,17 @@ def _ci_choice(flag: str | None, plan: str) -> bool:
     return answer
 
 
-_TESTING_WORDS = {
-    "depth": (
-        r"(?:depth|tiefe)\W+(short|standard|thorough|kurz|gründlich)\b",
-        {"kurz": "short", "gründlich": "thorough"},
-    ),
-    "coverage": (r"(?:coverage|abdeckung)\W+(on|off|yes|no|ja|nein|an|aus)\b", {}),
-    "mutation": (r"mutation\w*\W+(changed|off|on|yes|no|ja|nein|an|aus|geänderte?)\b", {}),
-}
+# How the plan names the packages, in English and German (`Testpaket`, or its second half alone).
+_PACKAGE_WORDS = {"leicht": "light", "schwer": "heavy", "vollständig": "complete"}
+_PLAN_PACKAGE = re.compile(
+    r"pa(?:cka|k)(?:ge|et)\W+(light|standard|heavy|complete|leicht|schwer|vollständig)\b"
+)
 
 
-def _plan_testing(value: str) -> dict[str, str]:
-    """The depth, coverage and mutation answers of `testing` in the plan (QUA-14), if given."""
-    low = value.lower()
-    found: dict[str, str] = {}
-    for key, (pattern, words) in _TESTING_WORDS.items():
-        if match := re.search(pattern, low):
-            word = words.get(match.group(1), match.group(1))
-            if key == "depth":
-                found[key] = word
-            elif key == "coverage":
-                found[key] = "on" if word in ("on", "yes", "ja", "an") else "off"
-            else:
-                found[key] = "off" if word in ("off", "no", "nein", "aus") else "changed"
-    return found
-
-
-def _testing_choice(args: argparse.Namespace, plan: str) -> tuple[str, str, str]:
-    """Depth, coverage and mutation: the flags first, then `testing` in the plan; none guessed."""
-    answers = _plan_testing(plan)
-    chosen = {
-        "depth": args.depth or answers.get("depth", ""),
-        "coverage": args.coverage or answers.get("coverage", ""),
-        "mutation": args.mutation or answers.get("mutation", ""),
-    }
-    if missing := [key for key, value in chosen.items() if not value]:
-        raise ValueError(
-            f"testing: {', '.join(missing)} unknown; give --depth, --coverage and --mutation or "
-            "answer `testing` in --from-plan (QUA-14)"
-        )
-    return chosen["depth"], chosen["coverage"], chosen["mutation"]
+def _plan_package(value: str) -> str:
+    """The test package in the plan's answer to `testing` (QUA-14); "" without one."""
+    match = _PLAN_PACKAGE.search(value.lower())
+    return _PACKAGE_WORDS.get(match.group(1), match.group(1)) if match else ""
 
 
 def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
@@ -2243,12 +2205,8 @@ def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--ci", choices=("yes", "no"), default=None, help="project uses the GitHub CI (REL-06)"
     )
-    parser.add_argument("--depth", choices=DEPTHS, default=None, help="gate depth (QUA-14)")
     parser.add_argument(
-        "--coverage", choices=("on", "off"), default=None, help="coverage limits (QUA-10)"
-    )
-    parser.add_argument(
-        "--mutation", choices=("changed", "off"), default=None, help="mutation testing (QUA-11)"
+        "--package", choices=PACKAGES, default=None, help="test package, else standard (QUA-14)"
     )
     parser.add_argument(
         "--publish", choices=("yes", "no"), default=None, help="project publishes releases (REL-11)"

@@ -8,7 +8,8 @@ same files read-only or with a reserve, a way to take the program's rights on an
 what the process holds open of the files.
 Today these are the three forms of `LocalArea`, a remote area on a store that behaves like an SFTP
 server, and the same area on a real WebDAV and a real SFTP server (`support/file_servers.py`, in the
-full gate through tests/e2e/storage); a new implementation adds itself there and passes every test.
+image tests through tests/e2e/storage); a new implementation adds itself there and passes every
+test.
 """
 
 import hashlib
@@ -59,6 +60,7 @@ class Storage:
             writing (`writing=True`).
         held: What the process holds open of these files. Other threads of the process open and
             close descriptors of their own at any time, so the contract counts only these.
+        folder: The area's folder on the disk, for what the port cannot make, such as a link.
         tells_refusals: Whether a refused right to read is told; a server may show such an entry
             as missing and such a folder as empty, and no area can know better.
         keeps_on_rename: Whether a rename that must not replace never does, also between two
@@ -70,6 +72,7 @@ class Storage:
     reach: Reach
     forbid: Callable[..., AbstractContextManager[None]]
     held: Callable[[], list[str]]
+    folder: Path
     tells_refusals: bool = True
     keeps_on_rename: bool = True
 
@@ -107,7 +110,7 @@ def _local(tmp_path: Path, form: str) -> Storage:
             target for target in targets if target == root or target.startswith(f"{root}/")
         )
 
-    return Storage(make, own, Reach.LOCAL, forbid, held)
+    return Storage(make, own, Reach.LOCAL, forbid, held, folder)
 
 
 def _remote(tmp_path: Path) -> Storage:
@@ -131,7 +134,7 @@ def _remote(tmp_path: Path) -> Storage:
             clock=clock,
         )
 
-    return Storage(make, False, Reach.REMOTE, local.forbid, local.held)
+    return Storage(make, False, Reach.REMOTE, local.forbid, local.held, local.folder)
 
 
 def _served(server: str) -> Storage:
@@ -162,6 +165,7 @@ def _served(server: str) -> Storage:
         Reach.REMOTE,
         local.forbid,
         store.held,
+        local.folder,
         tells_refusals=kind.tells_refusals,
         keeps_on_rename=kind.keeps_on_rename,
     )
@@ -752,6 +756,49 @@ def test_the_capabilities_hold(storage: Storage, area: FileArea) -> None:
             area.info("a.bin")
 
 
+def test_nothing_is_reached_through_a_linked_folder(storage: Storage, area: FileArea) -> None:
+    """A server follows a link on the way to an entry by itself; the area must not let it."""
+    area.write("real/sub/a.txt", b"content")
+    (storage.folder / "linked").symlink_to("real", target_is_directory=True)
+    assert _names(area) == ["real"]
+    reads: list[Callable[[], object]] = [
+        lambda: area.info("linked/sub/a.txt"),
+        lambda: area.info("linked/sub"),
+        lambda: _read(area, "linked/sub/a.txt"),
+        lambda: area.children("linked"),
+        lambda: area.children("linked/sub"),
+        lambda: _walked(area, "linked"),
+        lambda: area.below("linked").info("."),
+        lambda: area.below("linked/sub").children(),
+        lambda: area.below("linked/sub").info("."),
+        lambda: area.move("linked/sub/a.txt", "taken.txt"),
+        lambda: area.copy("linked/sub/a.txt", "taken.txt"),
+    ]
+    for reach in reads:
+        with pytest.raises(FileMissingError):
+            reach()
+    with pytest.raises((AdapterError, FileMissingError)):  # a server may hide the link
+        area.write("linked/sub/a.txt", b"other")
+    with pytest.raises((AdapterError, FileMissingError)):
+        area.make_folder("linked/new")
+    with pytest.raises((AdapterError, FileMissingError)):
+        area.move("real/sub/a.txt", "linked/sub/b.txt")
+    with suppress(AdapterError):  # nothing there or refused, both are right
+        area.delete("linked/sub/a.txt")
+    assert _walked(area) == ["real/sub/a.txt"]
+    assert _read(area, "real/sub/a.txt") == b"content"
+    if not isinstance(area, RemoteArea):  # a part of a local area cleans up the whole area, no link
+        return
+    part = storage.folder / "real/sub/.b.txt.0123abcd.part"
+    part.write_bytes(b"left behind")
+    os.utime(part, (0, 0))
+    for folder in ("linked", "linked/sub"):
+        linked = area.below(folder)
+        assert isinstance(linked, RemoteArea)
+        assert linked.remove_parts(MOMENT.timestamp()) == 0
+    assert part.exists()
+
+
 # Files for external programs (`ToolFiles`, SEC-02)
 
 CAT = Path("/bin/cat")
@@ -791,6 +838,22 @@ def test_what_is_no_file_never_reaches_a_tool(area: FileArea, tool_files: ToolFi
             pytest.fail("a tool got it")
     with pytest.raises(PathNotAllowedError), tool_files.source(area, "../outside"):
         pytest.fail("a tool got it")
+
+
+def test_a_tool_never_gets_a_file_through_a_link(
+    storage: Storage, area: FileArea, tool_files: ToolFiles
+) -> None:
+    """Neither a link to a file nor a file below a linked folder, even when both lead back into the
+    area; WebDAV knows no links, and its server shows none."""
+    area.write("real/a.txt", b"content")
+    (storage.folder / "link.txt").symlink_to("real/a.txt")
+    (storage.folder / "linked").symlink_to("real", target_is_directory=True)
+    for path in ("link.txt", "linked/a.txt"):
+        assert (storage.folder / path).read_bytes() == b"content"  # the file system would follow it
+        with pytest.raises(FileMissingError), tool_files.source(area, path):
+            pytest.fail(f"a tool got {path}")
+    with tool_files.source(area, "real/a.txt") as file:
+        assert file.read_bytes() == b"content"
 
 
 def test_a_tool_s_result_enters_the_area_whole(area: FileArea, tool_files: ToolFiles) -> None:

@@ -56,9 +56,10 @@ or only at the end); the closing milestone always reviews the whole project.
 1. **Fix the range and its base.** The step commits are done, `git status` is clean; the range is the commits since
    the previous version tag, with GitHub the milestone branch against `main`, in the closing milestone the whole
    project. Note the base and the head commit.
-2. **Machines first.** The gates of the milestone end at the user's choices (`scripts/gates full`, and `scripts/gates
-   mutation` when the project keeps it, QUA-14) are green on the head commit; a result from an earlier commit does not
-   count. A red gate is a finding before any reading starts. The surviving mutants, if any, feed pass 16.
+2. **Machines first.** The gates of the milestone end (`scripts/gates verify`, in the closing milestone `full`, and
+   `scripts/gates mutation` when the test package has it, QUA-14) are green on the head commit; a result from an earlier
+   commit does not count. A red gate is a finding before any reading starts. The surviving mutants, if any, feed pass
+   16.
 3. **Choose the passes** from what the range contains (guide-passes.md §2). A pass that does not apply is named with
    its reason.
 4. **Hand it to an independent reviewer** (REV-02, guide-findings.md §5): a subagent with an empty context and only

@@ -56,6 +56,8 @@ class WebdavStore:
         folder: The area's folder below it (an entry's `folder`).
     """
 
+    links = False  # the protocol has none
+
     def __init__(self, caller: Outgoing, base_url: str, folder: str = "") -> None:
         base = base_url if base_url.endswith("/") else f"{base_url}/"
         http = routed_client(caller, base_url=base)

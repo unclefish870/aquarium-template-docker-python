@@ -436,7 +436,7 @@ entry is [`AGENTS.md`](AGENTS.md), the skills are in [`.agents/skills`](.agents/
 | import contracts in [`pyproject.toml`](pyproject.toml) | code that reaches across a layer or into another module |
 | structural tests in [`tests/structure`](tests/structure) | a second way to the data, a table without a bound, a document that drifted from the code, a file without an owner |
 | the list of blocked tools in [`config/build/blocked.toml`](config/build/blocked.toml) | a second tool for a purpose the stack already covers; the message names what to use instead |
-| gates in four levels | `fast` before every commit, `check` after every step, `full` at every milestone, `mutation` to test the tests if you choose it |
+| gates in five levels | `fast` before every commit, `check` after every step, `verify` at every milestone, `full` before a release, `mutation` to test the tests if you choose it |
 | API tests from the OpenAPI document | an endpoint that answers differently than it is documented |
 
 **Your tools.** Claude Code, Gemini CLI, Qwen Code, GitHub Copilot and Aider get a small pointer file; Claude Code,
@@ -461,20 +461,29 @@ starts with read access only. The details are in [docs/mcp.md](docs/mcp.md).
 
 One honest note on cost. The rules are strict and the gates are thorough, so building here takes longer and uses
 more tokens than building without them. That is on purpose: what gets built is a program that runs around the clock
-for years, not one you start, use and close. The gates have fixed time budgets: 3 minutes before every commit, 1 to
-5 minutes after a step and 15 minutes at the end of a milestone.
+for years, not one you start, use and close. The gates have fixed time budgets: 3 minutes before every commit, 4
+minutes after a step, 10 minutes at the end of a milestone and 15 minutes before a release. They are measured on the
+maintainers' machines; on yours it can take more or less time.
 
 A few things are always tested: the gates before every commit, after every step and at every milestone, a test for
-every acceptance criterion, written first, and the tests of Aquarium Core whenever Aquarium Core changes. Everything
-else is yours to choose. At the start, the agent asks you, names what each option finds and what it costs, and
-recommends none: the depth (`short`, `standard` or `thorough`), coverage limits on or off, mutation testing of the
-changed files or none, and further kinds of tests for your own code (property-based, browser, end-to-end). The first
-three go into `config/build/gates.toml`. More tests mean more safety, more time and more tokens; fewer tests mean a
-faster build and more risk. While a step changes only your own part, its modules, commands, texts, pages and new
-packages, the gates leave out the tests of Aquarium Core, at every depth: those tests passed with the template release.
-Only the browser checks of every page run again when your pages change. A changed version of a package or a change to
-Aquarium Core itself brings them back, and the gate at the end of the milestone then takes about twice as long. With GitHub, the agent also asks whether you want the GitHub CI at all; a private repository pays for it with
-its free minutes. No project runs the template's hour of mutation testing over every file. The agent records what you
+every acceptance criterion, written first, and the tests of Aquarium Core whenever Aquarium Core changes. How
+much more is yours to choose, as one of four test packages. At the start, the agent asks you, names what each one finds
+and what it costs, and recommends none; without an answer it takes `standard`, and you can change it at any time:
+
+| Package | What it adds |
+| --- | --- |
+| `light` | the minimum: a test for every acceptance criterion and for every connection to the outside, a few generated inputs |
+| `standard` | limits for untested code, automatic checks of your pages in a real browser, a short load test |
+| `heavy` | mutation testing of the changed files, more generated inputs, a longer load test |
+| `complete` | everything, as Aquarium tests itself |
+
+The package is one line in `config/build/gates.toml`. More tests mean more safety, more time and more tokens; fewer
+tests mean a faster build and more risk. While a step changes only your own part, its modules, commands, texts, pages
+and new packages, the gates leave out the tests of Aquarium Core, with every package: those tests passed with the
+template release. Only the browser checks of every page run again when your pages change. A changed version of a package
+or a change to Aquarium Core itself brings them back, and the gate at the end of the milestone then takes about twice as
+long. With GitHub, the agent also asks whether you want the GitHub CI at all; a private repository pays for it with its
+free minutes. No project runs the template's hour of mutation testing over every file. The agent records what you
 decided and never changes it on its own.
 
 ## The Aquarium Principles
@@ -500,7 +509,8 @@ can do for a program that has to run for years: stability, reliability, how much
 That leads to a mix of well-known parts, a few less common ones and some of Aquarium's own. Where a package had a
 limit or a problem, I solved it with code of my own around the package and tested it, instead of changing the
 package. A package marked Aquarium Edition is exactly that: the package as its authors publish it, with Aquarium's
-code around it, tested together.
+code around it, tested together. Only where code around it is not enough do I change the package itself, if its
+license allows it, and then the changed package comes with Aquarium's own release.
 
 The stack is where a program starts, not where it ends. For a purpose it does not cover, your agent adds a tool or
 builds what is missing, by fixed rules: a finished package first, custom code where none fits, and a short record of the
@@ -592,7 +602,7 @@ A README can say anything. This is what stands behind the sentences above:
 | --- | --- |
 | Layers and boundaries | 9 import contracts and the structural tests, on every commit |
 | The tests themselves | mutation testing: at least 80% of the changes it makes to the code must be noticed by a test |
-| Load and memory | a load test (from the `standard` depth up) and the memory emergency mode run against the image in the full gate |
+| Load and memory | a load test (from the package `standard` up) and the memory emergency mode run against the image in the verify and full gates |
 | The API | every operation of the OpenAPI document is called with generated valid and invalid input |
 | The interface | browser tests with accessibility checks, contrast measured in both color schemes, a visual comparison |
 | Supply chain | audits of the Python and npm packages, a license audit, a secret scan over the whole history |
@@ -687,7 +697,7 @@ themselves.
 | Check this computer | `scripts/doctor` |
 | A shell or a command in the dev container | `scripts/dev`, `scripts/dev <command>` |
 | The interface with hot reload | `scripts/dev scripts/vue.py dev` |
-| Gates before a commit, after a step, at a milestone | `scripts/gates fast`, `scripts/gates check`, `scripts/gates full` (`check` and `full` with `--depth short\|standard\|thorough` for one run) |
+| Gates before a commit, after a step, at a milestone, before a release | `scripts/gates fast`, `scripts/gates check`, `scripts/gates verify`, `scripts/gates full` (each with `--package light\|standard\|heavy\|complete` for one run) |
 | Mutation testing | `scripts/gates mutation` |
 | The setup step | `scripts/setup check`, `scripts/setup apply` |
 | Remove or restore building blocks | `scripts/prune <block>`, `scripts/prune --restore <block>` |
@@ -732,7 +742,7 @@ themselves.
 - **A package:** `scripts/dev uv lock --upgrade-package <name>` for Python, and in the dev container
   `npm install --save-exact <name>@<version>` in `frontend/` for the interface. Both take only versions that are at
   least 5 days old.
-- **Python, the tools and the Debian snapshot:** `scripts/update_toolchain update`, then the full gates.
+- **Python, the tools and the Debian snapshot:** `scripts/update_toolchain update`, then `scripts/gates verify`.
 - **Aquarium itself:** `scripts/update_standards check` shows a newer version of the rules, and
   `scripts/update_standards apply` takes it. It replaces only the files that belong to the template and never touches
   your code. That works because the template's files are a fixed list: the skills, the pointer files of your AI tools,

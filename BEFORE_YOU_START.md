@@ -23,7 +23,8 @@ find such bugs systematically and fix them properly.
 
 ## Why the tests are worth their time
 
-Throughout the build, tests run again and again, and that is on purpose. How thorough they are is your choice.
+Throughout the build, tests run again and again, and that is on purpose. How thorough they are is your choice, as one of
+four test packages from light to complete, which you can change at any time.
 
 Testing all the time has two big advantages:
 

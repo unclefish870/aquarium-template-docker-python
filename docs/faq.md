@@ -116,10 +116,10 @@ value, key and counter. The steps are in [data.md](data.md#moving-to-another-dat
 <!-- aquarium:end block external-db -->
 ### Why not plain SQLite, with one writer at a time?
 
-Plain SQLite lets one connection write at a time, and every other writer waits for it. In an Aquarium program, the
-web workers, the jobs and the command line all write. With sqlite-multiwriter, each transaction works on a snapshot
-of its own, and only two that touch the same page conflict. The load test in the full gate runs against exactly this
-([operations.md](operations.md#load-test)).
+Plain SQLite lets one connection write at a time, and every other writer waits for it. In an Aquarium program, the web
+workers, the jobs and the command line all write. With sqlite-multiwriter, each transaction works on a snapshot of its
+own, and only two that touch the same page conflict. The load test in the verify and full gates runs against exactly
+this ([operations.md](operations.md#load-test)).
 
 ### Why TinyDB next to SQLite?
 

@@ -133,15 +133,16 @@ things differ from Linux and Windows:
 <!-- aquarium:begin template -->
 
 The template and the projects made from it test differently. The template proves Aquarium Core for every project, so
-it runs everything; a project tests what it changes, as deep as its user chose (QUA-14, REL-06):
+it runs everything; a project tests what it changes, with the test package its user chose (QUA-14, REL-06):
 
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
 | when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 30); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
 | `check` | on a pull request four parts side by side on each architecture: the fast gates without their tests and three slices of the unit tests; after a merge ten parts, without the pruned program | three parts side by side in a public repository |
-| depth | `short` on a pull request, `thorough` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
+| after a merge to `main` | `check` over everything | `verify`; `full` on version tags |
+| test package | `light` on a pull request, `complete` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
-| mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, when the user chose it; never `--all` |
+| mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, with the packages `heavy` and `complete`; never `--all` |
 | release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
 <!-- aquarium:end template -->
 
@@ -152,8 +153,8 @@ red:
 
 1. If the job failed in its first step, "Check out repository", GitHub could not be reached: no test ran, the
    job has no logs, and running its failed jobs again is enough (`gh run rerun <run> --failed`).
-2. Otherwise run the same part locally: the job's name shows it, `scripts/gates check --part <part>` or
-   `scripts/gates full --part <part>`.
+2. Otherwise run the same part locally: the job's name shows it, `scripts/gates check --part <part>`,
+   `scripts/gates verify --part <part>` or `scripts/gates full --part <part>`.
 3. Download the artifact `logs-<job>-<number>-<attempt>` of the run: the runner's state, every container with its log,
    the kernel's messages and the tests that failed last (`gh run download <run> -p 'logs-*'`).
 4. Only when a failure shows on GitHub's runner alone: start the CI by hand with `debug`
@@ -161,45 +162,55 @@ red:
    15 minutes, for the one who started the run and only with their SSH keys on GitHub; the address stands in the log
    of the step, and `touch /tmp/continue` ends it sooner. It runs over tmate's servers: never type a secret there.
 
-`scripts/gates` runs the same checks locally and in the CI (QUA-14), in four levels. The code gates run in the dev
+`scripts/gates` runs the same checks locally and in the CI (QUA-14), in five levels. The code gates run in the dev
 container; the image gates need Docker and run on the host.
 
 | Level | When | Budget |
 | --- | --- | --- |
 | `scripts/gates fast` | before every commit (the pre-commit hook) | ≤ 3 min |
-| `scripts/gates check` | after every step | 1–5 min |
-| `scripts/gates full` | at the end of a milestone and before a release | ≤ 15 min |
-| `scripts/gates mutation` | at the end of a milestone, when `config/build/gates.toml` keeps it | – |
+| `scripts/gates check` | after every step | ≤ 4 min, about 5 more when the change reaches the image |
+| `scripts/gates verify` | at the end of a milestone | ≤ 10 min |
+| `scripts/gates full` | before a release and in the closing milestone; it says first that it takes long | ≤ 15 min |
+| `scripts/gates mutation` | at the end of a milestone, with the test package `heavy` or `complete` | – |
 
-After a red `full` and its fix, `scripts/gates full --failed` runs the fast gates and then only the Python and browser
-tests that failed on their last run, in the groups of `full`; it records no green state, so the next `check` tests
-every change since the last green `check` or `full`. One `check`, `full` or `mutation` runs on a machine at a time: a
-second one, from another agent, worktree or project, waits until the first has ended (with `flock`, which Linux and WSL
-have); a `check` with nothing changed ends at once.
+The budgets are measured on the maintainers' machines; on another machine a level can take more or less time.
 
-`config/build/gates.toml` holds the project's choices, asked at setup (QUA-14): the depth, the coverage limits and
-mutation testing. `check` and `full` test as deep as it says: `short` (no stress tests, properties with 50 examples, no
-load test), `standard` (properties with 200 examples, a load test of 10 seconds, within the budgets above) or
-`thorough` (properties with 1,000 examples, the stress tests of Aquarium Core marked `deep` when it changed, a load
-test of 30 seconds). `scripts/gates full --depth thorough` takes another depth for one run. `coverage = "on"` makes the
-full gate fail below the limits (QUA-10); `"off"` shows the coverage without a limit. `mutation = "changed"` mutates
-the files changed since the last green mutation run; `"off"` turns the mutation gate off (QUA-11).
+After a red `verify` or `full` and its fix, `scripts/gates verify --failed` runs the fast gates and then only the Python
+and browser tests that failed on their last run, in the groups of `verify`; it records no green state, so the next
+`check` tests every change since the last green `check`, `verify` or `full`. One `check`, `verify`, `full` or `mutation`
+runs on a machine at a time: a second one, from another agent, worktree or project, waits until the first has ended
+(with `flock`, which Linux and WSL have); a `check` or `verify` with nothing changed ends at once, unless `--package`
+now asks for more than the last green run tested.
 
-At every depth, `check` and `full` leave out Aquarium Core's pytest tests (`core`, `block.*` and `language.*` in
-`config/build/blocks.toml`) while no file of Aquarium Core has changed since `.git/aquarium/core-green` (`scripts/setup
-apply` records the starting state; without the record the setup commit counts; a green `full` that ran them updates it,
-never `check`, which runs a selection; the CI takes it from the last green run on `main`). Coverage then checks only the
-project's own modules (`[project]`). Markdown in `docs/`, `AGENTS.md`, the generated files and the registers a new
-command, text, file or test choice changes (`src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
-`config/build/gates.toml`) do not count as a change. A new package, module in `config/build/blocks.toml`, setting group,
-place of the data map or section of `config/backend/app_config.yaml` counts only by what it changes of Aquarium Core's
-own entries (`scripts/core_changed.py`). A new module is wired in the project's own files: `src/app/wiring.py`,
-`src/app/entrypoints/cli/render_project.py`, `frontend/src/project/routes.ts`, `tests/support/project_pages.py`,
-`tests/support/project_stores.py` and `tests/support/project_strategies.py`. A change to the frontend or to those pages runs the browser checks of every page
-anyway. A changed version of a package or any other change to Aquarium Core runs its tests again, and `full` then takes
-noticeably longer. `fast` (all unit, contract and structural tests), the project's own pytest tests, Vitest, the audits,
-the image build and the end-to-end tests always run.
-Only the template itself runs every test at `thorough`. <!-- aquarium:template -->
+`config/build/gates.toml` holds one choice of the project, its test package, asked at setup and changed at any time
+(QUA-14); `scripts/gates full --package heavy` takes another one for one run:
+
+| Package | Properties | Coverage limits (QUA-10) | Automatic browser checks of the project's pages | Load test | Mutation testing of the changed files (QUA-11) | Stress tests (`deep`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `light` | 50 examples | shown only | – | – | – | – |
+| `standard` | 50 examples | yes | yes | 10 s | – | – |
+| `heavy` | 200 examples | yes | yes | 30 s | yes | – |
+| `complete` | 1,000 examples | yes | yes | 30 s | yes | when Aquarium Core changed |
+
+A `gates.toml` of an older version with `depth`, `coverage` and `mutation` stops the gates until `package = "…"`
+stands there instead: the user chooses which one.
+
+With every test package `check`, `verify` and `full` leave out Aquarium Core's pytest tests (`core`, `block.*` and
+`language.*` in `config/build/blocks.toml`) while no file of Aquarium Core has changed since `.git/aquarium/core-green`
+(`scripts/setup apply` records the starting state; without the record the setup commit counts; a green `verify` or
+`full` that ran them updates it, never `check`, which runs a selection; the CI takes it from the last green run on
+`main`). Coverage then checks only the project's own modules (`[project]`). Markdown in `docs/`, `AGENTS.md`, the
+generated files and the registers a new command, text, file or test choice changes (`src/app/catalog/commands.py`,
+`config/frontend/i18n/*.json`, `config/build/gates.toml`) do not count as a change. A new package, module in
+`config/build/blocks.toml`, setting group, place of the data map or section of `config/backend/app_config.yaml` counts
+only by what it changes of Aquarium Core's own entries (`scripts/core_changed.py`). A new module is wired in the
+project's own files: `src/app/wiring.py`, `src/app/entrypoints/cli/render_project.py`, `frontend/src/project/routes.ts`,
+`tests/support/project_pages.py`, `tests/support/project_stores.py` and `tests/support/project_strategies.py`. A change
+to the frontend or to those pages runs the browser checks of every page anyway, except with the package `light`. A
+changed version of a package or any other change to Aquarium Core runs its tests again, and `verify` and `full` then
+take noticeably longer. `fast` (all unit, contract and structural tests), the project's own pytest tests, Vitest, the
+audits, the image build and the end-to-end tests run at their levels as before. Only the template itself runs every
+test, with `complete`. <!-- aquarium:template -->
 
 **`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
 not yet committed:
@@ -227,10 +238,11 @@ only hands over. Since `core.hooksPath` points there, Git leaves `.git/hooks` al
 same name (`commit-msg`, `pre-commit`, `pre-push`), executable, runs after the project's hook, `pre-commit` only after
 green gates. It can add a check, never skip one.
 
-**`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
-break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
-`.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part` runs one part of it,
-so that the CI of a public repository runs the parts side by side in about the same time; a part records no state:
+**`scripts/gates check`** runs the fast gates and then only what the change since the last green `check`, `verify` or
+`full` can break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git
+tree in `.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part` runs one part
+of it, so that the CI of a public repository runs the parts side by side in about the same time; a part records no
+state:
 
 - `unit`: the fast gates, the tests with processes of their own, Vitest and the tests that need the machine for
   themselves;
@@ -252,33 +264,36 @@ interface without each of its blocks and the program without German.
 | the web entry point, the platform or the processes of `serve` | the web workers under load |
 | the Dockerfile, Compose, the packages, the entry points, the processes of `serve`, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
 
-**`scripts/gates full`**, at the end of a milestone and before a release, runs the fast gates and then, in this
-order:
+**`scripts/gates verify`**, at the end of a milestone, and **`scripts/gates full`**, before a release and in the
+closing milestone, run the fast gates and then, in this order, the stages below. The image gates, from the image build
+on, always run in `full`; in `verify` they run when the change since the last green `verify` or `full` (a Git tree in
+`.git/aquarium/verify-green`) reaches the image, and without such a state. A `verify` with nothing changed since then
+ends at once. `check` runs the image gates without the load test.
 
 | Stage | What it checks |
 | --- | --- |
-| every test with coverage, Hypothesis with the examples of the depth | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface), one per two CPUs and at most four at a time; then the tests marked `serial` one at a time |
-| coverage | with `coverage = "on"` at least 90% of the kernel and of the domain and application layers (QUA-10), with `"off"` shown only; while Aquarium Core's tests are left out, of the project's modules |
-| Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` when coverage is on |
+| every test with coverage, Hypothesis with the examples of the test package | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface), one per two CPUs and at most four at a time; then the tests marked `serial` one at a time |
+| coverage | at least 90% of the kernel and of the domain and application layers (QUA-10), with the package `light` shown only; while Aquarium Core's tests are left out, of the project's modules |
+| Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts`, except with `light` |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, [security.md](security.md)) |
 | `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, the source archives of copyleft programs from their vendor, `[[native_wheel]]` entries for the locked versions, the user's own decisions (`[[user_decision]]`, reported as warnings, PRI-08), and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
 | gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
 | `scripts/api_stability.py` | with oasdiff, no breaking change of the API against the last stable version before this one ([api.md](api.md), UI-18) | <!-- aquarium:block external-access -->
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
-| `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test for the seconds of the depth ([operations.md](operations.md#load-test)) |
+| `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test for the seconds of the test package ([operations.md](operations.md#load-test)) |
 | `tests/e2e/storage` | the file gateway against a real WebDAV and a real SFTP server (`rclone serve`, only for this test) |
 | `tests/e2e/database` | the relational database gateway against PostgreSQL, MariaDB, MySQL and a SQLite file | <!-- aquarium:block external-db -->
 
 **`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
 domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80% of
 the mutants killed. It takes the files changed since its own last green run (`.git/aquarium/mutation-green`, recorded by
-`scripts/setup apply` for the starting state, so Aquarium Core is mutated only where the project changes it); with
-`mutation = "off"` in `config/build/gates.toml` it ends at once. A project without a recorded run and without a setup
-commit mutates nothing the first time and records its state; the next run takes what changed after it. `--all` takes
-every file, which lasts about an hour: the template's own test before its releases; a project's `scripts/gates`
-refuses it. Stryker leaves out values computed once at load
-(`ignoreStatic`); a module without logic is excluded with a `// Stryker disable` comment that says why.
+`scripts/setup apply` for the starting state, so Aquarium Core is mutated only where the project changes it); with the
+test packages `light` and `standard` it ends at once. A project without a recorded run and without a setup commit
+mutates nothing the first time and records its state; the next run takes what changed after it. `--all` takes every
+file, which lasts about an hour: the template's own test before its releases; a project's `scripts/gates` refuses it.
+Stryker leaves out values computed once at load (`ignoreStatic`); a module without logic is excluded with a `// Stryker
+disable` comment that says why.
 
 A gate that fails names the stage. Fix the cause and repeat that stage, not the whole run.
 
@@ -295,7 +310,7 @@ The tests are sorted by level, each in its folder of `tests/` (QUA-09):
 | `browser/` | the interface in the browser | the program's own `serve` and the test browser |
 | `e2e/` | the program in its image | a real start with real volumes, on the host |
 
-The tests a program ships are short: a new test adds seconds to the full gate, never a long run (QUA-09).
+The tests a program ships are short: a new test adds seconds to the gates, never a long run (QUA-09).
 
 pytest runs the tests in the dev container, in a random order, each with a limit of five minutes and without any
 connection except to the computer itself (QUA-09).
@@ -303,7 +318,7 @@ connection except to the computer itself (QUA-09).
 | Command | What it does |
 | --- | --- |
 | `scripts/dev pytest tests/unit` | runs a folder, a file or one test |
-| `scripts/dev pytest -n auto -m "not serial and not heavy"` | runs the tests in parallel, as the check and full gates do |
+| `scripts/dev pytest -n auto -m "not serial and not heavy"` | runs the tests in parallel, as the gates do |
 | `scripts/dev pytest -n 4 -m heavy` | runs the tests with their own `serve` and browser or a build of the interface, four at a time; the interface is built once for all of them |
 | `scripts/dev pytest -m serial` | runs the tests that need the machine or a shared file for themselves, one at a time: web workers under load, the build into the interface's folder, the changed `sw.js`, the line of the temporary databases in `/dev/shm` |
 | `scripts/dev pytest --randomly-seed=<seed> …` | repeats the order of an earlier run, which names its seed in its first lines |
@@ -319,7 +334,7 @@ administrator. No answer may be a server error, each must match its status code,
 input and a call without the sign-in or with a wrong one must be refused. Each operation is a test of its own
 (`-k "dir/job"`); a finding names the call as `curl`. Its settings are in `tests/support/schema_calls.py`: 50 calls per
 operation, 200 at full strength; the operations that need the external database at once are left out (the relational
-database gateway part of the full gate has one). "Every call the schema allows succeeds" is off: the catalog checks
+database gateway part of the image gates has one). "Every call the schema allows succeeds" is off: the catalog checks
 more than a schema can say (a dry run before `confirm`, `If-Match`, the rules of names and paths).
 <!-- aquarium:begin block external-access -->
 
@@ -347,11 +362,11 @@ scripts), then runs the command:
 | `scripts/dev scripts/vue.py build` | builds the app with its page `index.html`, the stylesheet and `icons.svg` into `src/app/entrypoints/web/static/build/vue/`, as the image has them, and writes a Brotli and a gzip copy beside each file they make smaller |
 | `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
 | `scripts/dev scripts/vue.py check` | ESLint, stylelint, `vue-tsc`, type coverage, knip and dependency-cruiser; part of the fast gates, and of a commit that changes `frontend/`. knip leaves out `axe-core` (`knip.json`): the browser tests load it from `node_modules`, no frontend code imports it |
-| `scripts/dev scripts/vue.py test` | Vitest with coverage; fails below the limits in `vite.config.ts` when `config/build/gates.toml` says `coverage = "on"` (QUA-10); part of the full gates |
+| `scripts/dev scripts/vue.py test` | Vitest with coverage; fails below the limits in `vite.config.ts` except with the test package `light` (QUA-10); part of the verify and full gates |
 | `scripts/dev scripts/vue.py related [<file>…]` | Vitest without coverage, only the tests that import one of the files (paths below `frontend/`), all without files; part of the check gates |
 | `scripts/dev scripts/vue.py mutation [<file>…]` | Stryker changes the TypeScript modules line by line and runs the tests that cover the line, only the given modules if named; fails below the limit in `frontend/stryker.config.json` (QUA-11); part of the mutation gates |
 | `scripts/dev scripts/vue.py treemap` | builds once more and draws `frontend/reports/treemap.html`: which package takes how much of which built file |
-| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit_exceptions.toml` accepts ([security.md](security.md)); part of the full gates (SEC-13) |
+| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit_exceptions.toml` accepts ([security.md](security.md)); part of the verify and full gates (SEC-13) |
 
 `dev` is the one way to work on the interface: Vite answers its own files under `/static/build/vue/` and the app's
 page under `/app/`, and passes every other address to `serve`, so pages, API, cookie and CSRF work as in production,
