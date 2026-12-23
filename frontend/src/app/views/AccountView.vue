@@ -295,7 +295,7 @@ const refreshSession = () => readAgain(cache, keys.session());
                 :id="`${id}-${item.name}`"
                 :model-value="entryOf(item.key)?.value"
                 :options="item.options"
-                :disabled="busy || chosen.data.value === undefined"
+                :disabled="busy || chosen.data.value === undefined || item.options.length === 0"
                 class="flex-grow-1"
                 @update:model-value="prefer(item.key, String($event))"
               />
