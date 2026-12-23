@@ -129,6 +129,8 @@ message explains what to change, without an ID.
 | `job_item_failed` | warning | an item of a job failed and the job went on: `item`, `error`; unexpected errors at level error with `error_id` | |
 | `job_end_not_recorded` | warning | a finished job's task could not record its end (`task`, `error`), for example its database was away; the job stays finished; unexpected errors at level error with `error_id` | |
 | `job_stop_requested` | info | `stop job` asked a job to stop | |
+| `job_waiting` | warning | a job asked for a person's approval and waits; notifies by default: `job`, `command`, `question` (the text's key, never its values) | |
+| `job_decided` | info | the question of a waiting job is answered: `job`, `decision` (`approved`, `rejected`, or `expired` when nobody answered in time) | |
 | `job_time_limit` | warning | a job ran longer than the time limit of its command and is stopped: `job`, `seconds` | |
 | `job_retry` | warning | a job failed with exit code 4 for a reason a later attempt may pass and is tried again after a pause: `job`, `command`, `attempt`, `seconds`, `error`, `error_id` | |
 | `schedule_changed` | info | a schedule was made, changed, held, unheld or deleted (`new`, `edit`, `hold`, `unhold`, `del`): `schedule`, `change` | |
@@ -239,6 +241,13 @@ every job. The CLI queues the command and waits for its job: it shows the result
 command ran at once, and Ctrl+C stops the job. Without `serve`, the CLI starts the job process itself. Before the core
 database is at the program's version, `backup`, `verify` and `restore` run at once, so that a roll-back after a failed
 update always works. Through the API, a long-running command answers `202` with its job ([api.md](api.md)).
+
+A job whose command needs a person's approval asks its question and waits, without a process and beyond restarts. The
+status page and the job's page show the question with **Approve** and **Reject**; `type job <id>` shows it with the
+command that answers it: `approve job <id> --request <question>`, with `--input <text>` where something must be entered,
+or `reject job <id>`. The job's own user and administrators answer it, never a call from outside. A question nobody
+answers in time (a day, unless the command says otherwise) stops the job, `job_waiting` notifies by default, and
+`dir job --status waiting` lists what waits. After a restore no job waits any more: start it again.
 
 Batch work saves its progress about every two seconds; how many items it works on at a time follows the measured
 throughput. `stop job <id>` lets it finish the items it is working on and save its state, and takes a waiting job out of
@@ -521,14 +530,14 @@ with `terminal`, only a command in the container does it (below); with `first_vi
 The interface answers to `localhost` and to IP addresses. Other host names, for example `nas.local`, go into
 `web.allowed_hosts` (`set web.allowed_hosts nas.local` or `WEB_ALLOWED_HOSTS`, in effect after a restart); a request
 with an unknown name is refused (`request_rejected`). The app's first page, **Status** (`/app/`), shows the system
-(cores, web workers and threads, memory, the stage of the emergency mode, the free space of the volumes), the running,
-waiting and interrupted jobs, the last backup and where it went, and the recent warnings and errors with their error
+(cores, web workers and threads, memory, the stage of the emergency mode, the free space of the volumes), the jobs
+that run, wait for their turn or for an approval, or were interrupted, the last backup and where it went, and the recent warnings and errors with their error
 IDs.
 Below, charts show the last 24 hours: memory with the stages of the emergency mode, jobs and requests, minute by
 minute as the worker process measured them while `serve` ran (gaps where it did not), and the jobs that ended per hour
 by outcome; a bar leads to those jobs. Each chart shows its data as a table on request.
 The pages **Jobs**, **Schedules** and **Backups** (administrators) do what `dir job`, `stop job`, `cont job`, `retry
-job`, the schedule commands, `backup`, `verify` and `restore` do; a restore shows what it would replace first. A job's
+job`, `approve job`, `reject job`, the schedule commands, `backup`, `verify` and `restore` do; a restore shows what it would replace first. A job's
 page shows what its process wrote, while it runs too; only the job's user and administrators see that output, which
 the program keeps for `jobs.output_keep_days`. During a restore every page shows a maintenance
 page, which returns to where it was by itself once the restore is done. An unexpected error shows its error ID with a

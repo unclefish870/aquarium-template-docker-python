@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The status page (UI-13), the first view: is the program working, and what went wrong? The server's measurement as
 // tiles (cores, workers, memory, the emergency mode), the volumes, the jobs that run (with what each uses now), wait
-// or were interrupted, the external programs as the last start found them (DAT-07), the last backup and where it
+// (those that ask for an approval with their question) or were interrupted, the external programs as the last start found them (DAT-07), the last backup and where it
 // went, the charts of the last day, and for administrators the recent events. Every part is polled. With access from
 // outside it warns when the browser reached the program without HTTPS, and for administrators always when a reverse
 // proxy with HTTPS in front is not trusted (SEC-07).
@@ -21,8 +21,9 @@ import StatusBadge from "../../components/StatusBadge.vue";
 import TileCard from "../../components/TileCard.vue";
 import type { Tone } from "../../components/tone";
 import PageHeader from "../frame/PageHeader.vue";
+import JobApproval from "../JobApproval.vue";
 import { problem } from "../feedback";
-import { BADGE, load, progress, continuable, useJobList, what } from "../jobs";
+import { BADGE, load, progress, continuable, shownState, useJobList, what } from "../jobs";
 import { usePolling } from "../polling";
 import { proxyNotTrusted } from "../proxy";
 import { quotaCores } from "../quota";
@@ -51,6 +52,7 @@ usePolling(report);
 const running = useJobList({ status: "running" });
 const queued = useJobList({ status: "queued", reverse: true });
 const interrupted = useJobList({ status: "interrupted" });
+const waiting = useJobList({ status: "waiting" });
 const active = computed(() => [
   ...(running.data.value?.jobs ?? []),
   ...(queued.data.value?.jobs ?? []),
@@ -383,8 +385,8 @@ const operation = computed(() => {
                 {{ t("vue.jobs.title_of", { job: job.id, what: what(job) }) }}
               </RouterLink>
               <StatusBadge
-                :tone="BADGE[job.state]"
-                :label="t(`jobs.state.${job.state}`)"
+                :tone="BADGE[shownState(job)]"
+                :label="t(`jobs.state.${shownState(job)}`)"
                 dot
                 :pulse="job.state === 'running'"
                 class="ms-auto"
@@ -405,6 +407,19 @@ const operation = computed(() => {
             />
           </li>
         </ul>
+        <div v-if="(waiting.data.value?.jobs.length ?? 0) > 0" class="card-body">
+          <h3 class="h4">
+            {{ t("vue.status.waiting") }}
+          </h3>
+          <ul class="list-unstyled mb-0">
+            <li v-for="job in waiting.data.value?.jobs" :key="job.id" class="mb-3">
+              <RouterLink :to="{ name: 'job', params: { job: job.id } }">
+                {{ t("vue.jobs.title_of", { job: job.id, what: what(job) }) }}
+              </RouterLink>
+              <JobApproval :job="job" :account="account" />
+            </li>
+          </ul>
+        </div>
         <div v-if="(interrupted.data.value?.jobs.length ?? 0) > 0" class="card-body">
           <h3 class="h4">
             {{ t("vue.status.interrupted") }}

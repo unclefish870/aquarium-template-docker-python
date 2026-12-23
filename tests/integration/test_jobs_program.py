@@ -140,13 +140,67 @@ def test_an_interrupted_job_is_continued(cli: Cli, photos: Path, paths: AppPaths
     assert (photos / "2026" / "b.jpg.sha256").exists()
 
 
+def test_a_job_waits_for_its_approval_and_then_does_its_work(
+    cli: Cli, photos: Path, paths: AppPaths, events: pytest.LogCaptureFixture
+) -> None:
+    """DAT-10: the question, a wrong answer, the right one; without `serve` the terminal runs it."""
+    file = photos.parent / "report.pdf"
+    file.write_bytes(b"report")
+    asked = cli("archive", "file", str(file))
+    assert asked.code == ExitCode.BLOCKED
+    assert "Job 1 waits for an approval: Move report.pdf into the archive?" in asked.stderr
+    listed = json.loads(cli("dir", "job", "--status", "waiting", "--json").stdout)["jobs"]
+    assert [job["id"] for job in listed] == [1]
+    question = listed[0]["approval"]["id"]
+    assert f"approve job 1 --request {question} --input" in asked.stderr
+    assert "waiting for approval" in cli("type", "job", "1").stdout
+
+    missing = cli("approve", "job", "1", "--request", question)
+    assert missing.code == ExitCode.INPUT
+    assert "needs an input" in missing.stderr
+    wrong = cli("approve", "job", "1", "--request", question, "--input", "rapport.pdf")
+    assert wrong.code == ExitCode.SUCCESS, wrong.stderr
+    assert "Move report.pdf into the archive?" in wrong.stdout  # it asks again
+    assert file.exists()
+    late = cli("approve", "job", "1", "--request", question, "--input", "report.pdf")
+    assert late.code == ExitCode.INPUT
+    assert "asks another question" in late.stderr
+
+    question = json.loads(cli("type", "job", "1", "--json").stdout)["job"]["approval"]["id"]
+    done = cli("approve", "job", "1", "--request", question, "--input", "report.pdf")
+    assert done.code == ExitCode.SUCCESS, done.stderr
+    assert "Job 1 is finished." in done.stdout
+    assert not file.exists()
+    assert (photos.parent / "archive" / "report.pdf").read_bytes() == b"report"
+    assert cli("approve", "job", "1", "--request", question).code == ExitCode.INPUT
+    # What was entered is nowhere: not in the event log, not in the database.
+    assert "rapport.pdf" not in events.text
+    with closing(live(paths.core_db)) as connection:
+        assert "rapport.pdf" not in "\n".join(connection.iterdump())
+        rows = connection.execute("SELECT arguments FROM audit WHERE command = 'approve_job'")
+        assert {json.loads(row[0])["input"] for row in rows if "input" in row[0]} <= {"***", None}
+
+
+def test_a_rejected_job_changes_nothing(cli: Cli, photos: Path) -> None:
+    file = photos.parent / "report.pdf"
+    file.write_bytes(b"report")
+    assert cli("archive", "file", str(file)).code == ExitCode.BLOCKED
+    assert "Job 1 is rejected and stopped." in cli("reject", "job", "1").stdout
+    assert "A person rejected the job" in cli("type", "job", "1").stdout
+    assert file.exists()
+    preview = cli("archive", "file", str(file), "--dry-run")
+    assert preview.code == ExitCode.SUCCESS
+    assert "once approved" in preview.stdout
+    assert file.exists()
+
+
 def test_failed_items_are_shown_and_retried(cli: Cli, photos: Path) -> None:
     unreadable = photos / "a.jpg"
     unreadable.chmod(0o000)
     try:
         run = cli("run", "checksum", str(photos), "--yes")
         assert run.code == ExitCode.TOOL
-        assert "a.jpg: The program sha256sum failed" in run.stdout
+        assert "a.jpg cannot be read" in run.stdout
         shown = cli("type", "job", "1")
         assert "Failed items:" in shown.stdout
         assert "folder: " in shown.stdout

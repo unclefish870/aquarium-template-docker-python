@@ -50,6 +50,23 @@ class SavedFile:
 
 
 @dataclass(frozen=True, slots=True)
+class FileArchived:
+    """The result of `archive file`.
+
+    Attributes:
+        path: Where the file was.
+        archived: Where it is in the archive; in a dry run, where it would be.
+        size: Its size in bytes.
+        changed: It was moved; false in a dry run.
+    """
+
+    path: Path
+    archived: Path
+    size: int
+    changed: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class FileList:
     """The entries of a folder, in the requested order.
 

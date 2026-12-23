@@ -295,11 +295,12 @@ def _audit(  # noqa: PLR0913 - one value per column
     access: str | None,
     ran: bool,
 ) -> None:
-    secret = {a.parameter for a in command.arguments if a.kind is Kind.SECRET}
+    secret = {a.parameter for a in command.arguments if a.kind is Kind.SECRET or a.masked}
     shown = {
-        name: MASK if name in secret else shown_argument(name, value)
+        name: MASK if name in secret and value is not None else shown_argument(name, value)
         for name, value in arguments.items()
-        if name not in {"dry_run", "requester"}  # the actor has a column of its own
+        # The actor has a column of its own; an approval has its own entry, of `approve job`.
+        if name not in {"dry_run", "requester", "approval"}
     }
 
     entry = audit.entry(

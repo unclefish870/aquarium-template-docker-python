@@ -232,8 +232,9 @@ case, its port and its adapter follow the layers ([architecture.md](architecture
 
 ### Can a job wait for a person, for example for an approval or a one-time code?
 
-A job never waits; it ends. Work that needs a decision first is stored as data of the module: one command writes a
-request that waits, another approves it and only then queues the job, so the action never goes out twice
+Yes. A command marked `approval` asks its question and its job waits, without a process, until somebody approves it
+with `approve job` or on the status page, rejects it, or the time is over. A request that is itself data of the program,
+for example with several approvers, gets a table and two commands of its own
 ([guide-jobs.md](../.agents/skills/aquarium-backend/references/guide-jobs.md#5-work-that-waits-for-a-person)).
 
 ### Can my program call several servers of the same kind?

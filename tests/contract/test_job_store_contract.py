@@ -3,20 +3,31 @@
 import itertools
 import os
 from collections.abc import Callable
+from contextlib import closing
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import pytest
 
+from app.kernel.approval import Approval
 from app.kernel.threads import ProgramThread
-from app.modules.jobs import JobFailure, JobState, JobStore, QueueStore, Taken, Usage
+from app.modules.jobs import (
+    ApprovalRequest,
+    JobFailure,
+    JobState,
+    JobStore,
+    QueueStore,
+    Taken,
+    Usage,
+)
 from app.modules.jobs.adapters.django_jobs import DjangoJobStore
 from app.modules.jobs.domain.job import ItemResult, ItemState, JobRunningError
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.orm import stored_datetime
-from databases import core_database, on_its_database, written
+from app.platform.sealed import Sealer
+from databases import SEALER, core_database, live, on_its_database, written
 from fakes.jobs import InMemoryJobStore
 
 
@@ -35,7 +46,7 @@ def make_store(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[[], S
         folder = tmp_path / f"store-{next(made)}"
         database = core_database(folder / "core.sqlite", folder)
         store = DjangoJobStore(
-            ConfigFiles(tmp_path).below("locks"), lambda: datetime(2026, 10, 22, tzinfo=UTC)
+            ConfigFiles(tmp_path).below("locks"), lambda: datetime(2026, 10, 22, tzinfo=UTC), SEALER
         )
         return on_its_database(store, database.path)
 
@@ -410,7 +421,7 @@ def test_a_held_job_cannot_be_held_twice(store: Store) -> None:
 def test_two_executors_never_take_the_same_job(tmp_path: Path) -> None:
     core_database(tmp_path / "core.sqlite", tmp_path)
     store = DjangoJobStore(
-        ConfigFiles(tmp_path).below("locks"), lambda: datetime(2026, 10, 22, tzinfo=UTC)
+        ConfigFiles(tmp_path).below("locks"), lambda: datetime(2026, 10, 22, tzinfo=UTC), SEALER
     )
     jobs = {store.enqueue("backup", {"n": n}, task=None, actor=None, way="cli", time_limit=None).job
             for n in range(40)}  # fmt: skip
@@ -549,7 +560,7 @@ def test_jobs_interrupted_long_ago_go_like_ended_ones(tmp_path: Path) -> None:
     a job whose process holds its lock runs and stays, however old its last change is."""
     now = datetime(2026, 10, 29, tzinfo=UTC)
     database = core_database(tmp_path / "core.sqlite", tmp_path)
-    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now)
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER)
     interrupted, running, recent, newest = (_new(store, None) for _ in range(4))
     old = stored_datetime(now - timedelta(days=100))
     with written(database) as connection:
@@ -575,7 +586,7 @@ def _store_with_ended_jobs(tmp_path: Path, number: int) -> tuple[DjangoJobStore,
     """A job store with a waiting job first and then `number` ended ones, the last the newest."""
     now = datetime(2026, 10, 29, tzinfo=UTC)
     database = core_database(tmp_path / "core.sqlite", tmp_path)
-    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now)
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER)
     waiting, *ended = (_new(store, None) for _ in range(number + 1))
     with written(database) as connection:
         connection.execute(
@@ -618,3 +629,204 @@ def test_a_job_whose_lock_is_held_stays_beyond_the_number(tmp_path: Path) -> Non
     assert removed == [(second,)]  # `removing` hears of the jobs that go, before they go
     assert store.summary(first) is not None
     assert store.summary(second) is None
+
+
+# Jobs that wait for a person's approval (DAT-10).
+
+
+def _asked(store: Store, *, hours: int = 1, needs_input: bool = False) -> tuple[int, str]:
+    """A job that ran, asked its question and waits; its number and the question's ID."""
+    job = _new(store, None)
+    taken = _taken(store, job)
+    request = ApprovalRequest.ask(
+        "backup",
+        {"file": "a.txt"},
+        needs_input=needs_input,
+        now=datetime(2026, 10, 22, tzinfo=UTC),
+        valid_for=timedelta(hours=hours),
+    )
+    assert store.wait(job, request)
+    _release(store, taken)
+    return job, request.id
+
+
+def _at(store: Store, moment: datetime) -> None:
+    """Moves the store's clock."""
+    if isinstance(store, InMemoryJobStore):
+        store.now = moment
+    else:
+        real: Any = getattr(store, "_adapter", store)  # without the wrapper of `on_its_database`
+        real._now = lambda: moment
+
+
+@pytest.fixture
+def waiting_store(store: Store) -> Store:
+    _at(store, datetime(2026, 10, 22, tzinfo=UTC))
+    return store
+
+
+def test_a_job_that_asks_waits_without_a_process(waiting_store: Store) -> None:
+    store = waiting_store
+    job, request = _asked(store, needs_input=True)
+    summary, queued = store.summary(job), store.get(job)
+    assert summary is not None
+    assert queued is not None
+    assert summary.approval == queued.approval
+    assert summary.approval == ApprovalRequest(
+        request, "backup", {"file": "a.txt"}, True, datetime(2026, 10, 22, 1, tzinfo=UTC)
+    )
+    # the clients of the API know six states: it is one that is still to run (UI-18)
+    assert (summary.state, summary.shown_state, summary.ended) == (JobState.QUEUED, "waiting", None)
+    assert queued.settled(store.running())
+    assert store.take(job) is None  # nothing runs it before the approval
+    assert store.take() is None
+    assert store.heads(datetime(2026, 10, 23, tzinfo=UTC)) == ()
+    assert [found.id for found in store.jobs("waiting", None)] == [job]
+    assert store.jobs(JobState.QUEUED, None) == ()
+    assert store.interrupted() == ()
+
+
+def test_an_approval_counts_for_one_run(waiting_store: Store) -> None:
+    store = waiting_store
+    job, request = _asked(store)
+    assert store.approve(job, request, Approval("anna", "a.txt"))
+    approved = store.summary(job)
+    assert approved is not None
+    assert (approved.state, approved.approval) == (JobState.QUEUED, None)
+    _release(store, _taken(store, job))
+    assert store.take_approval(job) == Approval("anna", "a.txt")
+    assert store.take_approval(job) is None
+
+
+def test_an_approval_without_an_input_or_from_the_terminal(waiting_store: Store) -> None:
+    job, request = _asked(waiting_store)
+    assert waiting_store.approve(job, request, Approval(None))
+    assert waiting_store.take_approval(job) == Approval(None)
+
+
+def test_of_two_decisions_exactly_one_wins(waiting_store: Store) -> None:
+    store = waiting_store
+    job, request = _asked(store)
+    assert store.approve(job, request, Approval("anna"))
+    assert not store.approve(job, request, Approval("ben"))
+    assert not store.reject(job)
+    assert store.take_approval(job) == Approval("anna")
+    other, request = _asked(store)
+    assert store.reject(other)
+    assert not store.approve(other, request, Approval("anna"))
+    assert not store.reject(other)
+    rejected = store.get(other)
+    assert rejected is not None
+    assert (rejected.state, rejected.exit_code, rejected.approval) == (JobState.STOPPED, 130, None)
+    assert rejected.error == JobFailure("job_rejected", {}, 130)
+
+
+def test_an_approval_names_the_question_it_answers(waiting_store: Store) -> None:
+    store = waiting_store
+    job, first = _asked(store)
+    assert store.approve(job, first, Approval("anna"))
+    taken = _taken(store, job)
+    again = ApprovalRequest.ask(
+        "backup", {}, needs_input=False, now=datetime(2026, 10, 22, tzinfo=UTC),
+        valid_for=timedelta(hours=1),
+    )  # fmt: skip
+    assert store.wait(job, again)
+    _release(store, taken)
+    assert first != again.id
+    assert not store.approve(job, first, Approval("anna"))
+    assert store.approve(job, again.id, Approval("anna"))
+
+
+def test_a_late_approval_is_refused_and_the_job_expires(waiting_store: Store) -> None:
+    store = waiting_store
+    short, request = _asked(store, hours=1)
+    long, _ = _asked(store, hours=2)
+    assert store.expire() == ()
+    _at(store, datetime(2026, 10, 22, 1, tzinfo=UTC))
+    assert not store.approve(short, request, Approval("anna"))
+    assert store.expire() == (short,)
+    assert store.expire() == ()
+    late = store.get(short)
+    assert late is not None
+    assert late.error == JobFailure("job_approval_expired", {}, 130)
+    assert (late.state, late.approval) == (JobState.STOPPED, None)
+    assert [found.id for found in store.jobs("waiting", None)] == [long]
+
+
+def test_a_waiting_job_is_stopped_but_never_continued(waiting_store: Store) -> None:
+    store = waiting_store
+    job, _ = _asked(store)
+    with pytest.raises(JobRunningError) as raised:
+        store.requeue(job, retry=False)
+    assert raised.value.message_key == "job_waiting"
+    assert store.cancel(job)
+    stopped = store.get(job)
+    assert stopped is not None
+    assert (stopped.state, stopped.exit_code, stopped.approval) == (JobState.STOPPED, 130, None)
+    store.requeue(job, retry=False)  # `cont job` runs it from its start: it asks again
+    assert store.take_approval(job) is None
+
+
+def test_a_job_that_goes_back_into_the_queue_forgets_an_approval_it_did_not_use(
+    waiting_store: Store,
+) -> None:
+    store = waiting_store
+    job, request = _asked(store)
+    assert store.approve(job, request, Approval("anna", "a.txt"))
+    _release(store, _taken(store, job))  # its process died before the command took the approval
+    store.requeue(job, retry=False)
+    assert store.take_approval(job) is None
+
+
+def test_a_stop_comes_before_the_question(waiting_store: Store) -> None:
+    store = waiting_store
+    job = _new(store, None)
+    taken = _taken(store, job)
+    store.request_stop(job)
+    request = ApprovalRequest.ask(
+        "backup", {}, needs_input=False, now=datetime(2026, 10, 22, tzinfo=UTC),
+        valid_for=timedelta(hours=1),
+    )  # fmt: skip
+    assert not store.wait(job, request)
+    _release(store, taken)
+    stopped = store.summary(job)
+    assert stopped is not None
+    assert (stopped.state, stopped.approval) == (JobState.STOPPED, None)
+
+
+def test_a_shutdown_leaves_a_job_waiting_that_asked_just_before(waiting_store: Store) -> None:
+    """The executor marks its jobs interrupted at the end; this one has no process to lose."""
+    store = waiting_store
+    job, request = _asked(store)
+    store.interrupt(job)
+    assert [found.id for found in store.jobs("waiting", None)] == [job]
+    assert store.approve(job, request, Approval("anna"))
+    store.interrupt(job)
+    assert [found.id for found in store.jobs(JobState.QUEUED, None)] == [job]
+
+
+def test_a_restore_stops_the_jobs_that_waited(waiting_store: Store) -> None:
+    store = waiting_store
+    job, request = _asked(store)
+    restore = store.get(_new(store, None))
+    assert restore is not None
+    store.restored(restore, exit_code=0, result="{}")
+    stopped = store.get(job)
+    assert stopped is not None
+    assert (stopped.state, stopped.approval) == (JobState.STOPPED, None)
+    assert not store.approve(job, request, Approval("anna"))
+
+
+def test_the_input_is_sealed_until_the_run_takes_it(tmp_path: Path) -> None:
+    """SEC-05: a code a person enters stands in no database, and so in no backup, as plain text."""
+    database = core_database(tmp_path / "core.sqlite", tmp_path)
+    now = datetime(2026, 10, 22, tzinfo=UTC)
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER)
+    job, request = _asked(store)
+    assert store.approve(job, request, Approval("anna", "s3cr3t-code"))
+    with closing(live(database.path)) as connection:
+        (row,) = connection.execute("SELECT * FROM job WHERE id = ?", [job]).fetchall()
+    assert b"s3cr3t-code" not in repr(tuple(row)).encode()
+    other = Sealer(lambda: b"x" * 50, "job-input")  # a restore without the key
+    lost = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, other)
+    assert lost.take_approval(job) is None  # the command asks again

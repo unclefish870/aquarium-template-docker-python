@@ -44,9 +44,11 @@ from app.entrypoints.cli.render_external_db import (  # aquarium:block external-
     render_migrate_external,  # aquarium:block external-db
 )  # aquarium:block external-db
 from app.entrypoints.cli.render_jobs import (
+    render_approved,
     render_job,
     render_job_list,
     render_job_report,
+    render_rejected,
     render_stop,
 )
 from app.entrypoints.cli.render_project import PROJECT_FOOTERS, PROJECT_RENDERERS, PROJECT_WARNINGS
@@ -573,6 +575,8 @@ RENDERERS: dict[str, Renderer] = {
     "stop_job": render_stop,
     "cont_job": render_job_report,
     "retry_job": render_job_report,
+    "approve_job": render_approved,
+    "reject_job": render_rejected,
     "undo_job": render_undo,
     "dir_user": render_account_list,
     "new_user": lambda report, t: render_account(report, t, "created"),

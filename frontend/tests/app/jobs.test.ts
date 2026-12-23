@@ -4,24 +4,39 @@ import { describe, expect, it } from "vitest";
 import {
   BADGE,
   continuable,
-  type JobState,
+  decidable,
   load,
   messageParams,
   progress,
   retryable,
+  type ShownState,
   STATES,
+  shownState,
   stoppable,
   what,
 } from "../../src/app/jobs";
-import { job, MEMBER, SESSION } from "../server";
+import { job, MEMBER, question, SESSION } from "../server";
 
 const ADMIN = SESSION.account; // ada, administrator
 const BEN = MEMBER.account; // ben, no administrator
 
 describe("a job", () => {
   it("has every state in the order of its life, each with a badge", () => {
-    expect(STATES).toEqual(["queued", "running", "interrupted", "stopped", "failed", "finished"]);
+    expect(STATES).toEqual([
+      "queued",
+      "waiting",
+      "running",
+      "interrupted",
+      "stopped",
+      "failed",
+      "finished",
+    ]);
     expect(Object.keys(BADGE).sort()).toEqual([...STATES].sort());
+  });
+
+  it("is shown as waiting while it asks for an approval, whatever the API calls it", () => {
+    expect(shownState(job({ state: "queued" }))).toBe("queued");
+    expect(shownState(job({ state: "queued", approval: question() }))).toBe("waiting");
   });
 
   it("counts every item but the pending ones as handled", () => {
@@ -53,21 +68,33 @@ describe("a job", () => {
   });
 });
 
-const ALL: readonly JobState[] = STATES;
+/** A job as the API gives it: one that waits for an approval is `queued` with its question. */
+const inState = (state: ShownState, actor: string | null) =>
+  state === "waiting"
+    ? job({ state: "queued", approval: question(), actor })
+    : job({ state, actor });
 
 describe("an account", () => {
   it("stops a job that waits or runs: its own, or any as an administrator", () => {
     const allowed = (account: typeof ADMIN, actor: string | null) =>
-      ALL.filter((state) => stoppable(job({ state, actor }), account));
-    expect(allowed(BEN, "ben")).toEqual(["queued", "running"]);
+      STATES.filter((state) => stoppable(inState(state, actor), account));
+    expect(allowed(BEN, "ben")).toEqual(["queued", "waiting", "running"]);
     expect(allowed(BEN, "ada")).toEqual([]);
     expect(allowed(BEN, null)).toEqual([]);
-    expect(allowed(ADMIN, "ben")).toEqual(["queued", "running"]);
+    expect(allowed(ADMIN, "ben")).toEqual(["queued", "waiting", "running"]);
+  });
+
+  it("answers the question of a waiting job: its own, or any as an administrator", () => {
+    const allowed = (account: typeof ADMIN, actor: string | null) =>
+      STATES.filter((state) => decidable(inState(state, actor), account));
+    expect(allowed(BEN, "ben")).toEqual(["waiting"]);
+    expect(allowed(BEN, "ada")).toEqual([]);
+    expect(allowed(ADMIN, null)).toEqual(["waiting"]);
   });
 
   it("continues an interrupted job: its own, or any as an administrator", () => {
     const allowed = (account: typeof ADMIN, actor: string | null) =>
-      ALL.filter((state) => continuable(job({ state, actor }), account));
+      STATES.filter((state) => continuable(inState(state, actor), account));
     expect(allowed(BEN, "ben")).toEqual(["interrupted"]);
     expect(allowed(BEN, "ada")).toEqual([]);
     expect(allowed(ADMIN, "ben")).toEqual(["interrupted"]);
@@ -75,7 +102,9 @@ describe("an account", () => {
 
   it("repeats the failed items of a failed item job that has some", () => {
     const failed = job({ state: "failed", actor: "ben" });
-    expect(ALL.filter((state) => retryable({ ...failed, state }, BEN))).toEqual(["failed"]);
+    expect(STATES.filter((state) => retryable({ ...inState(state, "ben") }, BEN))).toEqual([
+      "failed",
+    ]);
     expect(retryable(failed, ADMIN)).toBe(true);
     expect(retryable({ ...failed, actor: "ada" }, BEN)).toBe(false);
     expect(retryable({ ...failed, task: null }, BEN)).toBe(false);

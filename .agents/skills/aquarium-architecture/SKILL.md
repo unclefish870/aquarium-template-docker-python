@@ -143,7 +143,8 @@ The template code is the reference, and new code copies it (ARC-08). Before writ
 | a tool adapter | `modules/example/adapters/sha256sum.py` with `platform/tools.py` |
 | a table in the external database; a foreign database | `modules/example/adapters/sql_run_history.py`; `sql_foreign_catalog.py` |
 | a job with items | `modules/example/application/use_cases/checksum_files.py` |
-| a waiting approval | `modules/example/domain/pending_approval.py` |
+| a job that waits for a person's approval | `modules/example/application/use_cases/archive_file.py` |
+| a request that waits as data of the program | `modules/example/domain/pending_approval.py` |
 | a module's settings | `modules/example/application/settings.py` |
 | a call to another service | `modules/connections/adapters/http_outside.py` with `platform/outgoing.py` |
 | a catalog command, its rendering, its texts | `catalog/commands.py`, `entrypoints/cli/render*.py`, `config/frontend/i18n/en.json` |

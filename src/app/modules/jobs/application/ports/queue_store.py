@@ -5,8 +5,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from app.kernel.approval import Approval
 from app.modules.jobs.application.slots import Demand, Head
-from app.modules.jobs.domain.job import ArgumentValue, JobAttempt, JobFailure, QueuedJob, Usage
+from app.modules.jobs.domain.job import (
+    ApprovalRequest,
+    ArgumentValue,
+    JobAttempt,
+    JobFailure,
+    QueuedJob,
+    Usage,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +169,56 @@ class QueueStore(Protocol):
         ...
 
     def cancel(self, job: int) -> bool:
-        """Marks a waiting job stopped; `False` if its process took it meanwhile."""
+        """Marks a job stopped that waits, in the queue or for an approval.
+
+        Returns:
+            `False` if its process took it meanwhile.
+        """
+        ...
+
+    def wait(self, job: int, approval: ApprovalRequest) -> bool:
+        """Lets a running job wait for a person's approval; its process ends then.
+
+        A job that `stop job` asked to stop meanwhile is stopped instead.
+
+        Returns:
+            Whether it waits.
+        """
+        ...
+
+    def approve(self, job: int, request: str, approval: Approval) -> bool:
+        """Puts a job that waits back into the queue, with the approval for its next run.
+
+        One conditional change: the job still waits with this very question, and its time is not
+        over. Of two decisions at once exactly one wins.
+
+        Args:
+            job: The job.
+            request: The ID of the question the approval answers.
+            approval: Who approved, and what they entered.
+
+        Returns:
+            Whether this call approved it.
+        """
+        ...
+
+    def reject(self, job: int) -> bool:
+        """Stops a job that waits for an approval; `False` if it no longer waits."""
+        ...
+
+    def take_approval(self, job: int) -> Approval | None:
+        """Returns the approval the job's run goes on with, and forgets it.
+
+        It counts for this one run: after a crash or a retry the job asks again.
+        """
+        ...
+
+    def expire(self) -> tuple[int, ...]:
+        """Stops the jobs whose question nobody answered in time.
+
+        Returns:
+            Their numbers.
+        """
         ...
 
     def stopped(self, job: int, error: JobFailure | None = None) -> None:
@@ -190,7 +247,8 @@ class QueueStore(Protocol):
     def restored(self, job: QueuedJob, *, exit_code: int, result: str) -> int:
         """Enters a job again after it replaced the data with a backup.
 
-        Every job the restored data has as waiting or running is marked stopped, so that
+        Every job the restored data has as waiting, also for an approval, or as running is marked
+        stopped, so that
         nothing from the backup's time runs by itself; then the job is entered as finished, with
         its number if that is free.
 

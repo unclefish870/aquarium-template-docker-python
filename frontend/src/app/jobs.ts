@@ -9,9 +9,12 @@ import { usePolling } from "./polling";
 
 export type Job = JobList["jobs"][number];
 export type JobState = Job["state"];
+/** The state as people see it: a queued job that asks for an approval is `waiting`. */
+export type ShownState = JobState | "waiting";
 
-export const STATES: readonly JobState[] = [
+export const STATES: readonly ShownState[] = [
   "queued",
+  "waiting",
   "running",
   "interrupted",
   "stopped",
@@ -22,12 +25,18 @@ export const STATES: readonly JobState[] = [
 /** The color of a state's badge; the badge says the state in words too (UI-14). */
 export const BADGE = {
   queued: "secondary",
+  waiting: "warning",
   running: "primary",
   interrupted: "warning",
   stopped: "secondary",
   failed: "danger",
   finished: "success",
-} as const satisfies Readonly<Record<JobState, string>>;
+} as const satisfies Readonly<Record<ShownState, string>>;
+
+/** The state a view shows: the API keeps `queued` for a job that waits for an approval and fills `approval`. */
+export function shownState(job: Pick<Job, "state" | "approval">): ShownState {
+  return job.approval === null ? job.state : "waiting";
+}
 
 /** How far an item job is: items handled of all; `null` for a job without items. */
 export function progress(
@@ -63,6 +72,11 @@ function own(job: Pick<Job, "actor">, account: Account): boolean {
 /** Whether the account may stop the job: one that waits or runs, its own or as an administrator. */
 export function stoppable(job: Pick<Job, "actor" | "state">, account: Account): boolean {
   return (job.state === "queued" || job.state === "running") && own(job, account);
+}
+
+/** Whether the account may answer the question a job waits with (`approve job`, `reject job`). */
+export function decidable(job: Pick<Job, "actor" | "approval">, account: Account): boolean {
+  return job.approval !== null && own(job, account);
 }
 
 /** Whether the account may continue the job: an interrupted one (`cont job`). */

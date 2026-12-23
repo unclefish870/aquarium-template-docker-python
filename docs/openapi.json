@@ -274,6 +274,438 @@
         }
       }
     },
+    "/api/v1/approve/job": {
+      "post": {
+        "operationId": "approve_job",
+        "summary": "approve a job that waits",
+        "description": "Approves the question a job waits with and puts the job back into the queue, where its command runs again with the approval. type job shows the question and its ID. An approval counts for one run; one for another question or after its time is refused. Who may run the job's command approves their own jobs, administrators and the terminal every job, never an access from outside or an AI agent.",
+        "tags": [
+          "job"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "job": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "the job number"
+                  },
+                  "request": {
+                    "type": "string",
+                    "description": "the ID of the question, as type job shows it"
+                  },
+                  "input": {
+                    "type": "string",
+                    "description": "what the question asks to enter; it is not shown or kept, but stays in the shell history"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "job",
+                  "request"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "approve job",
+          "level": "operate",
+          "grant": "role",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--request",
+              "choices": []
+            },
+            {
+              "name": "--input",
+              "choices": []
+            }
+          ],
+          "outside": false
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/archive/file": {
+      "post": {
+        "operationId": "archive_file",
+        "summary": "move a file into the archive, once approved",
+        "description": "Moves a file of /data/files into /data/files/archive. The job waits until a person approves it with approve job and types the file's name. An existing file is never replaced. Example command of the template, for work a person approves first.",
+        "tags": [
+          "file"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "the file"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "path"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result of the dry run, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileArchived"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The command runs as a job (DAT-10); `Location` names it, `GET /api/v1/jobs/{job}` tells its state and, once it ended, its result.",
+            "headers": {
+              "Location": {
+                "description": "The job.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls of this command; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "archive file",
+          "level": "operate",
+          "grant": "role",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": true,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4,
+            5,
+            7
+          ],
+          "schedulable": false,
+          "options": [],
+          "outside": true
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": []
+          }
+        ]
+      }
+    },
     "/api/v1/backup": {
       "post": {
         "operationId": "backup",
@@ -4539,6 +4971,7 @@
               "type": "string",
               "enum": [
                 "queued",
+                "waiting",
                 "running",
                 "interrupted",
                 "stopped",
@@ -4738,6 +5171,7 @@
               "name": "--status",
               "choices": [
                 "queued",
+                "waiting",
                 "running",
                 "interrupted",
                 "stopped",
@@ -9552,6 +9986,7 @@
                     "type": "string",
                     "enum": [
                       "queued",
+                      "waiting",
                       "running",
                       "interrupted",
                       "stopped",
@@ -9745,6 +10180,7 @@
               "name": "--status",
               "choices": [
                 "queued",
+                "waiting",
                 "running",
                 "interrupted",
                 "stopped",
@@ -13999,6 +14435,196 @@
               "choices": []
             }
           ],
+          "outside": false
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reject/job": {
+      "post": {
+        "operationId": "reject_job",
+        "summary": "reject a job that waits",
+        "description": "Rejects the question a job waits with: the job is stopped, and nothing of it runs. cont job asks again. The same people may reject a job who may approve it.",
+        "tags": [
+          "job"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "job": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "the job number"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "job"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "reject job",
+          "level": "operate",
+          "grant": "role",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4,
+            5
+          ],
+          "schedulable": false,
+          "options": [],
           "outside": false
         },
         "security": [
@@ -22771,6 +23397,34 @@
         ],
         "additionalProperties": false
       },
+      "FileArchived": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "path",
+          "archived",
+          "size",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
       "FileCheck": {
         "type": "object",
         "properties": {
@@ -23100,6 +23754,58 @@
                     "type": "null"
                   }
                 ]
+              },
+              "approval": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "question": {
+                        "type": "string"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "needs_input": {
+                        "type": "boolean"
+                      },
+                      "expires": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "question",
+                      "params",
+                      "needs_input",
+                      "expires"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -23117,7 +23823,8 @@
               "cpu",
               "memory",
               "started",
-              "ended"
+              "ended",
+              "approval"
             ],
             "additionalProperties": false
           },
@@ -23524,6 +24231,58 @@
                       "type": "null"
                     }
                   ]
+                },
+                "approval": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "question": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "needs_input": {
+                          "type": "boolean"
+                        },
+                        "expires": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "question",
+                        "params",
+                        "needs_input",
+                        "expires"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -23541,7 +24300,8 @@
                 "cpu",
                 "memory",
                 "started",
-                "ended"
+                "ended",
+                "approval"
               ],
               "additionalProperties": false
             }
@@ -23920,6 +24680,58 @@
                     "type": "null"
                   }
                 ]
+              },
+              "approval": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "question": {
+                        "type": "string"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "needs_input": {
+                        "type": "boolean"
+                      },
+                      "expires": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "question",
+                      "params",
+                      "needs_input",
+                      "expires"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -23937,7 +24749,8 @@
               "cpu",
               "memory",
               "started",
-              "ended"
+              "ended",
+              "approval"
             ],
             "additionalProperties": false
           },
@@ -24137,6 +24950,58 @@
                 "type": "null"
               }
             ]
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "question": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "needs_input": {
+                    "type": "boolean"
+                  },
+                  "expires": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "question",
+                  "params",
+                  "needs_input",
+                  "expires"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -24155,7 +25020,8 @@
           "cpu",
           "memory",
           "started",
-          "ended"
+          "ended",
+          "approval"
         ],
         "additionalProperties": false
       },

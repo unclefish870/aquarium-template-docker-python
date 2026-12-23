@@ -263,6 +263,20 @@ def test_a_queued_command_takes_no_secret() -> None:
         assert all(a.kind is not Kind.SECRET for a in command.arguments), command.name
 
 
+def test_only_a_queued_command_that_is_no_task_waits_for_an_approval() -> None:
+    """The job asks from its use case; the items of a task run on in many processes (DAT-10)."""
+    for command in (c for c in COMMANDS if c.approval):
+        assert command.queued and command.changes_data, command.name
+        assert not command.name.startswith("run "), command.name
+        assert ExitCode.BLOCKED in command.exit_codes, command.name  # the CLI ends with it
+        assert command.prepares_data, command.name  # it always goes through the queue
+
+
+def test_the_input_of_an_approval_never_reaches_the_audit_log() -> None:
+    approve = next(c for c in COMMANDS if c.key == "approve_job")
+    assert [a.name for a in approve.arguments if a.masked] == ["input"]
+
+
 def test_a_command_line_names_its_command_by_its_words() -> None:
     assert named("backup", COMMANDS) is BACKUP
     assert named("verify x.tar.gz --json", COMMANDS) is VERIFY

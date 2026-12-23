@@ -70,6 +70,16 @@ class FileStore(Protocol):
         """
         ...
 
+    def move(self, path: Path, to: Path) -> None:
+        """Moves a file within its area; an existing file is never replaced.
+
+        Raises:
+            PathNotAllowedError: A path lies outside the writable roots, or in another area.
+            FileMissingError: The file does not exist or is a folder.
+            FileExistsAlreadyError: A file exists at the new path.
+        """
+        ...
+
     def reading(self, path: Path, start: int) -> AbstractContextManager[BinaryIO]:
         """Opens a file for reading, positioned at `start`.
 

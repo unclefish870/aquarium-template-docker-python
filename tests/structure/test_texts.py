@@ -82,6 +82,10 @@ def _sql_call(function: ast.expr, modules: set[str], functions: set[str]) -> boo
     )
 
 
+# The question of a job that waits for an approval has texts of its own (DAT-10).
+_PREFIXES = {"ApprovalNeededError": "approval."}
+
+
 def _literal_keys() -> Iterator[tuple[str, str, set[str] | None]]:
     """Text keys written as literals, with the keyword arguments given; `None` if `**` passes more.
 
@@ -103,7 +107,7 @@ def _literal_keys() -> Iterator[tuple[str, str, set[str] | None]]:
                 continue
             argument = node.args[position]
             if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
-                prefix = "error." if app_error else ""
+                prefix = _PREFIXES.get(name, "error.") if app_error else ""
                 keywords = {k.arg for k in node.keywords if k.arg}
                 given = None if any(k.arg is None for k in node.keywords) else keywords
                 yield f"{path.relative_to(ROOT)}:{node.lineno}", prefix + argument.value, given

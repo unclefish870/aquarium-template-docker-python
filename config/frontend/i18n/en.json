@@ -25,6 +25,7 @@
     "secret_again": "{name} (again):",
     "next_page": "More on the next page: --after {after}",
     "job_waiting": "Job {job} waits in the queue for other jobs; Ctrl+C takes it out.",
+    "job_asks": "Job {job} waits for an approval: {question}",
     "job_retry": "Job {job} failed and is tried again shortly (attempt {attempt}); Ctrl+C takes it out.",
     "restarted": "The command was interrupted and starts again (request ID {request_id}); a change it made already is not made twice.",
     "job_stopped": "Job {job} was stopped.",
@@ -177,6 +178,13 @@
         "path": "the file"
       }
     },
+    "archive_file": {
+      "summary": "move a file into the archive, once approved",
+      "description": "Moves a file of /data/files into /data/files/archive. The job waits until a person approves it with approve job and types the file's name. An existing file is never replaced. Example command of the template, for work a person approves first.",
+      "arguments": {
+        "path": "the file"
+      }
+    },
     "migrate_external": {
       "summary": "migrate the external database",
       "description": "Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. PostgreSQL and SQLite take a failed run back as a whole; MariaDB and MySQL keep what was done before the failure. The start does this itself on PostgreSQL and SQLite unless external_db.migrate is command."
@@ -223,6 +231,22 @@
     "retry_job": {
       "summary": "repeat the failed items of a job",
       "description": "Sets the failed items of a job back to pending and processes them again, together with any pending items.",
+      "arguments": {
+        "job": "the job number"
+      }
+    },
+    "approve_job": {
+      "summary": "approve a job that waits",
+      "description": "Approves the question a job waits with and puts the job back into the queue, where its command runs again with the approval. type job shows the question and its ID. An approval counts for one run; one for another question or after its time is refused. Who may run the job's command approves their own jobs, administrators and the terminal every job, never an access from outside or an AI agent.",
+      "arguments": {
+        "job": "the job number",
+        "request": "the ID of the question, as type job shows it",
+        "input": "what the question asks to enter; it is not shown or kept, but stays in the shell history"
+      }
+    },
+    "reject_job": {
+      "summary": "reject a job that waits",
+      "description": "Rejects the question a job waits with: the job is stopped, and nothing of it runs. cont job asks again. The same people may reject a job who may approve it.",
       "arguments": {
         "job": "the job number"
       }
@@ -973,6 +997,8 @@
       "recorded": "Recorded: {sha256} ({time})",
       "found": "Now:      {sha256}"
     },
+    "archived": "{path} is now {archived}.",
+    "would_archived": "{path} would move to {archived}, once approved.",
     "exclusion": {
       "none": "There are no exclusions.",
       "made": "made by {owner} at {time}",
@@ -1003,6 +1029,7 @@
     "none": "There are no jobs.",
     "state": {
       "queued": "waiting",
+      "waiting": "waiting for approval",
       "running": "running",
       "interrupted": "interrupted",
       "stopped": "stopped",
@@ -1020,6 +1047,12 @@
     "failures": "Failed items:",
     "failure": "{item}: {message}",
     "error": "Error: {message}",
+    "waits_until": "Waits for an answer until {time}.",
+    "approve": "approve job {job} --request {request} approves it.",
+    "approve_input": "approve job {job} --request {request} --input \"…\" approves it.",
+    "reject": "reject job {job} rejects it.",
+    "approved": "Job {job} is approved and back in the queue.",
+    "rejected": "Job {job} is rejected and stopped.",
     "attempts": "Failed attempts before:",
     "attempt": "Attempt {attempt}, {time}: {message}",
     "output": "Output:",
@@ -1035,9 +1068,13 @@
     "stop": {
       "running": "Job {job} stops after the items it is working on.",
       "interrupted": "Job {job} is marked as stopped.",
-      "queued": "Job {job} is taken out of the queue."
+      "queued": "Job {job} is taken out of the queue.",
+      "waiting": "Job {job} is stopped; it no longer waits for an approval."
     },
     "hint_undo": "undo job {job} takes the changes back."
+  },
+  "approval": {
+    "archive_file": "Move {file} into the archive? Type the name of the file to approve it."
   },
   "undo": {
     "nothing": "Job {job} has no changes to undo.",
@@ -1087,6 +1124,7 @@
     "title": "{program}: {event}",
     "event": "{event}: {details}",
     "job_finished": "Job {job} ({task}) is {state}: {done} done, {skipped} skipped, {failed} failed, {pending} pending.",
+    "job_waiting": "Job {job} ({command}) waits for an approval.",
     "backup_failed": "The backup {backup} failed: {error}",
     "backup_created": "The backup {backup} was created: {files, plural, one {# file} other {# files}}.",
     "backup_restored": "The backup {backup} was restored; the state before is in {safety_backup}.",
@@ -1100,6 +1138,7 @@
     "name": {
       "unexpected_error": "unexpected error",
       "job_finished": "job ended",
+      "job_waiting": "job waits for approval",
       "backup_failed": "backup failed",
       "backup_created": "backup created",
       "backup_restored": "backup restored",
@@ -1221,6 +1260,13 @@
     "error_unknown": "No error has the ID {given}, or the event table no longer keeps it (log.events_keep_days).",
     "job_not_running": "Job {job} is not running; it is {state}.",
     "job_queued": "Job {job} waits in the queue already.",
+    "job_waiting": "Job {job} waits for an approval; approve job {job} or reject job {job} answers it.",
+    "job_not_waiting": "Job {job} waits for no approval; it was answered already, ended or never asked.",
+    "job_request_changed": "Job {job} asks another question by now; type job {job} shows it.",
+    "job_approval_late": "The time to approve job {job} is over.",
+    "job_input_missing": "Job {job} needs an input with its approval; the question says which.",
+    "job_rejected": "A person rejected the job; nothing of it ran.",
+    "job_approval_expired": "Nobody approved the job in time; nothing of it ran.",
     "job_restored": "Stopped by a restore: the job came back with the data of the backup and does not run by itself.",
     "job_running": "Job {job} is running. Stop it with stop job {job}, or wait until it ends.",
     "job_task_unknown": "Job {job} belongs to the task {task}, which this program version does not have.",
@@ -1406,7 +1452,8 @@
     "document_only_preference": "Only import preference takes this over.",
     "approval_not_found": "No request has the ID {approval}.",
     "connection_host_key_invalid": "The host key of {connection} is not valid: --host-key only for an SFTP server, one line as ssh-keyscan shows it, for example ssh-ed25519 AAAA….",
-    "connection_secret_docker_only": "The private key of {connection} is a file: give it as the Docker secret connection_{connection}, never in the app."
+    "connection_secret_docker_only": "The private key of {connection} is a file: give it as the Docker secret connection_{connection}, never in the app.",
+    "approval_needed": "This has to be approved first."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -1427,6 +1474,8 @@
     "stop": "cancel a running job",
     "cont": "continue a job",
     "retry": "retry the failed items of a job",
+    "approve": "approve what waits for a decision",
+    "reject": "reject what waits for a decision",
     "hold": "hold back a schedule",
     "unhold": "let a held schedule run again",
     "undo": "reverse the changes of a job",
@@ -1439,7 +1488,8 @@
     "shell": "start the interactive shell",
     "mcp": "start the MCP server",
     "manage": "Django administration",
-    "check": "check objects against their rules without changing them"
+    "check": "check objects against their rules without changing them",
+    "archive": "take an object out of everyday use"
   },
   "web": {
     "skip": "Skip to the content",
@@ -1852,6 +1902,7 @@
       "no_jobs": "No job runs or waits.",
       "interrupted": "Interrupted jobs",
       "interrupted_hint": "These jobs ended without finishing, for example because the container stopped.",
+      "waiting": "Waiting for approval",
       "all_jobs": "All jobs",
       "backup": "Last backup",
       "last_backup": "{name}, made {time}, in {folder}",
@@ -1917,6 +1968,11 @@
       "stop": "Stop",
       "cont": "Continue",
       "retry": "Repeat the failed items",
+      "approve": "Approve",
+      "reject": "Reject",
+      "input": "Input",
+      "until": "Waits for an answer until {time}.",
+      "asks": "Waits for approval",
       "continued": "Job {job} is back in the queue.",
       "retried": "The failed items of job {job} run again.",
       "more": "Show older jobs",
@@ -3006,6 +3062,7 @@
   "mcp": {
     "queued": "Job {job} is queued. Ask type_job {job} in about {seconds, plural, one {# second} other {# seconds}}; it shows the result once the job ended.",
     "job_running": "The job has not ended yet; ask again in about {seconds, plural, one {# second} other {# seconds}}.",
+    "job_waiting": "The job waits for a person's approval; you cannot give it. Tell the user the question: they answer it in the web interface or with approve job in the terminal. Ask type_job again afterward.",
     "preview": "Nothing has changed yet: this is what would happen. Show it to the user, and call the tool again with yes: true to carry it out.",
     "export_too_large": "The file {file} has {size, plural, one {# byte} other {# bytes}}, more than the {maximum} an answer carries. Narrow the export with its options, or read the list page by page with its dir tool; the file waits a few minutes for the web interface or the CLI.",
     "export_gone": "The file {file} was handed over already or is removed; export again to get it.",

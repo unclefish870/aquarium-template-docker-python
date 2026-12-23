@@ -68,10 +68,29 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   in either direction (UI-20), is a job (UI-18): web and MCP workers refuse streaming outgoing transfers with
   `outgoing_stream_in_request`.
 - In the memory emergency mode new jobs start one at a time (from stage 1) or not at all (stage 3, CTR-16).
-- **Work that waits for approval:** a job ends; it has no state "waiting for a person". Work that needs a decision
-  before it runs (such as a payment waiting for a TAN, or a release someone approves) is modeled as data of the
-  program in two commands, using the verbs of CLI-04 (for example `submit <object>` and `approve <object> <id>` /
-  `reject <object> <id>`):
+- **One job that waits for approval:** a queued command marked `approval` in the catalog asks a person before it does
+  its work, and Aquarium Core keeps the question. Never a job that sleeps until somebody answers:
+  - The use case takes the argument `approval`. Without one it checks and prepares, changes nothing, and raises
+    `ApprovalNeededError` with the question (a text below `approval.`), whether the person must enter something
+    (`needs_input`), and how long it waits (`valid_for`, 24 hours by default). The job is then `waiting`: its process
+    has ended, it holds no slot, and it survives restarts and updates.
+  - `approve job <id> --request <question>` puts it back into the queue in one conditional `UPDATE`, so that of two
+    approvals exactly one counts; `--input` hands over what was asked for, stored sealed and never shown or logged.
+    `reject job <id>` stops the job. An approval for an earlier question, or after its time, is refused; a question
+    nobody answered in time stops the job. The ID of a question is long and random, and every question has a new one.
+  - Approved, the use case runs again **from its start** and checks everything again. The approval counts for one run:
+    after a crash, a retry or `cont job`, or when the input was wrong, the job asks again. What the first run started
+    outside is found again by its record or a key, never kept in the process.
+  - The job's own account decides, administrators and the terminal every job, and only who may run the command itself;
+    never a call through an access from outside or an AI agent, which may have asked for the work.
+  - The status page and the job's page show the question. The event `job_waiting` notifies by default (UI-16). In the
+    API a waiting job keeps the state `queued` and has `approval` filled.
+  - A task with items cannot ask, since its items run side by side: ask in a command of its own before it.
+  - Reference in the example module: `archive_file.py` (`archive file`).
+- **A request that waits as data of the program:** when the waiting thing is itself something the program works with
+  (several people decide, it is listed, searched or changed while it waits, it waits for weeks, or it exists without a
+  job), it is modeled as data of the program in two commands, using the verbs of CLI-04 (for example
+  `submit <object>` and `approve <object> <id>` / `reject <object> <id>`):
   - `submit` writes a row in the module's own database (`program.sqlite` or the program's external database, DAT-03,
     DAT-13) with a long random unique ID (never a counter), an expiry time and an internal state (`waiting`) that no
     command argument can set; it answers with the ID.
@@ -90,7 +109,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
     library, the job keeps that session open and asks the service in short steps until it answers or `time_limit`
     ends. Nothing of the session is stored, pickled or handed to another process; a stop, the time limit or a
     restart ends it, the command is never `repeatable`, and the person starts again. A decision made in the program
-    itself stays `submit` and `approve`.
+    itself is one of the two ways above.
 
 **Why.** Containers are stopped and restarted by updates, NAS reboots and users. One queue makes every way of starting
 work behave the same; child processes keep a crashed or runaway job from taking the web interface with it.
@@ -100,8 +119,11 @@ such as Celery or Huey": a second system next to the jobs and the database (STK-
 server": one stuck job slows every request. "A fixed number of jobs, and a limit per account": a fixed number is
 wrong for every host but one, and a limit per account leaves slots empty or makes others wait until one account is
 done. "The database backend of `django-tasks-db`": a second queue in the ORM and a worker without process groups.
-"A job that pauses and waits for human input": a child process would sit idle or block a slot for hours and lose its
-state on a restart; a waiting decision is program data, and only the approval queues the job.
+"A job process that pauses until a person answers": it would sit idle or block a slot for hours and lose its state on
+a restart; a waiting job has no process and runs again from its start. "Every waiting decision as a table of the
+module": each program built the random ID, the expiry, the one conditional `UPDATE` and the page again, for one
+question of one job. "Take the answer as an argument of the first call": the question is often known only once the
+work was prepared, and the answer would be stored in clear with the job's arguments.
 
 ---
 

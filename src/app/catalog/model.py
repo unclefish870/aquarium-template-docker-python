@@ -62,6 +62,8 @@ class Argument:
         required: The argument must be given.
         default: The value when it is not given; `None` means "not given".
         choices: The allowed values of a `CHOICE`.
+        masked: The audit log never shows the value (LOG-14), as that of a `SECRET`; for a value
+            that may stand on the command line but serves only once, such as a confirmation code.
     """
 
     name: str
@@ -70,6 +72,7 @@ class Argument:
     required: bool = False
     default: str | int | bool | None = None
     choices: tuple[str, ...] = ()
+    masked: bool = False
 
     @property
     def parameter(self) -> str:
@@ -115,6 +118,9 @@ class Command:
             volume and the rack cache are checked before every command.
         requester: The use case gets who asks as `requester` (a `Requester`): the signed-in
             account, or the terminal, which counts as an administrator.
+        approval: The use case gets a person's approval as `approval` (an `Approval`), `None`
+            until there is one; it asks with `ApprovalNeededError`, and its job waits (DAT-10).
+            Only for a queued command that is no task with items.
         reauthenticate: In the web interface and the API the account confirms its own password
             first, valid for a few minutes (SEC-09); never an MCP tool (MCP-02).
         versioned: The command changes a record that carries a version: the use case gets
@@ -168,6 +174,7 @@ class Command:
     service: bool = False
     checks_volume: bool = True
     requester: bool = False
+    approval: bool = False
     reauthenticate: bool = False
     versioned: bool = False
     reads_without: tuple[str, ...] = ()

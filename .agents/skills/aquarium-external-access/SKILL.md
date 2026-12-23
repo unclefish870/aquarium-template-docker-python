@@ -147,7 +147,7 @@ The client configurations, the proxy, testing with a real client and troubleshoo
   result, a new choice that changes nothing old. **Breaking:** a removed or renamed command, argument or field, an
   argument made required, a narrower set of values, a changed meaning, a level raised (a role loses the command).
 - **From `1.0.0` on** the fast gate runs `scripts/api_stability.py` whenever `docs/openapi.json` changed: oasdiff
-  compares it with the newest tag `vX.Y.Z` from `v1.0.0`, an error fails. In 0.x nothing is compared yet, but the
+  compares it with the newest tag `vX.Y.Z` from `v1.0.0`, an error fails; only a new field in an answer passes. In 0.x nothing is compared yet, but the
   users' scripts break all the same: say so in the changelog (`aquarium-release`).
 - **A breaking change that cannot be avoided** after 1.0.0: a new command beside the old one, the old one kept and
   marked in its description until a MAJOR version; never a quiet change inside `v1`, never a gate switched off.

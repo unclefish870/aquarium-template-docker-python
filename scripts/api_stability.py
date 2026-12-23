@@ -9,8 +9,10 @@ nothing yet, REL-08), with oasdiff. A tag on the current commit is the version b
 so the release of `v1.1.0` compares with `v1.0.0`; once the document changed after it, the tag
 counts. A change that oasdiff rates an error fails; one it rates a warning is shown and passes.
 Without a stable version, or when it had no OpenAPI document, there is nothing to promise yet. A
-breaking change waits for `/api/v2/`. Runs in the fast gate whenever the document changes, and in
-every full gate.
+breaking change waits for `/api/v2/`. A new field in an answer is no breaking change: the API
+promises to grow this way, and its clients ignore what they do not know (docs/api.md); oasdiff rates
+it an error, because the answers' schemas name every field. Runs in the fast gate whenever the
+document changes, and in every full gate.
 
 `scripts/api_exceptions.toml` names breaking changes decided on purpose, each as oasdiff writes it
 (method, path, text) and bound to the stable version it is measured against; only the template
@@ -26,6 +28,8 @@ from pathlib import Path
 
 DOCUMENT = "docs/openapi.json"
 EXCEPTIONS = Path("scripts/api_exceptions.toml")
+# What the promise of the API allows although oasdiff rates it an error: a new field in an answer.
+GROWTH = ("response-required-property-added", "response-optional-property-added")
 _VERSION = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 
 
@@ -86,7 +90,10 @@ def compare(released: str, current: Path, ignored: list[str] | None = None) -> i
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder) / "released.json"
         base.write_text(released, encoding="utf-8")
+        levels = Path(folder) / "levels.txt"
+        levels.write_text("".join(f"{check} info\n" for check in GROWTH), encoding="utf-8")
         command = ["breaking", str(base), str(current), "--fail-on", "ERR", "--color", "never"]
+        command += ["--severity-levels", str(levels)]
         if ignored:
             listed = Path(folder) / "ignored.txt"
             listed.write_text("".join(f"{change}\n" for change in ignored), encoding="utf-8")

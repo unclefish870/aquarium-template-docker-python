@@ -172,3 +172,22 @@ def test_a_tool_gets_a_file_as_a_local_path(store: tuple[FileStore, Path]) -> No
         assert raised.value.params == {"path": str(data / "inbox" / missing)}
     with pytest.raises(PathNotAllowedError), files.for_tool(Path("/etc/passwd")):
         pass
+
+
+def test_a_file_moves_and_never_replaces_another(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    source, target = data / "inbox" / "upload.bin", data / "inbox" / "sub" / "moved.bin"
+    files.save(source, io.BytesIO(b"abc"), 3)
+    files.move(source, target)
+    with files.reading(target, 0) as moved:
+        assert moved.read() == b"abc"
+    with pytest.raises(FileMissingError):
+        files.entry(source)
+    files.save(source, io.BytesIO(b"new"), 3)
+    with pytest.raises(FileExistsAlreadyError):
+        files.move(source, target)
+    assert files.entry(source).size == 3  # nothing is lost
+    with pytest.raises(FileMissingError):
+        files.move(data / "inbox" / "none.bin", data / "inbox" / "other.bin")
+    with pytest.raises(PathNotAllowedError):
+        files.move(source, data.parent / "outside.bin")

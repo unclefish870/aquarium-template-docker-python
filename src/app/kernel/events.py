@@ -63,6 +63,8 @@ class Event(StrEnum):
     JOB_ITEM_FAILED = "job_item_failed"
     JOB_END_NOT_RECORDED = "job_end_not_recorded"
     JOB_STOP_REQUESTED = "job_stop_requested"
+    JOB_WAITING = "job_waiting"  # a job asks for a person's approval (DAT-10)
+    JOB_DECIDED = "job_decided"  # approved, rejected, or nobody answered in time
     JOB_TIME_LIMIT = "job_time_limit"
     JOB_RETRY = "job_retry"
     SCHEDULE_CHANGED = "schedule_changed"

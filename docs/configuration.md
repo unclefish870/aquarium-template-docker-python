@@ -178,7 +178,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `transfer.unfinished_hours` | whole number, at least 1 | `24` | hours an upload may get no piece before the clean-up removes it with its bytes | |
 | `protection.originals` | absolute path | `/data/originals` | copies of files before a job changes them, for `undo job` | |
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | |
-| `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused`, `audit_failed`, `audit_lost`, `account_cleanup_failed` | the events that send a notification | |
+| `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused`, `job_waiting`, `audit_failed`, `audit_lost`, `account_cleanup_failed` | the events that send a notification | |
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | seconds per service, and how long the program waits for them at its end | |
 | `connections.needs` | services by name | none | the services the program calls, written when it is built: what it does with each, the ways it may sign in, and the path that tells whether it answers (Connections, below) |
 | `connections.webhook_events` | list of log events | `job_finished`, `backup_created`, `backup_failed`, `schedule_failed`, `process_failed`, `memory_stage` | the only events a webhook may get; nothing else ever leaves through one |

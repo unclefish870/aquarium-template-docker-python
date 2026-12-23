@@ -64,6 +64,7 @@ notifications:
   events:                  # log events that notify; the services are the Apprise URLs in the Docker secret
     - unexpected_error     #   notification_urls, one per line (UI-16)
     - job_finished
+    - job_waiting
     - backup_failed
     - backup_other_key
     - update_rolled_back

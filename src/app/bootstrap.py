@@ -166,6 +166,7 @@ from app.modules.dashboard.adapters.tinydb_layouts import TinyDbLayouts
 
 # aquarium:end block dashboard
 from app.modules.jobs import (
+    ApproveJob,
     ContJob,
     Counts,
     JobEnding,
@@ -176,6 +177,7 @@ from app.modules.jobs import (
     Policy,
     QueueFigures,
     ReadOutput,
+    RejectJob,
     RunItems,
     ShowJob,
     StopJob,
@@ -185,7 +187,7 @@ from app.modules.jobs import (
 )
 from app.modules.jobs.adapters.child_processes import ChildJobProcesses
 from app.modules.jobs.adapters.container_capacity import ContainerCapacity
-from app.modules.jobs.adapters.django_jobs import DjangoJobStore
+from app.modules.jobs.adapters.django_jobs import INPUT_PURPOSE, DjangoJobStore
 from app.modules.jobs.adapters.django_output import DjangoJobOutput
 from app.modules.jobs.adapters.signals import SignalInterruption
 from app.modules.jobs.application.slots import MAX_JOBS
@@ -715,7 +717,11 @@ class Bootstrap:
         parts.wired.account_documents.append(_wire_dashboard(actions, parts, layouts))
         # aquarium:end block dashboard
         _wire_setting_files(actions, parts, exports, uploads, downloads)
-        jobs = DjangoJobStore(parts.files.below(parts.files.relative(paths.locks)), _now)
+        jobs = DjangoJobStore(
+            parts.files.below(parts.files.relative(paths.locks)),
+            _now,
+            parts.sealer(INPUT_PURPOSE),
+        )
         output = DjangoJobOutput()
         activity = DjangoActivity()
         server = _server(paths, parts.settings)
@@ -754,6 +760,8 @@ class Bootstrap:
             "stop_job": StopJob(jobs, jobs),
             "cont_job": ContJob(tasks, jobs),
             "retry_job": ContJob(tasks, jobs),
+            "approve_job": ApproveJob(jobs, jobs, _now),
+            "reject_job": RejectJob(jobs, jobs),
         }
         undo_log = django_undo_log.DjangoUndoLog(_now)
         originals = local_originals.LocalOriginals(parts.areas, settings.protection.originals)

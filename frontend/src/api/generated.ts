@@ -350,6 +350,14 @@ export type ExternalMigrationReport = {
   applied: boolean;
 };
 
+export type FileArchived = {
+  schema_version: number;
+  path: string;
+  archived: string;
+  size: number;
+  changed: boolean;
+};
+
 export type FileCheck = {
   schema_version: number;
   path: string;
@@ -416,6 +424,13 @@ export type JobDetails = {
     memory: number | null;
     started: string | null;
     ended: string | null;
+    approval: {
+      id: string;
+      question: string;
+      params: Record<string, string | number | boolean | null>;
+      needs_input: boolean;
+      expires: string;
+    } | null;
   };
   arguments: Record<string, string | number | boolean | null>;
   failures: {
@@ -476,6 +491,13 @@ export type JobList = {
     memory: number | null;
     started: string | null;
     ended: string | null;
+    approval: {
+      id: string;
+      question: string;
+      params: Record<string, string | number | boolean | null>;
+      needs_input: boolean;
+      expires: string;
+    } | null;
   }[];
   next: string | null;
 };
@@ -543,6 +565,13 @@ export type JobStatus = {
     memory: number | null;
     started: string | null;
     ended: string | null;
+    approval: {
+      id: string;
+      question: string;
+      params: Record<string, string | number | boolean | null>;
+      needs_input: boolean;
+      expires: string;
+    } | null;
   };
   result: unknown;
   error: {
@@ -575,6 +604,13 @@ export type JobSummary = {
   memory: number | null;
   started: string | null;
   ended: string | null;
+  approval: {
+    id: string;
+    question: string;
+    params: Record<string, string | number | boolean | null>;
+    needs_input: boolean;
+    expires: string;
+  } | null;
 };
 
 export type LayoutReport = {
@@ -1162,6 +1198,20 @@ export const activityInput = z.object({
 });
 export type ActivityInput = z.infer<typeof activityInput>;
 
+export const approveJobInput = z.object({
+  job: z.number().int().min(0),
+  request: z.string(),
+  input: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ApproveJobInput = z.infer<typeof approveJobInput>;
+
+export const archiveFileInput = z.object({
+  path: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type ArchiveFileInput = z.infer<typeof archiveFileInput>;
+
 export const backupInput = z.object({
   dry_run: z.boolean().optional(),
 });
@@ -1311,7 +1361,7 @@ export const dirFileInput = z.object({
 export type DirFileInput = z.infer<typeof dirFileInput>;
 
 export const dirJobInput = z.object({
-  status: z.enum(["queued", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
+  status: z.enum(["queued", "waiting", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
   schedule: z.string().optional(),
   reverse: z.boolean().optional(),
   limit: z.number().int().min(0).max(1000).optional(),
@@ -1482,7 +1532,7 @@ export const exportFileInput = z.object({
 export type ExportFileInput = z.infer<typeof exportFileInput>;
 
 export const exportJobInput = z.object({
-  status: z.enum(["queued", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
+  status: z.enum(["queued", "waiting", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
   schedule: z.string().optional(),
   reverse: z.boolean().optional(),
   ended_after: z.string().optional(),
@@ -1634,6 +1684,12 @@ export const newWebhookInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type NewWebhookInput = z.infer<typeof newWebhookInput>;
+
+export const rejectJobInput = z.object({
+  job: z.number().int().min(0),
+  dry_run: z.boolean().optional(),
+});
+export type RejectJobInput = z.infer<typeof rejectJobInput>;
 
 export const renRoleInput = z.object({
   name: z.string(),
@@ -1842,6 +1898,22 @@ export function activity(
   options?: CallOptions,
 ): Promise<ActivityList> {
   return api.call("GET", "/api/v1/activity", input, options);
+}
+
+/** approve a job that waits (`approve job`) */
+export function approveJob(
+  input: ApproveJobInput,
+  options?: CallOptions,
+): Promise<JobSummary> {
+  return api.call("POST", "/api/v1/approve/job", input, options);
+}
+
+/** move a file into the archive, once approved (`archive file`) */
+export function archiveFile(
+  input: ArchiveFileInput,
+  options?: CallOptions,
+): Promise<FileArchived | JobQueued> {
+  return api.call("POST", "/api/v1/archive/file", input, options);
 }
 
 /** back up the program's data (`backup`) */
@@ -2387,6 +2459,14 @@ export function newWebhook(
   return api.call("POST", "/api/v1/new/webhook", input, options);
 }
 
+/** reject a job that waits (`reject job`) */
+export function rejectJob(
+  input: RejectJobInput,
+  options?: CallOptions,
+): Promise<JobSummary> {
+  return api.call("POST", "/api/v1/reject/job", input, options);
+}
+
 /** rename a custom role (`ren role`) */
 export function renRole(
   input: RenRoleInput,
@@ -2757,6 +2837,28 @@ export interface CommandInfo {
 }
 
 export const commands = {
+  approveJob: {
+    command: "approve job",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--request", choices: [] }, { name: "--input", choices: [] }],
+  },
+  archiveFile: {
+    command: "archive file",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
   backup: {
     command: "backup",
     level: "admin",
@@ -2986,7 +3088,7 @@ export const commands = {
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--status", choices: ["queued", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
+    options: [{ name: "--status", choices: ["queued", "waiting", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
   },
   dirMetric: {
     command: "dir metric",
@@ -3228,7 +3330,7 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: false,
-    options: [{ name: "--status", choices: ["queued", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
+    options: [{ name: "--status", choices: ["queued", "waiting", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
   },
   exportMetric: {
     command: "export metric",
@@ -3449,6 +3551,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--url", choices: [] }, { name: "--events", choices: [] }],
+  },
+  rejectJob: {
+    command: "reject job",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
   },
   renRole: {
     command: "ren role",

@@ -235,6 +235,21 @@ export function job(changes: Partial<JobList["jobs"][number]> = {}): JobList["jo
     memory: 412_300_000,
     started: "2026-10-29T11:50:05+00:00",
     ended: null,
+    approval: null,
+    ...changes,
+  };
+}
+
+/** The question of a job that waits for a person's approval (DAT-10). */
+export function question(
+  changes: Partial<NonNullable<JobList["jobs"][number]["approval"]>> = {},
+): NonNullable<JobList["jobs"][number]["approval"]> {
+  return {
+    id: "5vJ0cWcTgA0mQb2nZ8xKlw",
+    question: "export",
+    params: { file: "a.txt" },
+    needs_input: true,
+    expires: "2026-10-30T11:55:00+00:00",
     ...changes,
   };
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One job (DAT-10): what it runs, its state and times, what its process uses (UI-13), its arguments, why it failed, its
-// failed items and its earlier attempts as a timeline, stop, continue or repeat where the account may, and what its
+// failed items and its earlier attempts as a timeline, the question of one that waits for an approval, stop, continue or repeat where the account may, and what its
 // process wrote, polled while it runs. The output is only for the job's account and administrators; others see the job without it.
 import { RotateCcw } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
@@ -14,8 +14,9 @@ import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import TimelineList, { type TimelineEntry } from "../../components/TimelineList.vue";
 import PageHeader from "../frame/PageHeader.vue";
+import JobApproval from "../JobApproval.vue";
 import { problem } from "../feedback";
-import { BADGE, load, messageParams, progress, continuable, retryable, stoppable, what } from "../jobs";
+import { BADGE, load, messageParams, progress, continuable, retryable, shownState, stoppable, what } from "../jobs";
 import { useJobActions } from "../job-actions";
 import { usePolling } from "../polling";
 import { sessionQuery, useTexts } from "../session";
@@ -109,6 +110,16 @@ const hidden = computed(() => output.error.value instanceof ApiError && output.e
         </BButton>
       </template>
     </PageHeader>
+    <section v-if="job.approval" class="card mb-3" aria-labelledby="approval-title">
+      <div class="card-header">
+        <h2 id="approval-title" class="card-title">
+          {{ t("vue.jobs.asks") }}
+        </h2>
+      </div>
+      <div class="card-body">
+        <JobApproval :job="job" :account="account" />
+      </div>
+    </section>
     <section class="card mb-3" aria-labelledby="details-title">
       <div class="card-header">
         <h2 id="details-title" class="card-title">
@@ -120,8 +131,8 @@ const hidden = computed(() => output.error.value instanceof ApiError && output.e
           <template #value="{ item }">
             <StatusBadge
               v-if="item.key === 'state'"
-              :tone="BADGE[job.state]"
-              :label="t(`jobs.state.${job.state}`)"
+              :tone="BADGE[shownState(job)]"
+              :label="t(`jobs.state.${shownState(job)}`)"
               dot
               :pulse="job.state === 'running'"
             />

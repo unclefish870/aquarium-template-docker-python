@@ -13,6 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from app.kernel.paths import AppPaths
 from app.modules.jobs.adapters.django_jobs import DjangoJobStore
 from app.platform.config_files import ConfigFiles
+from databases import SEALER
 from web_client import Web, WebFactory
 
 # What every signed-in request reads before its own work: the versions.
@@ -43,7 +44,9 @@ def test_the_busiest_calls_read_a_known_number_of_times(web: WebFactory) -> None
 def test_the_fair_order_reads_twice_whatever_waits(web: WebFactory, paths: AppPaths) -> None:
     """DAT-10: the heads of every share in one query, their jobs in a second one."""
     web()
-    store = DjangoJobStore(ConfigFiles(paths.config).below("locks"), lambda: datetime.now(UTC))
+    store = DjangoJobStore(
+        ConfigFiles(paths.config).below("locks"), lambda: datetime.now(UTC), SEALER
+    )
     for actor in ("anna", "ben", None):
         for _ in range(3):
             store.enqueue(

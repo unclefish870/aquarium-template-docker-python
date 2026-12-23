@@ -16,11 +16,16 @@ from app.modules.jobs.application.ports.workers import Interruption, Workers
 from app.modules.jobs.application.runner import JobRunner
 from app.modules.jobs.application.slots import Demand, Supply
 from app.modules.jobs.application.use_cases.continue_job import ContJob
+from app.modules.jobs.application.use_cases.decide_job import ApproveJob, RejectJob
 from app.modules.jobs.application.use_cases.run_job import RunItems, RunJob
 from app.modules.jobs.application.use_cases.show_jobs import ListJobs, ReadOutput, ShowJob
 from app.modules.jobs.application.use_cases.stop_job import StopJob
 from app.modules.jobs.application.use_cases.submit_job import CONTINUING, SubmitJob
 from app.modules.jobs.domain.job import (
+    SHOWN_STATES,
+    WAITING,
+    ApprovalRefusedError,
+    ApprovalRequest,
     ArgumentValue,
     CommandRuns,
     Counts,
@@ -36,6 +41,7 @@ from app.modules.jobs.domain.job import (
     JobList,
     JobNotFoundError,
     JobNotRunningError,
+    JobNotWaitingError,
     JobOutput,
     JobReport,
     JobRunningError,
@@ -52,6 +58,11 @@ from app.modules.jobs.domain.job import (
 
 __all__ = [
     "CONTINUING",
+    "SHOWN_STATES",
+    "WAITING",
+    "ApprovalRefusedError",
+    "ApprovalRequest",
+    "ApproveJob",
     "ArgumentValue",
     "Capacity",
     "CommandRuns",
@@ -74,6 +85,7 @@ __all__ = [
     "JobList",
     "JobNotFoundError",
     "JobNotRunningError",
+    "JobNotWaitingError",
     "JobOutput",
     "JobProcess",
     "JobProcesses",
@@ -92,6 +104,7 @@ __all__ = [
     "QueueStore",
     "QueuedJob",
     "ReadOutput",
+    "RejectJob",
     "RunItems",
     "RunJob",
     "ShowJob",

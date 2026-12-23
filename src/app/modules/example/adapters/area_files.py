@@ -109,6 +109,26 @@ class AreaFileStore:
         written = area.write(relative, pieces, new_only=True, size=size)
         return SavedFile(_entry(root, area.info(relative)), written.sha256)
 
+    def move(self, path: Path, to: Path) -> None:
+        """Moves a file within its area: copied to its new place first, then removed.
+
+        A rename would replace a file that came to the new place meanwhile; an interruption in
+        between leaves both files, never none.
+
+        Raises:
+            PathNotAllowedError: A path lies outside the writable areas, in the backups, or in
+                another area.
+            FileMissingError: The file does not exist or is a folder.
+            FileExistsAlreadyError: A file exists at the new path.
+        """
+        root, area, relative = self._writable(path)
+        other, _, target = self._writable(to)
+        if other != root:
+            raise PathNotAllowedError("path_not_allowed", path=str(to))
+        with _missing(path, "file_missing"):
+            area.copy(relative, target, new_only=True)
+        area.delete(relative)
+
     @contextmanager
     def reading(self, path: Path, start: int) -> Iterator[BinaryIO]:
         """Opens a file positioned at `start`, never through a link.

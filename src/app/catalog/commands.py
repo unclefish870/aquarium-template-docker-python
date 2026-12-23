@@ -44,6 +44,7 @@ from app.modules.example import (
     ChecksumRunList,  # aquarium:block example-db
     ExclusionList,
     ExclusionReport,
+    FileArchived,
     FileCheck,
     FileEntry,
     FileList,
@@ -52,10 +53,10 @@ from app.modules.example import (
 
 # aquarium:end block example
 from app.modules.jobs import (
+    SHOWN_STATES,
     JobDetails,
     JobList,
     JobReport,
-    JobState,
     JobSummary,
 )
 from app.modules.protection import UndoReport
@@ -499,7 +500,7 @@ DIR_JOB = Command(
     verb="dir",
     object="job",
     arguments=(
-        Argument("status", Kind.CHOICE, choices=tuple(state.value for state in JobState)),
+        Argument("status", Kind.CHOICE, choices=SHOWN_STATES),
         Argument("schedule", Kind.TEXT),
         Argument("reverse", Kind.FLAG),
         _LIMIT,
@@ -510,6 +511,7 @@ DIR_JOB = Command(
     examples=(
         "dir job",
         "dir job --status failed",
+        "dir job --status waiting",
         "dir job --status failed --ended-after 2026-10-29T13:00 --ended-before 2026-10-29T14:00",
         "dir job --limit 5 --json",
         "dir job --limit 5 --after aQAAAAI0Mg",
@@ -570,6 +572,41 @@ RETRY_JOB = Command(
     changes_data=True,
     open_world=True,
     queued=True,
+)
+
+# A person's answer to a job that waits for an approval (DAT-10): never an access from outside or
+# an AI agent, which may have asked for the work itself.
+APPROVE_JOB = Command(
+    verb="approve",
+    object="job",
+    arguments=(
+        _JOB,
+        Argument("request", Kind.TEXT, required=True),
+        Argument("input", Kind.TEXT, masked=True),
+    ),
+    examples=(
+        "approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw",
+        "approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw --input report.pdf",
+    ),
+    result=JobSummary,
+    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
+    level=Level.OPERATE,
+    changes_data=True,
+    requester=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+REJECT_JOB = Command(
+    verb="reject",
+    object="job",
+    arguments=(_JOB,),
+    examples=("reject job 3",),
+    result=JobSummary,
+    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
+    level=Level.OPERATE,
+    changes_data=True,
+    requester=True,
+    inside_only=True,  # aquarium:block external-access
 )
 
 UNDO_JOB = Command(
@@ -642,6 +679,21 @@ CHECK_FILE = Command(
     queued=True,
     time_limit=_ITEM_MINUTES,
     repeatable=True,
+)
+
+# The reference for work a person approves first (DAT-10): the job asks its question and waits.
+ARCHIVE_FILE = Command(
+    verb="archive",
+    object="file",
+    arguments=(Argument("path", Kind.PATH, positional=True, required=True),),
+    examples=("archive file /data/files/report.pdf", "archive file /data/files/a.jpg --dry-run"),
+    result=FileArchived,
+    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT, ExitCode.BLOCKED),
+    level=Level.OPERATE,
+    changes_data=True,
+    approval=True,
+    queued=True,
+    time_limit=_ITEM_MINUTES,
 )
 
 RUN_CHECKSUM = Command(
@@ -1405,11 +1457,14 @@ COMMANDS: tuple[Command, ...] = (
     STOP_JOB,
     CONT_JOB,
     RETRY_JOB,
+    APPROVE_JOB,
+    REJECT_JOB,
     UNDO_JOB,
     DIR_FILE,  # aquarium:block example
     EXPORT_FILE,  # aquarium:block example
     TYPE_FILE,  # aquarium:block example
     CHECK_FILE,  # aquarium:block example
+    ARCHIVE_FILE,  # aquarium:block example
     RUN_CHECKSUM,  # aquarium:block example
     DIR_EXCLUSION,  # aquarium:block example
     EXPORT_EXCLUSION,  # aquarium:block example

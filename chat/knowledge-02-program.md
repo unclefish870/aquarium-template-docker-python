@@ -155,7 +155,8 @@ The template code is the reference, and new code copies it (ARC-08). Before writ
 | a tool adapter | `modules/example/adapters/sha256sum.py` with `platform/tools.py` |
 | a table in the external database; a foreign database | `modules/example/adapters/sql_run_history.py`; `sql_foreign_catalog.py` |
 | a job with items | `modules/example/application/use_cases/checksum_files.py` |
-| a waiting approval | `modules/example/domain/pending_approval.py` |
+| a job that waits for a person's approval | `modules/example/application/use_cases/archive_file.py` |
+| a request that waits as data of the program | `modules/example/domain/pending_approval.py` |
 | a module's settings | `modules/example/application/settings.py` |
 | a call to another service | `modules/connections/adapters/http_outside.py` with `platform/outgoing.py` |
 | a catalog command, its rendering, its texts | `catalog/commands.py`, `entrypoints/cli/render*.py`, `config/frontend/i18n/en.json` |
@@ -1647,6 +1648,7 @@ CLI-04 and CLI-10.
 | `versioned` | several people may change the record | `version` in the use case, `If-Match`, 412 (UI-18) |
 | `long` | no job, but a command line call may take more than ten seconds | the request watch gives the command line 600 seconds; the web and the API keep their ten |
 | `queued`, `time_limit`, `repeatable`, `retries`, `exclusive` | it can run longer than a request, or transfers more than 10 MiB | a job (§7, DAT-10) |
+| `approval` | a person must confirm the job's work or enter a code for it | `approval` in the use case, the job waits, `approve job` and `reject job` (§7, DAT-10) |
 | `schedulable` | a schedule may run it | never with a secret argument or for the one who asks (DAT-16) |
 | `calls_per_minute` | it is expensive to answer | 429 with `Retry-After` per account |
 | `reauthenticate` | the password must be confirmed first in the web and the API | never through an access from outside (SEC-09) |
@@ -1717,7 +1719,7 @@ words ("Invalid input"), never a traceback, never a secret. Guide: [guide-comman
 | must answer at once but may take more than ten seconds on the command line (an administrator's migration, a test call that waits for a service) | `long=True`; in the web and the API it still has ten seconds, so a heavy read is made cheap (an index, a page, a value a job computed) or becomes a job |
 | can run longer than a request, or moves more than 10 MiB to or from a service | `queued=True`: a job; the CLI waits, the API answers `202` with the job, a dry run answers at once |
 | many items of the same kind (files, rows) | a **task**: `run <task>`, items listed one at a time, each atomic and idempotent, failed items retried with `retry job` |
-| must wait for a person (a TAN, an approval) | **program data** with `submit` and `approve`/`reject`; only the approval queues the job |
+| must wait for a person (a TAN, an approval) | a `queued` command marked `approval`: the job waits without a process until `approve job` or `reject job`; **program data** with `submit` and `approve`/`reject` when the request itself is something the program works with |
 | repeats at times | a `schedulable` command; the user makes the schedule (`new schedule`), never the code |
 
 Every job is a child process of the worker process, with a fair slot, its output kept, a time limit and a clean stop
@@ -1802,7 +1804,7 @@ All in the dev container through `scripts/dev`:
 | UI-18 | The HTTP API generated from the catalog; versions, pages, jobs, the access from outside |
 | UI-19 | Every upload and download through `transfer` and its purposes |
 | UI-20 | Calls to other services only through `outgoing`, set up in the app |
-| DAT-10 | One queue, jobs in child processes, tasks with items, waiting approvals as data |
+| DAT-10 | One queue, jobs in child processes, tasks with items, a job that waits for approval |
 | DAT-16 | Schedules as data, cron strings, only `schedulable` commands |
 
 All in [rules-cli.md](references/rules-cli.md), [rules-server.md](references/rules-server.md) and
@@ -2536,10 +2538,29 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   in either direction (UI-20), is a job (UI-18): web and MCP workers refuse streaming outgoing transfers with
   `outgoing_stream_in_request`.
 - In the memory emergency mode new jobs start one at a time (from stage 1) or not at all (stage 3, CTR-16).
-- **Work that waits for approval:** a job ends; it has no state "waiting for a person". Work that needs a decision
-  before it runs (such as a payment waiting for a TAN, or a release someone approves) is modeled as data of the
-  program in two commands, using the verbs of CLI-04 (for example `submit <object>` and `approve <object> <id>` /
-  `reject <object> <id>`):
+- **One job that waits for approval:** a queued command marked `approval` in the catalog asks a person before it does
+  its work, and Aquarium Core keeps the question. Never a job that sleeps until somebody answers:
+  - The use case takes the argument `approval`. Without one it checks and prepares, changes nothing, and raises
+    `ApprovalNeededError` with the question (a text below `approval.`), whether the person must enter something
+    (`needs_input`), and how long it waits (`valid_for`, 24 hours by default). The job is then `waiting`: its process
+    has ended, it holds no slot, and it survives restarts and updates.
+  - `approve job <id> --request <question>` puts it back into the queue in one conditional `UPDATE`, so that of two
+    approvals exactly one counts; `--input` hands over what was asked for, stored sealed and never shown or logged.
+    `reject job <id>` stops the job. An approval for an earlier question, or after its time, is refused; a question
+    nobody answered in time stops the job. The ID of a question is long and random, and every question has a new one.
+  - Approved, the use case runs again **from its start** and checks everything again. The approval counts for one run:
+    after a crash, a retry or `cont job`, or when the input was wrong, the job asks again. What the first run started
+    outside is found again by its record or a key, never kept in the process.
+  - The job's own account decides, administrators and the terminal every job, and only who may run the command itself;
+    never a call through an access from outside or an AI agent, which may have asked for the work.
+  - The status page and the job's page show the question. The event `job_waiting` notifies by default (UI-16). In the
+    API a waiting job keeps the state `queued` and has `approval` filled.
+  - A task with items cannot ask, since its items run side by side: ask in a command of its own before it.
+  - Reference in the example module: `archive_file.py` (`archive file`).
+- **A request that waits as data of the program:** when the waiting thing is itself something the program works with
+  (several people decide, it is listed, searched or changed while it waits, it waits for weeks, or it exists without a
+  job), it is modeled as data of the program in two commands, using the verbs of CLI-04 (for example
+  `submit <object>` and `approve <object> <id>` / `reject <object> <id>`):
   - `submit` writes a row in the module's own database (`program.sqlite` or the program's external database, DAT-03,
     DAT-13) with a long random unique ID (never a counter), an expiry time and an internal state (`waiting`) that no
     command argument can set; it answers with the ID.
@@ -2558,7 +2579,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
     library, the job keeps that session open and asks the service in short steps until it answers or `time_limit`
     ends. Nothing of the session is stored, pickled or handed to another process; a stop, the time limit or a
     restart ends it, the command is never `repeatable`, and the person starts again. A decision made in the program
-    itself stays `submit` and `approve`.
+    itself is one of the two ways above.
 
 **Why.** Containers are stopped and restarted by updates, NAS reboots and users. One queue makes every way of starting
 work behave the same; child processes keep a crashed or runaway job from taking the web interface with it.
@@ -2568,8 +2589,11 @@ such as Celery or Huey": a second system next to the jobs and the database (STK-
 server": one stuck job slows every request. "A fixed number of jobs, and a limit per account": a fixed number is
 wrong for every host but one, and a limit per account leaves slots empty or makes others wait until one account is
 done. "The database backend of `django-tasks-db`": a second queue in the ORM and a worker without process groups.
-"A job that pauses and waits for human input": a child process would sit idle or block a slot for hours and lose its
-state on a restart; a waiting decision is program data, and only the approval queues the job.
+"A job process that pauses until a person answers": it would sit idle or block a slot for hours and lose its state on
+a restart; a waiting job has no process and runs again from its start. "Every waiting decision as a table of the
+module": each program built the random ID, the expiry, the one conditional `UPDATE` and the page again, for one
+question of one job. "Take the answer as an argument of the first call": the question is often known only once the
+work was prepared, and the answer would be stored in clear with the job's arguments.
 
 ---
 
@@ -3447,8 +3471,8 @@ How work that outlasts a request is built: a queued command, a task with items, 
 and what it records at its end, work that waits for a person, and commands a schedule may run. Not binding by itself;
 the rules are DAT-10 and DAT-16 in `rules-jobs.md`. The queue, the job processes, the slots, the fair order, the
 output and the stop are built; a module only says what its work is. References in the template: `check file`
-(a queued command), `run checksum` (a task), `PendingApproval` and `DecideApproval` (a waiting approval), all in the
-module `example`.
+(a queued command), `archive file` (a job that waits for an approval), `run checksum` (a task), `PendingApproval` and
+`DecideApproval` (a request that waits as data), all in the module `example`.
 
 ## 1. Which kind of work
 
@@ -3457,7 +3481,8 @@ module `example`.
 | Can it take longer than a request (ten seconds), or move more than 10 MiB to or from a service? | `queued=True`, otherwise a plain command; `long=True` gives only a command line call up to ten minutes; in the web and the API every request has ten seconds, so a heavy read there is made cheap or a job |
 | Is it the same step over many things (files, rows, records of a service)? | a **task** with items: `run <task>` |
 | Is it one piece of work on one object (send this invoice, check this file)? | a **queued command** on that object: `send invoice 2026-114` |
-| Must a person decide before it runs? | **program data** with `submit` and `approve`/`reject`; the approval queues the job (§5) |
+| Must a person confirm this one piece of work, or enter a code for it? | a queued command marked `approval`; the job waits (§5) |
+| Is the waiting request itself something the program works with (several approvers, a list, weeks)? | **program data** with `submit` and `approve`/`reject`; the approval queues the job (§5) |
 | Should it run at times? | mark it `schedulable`; the user makes the schedule (§6) |
 
 The CLI waits for a job and shows its result as if it ran at once, with the same exit code; Ctrl+C stops it. The API
@@ -3576,8 +3601,40 @@ noun (`checksum`, `reminder`, `import`), checked like any object type (CLI-10).
 
 ## 5. Work that waits for a person
 
-A job ends; it never waits for an approval, a TAN or a release. Work that needs a decision first is data of the
-module with two commands of the verbs of CLI-04:
+**One job asks one question** (DAT-10). The catalog entry is a queued command with `approval=True` and
+`ExitCode.BLOCKED` among its exit codes; the use case gets the approval as an argument:
+
+```python
+class PayInvoice:
+    """`pay invoice`: sends the payment once a person entered the code of the bank."""
+
+    def __call__(
+        self, number: str, *, approval: Approval | None = None, dry_run: bool = False
+    ) -> InvoicePaid:
+        invoice = self._store.get(number)               # checked in every run, also the approved one
+        report = InvoicePaid(invoice.number, invoice.total)
+        if dry_run:
+            return report                               # a dry run asks nobody
+        order = self._bank.prepare(invoice, key=f"invoice-{number}")   # the same key: the same order
+        if approval is None or not self._bank.confirm(order, approval.input):
+            raise ApprovalNeededError(
+                "pay_invoice", needs_input=True, valid_for=timedelta(minutes=10), number=number
+            )
+        return replace(report, paid=True)
+```
+
+- The question is the text `approval.pay_invoice` in every language, with the values as placeholders. It says what
+  happens on approval and, with `needs_input`, what to enter. Whoever may see the jobs sees it, as
+  the job's arguments; never put a secret in it.
+- The approved run starts from the beginning, in a new process. Whatever the first run did outside is found again by a
+  key or a record, as with every repeated job; nothing in memory survives.
+- A wrong input raises `ApprovalNeededError` again: the job asks once more, with a new ID.
+- `approve job`, `reject job`, the expiry, the page and the notification are built; the module adds nothing.
+- Only `ApprovalNeededError` of a command marked `approval` lets a job wait; from another command or an item of a task it
+  is a failure.
+
+**The request is data of its own**: several people decide, it is listed, searched or changed while it waits, it waits
+for weeks, or no job belongs to it yet. Then the module has two commands of the verbs of CLI-04:
 
 1. **`submit <object>`** writes a request in the module's own database with a long random ID (never a counter), an
    expiry and the state `waiting`, which no argument can set; it answers with the ID.
@@ -3637,7 +3694,7 @@ audit log. Never Celery, Huey, RQ, a thread, `asyncio.run` in a job, or a loop t
 
 | Level | What |
 | --- | --- |
-| unit | `items` for a few inputs (also an empty one and one the arguments refuse); `process` for each outcome, the dry run, the second call on the same item; the state machine of an approval with every allowed and refused move |
+| unit | `items` for a few inputs (also an empty one and one the arguments refuse); `process` for each outcome, the dry run, the second call on the same item; the state machine of a request with every allowed and refused move; a command that asks: without approval nothing changed, with it the work is done, a wrong input asks again, the dry run asks nobody |
 | contract | the store's conditional change: of two decisions at once, exactly one wins |
 | integration | `run <task>` through `cli(...)` with a small input: the exit code, the counts, `retry job` after a failed item, `--dry-run` changes nothing |
 | automatic | the catalog's flags (a queued command without secret, a schedulable one acting for no one), the job runner's own tests |
@@ -5938,7 +5995,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | a connection to another service, a webhook | inside | `core.sqlite` (UI-20) | how the program reaches out |
 | a schedule, a job, its status, duration and exit code | inside | `core.sqlite` | the program's own work |
 | a job's result file, a generated report | outside | `/data/<folder>/` | made for the user |
-| a request that waits for an approval | inside | `program.sqlite` | the program's own work in progress (DAT-10) |
+| a request that waits for an approval and is data of its own (one job's question is kept with the job) | inside | `program.sqlite` | the program's own work in progress (DAT-10) |
 | the audit log, events, metrics | inside | `core.sqlite` | the program's records about itself |
 | a search index over the module's own records (its rules, its bookkeeping) | inside | FTS5 table in `program.sqlite` | derived from program data |
 | a note, an invoice, a customer, a booking the user writes | outside | external database (block `external-db`), or files under `/data` | the user's content |

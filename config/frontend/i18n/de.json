@@ -25,6 +25,7 @@
     "secret_again": "{name} (wiederholen):",
     "next_page": "Weiter auf der nächsten Seite: --after {after}",
     "job_waiting": "Job {job} wartet in der Warteschlange auf andere Jobs; Strg+C nimmt ihn heraus.",
+    "job_asks": "Job {job} wartet auf eine Freigabe: {question}",
     "job_retry": "Job {job} ist gescheitert und wird gleich erneut versucht (Versuch {attempt}); Strg+C nimmt ihn heraus.",
     "restarted": "Der Befehl wurde unterbrochen und startet neu (Anfrage-Kennung {request_id}); eine Änderung, die er schon gemacht hat, macht er nicht noch einmal.",
     "job_stopped": "Job {job} wurde angehalten.",
@@ -177,6 +178,13 @@
         "path": "die Datei"
       }
     },
+    "archive_file": {
+      "summary": "eine Datei nach Freigabe ins Archiv verschieben",
+      "description": "Verschiebt eine Datei aus /data/files nach /data/files/archive. Der Job wartet, bis ihn eine Person mit approve job freigibt und den Namen der Datei eingibt. Eine vorhandene Datei wird nie ersetzt. Beispielbefehl der Vorlage für Arbeit, die eine Person zuerst freigibt.",
+      "arguments": {
+        "path": "die Datei"
+      }
+    },
     "migrate_external": {
       "summary": "die externe Datenbank migrieren",
       "description": "Spielt die Revisionen dieser Version ein, die der externen Datenbank des Programms fehlen, nach einer Sicherung; --dry-run nennt sie nur. PostgreSQL und SQLite nehmen einen gescheiterten Lauf ganz zurück; MariaDB und MySQL behalten, was vor dem Fehler fertig war. Bei PostgreSQL und SQLite tut der Start das selbst, außer external_db.migrate steht auf command."
@@ -223,6 +231,22 @@
     "retry_job": {
       "summary": "die fehlgeschlagenen Elemente eines Jobs wiederholen",
       "description": "Setzt die fehlgeschlagenen Elemente eines Jobs wieder auf offen und verarbeitet sie erneut, zusammen mit allen offenen Elementen.",
+      "arguments": {
+        "job": "die Jobnummer"
+      }
+    },
+    "approve_job": {
+      "summary": "einen wartenden Job freigeben",
+      "description": "Gibt die Frage frei, mit der ein Job wartet, und stellt den Job wieder in die Warteschlange, wo sein Befehl mit der Freigabe erneut läuft. type job zeigt die Frage und ihre ID. Eine Freigabe gilt für einen Lauf; eine für eine andere Frage oder nach Ablauf der Zeit wird abgelehnt. Wer den Befehl des Jobs ausführen darf, gibt eigene Jobs frei, Admins und das Terminal jeden Job, nie ein Zugang von außen oder ein KI-Agent.",
+      "arguments": {
+        "job": "die Jobnummer",
+        "request": "die ID der Frage, wie type job sie zeigt",
+        "input": "was die Frage einzugeben verlangt; es wird nicht gezeigt oder aufbewahrt, bleibt aber im Verlauf der Shell"
+      }
+    },
+    "reject_job": {
+      "summary": "einen wartenden Job ablehnen",
+      "description": "Lehnt die Frage ab, mit der ein Job wartet: Der Job wird angehalten, und nichts davon läuft. cont job fragt erneut. Einen Job darf ablehnen, wer ihn auch freigeben darf.",
       "arguments": {
         "job": "die Jobnummer"
       }
@@ -973,6 +997,8 @@
       "recorded": "Festgehalten: {sha256} ({time})",
       "found": "Jetzt:        {sha256}"
     },
+    "archived": "{path} liegt jetzt unter {archived}.",
+    "would_archived": "{path} käme nach der Freigabe nach {archived}.",
     "exclusion": {
       "none": "Es gibt keine Ausnahmen.",
       "made": "angelegt von {owner} am {time}",
@@ -1003,6 +1029,7 @@
     "none": "Es gibt keine Jobs.",
     "state": {
       "queued": "wartend",
+      "waiting": "wartet auf Freigabe",
       "running": "läuft",
       "interrupted": "unterbrochen",
       "stopped": "angehalten",
@@ -1020,6 +1047,12 @@
     "failures": "Fehlgeschlagene Elemente:",
     "failure": "{item}: {message}",
     "error": "Fehler: {message}",
+    "waits_until": "Wartet bis {time} auf eine Antwort.",
+    "approve": "approve job {job} --request {request} gibt ihn frei.",
+    "approve_input": "approve job {job} --request {request} --input \"…\" gibt ihn frei.",
+    "reject": "reject job {job} lehnt ihn ab.",
+    "approved": "Job {job} ist freigegeben und steht wieder in der Warteschlange.",
+    "rejected": "Job {job} ist abgelehnt und angehalten.",
     "attempts": "Gescheiterte Versuche davor:",
     "attempt": "Versuch {attempt}, {time}: {message}",
     "output": "Ausgabe:",
@@ -1035,9 +1068,13 @@
     "stop": {
       "running": "Job {job} hält nach den Elementen an, an denen er gerade arbeitet.",
       "interrupted": "Job {job} ist als angehalten markiert.",
-      "queued": "Job {job} wird aus der Warteschlange genommen."
+      "queued": "Job {job} wird aus der Warteschlange genommen.",
+      "waiting": "Job {job} ist angehalten; er wartet nicht mehr auf eine Freigabe."
     },
     "hint_undo": "undo job {job} nimmt die Änderungen zurück."
+  },
+  "approval": {
+    "archive_file": "{file} ins Archiv verschieben? Zum Freigeben den Namen der Datei eingeben."
   },
   "undo": {
     "nothing": "Job {job} hat keine Änderungen, die rückgängig zu machen wären.",
@@ -1087,6 +1124,7 @@
     "title": "{program}: {event}",
     "event": "{event}: {details}",
     "job_finished": "Job {job} ({task}) ist {state}: {done} erledigt, {skipped} übersprungen, {failed} fehlgeschlagen, {pending} offen.",
+    "job_waiting": "Job {job} ({command}) wartet auf eine Freigabe.",
     "backup_failed": "Die Sicherung {backup} ist fehlgeschlagen: {error}",
     "backup_created": "Die Sicherung {backup} wurde angelegt: {files, plural, one {# Datei} other {# Dateien}}.",
     "backup_restored": "Die Sicherung {backup} wurde wiederhergestellt; der Stand davor liegt in {safety_backup}.",
@@ -1100,6 +1138,7 @@
     "name": {
       "unexpected_error": "unerwarteter Fehler",
       "job_finished": "Job beendet",
+      "job_waiting": "Job wartet auf Freigabe",
       "backup_failed": "Sicherung fehlgeschlagen",
       "backup_created": "Sicherung angelegt",
       "backup_restored": "Sicherung wiederhergestellt",
@@ -1221,6 +1260,13 @@
     "error_unknown": "Kein Fehler hat die ID {given}, oder die Ereignistabelle behält ihn nicht mehr (log.events_keep_days).",
     "job_not_running": "Job {job} läuft nicht; er ist {state}.",
     "job_queued": "Job {job} wartet bereits in der Warteschlange.",
+    "job_waiting": "Job {job} wartet auf eine Freigabe; approve job {job} oder reject job {job} beantwortet sie.",
+    "job_not_waiting": "Job {job} wartet auf keine Freigabe; sie wurde schon beantwortet, er ist beendet oder hat nie gefragt.",
+    "job_request_changed": "Job {job} stellt inzwischen eine andere Frage; type job {job} zeigt sie.",
+    "job_approval_late": "Die Zeit für die Freigabe von Job {job} ist abgelaufen.",
+    "job_input_missing": "Job {job} braucht mit der Freigabe eine Eingabe; die Frage sagt, welche.",
+    "job_rejected": "Eine Person hat den Job abgelehnt; nichts davon ist gelaufen.",
+    "job_approval_expired": "Niemand hat den Job rechtzeitig freigegeben; nichts davon ist gelaufen.",
     "job_restored": "Durch eine Wiederherstellung angehalten: Der Job kam mit den Daten der Sicherung zurück und läuft nicht von selbst.",
     "job_running": "Job {job} läuft. Halten Sie ihn mit stop job {job} an oder warten Sie, bis er endet.",
     "job_task_unknown": "Job {job} gehört zur Aufgabe {task}, die diese Programmversion nicht hat.",
@@ -1406,7 +1452,8 @@
     "document_only_preference": "Das übernimmt nur import preference.",
     "approval_not_found": "Keine Anfrage hat die ID {approval}.",
     "connection_host_key_invalid": "Der Host-Key von {connection} ist nicht gültig: --host-key nur für einen SFTP-Server, eine Zeile wie ssh-keyscan sie zeigt, zum Beispiel ssh-ed25519 AAAA….",
-    "connection_secret_docker_only": "Der private Schlüssel von {connection} ist eine Datei: Geben Sie ihn als Docker-Secret connection_{connection} an, nie in der App."
+    "connection_secret_docker_only": "Der private Schlüssel von {connection} ist eine Datei: Geben Sie ihn als Docker-Secret connection_{connection} an, nie in der App.",
+    "approval_needed": "Das muss zuerst freigegeben werden."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -1427,6 +1474,8 @@
     "stop": "einen laufenden Job abbrechen",
     "cont": "einen Job fortsetzen",
     "retry": "die fehlgeschlagenen Elemente eines Jobs wiederholen",
+    "approve": "freigeben, was auf eine Entscheidung wartet",
+    "reject": "ablehnen, was auf eine Entscheidung wartet",
     "hold": "einen Zeitplan zurückhalten",
     "unhold": "einen zurückgehaltenen Zeitplan wieder laufen lassen",
     "undo": "die Änderungen eines Jobs rückgängig machen",
@@ -1439,7 +1488,8 @@
     "shell": "die interaktive Shell starten",
     "mcp": "den MCP-Server starten",
     "manage": "Django-Verwaltung",
-    "check": "Objekte gegen ihre Regeln prüfen, ohne sie zu ändern"
+    "check": "Objekte gegen ihre Regeln prüfen, ohne sie zu ändern",
+    "archive": "ein Objekt aus dem Alltag nehmen"
   },
   "web": {
     "skip": "Zum Inhalt springen",
@@ -1852,6 +1902,7 @@
       "no_jobs": "Kein Job läuft oder wartet.",
       "interrupted": "Unterbrochene Jobs",
       "interrupted_hint": "Diese Jobs endeten, ohne fertig zu werden, zum Beispiel weil der Container stoppte.",
+      "waiting": "Warten auf Freigabe",
       "all_jobs": "Alle Jobs",
       "backup": "Letzte Sicherung",
       "last_backup": "{name}, angelegt {time}, in {folder}",
@@ -1917,6 +1968,11 @@
       "stop": "Anhalten",
       "cont": "Fortsetzen",
       "retry": "Fehlgeschlagene wiederholen",
+      "approve": "Freigeben",
+      "reject": "Ablehnen",
+      "input": "Eingabe",
+      "until": "Wartet bis {time} auf eine Antwort.",
+      "asks": "Wartet auf Freigabe",
       "continued": "Job {job} steht wieder in der Warteschlange.",
       "retried": "Die fehlgeschlagenen Elemente von Job {job} laufen noch einmal.",
       "more": "Ältere Jobs zeigen",
@@ -3006,6 +3062,7 @@
   "mcp": {
     "queued": "Job {job} steht in der Warteschlange. Fragen Sie in etwa {seconds, plural, one {# Sekunde} other {# Sekunden}} mit type_job {job} nach; nach seinem Ende zeigt es das Ergebnis.",
     "job_running": "Der Job ist noch nicht zu Ende; fragen Sie in etwa {seconds, plural, one {# Sekunde} other {# Sekunden}} erneut.",
+    "job_waiting": "Der Job wartet auf die Freigabe einer Person; Sie können sie nicht geben. Nennen Sie dem Benutzer die Frage: Er beantwortet sie in der Weboberfläche oder mit approve job im Terminal. Fragen Sie type_job danach erneut.",
     "preview": "Noch ist nichts geändert: so sähe es aus. Zeigen Sie es dem Benutzer und rufen Sie das Werkzeug mit yes: true erneut auf, um es auszuführen.",
     "export_too_large": "Die Datei {file} hat {size, plural, one {# Byte} other {# Bytes}}, mehr als die {maximum}, die eine Antwort mitnimmt. Grenzen Sie den Export mit seinen Optionen ein oder lesen Sie die Liste seitenweise mit ihrem dir-Werkzeug; die Datei wartet einige Minuten auf die Weboberfläche oder die CLI.",
     "export_gone": "Die Datei {file} wurde schon übergeben oder ist gelöscht; exportieren Sie erneut.",

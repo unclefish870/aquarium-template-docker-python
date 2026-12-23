@@ -270,7 +270,9 @@ class Caller:
         attachment, note = self._attachment(command, outcome)
         if note:
             notes.append(note)
-        if isinstance(outcome, JobDetails) and outcome.job.ended is None:
+        if isinstance(outcome, JobDetails) and outcome.job.approval is not None:
+            notes.append(self.translator.text("mcp.job_waiting"))
+        elif isinstance(outcome, JobDetails) and outcome.job.ended is None:
             notes.append(
                 self.translator.text("mcp.job_running", job=outcome.job.id, seconds=POLL_SECONDS)
             )

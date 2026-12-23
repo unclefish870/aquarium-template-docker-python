@@ -249,6 +249,35 @@ def test_a_long_command_answers_its_job_and_type_job_its_result(agents: Agents) 
     assert result["name"].endswith(BACKUP_ENDINGS)
 
 
+# aquarium:begin block example
+def test_an_agent_learns_that_a_person_has_to_approve_its_job(
+    agents: Agents, paths: AppPaths
+) -> None:
+    """DAT-10: the agent starts the work and sees the question, but no tool answers it."""
+    (paths.data / "files").mkdir(parents=True, exist_ok=True)
+    file = paths.data / "files" / "report.pdf"
+    file.write_bytes(b"report")
+    operate = agents.call("operate")
+    queued = operate("archive_file", path=str(file))
+    assert not queued.is_error, _texts(queued)
+    assert queued.structured_content is not None
+    job = queued.structured_content["job"]
+    deadline = time.monotonic() + 30
+    while True:
+        answer = operate("type_job", job=job)
+        assert answer.structured_content is not None
+        if (asked := answer.structured_content["job"]["approval"]) is not None:
+            break
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert (asked["question"], asked["params"]) == ("archive_file", {"file": "report.pdf"})
+    assert "you cannot give it" in _texts(answer)[-1]
+    refused = agents.call("admin")("approve_job", job=job, request=asked["id"], input="report.pdf")
+    assert refused.is_error
+    assert file.exists()
+
+
+# aquarium:end block example
 def test_an_export_comes_with_its_ended_job_once(agents: Agents) -> None:
     read = agents.call("read")
     queued = read("export_job")

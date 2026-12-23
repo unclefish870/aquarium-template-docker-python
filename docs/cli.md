@@ -53,8 +53,11 @@ The verbs the commands of this program use, from the fixed verbs of the CLI and 
 | `stop` | cancel a running job |
 | `cont` | continue a job |
 | `retry` | retry the failed items of a job |
+| `approve` | approve what waits for a decision |
+| `reject` | reject what waits for a decision |
 | `undo` | reverse the changes of a job |
 | `check` | check objects against their rules without changing them |
+| `archive` | take an object out of everyday use |
 | `run` | start a defined task as a job |
 | `new` | create an object |
 | `ren` | rename an object |
@@ -728,7 +731,7 @@ List the jobs.
 Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; cont job continues it.
 
 ```text
-aquarium dir job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--limit <integer>] [--after <text>] [--ended-after <text>] [--ended-before <text>]
+aquarium dir job [--status queued|waiting|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--limit <integer>] [--after <text>] [--ended-after <text>] [--ended-before <text>]
 ```
 
 | Argument | Meaning |
@@ -746,6 +749,7 @@ Examples:
 ```text
 aquarium dir job
 aquarium dir job --status failed
+aquarium dir job --status waiting
 aquarium dir job --status failed --ended-after 2026-10-29T13:00 --ended-before 2026-10-29T14:00
 aquarium dir job --limit 5 --json
 aquarium dir job --limit 5 --after aQAAAAI0Mg
@@ -763,7 +767,7 @@ Export the jobs as CSV.
 Writes every row of dir job, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
-aquarium export job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--ended-after <text>] [--ended-before <text>]
+aquarium export job [--status queued|waiting|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--ended-after <text>] [--ended-before <text>]
 ```
 
 | Argument | Meaning |
@@ -892,6 +896,61 @@ Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `130`. Permission level: `op
 Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium retry job --help --json` shows the schema.
+
+### `approve job`
+
+Approve a job that waits.
+
+Approves the question a job waits with and puts the job back into the queue, where its command runs again with the approval. type job shows the question and its ID. An approval counts for one run; one for another question or after its time is refused. Who may run the job's command approves their own jobs, administrators and the terminal every job, never an access from outside or an AI agent.
+
+```text
+aquarium approve job <job> --request <text> [--input <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<job>` | the job number |
+| `--request` | the ID of the question, as type job shows it |
+| `--input` | what the question asks to enter; it is not shown or kept, but stays in the shell history |
+
+Examples:
+
+```text
+aquarium approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw
+aquarium approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw --input report.pdf
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium approve job --help --json` shows the schema.
+
+### `reject job`
+
+Reject a job that waits.
+
+Rejects the question a job waits with: the job is stopped, and nothing of it runs. cont job asks again. The same people may reject a job who may approve it.
+
+```text
+aquarium reject job <job>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<job>` | the job number |
+
+Examples:
+
+```text
+aquarium reject job 3
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium reject job --help --json` shows the schema.
 
 ### `undo job`
 
@@ -1027,6 +1086,33 @@ aquarium check file /data/files/report.pdf --json
 Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium check file --help --json` shows the schema.
+
+### `archive file`
+
+Move a file into the archive, once approved.
+
+Moves a file of /data/files into /data/files/archive. The job waits until a person approves it with approve job and types the file's name. An existing file is never replaced. Example command of the template, for work a person approves first.
+
+```text
+aquarium archive file <path>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<path>` | the file |
+
+Examples:
+
+```text
+aquarium archive file /data/files/report.pdf
+aquarium archive file /data/files/a.jpg --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium archive file --help --json` shows the schema.
 
 ### `run checksum`
 

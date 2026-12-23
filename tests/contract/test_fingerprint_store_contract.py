@@ -89,3 +89,13 @@ def test_the_rows_lie_in_the_program_database(tmp_path: Path) -> None:
     with closing(live(core)) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert "file_fingerprint" not in tables
+
+
+def test_a_record_follows_its_file(store: FingerprintStore) -> None:
+    store.put(_fingerprint())
+    store.put(_fingerprint("/data/files/archive/a.txt", digest="b" * 64))
+    store.move("/data/files/a.txt", "/data/files/archive/a.txt")
+    assert store.get("/data/files/a.txt") is None
+    assert store.get("/data/files/archive/a.txt") == _fingerprint("/data/files/archive/a.txt")
+    store.move("/data/files/none.txt", "/data/files/archive/a.txt")  # nothing to move
+    assert store.get("/data/files/archive/a.txt") == _fingerprint("/data/files/archive/a.txt")

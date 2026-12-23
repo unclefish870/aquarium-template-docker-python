@@ -21,6 +21,7 @@ from app.modules.example import (
     Exclusion,
     ExclusionList,
     ExclusionReport,
+    FileArchived,
     FileCheck,
     FileEntry,
     FileList,
@@ -83,6 +84,20 @@ def render_file_check(check: FileCheck, t: Translator) -> list[str]:
     if check.status is not CheckStatus.INTACT:
         lines.append(t.text("example.check.found", sha256=check.sha256))
     return lines
+
+
+def render_file_archived(report: FileArchived, t: Translator) -> list[str]:
+    """`archive file`: where the file is now, or would be.
+
+    Args:
+        report: The result of `archive file`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    key = "example.archived" if report.changed else "example.would_archived"
+    return [t.text(key, path=report.path, archived=report.archived)]
 
 
 def render_exclusion_list(exclusions: ExclusionList, t: Translator) -> list[str]:
@@ -183,6 +198,7 @@ PROJECT_RENDERERS: dict[str, Callable[[Any, Translator], list[str]]] = {
     "dir_file": render_file_list,  # aquarium:block example
     "type_file": render_file,  # aquarium:block example
     "check_file": render_file_check,  # aquarium:block example
+    "archive_file": render_file_archived,  # aquarium:block example
     "run_checksum": render_job_report,  # aquarium:block example
     "dir_exclusion": render_exclusion_list,  # aquarium:block example
     "new_exclusion": render_exclusion,  # aquarium:block example

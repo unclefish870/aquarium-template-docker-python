@@ -27,6 +27,7 @@ from app.modules.example import (
     ListChecksumRuns,  # aquarium:block example-db
     ListExclusions,
     ListFiles,
+    MoveFileToArchive,
     OpenFile,
     RecordChecksumRun,  # aquarium:block example-db
     SaveFile,
@@ -58,6 +59,7 @@ def wire_example(parts: ProjectParts) -> None:
     fingerprints = DjangoFingerprintStore()
     actions["check_file"] = CheckFile(files, fingerprints)
     shared = parts.paths.data / "files"
+    actions["archive_file"] = MoveFileToArchive(files, fingerprints, shared, shared / "archive")
     parts.restore_checks.append(
         CheckAfterRestore(files, fingerprints, shared, ignored=[shared / MARKER])
     )
