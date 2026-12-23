@@ -197,7 +197,7 @@ def test_a_user_stores_and_replaces_their_entry(
     )
     edit("webmail", secret="second-secret", requester=ADA)
     assert store.open("ada", "webmail") == OpenedSecret("ada", "second-secret")
-    logged = [vars(r) for r in events.records if r.msg == Event.USER_SECRET_CHANGED]
+    logged = [vars(r) for r in events.records if r.msg == Event.VAULT_ENTRY_CHANGED]
     assert [(r["user"], r["need"], r["by"], r["action"]) for r in logged] == [
         ("ada", "webmail", "ada", "stored"),
         ("ada", "webmail", "ada", "replaced"),
@@ -210,7 +210,7 @@ def test_the_terminal_stores_for_the_user_it_names(
 ) -> None:
     EditUserSecret(NEEDS, store, lambda: NOW)("photos", secret="x", user="bob", requester=TERMINAL)
     assert store.open("bob", "photos") == OpenedSecret(None, "x")
-    logged = [vars(r)["by"] for r in events.records if r.msg == Event.USER_SECRET_CHANGED]
+    logged = [vars(r)["by"] for r in events.records if r.msg == Event.VAULT_ENTRY_CHANGED]
     assert logged == ["terminal"]
 
 
@@ -246,7 +246,7 @@ def test_a_user_removes_their_entry_also_one_no_longer_used(
     assert report.secret == UserSecretSummary("webmail", SecretState.MISSING, with_login=True)
     remove("retired", requester=ADA)
     assert list(store.entries) == [("bob", "webmail")]
-    logged = [vars(r)["action"] for r in events.records if r.msg == Event.USER_SECRET_CHANGED]
+    logged = [vars(r)["action"] for r in events.records if r.msg == Event.VAULT_ENTRY_CHANGED]
     assert logged == ["removed", "removed"]
     with pytest.raises(NotFoundError) as refused:
         remove("webmail", requester=ADA)

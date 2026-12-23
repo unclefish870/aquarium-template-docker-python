@@ -146,7 +146,7 @@ def test_an_entry_that_no_longer_decrypts_asks_to_be_stored_again(
         db.execute("UPDATE user_secret SET sealed_secret = randomblob(60)")
     listed = cli("dir", "user-secret", "--user", "ada").stdout
     assert "no longer readable, store it again" in listed
-    assert logged(events, Event.USER_SECRET_UNREADABLE) == {
+    assert logged(events, Event.VAULT_ENTRY_UNREADABLE) == {
         "user": "ada",
         "need": "webmail",
     }
@@ -159,7 +159,7 @@ def test_the_log_file_names_the_entry_but_no_login_and_no_secret(cli: Cli, paths
     assert cli("new", "user", "ada", stdin=PHRASE).code == ExitCode.SUCCESS
     _store(cli, "ada")
     log = "\n".join(path.read_text(encoding="utf-8") for path in paths.logs.glob("*.log"))
-    assert "event=user_secret_changed" in log
+    assert "event=vault_entry_changed" in log
     assert "need=webmail" in log
     assert "arg_login=***" in log
     assert "ada@example.org" not in log

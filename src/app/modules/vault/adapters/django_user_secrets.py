@@ -93,7 +93,7 @@ class DjangoUserSecretStore:
     def _open(self, row: Any, user: str) -> str | None:  # Any (QUA-02): a row of the model
         secret = self._sealer.open(bytes(row.sealed_secret), _bound_to(user, row.name))
         if secret is None:
-            logger.warning(Event.USER_SECRET_UNREADABLE, extra={"user": user, "need": row.name})
+            logger.warning(Event.VAULT_ENTRY_UNREADABLE, extra={"user": user, "need": row.name})
             return None
         self._register(secret)
         return secret

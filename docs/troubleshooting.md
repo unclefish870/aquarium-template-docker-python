@@ -86,7 +86,7 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | a forgotten password | – | `docker exec -it <container> aquarium edit password <name>` |
 | a lost device with the second factor | – | `docker exec <container> aquarium del two-factor <name> --yes`, then set it up again | <!-- aquarium:block two-factor -->
 | `two_factor_unreadable`, the second factors are off | a restore without the key that signs the logins (`web.backup_key` off) on a new computer | the users set their second factor up again | <!-- aquarium:block two-factor -->
-| `user_secret_unreadable`, "Store it again" on the page "My access data" | a restore without the key that signs the logins (`web.backup_key` off) on a new computer | each user stores their access data again | <!-- aquarium:block user-secrets -->
+| `vault_entry_unreadable`, "Store it again" on the page "My access data" | a restore without the key that signs the logins (`web.backup_key` off) on a new computer | each user stores their access data again | <!-- aquarium:block user-secrets -->
 | the app says "No connection to the program – reconnecting …" | the program cannot be reached, for example during a restart | nothing while it restarts; the app loads its data again by itself. If it stays, look at the container's state and log |
 
 ## While it runs

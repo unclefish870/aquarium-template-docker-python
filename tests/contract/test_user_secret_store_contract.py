@@ -128,7 +128,7 @@ def test_without_its_key_an_entry_is_listed_as_unreadable_and_logged(
     other = _django([], key=b"x" * 50)
     assert other.open("ada", "webmail") is None
     assert other.secrets("ada") == (StoredSecret("ada", "webmail", "a", NOW, readable=False),)
-    logged = [r for r in events.records if r.msg == Event.USER_SECRET_UNREADABLE]
+    logged = [r for r in events.records if r.msg == Event.VAULT_ENTRY_UNREADABLE]
     assert logged
     assert (vars(logged[0])["user"], vars(logged[0])["need"]) == ("ada", "webmail")
 

@@ -118,7 +118,7 @@ test. Mandatory events:
   address and its own name,
 - `job_waiting` (the job, its command and the text of its question, never the values) and `job_decided` (`approved`,
   `rejected` or `expired`; never what the person entered; DAT-10),
-- with the block `user-secrets`: `user_secret_changed` and `user_secret_unreadable`, each with the user and the entry's
+- with the block `user-secrets`: `vault_entry_changed` and `vault_entry_unreadable`, each with the user and the entry's
   name, never the login name or the secret (SEC-05).
 
 **Why.** Fixed event names make logs searchable across versions and programs.

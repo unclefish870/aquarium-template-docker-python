@@ -154,7 +154,7 @@ class EditUserSecret:
         if not dry_run:
             self._store.save(owner, name, login=chosen, secret=plain, now=now)
             logger.info(
-                Event.USER_SECRET_CHANGED,
+                Event.VAULT_ENTRY_CHANGED,
                 extra=_fields(owner, name, requester)
                 | {"action": "stored" if before is None else "replaced"},
             )
@@ -198,7 +198,7 @@ class DeleteUserSecret:
             return UserSecretReport(owner, UserSecretSummary.of(name, need, stored))
         self._store.delete(owner, name)
         logger.info(
-            Event.USER_SECRET_CHANGED,
+            Event.VAULT_ENTRY_CHANGED,
             extra=_fields(owner, name, requester) | {"action": "removed"},
         )
         return UserSecretReport(owner, UserSecretSummary.of(name, need, None), changed=True)

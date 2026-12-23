@@ -155,8 +155,8 @@ class Event(StrEnum):
     TWO_FACTOR_UNREADABLE = "two_factor_unreadable"  # aquarium:block two-factor
     RECOVERY_CODE_USED = "recovery_code_used"  # aquarium:block two-factor
     # aquarium:begin block user-secrets
-    USER_SECRET_CHANGED = "user_secret_changed"  # noqa: S105 - an event's name
-    USER_SECRET_UNREADABLE = "user_secret_unreadable"  # noqa: S105 - an event's name
+    VAULT_ENTRY_CHANGED = "vault_entry_changed"
+    VAULT_ENTRY_UNREADABLE = "vault_entry_unreadable"
     # aquarium:end block user-secrets
     ACCESS_CREATED = "access_created"  # aquarium:block external-access
     ACCESS_FIRST_USED = "access_first_used"  # aquarium:block external-access
