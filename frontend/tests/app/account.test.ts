@@ -75,6 +75,24 @@ describe("the user page", () => {
     expect(menu).toContain("My profile");
   });
 
+  it("offers a preference only once its choices are there", async () => {
+    preferences();
+    let answer = (): void => undefined;
+    const later = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    // The first handler only waits; the one of the test server answers after it.
+    server.use(
+      http.get("/api/v1/settings/definition", async () => await later.then(() => undefined)),
+    );
+    const { wrapper } = await mountApp("/account");
+    const theme = () => wrapper.find("select").element as HTMLSelectElement;
+    expect(theme().disabled).toBe(true);
+    answer();
+    await vi.waitFor(() => expect(theme().disabled).toBe(false));
+    expect(theme().value).toBe("dark");
+  });
+
   it("changes the password after confirming the current one", async () => {
     preferences();
     const calls: string[] = [];
