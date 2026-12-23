@@ -13,7 +13,12 @@ from conftest import ROOT
 def test_a_free_port_lies_below_the_ephemeral_range_and_is_never_handed_out_twice() -> None:
     given = [ports.free_port() for _ in range(50)]
     assert len(set(given)) == len(given)
-    assert all(10000 <= port < ports._ephemeral_start() for port in given)
+    assert all(port < ports._ephemeral_start() for port in given)
+
+
+def test_a_browser_opens_every_port_a_test_gets() -> None:
+    """Browsers refuse some ports (`ERR_UNSAFE_PORT`); 10080 is the highest of them."""
+    assert ports._LOWEST > 10080
 
 
 def test_no_test_picks_a_port_for_a_server_of_its_own() -> None:

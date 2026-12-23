@@ -15,7 +15,8 @@ import re
 import socket
 from pathlib import Path
 
-_LOWEST = 10000  # above the ports of known services
+# Above the ports of known services and above 10080, the highest port browsers refuse to open.
+_LOWEST = 10100
 _SLICE = 400  # ports per worker
 
 
