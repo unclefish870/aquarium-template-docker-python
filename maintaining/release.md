@@ -7,8 +7,9 @@ its tag and before it is published ([MAINTAINING.md](../MAINTAINING.md#what-an-a
 
 - A security report or advisory is assessed within 7 days and comes as a patch release with its code steps
   ([SECURITY.md](../SECURITY.md)).
-- A regular package round (Python, npm, the Debian snapshot, the tools) comes about every 3 months, as a minor or
-  patch version; its date is a milestone on GitHub.
+- Packages (Python, npm, the Debian snapshot, the tools) change only in the package check before a release
+  ([below](#2-the-package-check)) or as a security fix. There is no package round of its own: whoever wants one starts
+  a release.
 - Projects made from the template with GitHub get their package updates weekly from Dependabot as well (5 days of
   waiting time, security fixes at once).
 
@@ -19,7 +20,7 @@ SemVer, as for every project (REL-08):
 - **major** (`X.0.0`): existing projects need a code migration, for example the move from Bootstrap 5.3 to
   Bootstrap 6 once Bootstrap 6, BootstrapVueNext and Tabler all carry it;
 - **minor** (`X.Y.0`): new rules, options or building blocks;
-- **patch** (`X.Y.Z`): clarifications and fixes.
+- **patch** (`X.Y.Z`): clarifications and fixes; a release that brings only package updates is one too.
 
 When a number rises, the numbers behind it go back to 0 (after 1.2.4, new rules make 1.3.0). Pre-releases order
 `-alpha.N` before `-beta.N` before `-rc.N` before the release. The owner may make an exception; it is named in the
@@ -64,22 +65,41 @@ files, the change and how to check it, security fixes marked and first. A major 
 becomes a milestone of its own in a project. A project's agent notices the new version at the start of a session,
 proposes it (security first) and carries out the code steps as a step of its own.
 
-## 1. The preparation branch
+## 1. The scope
 
-Before every release comes a preparation branch with its own pull request. It holds at least:
+A release starts when the owner asks for one. Before anything else, the agent shows what it would hold and what is
+still open:
 
-1. **The package check.** Python (`uv tree --outdated --all-groups`, direct and transitive), npm (`npm outdated`),
+1. `python3 scripts/maintain/release_scope.py` prints the pull requests merged on `main` since the last release tag, by
+   their type, whether the code of Aquarium Core changed, and every open issue with its labels. The agent shows the
+   whole list.
+2. The agent asks which open issues are done before the release; the others stay open.
+3. The release gets one issue of its own with the label `release`. It lists the scope: the chosen issues, the issue of
+   the package check and the release branch. The release is planned there, never in a milestone on GitHub, and the pull
+   request of the release branch closes it.
+4. Then the chosen issues are done and merged, each through its own branch and pull request; issues that belong together
+   share one ([MAINTAINING.md](../MAINTAINING.md#what-an-agent-may-do-for-a-maintainer)).
+
+## 2. The package check
+
+Before every release, after the scope and the issues chosen there, comes the package check: a labeled issue, a branch
+and a pull request of its own. It holds at least:
+
+1. **What is newer.** Python (`uv tree --outdated --all-groups`, direct and transitive), npm (`npm outdated`),
    the toolchain in `config/build/targets.toml` (the Python patch release by QUA-01, Node, the tools, the browser to
-   Playwright, the Debian snapshot) and the images. One step per package or group that belongs together, 5 days of
-   waiting time, security fixes at once. **Everything that can be updated is updated, majors included, in this
-   branch and tested.** A package stays behind only when another package does not support it yet (a peer or
-   dependency limit), when its waiting time has not passed, or when a package Aquarium provides itself cannot follow
-   yet. "Needs a step of its own" is no reason; an obstacle in Aquarium's own tools (a script, a test, a setting) is
-   fixed, not taken as a reason. What stays behind is named with its reason in the pull request. **Never hold a package
-   back quietly:** every finding and every package decision that is not completely clear-cut (especially any core,
-   self-provided, or major update) is discussed with the maintainer immediately, and anything deferred past the release
-   gets its own labeled issue at once so nothing is ever forgotten. A mirrored image (the base image, uv, PostgreSQL)
-   needs a push to the registry, and with it the owner's confirmation.
+   Playwright, the Debian snapshot) and the images. 5 days of waiting time, security fixes at once. Every update is
+   routine or larger ([packages.md](packages.md#routine-and-larger-updates)):
+   - **Routine updates** are done in this branch and tested, one step per package or group that belongs together. An
+     obstacle in Aquarium's own tools (a script, a test, a setting) is fixed, not taken as a reason to wait.
+   - **Every larger update** gets its own labeled issue at once, with what it needs and why. The agent lists these
+     issues and asks the owner which are done before the release. Those are added to the issue of the release and
+     come like its chosen issues ([the scope](#1-the-scope)), before the release branch; the others stay open.
+
+   What stays behind is named with its reason in the pull request. **Never hold a package back quietly:** every finding
+   and every package decision that is not completely clear-cut (especially any core, self-provided, or major update) is
+   discussed with the maintainer immediately, and anything deferred past the release gets its own labeled issue at once
+   so nothing is ever forgotten. A mirrored image (the base image, uv, PostgreSQL) needs a push to the registry, and
+   with it the owner's confirmation.
 2. **Every open Dependabot alert** of the repository (Security → Dependabot): read, fix, and after the merge check
    that GitHub closed it; otherwise close it with a link to the pull request.
 3. Then `scripts/update_toolchain update`, `scripts/update_toolchain check-released`, `scripts/licenses generate`,
@@ -95,15 +115,17 @@ Before every release comes a preparation branch with its own pull request. It ho
    pre-release, never latest, never offered as a standards update). Then rerun `scripts/update_toolchain check-released`
    to confirm exit 0 before pushing.
 
-How packages are updated is in [packages.md](packages.md).
+How packages are updated is in [packages.md](packages.md). The package check is committed, pushed and merged, and its
+merge run on `main` is green, before the release branch starts.
 
-## 2. The release branch
+## 3. The release branch
 
 The release itself is a commit `chore(release): prepare vX.Y.Z` on its own branch `release-X.Y.Z` with its own pull
 request, never in the same commit or pull request as fixes or features, not even for a small patch. What the release
-contains is on `main` before, through its own pull requests. When a check in the release branch (the gates, the
-end-to-end tests, the checklist) finds a bug, it is fixed in the release branch and goes into the release pull
-request; then only the red test and the stages that never ran are repeated, nothing from the start.
+contains is on `main` before, through its own pull requests. The pull request closes the issue of the release
+(`Closes #<n>`, [the scope](#1-the-scope)). When a check in the release branch (the gates, the end-to-end tests, the
+checklist) finds a bug, it is fixed in the release branch and goes into the release pull request; then only the red
+test and the stages that never ran are repeated, nothing from the start.
 
 1. **Set the version everywhere:** `[standards].version` in `config/build/targets.toml`, `[project].version` in
    `pyproject.toml` (normalized by PEP 440 for a pre-release), `metadata.version` in the `SKILL.md` of every skill in
@@ -136,7 +158,7 @@ request; then only the red test and the stages that never ran are repeated, noth
      and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
      of the template left in tests, parts the setup step should have removed.
 
-## 3. Publishing
+## 4. Publishing
 
 With the owner's confirmation, after the release pull request is merged with squash and merge
 (`gh pr merge <n> --squash --delete-branch`), cleaned up with `python3 scripts/maintain/after_merge.py --pr <n>`, and

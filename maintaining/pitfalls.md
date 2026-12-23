@@ -10,7 +10,7 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   (`installable-app`, `example`), the name "aquarium" (cookies, screenshots). Such places sit between block markers,
   or take the value from the project (`CSRF_COOKIE`, `PROGRAM_NAME`). Only a real probe project with its full gates
   shows these bugs, and the pruned copies of the template's tests do not
-  ([release.md](release.md#2-the-release-branch)): build one before runs on GitHub too.
+  ([release.md](release.md#3-the-release-branch)): build one before runs on GitHub too.
 - **Pruned copies.** `tests/structure/` and `tests/unit/` also run in the pruned copies of `tests/template/`. A test
   against the skills never checks a fixed total, only against the skills that are there; the tests of an optional
   block and their imports sit between its markers. A new test file with block markers runs once in copies with the

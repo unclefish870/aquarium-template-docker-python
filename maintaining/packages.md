@@ -5,12 +5,11 @@ How the packages, tools and images of Aquarium change. The commands are in
 
 ## When packages change
 
-Dependencies change only in the package check of a preparation branch before a release
-([release.md](release.md#1-the-preparation-branch)) or as a security fix. Asking the registries what is newer
-(`uv tree --outdated`, `npm outdated`) is a search for updates and belongs there too. Never hold a package back
-quietly: every finding and every non-obvious package decision (including any held-back, core, or self-provided package)
-is discussed with the maintainer immediately, and anything deferred past the release receives its own labeled issue at
-once.
+Dependencies change only in the package check before a release ([release.md](release.md#2-the-package-check)) or as a
+security fix. Asking the registries what is newer (`uv tree --outdated`, `npm outdated`) is a search for updates and
+belongs there too. Never hold a package back quietly: every finding and every non-obvious package decision (including
+any held-back, core, or self-provided package) is discussed with the maintainer immediately, and anything deferred past
+the release receives its own labeled issue at once.
 
 - A package is added pinned exactly: `scripts/dev uv add <name>==<version>`, in `frontend/`
   `npm install --save-exact <name>@<version>`. It goes into the list of its block in `config/build/blocks.toml` and
@@ -27,7 +26,25 @@ once.
   added, such as a new Playwright browser, a new `sqlite-multiwriter`, or a self-provided wheel), never fall back to
   an upstream source in CI: show `scripts/update_toolchain prerelease v<next>-rc.1`, get the owner's confirmation,
   and run `scripts/update_toolchain prerelease v<next>-rc.1 --confirm` before pushing the pull request
-  ([release.md](release.md#1-the-preparation-branch), [pitfalls.md](pitfalls.md#build-and-toolchain)).
+  ([release.md](release.md#2-the-package-check), [pitfalls.md](pitfalls.md#build-and-toolchain)).
+
+## Routine and larger updates
+
+The package check does the routine updates in its own branch; every larger one gets a labeled issue of its own at once,
+and the owner decides which are done before the release.
+
+- **Routine:** a patch or minor version, or a major version that needs no change of Aquarium's code beyond a few small
+  fixes, with every test green. The note "earlier so, now so" in a skill counts as routine.
+- **Larger**, whatever its version number, as soon as one of these holds:
+  - changes of the code in several places;
+  - a migration or a new API of the package;
+  - a side-by-side layout: the old and the new version installed next to each other;
+  - a new minor version of Python, a new major version of Node.js or a new Debian release of the base image;
+  - a package Aquarium provides itself, or the foundation the program stores its data on (SQLite, sqlite-multiwriter);
+  - a change of rules or skills beyond a note;
+  - another package still blocks it.
+
+An update that looked routine and turns out larger leaves the branch and gets its issue.
 
 ## Security fixes
 

@@ -25,6 +25,15 @@ def test_a_message_in_form_and_without_traces_passes() -> None:
     assert check_commit.problems(GOOD) == []
 
 
+def test_unfinished_work_is_handed_over_in_the_form_of_every_commit() -> None:
+    """MAINTAINING.md, Handing over unfinished work: the example named there passes."""
+    subject = "feat(jobs): add the approval state to the job table"
+    missing = "Unfinished: the page and its tests are missing."
+    rules = " ".join((ROOT / "MAINTAINING.md").read_text(encoding="utf-8").split())
+    assert f'(`{subject}`, then "{missing}")' in rules
+    assert check_commit.problems(f"{subject}\n\n{missing}\n") == []
+
+
 @pytest.mark.parametrize(
     ("message", "problem"),
     [
