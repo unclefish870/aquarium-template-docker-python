@@ -97,3 +97,12 @@ numbers and refuses a pickled row without loading it, the cache lies on a tmpfs 
 write, and nothing else constructs a diskcache Disk."""
 guard = "tests/unit/platform/test_cache_disk.py"
 review = 2027-05-16
+
+[[python_exception]]
+id = "CVE-2026-137940"
+package = "pillow"
+reason = """A crafted image can crash a program that divides with ImageMath; no fixed version exists. No code uses
+ImageMath, and Pillow itself loads it nowhere else. Only in development: the browser tests and scripts/convert.py
+compare screenshots with Pillow; nothing of it is in the image."""
+guard = "tests/structure/test_pillow_advisory.py"
+review = 2027-01-31
