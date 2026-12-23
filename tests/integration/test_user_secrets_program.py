@@ -6,7 +6,6 @@ without one, as a program built with the block `user-secrets` would.
 
 import base64
 import json
-import re
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
@@ -26,7 +25,8 @@ from app.modules.connections import Reach
 from app.modules.connections.adapters.http_outside import caller_of
 from app.modules.vault import OpenedSecret
 from app.project_parts import ProjectParts
-from conftest import ROOT, Run, logged, program_with
+from asking_program import NAMES, asking_program
+from conftest import Run, logged
 from databases import live
 from web_client import PASSWORD, Web, WebFactory
 
@@ -37,29 +37,11 @@ type Cli = Callable[..., Run]
 
 PHRASE = "a long phrase for the test\n"
 SECRET = "not a real password"
-# The section of app_config.yaml: empty in the template, the project's own needs in a program.
-_VAULT = re.compile(r"^vault:\n(?:  .*\n)+", re.MULTILINE)
-NAMES = {"webmail": "Webmail", "photo_service": "Photo service"}
-
-
-def _program(folder: Path, names: dict[str, str]) -> AppPaths:
-    """A copy of the program that asks for the two secrets, with the texts of `names`."""
-    config = (ROOT / "config" / "backend" / "app_config.yaml").read_text(encoding="utf-8")
-    section = _VAULT.search(config)
-    assert section is not None
-    needs = "vault:\n  needs:\n    webmail: {login: true}\n    photo_service: {}\n"
-    paths = program_with(folder, section.group(0), needs)
-    for texts in sorted((paths.program / "config" / "frontend" / "i18n").glob("*.json")):
-        data = json.loads(texts.read_text(encoding="utf-8"))
-        data["user_secrets"]["name"] = names
-        data["user_secrets"]["purpose"] = dict.fromkeys(names, "Signs in for you.")
-        texts.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    return paths
 
 
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
-    return _program(tmp_path, NAMES)
+    return asking_program(tmp_path, NAMES)
 
 
 def _store(cli: Cli, user: str, secret: str = SECRET) -> Run:
@@ -170,7 +152,7 @@ def test_a_need_without_its_texts_or_with_a_wrong_name_stops_the_start(tmp_path:
     from app.bootstrap import Bootstrap  # noqa: PLC0415 - the start of a copy
     from app.entrypoints.application import StartOptions  # noqa: PLC0415 - the start of a copy
 
-    paths = _program(tmp_path, {"webmail": "Webmail"})
+    paths = asking_program(tmp_path, {"webmail": "Webmail"})
     with pytest.raises(ConfigError) as stopped:
         Bootstrap(paths, {}).start(StartOptions(None, None, check_volume=False))
     assert "user_secrets.name.photo_service" in str(stopped.value.params)

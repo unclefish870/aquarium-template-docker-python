@@ -511,7 +511,8 @@ about = "Each user stores their own passwords and tokens for other services, and
 files = [
     "src/app/modules/vault/**", "src/app/entrypoints/cli/render_user_secrets.py", "tests/unit/modules/vault/**",
     "tests/contract/test_user_secret_store_contract.py", "tests/fakes/user_secrets.py",
-    "tests/integration/test_user_secrets_program.py", "frontend/src/user-secrets/**", "frontend/tests/user-secrets/**",
+    "tests/integration/test_user_secrets_program.py", "tests/browser/test_access_data.py",
+    "tests/support/asking_program.py", "frontend/src/user-secrets/**", "frontend/tests/user-secrets/**",
 ]
 texts = [
     "command.dir_user-secret", "command.export_user-secret", "command.edit_user-secret", "command.del_user-secret",

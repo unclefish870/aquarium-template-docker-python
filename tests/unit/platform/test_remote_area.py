@@ -540,6 +540,30 @@ def test_the_sftp_store_never_follows_a_link_and_renames_in_one_step(client: _Cl
         assert file.read() == b"ew"
 
 
+def test_only_a_server_with_links_is_asked_for_every_folder_on_the_way(tmp_path: Path) -> None:
+    class Asked(FolderStore):
+        def __init__(self, root: Path, *, links: bool) -> None:
+            super().__init__(root)
+            self.links = links
+            self.seen: list[str] = []
+
+        def entry(self, path: str) -> RemoteEntry | None:
+            self.seen.append(path)
+            return super().entry(path)
+
+    (tmp_path / "a" / "b").mkdir(parents=True)
+    (tmp_path / "a" / "b" / "c.txt").write_bytes(b"x")
+    with_links, without = Asked(tmp_path, links=True), Asked(tmp_path, links=False)
+    for store in (with_links, without):
+        area = _area(store, writable=False)
+        area.info("a/b/c.txt")
+        assert [str(found.path) for found in area.files_below("a")] == ["a/b/c.txt"]
+    # The walk asks for its first folder only: what a listing showed is no link.
+    assert with_links.seen == ["./a", "./a/b", "./a/b/c.txt", "./a"]
+    assert without.seen == ["./a/b/c.txt"]
+    assert (sftp.SftpStore.links, webdav.WebdavStore.links) == (True, False)
+
+
 def test_a_lost_connection_is_made_again_at_the_next_call(client: _Client) -> None:
     store = _store("scans")
     store.upload("a.txt", [b"abc"], 3)

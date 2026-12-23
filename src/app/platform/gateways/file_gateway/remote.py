@@ -11,7 +11,8 @@ remote area guarantees, whatever the protocol:
   that must be new renames without replacing, so that two writers never both win. On an error the
   part file is removed; one that a killed write left behind goes after a day (`remove_parts`).
 - A symbolic link is never followed: the backends leave links out of every listing and describe a
-  link itself (SFTP `lstat`; WebDAV has none).
+  link itself (SFTP `lstat`; WebDAV has none), and every folder on the way to an entry is looked up
+  first where the server has links, since it would follow one there by itself (`_unlinked`).
 - New names are checked for every file system (`names.py`); existing ones are read as they are.
 - A large write leaves the reserve free where the server tells its free space
   (`StorageCapabilities.free_space`).
@@ -87,12 +88,17 @@ class RemoteStore(Protocol):
     turns into `AdapterError`.
     """
 
+    @property
+    def links(self) -> bool:
+        """Whether the server may have symbolic links, which it follows on the way to an entry."""
+        ...
+
     def entries(self, folder: str) -> list[RemoteEntry]:
         """The files and folders directly inside a folder, links left out."""
         ...
 
     def entry(self, path: str) -> RemoteEntry | None:
-        """One file or folder, never through a link; `None` for a link or anything else."""
+        """One file or folder; `None` for a link itself or anything else."""
         ...
 
     def open(self, path: str, start: int) -> BinaryIO:
@@ -287,13 +293,20 @@ class RemoteArea:
         """Describes one file or folder, `.` the area itself."""
         if str(path) and str(PurePosixPath(path)) == ".":
             with self._failing(path, "file_unreadable"):
-                found = self._backend().entry(self._server(self._prefix))
+                store = self._backend()
+                try:
+                    self._unlinked(store, self._prefix[:-1])
+                    found = store.entry(self._server(self._prefix))
+                except FileNotFoundError:
+                    found = None
             if found is None or not found.folder:
                 raise FileMissingError("folder_missing", path=str(path))
             return _info(PurePosixPath(), found)
         steps = self._steps(path)
         with self._failing(path, "file_unreadable"):
-            found = self._backend().entry(self._server(steps))
+            store = self._backend()
+            self._unlinked(store, steps[:-1])
+            found = store.entry(self._server(steps))
         if found is None:
             raise FileMissingError("file_missing", path=str(path))
         return _info(PurePosixPath(path), found)
@@ -302,18 +315,21 @@ class RemoteArea:
         """The files and folders directly inside a folder, links left out."""
         base = PurePosixPath(folder)
         steps = self._steps(folder, root=True)
-        return [_info(base / item.name, item) for item in self._entries(folder, steps)]
+        entries = self._entries(folder, steps, first=True)
+        return [_info(base / item.name, item) for item in entries]
 
     def files_below(self, folder: FilePath = ".") -> Generator[FileInfo]:
         """Every file below a folder, sorted by path, one at a time, links left out (DAT-08)."""
-        yield from self._walk(PurePosixPath(folder), self._steps(folder, root=True), folder)
+        steps = self._steps(folder, root=True)
+        yield from self._walk(PurePosixPath(folder), steps, folder, first=True)
 
     @contextmanager
     def read(self, path: FilePath, *, start: int = 0, end: int | None = None) -> Iterator[BinaryIO]:
-        """Opens a regular file for reading, from `start` to `end`."""
+        """Opens a regular file for reading, never through a link, from `start` to `end`."""
         steps = self._steps(path)
         with self._failing(path, "file_unreadable"):
             store = self._backend()
+            self._unlinked(store, steps[:-1])
             found = store.entry(self._server(steps))
             if found is None or found.folder:
                 raise FileMissingError("file_missing", path=str(path))
@@ -374,6 +390,7 @@ class RemoteArea:
         *target_folders, target_name = self._steps(target)
         with self._failing(source, "file_unwritable"):
             store = self._backend()
+            self._unlinked(store, source_steps[:-1])
             if store.entry(self._server(source_steps)) is None:
                 raise FileMissingError("file_missing", path=str(source))
             self._make_folders(store, target_folders)
@@ -390,12 +407,13 @@ class RemoteArea:
         steps = self._steps(path)
         with self._failing(path, "file_unwritable"):
             store = self._backend()
-            found = store.entry(self._server(steps))
-            if found is None:
-                return
-            if found.folder:
-                raise AdapterError("file_unwritable", path=str(path))
             try:
+                self._unlinked(store, steps[:-1])
+                found = store.entry(self._server(steps))
+                if found is None:
+                    return
+                if found.folder:
+                    raise AdapterError("file_unwritable", path=str(path))
                 store.remove(self._server(steps))
             except FileNotFoundError:
                 return
@@ -439,7 +457,8 @@ class RemoteArea:
             return 0
         try:
             store = self._backend()
-        except Exception:  # every failure of a server is "away"
+            self._unlinked(store, self._prefix)
+        except Exception:  # every failure of a server is "away", as is a folder behind a link
             return 0
         removed, waiting = 0, [self._prefix]
         while waiting:
@@ -512,19 +531,43 @@ class RemoteArea:
         found = _looked_up(store, self._server((*folders, name)))
         return name if found is not None else new_name(name)
 
-    def _entries(self, folder: FilePath, steps: tuple[str, ...]) -> list[RemoteEntry]:
+    def _unlinked(self, store: RemoteStore, folders: tuple[str, ...]) -> None:
+        """Checks that the folders on the way are folders, not links the server would follow.
+
+        SFTP cannot open a path without following links, so a folder someone on the server swaps
+        for a link between this check and the access is not noticed.
+
+        Raises:
+            FileNotFoundError: One of them is missing, a link or no folder.
+        """
+        if not store.links:
+            return
+        for depth in range(1, len(folders) + 1):
+            path = self._server(folders[:depth])
+            found = store.entry(path)
+            if found is None or not found.folder:
+                raise FileNotFoundError(path)
+
+    def _entries(
+        self, folder: FilePath, steps: tuple[str, ...], *, first: bool
+    ) -> list[RemoteEntry]:
+        """A folder's entries; `first` for one the caller named, not one a listing just showed."""
         with self._failing(folder, "file_unreadable"):
             try:
-                return self._backend().entries(self._server(steps))
+                store = self._backend()
+                if first:
+                    self._unlinked(store, steps)
+                return store.entries(self._server(steps))
             except (FileNotFoundError, NotADirectoryError) as error:
                 raise FileMissingError("folder_missing", path=str(folder)) from error
 
     def _walk(
-        self, base: PurePosixPath, steps: tuple[str, ...], shown: FilePath
+        self, base: PurePosixPath, steps: tuple[str, ...], shown: FilePath, *, first: bool
     ) -> Iterator[FileInfo]:
-        for item in sorted(self._entries(shown, steps), key=lambda entry: entry.name):
+        entries = self._entries(shown, steps, first=first)
+        for item in sorted(entries, key=lambda entry: entry.name):
             if item.folder:  # an error names the folder the caller asked for
-                yield from self._walk(base / item.name, (*steps, item.name), shown)
+                yield from self._walk(base / item.name, (*steps, item.name), shown, first=False)
             else:
                 yield _info(base / item.name, item)
 

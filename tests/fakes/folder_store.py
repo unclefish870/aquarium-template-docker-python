@@ -20,6 +20,8 @@ from app.platform.gateways.file_gateway.remote import RemoteEntry
 class FolderStore:
     """A folder of a server, here on the local disk; every path is relative to `root`."""
 
+    links = True
+
     def __init__(self, root: Path) -> None:
         self.root = root
 
@@ -34,7 +36,7 @@ class FolderStore:
         return found
 
     def entry(self, path: str) -> RemoteEntry | None:
-        """One file or folder, never through a link."""
+        """One file or folder, a link itself left out; links on the way are followed (`lstat`)."""
         target = self._path(path)
         try:
             status = target.lstat()
