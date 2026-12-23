@@ -98,7 +98,7 @@ are in the [FAQ](faq.md#the-stack) and in the [decision records](decisions/READM
 | --- | --- |
 | "Why not FastAPI?" | Django brings accounts, sessions and security middleware that are mature and well known; the business logic lives outside it, in use cases the CLI, the API and the jobs share |
 | "A database server is the safer choice inside." | inside, SQLite with many writers needs no second container to run, back up and keep in step; a database server is welcome outside, for working data |
-| "SQLite cannot take many writers." | with sqlite-multiwriter every transaction works on a snapshot of its own; the full gate runs a load test against exactly this |
+| "SQLite cannot take many writers." | with sqlite-multiwriter every transaction works on a snapshot of its own; the verify and full gates run a load test against exactly this |
 | "Where is Redis, where is Celery?" | for one container on one machine, files on a tmpfs do what the cache needs and a queue in the database does what the jobs need |
 | "Why polling instead of WebSockets?" | live connections across several processes need a shared channel, which would be another service; a poll with an ETag costs almost nothing while nothing changes |
 | "Two ORMs are one too many." | the Glass Wall: Django's ORM for the internal data, SQLAlchemy for an external database, each made for its side, and no code crosses |

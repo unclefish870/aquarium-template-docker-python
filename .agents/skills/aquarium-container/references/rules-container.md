@@ -262,8 +262,8 @@ is slow.
 inside it with `docker exec` and use the same data. The image has a `HEALTHCHECK` that calls `myprog health` with the
 bundled runtime (no curl); it reports unhealthy while `serve` starts, when the web server or the worker process is not
 running, and when the web does not answer its `/health` over HTTP within two seconds. The web's own `/health` runs the
-same checks without asking itself. The ldd gate in the full gates checks every bundled binary against the libraries of
-the base image.
+same checks without asking itself. The ldd gate, one of the image gates, checks every bundled binary against the
+libraries of the base image.
 
 One container works with the data of a config volume at a time: a second container on the same `/config`, also one
 of `docker compose run`, is refused while a process of the first works with the databases (DAT-11). Every process that

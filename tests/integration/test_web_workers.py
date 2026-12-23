@@ -35,7 +35,7 @@ REQUESTS = 120
 
 pytestmark = [
     pytest.mark.serial,  # several web workers under load, with times that count
-    pytest.mark.deep,  # a stress test of Aquarium Core: only at the depth thorough (QUA-14)
+    pytest.mark.deep,  # a stress test of Aquarium Core: only with the package complete (QUA-14)
 ]
 
 

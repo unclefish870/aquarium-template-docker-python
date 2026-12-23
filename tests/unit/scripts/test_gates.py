@@ -84,20 +84,20 @@ python3() { cat >/dev/null; printf '%s' "${ALSO:-}"; return "$STATUS"; }
 
 
 @pytest.mark.parametrize(
-    ("depth", "changed", "status", "left_out"),
+    ("package", "changed", "status", "left_out"),
     [
         ("standard", "src/app/kernel/errors.py\n", 0, False),  # Aquarium Core changed
         ("standard", "src/app/modules/invoices/bill.py\n", 1, True),  # only the project changed
-        ("short", "src/app/modules/invoices/bill.py\n", 1, True),
+        ("light", "src/app/modules/invoices/bill.py\n", 1, True),
         ("standard", "", 0, True),  # nothing changed since Core's last green run
         ("standard", "src/app/kernel/errors.py\n", 2, False),  # core_changed.py failed
         ("standard", "src/app/kernel/errors.py\n", 127, False),  # no python3
-        ("thorough", "src/app/modules/invoices/bill.py\n", 1, True),  # a project's thorough too
-        ("thorough", "src/app/kernel/errors.py\n", 0, False),
+        ("complete", "src/app/modules/invoices/bill.py\n", 1, True),  # a project's complete too
+        ("complete", "src/app/kernel/errors.py\n", 0, False),
     ],
 )
 def test_core_tests_are_left_out_only_when_core_changed_answers_unchanged(
-    tmp_path: Path, depth: str, changed: str, status: int, left_out: bool
+    tmp_path: Path, package: str, changed: str, status: int, left_out: bool
 ) -> None:
     """QUA-14: only the answer 1 leaves Aquarium Core's tests out; a failure never does."""
     script = (
@@ -106,7 +106,12 @@ def test_core_tests_are_left_out_only_when_core_changed_answers_unchanged(
         'else echo "left out $AQUARIUM_PROJECT_TESTS_ONLY"; fi'
     )
     env = {key: value for key, value in os.environ.items() if key != "AQUARIUM_PROJECT_TESTS_ONLY"}
-    env |= {"DEPTH": depth, "CORE_GREEN": "core-green", "CHANGED": changed, "STATUS": str(status)}
+    env |= {
+        "PACKAGE": package,
+        "CORE_GREEN": "core-green",
+        "CHANGED": changed,
+        "STATUS": str(status),
+    }
 
     output = _bash(script, cwd=tmp_path, env=env).splitlines()
 
@@ -122,7 +127,7 @@ def test_the_tests_core_changed_names_run_while_core_s_others_are_left_out(tmp_p
         'echo "also: ${AQUARIUM_CORE_TESTS_ALSO:-none}"'
     )
     env = {key: value for key, value in os.environ.items() if not key.startswith("AQUARIUM_")}
-    env |= {"DEPTH": "standard", "CORE_GREEN": "core-green", "STATUS": "1"}
+    env |= {"PACKAGE": "standard", "CORE_GREEN": "core-green", "STATUS": "1"}
     env |= {"CHANGED": "frontend/src/invoices/InvoicesView.vue\n", "ALSO": "a.py\nb.py\n"}
 
     output = _bash(script, cwd=tmp_path, env=env).splitlines()
@@ -134,10 +139,15 @@ def test_the_tests_core_changed_names_run_while_core_s_others_are_left_out(tmp_p
     ]
     changed = _bash(script, cwd=tmp_path, env=env | {"STATUS": "0"}).splitlines()
     assert changed[-1] == "also: none"
+    light = _bash(script, cwd=tmp_path, env=env | {"PACKAGE": "light"}).splitlines()
+    assert light[-2:] == [
+        "== ... and the browser checks of the project's pages: the package light has none",
+        "also: none",
+    ]
 
 
-def test_the_template_itself_runs_core_s_tests_at_thorough(tmp_path: Path) -> None:
-    """QUA-14: only the template (it has tests/template/) runs them all at thorough."""
+def test_the_template_itself_runs_core_s_tests_with_complete(tmp_path: Path) -> None:
+    """QUA-14: only the template (it has tests/template/) runs them all with `complete`."""
     (tmp_path / "tests/template").mkdir(parents=True)
     script = (
         f"{_function('core_tests_needed')}\n{_STUBS}\n"
@@ -148,9 +158,9 @@ def test_the_template_itself_runs_core_s_tests_at_thorough(tmp_path: Path) -> No
     env |= {"CORE_GREEN": "core-green", "CHANGED": "src/app/modules/invoices/bill.py\n"}
     env |= {"STATUS": "1"}
 
-    thorough = _bash(script, cwd=tmp_path, env=env | {"DEPTH": "thorough"})
-    standard = _bash(script, cwd=tmp_path, env=env | {"DEPTH": "standard"})
-    assert (thorough.splitlines()[-1], standard.splitlines()[-1]) == ("run", "left out 1")
+    complete = _bash(script, cwd=tmp_path, env=env | {"PACKAGE": "complete"})
+    standard = _bash(script, cwd=tmp_path, env=env | {"PACKAGE": "standard"})
+    assert (complete.splitlines()[-1], standard.splitlines()[-1]) == ("run", "left out 1")
 
 
 @pytest.mark.parametrize("changed", ["", "src/app/modules/invoices/bill.py\n"])
@@ -165,7 +175,7 @@ def test_core_tests_run_when_the_changes_since_cores_last_green_run_are_unknown(
         'else echo "left out $AQUARIUM_PROJECT_TESTS_ONLY"; fi'
     )
     env = {key: value for key, value in os.environ.items() if key != "AQUARIUM_PROJECT_TESTS_ONLY"}
-    env |= {"DEPTH": "standard", "CORE_GREEN": "core-green", "CHANGED": changed, "STATUS": "1"}
+    env |= {"PACKAGE": "standard", "CORE_GREEN": "core-green", "CHANGED": changed, "STATUS": "1"}
 
     output = _bash(script, cwd=tmp_path, env=env).splitlines()
 
@@ -208,8 +218,8 @@ def test_the_fast_gate_runs_every_test_of_aquarium_core_whatever_the_shell_set(
     assert _bash(script, cwd=tmp_path, env=env) == "all \n"
 
 
-def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> None:
-    """QUA-14: `check` runs a selection, so only a `full` that ran Core's tests records it."""
+def test_only_a_green_verify_or_full_records_the_last_green_state_of_aquarium_core() -> None:
+    """QUA-14: `check` runs a selection, so only a whole run with Core's tests records it."""
     gates = GATES.read_text(encoding="utf-8")
     cases = gates.split("\ncase ${1:-} in\n", 1)[1]
     branches = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))
@@ -217,33 +227,38 @@ def test_only_a_green_full_records_the_last_green_state_of_aquarium_core() -> No
     assert "CORE_GREEN" not in _function("check_code")
     recorded = 'if ((core_ran)); then record "$CORE_GREEN.pending" "$tree"; fi'
     assert recorded in _function("full_code")
-    assert [name for name, body in branches.items() if "commit_core_green" in body] == ["full"]
+    assert "commit_core_green" in _function("whole_run").rsplit("exit 3", 1)[1]
+    assert [name for name, body in branches.items() if "whole_run" in body] == ["verify", "full"]
+    assert "commit_core_green" not in cases
     assert [name for name, body in branches.items() if "CORE_GREEN" in body] == ["record-core"]
 
 
 @pytest.mark.parametrize(
     ("args", "expected_error"),
     [
-        (["fast", "--part", "checks"], "--part is only valid with check, full or mutation"),
+        (["fast", "--part", "checks"], "--part is only valid with check, verify, full or mutation"),
         (
             ["check", "--part", "tests"],
             "part tests of check is not unit, integration, pruned, image, image-app, "
             "image-gateways, static, heavy, serial, unit-K/N or int-K/N",
         ),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
+        (["verify", "--part", "unit"], "part unit is not checks, tests, browser or image"),
         (
             ["mutation", "--part", "unknown"],
             "part unknown is not python, python-K/N, frontend or frontend-K/N",
         ),
-        (["check", "--failed"], "--failed is only valid with full, without --part"),
+        (["check", "--failed"], "--failed is only valid with verify or full, without --part"),
         (
             ["full", "--part", "tests", "--failed"],
-            "--failed is only valid with full, without --part",
+            "--failed is only valid with verify or full, without --part",
         ),
+        (["check", "--package", "thorough"], "package thorough is not light, standard, heavy or"),
+        (["full", "--depth", "short"], "--depth became --package light|standard|heavy|complete"),
     ],
 )
-def test_gates_rejects_invalid_part_options(args: list[str], expected_error: str) -> None:
-    """REL-06: `--part` is accepted only for `check`, `full` or `mutation` with their CI slices."""
+def test_gates_rejects_invalid_options(args: list[str], expected_error: str) -> None:
+    """REL-06: `--part` is accepted only for the levels that have CI slices."""
     done = subprocess.run(  # noqa: S603 - fixed bash call to scripts/gates
         [shutil.which("bash") or "bash", str(GATES), *args],
         cwd=blocks.ROOT,
@@ -283,12 +298,12 @@ def test_check_parts_cover_all_of_check_and_never_record_green() -> None:
         "if [[ $PART == image || $PART == image-app || $PART == image-gateways ]]; then", 1
     )[1].split("\n    fi\n", 1)
     assert "image_gates" in image
-    assert "image_gates app" in image
-    assert "image_gates gateways" in image
+    assert "image_gates check app" in image
+    assert "image_gates check gateways" in image
     assert "check_code" not in image
     assert image.rstrip().endswith("exit 0")
     code, whole = rest.split("if [[ -n $PART ]]; then", 1)
-    assert 'check-code --depth "$DEPTH" ${PART:+--part "$PART"}' in code
+    assert 'check-code --package "$PACKAGE" ${PART:+--part "$PART"}' in code
     assert "check_code" in code
     assert whole.split("\n    fi\n", 1)[0].rstrip().endswith("exit 0")
     assert 'record "$GREEN"' in whole.split("\n    fi\n", 1)[1]
@@ -311,8 +326,9 @@ tests/e2e/serve() { echo "step: serve"; }
 tests/e2e/storage() { echo "step: storage"; }
 tests/e2e/database() { echo "step: database"; }
 """
-    script = f'{stubs}\n{_function("image_gates")}\nimage_gates "$1"'
-    env = {**GIT_ENV, "AQUARIUM_APP_NO_BUILD": "1", "DEPTH": "thorough"}
+    functions = f"{_function('load_seconds')}\n{_function('image_gates')}"
+    script = f'{stubs}\n{functions}\nimage_gates check "$1"'
+    env = {**GIT_ENV, "AQUARIUM_APP_NO_BUILD": "1", "PACKAGE": "complete"}
 
     def steps(scope: str) -> list[str]:
         out = _bash(script, scope, cwd=tmp_path, env=env)
@@ -404,7 +420,7 @@ def _gates(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def test_changed_since_starts_at_the_setup_commit_without_a_record(tmp_path: Path) -> None:
     """QUA-11, QUA-14: what the setup step pruned is no change of the project."""
-    project = _project(tmp_path, 'mutation = "changed"\n', setup=True)
+    project = _project(tmp_path, 'package = "heavy"\n', setup=True)
     (project / "bill.py").write_text("value = 1\n", encoding="utf-8")
     _git(project, "add", "--all")
     tree = _git(project, "write-tree")
@@ -416,32 +432,194 @@ def test_changed_since_starts_at_the_setup_commit_without_a_record(tmp_path: Pat
     assert _bash(script, "never-recorded", tree, cwd=project, env=GIT_ENV) == "*\n"
 
 
-@pytest.mark.parametrize(
-    "gates_toml",
-    ['coverage = "maybe"\n', 'mutation = "all"\n', 'coverage = "on"\nmutation = "yes"\n'],
-)
-def test_gates_refuses_a_choice_gates_toml_does_not_know(tmp_path: Path, gates_toml: str) -> None:
-    """QUA-10, QUA-11: only on/off and changed/off; a typo never runs with a guess."""
+@pytest.mark.parametrize("gates_toml", ['package = "Heavy"\n', 'package = "short"\n'])
+def test_gates_refuses_a_package_it_does_not_know(tmp_path: Path, gates_toml: str) -> None:
+    """QUA-14: only the four packages; a typo never runs with a guess."""
     done = _gates(_project(tmp_path, gates_toml, setup=True), "fast")
 
-    assert (done.returncode, done.stderr.strip()) == (
-        2,
-        'gates: config/build/gates.toml: coverage must be "on" or "off", '
-        'mutation "changed" or "off"',
+    assert done.returncode == 2
+    assert "is not light, standard, heavy or complete" in done.stderr
+
+
+@pytest.mark.parametrize(
+    "gates_toml",
+    ['depth = "thorough"\n', 'mutation = "off"\n', 'package = "light"\ncoverage = "on"\n'],
+)
+def test_gates_asks_for_the_package_that_replaced_depth_coverage_and_mutation(
+    tmp_path: Path, gates_toml: str
+) -> None:
+    """QUA-14: a project of an older version gets no guess for its user's three answers."""
+    project = _project(tmp_path, gates_toml, setup=True)
+    done = _gates(project, "mutation")
+
+    assert done.returncode == 2
+    assert "became one, the test package; ask the user which one" in done.stderr
+    assert _gates(project, "mutation", "--package", "light").returncode == 2
+
+
+def test_a_package_option_without_a_value_never_falls_back_to_standard(tmp_path: Path) -> None:
+    """QUA-14: `--package` at the end of the line is a mistake, not a choice."""
+    done = _gates(_project(tmp_path, 'package = "complete"\n', setup=True), "verify", "--package")
+
+    assert done.returncode == 2
+    assert "--package needs a value" in done.stderr
+
+
+# What the packages add, by the helpers of scripts/gates that say it (QUA-14).
+_ADDS = """
+echo "$(profile) $(deep x) $(coverage_limits && echo limits || echo shown)" \
+  "$(mutates && echo mutates || echo not) $(load_seconds check) $(load_seconds verify)" \
+  "$(load_seconds full)"
+"""
+
+
+@pytest.mark.parametrize(
+    ("package", "expected"),
+    [
+        ("light", "fast (x) and not deep shown not 0 0 0"),
+        ("standard", "fast (x) and not deep limits not 0 10 10"),
+        ("heavy", "standard (x) and not deep limits mutates 0 30 30"),
+        ("complete", "full x limits mutates 0 30 30"),
+    ],
+)
+def test_every_package_adds_what_the_settings_say(
+    tmp_path: Path, package: str, expected: str
+) -> None:
+    """QUA-10, QUA-11, QUA-12, QUA-14: each package holds what the one before it holds."""
+    text = GATES.read_text(encoding="utf-8")
+    lines = [
+        found.group(0)
+        for name in ("profile", "deep", "coverage_limits", "mutates")
+        if (found := re.search(rf"^{name}\(\) {{ .* }}$", text, re.M))
+    ]
+    assert len(lines) == 4
+    script = "\n".join([*lines, _function("load_seconds"), _ADDS])
+    env = GIT_ENV | {"PACKAGE": package}
+    assert _bash(script, cwd=tmp_path, env=env) == f"{expected}\n"
+    (tmp_path / "tests/template").mkdir(parents=True)  # the template tests a merge under load
+    assert _bash(script, cwd=tmp_path, env=env).split()[-3] == expected.rsplit(maxsplit=1)[-1]
+
+
+@pytest.mark.parametrize(
+    ("level", "changed", "due"),
+    [
+        ("full", "docs/faq.md", True),
+        ("verify", "docs/faq.md", False),
+        ("verify", "config/build/blocks.toml", False),  # no input of the image
+        ("verify", "config/build/targets.toml", True),
+        ("verify", "config/build/patches/tool-1.0.patch", True),
+        ("verify", "uv.lock", True),
+        ("verify", "src/app/entrypoints/web/serve.py", True),
+        ("verify", "*", True),  # no green verify or full recorded
+    ],
+)
+def test_verify_runs_the_image_gates_only_for_a_change_that_reaches_the_image(
+    tmp_path: Path, level: str, changed: str, due: bool
+) -> None:
+    """QUA-14: `full` always runs them; `verify` compares with the last green verify or full."""
+    image = "\n".join(re.findall(r"^IMAGE\+?=.*$", GATES.read_text(encoding="utf-8"), re.M))
+    stub = f"changed_since() {{ [[ $1 == verify-green ]] && echo '{changed}'; }}"
+    stub += "\ntested_with_less() { false; }"
+    functions = f"{_function('touches')}\n{_function('image_due')}\n{image}\n{stub}"
+    script = f"{functions}\nif image_due {level} tree; then echo due; fi"
+    env = GIT_ENV | {"VERIFY_GREEN": "verify-green"}
+    assert _bash(script, cwd=tmp_path, env=env).endswith("due\n") is due
+
+
+@pytest.mark.parametrize(("level", "image"), [("verify", False), ("full", True)])
+def test_a_green_verify_or_full_records_its_state_for_the_next_run(
+    tmp_path: Path, level: str, image: bool
+) -> None:
+    """QUA-14: both record the state for `check` and `verify`; `full` always tests the image."""
+    script = (
+        "inside() { false; }\nimage_gates() { echo image; }\ncommit_core_green() { echo core; }\n"
+        'record() { echo "record $1 $2"; }\ntouches() { false; }\nchanged_since() { :; }\n'
+        "tested_with_less() { false; }\n"
+        "mkdir scripts\nprintf '#!/bin/sh\necho \"dev $*\"\n' >scripts/dev\nchmod +x scripts/dev\n"
+        f"{_function('image_due')}\n{_function('whole_run')}\nwhole_run {level} tree"
+    )
+    env = GIT_ENV | {"FAILED": "0", "PART": "", "PACKAGE": "standard", "IMAGE": ""}
+    env |= {"GREEN": "green", "VERIFY_GREEN": "verify-green"}
+    lines = _bash(script, cwd=tmp_path, env=env).splitlines()
+    assert lines[0] == "dev scripts/gates full-code --package standard tree"
+    assert ("image" in lines) is image
+    assert lines[-5:] == [
+        "record green tree",
+        "record verify-green tree",
+        "record green.package standard",
+        "record verify-green.package standard",
+        "core",
+    ]
+
+
+def test_a_verify_with_nothing_changed_ends_at_once(tmp_path: Path) -> None:
+    """QUA-14: the state of the last green verify or full is not tested again; full always runs."""
+    project = _project(tmp_path, 'package = "standard"\n', setup=True)
+    (project / ".git" / "aquarium").mkdir()
+    tree = _git(project, "rev-parse", "HEAD^{tree}")
+    (project / ".git" / "aquarium" / "verify-green").write_text(f"{tree}\n", encoding="utf-8")
+
+    done = _gates(project, "verify")
+
+    assert (done.returncode, done.stdout) == (
+        0,
+        "Nothing changed since the last green verify or full.\n",
     )
 
 
-def test_mutation_off_mutates_nothing(tmp_path: Path) -> None:
-    """QUA-11: the project's choice `mutation = "off"` ends the run at once, green."""
-    done = _gates(_project(tmp_path, 'mutation = "off"\n', setup=True), "mutation")
+@pytest.mark.parametrize(
+    ("recorded", "wanted", "less"),
+    [
+        ("light", "light", False),
+        ("light", "standard", True),
+        ("standard", "heavy", True),
+        ("heavy", "complete", True),
+        ("complete", "light", False),
+        (None, "standard", False),  # the CI records only the tree; its settings say standard
+        (None, "heavy", True),
+    ],
+)
+def test_a_state_tested_with_less_is_tested_again(
+    tmp_path: Path, recorded: str | None, wanted: str, *, less: bool
+) -> None:
+    """QUA-14: `verify --package heavy` after a green `verify --package light` is no empty run."""
+    project = _project(tmp_path, 'package = "standard"\n', setup=True)
+    green = tmp_path / "green"
+    green.write_text(_git(project, "rev-parse", "HEAD^{tree}") + "\n", encoding="utf-8")
+    if recorded:
+        (tmp_path / "green.package").write_text(f"{recorded}\n", encoding="utf-8")
+    rank = re.search(r"^rank\(\) \{ .* \}$", GATES.read_text(encoding="utf-8"), re.M)
+    assert rank
+    script = (
+        f"{rank.group(0)}\n{_function('recorded_base')}\n{_function('tested_with_less')}\n"
+        f"if tested_with_less '{green}'; then echo less; else echo enough; fi"
+    )
+    done = _bash(script, cwd=project, env=GIT_ENV | {"PACKAGE": wanted})
+
+    assert done == ("less\n" if less else "enough\n")
+
+
+def test_full_says_first_that_it_takes_long() -> None:
+    """QUA-14: before it does anything; not for a slice or for what failed."""
+    cases = GATES.read_text(encoding="utf-8").split("\ncase ${1:-} in\n", 1)[1]
+    full = cases.split("\n  full)\n", 1)[1].split(";;", 1)[0]
+    assert full.lstrip().startswith('if [[ -z $PART ]] && ((!FAILED)); then\n      echo "== full')
+    assert "up to 15 minutes" in full.split("tree=", 1)[0]
+    assert "scripts/gates verify" in full.split("tree=", 1)[0]
+
+
+@pytest.mark.parametrize("package", ["light", "standard"])
+def test_a_package_without_mutation_testing_mutates_nothing(tmp_path: Path, package: str) -> None:
+    """QUA-11: `light` and `standard` end the run at once, green."""
+    done = _gates(_project(tmp_path, f'package = "{package}"\n', setup=True), "mutation")
 
     assert done.returncode == 0, done.stderr
-    assert "Mutation testing is off for this project" in done.stdout
+    assert f"The test package {package} has no mutation testing" in done.stdout
 
 
 def test_a_project_never_mutates_everything(tmp_path: Path) -> None:
     """QUA-11: `--all` is the template's own run; a project has no tests/template/."""
-    done = _gates(_project(tmp_path, 'mutation = "changed"\n', setup=True), "mutation", "--all")
+    done = _gates(_project(tmp_path, 'package = "heavy"\n', setup=True), "mutation", "--all")
 
     assert done.returncode == 2
     assert "only the template itself" in done.stderr
@@ -449,7 +627,7 @@ def test_a_project_never_mutates_everything(tmp_path: Path) -> None:
 
 def test_a_project_without_an_earlier_state_records_it_and_mutates_nothing(tmp_path: Path) -> None:
     """QUA-11: no green run, no setup commit: not the whole code; the next run compares with now."""
-    project = _project(tmp_path, 'mutation = "changed"\n', setup=False)
+    project = _project(tmp_path, 'package = "heavy"\n', setup=False)
 
     done = _gates(project, "mutation")
 
@@ -492,7 +670,7 @@ def test_full_failed_runs_only_the_tests_that_failed_in_the_groups_of_full(tmp_p
 
 
 def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -> None:
-    """QUA-14: `check`, `full` and `mutation` take one lock of the machine, shared by every project.
+    """QUA-14: every level but `fast` takes one lock of the machine, shared by every project.
 
     Agents working side by side so never load the machine with several test runs at once (AUT-12).
     """
@@ -511,7 +689,7 @@ def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -
     finally:
         holder.wait()
     assert output.splitlines() == [
-        "== another check, full or mutation run is going on on this machine:"
+        "== another check, verify, full or mutation run is going on on this machine:"
         " waiting until it has ended (QUA-14)",
         "running",
     ]
@@ -520,6 +698,7 @@ def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -
     branches = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))
     assert [name for name, body in branches.items() if "one_heavy_run" in body] == [
         "check",
+        "verify",
         "full",
         "mutation",
     ]
@@ -527,14 +706,13 @@ def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -
     assert branches["check"].index("Nothing changed") < branches["check"].index("one_heavy_run")
 
 
-def test_only_a_green_check_or_full_records_the_green_state() -> None:
-    """QUA-14: `full --failed` runs only what failed; Vitest, audits, image gates may not run."""
-    gates = GATES.read_text(encoding="utf-8")
-    cases = gates.split("\ncase ${1:-} in\n", 1)[1]
-    full = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))["full"]
-    failed = full.split("if ((FAILED)); then", 1)[1].split("\n    fi\n", 1)[0]
-    assert 'record "$GREEN"' not in failed
-    assert 'record "$GREEN"' in full.split("if ((FAILED)); then", 1)[1].split("\n    fi\n", 1)[1]
+def test_only_a_whole_green_run_records_the_green_state() -> None:
+    """QUA-14: `--failed` runs only what failed; Vitest, audits, image gates may not run."""
+    whole = _function("whole_run")
+    partial, rest = whole.split("if ((FAILED)); then", 1)[1].split("\n  if inside; then\n", 1)
+    assert "record " not in partial
+    assert partial.count("exit 0") == 2  # what failed, and a slice
+    assert 'record "$GREEN"' in rest
 
 
 @pytest.mark.parametrize(
@@ -566,7 +744,9 @@ def test_a_heavy_run_checks_the_room_once_and_stops_without_it(
     assert (done.returncode == 0) is (status == 0 or bool(ci))
     text = GATES.read_text(encoding="utf-8")
     assert "  room\n" in text.split("image_gates() {", 1)[1].split("\n}\n", 1)[0]
-    assert "one_heavy_run && room" in text.split("\n  full)\n", 1)[1]
+    for level in ("verify", "full"):
+        branch = text.split(f"\n  {level})\n", 1)[1].split(";;", 1)[0]
+        assert "one_heavy_run && room" in branch
     assert "one_heavy_run\n      room\n" in text.split("\n  mutation)\n", 1)[1]
 
 

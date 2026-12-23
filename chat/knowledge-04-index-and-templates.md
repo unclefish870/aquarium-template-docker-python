@@ -369,7 +369,7 @@ Total: 302 rules in 30 files of 23 skills.
 | QUA-11 | Mutation testing |
 | QUA-12 | Property-based testing for parsers and adapters |
 | QUA-13 | Structural tests |
-| QUA-14 | Quality gates (fast / check / full / mutation) |
+| QUA-14 | Quality gates (fast / check / verify / full / mutation) and test packages |
 
 ## Code quality (QUA) – `aquarium-code-quality`, [rules-code.md](../../aquarium-code-quality/references/rules-code.md)
 
@@ -804,8 +804,8 @@ answer in the closing milestone, and what was changed because of it.>
 
 - Milestones: <M1 … M<n>, all merged>
 - Acceptance criteria: <x of y met; table or link>
-- Gates: <the level run (`full`, or the levels the user decided, QUA-14) per architecture: results>
-- Mutation testing: <score of the changed modules, or "off by the user's choice">
+- Gates: <`full` with the test package <light / standard / heavy / complete> (QUA-14), per architecture: results>
+- Mutation testing: <score of the changed modules, or "not in the test package">
 - Independent review of the whole project: <records/reviews/…>, findings fixed or justified
 - Security gate: <docs/security.md>
 
@@ -865,7 +865,7 @@ Date: <YYYY-MM-DD> · Version: <X.Y.Z, tag `vX.Y.Z`, or "none"> · With GitHub: 
 | --- | --- | --- |
 | M<n>-S<m>-AC<k> | `<test id>` | <passed> |
 
-Gates: <fast and full, results> · Mutation testing: <score for the changed modules, or "off by the user's choice"> · Reviews: <records/reviews/…>
+Gates: <fast and verify, in the closing milestone full; test package; results> · Mutation testing: <score for the changed modules, or "not in the test package"> · Reviews: <records/reviews/…>
 
 ## 6. Decisions made by the agent
 
@@ -897,7 +897,7 @@ Open: <N> of <M> mandatory items.
 | --- | --- | --- | --- | --- | --- |
 | `working_language` | preference | <…> | <first message / round of questions / recommendation accepted / derived from rule> | <user / agent> | <…> |
 | `scope` | preference | <…> | <…> | user | <…> |
-| `testing` | preference | depth <short / standard / thorough>, coverage <on / off>, mutation <changed / off>; further tests: <property-based / browser / end-to-end / none> | <…> | user | <…> |
+| `testing` | preference | package <light / standard / heavy / complete>; further tests: <property-based / end-to-end / none> | <…> | user | <…> |
 | `ci` | preference | <yes / no> (only with GitHub: local first or full GitHub) | <…> | user | <…> |
 | <… every applicable item from PLN-05, with its kind (fact / preference / expert question / derived) …> | | | | | |
 

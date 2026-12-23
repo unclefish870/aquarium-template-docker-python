@@ -68,7 +68,7 @@ def test_a_pre_release_needs_a_project_that_publishes() -> None:
 def _plan(answers: dict[str, str], blocks: dict[str, str], *, german: bool = False) -> str:
     """A plan.md with every always-asked item of PLN-05 answered, these answers overriding."""
     always, _ = setup_tool.mandatory_items(ROOT)
-    testing = {"testing": "depth standard, coverage on, mutation changed"}
+    testing = {"testing": "package standard, no further tests"}
     values = dict.fromkeys(always, "answered") | testing | answers
     heads = ("Pflichtpunkte", "Bausteine") if german else ("Mandatory items", "Building blocks")
     rows = "".join(
@@ -244,22 +244,15 @@ def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path
         "license": "MIT (recommended)",
         "permissions": "full GitHub, https://github.com/jane/ledger.app, release yes",
         "ci": "no, local gates only",
-        "testing": "Tiefe gründlich, Abdeckung aus, Mutation geänderte Dateien",
+        "testing": "Testpaket schwer, dazu Browsertests der Seiten",
         "two_factor": "yes",
     }
     plan.write_text(_plan(answers, {"two-factor": "asked"}), encoding="utf-8")
     config = setup_tool._config_from_args(_args(from_plan=plan), repo)
     assert (config.ci, config.has_ci()) == (False, False)
-    assert (config.depth, config.coverage, config.mutation) == ("thorough", "off", "changed")
-    flagged = setup_tool._config_from_args(
-        _args(from_plan=plan, ci="yes", depth="short", coverage="on", mutation="off"), repo
-    )
-    assert (flagged.has_ci(), flagged.depth, flagged.coverage, flagged.mutation) == (
-        True,
-        "short",
-        "on",
-        "off",
-    )
+    assert config.package == "heavy"
+    flagged = setup_tool._config_from_args(_args(from_plan=plan, ci="yes", package="light"), repo)
+    assert (flagged.has_ci(), flagged.package) == (True, "light")
     assert config.architectures == ("x86_64", "aarch64")
     assert (config.doc_languages, config.ui_languages) == (("en", "de"), ("en",))
     assert (config.license, config.start_kind, config.working_language) == ("MIT", "new", "de")
@@ -280,10 +273,11 @@ def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path
     )
     with pytest.raises(ValueError, match="Git variant is unknown"):
         setup_tool._config_from_args(_args(from_plan=plan), repo)
-    for item, message in (("ci", "GitHub CI is unknown"), ("testing", "testing: depth")):
-        plan.write_text(_plan(answers | {item: "-"}, {"two-factor": "asked"}), encoding="utf-8")
-        with pytest.raises(ValueError, match=message):
-            setup_tool._config_from_args(_args(from_plan=plan), repo)
+    plan.write_text(_plan(answers | {"ci": "-"}, {"two-factor": "asked"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="GitHub CI is unknown"):
+        setup_tool._config_from_args(_args(from_plan=plan), repo)
+    plan.write_text(_plan(answers | {"testing": "-"}, {"two-factor": "asked"}), encoding="utf-8")
+    assert setup_tool._config_from_args(_args(from_plan=plan), repo).package == "standard"
 
 
 @pytest.mark.parametrize(
@@ -681,8 +675,8 @@ def test_apply_setup_configures_project_prunes_blocks_and_keeps_aquarium_notice(
     agents = (repo / "AGENTS.md").read_text(encoding="utf-8")
     assert "- Name: ledger-box" in agents
     assert "<!-- aquarium:begin rules-summary" in agents
-    # QUA-14: the project tests at the depth standard; the template itself at thorough.
-    assert 'depth = "standard"' in (repo / "config/build/gates.toml").read_text(encoding="utf-8")
+    # QUA-14: the project tests with the package standard; the template itself with complete.
+    assert 'package = "standard"' in (repo / "config/build/gates.toml").read_text(encoding="utf-8")
     # With GitHub, the small zone goes into Git; the browsers go to the project's own release.
     assert report.git_files == small
     assert all(f"!/{path}" in (repo / ".gitignore").read_text(encoding="utf-8") for path in small)
@@ -1352,39 +1346,32 @@ def test_the_description_goes_into_the_english_texts_and_the_others_wait_for_the
 
 
 def test_the_answer_to_testing_goes_into_the_gates_settings(tmp_path: Path) -> None:
-    """QUA-10, QUA-11, QUA-14: depth, coverage and mutation as the user chose."""
+    """QUA-14: the test package the user chose, and nothing beside it."""
     (tmp_path / "config/build").mkdir(parents=True)
     shutil.copyfile(ROOT / "config/build/gates.toml", tmp_path / "config/build/gates.toml")
-    config = setup_tool.SetupConfig(
-        name="app", description="d", owner="o", depth="short", coverage="off", mutation="off"
-    )
+    config = setup_tool.SetupConfig(name="app", description="d", owner="o", package="light")
     setup_tool._set_gates(tmp_path, config)
     gates = tomllib.loads((tmp_path / "config/build/gates.toml").read_text(encoding="utf-8"))
-    assert (gates["depth"], gates["coverage"], gates["mutation"]) == ("short", "off", "off")
-    with pytest.raises(ValueError, match="mutation"):
-        dataclasses.replace(config, mutation="all").validate()
+    assert gates == {"package": "light"}
+    with pytest.raises(ValueError, match="package 'short' is not light"):
+        dataclasses.replace(config, package="short").validate()
 
 
 @pytest.mark.parametrize(
     ("answer", "read"),
     [
-        (
-            "depth standard, coverage off, mutation changed",
-            {"depth": "standard", "coverage": "off", "mutation": "changed"},
-        ),
-        (
-            "Tiefe: gründlich; Abdeckung: an; Mutation: aus",
-            {"depth": "thorough", "coverage": "on", "mutation": "off"},
-        ),
-        ("coverage only for the core, depth: shorter", {}),
-        ("mutation online", {}),
+        ("package heavy", "heavy"),
+        ("test package: light; further tests: end-to-end", "light"),
+        ("Testpaket `vollständig`", "complete"),
+        ("Testpaket: standard, keine weiteren Tests", "standard"),
+        ("the package lighter than now", ""),
+        ("standard", ""),
+        ("complete coverage", ""),
     ],
 )
-def test_the_testing_answer_is_read_only_from_whole_words(
-    answer: str, read: dict[str, str]
-) -> None:
-    """QUA-14: "only" is no "on", "shorter" no "short"; an unclear answer is asked, not guessed."""
-    assert setup_tool._plan_testing(answer) == read
+def test_the_testing_answer_is_read_only_from_whole_words(answer: str, read: str) -> None:
+    """QUA-14: "lighter" is no "light", and a package counts only where the plan names one."""
+    assert setup_tool._plan_package(answer) == read
 
 
 def test_the_dry_run_names_the_files_it_would_remove_and_removes_none(tmp_path: Path) -> None:

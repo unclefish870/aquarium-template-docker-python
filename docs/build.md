@@ -257,17 +257,16 @@ All commands start on the host; what needs Python, uv or npm runs in the dev con
 | `scripts/dev uv remove <name>` | removes a package and what only it needed |
 | `scripts/dev bash -c 'cd frontend && npm install --save-exact <name>@<version>'` | adds or updates an npm package with an exact version and updates `package-lock.json` |
 
-A new package also goes into the list of its block in `config/build/blocks.toml` (`requirements`,
-`requirements_dev` or `npm`) and needs a license check (PRI-07, LIC-02). The dev container gets it with its next
-start, because `scripts/dev` builds the image again. In a project on GitHub, Dependabot proposes updates of the
-Python and npm packages and the pinned GitHub Actions, grouped per ecosystem with a cooldown of 5 days; its security
-updates come at once, since GitHub applies the cooldown to version updates only. `scripts/setup apply` writes its
-settings to `.github/dependabot.yml`. With the GitHub CI, its pull requests build the dev image
-from their updated lock files in the CI cache; each is merged only after a green `scripts/gates full`, in the CI or
-on the user's machine (REL-02). The base image and uv follow `config/build/targets.toml` through
-`scripts/update_toolchain` and `scripts/mirror_images`. The WebDAV and SFTP server of `tests/e2e/storage` (rclone) is
-pinned there too, but has no mirror and no kept file: Docker takes it from its official image, and only the tests use
-it.
+A new package also goes into the list of its block in `config/build/blocks.toml` (`requirements`, `requirements_dev` or
+`npm`) and needs a license check (PRI-07, LIC-02). The dev container gets it with its next start, because `scripts/dev`
+builds the image again. In a project on GitHub, Dependabot proposes updates of the Python and npm packages and the
+pinned GitHub Actions, grouped per ecosystem with a cooldown of 5 days; its security updates come at once, since GitHub
+applies the cooldown to version updates only. `scripts/setup apply` writes its settings to `.github/dependabot.yml`.
+With the GitHub CI, its pull requests build the dev image from their updated lock files in the CI cache; each is merged
+only after a green `scripts/gates verify`, in the CI or on the user's machine (REL-02). The base image and uv follow
+`config/build/targets.toml` through `scripts/update_toolchain` and `scripts/mirror_images`. The WebDAV and SFTP server
+of `tests/e2e/storage` (rclone) is pinned there too, but has no mirror and no kept file: Docker takes it from its
+official image, and only the tests use it.
 <!-- aquarium:begin block external-db -->
 
 PostgreSQL follows the same file with a mirror of its own; MariaDB and MySQL are pinned there like rclone.
@@ -310,7 +309,7 @@ scripts/update_toolchain check-released
 # Only if check-released exits 1 (a `from = "release"` file changed ahead of the next release):
 scripts/update_toolchain prerelease v1.4.0-rc.1            # preview only
 scripts/update_toolchain prerelease v1.4.0-rc.1 --confirm  # only with the owner's permission (GIT-10)
-scripts/gates full
+scripts/gates verify
 scripts/update_toolchain release v1.4.0            # at the next release: shows its attachments
 scripts/update_toolchain release v1.4.0 --confirm  # only with the owner's permission (GIT-10)
 ```

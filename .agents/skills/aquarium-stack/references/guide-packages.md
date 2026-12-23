@@ -75,7 +75,7 @@ In this order, each once:
 2. The tests the package touches, the wrapper's tests, the workbench section's browser test for a visible part.
 3. `scripts/gates fast`: deptry, the block lists, the blocked tools, the types, the style.
 4. `scripts/licenses audit` and the audit of its ecosystem (`scripts/dev python3 scripts/python_audit.py` or
-   `scripts/dev python3 scripts/vue.py audit`); both also run in `scripts/gates full`.
+   `scripts/dev python3 scripts/vue.py audit`); both also run in `scripts/gates verify`.
 5. The ADR and the row in the purpose table of `docs/architecture.md` ([guide-choosing.md](guide-choosing.md) §5), and
    the decision in `records/decisions.md`.
 

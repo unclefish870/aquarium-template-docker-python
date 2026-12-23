@@ -337,7 +337,7 @@ Total: 302 rules in 30 files of 23 skills.
 | QUA-11 | Mutation testing |
 | QUA-12 | Property-based testing for parsers and adapters |
 | QUA-13 | Structural tests |
-| QUA-14 | Quality gates (fast / check / full / mutation) |
+| QUA-14 | Quality gates (fast / check / verify / full / mutation) and test packages |
 
 ## Code quality (QUA) – `aquarium-code-quality`, [rules-code.md](../../aquarium-code-quality/references/rules-code.md)
 

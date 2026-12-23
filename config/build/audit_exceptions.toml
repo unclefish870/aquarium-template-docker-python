@@ -1,4 +1,4 @@
-# Advisories of npm packages the audit accepts (SEC-13): scripts/vue.py audit, part of the full gates.
+# Advisories of npm packages the audit accepts (SEC-13): scripts/vue.py audit, part of the verify and full gates.
 #
 # A low one, or a moderate one in a package only development and build use (`npm audit --omit=dev` does not report
 # it, and it is not one of the build packages whose own code goes into the browser's files, `BUNDLED` in

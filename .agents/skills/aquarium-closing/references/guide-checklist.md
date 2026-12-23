@@ -145,21 +145,22 @@ The state is final now. On the head commit:
 
 ```bash
 scripts/gates full              # ≤ 15 min: everything but mutation, with image, end-to-end and load test
-scripts/gates mutation          # the changed files, when gates.toml keeps mutation testing (QUA-11)
+scripts/gates mutation          # the changed files, with the package heavy or complete (QUA-11)
 ```
 
-at the depth and with the options the user chose (`config/build/gates.toml`, QUA-14). Then:
+with the test package the user chose (`config/build/gates.toml`, QUA-14). Say before the start that `full` takes long.
+Then:
 
 - **The other architecture.** `full` builds the image for this machine's architecture. For each other chosen
   architecture the same gates run on a machine of it, or in the CI where the project has one. With GitHub CI,
   mutation testing runs there and the agent does not wait for it (QUA-14). What could not run is named: "ARM64: image,
   end-to-end and load test not run, no ARM64 machine".
-- **More than chosen.** When the program's risk touches what the user left out, ask once with the check's finding and
-  its time, for example: "A one-hour run under load would show whether memory grows with the nightly import; about
+- **More than chosen.** When the program's risk touches what the package leaves out, ask once with the check's finding
+  and its time, for example: "A one-hour run under load would show whether memory grows with the nightly import; about
   70 min, once now. Do you want it?" The user decides; a run on demand is never a stage of a gate.
 - **Red.** A red gate is fixed at its cause, with a test first (`aquarium-debugging`); never weakened (AUT-08). After
   the fix, the gates again.
-- **Record the result:** level, architecture, duration, mutation score (or that the project left it off), the load
+- **Record the result:** level, architecture, duration, mutation score (or that the package has none), the load
   test's measurements (the gate prints their table; the agent copies it into `docs/operations.md`, or runs
   `tests/e2e/serve <image> <file>` for it as a file). The final report quotes them.
 

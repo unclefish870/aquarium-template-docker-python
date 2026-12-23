@@ -69,18 +69,19 @@ lock file:
 | npm | `npm install --save-exact <name>@<version>`, `npm uninstall <name>` | `frontend/package-lock.json` |
 
 Direct dependencies are pinned exactly (`==` in `pyproject.toml`, exact versions in `package.json`), and the waiting
-time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`),
-npm packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting
-time; `scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
+time applies (CTR-05). In a project on GitHub, Dependabot reports new versions of Python packages (ecosystem `uv`), npm
+packages (`frontend/`) and the pinned GitHub Actions, grouped per ecosystem with a 5-day cooldown like the waiting time;
+`scripts/setup apply` writes its settings to `.github/dependabot.yml` from the template in `aquarium-main`, and a
 project without GitHub has none. A security fix does not wait (CTR-05): when the npm audit, pip-audit or a Dependabot
 alert names an advisory for a package in a lock file, the agent updates that package at once to the smallest version
-that fixes it, in a change of its own without other updates, and names the advisory in the commit message.
-Dependabot's security updates are not under the cooldown either: GitHub applies it to version updates only. The base image, uv and the database servers are not Dependabot's: their digests live in
-`config/build/targets.toml` and follow `scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are
-the dev image's own tools (`repo: local`). Dependabot pull requests receive a read-only token and change only the lock
-or pinning files; with the GitHub CI they build the dev image from those files in the CI cache without pushing an
-image. A Dependabot pull request is merged only after a green `scripts/gates full` (not on `check` alone), in the CI or, without GitHub CI, on
-the user's machine on its branch, and for major updates after reviewing breaking changes.
+that fixes it, in a change of its own without other updates, and names the advisory in the commit message. Dependabot's
+security updates are not under the cooldown either: GitHub applies it to version updates only. The base image, uv and
+the database servers are not Dependabot's: their digests live in `config/build/targets.toml` and follow
+`scripts/update_toolchain` and `scripts/mirror_images`; the pre-commit hooks are the dev image's own tools (`repo:
+local`). Dependabot pull requests receive a read-only token and change only the lock or pinning files; with the GitHub
+CI they build the dev image from those files in the CI cache without pushing an image. A Dependabot pull request is
+merged only after a green `scripts/gates verify` (not on `check` alone), in the CI or, without GitHub CI, on the user's
+machine on its branch, and for major updates after reviewing breaking changes.
 
 Python, the tools, the browser and the Debian snapshot are versions in `config/build/targets.toml`. After one of them
 changes (a new Playwright in `uv.lock` brings a new browser), `scripts/update_toolchain update` loads the new files,
@@ -159,8 +160,8 @@ current versions meets one of five grounds — **age alone is never a reason**:
 5. the registry's wheel links a library in statically whose license the program cannot meet in that form, such as an
    LGPL library a user must be able to replace.
 
-Every self-provided package requires the user's approval and a license that permits redistribution (LIC-02, REL-04).
-It is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
+Every self-provided package requires the user's approval and a license that permits redistribution (LIC-02, REL-04). It
+is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
 unmodified upstream source in a disposable container when no wheel exists or for ground 5, there against the shared
 library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE`
 (and `NOTICE`, if any) beside it. Fixes stay in the program's own glue code. The one exception is the controlled change inside a package of STK-08:
@@ -243,15 +244,16 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   `check` started by hand on `main` itself tests everything. What runs stays decided in one place (`scripts/gates`);
   the workflow uses no path filters, because a skipped workflow reports no status and would leave a required check
   pending.
-- **Pushes to `main` and version tags** run `scripts/gates full`, split across parallel jobs (`checks`, `tests`,
-  `browser`, `image`), at the depth of `config/build/gates.toml`.
-- **Aquarium Core's tests** run only when Aquarium Core changed (QUA-14): each job writes the tree of the last green
-  CI run on `main` into `.git/aquarium/core-green` when that commit is an ancestor; without one, `scripts/gates`
-  compares with the setup commit.
-- **Mutation testing**, when `config/build/gates.toml` keeps it (`mutation = "changed"`, QUA-11), runs as its own
-  parallel job on one Linux runner, on the files changed against the merge-base (pull requests and branches) or the
-  previous commit of `main`, never against a state before the setup commit, within 60 minutes; a project never runs
-  `--all`, and without any earlier state it mutates nothing. With `off`, the job does not run.
+- **Pushes to `main`**, where a milestone ends, run `scripts/gates verify`; **version tags**, which a release takes
+  over, run `scripts/gates full`. Both are split across parallel jobs (`checks`, `tests`, `browser`, `image`) and test
+  with the package of `config/build/gates.toml`.
+- **Aquarium Core's tests** run only when Aquarium Core changed (QUA-14): each job writes the tree of the last green CI
+  run on `main` into `.git/aquarium/core-green` and `verify-green` when that commit is an ancestor; without one,
+  `scripts/gates` compares with the setup commit.
+- **Mutation testing**, when the test package has it (`heavy` and `complete`, QUA-11), runs as its own parallel job on
+  one Linux runner, on the files changed against the merge-base (pull requests and branches) or the previous commit of
+  `main`, never against a state before the setup commit, within 60 minutes; a project never runs `--all`, and without
+  any earlier state it mutates nothing. With `light` and `standard`, the job does not run.
 - **Private profile brake:** the repository variable `AQUARIUM_CI_PROFILE` (`private` or `public`) keeps private
   repositories within their free runner minutes (REL-10). When unset, private repositories default to `private` and
   public repositories to `public`. In `private`, branch pushes and pull requests run on x86-64 only; in `public`, on
@@ -275,10 +277,10 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
 
 Without GitHub CI the agent runs the same gates locally and names any architecture it could not check (REV-03).
 
-**Why.** Native runners test what is shipped, at native speed. Splitting `full` into parallel jobs keeps feedback fast,
-leaving selection in `scripts/gates` avoids missing status checks, and the private profile protects free-plan minutes
-without giving up full multi-arch coverage on `main` and releases. Leaving out an unchanged Aquarium Core and
-mutating only changed files keeps a run within minutes, which is what users with free minutes can pay for.
+**Why.** Native runners test what is shipped, at native speed. Splitting `verify` and `full` into parallel jobs keeps
+feedback fast, leaving selection in `scripts/gates` avoids missing status checks, and the private profile protects
+free-plan minutes without giving up full multi-arch coverage on `main` and releases. Leaving out an unchanged Aquarium
+Core and mutating only changed files keeps a run within minutes, which is what users with free minutes can pay for.
 
 **Rejected alternatives.** "One architecture in the CI, trust the other": architecture-specific wheels and binaries
 break exactly there. "Path filters on the workflow": a skipped workflow reports no status check. "The CI for every
@@ -301,9 +303,9 @@ release.yml -f tag=vX.Y.Z`; `-f dry_run=true` runs the same checks and builds wi
 1. checks out the repository with full tag history (`fetch-depth: 0`), checks that the tag equals the version in
    `pyproject.toml` at its commit (compared normalized for pre-releases, REL-08), and builds every later job from that
    checked commit, never from the tag's name again;
-2. runs `scripts/gates full` (QUA-14) at the project's depth on native runners for every chosen architecture, unless
-   the CI already ran green for the tag (then it takes that run, in a dry run too); with the `external-access` block
-   the full gates include `scripts/api_stability.py` against the previous stable tag; a release runs no mutation
+2. runs `scripts/gates full` (QUA-14) with the tag's test package on native runners for every chosen architecture,
+   unless the CI already ran green for the tag (then it takes that run, in a dry run too); with the `external-access`
+   block the full gates include `scripts/api_stability.py` against the previous stable tag; a release runs no mutation
    testing (QUA-11);
 3. builds the multi-arch image, pushes it to `ghcr.io`, creates the `.tar` archives (CTR-14);
 4. creates `SHA256SUMS` and the SBOM (syft);

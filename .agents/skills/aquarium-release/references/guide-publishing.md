@@ -34,16 +34,16 @@ stops the publication; a WARN is named to the user.
 | Check | How | FAIL when |
 | --- | --- | --- |
 | The tag | `git rev-parse vX.Y.Z`; the version in `pyproject.toml` at that commit | missing, or not equal (normalized for a pre-release) |
-| Gates | `scripts/gates full`, and `scripts/gates mutation` when the project keeps it, at the user's choices (QUA-14), green on the tagged commit | either red or not run on it |
+| Gates | `scripts/gates full` (tell the user that it takes long), and `scripts/gates mutation` when the test package has it (QUA-14), green on the tagged commit | either red or not run on it |
 | CI | with the GitHub CI: `gh run list --branch main --limit 5`; without it: `scripts/gates full` on the tagged commit | the run of the tagged commit is not green |
 | Architectures | the chosen architectures checked natively by the CI (REL-06) | one not checked and not named |
 | Review | all passes of `aquarium-review` (its guide-passes §2) over the changes since the last published version, the closing milestone's review when it covers them | a blocking finding open, or no review of these changes |
 | Breaking changes | [guide-compatibility.md](guide-compatibility.md) §3 against the last published version | a break without its migration row |
-| API (block `external-access`) | `scripts/dev python3 scripts/api_stability.py` (also part of the full gate) | a breaking change inside `/api/v1/` |
+| API (block `external-access`) | `scripts/dev python3 scripts/api_stability.py` (also in `fast`, `verify` and `full`) | a breaking change inside `/api/v1/` |
 | MCP (block `external-access`) | review client setups and tool tables in `docs/mcp.md` (MCP-06) | a client setup or tool list is outdated |
 | Changelog | the version's entry by [guide-changelog.md](guide-changelog.md) §2 to §6, with highlights (§4) when the version brings something users should hear about | missing or incomplete |
 | Documentation | generated references current (fast gate); `docs/installation.md` has update and rollback for every deployment target (REL-09); new functions in `docs/user-guide.md` | an item missing |
-| Licenses | `scripts/licenses audit` (in the full gate) | a class not allowed or a decision missing |
+| Licenses | `scripts/licenses audit` (in `verify` and `full`) | a class not allowed or a decision missing |
 | Open-source files | REL-11: `LICENSE`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md`, `SECURITY.md`, `.github/workflows/release.yml`; on GitHub `.github/dependabot.yml`; with the GitHub CI `.github/workflows/ci.yml` | one missing |
 | Toolchain | every `release` named in `config/build/targets.toml` exists with its files | a file only local that the build needs |
 | Permission | `permissions` allows publishing, and the user said yes to this version (GIT-10) | no yes |

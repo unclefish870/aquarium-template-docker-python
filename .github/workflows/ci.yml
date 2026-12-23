@@ -1,10 +1,11 @@
 # Continuous integration for Aquarium projects (REL-06, QUA-14, SEC-11).
 # Runs `scripts/gates check` against the merge-base on feature branch pushes and pull requests (in the public profile
-# its parts side by side), `scripts/gates full` split across parallel jobs on `main` and version tags,
-# and `scripts/gates mutation` on the changed files as its own parallel job when `config/build/gates.toml` keeps it. Native GitHub-hosted
-# runners test each chosen architecture from `config/build/targets.toml`; `AQUARIUM_CI_PROFILE` (`private` or
-# `public`) controls the pull-request matrix. Aquarium Core's tests run only when Aquarium Core changed since
-# the last green run on `main` (or since the setup commit).
+# its parts side by side), `scripts/gates verify` on `main` and `scripts/gates full` on version tags, both split across
+# parallel jobs, and `scripts/gates mutation` on the changed files as its own parallel job when the project's test
+# package in `config/build/gates.toml` has it (`heavy`, `complete`). Native GitHub-hosted runners test each chosen
+# architecture from `config/build/targets.toml`; `AQUARIUM_CI_PROFILE` (`private` or `public`) controls the
+# pull-request matrix. Aquarium Core's tests run only when Aquarium Core changed since the last green run on `main` (or
+# since the setup commit).
 #
 # In the Aquarium template repository itself (detected via `.github/workflows/standards-release.yml`), the CI has
 # three stages (MAINTAINING.md): every pull request runs the short `check` (aiming at 5 minutes, at most 10); a push
@@ -30,24 +31,26 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Gate mode: auto (a project: check on branches, full on main and tags; the template: check), check or full"
+        description: "Gate mode: auto (a project: check on branches, verify on main, full on tags; the template: check), check, verify or full"
         required: false
         default: "auto"
         type: choice
         options:
           - auto
           - check
+          - verify
           - full
-      depth:
-        description: "Gate depth: auto (from gates.toml), short, standard or thorough"
+      package:
+        description: "Test package: auto (from gates.toml), light, standard, heavy or complete"
         required: false
         default: "auto"
         type: choice
         options:
           - auto
-          - short
+          - light
           - standard
-          - thorough
+          - heavy
+          - complete
       debug:
         description: "Open a terminal on the runner of a failed job for the one who started the run, 15 minutes (tmate, scripts/workflow.py)"
         required: false
@@ -79,7 +82,7 @@ jobs:
       mutation_enabled: ${{ steps.plan.outputs.mutation_enabled }}
       mode: ${{ steps.plan.outputs.mode }}
       template: ${{ steps.plan.outputs.template }}
-      depth: ${{ steps.plan.outputs.depth }}
+      package: ${{ steps.plan.outputs.package }}
       profile: ${{ steps.plan.outputs.profile }}
       lock_hash: ${{ steps.plan.outputs.lock_hash }}
       arch_matrix: ${{ steps.plan.outputs.arch_matrix }}
@@ -97,14 +100,14 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Resolve mode, depth, profile, lock hash and runner matrices
+      - name: Resolve mode, package, profile, lock hash and runner matrices
         id: plan
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}
           INPUT_MODE: ${{ inputs.mode }}
-          INPUT_DEPTH: ${{ inputs.depth }}
+          INPUT_PACKAGE: ${{ inputs.package }}
           VAR_PROFILE: ${{ vars.AQUARIUM_CI_PROFILE }}
           IS_PRIVATE: ${{ github.event.repository.private }}
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -163,7 +166,7 @@ jobs:
     # The template: a pull request at most 10 minutes, a push to main after a merge at most 30 (MAINTAINING.md);
     # a private repository runs on 2 vCPU (REL-10). A run by hand with a terminal (`debug`) keeps 90 for it.
     timeout-minutes: >-
-      ${{ inputs.debug && 90 || needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.depth == 'short' && 10 || 30 }}
+      ${{ inputs.debug && 90 || needs.plan.outputs.template != 'true' && 90 || needs.plan.outputs.package == 'light' && 10 || 30 }}
     permissions:
       contents: read # check out history for merge-base and fetch toolchain
     strategy:
@@ -237,7 +240,7 @@ jobs:
         env:
           AQUARIUM_DEV_NO_BUILD: "1"
           AQUARIUM_APP_NO_BUILD: "1"
-          DEPTH: ${{ needs.plan.outputs.depth }}
+          PACKAGE: ${{ needs.plan.outputs.package }}
           PART: ${{ matrix.part }}
         run: python3 scripts/workflow.py check
 
@@ -260,9 +263,9 @@ jobs:
         run: python3 scripts/workflow.py terminal
 
   full:
-    name: Full gates
+    name: ${{ needs.plan.outputs.mode == 'verify' && 'Verify gates' || 'Full gates' }}
     needs: [plan, prepare]
-    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode == 'full'
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode != 'check'
     runs-on: ${{ matrix.runner }}
     # The template: the release pull request at most 60 minutes (MAINTAINING.md).
     timeout-minutes: ${{ inputs.debug && 90 || needs.plan.outputs.template == 'true' && 60 || 90 }}
@@ -326,13 +329,14 @@ jobs:
           GREEN_SHA: ${{ needs.plan.outputs.green_sha }}
         run: python3 scripts/workflow.py core-green
 
-      - name: Run full gate slice
+      - name: Run verify or full gate slice
         env:
           AQUARIUM_DEV_NO_BUILD: "1"
           AQUARIUM_APP_NO_BUILD: "1"
-          DEPTH: ${{ needs.plan.outputs.depth }}
+          PACKAGE: ${{ needs.plan.outputs.package }}
+          LEVEL: ${{ needs.plan.outputs.mode }}
           PART: ${{ matrix.part }}
-        run: scripts/gates full --depth "$DEPTH" --part "$PART"
+        run: scripts/gates "$LEVEL" --package "$PACKAGE" --part "$PART"
 
       - name: Gather the logs of the failed job
         if: ${{ always() && !success() && steps.checkout.outcome == 'success' }}
@@ -407,6 +411,7 @@ jobs:
         env:
           AQUARIUM_DEV_NO_BUILD: "1"
           MUTATION_ALL: ${{ needs.plan.outputs.mutation_all }}
+          PACKAGE: ${{ needs.plan.outputs.package }}
           PART: ${{ matrix.part }}
           EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}

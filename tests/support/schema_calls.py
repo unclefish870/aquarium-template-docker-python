@@ -39,9 +39,9 @@ _CONFIG = SchemathesisConfig.from_dict(
         }
     }
 )
-# At full strength (the full gate) at most this many calls per operation: the coverage phase
-# comes first anyway, and with 1000 the test alone took three minutes on 16 cores (QUA-14 budget);
-# signing in hashes the password at every call.
+# At full strength (the test package `complete`) at most this many calls per operation: the
+# coverage phase comes first anyway, and with 1000 the test alone took three minutes on 16 cores
+# (QUA-14 budget); signing in hashes the password at every call.
 _FULL_STRENGTH = 200
 # One program per operation, shared by its calls: a call may change data, the next one sees it, as
 # a client would.
@@ -105,7 +105,7 @@ def schema(serving: Serving) -> BaseSchema:
 
     Left out: the operations that reach the external database at once. The code gates have
     none, and a program with the block but without the database set up is set up wrongly
-    (500); the relational database gateway of the full gate has one.
+    (500); the relational database gateway of the image tests has one.
     """
     loaded = schemathesis.openapi.from_path(ROOT / "docs" / "openapi.json", config=_CONFIG)
     loaded.app = serving.application

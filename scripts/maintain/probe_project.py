@@ -104,8 +104,7 @@ def setup_answers(name: str, owner: str, options: argparse.Namespace) -> list[st
         *("--external-access", options.external_access),
         *("--external-db", "yes" if options.external_db else "no"),
         *("--backup-working-data", "no", "--working-data", "files under /data"),
-        *("--ci", "yes", "--publish", "yes", "--depth", "standard"),
-        *("--coverage", "on", "--mutation", "changed"),
+        *("--ci", "yes", "--publish", "yes", "--package", options.package),
     ]
 
 
@@ -243,6 +242,12 @@ def main(argv: list[str] | None = None) -> int:
         "--owner", default="probe", help="the owner in the license and the Git identity"
     )
     made.add_argument("--external-access", choices=("yes", "no"), default="yes")
+    made.add_argument(
+        "--package",
+        choices=("light", "standard", "heavy", "complete"),
+        default="standard",
+        help="the probe's test package (QUA-14)",
+    )
     made.add_argument("--encryption", action="store_true", help="encrypt the backups")
     made.add_argument("--external-db", action="store_true", help="keep the external database")
     made.add_argument("--doc-languages", default="en")

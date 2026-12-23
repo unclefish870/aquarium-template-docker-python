@@ -54,9 +54,9 @@ into place in one step, never follows a link, keeps the reserve free only where 
 the server's time where it cannot set one, and is never removed as a tree; a server that is away makes the area
 unhealthy, never the program, and the area works again as soon as the server answers. An external program gets the files
 of any area, and gives its results back, only through `ToolFiles` (SEC-02), which copies a remote one to a private place
-first. The full gate runs the contract against a real WebDAV and a real SFTP server (`tests/e2e/storage`). The port has no `exists` and no `glob`: whether an
-entry is there `info` tells with its `FileMissingError`, and a module that looks for names filters `children` or
-`files_below`, so that no check can race the act that follows it.
+first. The verify and full gates run the contract against a real WebDAV and a real SFTP server (`tests/e2e/storage`).
+The port has no `exists` and no `glob`: whether an entry is there `info` tells with its `FileMissingError`, and a module
+that looks for names filters `children` or `files_below`, so that no check can race the act that follows it.
 
 
 **Why.** The program's own data is small and must move with the program (backup, restore, update). Working data is
@@ -540,8 +540,8 @@ and the connection line of `status` shows them. Another database comes as an ada
   backed up.
 - **Where the code lives:** SQLAlchemy and Alembic only in `platform/gateways/relational_gateway/` and the modules'
   adapters named `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its
-  business data first, then the core: there is no transaction across both. Contract tests run against a SQLite file
-  in the fast gate, the e2e test `tests/e2e/database` against real servers of all three kinds in the full gate.
+  business data first, then the core: there is no transaction across both. Contract tests run against a SQLite file in
+  the fast gate, the e2e test `tests/e2e/database` against real servers of all three kinds in the verify and full gates.
 - **Backup:** the program's own database is the second part of every backup (BAK-02), in a form that restores into each
   supported database, so the user may start with one and move to another (`docs/data.md`). A revision that adds what
   only one database has would end that and fails the next backup. A foreign database is never in a backup.

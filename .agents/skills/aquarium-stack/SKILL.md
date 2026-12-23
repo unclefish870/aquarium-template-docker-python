@@ -135,11 +135,11 @@ Step by step, removing, the self-provided exception and what to run afterward:
 
 - **The program's license is the user's** (`license`): the agent recommends MIT and explains the others; the notice of
   the Aquarium template stays in `THIRD_PARTY_NOTICES.md` and the license collection (LIC-01).
-- **Everything shipped is in the inventory:** Python and npm packages, the tools and files of `targets.toml`, the
-  Debian runtime packages, what the runtime wheels and CPython compile in. `scripts/licenses generate` writes it,
-  `scripts/licenses audit` (full gates) checks it against `config/build/licenses.toml` and stops a release on a class
-  that is not allowed or a decision that is missing (LIC-05); a component the user decided to keep against its license
-  (`[[user_decision]]`) is a warning (PRI-08).
+- **Everything shipped is in the inventory:** Python and npm packages, the tools and files of `targets.toml`, the Debian
+  runtime packages, what the runtime wheels and CPython compile in. `scripts/licenses generate` writes it,
+  `scripts/licenses audit` (verify and full gates) checks it against `config/build/licenses.toml` and stops a release on
+  a class that is not allowed or a decision that is missing (LIC-05); a component the user decided to keep against its
+  license (`[[user_decision]]`) is a warning (PRI-08).
 - **Metadata that lies or is missing** gets a `[[metadata_override]]` with the evidence where the license was found;
   a compiled wheel without an SBOM gets a `[[native_wheel]]` entry for exactly its version.
 
@@ -175,10 +175,10 @@ The procedure with the checks before and after, TypeScript and Python updates, D
 | `scripts/dev uv tree --outdated --depth 1`, `scripts/dev bash -c 'cd frontend && npm outdated'` | lists newer versions (asks the registries) |
 | `scripts/dev uv tree --invert --package <name>`, `scripts/dev bash -c 'cd frontend && npm ls <name>'` | who pulls a package in |
 | `scripts/licenses generate`, `scripts/licenses audit` | writes the notices and the list of "About"; checks every license |
-| `scripts/dev python3 scripts/python_audit.py`, `scripts/dev python3 scripts/vue.py audit` | pip-audit and the npm audit, as in the full gates |
+| `scripts/dev python3 scripts/python_audit.py`, `scripts/dev python3 scripts/vue.py audit` | pip-audit and the npm audit, as in `verify` and `full` |
 | `scripts/update_toolchain update`, `scripts/update_toolchain release vX.Y.Z` | after a new version in `targets.toml`; the toolchain goes with the next release, attached only with permission |
 | `scripts/prune --restore <block>` | brings a pruned building block back |
-| `scripts/gates fast`, `scripts/gates full` | deptry, the blocked tools and the block lists in `fast`; the audits in `full` |
+| `scripts/gates fast`, `scripts/gates verify` | deptry, the blocked tools and the block lists in `fast`; the audits in `verify` (and `full`) |
 
 ## 8. Rules of this area
 

@@ -77,9 +77,10 @@ again after a conflict, a version check on every startup, and the Steward and th
 done the same for the other packages. A package stays as it is, and where it falls short, Aquarium's own code closes
 the gap, with tests. That is what the label Aquarium Edition in the tech stack stands for.
 
-SQLite with several writers in continuous operation is a fair thing to doubt, so the full gate runs a load test against
-the finished image: 16 users on two web workers, with reads, writes and backups mixed, for 30 seconds at `thorough`
-depth and 10 seconds at `standard`. It fails on any server error, on a job that ran twice and on a lost event.
+SQLite with several writers in continuous operation is a fair thing to doubt, so the verify and full gates run a load
+test against the finished image: 16 users on two web workers, with reads, writes and backups mixed, for 10 seconds with
+the test package `standard` and 30 seconds with `heavy` and `complete`. It fails on any server error, on a job that ran
+twice and on a lost event.
 
 | Architecture | Requests per second | 95th percentile of the slowest kind of request |
 | --- | --- | --- |

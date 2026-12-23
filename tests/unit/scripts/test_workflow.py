@@ -287,10 +287,12 @@ def test_core_green_records_only_a_commit_of_this_history(
     monkeypatch.setenv("GREEN_SHA", "1" * 40)
     workflow.main(["core-green"])
     assert _recorded(repo, "core-green") is None
+    assert _recorded(repo, "verify-green") is None
     main = _git(repo, "rev-parse", "main")
     monkeypatch.setenv("GREEN_SHA", main)
     workflow.main(["core-green"])
     assert _recorded(repo, "core-green") == _tree(repo, main)
+    assert _recorded(repo, "verify-green") == _tree(repo, main)
 
 
 @pytest.mark.parametrize(
@@ -342,9 +344,10 @@ def test_mutation_never_counts_from_before_the_setup_commit(
     monkeypatch.setenv("EVENT_NAME", "push")
     monkeypatch.setenv("REF", "refs/heads/fix-x")
     monkeypatch.setenv("PART", "python-1/2")
+    monkeypatch.setenv("PACKAGE", "heavy")
     workflow.main(["mutation"])
     assert _recorded(repo, "mutation-green") == _tree(repo, setup)
-    assert gates.calls == [("mutation", "--part", "python-1/2")]
+    assert gates.calls == [("mutation", "--package", "heavy", "--part", "python-1/2")]
 
 
 def test_mutation_falls_back_to_the_last_green_run_on_main(
@@ -378,10 +381,10 @@ def test_a_shard_of_the_template_names_its_report_and_mutates_its_part(
 @pytest.mark.parametrize(
     ("part", "args"),
     [
-        ("whole", ("check", "--depth", "thorough")),
-        ("int-2/3", ("check", "--depth", "thorough", "--part", "int-2/3")),
-        ("image-app", ("check", "--depth", "thorough", "--part", "image-app")),
-        ("image-gateways", ("check", "--depth", "thorough", "--part", "image-gateways")),
+        ("whole", ("check", "--package", "heavy")),
+        ("int-2/3", ("check", "--package", "heavy", "--part", "int-2/3")),
+        ("image-app", ("check", "--package", "heavy", "--part", "image-app")),
+        ("image-gateways", ("check", "--package", "heavy", "--part", "image-gateways")),
     ],
 )
 def test_check_runs_its_part_of_the_gates(
@@ -390,7 +393,7 @@ def test_check_runs_its_part_of_the_gates(
     gates = _Gates(code=1)
     monkeypatch.setattr(workflow, "_gates", gates)
     monkeypatch.setenv("PART", part)
-    monkeypatch.setenv("DEPTH", "thorough")
+    monkeypatch.setenv("PACKAGE", "heavy")
     assert workflow.main(["check"]) == 1
     assert gates.calls == [args]
 
@@ -587,7 +590,6 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (work / "config/build/targets.toml").write_text(
         '[toolchain]\narchitectures = ["x86_64", "aarch64"]\n', encoding="utf-8"
     )
-    (work / "config/build/gates.toml").write_text('depth = "thorough"\n', encoding="utf-8")
     (work / "pyproject.toml").write_text(
         '[project]\nname = "demo"\nversion = "1.2.1"\ndescription = "A demo."\n', encoding="utf-8"
     )
@@ -640,11 +642,7 @@ def test_a_patch_of_an_older_line_moves_no_tag_of_a_newer_one(
         "2",
         "false",
     )
-    assert (plan["depth"], plan["program"], plan["gates_already_green"]) == (
-        "thorough",
-        "demo",
-        "false",
-    )
+    assert (plan["program"], plan["gates_already_green"]) == ("demo", "false")
     assert [entry["part"] for entry in json.loads(plan["full_matrix"])] == [
         "checks", "tests", "browser", "image", "checks", "tests", "browser", "image",
     ]  # fmt: skip

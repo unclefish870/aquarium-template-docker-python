@@ -30,7 +30,7 @@ it reads the plan by the keys of its rows, in any working language; flags win ov
 gives stops it (the owner, the one-line description and `--backup-working-data` always come as flags). It relocks
 `uv.lock` and `package-lock.json`, adds `[project]` to `config/build/blocks.toml` for the project's files (BLK-03),
 removes the GitHub files that `permissions` and `ci` do not need and writes Dependabot's settings for a project on
-GitHub (REL-11, REL-02), writes the test choices of `testing` into `config/build/gates.toml`, records the starting
+GitHub (REL-11, REL-02), writes the test package of `testing` into `config/build/gates.toml`, records the starting
 Aquarium Core state in `.git/aquarium/core-green` and `mutation-green` (QUA-14), and ends with exit 1 while leftovers
 of a pruned block remain. What is left for the agent it lists: the banner, the files of the deployment targets, the
 documents of the skeleton, the commit.
@@ -344,13 +344,12 @@ the work moves into another repository, and one commit there carries it (CNV-01,
 
 ## SET-13 Setup ends with the gates green and one commit
 
-**Rule.** The setup step ends with the gates of a milestone end green (`scripts/gates full` at the depth and with the
-options the user chose in `config/build/gates.toml`, QUA-14), including the block, orphan and pointer-file tests, the
-build for every chosen architecture and a start with `health`. What could not run on this machine is named in the
-report and in "Current state". The user may move that full run to the end of the first milestone (a decision in
-`records/decisions.md`): the setup step then ends with `scripts/gates check` green, and "Current state" names the full
-run as open until then. It is one commit: `chore(setup): set up <program_name>
-from Aquarium vX.Y.Z` with `Refs: M1-S1`.
+**Rule.** The setup step ends with the gates of a milestone end green (`scripts/gates verify` with the test package the
+user chose in `config/build/gates.toml`, QUA-14), including the block, orphan and pointer-file tests, the build for
+every chosen architecture and a start with `health`. What could not run on this machine is named in the report and in
+"Current state". The user may move that run to the end of the first milestone (a decision in `records/decisions.md`):
+the setup step then ends with `scripts/gates check` green, and "Current state" names the `verify` run as open until
+then. It is one commit: `chore(setup): set up <program_name> from Aquarium vX.Y.Z` with `Refs: M1-S1`.
 
 **Why.** A clean, green starting point means every later failure belongs to later work. One commit makes the setup
 reviewable as a whole and keeps it separate from the first feature.

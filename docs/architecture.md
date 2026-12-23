@@ -141,7 +141,7 @@ data has exactly one tool, and nothing reaches its data past that tool:
 Modules reach the gateways only through ports, `FileArea` for files and their own ports for a database; their domain
 and use cases never see a path or a driver. A new target, another database or another kind of storage, comes only as an
 adapter behind its gateway, with its capabilities and the contract tests of that gateway
-(`tests/contract/test_file_area_contract.py`, in the full gate also against real servers, and for a database the
+(`tests/contract/test_file_area_contract.py`, in the image gates also against real servers, and for a database the
 relational gateway's in `tests/contract/`). Structural tests check every boundary:
 `tests/structure/test_data_worlds.py`, `tests/structure/test_writers.py` and
 `tests/structure/test_working_data_paths.py`.

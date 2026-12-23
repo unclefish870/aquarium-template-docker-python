@@ -59,7 +59,7 @@ Every other value can come from the plan or from a flag; a flag wins:
 | `license` | `--license` | an SPDX identifier, taken as it is when it has a version (`GPL-2.0-only`, `BSD-3-Clause`); the words MIT, Apache, GPL, AGPL, proprietary mapped to the shipped texts |
 | `permissions` | `--local-only`, `--local-first`, `--repository <url>`, `--publish yes\|no` | the variant by its words, the GitHub address and publishing from the answer |
 | `ci` | `--ci yes\|no` | yes or no, also in German; only with GitHub (local first or full GitHub); "no" removes `.github/workflows/ci.yml` (REL-06) |
-| `testing` | `--depth short\|standard\|thorough`, `--coverage on\|off`, `--mutation changed\|off` | the words depth/Tiefe, coverage/Abdeckung and mutation with their answer, written into `config/build/gates.toml` (QUA-14); the further kinds of tests stay in the plan |
+| `testing` | `--package light\|standard\|heavy\|complete` | the word package/Paket with its name, written into `config/build/gates.toml` (QUA-14); `standard` when the user gave no answer; the further kinds of tests stay in the plan |
 | `ai_tools` | `--ai-tools claude,gemini` | the pointer files to keep (SET-05); "none" keeps none |
 | the asked items and `building_blocks` | `--two-factor yes\|no` …, `--keep-block <name>` | the block table of the plan (BLK-02) |
 | `working_data` | `--working-data` | copied into `AGENTS.md` section 6 |
@@ -133,7 +133,6 @@ setup (applied): myprog 0.0.0 (MIT)
 | `inbox/<file> is missing` | the path of `--license-file` is wrong | the path relative to the project root |
 | `the Git variant is unknown` | `permissions` names none of the three variants | ask; then the flag |
 | `ci: whether the project uses the GitHub CI is unknown` | a project on GitHub without an answer to `ci` | the mandatory question (PLN-05); then the plan or `--ci yes\|no` |
-| `testing: … unknown` | the plan's `testing` lacks the depth, the coverage limits or mutation testing | ask the missing option (PLN-05); then the plan or the flag |
 | `local only has no repository` | `--local-only` with `--repository` | one of the two is wrong; the plan decides |
 | `… is not a GitHub repository` | another Git host | the releases with the toolchain and the image mirrors need GitHub; with another host the project is local only (GIT-09) |
 | `a pre-release is published, and local only publishes nothing` | scope and variant contradict each other | correct the plan with the user (PLN-19) |

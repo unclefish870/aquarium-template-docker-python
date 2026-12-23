@@ -179,7 +179,7 @@ def check_secrets(root: Path, report: Findings) -> None:
         "FIN-08",
         f".secrets/ holds {len(secrets)} entr(y/ies): {names}. Ask the user per entry whether it is"
         " still needed; with GitHub offer a Docker secret file outside the repository, a password"
-        " manager, a masked variable in the NAS interface, or SOPS with age. gates full scans the"
+        " manager, a masked variable in the NAS interface, or SOPS with age. gates verify scans the"
         " Git history with gitleaks",
     )
 

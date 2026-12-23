@@ -84,7 +84,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Passwords | Django (scrypt), catalog commands with secret arguments (SEC-09) | never through MCP, only in a `POST` body | base |
 | Two-factor sign-in | TOTP of its own, QR code with `segno` (SEC-09) | the user decides in planning | building block `two-factor` |
 | Backup | `backup`, schedule as a preset entry (BAK) | internal data; working data only on request | base |
-| Measuring | `/metrics`, `dir metric`, the Core Web Vitals of the app with `web-vitals`, load test in the full gate | the browser reports fixed names only (LOG-13) | base |
+| Measuring | `/metrics`, `dir metric`, the Core Web Vitals of the app with `web-vitals`, load test in the verify and full gates | the browser reports fixed names only (LOG-13) | base |
 | Tests | pytest with `pytest-xdist`, `pytest-randomly`, `pytest-timeout` and `pytest-socket`, Hypothesis, Schemathesis against the API's document (UI-18), Vitest with MSW, `@vitest/coverage-v8` and `fast-check`, Playwright with `axe-core` and a visual comparison with Pillow, mutmut and Stryker (QUA-09) | – | base |
 | Code checks | ruff, mypy, import-linter, deptry, vulture, typos; Biome, ESLint, stylelint, `vue-tsc`, type-coverage, knip, dependency-cruiser (QUA-14, QUA-16) | every finding is fixed; an exception names its reason | base |
 | API stability | oasdiff, `docs/openapi.json` against the last stable version in the fast gate (UI-18) | no breaking change inside `v1`; a breaking change waits for `/api/v2/` | building block `external-access` |

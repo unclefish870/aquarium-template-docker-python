@@ -34,7 +34,7 @@ recommendation, and "everything as recommended" covers them; preferences come as
 
 | Point | Kind | What the agent says with it |
 | --- | --- | --- |
-| checks during the build | preference, from the plan | the minimum always holds: `fast` on every commit, `check` per step, `full` at the milestone; the depth, coverage limits, mutation testing and further tests are the user's answer to `testing` (PLN-05), not asked twice and not recommended (QUA-14) |
+| checks during the build | preference, from the plan | the minimum always holds: `fast` on every commit, `check` per step, `verify` at the milestone, `full` before a release and in the closing milestone; the test package and further tests are the user's answer to `testing` (PLN-05), not asked twice and not recommended (QUA-14) |
 | report pauses | preference | after every step / every milestone / only at the end; not asked in autonomous mode |
 | planned stops for usage limits | preference | §3; asked in every mode |
 | user acceptance | preference | the user looks at milestones with a visible result before the version |

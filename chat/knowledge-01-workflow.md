@@ -214,9 +214,10 @@ items of §2; every area skill lists the traps of its own tools.
 | --- | --- |
 | Open the dev container | `scripts/dev` (or the editor's dev container support) |
 | Fast gates (every commit) | `scripts/gates fast` |
-| Check gates (every step) | `scripts/gates check [--depth short\|standard\|thorough]` |
-| Full gates (milestone, release, closing) | `scripts/gates full [--depth short\|standard\|thorough]` |
-| Mutation testing of the changed files (milestone, when `gates.toml` keeps it) | `scripts/gates mutation` |
+| Check gates (every step) | `scripts/gates check [--package light\|standard\|heavy\|complete]` |
+| Verify gates (end of a milestone) | `scripts/gates verify [--package …]` |
+| Full gates (release, closing milestone; takes long) | `scripts/gates full [--package …]` |
+| Mutation testing of the changed files (milestone, with the test package `heavy` or `complete`) | `scripts/gates mutation` |
 | Setup step M1-S1 | `scripts/setup check --plan records/plan.md`, `scripts/setup apply --from-plan records/plan.md --description "…" --owner "…" --backup-working-data yes\|no` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
 | Third-party notices and license audit | `scripts/licenses generate`, `scripts/licenses audit` |
@@ -822,8 +823,8 @@ and the current step is finished first.
 1. **Translate** the acceptance criteria of the step into the smallest set of checks that proves each one. Every
    criterion has its test, named by its ID (QUA-10).
 2. **Focused first.** Run the tests of the changed code, then `scripts/gates check` for the step. Wider runs belong
-   where the rules put them: `scripts/gates full`, and the mutation gate when the project keeps it, at the end of a
-   milestone (QUA-11, GIT-05).
+   where the rules put them: `scripts/gates verify`, and the mutation gate when the test package has it, at the end of a
+   milestone (QUA-11, GIT-05); `scripts/gates full` before a release and in the closing milestone.
 3. **Reuse with care.** A result counts only for the code it ran on; after a change, the check runs again.
 4. **Stop** when the criteria are proven and the gates are green. Polish, clean-up elsewhere and extra tests after that
    are new work and go to the suggestions list.
@@ -1628,7 +1629,7 @@ and each part follows its own kind.
 | `backup_key` | whether backups hold the secret key that signs the logins: with it, whoever can read a backup could forge a login; without it, a restore keeps the current key, and after a restore on a new computer everyone signs in again | expert question (no); the user's choice sets the default in `app_config.yaml`, which the operator can change with `set` |
 | `permissions` | Git variant: local only / local first, then GitHub / full GitHub (GIT-09); for "local first", the follow-up: full history or fresh start (FIN-10), noting that archived files above 100 MiB in the history allow only the fresh start; publishing yes/no, only with GitHub: releases, pre-releases and the image in `ghcr.io` (REL-07); without it the project has versions and no releases; GitHub account and repository | preference (account and repository: fact) |
 | `dependencies` | packages and bundled tools with purpose and license class | expert question; weak copyleft, AGPL and non-open-source only explicit (W3) |
-| `testing` | how the project's own code is tested beyond the minimum every project keeps (QUA-14): the depth of the gates (`short`, `standard`, `thorough`), the coverage limits on or off (QUA-10), mutation testing of the changed files or off (QUA-11), and which further kinds of tests the agent writes: property-based tests of the project's parsers and adapters (QUA-12), browser tests of its pages, end-to-end tests of its functions in the container; for each option the agent names what it finds and what it costs in time on the user's machine and in the CI; the setup step writes the depth, the coverage limits and mutation testing into `config/build/gates.toml` | preference, per option; the agent recommends nothing and preselects nothing; "everything as recommended" does not answer it |
+| `testing` | the test package for the project's own code (QUA-14): `light` (the minimum: a test for every acceptance criterion, the contract test of every port), `standard` (also coverage limits, the browser tests of the project's pages, a short load test), `heavy` (also mutation testing of the changed files, more property examples, a longer load test) or `complete` (everything, as the template tests itself); and which further kinds of tests the agent writes: property-based tests of the project's parsers and adapters (QUA-12), end-to-end tests of its functions in the container; for each package the agent names what it finds and what it costs in time on the user's machine and in the CI, and says that the user can change it at any time; the setup step writes the package into `config/build/gates.toml` | preference, always asked; the agent recommends nothing and preselects nothing; "everything as recommended" does not answer it; when the user gives no answer, `standard` stands, and the agent says so |
 | `autonomy_level` | autonomous, guided or expert for the build phase, each explained with the user's own part, the duration and how often the agent stops and asks (AUT-01); autonomous includes the deviation authority (AUT-05) | preference |
 | `workflow_agreements` | every point of the working agreement (AUT-04) | per point, as AUT-04 states; in autonomous mode four points are derived from the mode |
 | `edge_cases` | already processed, missing permissions, empty input, concurrent runs, and program-specific edge cases | expert question; every assumption confirmed |
@@ -1640,7 +1641,7 @@ and each part follows its own kind.
 | `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
 | `further_targets` | `working_data` names a database or a kind of storage the template does not support (DAT-01: local disks, mounted SMB or NFS shares, folders on WebDAV and SFTP servers; DAT-13: PostgreSQL, MariaDB, MySQL, a SQLite file) | for each such target, whether the agent adds an adapter behind its gateway (ARC-14, "Adding a target"); the agent says what the adapter takes and, when the target cannot be mapped correctly behind the gateway, that it is not built and why | fact (the user's systems), expert question (the adapter) |
 | `db_password_way` | the program keeps working data in an external database of its own (`working_data`, block `external-db`) | how the password reaches the program: as the file `db_password` or as the variable `DB_PASSWORD` (with plain Compose in `.env`); the agent names both sides (SEC-05) | preference, no recommendation; both are equal |
-| `ci` | `permissions` is "local first" or "full GitHub" | whether the project uses the GitHub CI (REL-06): on every push and pull request the check gates, on `main` and every version tag the full gates, both on GitHub's runners for each chosen architecture; the agent names what it costs: a public repository runs free, a private one draws on the account's free minutes (on GitHub Free about 2,000 a month on x86-64, REL-10); "no" removes `.github/workflows/ci.yml` in the setup step, and the gates run only on the user's machine | preference, explicit only, no recommendation |
+| `ci` | `permissions` is "local first" or "full GitHub" | whether the project uses the GitHub CI (REL-06): on every push and pull request the check gates, on `main` the verify gates and on every version tag the full gates, all on GitHub's runners for each chosen architecture; the agent names what it costs: a public repository runs free, a private one draws on the account's free minutes (on GitHub Free about 2,000 a month on x86-64, REL-10); "no" removes `.github/workflows/ci.yml` in the setup step, and the gates run only on the user's machine | preference, explicit only, no recommendation |
 | `mcp_schedule_changes` | `external_access` is "yes" | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
 | `reverse_proxy` | reachable beyond this machine | yes/no, which one, and where it runs: its address or Docker network goes into `web.trusted_proxies`, never the whole home network; a host name of its own or a path of a shared one, which goes into `web.base_path` (SEC-07) | expert question (yes); an existing proxy is a fact |
 | `https` | reachable beyond this machine | yes/no | expert question (yes) |
@@ -3611,15 +3612,14 @@ the map of all skills are there. The plan and its mandatory items are in `aquari
 4. **Run** the same without `--dry-run`. It prunes the unused blocks, `example` and `example-db`, the template-only
    files and parts of the documents, the pointer files of unused AI tools and an unused interface language (SET-03 to
    SET-05, SET-11); sets name, version `0.0.0`, description, license and owner (SET-09, SET-10); writes the project's
-   source into `docs/installation.md` (SET-11); decouples toolchain and images (SET-07, SET-08);
-   writes `LICENSE`, the project README, the document skeleton, `AGENTS.md` sections 1, 6 (a summary the agent
-   completes, DOC-11) and 9, and the missing `records/` (SET-11, SET-12); removes the GitHub files that `permissions`
-   and `ci` do not need and writes Dependabot's settings for a project on GitHub (REL-11, REL-02); writes the depth,
-   the coverage limits and mutation testing of `testing` into `config/build/gates.toml` (QUA-14); records Aquarium
-   Core's green state; formats the files the pruning changed and relocks `uv.lock` and `package-lock.json`. Exit 1
-   means leftovers: remove each, run again until exit 0.
+   source into `docs/installation.md` (SET-11); decouples toolchain and images (SET-07, SET-08); writes `LICENSE`, the
+   project README, the document skeleton, `AGENTS.md` sections 1, 6 (a summary the agent completes, DOC-11) and 9, and
+   the missing `records/` (SET-11, SET-12); removes the GitHub files that `permissions` and `ci` do not need and writes
+   Dependabot's settings for a project on GitHub (REL-11, REL-02); writes the test package of `testing` into
+   `config/build/gates.toml` (QUA-14); records Aquarium Core's green state; formats the files the pruning changed and
+   relocks `uv.lock` and `package-lock.json`. Exit 1 means leftovers: remove each, run again until exit 0.
 5. **By hand,** in the order of the `next:` lines (§3).
-6. **Check:** `scripts/setup check`, `scripts/dev scripts/generate_docs.py`, `scripts/gates full` (SET-13, QUA-14).
+6. **Check:** `scripts/setup check`, `scripts/dev scripts/generate_docs.py`, `scripts/gates verify` (SET-13, QUA-14).
 7. **"Current state" and the one commit:** `chore(setup): set up <program_name> from Aquarium vX.Y.Z` with
    `Refs: M1-S1`, including the archived files kept in Git and `records/` (GIT-08, GIT-12).
 8. **Report** to the user (§3, last line), then the next step from the plan.
@@ -3638,13 +3638,13 @@ The setup step runs once. Extension cycles never repeat it (PLN-18); a later blo
 | documents | the skeleton's first lines; the list of documents to bring into two languages | what the plan already says; the form of DOC-06; `docs/backup.md` by BAK-08; README and `AGENTS.md` sections 7, 8 |
 | deployment targets | – | one file per target in `deploy/<target>/`, tested (SET-06, CTR-12) |
 | `records/` | the missing files and folders | commits the planning records for the first time |
-| GitHub files, test choices | removes `ci.yml` without `ci`, `release.yml` without publishing, Dependabot's settings without GitHub, `zizmor.yml` without a workflow; writes `.github/dependabot.yml` with GitHub; writes `depth`, `coverage`, `mutation` to `config/build/gates.toml`; records `core-green` and `mutation-green` | compares `removed:` and `gates.toml` with the plan; tells the user which files went |
+| GitHub files, test package | removes `ci.yml` without `ci`, `release.yml` without publishing, Dependabot's settings without GitHub, `zizmor.yml` without a workflow; writes `.github/dependabot.yml` with GitHub; writes the test package to `config/build/gates.toml`; records `core-green` and `mutation-green` | compares `removed:` and `gates.toml` with the plan; tells the user which files went |
 | proof | – | the checks, "Current state", the commit, the report |
 
 The report names: the program and `0.0.0`; the blocks pruned and kept in the user's words; license and owner; whether
-the project uses the GitHub CI and the GitHub files that went; the test choices; where the toolchain and the images
-live; the deployment files and how each was tested; what waits for permission; what was not
-verified, and why. Each statement rests on a command of this step.
+the project uses the GitHub CI and the GitHub files that went; the test package; where the toolchain and the images
+live; the deployment files and how each was tested; what waits for permission; what was not verified, and why. Each
+statement rests on a command of this step.
 
 ## 4. Decoupling in brief (SET-07, SET-08)
 
@@ -3691,7 +3691,7 @@ command: [guide-decoupling.md](references/guide-decoupling.md).
 | `scripts/mirror_images --confirm`, `scripts/update_toolchain upload --confirm` | the uploads of full GitHub, with permission |
 | `scripts/dev scripts/generate_docs.py` | `docs/cli.md` and the API documents with the program's name |
 | `scripts/dev pytest tests/structure/test_banner.py` | the banner's form |
-| `scripts/gates full` | the proof of the step (QUA-14) |
+| `scripts/gates verify` | the proof of the step (QUA-14) |
 
 ## 7. Rules of this area
 
@@ -3794,7 +3794,7 @@ it reads the plan by the keys of its rows, in any working language; flags win ov
 gives stops it (the owner, the one-line description and `--backup-working-data` always come as flags). It relocks
 `uv.lock` and `package-lock.json`, adds `[project]` to `config/build/blocks.toml` for the project's files (BLK-03),
 removes the GitHub files that `permissions` and `ci` do not need and writes Dependabot's settings for a project on
-GitHub (REL-11, REL-02), writes the test choices of `testing` into `config/build/gates.toml`, records the starting
+GitHub (REL-11, REL-02), writes the test package of `testing` into `config/build/gates.toml`, records the starting
 Aquarium Core state in `.git/aquarium/core-green` and `mutation-green` (QUA-14), and ends with exit 1 while leftovers
 of a pruned block remain. What is left for the agent it lists: the banner, the files of the deployment targets, the
 documents of the skeleton, the commit.
@@ -4108,13 +4108,12 @@ the work moves into another repository, and one commit there carries it (CNV-01,
 
 ## SET-13 Setup ends with the gates green and one commit
 
-**Rule.** The setup step ends with the gates of a milestone end green (`scripts/gates full` at the depth and with the
-options the user chose in `config/build/gates.toml`, QUA-14), including the block, orphan and pointer-file tests, the
-build for every chosen architecture and a start with `health`. What could not run on this machine is named in the
-report and in "Current state". The user may move that full run to the end of the first milestone (a decision in
-`records/decisions.md`): the setup step then ends with `scripts/gates check` green, and "Current state" names the full
-run as open until then. It is one commit: `chore(setup): set up <program_name>
-from Aquarium vX.Y.Z` with `Refs: M1-S1`.
+**Rule.** The setup step ends with the gates of a milestone end green (`scripts/gates verify` with the test package the
+user chose in `config/build/gates.toml`, QUA-14), including the block, orphan and pointer-file tests, the build for
+every chosen architecture and a start with `health`. What could not run on this machine is named in the report and in
+"Current state". The user may move that run to the end of the first milestone (a decision in `records/decisions.md`):
+the setup step then ends with `scripts/gates check` green, and "Current state" names the `verify` run as open until
+then. It is one commit: `chore(setup): set up <program_name> from Aquarium vX.Y.Z` with `Refs: M1-S1`.
 
 **Why.** A clean, green starting point means every later failure belongs to later work. One commit makes the setup
 reviewable as a whole and keeps it separate from the first feature.
@@ -4186,7 +4185,7 @@ Every other value can come from the plan or from a flag; a flag wins:
 | `license` | `--license` | an SPDX identifier, taken as it is when it has a version (`GPL-2.0-only`, `BSD-3-Clause`); the words MIT, Apache, GPL, AGPL, proprietary mapped to the shipped texts |
 | `permissions` | `--local-only`, `--local-first`, `--repository <url>`, `--publish yes\|no` | the variant by its words, the GitHub address and publishing from the answer |
 | `ci` | `--ci yes\|no` | yes or no, also in German; only with GitHub (local first or full GitHub); "no" removes `.github/workflows/ci.yml` (REL-06) |
-| `testing` | `--depth short\|standard\|thorough`, `--coverage on\|off`, `--mutation changed\|off` | the words depth/Tiefe, coverage/Abdeckung and mutation with their answer, written into `config/build/gates.toml` (QUA-14); the further kinds of tests stay in the plan |
+| `testing` | `--package light\|standard\|heavy\|complete` | the word package/Paket with its name, written into `config/build/gates.toml` (QUA-14); `standard` when the user gave no answer; the further kinds of tests stay in the plan |
 | `ai_tools` | `--ai-tools claude,gemini` | the pointer files to keep (SET-05); "none" keeps none |
 | the asked items and `building_blocks` | `--two-factor yes\|no` …, `--keep-block <name>` | the block table of the plan (BLK-02) |
 | `working_data` | `--working-data` | copied into `AGENTS.md` section 6 |
@@ -4260,7 +4259,6 @@ setup (applied): myprog 0.0.0 (MIT)
 | `inbox/<file> is missing` | the path of `--license-file` is wrong | the path relative to the project root |
 | `the Git variant is unknown` | `permissions` names none of the three variants | ask; then the flag |
 | `ci: whether the project uses the GitHub CI is unknown` | a project on GitHub without an answer to `ci` | the mandatory question (PLN-05); then the plan or `--ci yes\|no` |
-| `testing: … unknown` | the plan's `testing` lacks the depth, the coverage limits or mutation testing | ask the missing option (PLN-05); then the plan or the flag |
 | `local only has no repository` | `--local-only` with `--repository` | one of the two is wrong; the plan decides |
 | `… is not a GitHub repository` | another Git host | the releases with the toolchain and the image mirrors need GitHub; with another host the project is local only (GIT-09) |
 | `a pre-release is published, and local only publishes nothing` | scope and variant contradict each other | correct the plan with the user (PLN-19) |
@@ -4532,15 +4530,15 @@ there, the three steps of the start test, the target's chapter in `docs/installa
 ```bash
 scripts/setup check                                # the start conditions still hold
 scripts/dev scripts/generate_docs.py               # docs/cli.md and the API documents with the program's name
-scripts/gates full                                 # every gate, the image per architecture, start and health
+scripts/gates verify                               # all tests, the image per architecture, start and health
 ```
 
-`full` is the level of a milestone end: it proves that the pruned project still builds, starts and answers `health`,
-and that the block, orphan, owner, pointer-file and banner tests pass. It runs at the depth and with the options the
-user chose (`config/build/gates.toml`, QUA-14); Aquarium Core's own tests stay out, since the setup recorded the state
-of the tested template release. A red gate is fixed, never weakened (AUT-08). An architecture
-this machine cannot build, or Docker missing, is said plainly with what was not checked; the step is then not "done"
-but "done except", and the user decides.
+`verify` is the level of a milestone end: it proves that the pruned project still builds, starts and answers `health`,
+and that the block, orphan, owner, pointer-file and banner tests pass; without an earlier green run it always tests the
+image. It runs with the test package the user chose (`config/build/gates.toml`, QUA-14); Aquarium Core's own tests stay
+out, since the setup recorded the state of the tested template release. A red gate is fixed, never weakened (AUT-08). An
+architecture this machine cannot build, or Docker missing, is said plainly with what was not checked; the step is then
+not "done" but "done except", and the user decides.
 
 ## 8. "Current state" and the one commit
 
@@ -4699,7 +4697,7 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
   to deviate under all six criteria of AUT-07 with an ADR; then the criterion counts as not met and the rest goes on.
   The block list is never crossed (AUT-08); questions only the user can answer are collected (AUT-10), and the final
   report opens with the deviation log (AUT-11).
-- **A red run outside an open branch** (`full`, `mutation` or any other test run after a milestone end or an
+- **A red run outside an open branch** (`verify`, `full`, `mutation` or any other test run after a milestone end or an
   update) is fixed at once (GIT-13): without GitHub directly on `main` with a commit `fix: …`; with GitHub on a branch
   `fix/<slug>` from `main`, the red run again until everything is green, then commit, pull request, merge, and the
   branch deleted on GitHub and locally.
@@ -4708,10 +4706,10 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 
 ## 6. The milestone end
 
-1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates full`, and
-   `scripts/gates mutation` when the project keeps it, at the user's choices, QUA-14); every criterion of the milestone proven by a
-   test; the image builds, starts and answers `health`; the reviews and the user acceptance of the working agreement
-   (REV-01); what could not run is named.
+1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates verify`, and `scripts/gates
+   mutation` when the test package has it, QUA-14); every criterion of the milestone proven by a test; the image builds,
+   starts and answers `health` (`verify` checks it when the change reaches the image); the reviews and the user
+   acceptance of the working agreement (REV-01); what could not run is named.
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).
 3. **The version step** as the last commit: `chore(version): set version X.Y.Z` (GIT-07, `aquarium-release` §3).
 4. **Without GitHub:** the annotated tag on `main`. **With GitHub:** push, pull request, CI green, "Create a merge
@@ -4769,7 +4767,7 @@ project (PRI-06).
 | --- | --- |
 | `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>` | the tests of what you touch, while working |
 | `scripts/gates check` | the proof of a step (QUA-14); on the host when the dev container exits with 3 |
-| `scripts/gates full`, `scripts/gates mutation` | the milestone end |
+| `scripts/gates verify`, `scripts/gates mutation` | the milestone end; `scripts/gates full` before a release and in the closing milestone |
 | `scripts/dev python3 scripts/current_state.py` | the form of "Current state" (the hook also checks that a commit changes it) |
 | `git grep -n "M2-S3-AC1" tests frontend/tests` | the test of a criterion |
 | `git log --oneline --grep "Refs: M2-S3"` | the commits of a step |
@@ -4974,7 +4972,7 @@ after the answer it works in the chosen mode. The user may change it at any time
 
 | Question | Options | Kind | Recommendation |
 | --- | --- | --- | --- |
-| Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `full` at the milestone end); the options come from `testing`, not asked twice |
+| Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `verify` at the milestone end, `full` before a release and in the closing milestone); the test package comes from `testing`, not asked twice |
 | Report pauses | after every step / after every milestone / only at the end | preference | – |
 | Planned stops for usage limits | straight through / after every milestone / after every step / after every part of a step | preference | – |
 | User acceptance | at milestones with a visible result / no | preference | – |
@@ -5204,7 +5202,7 @@ helpers. In multi-agent mode these limits hold:
 4. **Two attempts at a red test, then back.** After two changes that do not turn the same red test green, the helper
    stops and reports to the main agent what it suspects; the main agent decides by the ladder (AUT-06).
 5. **The main agent keeps the overview and does not review alone.** It notes in "Current state" of `AGENTS.md` which
-   helper works on which part and branch, merges the branches, runs `check` and `full` and decides; the review comes
+   helper works on which part and branch, merges the branches, runs `check` and `verify` and decides; the review comes
    from the independent reviewer (REV-02), never from the main agent that handed out the work.
 6. **Calculation rules are fixed by worked examples first.** Before any agent builds a calculation, a table of worked
    examples (input, expected result, the rule behind it) is confirmed by the user and written as tests (QUA-10); no
@@ -5218,7 +5216,7 @@ misses what it overlooked while handing out.
 
 **Rejected alternatives.** "No helpers at all": independent parts would wait for each other for no reason. "As many
 helpers as the tool allows": the machine is overloaded, the token use explodes and the main agent loses the overview.
-"Every helper runs `check` or `full` for itself": several heavy runs at once slow each other down; `scripts/gates`
+"Every helper runs `check` or `verify` for itself": several heavy runs at once slow each other down; `scripts/gates`
 lets only one of them run at a time (QUA-14). "The main agent reviews the helpers' work": it is not independent of the
 plan it made.
 
@@ -5312,11 +5310,12 @@ hook is slow or red": the commit then carries what the gates would have stopped.
 **Rule.** Before a milestone is closed (its version, and with GitHub its merge, GIT-07), its functional check must be
 positive:
 
-- the gates of a milestone end green: `scripts/gates full`, and mutation testing of the changed files
-  (`scripts/gates mutation`, QUA-11) when the project keeps it, at the depth and with the options the user chose in
-  `config/build/gates.toml` (QUA-14); what could not run on this machine is named in the milestone report,
+- the gates of a milestone end green: `scripts/gates verify`, and mutation testing of the changed files
+  (`scripts/gates mutation`, QUA-11) when the test package in `config/build/gates.toml` has it (QUA-14); in the closing
+  milestone `scripts/gates full` (FIN-02); what could not run on this machine is named in the milestone report,
 - every acceptance criterion of the milestone proven by a test,
-- the container builds, starts and answers `health` (smoke test),
+- the container builds, starts and answers `health` (smoke test; `verify` runs it when the change since its last green
+  run reaches the image),
 - reviews (REV-01) and user acceptance done as agreed in the working agreement (AUT-04),
 - milestone report written and the resumable state reached (GIT-12).
 
@@ -5586,7 +5585,7 @@ separate commit": a crash between the two commits leaves a state that does not m
 
 ## GIT-13 A red run outside an open branch is fixed at once
 
-**Rule.** When `scripts/gates full`, `scripts/gates mutation` or any other run of the tests turns red while no branch
+**Rule.** When `scripts/gates verify`, `full`, `mutation` or any other run of the tests turns red while no branch
 of the work is open (after a milestone end, after an update, or a run the user asked for), the agent fixes it at once
 and does not leave it for a later milestone:
 
@@ -5803,7 +5802,7 @@ recommendation, and "everything as recommended" covers them; preferences come as
 
 | Point | Kind | What the agent says with it |
 | --- | --- | --- |
-| checks during the build | preference, from the plan | the minimum always holds: `fast` on every commit, `check` per step, `full` at the milestone; the depth, coverage limits, mutation testing and further tests are the user's answer to `testing` (PLN-05), not asked twice and not recommended (QUA-14) |
+| checks during the build | preference, from the plan | the minimum always holds: `fast` on every commit, `check` per step, `verify` at the milestone, `full` before a release and in the closing milestone; the test package and further tests are the user's answer to `testing` (PLN-05), not asked twice and not recommended (QUA-14) |
 | report pauses | preference | after every step / every milestone / only at the end; not asked in autonomous mode |
 | planned stops for usage limits | preference | §3; asked in every mode |
 | user acceptance | preference | the user looks at milestones with a visible result before the version |
@@ -6666,9 +6665,10 @@ or only at the end); the closing milestone always reviews the whole project.
 1. **Fix the range and its base.** The step commits are done, `git status` is clean; the range is the commits since
    the previous version tag, with GitHub the milestone branch against `main`, in the closing milestone the whole
    project. Note the base and the head commit.
-2. **Machines first.** The gates of the milestone end at the user's choices (`scripts/gates full`, and `scripts/gates
-   mutation` when the project keeps it, QUA-14) are green on the head commit; a result from an earlier commit does not
-   count. A red gate is a finding before any reading starts. The surviving mutants, if any, feed pass 16.
+2. **Machines first.** The gates of the milestone end (`scripts/gates verify`, in the closing milestone `full`, and
+   `scripts/gates mutation` when the test package has it, QUA-14) are green on the head commit; a result from an earlier
+   commit does not count. A red gate is a finding before any reading starts. The surviving mutants, if any, feed pass
+   16.
 3. **Choose the passes** from what the range contains (guide-passes.md §2). A pass that does not apply is named with
    its reason.
 4. **Hand it to an independent reviewer** (REV-02, guide-findings.md §5): a subagent with an empty context and only
@@ -7357,7 +7357,7 @@ is open in one run.
 | 2 | Clean-up (FIN-06) | `scripts/finish blocks`, `clean`; deptry, knip, vulture; by hand what no tool sees | `finish` shows no FIN-06, BLK-04, SET-03/04/10, PLN-20 finding |
 | 3 | Inbox (FIN-07), secrets (FIN-08) | `scripts/finish inbox`, one question, `--delete`; `scripts/finish secrets` on the host, each entry with the user | inbox gone; each secret kept, moved or deleted by decision |
 | 4 | Consistency (FIN-04), languages (FIN-05), look back | read the pairs side by side; fix, never list | no contradiction left; the look back's checks built |
-| 5 | Gates (FIN-02) | `scripts/gates full`, and `scripts/gates mutation` when the project keeps it, at the user's choices; each architecture | green on the head commit, or what did not run named |
+| 5 | Gates (FIN-02) | tell the user that `full` takes long; `scripts/gates full`, and `scripts/gates mutation` when the test package has it; each architecture | green on the head commit, or what did not run named |
 | 6 | Criteria (FIN-03) | each criterion ID → the test that names it → its result | every criterion met, or named as not met |
 | 7 | Review (FIN-11) | `aquarium-review` over the whole project, every pass; fixes; gates again | no blocking finding; gates green on the final commit |
 | 8 | Report, `AGENTS.md` (FIN-12) | `final-report.md` in the order of REV-04; sections 6–9 of `AGENTS.md` | both describe the finished state |
@@ -7434,7 +7434,7 @@ commits and reports.
 | ID | Rule in one sentence |
 | --- | --- |
 | FIN-01 | Every plan and plan addendum ends with the closing milestone and its checklist in a fixed order; changes before the proof |
-| FIN-02 | The gates at the user's choices (`full`, and `mutation` of the changed files when kept) on every chosen architecture; what did not run named |
+| FIN-02 | The gates with the user's test package (`full`, and `mutation` of the changed files when the package has it) on every chosen architecture; what did not run named |
 | FIN-03 | Every acceptance criterion with the test that names it and its result; one without a passing test is not met |
 | FIN-04 | Code, documents, ADRs, specification, plan and `AGENTS.md` checked against each other; every inconsistency fixed |
 | FIN-05 | Every document complete in both documentation languages, read side by side, terms from the glossary |
@@ -7541,20 +7541,21 @@ proof. "The collected questions at the very end": an answer can change code, and
 
 ## FIN-02 Gates at the agreed level on every architecture
 
-**Rule.** The gates run on the final state at the level the user chose for the project (`config/build/gates.toml`,
-QUA-14): `scripts/gates full`, and `scripts/gates mutation` on the files changed since its last green run when the
-project keeps mutation testing (QUA-11). `full` carries the security gate (SEC-13), the license audit (LIC-05), the
-image build, a start with the `health` command, the end-to-end tests and the load test of the depth in the container.
-They run for every chosen architecture: on this machine for its own, on a machine of the other or in the CI, which runs
-the same script. Where the program's risk touches what an option the user left out would check, the agent asks once
-whether the user wants it, with what it would find and its realistic time, and recommends neither way (QUA-14).
-Whatever could not be run is named explicitly (REV-03).
+**Rule.** The gates run on the final state with the test package the user chose for the project
+(`config/build/gates.toml`, QUA-14): `scripts/gates full`, and `scripts/gates mutation` on the files changed since its
+last green run when the package has mutation testing (QUA-11). `full` takes long, and the agent says so before it
+starts. `full` carries the security gate (SEC-13), the license audit (LIC-05), the image build, a start with the
+`health` command, the end-to-end tests and the load test of the package in the container. They run for every chosen
+architecture: on this machine for its own, on a machine of the other or in the CI, which runs the same script. Where the
+program's risk touches what the package leaves out, the agent asks once whether the user wants it, with what it would
+find and its realistic time, and recommends neither way (QUA-14). Whatever could not be run is named explicitly
+(REV-03).
 
 **Why.** Milestones may build one architecture locally, and the clean-up changes the program after the last one. The
-release state must be proven for everything that will be shipped, at the depth the user chose for the project.
+release state must be proven for everything that will be shipped, with the test package the user chose for the project.
 
-**Rejected alternatives.** "The CI ran green at the last milestone": the clean-up changed the program since. "Every
-gate at full depth and mutation of every file, whatever the user decided": how deep a project tests is the user's
+**Rejected alternatives.** "The CI ran green at the last milestone": the clean-up changed the program since. "The
+package `complete` and mutation of every file, whatever the user decided": how much a project tests is the user's
 decision (QUA-14), and an hour of mutation finds nothing in files that did not change.
 
 **Applies when.** Closing milestone.
@@ -7932,21 +7933,22 @@ The state is final now. On the head commit:
 
 ```bash
 scripts/gates full              # ≤ 15 min: everything but mutation, with image, end-to-end and load test
-scripts/gates mutation          # the changed files, when gates.toml keeps mutation testing (QUA-11)
+scripts/gates mutation          # the changed files, with the package heavy or complete (QUA-11)
 ```
 
-at the depth and with the options the user chose (`config/build/gates.toml`, QUA-14). Then:
+with the test package the user chose (`config/build/gates.toml`, QUA-14). Say before the start that `full` takes long.
+Then:
 
 - **The other architecture.** `full` builds the image for this machine's architecture. For each other chosen
   architecture the same gates run on a machine of it, or in the CI where the project has one. With GitHub CI,
   mutation testing runs there and the agent does not wait for it (QUA-14). What could not run is named: "ARM64: image,
   end-to-end and load test not run, no ARM64 machine".
-- **More than chosen.** When the program's risk touches what the user left out, ask once with the check's finding and
-  its time, for example: "A one-hour run under load would show whether memory grows with the nightly import; about
+- **More than chosen.** When the program's risk touches what the package leaves out, ask once with the check's finding
+  and its time, for example: "A one-hour run under load would show whether memory grows with the nightly import; about
   70 min, once now. Do you want it?" The user decides; a run on demand is never a stage of a gate.
 - **Red.** A red gate is fixed at its cause, with a test first (`aquarium-debugging`); never weakened (AUT-08). After
   the fix, the gates again.
-- **Record the result:** level, architecture, duration, mutation score (or that the project left it off), the load
+- **Record the result:** level, architecture, duration, mutation score (or that the package has none), the load
   test's measurements (the gate prints their table; the agent copies it into `docs/operations.md`, or runs
   `tests/e2e/serve <image> <file>` for it as a file). The final report quotes them.
 

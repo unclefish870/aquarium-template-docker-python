@@ -119,8 +119,8 @@ Ubuntu, Fedora, Arch and their relatives), Windows with WSL2 and macOS with a Li
 the memory and the clock come from the Docker engine, since on macOS and with Docker Desktop the containers run in a VM
 and the VM is what counts. Every line says `ok`, `note`, `warning` or `failed`, with the fix for this system below a
 warning or a failure; it exits with `1` only when a check failed. `scripts/doctor --space` checks only the room, the
-build cache, WSL's virtual disk and the project's leftovers in Docker; `scripts/gates` runs it before `full`,
-`mutation` and every image build and stops when it fails.
+build cache, WSL's virtual disk and the project's leftovers in Docker; `scripts/gates` runs it before `verify`,
+`full`, `mutation` and every image build and stops when it fails.
 
 | Check | Fails or warns when |
 | --- | --- |

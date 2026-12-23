@@ -12,7 +12,7 @@ Without a stable version, or when it had no OpenAPI document, there is nothing t
 breaking change waits for `/api/v2/`. A new field in an answer is no breaking change: the API
 promises to grow this way, and its clients ignore what they do not know (docs/api.md); oasdiff rates
 it an error, because the answers' schemas name every field. Runs in the fast gate whenever the
-document changes, and in every full gate.
+document changes, and in every verify and full gate.
 
 `scripts/api_exceptions.toml` names breaking changes decided on purpose, each as oasdiff writes it
 (method, path, text) and bound to the stable version it is measured against; only the template

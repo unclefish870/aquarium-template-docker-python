@@ -25,8 +25,8 @@ answer in the closing milestone, and what was changed because of it.>
 
 - Milestones: <M1 … M<n>, all merged>
 - Acceptance criteria: <x of y met; table or link>
-- Gates: <the level run (`full`, or the levels the user decided, QUA-14) per architecture: results>
-- Mutation testing: <score of the changed modules, or "off by the user's choice">
+- Gates: <`full` with the test package <light / standard / heavy / complete> (QUA-14), per architecture: results>
+- Mutation testing: <score of the changed modules, or "not in the test package">
 - Independent review of the whole project: <records/reviews/…>, findings fixed or justified
 - Security gate: <docs/security.md>
 

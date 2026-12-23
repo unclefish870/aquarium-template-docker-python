@@ -138,16 +138,16 @@ Decision table and examples: [guide-access.md](references/guide-access.md).
 - **Every file the build installs is pinned with its checksum** (`uv.lock`, `package-lock.json`, `targets.toml`); new
   versions wait five days; npm runs no install scripts; only the stage `fetch` reaches the network. A package is added
   as `aquarium-stack` describes, never with a loosened pin.
-- **An advisory stops the full gate.** It passes only as an exception in `config/build/audit_exceptions.toml` with every
-  condition of SEC-13 met, its reason, a review date and a row in `docs/security.md`. Never `npm audit fix --force`,
-  never a lower audit level, never an `overrides` entry that breaks the tool (decision tree:
-  [guide-review.md](references/guide-review.md) §4).
+- **An advisory stops the verify and full gates.** It passes only as an exception in
+  `config/build/audit_exceptions.toml` with every condition of SEC-13 met, its reason, a review date and a row in
+  `docs/security.md`. Never `npm audit fix --force`, never a lower audit level, never an `overrides` entry that breaks
+  the tool (decision tree: [guide-review.md](references/guide-review.md) §4).
 - **Workflows** pin third-party actions by commit SHA and declare only the `permissions:` they need (SEC-11).
 
 ## 8. The security gate and its evidence
 
-`scripts/gates full` runs ruff's `S` rules, pip-audit over `uv.lock`, the npm audit, gitleaks over the history and
-`git check-ignore .secrets/` (SEC-13). Then the agent walks the threat model:
+`scripts/gates verify`, and `full` before a release, run ruff's `S` rules, pip-audit over `uv.lock`, the npm audit,
+gitleaks over the history and `git check-ignore .secrets/` (SEC-13). Then the agent walks the threat model:
 
 1. Each section of `docs/security.md`: do the code locations still exist, do the named tests still pass and still prove
    the claim?
@@ -206,7 +206,7 @@ Passes, the finding form and severities: [guide-review.md](references/guide-revi
 | `git check-ignore .secrets/` | the agent's secrets folder is ignored |
 | `scripts/dev pytest tests/structure/test_environment.py` | `.env`, `.env.example` and Compose hold no secret |
 | `scripts/dev pytest tests/unit/entrypoints/web/test_web_protection.py tests/unit/entrypoints/web/test_proxies.py` | host check, throttle, secret key, proxies |
-| `scripts/gates full` | the whole security gate with everything else |
+| `scripts/gates verify` | the whole security gate with everything else |
 
 ## 12. Rules of this area
 

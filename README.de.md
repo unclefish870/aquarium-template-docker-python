@@ -452,7 +452,7 @@ dafür, dass sie halten:
 | Import-Verträge in [`pyproject.toml`](pyproject.toml) | Code, der über eine Schicht hinweg oder in ein anderes Modul greift |
 | Strukturtests in [`tests/structure`](tests/structure) | einen zweiten Weg zu den Daten, eine Tabelle ohne Grenze, ein Dokument, das vom Code abgewichen ist, eine Datei ohne Eigentümer |
 | die Liste gesperrter Werkzeuge in [`config/build/blocked.toml`](config/build/blocked.toml) | ein zweites Werkzeug für einen Zweck, den der Stack schon abdeckt; die Meldung nennt, was stattdessen zu nehmen ist |
-| Gates in vier Stufen | `fast` vor jedem Commit, `check` nach jedem Schritt, `full` an jedem Meilenstein, `mutation`, um die Tests zu testen, wenn du es wählst |
+| Gates in fünf Stufen | `fast` vor jedem Commit, `check` nach jedem Schritt, `verify` an jedem Meilenstein, `full` vor einem Release, `mutation`, um die Tests zu testen, wenn du es wählst |
 | API-Tests aus dem OpenAPI-Dokument | einen Endpunkt, der anders antwortet, als er dokumentiert ist |
 
 **Deine Werkzeuge.** Claude Code, Gemini CLI, Qwen Code, GitHub Copilot und Aider bekommen eine kleine Zeigerdatei;
@@ -479,20 +479,28 @@ Port und ohne Token, und er beginnt nur mit Lesezugriff. Die Einzelheiten stehen
 Ein ehrlicher Hinweis zu den Kosten. Die Regeln sind streng und die Gates gründlich, deshalb dauert das Bauen hier
 länger und braucht mehr Tokens als ohne sie. Das ist Absicht: Gebaut wird ein Programm, das über Jahre rund um die Uhr
 läuft, nicht eines, das du startest, nutzt und wieder schließt. Die Gates haben feste Zeitbudgets: 3 Minuten vor jedem
-Commit, 1 bis 5 Minuten nach einem Schritt und 15 Minuten am Ende eines Meilensteins.
+Commit, 4 Minuten nach einem Schritt, 10 Minuten am Ende eines Meilensteins und 15 Minuten vor einem Release.
+Gemessen sind sie auf den Rechnern der Maintainer; auf deinem kann es länger oder kürzer dauern.
 
 Einiges wird immer getestet: die Gates vor jedem Commit, nach jedem Schritt und an jedem Meilenstein, ein Test für
-jedes Abnahmekriterium, zuerst geschrieben, und die Tests von Aquarium Core, sobald sich Aquarium Core ändert. Alles
-andere wählst du. Zu Beginn fragt dich der Agent, nennt, was jede Option findet und was sie kostet, und empfiehlt
-keine: die Tiefe (`short`, `standard` oder `thorough`), Abdeckungsgrenzen an oder aus, Mutationstests der geänderten
-Dateien oder keine, und weitere Testarten für deinen eigenen Code (eigenschaftsbasiert, im Browser, End-to-End). Die
-ersten drei stehen in `config/build/gates.toml`. Mehr Tests bedeuten mehr Sicherheit, mehr Zeit und mehr Tokens;
+jedes Abnahmekriterium, zuerst geschrieben, und die Tests von Aquarium Core, sobald sich Aquarium Core ändert. Wie
+viel mehr, wählst du, als eines von vier Testpaketen. Zu Beginn fragt dich der Agent, nennt, was jedes findet und was
+es kostet, und empfiehlt keines; ohne Antwort nimmt er `standard`, und du kannst es jederzeit ändern:
+
+| Paket | Was es hinzufügt |
+| --- | --- |
+| `light` | das Minimum: ein Test für jedes Abnahmekriterium und für jede Verbindung nach außen, einige erzeugte Eingaben |
+| `standard` | Grenzen für ungetesteten Code, automatische Prüfungen deiner Seiten in einem echten Browser, ein kurzer Lasttest |
+| `heavy` | Mutationstests der geänderten Dateien, mehr erzeugte Eingaben, ein längerer Lasttest |
+| `complete` | alles, wie Aquarium sich selbst testet |
+
+Das Paket ist eine Zeile in `config/build/gates.toml`. Mehr Tests bedeuten mehr Sicherheit, mehr Zeit und mehr Tokens;
 weniger Tests bedeuten einen schnelleren Build und mehr Risiko. Solange ein Schritt nur deinen eigenen Teil ändert,
-seine Module, Befehle, Texte, Seiten und neuen Pakete, lassen die Gates die Tests von Aquarium Core weg, in jeder Tiefe:
-Diese Tests haben mit dem Release des Templates bestanden. Nur die Browserprüfungen jeder Seite laufen wieder, wenn sich
-deine Seiten ändern. Eine geänderte Version eines Pakets oder eine Änderung an Aquarium Core selbst holt sie zurück,
-und das Gate am Ende des Meilensteins dauert dann etwa doppelt so lange. Mit GitHub fragt der Agent außerdem, ob du
-die GitHub-CI überhaupt willst; ein privates Repository bezahlt sie mit seinen Freiminuten. Kein Projekt fährt die
+seine Module, Befehle, Texte, Seiten und neuen Pakete, lassen die Gates die Tests von Aquarium Core weg, mit jedem
+Paket: Diese Tests haben mit dem Release des Templates bestanden. Nur die Browserprüfungen jeder Seite laufen wieder,
+wenn sich deine Seiten ändern. Eine geänderte Version eines Pakets oder eine Änderung an Aquarium Core selbst holt sie
+zurück, und das Gate am Ende des Meilensteins dauert dann etwa doppelt so lange. Mit GitHub fragt der Agent außerdem, ob
+du die GitHub-CI überhaupt willst; ein privates Repository bezahlt sie mit seinen Freiminuten. Kein Projekt fährt die
 Stunde Mutationstests des Templates über alle Dateien. Der Agent hält fest, was du entschieden hast, und ändert es nie
 von sich aus.
 
@@ -612,7 +620,7 @@ Ein README kann alles behaupten. Das hier steht hinter den Sätzen oben:
 | --- | --- |
 | Schichten und Grenzen | 9 Import-Verträge und die Strukturtests, bei jedem Commit |
 | Die Tests selbst | Mutationstests: Mindestens 80 % der Änderungen, die sie am Code vornehmen, muss ein Test bemerken |
-| Last und Speicher | ein Lasttest (ab der Tiefe `standard`) und der Notbetrieb bei Speichernot laufen im Gate `full` gegen das Image |
+| Last und Speicher | ein Lasttest (ab dem Paket `standard`) und der Notbetrieb bei Speichernot laufen in den Gates `verify` und `full` gegen das Image |
 | Die API | jede Operation des OpenAPI-Dokuments wird mit erzeugten gültigen und ungültigen Eingaben aufgerufen |
 | Die Oberfläche | Browsertests mit Prüfungen der Barrierefreiheit, Kontrast in beiden Farbschemata gemessen, ein Bildvergleich |
 | Lieferkette | Audits der Python- und npm-Pakete, ein Lizenz-Audit, eine Suche nach Geheimnissen über die ganze Geschichte |
@@ -710,7 +718,7 @@ starten.
 | Diesen Rechner prüfen | `scripts/doctor` |
 | Eine Shell oder ein Befehl im Dev-Container | `scripts/dev`, `scripts/dev <command>` |
 | Die Oberfläche mit Hot Reload | `scripts/dev scripts/vue.py dev` |
-| Gates vor einem Commit, nach einem Schritt, an einem Meilenstein | `scripts/gates fast`, `scripts/gates check`, `scripts/gates full` (`check` und `full` mit `--depth short\|standard\|thorough` für einen Lauf) |
+| Gates vor einem Commit, nach einem Schritt, an einem Meilenstein, vor einem Release | `scripts/gates fast`, `scripts/gates check`, `scripts/gates verify`, `scripts/gates full` (jeweils mit `--package light\|standard\|heavy\|complete` für einen Lauf) |
 | Mutationstests | `scripts/gates mutation` |
 | Der Einrichtungsschritt | `scripts/setup check`, `scripts/setup apply` |
 | Bausteine entfernen oder wiederherstellen | `scripts/prune <block>`, `scripts/prune --restore <block>` |
@@ -755,7 +763,7 @@ starten.
 - **Ein Paket:** `scripts/dev uv lock --upgrade-package <name>` für Python, und im Dev-Container `npm install
   --save-exact <name>@<version>` in `frontend/` für die Oberfläche. Beide nehmen nur Versionen, die mindestens 5
   Tage alt sind.
-- **Python, die Werkzeuge und der Debian-Snapshot:** `scripts/update_toolchain update`, danach `gates full`.
+- **Python, die Werkzeuge und der Debian-Snapshot:** `scripts/update_toolchain update`, danach `scripts/gates verify`.
 - **Aquarium selbst:** `scripts/update_standards check` zeigt eine neuere Version der Regeln, und
   `scripts/update_standards apply` übernimmt sie. Es ersetzt nur die Dateien, die zum Template gehören, und berührt
   deinen Code nie. Das funktioniert, weil die Dateien des Templates eine feste Liste sind: die Skills, die Zeigerdateien

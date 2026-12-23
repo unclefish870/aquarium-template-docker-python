@@ -445,7 +445,7 @@ def test_a_remote_area_is_set_up_as_a_connection_and_never_lies_in_the_container
 
 @pytest.mark.parametrize("server", file_servers.SERVERS)
 def test_the_program_reaches_a_remote_area_on_a_real_server(tmp_path: Path, server: str) -> None:
-    """Set up as an administrator does it; in the full gate through tests/e2e/storage."""
+    """Set up as an administrator does it; in the image tests through tests/e2e/storage."""
     folder = Path(tempfile.mkdtemp(prefix="program-", dir=file_servers.served()))
     reach = file_servers.reach(server)
     entry = (

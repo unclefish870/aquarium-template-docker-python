@@ -108,7 +108,7 @@ after the answer it works in the chosen mode. The user may change it at any time
 
 | Question | Options | Kind | Recommendation |
 | --- | --- | --- | --- |
-| Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `full` at the milestone end); the options come from `testing`, not asked twice |
+| Checks during the build (QUA-14) | the minimum and the user's answer to `testing` (PLN-05) | preference, from the plan | – : the minimum always holds (`fast` on every commit, enforced by the pre-commit hook, `check` after every step, `verify` at the milestone end, `full` before a release and in the closing milestone); the test package comes from `testing`, not asked twice |
 | Report pauses | after every step / after every milestone / only at the end | preference | – |
 | Planned stops for usage limits | straight through / after every milestone / after every step / after every part of a step | preference | – |
 | User acceptance | at milestones with a visible result / no | preference | – |
@@ -338,7 +338,7 @@ helpers. In multi-agent mode these limits hold:
 4. **Two attempts at a red test, then back.** After two changes that do not turn the same red test green, the helper
    stops and reports to the main agent what it suspects; the main agent decides by the ladder (AUT-06).
 5. **The main agent keeps the overview and does not review alone.** It notes in "Current state" of `AGENTS.md` which
-   helper works on which part and branch, merges the branches, runs `check` and `full` and decides; the review comes
+   helper works on which part and branch, merges the branches, runs `check` and `verify` and decides; the review comes
    from the independent reviewer (REV-02), never from the main agent that handed out the work.
 6. **Calculation rules are fixed by worked examples first.** Before any agent builds a calculation, a table of worked
    examples (input, expected result, the rule behind it) is confirmed by the user and written as tests (QUA-10); no
@@ -352,7 +352,7 @@ misses what it overlooked while handing out.
 
 **Rejected alternatives.** "No helpers at all": independent parts would wait for each other for no reason. "As many
 helpers as the tool allows": the machine is overloaded, the token use explodes and the main agent loses the overview.
-"Every helper runs `check` or `full` for itself": several heavy runs at once slow each other down; `scripts/gates`
+"Every helper runs `check` or `verify` for itself": several heavy runs at once slow each other down; `scripts/gates`
 lets only one of them run at a time (QUA-14). "The main agent reviews the helpers' work": it is not independent of the
 plan it made.
 

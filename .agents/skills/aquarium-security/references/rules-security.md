@@ -417,17 +417,16 @@ locally.
 
 ## SEC-13 Security gate with evidence in `docs/security.md`
 
-**Rule.** The security gate is part of the full gates: ruff `S` rules, pip-audit (and the npm audit for frontend
-blocks), gitleaks over the history, `git check-ignore .secrets/`, and the agent walks through the threat model
-(SEC-01) row by row and proves every countermeasure with the code location. The evidence is in `docs/security.md`.
-An advisory the npm audit reports passes only as an exception in `config/build/audit_exceptions.toml`: low, or
-moderate in a package only development and build use (`npm audit --omit=dev` does not report it, and it is none of
-the build packages whose own code goes into the browser's files, such as Vite's helpers or the service worker's
-Workbox modules; the gate checks both), without a fixed version the depending packages accept, in a package that never
-runs on input from outside, with
-its reason and a review date, and as a row in `docs/security.md`; above that, after the review date or once no longer
-reported, it stops the gate. An advisory with a fixed version the depending packages accept is never an exception, in
-npm or Python: the package is updated at once, without the waiting time (CTR-05, REL-02).
+**Rule.** The security gate is part of the verify and full gates: ruff `S` rules, pip-audit (and the npm audit for
+frontend blocks), gitleaks over the history, `git check-ignore .secrets/`, and the agent walks through the threat model
+(SEC-01) row by row and proves every countermeasure with the code location. The evidence is in `docs/security.md`. An
+advisory the npm audit reports passes only as an exception in `config/build/audit_exceptions.toml`: low, or moderate in
+a package only development and build use (`npm audit --omit=dev` does not report it, and it is none of the build
+packages whose own code goes into the browser's files, such as Vite's helpers or the service worker's Workbox modules;
+the gate checks both), without a fixed version the depending packages accept, in a package that never runs on input from
+outside, with its reason and a review date, and as a row in `docs/security.md`; above that, after the review date or
+once no longer reported, it stops the gate. An advisory with a fixed version the depending packages accept is never an
+exception, in npm or Python: the package is updated at once, without the waiting time (CTR-05, REL-02).
 
 pip-audit checks every package of `uv.lock` (`scripts/python_audit.py`). An advisory of a Python package passes only
 as a `[[python_exception]]` in the same file: no fixed version exists, the program never takes the affected path, and
@@ -447,4 +446,4 @@ second downgrades packages to old major versions. "Drop a Python package with an
 is the tool of the rack cache (STK-02); a guard that keeps the program off the affected path, proved by a test, is
 safer than a cache of its own.
 
-**Applies when.** Full gates: milestones, releases, the closing milestone.
+**Applies when.** Verify and full gates: milestones, releases, the closing milestone.

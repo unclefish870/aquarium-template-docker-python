@@ -1,6 +1,6 @@
 ---
 name: aquarium-testing
-description: "Testing an Aquarium program: which level proves a change (unit against fakes, contract, integration through the CLI and the web client, Vitest over MSW, browser tests with Playwright, end-to-end in the image, structural tests), test first with the acceptance criterion IDs, what makes a test worth keeping, fakes instead of mocks, property-based tests, mutation testing, the gates fast, check, full and mutation, reading a red gate, and how deep to test: the minimum every project keeps, the options the user chooses with an honest time for each. Use when: writing, changing or running a test, a fake or a contract test, running or reading a gate, coverage or mutants are short, deciding which tests a change needs, offering further checks. Not for: finding the cause of a bug, a flaky test or an unclear red gate (aquarium-debugging), style, types and refactoring (aquarium-code-quality), the milestone review (aquarium-review)."
+description: "Testing an Aquarium program: which level proves a change (unit against fakes, contract, integration through the CLI and the web client, Vitest over MSW, browser tests with Playwright, end-to-end in the image, structural tests), test first with the acceptance criterion IDs, what makes a test worth keeping, fakes instead of mocks, property-based tests, mutation testing, the gates fast, check, verify, full and mutation, reading a red gate, and how much to test: the test packages light, standard, heavy and complete, chosen by the user with an honest time for each. Use when: writing, changing or running a test, a fake or a contract test, running or reading a gate, coverage or mutants are short, deciding which tests a change needs, offering further checks. Not for: finding the cause of a bug, a flaky test or an unclear red gate (aquarium-debugging), style, types and refactoring (aquarium-code-quality), the milestone review (aquarium-review)."
 license: MIT
 metadata:
   version: "1.3.0"
@@ -83,7 +83,7 @@ finds it (FIN-03).
   shows. A test that breaks when the code is restructured but behaves the same was testing the structure.
 - **Its expected value comes from somewhere else than the code:** the criterion, a worked example, a literal
   (`assert total == 15`). An expectation computed the way the code computes it passes by construction.
-- **It can fail.** Every assertion would catch a real mistake; mutation testing, when the project chose it, finds the
+- **It can fail.** Every assertion would catch a real mistake; mutation testing, when the test package has it, finds the
   ones that cannot (QUA-11).
 - **One behavior per test**, its name a sentence of what holds; `parametrize` only for the same check over many
   inputs.
@@ -95,29 +95,29 @@ finds it (FIN-03).
   through module state.
 - **It waits for a state, never for a time.** `expect(...)` in Playwright, `shown(...)` and `vi.waitFor` in Vitest,
   fake timers for polling; never `time.sleep` or `setTimeout` to let something happen.
-- **It is short.** A test adds seconds to the full gate; a run of hours or a repeat under load belongs to no gate.
+- **It is short.** A test adds seconds to the gates; a run of hours or a repeat under load belongs to no gate.
 
 Examples, the fixtures and the traps per level: [guide-writing-tests.md](references/guide-writing-tests.md) and
 [guide-interface-tests.md](references/guide-interface-tests.md).
 
 ## 5. The gates
 
-Four levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step
-(1–5 min, what the diff reaches), `full` at a milestone end, a release and the closing milestone (≤ 15 min), `mutation`
-at a milestone end on the changed files when `config/build/gates.toml` says `mutation = "changed"`. `check` and `full`
-test at the depth of `config/build/gates.toml`, with or without coverage limits as it says; at every depth they leave
-out Aquarium Core's pytest tests while Aquarium Core has not changed since `.git/aquarium/core-green`, while `fast`, the
-project's own tests, Vitest, the audits and the image gates always run. A new module, a new package or another change
-to Aquarium Core beyond its Markdown and registers runs them again, and `full` then takes noticeably longer (QUA-14).
+Five levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step
+(≤ 4 min, what the diff reaches), `verify` at a milestone end (≤ 10 min), `full` for a release and the closing milestone
+(≤ 15 min; tell the user first that it takes long), `mutation` at a milestone end on the changed files when the test
+package has it. All test with the package of `config/build/gates.toml` (§6); with every package they leave out
+Aquarium Core's pytest tests while Aquarium Core has not changed since `.git/aquarium/core-green`, while `fast`, the
+project's own tests, Vitest and the audits always run. A new module, a new package or another change to Aquarium Core
+beyond its Markdown and registers runs them again, and `verify` and `full` then take noticeably longer (QUA-14).
 
-- Run them from the host; in the dev container `check` and `full` run the code part and exit with 3 when the image
-  gates are due: then run the same command on the host.
+- Run them from the host; in the dev container `check`, `verify` and `full` run the code part and exit with 3 when the
+  image gates are due: then run the same command on the host.
 - A red gate names its stage. Fix the cause, repeat that stage or test, then `check` again; never a second full run
   to see whether it was chance.
-- Before `full`, `mutation` and every image build the gates check the room (`scripts/doctor --space`) and stop below
-  15 GiB free for the engine or, under WSL2, on the Windows drive: a build that fills the disk stops WSL mid-run. Show
-  the user what it names; a prune needs the user's yes (`aquarium-security` §9), and a build cache without a limit is
-  set up as `aquarium-operations` §9 says. Never run a heavy gate around the check. The same check names the
+- Before `verify`, `full`, `mutation` and every image build the gates check the room (`scripts/doctor --space`) and stop
+  below 15 GiB free for the engine or, under WSL2, on the Windows drive: a build that fills the disk stops WSL mid-run.
+  Show the user what it names; a prune needs the user's yes (`aquarium-security` §9), and a build cache without a limit
+  is set up as `aquarium-operations` §9 says. Never run a heavy gate around the check. The same check names the
   project's expired items in Docker (CTR-17) and a virtual disk far larger than its content: read them to the user,
   remove only with their yes.
 - A run that turns red while no branch of the work is open is fixed at once (GIT-13): without GitHub on `main`, with
@@ -128,18 +128,28 @@ to Aquarium Core beyond its Markdown and registers runs them again, and `full` t
 Reading a red gate, coverage and surviving mutants, a flaky test, a gate over its budget:
 [guide-gates.md](references/guide-gates.md).
 
-## 6. How deep: the minimum, then the user decides
+## 6. How much: the test package is the user's choice
 
-Every project keeps the minimum of QUA-14: the gates `fast`, `check` and `full`, a test for every acceptance criterion
-written first, the contract test of every port, and Aquarium Core's tests when Aquarium Core changed. Everything else is
-an option the user chose at setup (PLN-05 `testing`, in `records/plan.md` and `config/build/gates.toml`; a later change
-in `records/decisions.md`): the depth, the coverage limits, mutation testing of the changed files, property-based,
-browser and end-to-end tests of the project's own code. Where a change touches something an option the user left out
-would check (a payment, a migration of user data, a parser of foreign files, a change under many writers), the agent
-**asks** once whether the user wants it now: it names what the check would find, its realistic time on this machine and
-in the CI and when it would run (every push, before a release, on demand), and recommends neither way. The user decides;
-a changed option names the decision in its commit. The agent never changes an option on its own, and never to turn a
-gate green (QUA-14, AUT-08). Typical further checks with their cost: [guide-gates.md](references/guide-gates.md) §6.
+The user chooses one of four test packages at setup (PLN-05 `testing`, in `records/plan.md` and
+`config/build/gates.toml`; a later change in `records/decisions.md`), and can change it at any time:
+
+| Package | What it adds |
+| --- | --- |
+| `light` | the minimum: a test for every acceptance criterion written first, the contract test of every port, properties with few examples |
+| `standard` | coverage limits, the browser tests of the project's pages, a short load test |
+| `heavy` | mutation testing of the changed files, more property examples, a longer load test |
+| `complete` | everything, as the template tests itself |
+
+Always ask, name what each package finds and costs, recommend none; without an answer `standard` stands, and say so.
+The levels run with every package, and Aquarium Core's tests when Aquarium Core changed. Property-based and end-to-end
+tests of the project's own code are further tests the user may add to any package.
+
+**Ask again when it matters:** before the first release, and where a change touches something the package leaves out (a
+payment, a migration of user data, a parser of foreign files, a change under many writers). Once, naming what the
+check would find, its realistic time on this machine and in the CI and when it would run (every push, before a
+release, on demand), recommending neither way. The user decides; a changed package names the decision in its commit.
+The agent never changes it on its own, and never to turn a gate green (QUA-14, AUT-08). Typical further checks with
+their cost: [guide-gates.md](references/guide-gates.md) §6.
 
 ## 7. When a test fails
 
@@ -167,7 +177,7 @@ A test is never deleted, skipped, marked `xfail` or loosened to reach green (AUT
 | `scripts/dev pytest tests/browser/test_screens.py --update-screenshots` | new reference images after a meant change of the look; look at each |
 | `scripts/dev scripts/vue.py related <file>` | the Vitest tests that import a file |
 | `scripts/dev scripts/vue.py test` | all Vitest tests with coverage |
-| `scripts/gates fast`, `check`, `full`, `mutation` | the gates (§5) |
+| `scripts/gates fast`, `check`, `verify`, `full`, `mutation` | the gates (§5) |
 | `scripts/dev mutmut results`, `scripts/dev mutmut show <mutant>` | the surviving mutants after a red mutation gate |
 
 ## 9. Rules of this area
@@ -175,11 +185,11 @@ A test is never deleted, skipped, marked `xfail` or loosened to reach green (AUT
 | Rule | In one sentence |
 | --- | --- |
 | QUA-09 | Unit, contract, integration, end-to-end and structural tests; random order, time limit, no network; tests stay short |
-| QUA-10 | Test first; every criterion has a test with its ID; coverage limits (90% for kernel, domain and application, the interface's limits in Vitest) when the user chose them |
-| QUA-11 | Mutation testing of the changed files with mutmut and Stryker when the user chose it, at least 80% killed, every survivor killed or justified; every file only in the template |
+| QUA-10 | Test first; every criterion has a test with its ID; coverage limits (90% for kernel, domain and application, the interface's limits in Vitest) with every test package but `light` |
+| QUA-11 | Mutation testing of the changed files with mutmut and Stryker when the test package has it, at least 80% killed, every survivor killed or justified; every file only in the template |
 | QUA-12 | Hypothesis for every parser and adapter of Aquarium Core, fast-check for its interface's reading and formatting functions; for the project's own ones when the user chose it |
 | QUA-13 | Structural tests check the repository's own rules |
-| QUA-14 | The gates `fast`, `check`, `full`, `mutation`; the script picks the tests; the minimum every project keeps, the rest is the user's choice |
+| QUA-14 | The gates `fast`, `check`, `verify`, `full`, `mutation`; the script picks the tests; the test package `light`, `standard`, `heavy` or `complete` is the user's choice |
 
 All in [rules-testing.md](references/rules-testing.md). Close by: AUT-08 (in `aquarium-workflow`), FIN-03 (in
 `aquarium-closing`), REV-03 (in `aquarium-review`), UI-14 and the browser checks (in `aquarium-ui`).

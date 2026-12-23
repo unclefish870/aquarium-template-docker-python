@@ -9,14 +9,14 @@ How to report a vulnerability is in `SECURITY.md` in the repository root.
 
 ## How this document is kept
 
-The full gate checks the known patterns with tools (below). Walking the threat model finds the gaps between them: at
-every milestone, release and the closing milestone, the agent goes through each section, checks that the code
-locations and tests still hold, and adds a row for every new input, such as a new module, adapter or building block.
-A countermeasure without a code location is a gap and goes under [Known limits](#known-limits).
+The verify and full gates check the known patterns with tools (below). Walking the threat model finds the gaps between
+them: at every milestone, release and the closing milestone, the agent goes through each section, checks that the code
+locations and tests still hold, and adds a row for every new input, such as a new module, adapter or building block. A
+countermeasure without a code location is a gap and goes under [Known limits](#known-limits).
 
 ## Security gate
 
-`scripts/gates full` runs these checks; any finding stops the gate.
+`scripts/gates verify` and `scripts/gates full` run these checks; any finding stops the gate.
 
 | Check | What it finds | Where |
 | --- | --- | --- |
@@ -258,7 +258,7 @@ Manipulated binaries or packages.
 | `npm ci` installs `package-lock.json` unchanged, each package checked against its integrity value; Node.js and `node_modules` stay out of the image | `scripts/vue.py` (`install`), `Dockerfile` (stages `fetch`, `frontend`) | `tests/integration/test_vue_script.py`: `test_the_packages_are_installed_once_per_lock_file`; `tests/e2e/run` |
 | Debian packages come only from the fixed snapshot, checked against Debian's signed index; an unreachable snapshot or a package apt cannot install stops the build, with no fallback | `Dockerfile` (stage `fetch`), `scripts/fetch_toolchain.py` (`apt_download`) | `tests/structure/test_repository.py`: `test_the_debian_snapshot_is_the_only_source_and_stops_the_build_when_it_fails`; `tests/unit/scripts/test_fetch_toolchain.py`: `test_a_package_apt_cannot_install_stops_the_build` |
 | Only `fetch` may reach the network; every later step runs with `--network=none` | `Dockerfile` | the build itself |
-| Known vulnerabilities: pip-audit and npm audit in the full gate | `scripts/gates` | the gate itself |
+| Known vulnerabilities: pip-audit and npm audit in the verify and full gates | `scripts/gates` | the gate itself |
 
 ## The program's own errors
 

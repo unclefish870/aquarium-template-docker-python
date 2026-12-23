@@ -94,10 +94,11 @@ At the end of every milestone, after the positive functional check (GIT-05), as 
 
    With GitHub the pull request is merged first (GIT-07), then `git switch main && git pull --ff-only`, the tag on
    the merge commit, and `git push origin v0.5.0`. Only the one tag, never `--tags`. Pushing a tag publishes nothing.
-6. In a project that does not publish, the archive of the version (CTR-14), from the image the full gate built for
-   this machine's architecture:
+6. In a project that does not publish, the archive of the version (CTR-14), from the image of this commit for this
+   machine's architecture (`verify` builds it only when the change reached the image):
 
    ```bash
+   docker compose build app
    docker tag "$(docker compose config --images app)" localhost/<program>:0.5.0
    mkdir -p dist && docker save -o dist/<program>-0.5.0-$(uname -m).tar localhost/<program>:0.5.0
    (cd dist && sha256sum <program>-0.5.0-*.tar > SHA256SUMS-0.5.0)

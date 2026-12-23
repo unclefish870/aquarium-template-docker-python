@@ -6,8 +6,9 @@ Implements LIC-01, LIC-02, LIC-05 and QUA-14 from one inventory:
   for the About page, DAT-07) covering only what ships in the runtime image or browser bundle.
 - `audit` checks every shipped and development component against the license matrix of
   `config/build/licenses.toml`, verifies weak-copyleft approvals and checks that the generated
-  files are up to date (full gates, QUA-14). A component the user decided to keep against a duty
-  of its license (`[[user_decision]]`, PRI-08) is reported as a warning and blocks nothing.
+  files are up to date (verify and full gates, QUA-14). A component the user decided to keep
+  against a duty of its license (`[[user_decision]]`, PRI-08) is reported as a warning and blocks
+  nothing.
 - `collect --out <dir>` writes the runtime image's license collection (`LICENSE`,
   `THIRD_PARTY_NOTICES.md`, the Aquarium template's MIT notice, NOTICE files of Apache-2.0
   components, weak-copyleft license texts with source references, OFL-1.1 font licenses, and the
@@ -1323,7 +1324,7 @@ def _audit_native_wheels(
 
 
 def audit(root: Path = ROOT, *, check_drift: bool = True) -> list[str]:
-    """The problems of `audit_report`: what blocks the full gates and a release."""
+    """The problems of `audit_report`: what blocks the verify and full gates and a release."""
     return audit_report(root, check_drift=check_drift)[0]
 
 

@@ -7,14 +7,14 @@
     scripts/dev scripts/vue.py check      ESLint, stylelint, vue-tsc, type coverage, knip and
                                           dependency-cruiser (fast gates)
     scripts/dev scripts/vue.py test       Vitest with coverage, its limits as
-                                          config/build/gates.toml says (full gates)
+                                          the test package says (verify and full gates)
     scripts/dev scripts/vue.py related [FILE ...]
                                           Vitest without coverage, only the tests that import a
                                           file (below frontend/), all without files (check gates)
     scripts/dev scripts/vue.py mutation [FILE ...]
                                           Stryker: do the tests notice a changed line? Only the
                                           given modules, all without files (mutation gates)
-    scripts/dev scripts/vue.py audit      known vulnerabilities of the locked packages (full gates)
+    scripts/dev scripts/vue.py audit      known vulnerabilities of the locked packages (verify)
     scripts/dev scripts/vue.py treemap    frontend/reports/treemap.html: what each built file holds
 
 Every command first installs the npm packages when frontend/node_modules does not match
@@ -107,12 +107,15 @@ _ADVISORY = re.compile(r"/(GHSA(?:-[0-9a-z]{4}){3})$")
 
 
 def coverage_limits(root: Path) -> bool:
-    """Whether the project keeps its coverage limits (`config/build/gates.toml`, QUA-10)."""
+    """Whether the project's test package has coverage limits: every one but `light` (QUA-10).
+
+    scripts/gates names the package of a run in `AQUARIUM_TEST_PACKAGE`; else gates.toml has it.
+    """
+    chosen: object = os.environ.get("AQUARIUM_TEST_PACKAGE")
     gates = root / "config" / "build" / "gates.toml"
-    if not gates.is_file():
-        return True
-    chosen: object = tomllib.loads(gates.read_text(encoding="utf-8")).get("coverage", "on")
-    return chosen != "off"
+    if not chosen and gates.is_file():
+        chosen = tomllib.loads(gates.read_text(encoding="utf-8")).get("package")
+    return chosen != "light"
 
 
 def npm(frontend: Path, *arguments: str) -> None:

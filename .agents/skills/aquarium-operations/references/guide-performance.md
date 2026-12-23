@@ -28,7 +28,7 @@ tools of the dev container.
 | is the interface slow for the user | `web_vitals_*` (LCP, INP, CLS, FCP, TTFB) by rating | from real browsers; the frontend's own work is `aquarium-frontend` |
 | where a command spends its time | `scripts/dev python -m cProfile -s cumtime -m app <command>` | the functions with the most time, children included |
 | a job: threads or processes, time and peak memory | `scripts/dev scripts/benchmark --files 2000 --size 200000 -- run <task> {folder} --yes` | a table per executor, the median of `--repeat` runs |
-| the program under many users | the load test of `scripts/gates full` against the image | p95 per kind of request, correctness under load |
+| the program under many users | the load test of `scripts/gates verify` and `full` against the image | p95 per kind of request, correctness under load |
 | memory of a process now | `status`, `docker stats`, `/metrics` `memory_*` | in use against the limit, per cache against its budget |
 | which code holds memory | `tracemalloc` in a test or a short script in the dev container (§5) | the lines that allocated what is still alive |
 

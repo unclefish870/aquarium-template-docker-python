@@ -79,9 +79,10 @@ holds the version, `min-release-age` applies only to the next install.
 4. **The audits** of the ecosystem and the licenses once: `scripts/dev python3 scripts/python_audit.py` or
    `scripts/dev python3 scripts/vue.py audit`, `scripts/licenses audit`; `scripts/licenses generate` when the notices
    changed.
-5. **Further checks are the user's choice:** the full gates run at every milestone end anyway, and mutation testing
-   of the changed files when the project keeps it (QUA-14); when the update is large, the agent asks whether the user
-   wants a further check now, says what it finds and how long it takes, and the user decides (`aquarium-testing`).
+5. **Further checks are the user's choice:** `scripts/gates verify` runs at every milestone end anyway, and mutation
+   testing of the changed files when the test package has it (QUA-14); when the update is large, the agent asks whether
+   the user wants a further check now, says what it finds and how long it takes, and the user decides
+   (`aquarium-testing`).
 
 **Fixing what breaks:**
 
@@ -147,7 +148,7 @@ of the bundled Python: `[sqlite_multiwriter] sqlite` in `targets.toml`. Every st
 `sqlite3.sqlite_version` and refuses to start on a difference (`platform/multiwriter.py`). A new Python build that
 brings another SQLite therefore stops the program; there is no fallback to plain SQLite. Stay on the build whose
 SQLite matches, or take the pair from a standards update that tested it. Changing `sqlite` or the extension's
-`version` in a project is a change of the data's core: only with the user's yes and the full gates.
+`version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`.
 
 **Node.js, actionlint, gitleaks, syft, zizmor, oasdiff, the browser.** The version in `[tools]` (the browser follows the Playwright pin in
 `uv.lock`), then `scripts/update_toolchain update`. A Node.js major also raises what the npm packages may require;
@@ -159,9 +160,10 @@ read their `engines` before.
 
 **The base image and uv** are mirrored by digest (`scripts/mirror_images`, SET-08, `aquarium-container`).
 
-After any of these: `scripts/gates full` on the host (it builds the image), and at the next release `scripts/update_toolchain release vX.Y.Z`
-for new archived files only with the user's permission (GIT-10). A compiled wheel that `update` stops at needs its
-`[[native_wheel]]` entry for the new version ([guide-licenses.md](guide-licenses.md) §4).
+After any of these: `scripts/gates verify` on the host (the change reaches the image, so it builds it), and at the next
+release `scripts/update_toolchain release vX.Y.Z` for new archived files only with the user's permission (GIT-10). A
+compiled wheel that `update` stops at needs its `[[native_wheel]]` entry for the new version
+([guide-licenses.md](guide-licenses.md) §4).
 
 ## 7. Security advisories
 

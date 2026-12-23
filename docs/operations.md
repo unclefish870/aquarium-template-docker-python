@@ -491,17 +491,17 @@ outbox on `/config` (`outbox_waiting`), and the worker delivers them once the sh
 
 ## Load test
 
-The load test of the full gate (`scripts/load_test.py`) runs against the image for as long as the depth of the gates
-says (QUA-14): 30 seconds at `thorough`, 10 at `standard`, none at `short`. 16 users poll the events with `after` and
-ETag, read the status and the job list, change a setting with the version they read and now and then start a backup.
-It fails on any 5xx, on any answer other than the expected ones (412 when another user
-changed the setting first), on a job that ran twice or failed, on a lost event, when `/metrics` did not count every
-request, and when the 95th percentile of a kind of request is above the limit of the architecture, or three times that
-limit for the setting change and the backup: each request that changes data runs as one transaction with its answer
-(exactly once), and changes of the core database at the same time run one after the other, here all of the same setting.
-A kind needs at least 50 requests for a 95th percentile of its own; the backup, started only now and then (about 15
-times in 30 seconds), counts with the setting changes in one percentile of all changes. Measured at `thorough` with
-two web workers (`--cpus 2`):
+The load test of the verify and full gates (`scripts/load_test.py`) runs against the image for as long as the test
+package says (QUA-14): 30 seconds with `heavy` and `complete`, 10 with `standard`, none with `light`. 16 users poll the
+events with `after` and ETag, read the status and the job list, change a setting with the version they read and now and
+then start a backup. It fails on any 5xx, on any answer other than the expected ones (412 when another user changed the
+setting first), on a job that ran twice or failed, on a lost event, when `/metrics` did not count every request, and
+when the 95th percentile of a kind of request is above the limit of the architecture, or three times that limit for the
+setting change and the backup: each request that changes data runs as one transaction with its answer (exactly once),
+and changes of the core database at the same time run one after the other, here all of the same setting. A kind needs at
+least 50 requests for a 95th percentile of its own; the backup, started only now and then (about 15 times in 30
+seconds), counts with the setting changes in one percentile of all changes. Measured over 30 seconds with two web
+workers (`--cpus 2`):
 
 | Architecture | Requests per second | p95 of the slowest kind | Limit of the gate (p95) |
 | --- | --- | --- | --- |

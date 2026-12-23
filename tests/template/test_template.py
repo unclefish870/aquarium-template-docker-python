@@ -162,7 +162,7 @@ def test_no_english_file_holds_german_prose() -> None:
     assert _traces(("German prose",), lambda name: bool(_GERMAN_ON_PURPOSE.search(name))) == []
 
 
-def test_the_template_tests_itself_at_the_depth_thorough() -> None:
+def test_the_template_tests_itself_with_the_package_complete() -> None:
     """QUA-14: the template runs the stress tests of Aquarium Core; a project starts at standard."""
     gates = tomllib.loads((ROOT / "config/build/gates.toml").read_text(encoding="utf-8"))
-    assert gates["depth"] == "thorough"
+    assert gates["package"] == "complete"

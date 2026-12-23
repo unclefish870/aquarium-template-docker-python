@@ -3,10 +3,11 @@
     python3 load_test.py <base-url> --code <setup code> [--users 16] [--seconds 30]
                          [--limits x86_64=1.0,aarch64=2.0] [--report <file>]
 
-`scripts/gates full` runs it in a container next to the image's `serve` (tests/e2e/serve), so it
-uses the standard library only. Every virtual user signs in and then, until the time is up, does
-what the Vue app does: polls the events with `after` and ETag, reads the status and the job list,
-changes a setting with the version it read (`If-Match`) and now and then starts a backup.
+`scripts/gates verify` and `full` run it in a container next to the image's `serve`
+(tests/e2e/serve), so it uses the standard library only. Every virtual user signs in and then, until
+the time is up, does what the Vue app does: polls the events with `after` and ETag, reads the status
+and the job list, changes a setting with the version it read (`If-Match`) and now and then starts a
+backup.
 
 Checked strictly: no answer is 5xx, every answer is one of the expected ones (412 when another
 user changed the setting first), no job ran twice or failed, no event was lost (one

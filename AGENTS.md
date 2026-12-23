@@ -145,9 +145,10 @@ round in the skill `aquarium-planning`.
 | --- | --- |
 | Open the dev container | `scripts/dev` (or the editor's dev container support) |
 | Fast gates (every commit) | `scripts/gates fast` |
-| Check gates (every step) | `scripts/gates check [--depth short\|standard\|thorough]` |
-| Full gates (milestone, release, closing) | `scripts/gates full [--depth short\|standard\|thorough]` |
-| Mutation testing of the changed files (milestone, when `gates.toml` keeps it) | `scripts/gates mutation` |
+| Check gates (every step) | `scripts/gates check [--package light\|standard\|heavy\|complete]` |
+| Verify gates (end of a milestone) | `scripts/gates verify [--package …]` |
+| Full gates (release, closing milestone; takes long) | `scripts/gates full [--package …]` |
+| Mutation testing of the changed files (milestone, with the test package `heavy` or `complete`) | `scripts/gates mutation` |
 | Setup step M1-S1 | `scripts/setup check --plan records/plan.md`, `scripts/setup apply --from-plan records/plan.md --description "…" --owner "…" --backup-working-data yes\|no` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
 | Third-party notices and license audit | `scripts/licenses generate`, `scripts/licenses audit` |
