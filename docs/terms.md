@@ -61,6 +61,7 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 | **job** | work that runs in the background in a process of its own, with a state, progress and a history; it survives a restart |
 | **waiting for approval** | the state of a job that asked a person a question: it has no process and goes on once somebody approves it, or stops when it is rejected or its time is over |
 | **schedule** | a job that starts at fixed times |
+| **access data** | the login name and the password, token or key with which the program signs in at another service for one user, who stores it for themselves | <!-- aquarium:block user-secrets -->
 | **the door** | the second door of the API: below `/api/v1/` and for the OpenAPI document, a request from outside is judged by its access token alone; every other address keeps the session |
 
 ## Building and checking

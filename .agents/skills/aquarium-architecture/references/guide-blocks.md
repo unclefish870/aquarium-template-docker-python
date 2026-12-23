@@ -21,6 +21,7 @@ else is the base, always there (BLK-01).
 | `sortable` | by need | a list the user reorders |
 | `dashboard` | by need | a view whose tiles the user arranges |
 | `panes` | by need | list and detail side by side, resizable |
+| `user-secrets` | by need | a function signs in elsewhere with the access data of the user it runs for |
 | `example`, `example-db` | reference | never: they show the patterns and go in the setup step |
 
 Each block's files, packages, texts, contracts and the one sentence it is explained with are in

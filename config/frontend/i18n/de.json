@@ -477,6 +477,19 @@
       "summary": "die Zugänge als CSV exportieren",
       "description": "Schreibt jede Zeile von dir access, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Token oder Geheimnis. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > accesses.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
+    "dir_user-secret": {
+      "summary": "auflisten, was Sie zur Anmeldung bei anderen Diensten hinterlegt haben",
+      "description": "Listet, was Sie zur Anmeldung bei anderen Diensten hinterlegen können (vault.needs in app_config.yaml), je mit der Angabe, ob es hinterlegt ist, dem Anmeldenamen und dem Zeitpunkt, nie das Geheimnis; ein Eintrag, nach dem das Programm nicht mehr fragt, bleibt gelistet, bis Sie ihn entfernen. Jeder Benutzer sieht nur seine eigenen, auch Administratoren; das Terminal ist kein Benutzer und nennt einen mit --user. Nie über einen Zugang von außen oder MCP.",
+      "arguments": {
+        "user": "der Benutzer, dessen Einträge gelistet werden, nur für das Terminal",
+        "limit": "nur so viele Einträge zeigen",
+        "after": "nach diesem Cursor fortsetzen: next der vorigen Seite"
+      }
+    },
+    "export_user-secret": {
+      "summary": "die Liste Ihrer Zugangsdaten als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir user-secret, mit denselben Filtern, als CSV-Datei: mit Kommas, in einer Sprache mit Dezimalkomma mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Token oder Geheimnis. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > user-secrets.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
     "dir_connection": {
       "summary": "die Dienste auflisten, die das Programm aufruft",
       "description": "Listet jeden Dienst, den das Programm aufruft (connections.needs in app_config.yaml), sowie jede benannte Verbindung für einen Mehrfach-Bedarf, je mit dem Stand der Einrichtung: Adresse, wie sich ein Aufruf anmeldet, woher das Geheimnis kommt (Docker-Secret connection_<name>, die App oder fehlt) und ob Aufrufe ohne TLS laufen; nie das Geheimnis. Nur für Administratoren, nie von außen oder über MCP.",
@@ -527,6 +540,24 @@
       "arguments": {
         "name": "der Name der Verbindung, wie dir connection ihn listet",
         "secret": "das Geheimnis, abgefragt, nie auf der Kommandozeile"
+      }
+    },
+    "edit_user-secret": {
+      "summary": "Ihre Zugangsdaten für einen Dienst hinterlegen oder ersetzen",
+      "description": "Hinterlegt das Passwort, das Token oder den Schlüssel, mit dem sich das Programm für Sie bei einem anderen Dienst anmeldet, und den Anmeldenamen, falls einer dazugehört; ein vorhandener Eintrag wird ersetzt. Die CLI fragt das Geheimnis ohne Echo ab oder liest eine Zeile von der Standardeingabe; es wird mit einem aus dem geheimen Schlüssel des Programms abgeleiteten Schlüssel verschlüsselt gespeichert, nie wieder angezeigt und nur von Funktionen benutzt, die für Sie laufen. Nach einer Wiederherstellung auf einem anderen Rechner ohne web.backup_key lässt es sich nicht entschlüsseln, und Sie hinterlegen es neu. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Das Terminal ist kein Benutzer und nennt einen mit --user. Nie über einen Zugang von außen oder MCP.",
+      "arguments": {
+        "name": "welcher Eintrag, wie dir user-secret ihn listet",
+        "login": "der Anmeldename beim Dienst; ohne ihn bleibt der hinterlegte",
+        "secret": "das Passwort, das Token oder der Schlüssel, abgefragt, nie auf der Kommandozeile",
+        "user": "der Benutzer, für den es ist, nur für das Terminal"
+      }
+    },
+    "del_user-secret": {
+      "summary": "Ihre Zugangsdaten für einen Dienst entfernen",
+      "description": "Vergisst den Anmeldenamen und das Geheimnis; Funktionen, die sich dort für Sie anmelden, gehen erst wieder, wenn Sie sie neu hinterlegen. Beim Dienst selbst ändert sich nichts. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Das Terminal ist kein Benutzer und nennt einen mit --user. Nie über einen Zugang von außen oder MCP.",
+      "arguments": {
+        "name": "welcher Eintrag, wie dir user-secret ihn listet",
+        "user": "der Benutzer, dessen Eintrag entfernt wird, nur für das Terminal"
       }
     },
     "del_connection": {
@@ -1389,6 +1420,15 @@
     "access_expiry_twice": "Geben Sie entweder --days oder --never an, nicht beides.",
     "access_days_invalid": "Ein Zugang läuft nach 1 bis {most, plural, one {# Tag} other {# Tagen}} ab, nicht nach {days}; für länger --never.",
     "access_for_other": "Jeder Benutzer legt seine eigenen Zugänge an; niemand legt einen für einen anderen Benutzer an, auch Administratoren nicht.",
+    "user_secret_need_invalid": "Der Name {name} in vault.needs ist ungültig: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und _, höchstens 40.",
+    "user_secret_unknown": "Das Programm fragt nach keinen Zugangsdaten namens {name}.",
+    "user_secret_not_stored": "{user} hat keine Zugangsdaten namens {name} hinterlegt.",
+    "user_secret_for_other": "Jeder Benutzer hinterlegt und sieht nur seine eigenen Zugangsdaten, auch Administratoren.",
+    "user_secret_needs_user": "Das braucht die Zugangsdaten {name} eines Benutzers, und das Terminal ist kein Benutzer. Starten Sie es angemeldet in der Weboberfläche.",
+    "user_secret_missing": "Sie haben keine brauchbaren Zugangsdaten für {name}. Hinterlegen Sie sie in Ihrem Profil auf der Seite Meine Zugangsdaten und versuchen Sie es erneut.",
+    "user_secret_invalid": "Das ist kein Passwort, Token oder Schlüssel: eine Zeile, nicht leer, höchstens {most} Zeichen.",
+    "user_secret_login_invalid": "{name} braucht einen Anmeldenamen: eine Zeile, höchstens {most} Zeichen.",
+    "user_secret_login_unused": "{name} hat keinen Anmeldenamen, nur ein Geheimnis.",
     "schedule_not_granted": "Die Rolle des Besitzers erlaubt {command} nicht.",
     "role_unknown": "Es gibt keine Rolle {role}.",
     "role_exists": "Eine Rolle {role} gibt es schon.",
@@ -2351,6 +2391,35 @@
       "selected": "Markiert: mit der Tastatur kopieren; der Browser kopiert nur über HTTPS.",
       "kind_connection": "MCP-Verbindung"
     },
+    "user_secrets": {
+      "title": "Meine Zugangsdaten",
+      "about": "Womit sich das Programm für Sie bei anderen Diensten anmeldet. Nur Sie sehen, dass ein Eintrag da ist; das Passwort, das Token oder der Schlüssel wird verschlüsselt aufbewahrt, nie wieder angezeigt, auch Ihnen und Administratoren nicht, und nur für das benutzt, was Sie selbst starten.",
+      "card": "Die Passwörter, Tokens und Schlüssel, mit denen sich das Programm für Sie bei anderen Diensten anmeldet.",
+      "manage": "Zugangsdaten verwalten",
+      "login": "Anmeldename",
+      "secret": "Passwort, Token oder Schlüssel",
+      "secret_help": "Wird nach dem Hinterlegen nie wieder angezeigt.",
+      "changed": "Hinterlegt {time}",
+      "add": "Hinzufügen",
+      "add_one": "{name} hinzufügen",
+      "replace": "Ersetzen",
+      "replace_one": "{name} ersetzen",
+      "remove": "Entfernen",
+      "remove_one": "{name} entfernen",
+      "save": "Hinterlegen",
+      "save_question": "Dies für {name} hinterlegen? Das Programm meldet sich ab jetzt damit für Sie an.",
+      "remove_title": "Zugangsdaten entfernen",
+      "remove_question": "Die Zugangsdaten für {name} entfernen? Was sich dort für Sie anmeldet, geht erst wieder, wenn Sie sie neu hinterlegen.",
+      "failed": "Ihre Zugangsdaten konnten nicht geladen werden.",
+      "state": {
+        "missing": "Nicht hinterlegt",
+        "stored": "Hinterlegt",
+        "unreadable": "Neu hinterlegen",
+        "unused": "Nicht mehr benutzt"
+      },
+      "unreadable_help": "Sie lassen sich nicht mehr lesen, zum Beispiel nach einer Wiederherstellung auf einem anderen Rechner.",
+      "unused_help": "Das Programm fragt nicht mehr danach; Sie können sie entfernen."
+    },
     "connections": {
       "title": "Verbindungen",
       "about": "Die Dienste, die dieses Programm aufruft, so wie es gebaut wurde, und die Webhooks, die anderen Diensten melden, wenn etwas geschah. Jeder Aufruf geht nur an den Host seiner Adresse und nie in den Container selbst; eine Adresse ohne TLS geht, aber ihr Geheimnis läuft lesbar durchs Netz.",
@@ -2636,6 +2705,10 @@
         "accesses": {
           "title": "Zugänge",
           "rule": "Die Liste, das Formular eines neuen Zugangs mit dem, was von außen gesperrt bleibt, und was der Dialog einmal zeigt: jeden Wert zum Kopieren, schließbar erst nach dem Haken, dass er aufbewahrt ist."
+        },
+        "user_secrets": {
+          "title": "Zugangsdaten eines Benutzers",
+          "rule": "Was ein Benutzer hinterlegt, um sich anderswo anzumelden: jeder Eintrag mit Zweck und Zustand, das Formular zum Hinzufügen oder Ersetzen und das Entfernen nach einer Bestätigung. Ein hinterlegtes Geheimnis wird nie gezeigt, nur dass es da ist."
         },
         "connections": {
           "title": "Verbindungen",
@@ -2933,6 +3006,21 @@
     "token_url": "Der Client holt seine Tokens mit Client Credentials von /o/token/.",
     "connection": "MCP-Verbindung",
     "origin": "von {origin}"
+  },
+  "user_secrets": {
+    "none": "Das Programm fragt seine Benutzer nach keinen Zugangsdaten.",
+    "login": "als {login}",
+    "changed": "hinterlegt {time}",
+    "state": {
+      "missing": "nicht hinterlegt",
+      "stored": "hinterlegt",
+      "unreadable": "nicht mehr lesbar, bitte neu hinterlegen",
+      "unused": "nicht mehr benutzt"
+    },
+    "stored": "Die Zugangsdaten {name} von {user} wurden hinterlegt.",
+    "would_stored": "Die Zugangsdaten {name} von {user} würden hinterlegt.",
+    "removed": "Die Zugangsdaten {name} von {user} wurden entfernt.",
+    "would_removed": "Die Zugangsdaten {name} von {user} würden entfernt."
   },
   "connections": {
     "none": "Das Programm ruft keine Dienste außerhalb auf.",

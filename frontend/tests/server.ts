@@ -21,6 +21,7 @@ import {
   type SettingsView,
   type StatusReport,
   type Texts,
+  type UserSecretList, // aquarium:block user-secrets
 } from "../src/api/generated";
 import { keyOf } from "../src/app/rights";
 
@@ -528,6 +529,13 @@ export const answers = {
   // aquarium:begin block dashboard
   layouts: (report: LayoutReport = LAYOUTS) => http.get("/api/v1/type/layout", json(report)),
   // aquarium:end block dashboard
+  // aquarium:begin block user-secrets
+  userSecrets: (secrets: UserSecretList["secrets"] = []) =>
+    http.get(
+      "/api/v1/dir/user-secret",
+      json({ schema_version: 1, user: "ada", secrets, next: null } satisfies UserSecretList),
+    ),
+  // aquarium:end block user-secrets
 };
 
 export const server = setupServer(
@@ -546,4 +554,5 @@ export const server = setupServer(
   answers.accounts(),
   answers.roles(),
   answers.layouts(), // aquarium:block dashboard
+  answers.userSecrets(), // aquarium:block user-secrets
 );

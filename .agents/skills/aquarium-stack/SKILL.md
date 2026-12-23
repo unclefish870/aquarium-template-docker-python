@@ -49,8 +49,8 @@ has the purpose, the tool, the rule of use, what it is not for, and the kind:
   the job system, Halo, `ConfigFiles`, the file gateway, `stamina`, Apprise, Vue, Pinia Colada, Tabler's Sass with
   BootstrapVueNext, TanStack Table, ECharts, `@lucide/vue`, the test and check tools …).
 - **Building block**: shipped and tested, removed when the program does not use it (`external-access`,
-  `external-db`, `two-factor`, `backup-encryption`, `installable-app`, `feedback`, `sortable`, `dashboard`, `panes`). A pruned block comes back with `scripts/prune --restore` (BLK-05), never as
-  another tool.
+  `external-db`, `two-factor`, `backup-encryption`, `installable-app`, `feedback`, `sortable`, `dashboard`, `panes`,
+  `user-secrets`). A pruned block comes back with `scripts/prune --restore` (BLK-05), never as another tool.
 - **The program's own components** (`frontend/src/components/`): each wraps one of Tabler's parts; views use the
   component, never the part's classes.
 

@@ -258,10 +258,10 @@ ignore_names = [
     # the port for large intermediate data and its platform side, which the template offers but does not use itself
     # (DAT-08): the first module that wires and uses them takes these three names out
     "ScratchDatabases", "ScratchPlaces", "filled",
-    # Core's tools for a module, which the example module uses: running an external program, a module's settings as
-    # they apply now (FMT-07) and the protection of a file a job changes (DAT-12); without the example, the first own
-    # module that uses one takes its name out
-    "ToolRunner", "SettingsOf", "before_change", "after_change",
+    # Core's tools for a module, which the example module uses: running an external program, the files it works on, a
+    # module's settings as they apply now (FMT-07) and the protection of a file a job changes (DAT-12); without the
+    # example, the first own module that uses one takes its name out
+    "ToolRunner", "tool_files", "SettingsOf", "before_change", "after_change",
     # what Aquarium Core offers every module beyond what its own modules use when the blocks that use them are pruned:
     # ProjectParts' masking of an opened secret (QUA-14), sealing a secret (SEC-05), the error of a refusal that a
     # later attempt would not change (ARC-09, DAT-10), and the catalog's mark of a command that may be called again
@@ -291,6 +291,7 @@ ignore_names = [
     "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
     "CommandRight", "default_permissions", "managed", "is_superuser",
     "TwoFactor",  # aquarium:block two-factor
+    "UserSecret",  # aquarium:block user-secrets
     # aquarium:begin block example
     # the state of a request on its way out: only the rows of the reference database lead there (DAT-15)
     "SENDING",
@@ -333,6 +334,7 @@ ignore_names = [
     "background", "copyright", "cpu_quota", "extension", "foreground", "joined", "license", "media_type",
     "open_world", "output_dropped", "output_removed", "reported_job", "stylesheet", "upcoming",
     "dashboard",  # aquarium:block dashboard
+    "vault",  # aquarium:block user-secrets
     "sounds", "speech",  # aquarium:block feedback
     # members of an enumeration that arrive as stored or sent values
     "DARK", "MCP", "PENDING",
@@ -534,6 +536,7 @@ modules = [
     "app.modules.example",  # aquarium:block example
     "app.modules.connections",
     "app.modules.dashboard",  # aquarium:block dashboard
+    "app.modules.vault",  # aquarium:block user-secrets
 ]
 
 # Mutation testing (QUA-11): domain and application layers of every module, and the kernel. scripts/gates mutation

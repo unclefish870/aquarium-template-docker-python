@@ -60,6 +60,10 @@ from app.entrypoints.cli.render_schedules import render_schedule, render_schedul
 from app.entrypoints.cli.render_two_factor import render_two_factor, render_two_factor_setup
 
 # aquarium:end block two-factor
+# aquarium:begin block user-secrets
+from app.entrypoints.cli.render_user_secrets import render_user_secret, render_user_secret_list
+
+# aquarium:end block user-secrets
 from app.entrypoints.cli.styled import FAIL_MARK, NO_MARK, OK_MARK, Role, Styled
 from app.kernel.databases import DatabaseCapabilities
 from app.kernel.files import Reach, StorageCapabilities
@@ -597,6 +601,11 @@ RENDERERS: dict[str, Renderer] = {
     "new_access": lambda report, t: render_access(report, t, "created"),
     "del_access": lambda report, t: render_access(report, t, "deleted"),
     # aquarium:end block external-access
+    # aquarium:begin block user-secrets
+    "dir_user-secret": render_user_secret_list,
+    "edit_user-secret": lambda report, t: render_user_secret(report, t, "stored"),
+    "del_user-secret": lambda report, t: render_user_secret(report, t, "removed"),
+    # aquarium:end block user-secrets
     "dir_connection": render_connection_list,
     "type_connection": render_connection_check,
     "new_connection": lambda report, t: render_connection(report, t, "created"),

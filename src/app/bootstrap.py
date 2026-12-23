@@ -287,6 +287,19 @@ from app.modules.transfer.adapters.config_exports import FOLDER as EXPORTS
 from app.modules.transfer.adapters.config_exports import ConfigExports
 from app.modules.transfer.adapters.config_uploads import FOLDER as UPLOADS
 from app.modules.transfer.adapters.config_uploads import ConfigUploads
+
+# aquarium:begin block user-secrets
+from app.modules.vault import (
+    DeleteUserSecret,
+    EditUserSecret,
+    ListUserSecrets,
+    SecretVault,
+    VaultSettings,
+    checked_secret_need,
+)
+from app.modules.vault.adapters.django_user_secrets import DjangoUserSecretStore
+
+# aquarium:end block user-secrets
 from app.platform import (
     cache_store,
     database_owner,
@@ -798,6 +811,7 @@ class Bootstrap:
             now=_now,
             connections=services,
             external_db=external_db,  # aquarium:block external-db
+            vault=_wire_vault(actions, parts),  # aquarium:block user-secrets
         )
         for wire in wiring.WIRINGS:  # the program's own modules (src/app/wiring.py)
             wire(project)
@@ -1259,6 +1273,7 @@ EXPORT_PAGE = 1000
 # in app_config.yaml and its group in settings.xml have that name, its keys are `<module>.<name>`.
 MODULE_SETTINGS: Mapping[str, type] = {
     "connections": ConnectionsSettings,
+    "vault": VaultSettings,  # aquarium:block user-secrets
     **wiring.SETTINGS,
 }
 # The model files of the modules' tables in the external database (DAT-13); a new revision
@@ -1280,6 +1295,7 @@ DJANGO_APPS: tuple[str, ...] = (
     "app.modules.schedules.adapters.apps.SchedulesConfig",
     "app.modules.system.adapters.apps.SystemConfig",
     "app.modules.protection.adapters.apps.ProtectionConfig",
+    "app.modules.vault.adapters.apps.VaultConfig",  # aquarium:block user-secrets
     *wiring.DJANGO_APPS,
     "app.platform.reference.apps.ReferenceConfig",
     "app.entrypoints.web.apps.WebConfig",
@@ -2085,6 +2101,46 @@ _PROBE_WAIT = 5.0
 _PROBE_THREADS = 8
 
 
+def _django_ready(parts: _Parts) -> Callable[[], None]:
+    """Sets Django up for the stores that need it, once a command of the program runs."""
+
+    def ready() -> None:
+        app = parts.wired.app
+        if app is not None:  # always, once a command runs
+            DjangoInterface.ready(app)
+
+    return ready
+
+
+# aquarium:begin block user-secrets
+def _wire_vault(actions: dict[str, Callable[..., object]], parts: _Parts) -> SecretVault:
+    """Adds the users' own secrets (SEC-05); returns the vault the program's modules open.
+
+    Raises:
+        ConfigError: A name in `vault.needs` is not valid, or lacks the texts that tell a user
+            what it is (`user_secrets.name.<need>`, `user_secrets.purpose.<need>`).
+    """
+    needs = {}
+    for name, need in parts.settings.modules.of(VaultSettings).needs.items():
+        try:
+            needs[name] = checked_secret_need(name, login=need.login)
+        except AppError:
+            raise _invalid(f"vault.needs.{name}", "name") from None
+        for text in (f"user_secrets.name.{name}", f"user_secrets.purpose.{name}"):
+            if not parts.translator.has(text):
+                raise _invalid(f"vault.needs.{name}", f"no text {text}")
+    store = DjangoUserSecretStore(
+        _django_ready(parts), parts.sealer("user-secrets"), parts.registry.add
+    )
+    actions |= {
+        "dir_user-secret": ListUserSecrets(needs, store),
+        "edit_user-secret": EditUserSecret(needs, store, _now),
+        "del_user-secret": DeleteUserSecret(needs, store),
+    }
+    return SecretVault(needs, store)
+
+
+# aquarium:end block user-secrets
 def _wire_connections(
     actions: dict[str, Callable[..., object]],
     parts: _Parts,
@@ -2101,12 +2157,7 @@ def _wire_connections(
     settings = parts.settings.modules.of(ConnectionsSettings)
     needs = _needs(settings, parts.translator)
     secrets, files = parts.secrets, parts.files
-
-    def ready() -> None:
-        app = parts.wired.app
-        if app is not None:  # always, once a command runs
-            DjangoInterface.ready(app)
-
+    ready = _django_ready(parts)
     sealer = parts.sealer("connections")
     outside = HttpOutside()
     connections = Connections(

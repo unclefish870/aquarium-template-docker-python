@@ -819,6 +819,7 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 | `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | by need | the interface has a list whose order the user decides |
 | `dashboard` | `DashboardGrid`: an arrangeable dashboard with GridStack in one wrapper component, by pointer and by keyboard, every step announced; the layout per account as a document of the module `dashboard` (`type`, `edit`, `del layout`, DAT-07) | by need | the interface has a view whose tiles the user arranges |
 | `panes` | `PaneSplit`: resizable panes with splitpanes, the splitters named and moved by keyboard, the sizes kept in the browser, stacked on a narrow screen | by need | the interface has screens with list and detail or log and controls side by side |
+| `user-secrets` | the module `vault`: what a user signs in with at another service, per user and sealed for this user in the core database; the catalog commands `dir`, `edit` and `del user-secret`, the page "My access data" in the signed-in user's profile, and `ProjectParts.vault`, with which a module of the program opens the entry of the user it runs for (SEC-05) | by need | a function signs in at another service as the user it runs for, not as the program |
 
 `example-db` is no choice: the example's own table in the external database (`dir checksum-run`) and a reader of a
 foreign database by reflection are the reference for both (ARC-08); it goes with `example` in the setup step, or with
@@ -830,7 +831,8 @@ manifest; they are kept or removed by SET-05.
 **Why.** Larger programs share most of their needs, but not all of them. Shipping every block ready-made and removing
 the unused ones is faster and more consistent than building each from scratch. The two kinds put each decision where
 it can be made: whether sign-in needs a second factor or the program is installed as an app is the user's wish,
-whatever the program does; whether a view needs a dashboard follows from the functions, which the plan knows.
+whatever the program does; whether a view needs a dashboard or a function needs a user's own access data follows from
+the functions, which the plan knows.
 
 **Rejected alternatives.** "Generate blocks on demand": generated code differs from session to session; shipped blocks
 are tested in the template CI. "Tiers instead of blocks": tiers bundle needs that do not belong together. "Ask for
@@ -929,6 +931,7 @@ else is the base, always there (BLK-01).
 | `sortable` | by need | a list the user reorders |
 | `dashboard` | by need | a view whose tiles the user arranges |
 | `panes` | by need | list and detail side by side, resizable |
+| `user-secrets` | by need | a function signs in elsewhere with the access data of the user it runs for |
 | `example`, `example-db` | reference | never: they show the patterns and go in the setup step |
 
 Each block's files, packages, texts, contracts and the one sentence it is explained with are in
@@ -1226,8 +1229,8 @@ fall into two groups that share no data and no words is two modules. Three to ei
 larger program; a small one may have one.
 
 **What the base already has.** `system`, `accounts`, `jobs`, `schedules`, `backup`, `transfer`, `protection` and
-`connections` are base modules, and the building block `dashboard` brings `dashboard`. A program never writes a second one of
-these: it builds on them (ARC-15 "Build on what is there"). Batch work is a task of the module that owns the work, run
+`connections` are base modules, and the building blocks `dashboard` and `user-secrets` bring `dashboard` and `vault`. A
+program never writes a second one of these: it builds on them (ARC-15 "Build on what is there"). Batch work is a task of the module that owns the work, run
 by `jobs`; a timed run is a `schedulable` command, kept by `schedules`; an upload is a purpose of `transfer`.
 
 **Who owns a piece of data.** Each table and each document group belongs to exactly one module, the one whose use
@@ -1735,7 +1738,8 @@ Every job is a child process of the worker process, with a fair slot, its output
 - **Calls to another service** (UI-20): the need in `connections.needs` of `app_config.yaml`
   with its text `status.connection_name.<need>`; `wiring.py` hands the adapter
   `lambda: caller_of(parts.connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
-  sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. A `POST` that must not be sent
+  sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. When it signs in as the user it
+  runs for, the secret is theirs, from the block `user-secrets` (SEC-05). A `POST` that must not be sent
   twice carries an `Idempotency-Key`; a transfer above 10 MiB is a job (UI-20).
 - **A companion service** (UI-20), a container of another vendor beside the program such as Gotenberg, is such a call:
   `compose.<service>.yaml` from the template `compose.companion.yaml` of `aquarium-main`, its image pinned in
@@ -3822,7 +3826,9 @@ class ShopOrders:
   `OutgoingError`, both with the status. An error status that is an answer for the module (a 404 for "no such order")
   goes into `accept`. The adapter turns a refusal into the module's error where the module has something to say
   ("The shop refused the order 4711.").
-- **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in.
+- **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in. When each user
+  signs in as themselves, their secret comes from the block `user-secrets`
+  ([guide-secrets.md](../../aquarium-security/references/guide-secrets.md) §9).
 - **Long calls** are jobs: a command whose calls may take longer than a request or move more than 10 MiB is
   `queued` (DAT-10).
 - **A library with a protocol of its own** (a bank, a device, a mail server) sits behind one adapter of one named

@@ -200,7 +200,8 @@ Every job is a child process of the worker process, with a fair slot, its output
 - **Calls to another service** (UI-20): the need in `connections.needs` of `app_config.yaml`
   with its text `status.connection_name.<need>`; `wiring.py` hands the adapter
   `lambda: caller_of(parts.connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
-  sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. A `POST` that must not be sent
+  sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. When it signs in as the user it
+  runs for, the secret is theirs, from the block `user-secrets` (SEC-05). A `POST` that must not be sent
   twice carries an `Idempotency-Key`; a transfer above 10 MiB is a job (UI-20).
 - **A companion service** (UI-20), a container of another vendor beside the program such as Gotenberg, is such a call:
   `compose.<service>.yaml` from the template `compose.companion.yaml` of `aquarium-main`, its image pinned in

@@ -163,11 +163,19 @@ secret is registered with the log's `SecretRegistry` (LOG-11) before use. A stru
 (AES-GCM and other ciphers) in `app.platform.sealed` and backup archive encryption (`app.platform.encryption`, BAK-07)
 only.
 
+A user's own credentials at another service have one place, the building block `user-secrets` (module `vault`): what a
+user may store is a need in `vault.needs` of `app_config.yaml`, with the texts `user_secrets.name.<need>` and
+`user_secrets.purpose.<need>`; the user stores, replaces and removes it on the page "My access data", and nobody else
+lists or changes it, administrators neither; only the terminal names a user. A module opens it with
+`parts.vault.open(requester, "<need>")`, which gives the entry of the user the function runs for and of nobody else. A
+secret every user shares is a connection (UI-20), never an entry of one user that others use.
+
 **Why.** Environment variables appear in `docker inspect`, process listings and crash reports; files under
 `/run/secrets` do not. One tested `Sealer` in the platform keeps key derivation, fresh nonces and owner binding uniform
 across every module.
 
-**Rejected alternatives.** "Secrets in YAML": they would be committed sooner or later. "Environment variables by
+**Rejected alternatives.** "Secrets in YAML": they would be committed sooner or later. "An administrator enters the users'
+passwords": then two people know each of them. "Environment variables by
 default": too visible. "The database password only as a file": many self-hosted programs take it as a variable, and
 for a database in the same host's network the user may weigh the extra file higher than the visibility. "A module
 encrypts its own column with AES-GCM or Fernet": each copy invents its own key derivation or nonce handling or omits

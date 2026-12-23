@@ -503,6 +503,29 @@ npm = ["splitpanes"]
 texts = ["vue.panes", "vue.workbench.section.panes", "vue.workbench.sample.detail", "vue.workbench.sample.role"]
 identifiers = ["PaneSplit", "WorkbenchPanes", "panes.scss", "vue.panes"]
 
+[block.user-secrets]
+# what each user signs in with at another service, sealed per user in the core database (SEC-05): the module vault, the
+# commands dir, edit and del user-secret, and the page "My access data"
+kind = "by need"
+about = "Each user stores their own passwords and tokens for other services, and the program uses them only for this user."
+files = [
+    "src/app/modules/vault/**", "src/app/entrypoints/cli/render_user_secrets.py", "tests/unit/modules/vault/**",
+    "tests/contract/test_user_secret_store_contract.py", "tests/fakes/user_secrets.py",
+    "tests/integration/test_user_secrets_program.py", "frontend/src/user-secrets/**", "frontend/tests/user-secrets/**",
+]
+texts = [
+    "command.dir_user-secret", "command.export_user-secret", "command.edit_user-secret", "command.del_user-secret",
+    "user_secrets", "vue.user_secrets", "vue.workbench.section.user_secrets", "error.user_secret_need_invalid",
+    "error.user_secret_unknown", "error.user_secret_not_stored", "error.user_secret_for_other",
+    "error.user_secret_needs_user", "error.user_secret_missing", "error.user_secret_invalid",
+    "error.user_secret_login_invalid", "error.user_secret_login_unused",
+]
+identifiers = [
+    "app.modules.vault", "VaultSettings", "VaultConfig", "SecretVault", "UserSecret", "UserSecrets", "userSecrets",
+    "user_secret", "dir_user-secret", "edit_user-secret", "del_user-secret", "dir user-secret", "export user-secret",
+    "edit user-secret", "del user-secret", "dir/user-secret", "USER_SECRET", "_wire_vault", "vault.needs",
+]
+
 [block.feedback]
 # tones, speech and notifications of the system when one of the account's jobs ended, each only when the account
 # turns it on (ui.sounds, ui.speech, ui.notifications, off by default); they follow the signals of the base

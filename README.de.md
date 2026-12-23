@@ -136,6 +136,7 @@ nicht nutzt, mit seinem Code, seinen Tests, Paketen und Texten.
 | `dashboard` | eine Ansicht, deren Kacheln jeder Benutzer anordnet und in der Größe ändert |
 | `sortable` | eine Liste, deren Reihenfolge der Benutzer bestimmt, durch Ziehen oder mit der Tastatur |
 | `panes` | zwei Bereiche nebeneinander, deren Größe der Benutzer ändert |
+| `user-secrets` | jeder Benutzer hinterlegt seine eigenen Passwörter und Tokens für andere Dienste, versiegelt und nur für ihn benutzt |
 
 **Ab Werk unterstützt**
 

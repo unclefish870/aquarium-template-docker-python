@@ -79,6 +79,11 @@ from app.modules.system import (
 )
 from app.modules.transfer import ExportReport
 
+# aquarium:begin block user-secrets
+from app.modules.vault import UserSecretList, UserSecretReport
+
+# aquarium:end block user-secrets
+
 # Every command can end with these: the start reads configuration and user settings (ARC-11).
 _COMMON = (
     ExitCode.SUCCESS,
@@ -1064,6 +1069,72 @@ DEL_ACCESS = Command(
 )
 
 # aquarium:end block external-access
+# aquarium:begin block user-secrets
+# What a user signs in with at another service (SEC-05): every user stores, replaces and removes
+# their own and nobody lists those of another; only the terminal names a user, since it has none of
+# its own. Never through an access or MCP; storing and removing confirm the password first.
+_USER_SECRET = Argument("name", Kind.TEXT, positional=True, required=True)
+_USER_SECRET_USER = Argument("user", Kind.TEXT)
+
+DIR_USER_SECRET = Command(
+    verb="dir",
+    object="user-secret",
+    arguments=(_USER_SECRET_USER, _LIMIT, _AFTER),
+    examples=("dir user-secret --user anna", "dir user-secret --user anna --json"),
+    result=UserSecretList,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    grant=Grant.OWN,
+    requester=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+EXPORT_USER_SECRET = export_of(
+    DIR_USER_SECRET, "export user-secret --user anna", "export user-secret --user anna --dry-run"
+)
+
+EDIT_USER_SECRET = Command(
+    verb="edit",
+    object="user-secret",
+    arguments=(
+        _USER_SECRET,
+        Argument("login", Kind.TEXT, masked=True),
+        Argument("secret", Kind.SECRET, required=True),
+        _USER_SECRET_USER,
+    ),
+    examples=("edit user-secret webmail --login anna@example.org --user anna",),
+    result=UserSecretReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    grant=Grant.OWN,
+    changes_data=True,
+    idempotent=True,
+    requester=True,
+    reauthenticate=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+DEL_USER_SECRET = Command(
+    verb="del",
+    object="user-secret",
+    arguments=(_USER_SECRET, _USER_SECRET_USER),
+    examples=(
+        "del user-secret webmail --user anna --dry-run",
+        "del user-secret webmail --user anna --yes",
+    ),
+    result=UserSecretReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    grant=Grant.OWN,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+    requester=True,
+    reauthenticate=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+# aquarium:end block user-secrets
 # Connections to services outside the program and webhooks (UI-20): administrators only, never
 # from outside or through MCP. Whoever sets an address decides where the program's calls go.
 _CONNECTION = Argument("name", Kind.TEXT, positional=True, required=True)
@@ -1492,6 +1563,10 @@ COMMANDS: tuple[Command, ...] = (
     EXPORT_ACCESS,  # aquarium:block external-access
     NEW_ACCESS,  # aquarium:block external-access
     DEL_ACCESS,  # aquarium:block external-access
+    DIR_USER_SECRET,  # aquarium:block user-secrets
+    EXPORT_USER_SECRET,  # aquarium:block user-secrets
+    EDIT_USER_SECRET,  # aquarium:block user-secrets
+    DEL_USER_SECRET,  # aquarium:block user-secrets
     DIR_CONNECTION,
     EXPORT_CONNECTION,
     TYPE_CONNECTION,

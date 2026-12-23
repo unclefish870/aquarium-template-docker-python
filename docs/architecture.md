@@ -349,6 +349,7 @@ all of that (SET-03), and a structural test assigns every file of the repository
 | `sortable` | by need | a list the user reorders by dragging or with the keyboard | <!-- aquarium:block sortable -->
 | `dashboard` | by need | a view whose tiles the user arranges and resizes | <!-- aquarium:block dashboard -->
 | `panes` | by need | two resizable panes side by side, such as a list and its details | <!-- aquarium:block panes -->
+| `user-secrets` | by need | each user stores what they sign in with at another service, and the program uses it only for them | <!-- aquarium:block user-secrets -->
 | `example`, `example-db` | reference | the reference business module and its table in the external database; no choice, removed in the setup step | <!-- aquarium:block example -->
 
 ## Calls to other services

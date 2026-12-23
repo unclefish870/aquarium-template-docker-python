@@ -24,6 +24,7 @@ from app.modules.protection import ProtectChange
 from app.modules.system import AccountDocuments
 from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
 from app.modules.transfer import DownloadPurpose, UploadPurpose
+from app.modules.vault import SecretVault  # aquarium:block user-secrets
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.file_gateway import Area
 from app.platform.gateways.relational_gateway.connection import (  # aquarium:block external-db
@@ -74,6 +75,7 @@ class ProjectParts:
         now: The time now, in UTC.
         connections: Other services (UI-20).
         external_db: Its own external database (DAT-13).  # aquarium:block external-db
+        vault: What a user signs in with elsewhere (SEC-05).  # aquarium:block user-secrets
     """
 
     actions: dict[str, Callable[..., object]]
@@ -106,3 +108,4 @@ class ProjectParts:
     now: Callable[[], datetime]
     connections: Connections
     external_db: ExternalDatabase  # aquarium:block external-db
+    vault: SecretVault  # aquarium:block user-secrets

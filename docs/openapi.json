@@ -3062,6 +3062,204 @@
         ]
       }
     },
+    "/api/v1/del/user-secret": {
+      "delete": {
+        "operationId": "del_user-secret",
+        "summary": "remove your access data for a service",
+        "description": "Forgets the login name and the secret; functions that sign in at this service for you stop working until you store them again. It changes nothing at the service itself. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.",
+        "tags": [
+          "user-secret"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "which entry, as dir user-secret lists it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "the user whose entry to remove, only for the terminal",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dry_run",
+            "required": false,
+            "description": "Only show what would happen; change nothing.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "in": "query"
+          },
+          {
+            "name": "confirm",
+            "required": false,
+            "description": "Carry out a command that asks first (CLI-07).",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSecretReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "del user-secret",
+          "level": "read",
+          "grant": "own",
+          "changes_data": true,
+          "deletes_data": true,
+          "confirm": true,
+          "confirm_target": null,
+          "reauthenticate": true,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--user",
+              "choices": []
+            }
+          ],
+          "outside": false
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/del/webhook": {
       "delete": {
         "operationId": "del_webhook",
@@ -5933,6 +6131,206 @@
         ]
       }
     },
+    "/api/v1/dir/user-secret": {
+      "get": {
+        "operationId": "dir_user-secret",
+        "summary": "list what you stored to sign in elsewhere",
+        "description": "Lists what you may store to sign in at other services (vault.needs in app_config.yaml), each with whether it is stored, its login name and when it was stored last, never the secret; an entry the program no longer asks for stays listed until you remove it. Every user sees only their own, administrators too; the terminal is no user and names one with --user. Never through an access from outside or MCP.",
+        "tags": [
+          "user-secret"
+        ],
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "the user whose entries to list, only for the terminal",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "show only this many entries",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "continue after this cursor: next of the page before",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSecretList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "dir user-secret",
+          "level": "read",
+          "grant": "own",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": true,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--user",
+              "choices": []
+            },
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
+          ],
+          "outside": false
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/dir/webhook": {
       "get": {
         "operationId": "dir_webhook",
@@ -7946,6 +8344,208 @@
           "options": [
             {
               "name": "--role",
+              "choices": []
+            }
+          ],
+          "outside": false
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/edit/user-secret": {
+      "post": {
+        "operationId": "edit_user-secret",
+        "summary": "store or replace your access data for a service",
+        "description": "Stores the password, token or key with which the program signs in at another service for you, and the login name if one goes with it; an entry that is there is replaced. The CLI asks for the secret without echo, or reads one line from standard input; it is kept encrypted with a key derived from the program's secret key, never shown again, and used only by functions that run for you. After a restore on another computer without web.backup_key it cannot be decrypted, and you store it again. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.",
+        "tags": [
+          "user-secret"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "which entry, as dir user-secret lists it"
+                  },
+                  "login": {
+                    "type": "string",
+                    "description": "the login name at the service; without it the stored one stays"
+                  },
+                  "secret": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "description": "the password, token or key, asked, never on the command line"
+                  },
+                  "user": {
+                    "type": "string",
+                    "description": "the user it is for, only for the terminal"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "secret"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSecretReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "edit user-secret",
+          "level": "read",
+          "grant": "own",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": true,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--login",
+              "choices": []
+            },
+            {
+              "name": "--user",
               "choices": []
             }
           ],
@@ -11403,6 +12003,215 @@
           ],
           "schedulable": false,
           "options": [],
+          "outside": false
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/export/user-secret": {
+      "post": {
+        "operationId": "export_user-secret",
+        "summary": "export the list of your access data as CSV",
+        "description": "Writes every row of dir user-secret, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > user-secrets.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "tags": [
+          "user-secret"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string",
+                    "description": "the user whose entries to list, only for the terminal"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result of the dry run, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportReport"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The command runs as a job (DAT-10); `Location` names it, `GET /api/v1/jobs/{job}` tells its state and, once it ended, its result.",
+            "headers": {
+              "Location": {
+                "description": "The job.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "export user-secret",
+          "level": "read",
+          "grant": "own",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": true,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5,
+            4
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--user",
+              "choices": []
+            }
+          ],
           "outside": false
         },
         "security": [
@@ -27954,6 +28763,156 @@
           "offset",
           "complete",
           "result"
+        ],
+        "additionalProperties": false
+      },
+      "UserSecretList": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          },
+          "secrets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "missing",
+                    "stored",
+                    "unreadable",
+                    "unused"
+                  ]
+                },
+                "with_login": {
+                  "type": "boolean"
+                },
+                "login": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "changed": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "state",
+                "with_login",
+                "login",
+                "changed"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "user",
+          "secrets",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "UserSecretReport": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "missing",
+                  "stored",
+                  "unreadable",
+                  "unused"
+                ]
+              },
+              "with_login": {
+                "type": "boolean"
+              },
+              "login": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "changed": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "state",
+              "with_login",
+              "login",
+              "changed"
+            ],
+            "additionalProperties": false
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "user",
+          "secret",
+          "changed"
         ],
         "additionalProperties": false
       },

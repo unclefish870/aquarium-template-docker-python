@@ -96,7 +96,7 @@ equals, the pre-release only when the project publishes; for a pre-release the s
   | `external-access` | `external_access`: asked in every planning, never recommended; with "yes" also `mcp_schedule_changes` |
   | `backup-encryption` | the encryption answer of `backup` |
   | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way` |
-  | `sortable`, `dashboard`, `panes` | by need, listed under `building_blocks` and confirmed with the plan |
+  | `sortable`, `dashboard`, `panes`, `user-secrets` | by need, listed under `building_blocks` and confirmed with the plan |
 
 - **A database or a place for files the template does not support** (`further_targets`): the agent adds an adapter
   behind its gateway when the target can be mapped there correctly, and says plainly when it cannot (ARC-14, DAT-13).

@@ -129,6 +129,7 @@ packages and texts.
 | `dashboard` | a view whose tiles each user arranges and resizes |
 | `sortable` | a list the user reorders by dragging or with the keyboard |
 | `panes` | two resizable panes side by side |
+| `user-secrets` | each user stores their own passwords and tokens for other services, sealed and used only for them |
 
 **Supported out of the box**
 

@@ -76,6 +76,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Backup signature | Ed25519 from `cryptography` (BAK-03) | the key never in a backup | base |
 | Encrypted backups | AES-256-GCM from `cryptography` in `app.platform.encryption`, the key derived with scrypt from the password of the Docker secret `backup_password` (BAK-07) | only when the plan asks for encrypted backups; never a second cipher | building block `backup-encryption` |
 | Secrets in the database | `Sealer` in `app.platform.sealed` (AES-256-GCM from `cryptography`, key per purpose from the program's secret key, owner-bound, SEC-05) | every secret a module keeps in the database; never a second AES-GCM or Fernet wrapper | base |
+| Access data of users | `SecretVault` of the module `vault`, the page "My access data" (SEC-05) | what one user signs in with at another service; what every user shares is a connection (UI-20) | building block `user-secrets` |
 | Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; JSON files in `/config/cache` (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
 | Document-like program information | TinyDB with tinydb-smartcache, sortedcontainers for indexes and Python's `json` (`files.encode_json`); every change a changeset of whole documents (`app.platform.document_record`), written by the Scribe (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
 | Reference data | reference database from CSV seeds (DAT-09) | – | base |
@@ -173,7 +174,7 @@ carry drag and drop, a dashboard and a service worker it never uses.
 workbench (UI-12) showing it with its rule of use, and is tested there (CSP, keyboard, labels, contrast in light and
 dark). The template's own pages use the base and, where it fits, building blocks (`two-factor` at sign-in and in the
 account, `external-access` in the administration, `feedback` on the account's page); the blocks by need (`sortable`,
-`dashboard`, `panes`) are shown only in the workbench until a program uses them. In planning, the asked blocks follow
+`dashboard`, `panes`, `user-secrets`) are shown only in the workbench until a program uses them. In planning, the asked blocks follow
 the user's answers and the agent lists the blocks by need the program's functions call for (`building_blocks`, PLN-05,
 BLK-04); the setup step removes the others (SET-03), and the closing milestone removes those that turned out unused
 (FIN-06), each with its code, workbench section, tests, packages and lock entries. A building block needed later is

@@ -85,6 +85,7 @@ recognize as an error (`AdapterError("tool_output_invalid", …)`), never as a d
 | --- | --- | --- |
 | the agent's (a test database's password, a registry token) | `.secrets/` in the project root, mode 0600, ignored by Git and the build; the user is told what is stored (SEC-06) | in code, `records/`, the chat's summary, a commit, the shell history |
 | the program's, set by the user | a Docker secret `/run/secrets/<name>` or the file in `<NAME>_FILE`, read through `SecretsReader` (SEC-05) | in code, the image, `settings.xml`, `app_config.yaml`, `.env`, `compose.yaml` |
+| a user's own, for another service | the block `user-secrets`: a need in `vault.needs`, opened with `parts.vault.open(requester, …)` for the user the function runs for (SEC-05) | in a table of the module's own, seen or entered by someone else, kept after its use |
 | the program's, kept in its database | sealed through `Sealer` for a purpose and an owner; opened only when used, then registered for masking | in clear text, with a cipher of the module's own, in an export, a list or a result |
 | typed by a person | a `Kind.SECRET` argument (asked without echo), the body of a `POST`, the form field | on the command line, in a URL, in a `GET`, in a log line or an error |
 

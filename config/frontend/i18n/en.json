@@ -477,6 +477,19 @@
       "summary": "export the accesses as CSV",
       "description": "Writes every row of dir access, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > accesses.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
+    "dir_user-secret": {
+      "summary": "list what you stored to sign in elsewhere",
+      "description": "Lists what you may store to sign in at other services (vault.needs in app_config.yaml), each with whether it is stored, its login name and when it was stored last, never the secret; an entry the program no longer asks for stays listed until you remove it. Every user sees only their own, administrators too; the terminal is no user and names one with --user. Never through an access from outside or MCP.",
+      "arguments": {
+        "user": "the user whose entries to list, only for the terminal",
+        "limit": "show only this many entries",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "export_user-secret": {
+      "summary": "export the list of your access data as CSV",
+      "description": "Writes every row of dir user-secret, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > user-secrets.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
     "dir_connection": {
       "summary": "list the services the program calls",
       "description": "Lists every service the program calls (connections.needs in app_config.yaml) and every named connection created for a multiple need, each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_<name>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.",
@@ -527,6 +540,24 @@
       "arguments": {
         "name": "the connection's name, as dir connection lists it",
         "secret": "the secret, asked, never on the command line"
+      }
+    },
+    "edit_user-secret": {
+      "summary": "store or replace your access data for a service",
+      "description": "Stores the password, token or key with which the program signs in at another service for you, and the login name if one goes with it; an entry that is there is replaced. The CLI asks for the secret without echo, or reads one line from standard input; it is kept encrypted with a key derived from the program's secret key, never shown again, and used only by functions that run for you. After a restore on another computer without web.backup_key it cannot be decrypted, and you store it again. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.",
+      "arguments": {
+        "name": "which entry, as dir user-secret lists it",
+        "login": "the login name at the service; without it the stored one stays",
+        "secret": "the password, token or key, asked, never on the command line",
+        "user": "the user it is for, only for the terminal"
+      }
+    },
+    "del_user-secret": {
+      "summary": "remove your access data for a service",
+      "description": "Forgets the login name and the secret; functions that sign in at this service for you stop working until you store them again. It changes nothing at the service itself. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.",
+      "arguments": {
+        "name": "which entry, as dir user-secret lists it",
+        "user": "the user whose entry to remove, only for the terminal"
       }
     },
     "del_connection": {
@@ -1389,6 +1420,15 @@
     "access_expiry_twice": "Give either --days or --never, not both.",
     "access_days_invalid": "An access expires after 1 to {most, plural, one {# day} other {# days}}, not {days}; for longer, --never.",
     "access_for_other": "Every user creates their own accesses; nobody creates one for another user, administrators neither.",
+    "user_secret_need_invalid": "The name {name} in vault.needs is not valid: a lowercase letter, then lowercase letters, digits and _, at most 40.",
+    "user_secret_unknown": "The program asks for no access data named {name}.",
+    "user_secret_not_stored": "{user} stored no access data named {name}.",
+    "user_secret_for_other": "Every user stores and sees only their own access data, administrators too.",
+    "user_secret_needs_user": "This needs the access data {name} of a user, and the terminal is no user. Start it signed in, in the web interface.",
+    "user_secret_missing": "You have no usable access data for {name}. Store it in your profile on the page My access data, then try again.",
+    "user_secret_invalid": "This is no password, token or key: one line, not empty, at most {most} characters.",
+    "user_secret_login_invalid": "{name} needs a login name: one line, at most {most} characters.",
+    "user_secret_login_unused": "{name} has no login name, only a secret.",
     "schedule_not_granted": "The role of the schedule's owner does not allow {command}.",
     "role_unknown": "There is no role {role}.",
     "role_exists": "A role {role} exists already.",
@@ -2351,6 +2391,35 @@
       "selected": "Selected: copy it with the keyboard; the browser copies only over HTTPS.",
       "kind_connection": "MCP connection"
     },
+    "user_secrets": {
+      "title": "My access data",
+      "about": "What the program signs in with at other services for you. Only you see that an entry is there; the password, token or key is kept encrypted, is never shown again, not even to you or an administrator, and is used only for what you start yourself.",
+      "card": "The passwords, tokens and keys with which the program signs in at other services for you.",
+      "manage": "Manage access data",
+      "login": "Login name",
+      "secret": "Password, token or key",
+      "secret_help": "Never shown again after you store it.",
+      "changed": "Stored {time}",
+      "add": "Add",
+      "add_one": "Add {name}",
+      "replace": "Replace",
+      "replace_one": "Replace {name}",
+      "remove": "Remove",
+      "remove_one": "Remove {name}",
+      "save": "Store",
+      "save_question": "Store this for {name}? The program signs in with it for you from now on.",
+      "remove_title": "Remove the access data",
+      "remove_question": "Remove the access data for {name}? What signs in there for you stops working until you store it again.",
+      "failed": "Your access data could not be loaded.",
+      "state": {
+        "missing": "Not stored",
+        "stored": "Stored",
+        "unreadable": "Store it again",
+        "unused": "No longer used"
+      },
+      "unreadable_help": "It can no longer be read, for example after a restore on another computer.",
+      "unused_help": "The program no longer asks for it; you can remove it."
+    },
     "connections": {
       "title": "Connections",
       "about": "The services this program calls, as it was built, and the webhooks that tell other services when something happened. Every call goes only to the host of its address and never into the container itself; an address without TLS works, but its secret travels readable.",
@@ -2636,6 +2705,10 @@
         "accesses": {
           "title": "Accesses",
           "rule": "The list, the form of a new access with what stays closed from outside, and what the dialog shows once: each value to copy, closed only after the box that says it was kept."
+        },
+        "user_secrets": {
+          "title": "Access data of a user",
+          "rule": "What a user stores to sign in elsewhere: each entry with its purpose and state, the form to add or replace it, and removing it after a confirmation. A stored secret is never shown, only that it is there."
         },
         "connections": {
           "title": "Connections",
@@ -2933,6 +3006,21 @@
     "token_url": "The client gets its tokens with client credentials from /o/token/.",
     "connection": "MCP connection",
     "origin": "from {origin}"
+  },
+  "user_secrets": {
+    "none": "The program asks its users for no access data.",
+    "login": "as {login}",
+    "changed": "stored {time}",
+    "state": {
+      "missing": "not stored",
+      "stored": "stored",
+      "unreadable": "no longer readable, store it again",
+      "unused": "no longer used"
+    },
+    "stored": "The access data {name} of {user} was stored.",
+    "would_stored": "The access data {name} of {user} would be stored.",
+    "removed": "The access data {name} of {user} was removed.",
+    "would_removed": "The access data {name} of {user} would be removed."
   },
   "connections": {
     "none": "The program calls no services outside it.",

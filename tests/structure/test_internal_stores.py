@@ -214,6 +214,9 @@ FIXED = {
     # aquarium:begin block external-access
     "access": "one row per access from outside, until the user deletes it",
     # aquarium:end block external-access
+    # aquarium:begin block user-secrets
+    "user_secret": "one row per user and thing the program asks for, until the user removes it",
+    # aquarium:end block user-secrets
     "connection": "one row per service or named instance the program calls, until `del connection`",
     "webhook": "one row per webhook, until `del webhook`",
     "media_type": "shipped reference data, replaced with each update",

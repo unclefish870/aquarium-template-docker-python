@@ -115,7 +115,9 @@ test. Mandatory events:
   its role, a token for the other door, a registration while it is off) and `access_without_https` (a call from
   another machine without HTTPS, once per process and access, with `via` `direct` or `proxy`; SEC-07), each with the
   user and the access's name, never the token (UI-18, SEC-09); `mcp_client_registered` (MCP-05) with the client's
-  address and its own name.
+  address and its own name,
+- with the block `user-secrets`: `user_secret_changed` and `user_secret_unreadable`, each with the user and the entry's
+  name, never the login name or the secret (SEC-05).
 
 **Why.** Fixed event names make logs searchable across versions and programs.
 

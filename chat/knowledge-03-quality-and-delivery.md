@@ -2263,6 +2263,7 @@ recognize as an error (`AdapterError("tool_output_invalid", …)`), never as a d
 | --- | --- | --- |
 | the agent's (a test database's password, a registry token) | `.secrets/` in the project root, mode 0600, ignored by Git and the build; the user is told what is stored (SEC-06) | in code, `records/`, the chat's summary, a commit, the shell history |
 | the program's, set by the user | a Docker secret `/run/secrets/<name>` or the file in `<NAME>_FILE`, read through `SecretsReader` (SEC-05) | in code, the image, `settings.xml`, `app_config.yaml`, `.env`, `compose.yaml` |
+| a user's own, for another service | the block `user-secrets`: a need in `vault.needs`, opened with `parts.vault.open(requester, …)` for the user the function runs for (SEC-05) | in a table of the module's own, seen or entered by someone else, kept after its use |
 | the program's, kept in its database | sealed through `Sealer` for a purpose and an owner; opened only when used, then registered for masking | in clear text, with a cipher of the module's own, in an export, a list or a result |
 | typed by a person | a `Kind.SECRET` argument (asked without echo), the body of a `POST`, the form field | on the command line, in a URL, in a `GET`, in a log line or an error |
 
@@ -2619,11 +2620,19 @@ secret is registered with the log's `SecretRegistry` (LOG-11) before use. A stru
 (AES-GCM and other ciphers) in `app.platform.sealed` and backup archive encryption (`app.platform.encryption`, BAK-07)
 only.
 
+A user's own credentials at another service have one place, the building block `user-secrets` (module `vault`): what a
+user may store is a need in `vault.needs` of `app_config.yaml`, with the texts `user_secrets.name.<need>` and
+`user_secrets.purpose.<need>`; the user stores, replaces and removes it on the page "My access data", and nobody else
+lists or changes it, administrators neither; only the terminal names a user. A module opens it with
+`parts.vault.open(requester, "<need>")`, which gives the entry of the user the function runs for and of nobody else. A
+secret every user shares is a connection (UI-20), never an entry of one user that others use.
+
 **Why.** Environment variables appear in `docker inspect`, process listings and crash reports; files under
 `/run/secrets` do not. One tested `Sealer` in the platform keeps key derivation, fresh nonces and owner binding uniform
 across every module.
 
-**Rejected alternatives.** "Secrets in YAML": they would be committed sooner or later. "Environment variables by
+**Rejected alternatives.** "Secrets in YAML": they would be committed sooner or later. "An administrator enters the users'
+passwords": then two people know each of them. "Environment variables by
 default": too visible. "The database password only as a file": many self-hosted programs take it as a variable, and
 for a database in the same host's network the user may weigh the extra file higher than the visibility. "A module
 encrypts its own column with AES-GCM or Fernet": each copy invents its own key derivation or nonce handling or omits
@@ -3215,14 +3224,15 @@ it returns for the log's mask.
 
 ## 3. A secret kept in the database
 
-A secret the program must keep (set in the app, or made by it) is sealed with the platform's `Sealer`: AES-256-GCM
-under a key derived from the program's secret key for one purpose, bound to an owner as associated data, so that a
-sealed value copied to another row or purpose does not open.
+What a user signs in with at another service has its place already, the block `user-secrets` (§9). Every other secret the
+program must keep (set in the app, or made by it) is sealed with the platform's `Sealer`: AES-256-GCM under a key
+derived from the program's secret key for one purpose, bound to an owner as associated data, so that a sealed value
+copied to another row or purpose does not open.
 
 1. **One purpose per kind of secret**, wired once in `wiring.py`: `parts.sealer("photo-service")`. The purpose is a
    fixed name, never data.
-2. **The owner is the record it belongs to:** for a user's own credentials at the photo service (one of the kinds
-   SEC-05 names), `f"photo_account:{name}"`. Choose what does not change while the secret
+2. **The owner is the record it belongs to:** for the account the program has at the photo service,
+   `f"photo_account:{name}"`. Choose what does not change while the secret
    lives; a renamed record seals its secret again.
 3. **The column is a `BinaryField`** (`sealed_token`), nullable when the secret is optional. Nothing else of the row is
    secret, so lists and exports read the row without opening it.
@@ -3303,6 +3313,45 @@ A secret in a commit, a log that left the machine, a screenshot or an issue is b
 3. **Then the history:** if the commit is not pushed, the user may amend or reset it. If it is pushed, rewriting history
    is the user's decision, with what it costs other clones; the agent never force-pushes (AUT-08).
 4. **Record it** in `records/decisions.md` with what was replaced, without the value.
+
+## 9. What a user signs in with elsewhere
+
+With the block `user-secrets` every user stores their own password, token or key for a service; the program uses it only
+in functions that run for this user (SEC-05). Keep the block when a function signs in as the user, for example to fetch
+their own messages; a sign-in all users share is a connection (UI-20).
+
+1. **The need** in `config/backend/app_config.yaml`, `login: true` when a login name goes with the secret:
+
+   ```yaml
+   vault:
+     needs:
+       webmail: {login: true}
+       photo_service: {}
+   ```
+
+2. **Its texts** in every UI language, `user_secrets.name.<need>` (what the user knows it as) and
+   `user_secrets.purpose.<need>` (what the program does with it, in one sentence); the start refuses a need without them.
+3. **Open it where it is used**, in the use case, with the requester; the module declares a port for it and `wiring.py`
+   hands in `parts.vault`:
+
+   ```python
+   def __call__(self, *, requester: Requester) -> MessageList:
+       access = self._vault.open(requester, "webmail")      # the requester's own entry, or an error that says so
+       return self._mailbox.messages(access.login, access.secret)
+   ```
+
+   Without a usable entry `open` raises `user_secret_missing`, and its message leads the user to the page. The terminal
+   has no entry of its own. A job runs for the user who started it; a schedule for the one it belongs to.
+4. **A service over HTTP** is still a need of `connections.needs`, with `auth: [none]`: the administrator sets the
+   address, the user the secret. The adapter signs the call in with a copy of the connection's values:
+
+   ```python
+   shared = parts.connections.reach("webmail", need="webmail")
+   caller_of(replace(shared, auth="basic", secret=f"{access.login}:{access.secret}"))
+   ```
+
+5. **Never** keep the opened secret in a field, a cache, a job's input or a result: open it again at the next use, so that
+   a replaced or removed entry applies at once.
 
 > **File:** `.agents/skills/aquarium-security/references/guide-threats.md`
 
@@ -5477,7 +5526,9 @@ test. Mandatory events:
   its role, a token for the other door, a registration while it is off) and `access_without_https` (a call from
   another machine without HTTPS, once per process and access, with `via` `direct` or `proxy`; SEC-07), each with the
   user and the access's name, never the token (UI-18, SEC-09); `mcp_client_registered` (MCP-05) with the client's
-  address and its own name.
+  address and its own name,
+- with the block `user-secrets`: `user_secret_changed` and `user_secret_unreadable`, each with the user and the entry's
+  name, never the login name or the secret (SEC-05).
 
 **Why.** Fixed event names make logs searchable across versions and programs.
 
@@ -6481,8 +6532,8 @@ has the purpose, the tool, the rule of use, what it is not for, and the kind:
   the job system, Halo, `ConfigFiles`, the file gateway, `stamina`, Apprise, Vue, Pinia Colada, Tabler's Sass with
   BootstrapVueNext, TanStack Table, ECharts, `@lucide/vue`, the test and check tools …).
 - **Building block**: shipped and tested, removed when the program does not use it (`external-access`,
-  `external-db`, `two-factor`, `backup-encryption`, `installable-app`, `feedback`, `sortable`, `dashboard`, `panes`). A pruned block comes back with `scripts/prune --restore` (BLK-05), never as
-  another tool.
+  `external-db`, `two-factor`, `backup-encryption`, `installable-app`, `feedback`, `sortable`, `dashboard`, `panes`,
+  `user-secrets`). A pruned block comes back with `scripts/prune --restore` (BLK-05), never as another tool.
 - **The program's own components** (`frontend/src/components/`): each wraps one of Tabler's parts; views use the
   component, never the part's classes.
 
@@ -6926,6 +6977,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Backup signature | Ed25519 from `cryptography` (BAK-03) | the key never in a backup | base |
 | Encrypted backups | AES-256-GCM from `cryptography` in `app.platform.encryption`, the key derived with scrypt from the password of the Docker secret `backup_password` (BAK-07) | only when the plan asks for encrypted backups; never a second cipher | building block `backup-encryption` |
 | Secrets in the database | `Sealer` in `app.platform.sealed` (AES-256-GCM from `cryptography`, key per purpose from the program's secret key, owner-bound, SEC-05) | every secret a module keeps in the database; never a second AES-GCM or Fernet wrapper | base |
+| Access data of users | `SecretVault` of the module `vault`, the page "My access data" (SEC-05) | what one user signs in with at another service; what every user shares is a connection (UI-20) | building block `user-secrets` |
 | Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; JSON files in `/config/cache` (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
 | Document-like program information | TinyDB with tinydb-smartcache, sortedcontainers for indexes and Python's `json` (`files.encode_json`); every change a changeset of whole documents (`app.platform.document_record`), written by the Scribe (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
 | Reference data | reference database from CSV seeds (DAT-09) | – | base |
@@ -7023,7 +7075,7 @@ carry drag and drop, a dashboard and a service worker it never uses.
 workbench (UI-12) showing it with its rule of use, and is tested there (CSP, keyboard, labels, contrast in light and
 dark). The template's own pages use the base and, where it fits, building blocks (`two-factor` at sign-in and in the
 account, `external-access` in the administration, `feedback` on the account's page); the blocks by need (`sortable`,
-`dashboard`, `panes`) are shown only in the workbench until a program uses them. In planning, the asked blocks follow
+`dashboard`, `panes`, `user-secrets`) are shown only in the workbench until a program uses them. In planning, the asked blocks follow
 the user's answers and the agent lists the blocks by need the program's functions call for (`building_blocks`, PLN-05,
 BLK-04); the setup step removes the others (SET-03), and the closing milestone removes those that turned out unused
 (FIN-06), each with its code, workbench section, tests, packages and lock entries. A building block needed later is
@@ -7346,6 +7398,7 @@ Before any tool, look for the mechanism that covers the need or can be extended 
 | a setting, an event, a status line, a metric, an audit entry | extend the existing ones, never a parallel store |
 | a figure over time | ECharts with vue-echarts |
 | a list the user orders, a dashboard, panes | the blocks `sortable`, `dashboard`, `panes` (restore when pruned) |
+| a password or token each user has at another service | the block `user-secrets` (restore when pruned); one all users share is a connection (UI-20) |
 | an external program | the tool runner `platform/tools.py` with one wrapper (SEC-02); its files, also remote ones, through `ToolFiles` |
 
 Grep before deciding: `git grep -n "<word of the need>" src/app frontend/src docs`. A mechanism found late means a

@@ -31,8 +31,11 @@ NEED = (
     '    home_assistant: {purpose: "switches the lights", auth: [bearer, none], probe: "api/"}'
 )
 TOKEN = "geheim-token-4711"
-# The needs of app_config.yaml, empty in the template and the project's own services in a program.
-_NEEDS = re.compile(r"^  needs:[^\n]*(?:\n {4}[^\n]*)*", re.MULTILINE)
+# The needs of the connections in app_config.yaml, empty in the template and the project's own
+# services in a program; with the section's head, since other sections have needs as well.
+_NEEDS = re.compile(
+    r"(^connections:\n(?:  #[^\n]*\n)*)  needs:[^\n]*(?:\n {4}[^\n]*)*", re.MULTILINE
+)
 
 
 def _program_with_needs(folder: Path, needs: str) -> AppPaths:
@@ -40,7 +43,7 @@ def _program_with_needs(folder: Path, needs: str) -> AppPaths:
     config = (ROOT / "config" / "backend" / "app_config.yaml").read_text(encoding="utf-8")
     entry = _NEEDS.search(config)
     assert entry is not None
-    return program_with(folder, entry.group(0), needs)
+    return program_with(folder, entry.group(0), entry.group(1) + needs)
 
 
 def _name_needs(paths: AppPaths, names: dict[str, str]) -> None:

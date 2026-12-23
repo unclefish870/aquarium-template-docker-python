@@ -1830,6 +1830,117 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium del access --help --json` shows the schema.
 
+### `dir user-secret`
+
+List what you stored to sign in elsewhere.
+
+Lists what you may store to sign in at other services (vault.needs in app_config.yaml), each with whether it is stored, its login name and when it was stored last, never the secret; an entry the program no longer asks for stays listed until you remove it. Every user sees only their own, administrators too; the terminal is no user and names one with --user. Never through an access from outside or MCP.
+
+```text
+aquarium dir user-secret [--user <text>] [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--user` | the user whose entries to list, only for the terminal |
+| `--limit` | show only this many entries |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir user-secret --user anna
+aquarium dir user-secret --user anna --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Output with `--json`: schema version 1; `aquarium dir user-secret --help --json` shows the schema.
+
+### `export user-secret`
+
+Export the list of your access data as CSV.
+
+Writes every row of dir user-secret, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> user-secrets.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export user-secret [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--user` | the user whose entries to list, only for the terminal |
+
+Examples:
+
+```text
+aquarium export user-secret --user anna
+aquarium export user-secret --user anna --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export user-secret --help --json` shows the schema.
+
+### `edit user-secret`
+
+Store or replace your access data for a service.
+
+Stores the password, token or key with which the program signs in at another service for you, and the login name if one goes with it; an entry that is there is replaced. The CLI asks for the secret without echo, or reads one line from standard input; it is kept encrypted with a key derived from the program's secret key, never shown again, and used only by functions that run for you. After a restore on another computer without web.backup_key it cannot be decrypted, and you store it again. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.
+
+```text
+aquarium edit user-secret <name> [--login <text>] [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | which entry, as dir user-secret lists it |
+| `--login` | the login name at the service; without it the stored one stays |
+| `(secret)` | the password, token or key, asked, never on the command line |
+| `--user` | the user it is for, only for the terminal |
+
+Examples:
+
+```text
+aquarium edit user-secret webmail --login anna@example.org --user anna
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit user-secret --help --json` shows the schema.
+
+### `del user-secret`
+
+Remove your access data for a service.
+
+Forgets the login name and the secret; functions that sign in at this service for you stop working until you store them again. It changes nothing at the service itself. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.
+
+```text
+aquarium del user-secret <name> [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | which entry, as dir user-secret lists it |
+| `--user` | the user whose entry to remove, only for the terminal |
+
+Examples:
+
+```text
+aquarium del user-secret webmail --user anna --dry-run
+aquarium del user-secret webmail --user anna --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del user-secret --help --json` shows the schema.
+
 ### `dir connection`
 
 List the services the program calls.

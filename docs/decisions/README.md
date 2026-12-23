@@ -22,3 +22,4 @@ A program built with Aquarium keeps its own records in `docs/adr/`; these belong
 | [0014](0014-building-blocks-shipped-and-removed.md) | building blocks are shipped and tested, and removed when unused |
 | [0015](0015-rules-for-agents-as-skills.md) | the rules for agents are skills, updated without touching a program's code |
 | [0016](0016-a-job-that-waits-has-no-process.md) | a job that needs a person's approval waits without a process and runs again from its start |
+| [0017](0017-access-data-of-users-in-a-vault.md) | what a user signs in with at another service is sealed and theirs alone, in a building block |

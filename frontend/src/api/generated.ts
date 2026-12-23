@@ -1105,6 +1105,32 @@ export type UploadInfo = {
   result: Record<string, string> | null;
 };
 
+export type UserSecretList = {
+  schema_version: number;
+  user: string;
+  secrets: {
+    name: string;
+    state: "missing" | "stored" | "unreadable" | "unused";
+    with_login: boolean;
+    login: string | null;
+    changed: string | null;
+  }[];
+  next: string | null;
+};
+
+export type UserSecretReport = {
+  schema_version: number;
+  user: string;
+  secret: {
+    name: string;
+    state: "missing" | "stored" | "unreadable" | "unused";
+    with_login: boolean;
+    login: string | null;
+    changed: string | null;
+  };
+  changed: boolean;
+};
+
 export type VerifyReport = {
   schema_version: number;
   name: string;
@@ -1290,6 +1316,14 @@ export const delUserInput = z.object({
 });
 export type DelUserInput = z.infer<typeof delUserInput>;
 
+export const delUserSecretInput = z.object({
+  name: z.string(),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type DelUserSecretInput = z.infer<typeof delUserSecretInput>;
+
 export const delWebhookInput = z.object({
   name: z.string(),
   dry_run: z.boolean().optional(),
@@ -1396,6 +1430,13 @@ export const dirUserInput = z.object({
 });
 export type DirUserInput = z.infer<typeof dirUserInput>;
 
+export const dirUserSecretInput = z.object({
+  user: z.string().optional(),
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirUserSecretInput = z.infer<typeof dirUserSecretInput>;
+
 export const dirWebhookInput = z.object({
   limit: z.number().int().min(0).max(1000).optional(),
   after: z.string().optional(),
@@ -1464,6 +1505,15 @@ export const editUserInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type EditUserInput = z.infer<typeof editUserInput>;
+
+export const editUserSecretInput = z.object({
+  name: z.string(),
+  login: z.string().optional(),
+  secret: z.string().min(1),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type EditUserSecretInput = z.infer<typeof editUserSecretInput>;
 
 export const errorsInput = z.object({
   errors: z.array(z.object({ kind: z.enum(["vue", "error", "rejection"]), message: z.string(), stack: z.string(), page: z.string() }).strict()).max(5),
@@ -1574,6 +1624,12 @@ export const exportUserInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type ExportUserInput = z.infer<typeof exportUserInput>;
+
+export const exportUserSecretInput = z.object({
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportUserSecretInput = z.infer<typeof exportUserSecretInput>;
 
 export const exportWebhookInput = z.object({
   dry_run: z.boolean().optional(),
@@ -2012,6 +2068,14 @@ export function delUser(
   return api.call("DELETE", "/api/v1/del/user", input, options);
 }
 
+/** remove your access data for a service (`del user-secret`) */
+export function delUserSecret(
+  input: DelUserSecretInput,
+  options?: CallOptions,
+): Promise<UserSecretReport> {
+  return api.call("DELETE", "/api/v1/del/user-secret", input, options);
+}
+
 /** delete a webhook (`del webhook`) */
 export function delWebhook(
   input: DelWebhookInput,
@@ -2124,6 +2188,14 @@ export function dirUser(
   return api.call("GET", "/api/v1/dir/user", input, options);
 }
 
+/** list what you stored to sign in elsewhere (`dir user-secret`) */
+export function dirUserSecret(
+  input: DirUserSecretInput = {},
+  options?: CallOptions,
+): Promise<UserSecretList> {
+  return api.call("GET", "/api/v1/dir/user-secret", input, options);
+}
+
 /** list the webhooks (`dir webhook`) */
 export function dirWebhook(
   input: DirWebhookInput = {},
@@ -2194,6 +2266,14 @@ export function editUser(
   options?: CallOptions,
 ): Promise<AccountReport> {
   return api.call("POST", "/api/v1/edit/user", input, options);
+}
+
+/** store or replace your access data for a service (`edit user-secret`) */
+export function editUserSecret(
+  input: EditUserSecretInput,
+  options?: CallOptions,
+): Promise<UserSecretReport> {
+  return api.call("POST", "/api/v1/edit/user-secret", input, options);
 }
 
 /** report errors of the interface (`errors`) */
@@ -2330,6 +2410,14 @@ export function exportUser(
   options?: CallOptions,
 ): Promise<ExportReport | JobQueued> {
   return api.call("POST", "/api/v1/export/user", input, options);
+}
+
+/** export the list of your access data as CSV (`export user-secret`) */
+export function exportUserSecret(
+  input: ExportUserSecretInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/user-secret", input, options);
 }
 
 /** export the webhooks as CSV (`export webhook`) */
@@ -2776,6 +2864,8 @@ export const keys = {
     ["api", "dir_schedule", input] as const,
   dirUser: (input: DirUserInput = {}) =>
     ["api", "dir_user", input] as const,
+  dirUserSecret: (input: DirUserSecretInput = {}) =>
+    ["api", "dir_user-secret", input] as const,
   dirWebhook: (input: DirWebhookInput = {}) =>
     ["api", "dir_webhook", input] as const,
   events: (input: EventsInput = {}) =>
@@ -2980,6 +3070,17 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  delUserSecret: {
+    command: "del user-secret",
+    level: "read",
+    grant: "own",
+    confirm: true,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
+  },
   delWebhook: {
     command: "del webhook",
     level: "admin",
@@ -3134,6 +3235,17 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
+  dirUserSecret: {
+    command: "dir user-secret",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
   dirWebhook: {
     command: "dir webhook",
     level: "admin",
@@ -3232,6 +3344,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--role", choices: [] }],
+  },
+  editUserSecret: {
+    command: "edit user-secret",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--login", choices: [] }, { name: "--user", choices: [] }],
   },
   exportAccess: {
     command: "export access",
@@ -3397,6 +3520,17 @@ export const commands = {
     queued: true,
     schedulable: false,
     options: [],
+  },
+  exportUserSecret: {
+    command: "export user-secret",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
   },
   exportWebhook: {
     command: "export webhook",

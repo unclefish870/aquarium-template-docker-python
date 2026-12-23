@@ -29,6 +29,7 @@ Before any tool, look for the mechanism that covers the need or can be extended 
 | a setting, an event, a status line, a metric, an audit entry | extend the existing ones, never a parallel store |
 | a figure over time | ECharts with vue-echarts |
 | a list the user orders, a dashboard, panes | the blocks `sortable`, `dashboard`, `panes` (restore when pruned) |
+| a password or token each user has at another service | the block `user-secrets` (restore when pruned); one all users share is a connection (UI-20) |
 | an external program | the tool runner `platform/tools.py` with one wrapper (SEC-02); its files, also remote ones, through `ToolFiles` |
 
 Grep before deciding: `git grep -n "<word of the need>" src/app frontend/src docs`. A mechanism found late means a

@@ -18,6 +18,7 @@ import ConnectionsView from "../connections/ConnectionsView.vue";
 import AccessesView from "../outside/AccessesView.vue"; // aquarium:block external-access
 import AllAccessesView from "../outside/AllAccessesView.vue"; // aquarium:block external-access
 import { type NoParams, PROJECT_ROUTES, type ProjectRouteMap } from "../project/routes";
+import UserSecretsView from "../user-secrets/UserSecretsView.vue"; // aquarium:block user-secrets
 import { type CommandName, grantsOf, opens } from "./rights";
 import { sessionQuery } from "./session";
 import { useViewTransitions } from "./transitions";
@@ -62,6 +63,9 @@ declare module "vue-router" {
       allAccesses: RouteRecordInfo<"allAccesses", "/admin/accesses", NoParams, NoParams>;
       api: RouteRecordInfo<"api", "/admin/api", NoParams, NoParams>;
       // aquarium:end block external-access
+      // aquarium:begin block user-secrets
+      userSecrets: RouteRecordInfo<"userSecrets", "/account/access-data", NoParams, NoParams>;
+      // aquarium:end block user-secrets
       connections: RouteRecordInfo<"connections", "/admin/connections", NoParams, NoParams>;
       styleguide: RouteRecordInfo<"styleguide", "/styleguide", NoParams, NoParams>;
     };
@@ -268,6 +272,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory(addres
         meta: { title: "vue.api.title", admin: true, area: "admin" },
       },
       // aquarium:end block external-access
+      // aquarium:begin block user-secrets
+      {
+        path: "/account/access-data",
+        name: "userSecrets",
+        component: UserSecretsView,
+        meta: {
+          title: "vue.user_secrets.title",
+          area: "account",
+          commands: ["dirUserSecret", "exportUserSecret", "editUserSecret", "delUserSecret"],
+        },
+      },
+      // aquarium:end block user-secrets
       {
         path: "/admin/connections",
         name: "connections",

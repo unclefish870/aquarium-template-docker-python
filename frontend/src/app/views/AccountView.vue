@@ -4,7 +4,7 @@
 // program, with the way back to the inherited one, and the message of a change offers to undo it; they are the
 // account's settings, shown and changed with `set <key> --user <itself>` at the version they were read at (UI-08,
 // FMT-07); two-factor sign-in (block two-factor); the way to the signed-in user's accesses from outside (block
-// external-access); the tones, speech and notifications for the account's jobs (block feedback); the preferences as a
+// external-access) and to what they stored to sign in elsewhere (block user-secrets); the tones, speech and notifications for the account's jobs (block feedback); the preferences as a
 // JSON document to take elsewhere, downloaded and never kept, and one uploaded to import after a dry run (FMT-07,
 // module `transfer`). A change of preferences reaches the other tabs at once (tabs.ts). Other browsers signed in to the
 // account are signed out by a new password, this one stays.
@@ -29,6 +29,7 @@ import AccessesCard from "../../outside/AccessesCard.vue"; // aquarium:block ext
 import UploadZone from "../../transfer/UploadZone.vue";
 import { saveDownload } from "../../transfer/upload";
 import TwoFactorCard from "../../two-factor/TwoFactorCard.vue"; // aquarium:block two-factor
+import UserSecretsCard from "../../user-secrets/UserSecretsCard.vue"; // aquarium:block user-secrets
 import PageHeader from "../frame/PageHeader.vue";
 import { problem, runConfirmed, useFeedback } from "../feedback";
 import { readAgain } from "../polling";
@@ -346,6 +347,9 @@ const refreshSession = () => readAgain(cache, keys.session());
         @changed="refreshSession"
       />
       <!-- aquarium:end block two-factor -->
+      <!-- aquarium:begin block user-secrets -->
+      <UserSecretsCard />
+      <!-- aquarium:end block user-secrets -->
       <!-- aquarium:begin block external-access -->
       <AccessesCard />
       <!-- aquarium:end block external-access -->

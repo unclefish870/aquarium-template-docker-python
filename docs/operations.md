@@ -93,6 +93,8 @@ message explains what to change, without an ID.
 | `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the user sets it up again: `user` | <!-- aquarium:block two-factor --> |
 | `recovery_code_used` | info | a user signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
+| `user_secret_changed` | info | a user's access data for another service was stored, replaced or removed: `user`, `user_secret` (its name), `action` (`stored`, `replaced`, `removed`) and `by` (the user, or `terminal`); never the login name or the secret | <!-- aquarium:block user-secrets --> |
+| `user_secret_unreadable` | warning | a user's access data cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as not stored and the user stores it again: `user`, `user_secret` | <!-- aquarium:block user-secrets --> |
 | `access_created` | info | an access from outside was created with `new access`, or as an MCP connection on the consent page: `user`, `access`, `kind`, `role` and `by` (the user who created it, or `terminal`); for a connection `reason=consent` and `replaced` (whether it replaced the user's earlier connection with that client); never the token or secret | <!-- aquarium:block external-access --> |
 | `access_first_used` | info | an access from outside made its first call: `user`, `access` | <!-- aquarium:block external-access --> |
 | `access_refused` | warning | a call through an access from outside was refused: `reason` (`unknown` for a missing, wrong or revoked token or client secret, `expired`, `inactive` user, `throttled` address, an `address` an access never reaches, a command outside its `role`, a token for the other door (`resource`: one for `/mcp` at the API or the other way round), an MCP client that tried to register itself while `mcp.open_registration` is off (`registration`) or too often (`throttled`)), with `user` and `access` once the access is known, `client` or `path` or `command`; never the token | <!-- aquarium:block external-access --> |
@@ -573,6 +575,15 @@ page right after the password, before the first session (QR code, first code, re
 with the key that signs the logins: after a restore without that key (`web.backup_key` off) on a new computer, the
 second factors are off (`two_factor_unreadable`) and the users set them up again.
 <!-- aquarium:end block two-factor -->
+<!-- aquarium:begin block user-secrets -->
+
+What the program signs in with at another service for a user, that user stores on the page "My access data" of their
+profile: the login name and the password, token or key. Everyone sees and changes only their own, administrators too;
+the secret is never shown again. In the terminal, `docker exec -it <container> aquarium edit user-secret <name> --user
+<user>` stores it for a user and `del user-secret` removes it. A deleted user takes theirs along. After a restore on
+another computer without the key that signs the logins (`web.backup_key` off), the page asks to store them again
+(`user_secret_unreadable`).
+<!-- aquarium:end block user-secrets -->
 
 On the page **Events** (administrators), a filter narrows the recent events by text and level as you type; the counts
 and the table follow at once. The app switches between its views without loading a new page; a link to a view, or a
