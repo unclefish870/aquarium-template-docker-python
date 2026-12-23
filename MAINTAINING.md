@@ -103,6 +103,28 @@ maintainer; it never works around the block and never leaves the step out quietl
 Several agents may work at once, never two on the same branch; every piece of work has its own branch. Nothing
 important lives only in an agent's memory: it belongs in the repository or in the issue.
 
+## Opening a session
+
+A maintainer opens the folder of the repository itself in the AI tool, with `gh` signed in, and trusts the folder:
+without trust a tool runs no start hook. The start check then tells the agent that it develops Aquarium, under these
+rules; its first answer names the state and waits for the go. An agent that begins the start round, loads a skill of
+`.agents/skills/` or wants to run `scripts/setup` has missed it: stop it and point it to section 0 of
+[AGENTS.md](AGENTS.md).
+
+| Tool | How the session starts | What tells it the rules |
+| --- | --- | --- |
+| Claude Code | `claude` in the folder, or the folder in the editor | the start hook in `.claude/settings.json` |
+| Antigravity | `agy` in the folder, or the folder in the editor; allow `gh` outside its sandbox, where it is not signed in | the start hook in `.agents/hooks.json` |
+| Gemini CLI | `gemini` in the folder | the start hook in `.gemini/settings.json` |
+| Codex and every other tool | the tool in the folder | section 0 of `AGENTS.md`, which the tool reads by itself |
+
+Claude Code also lists the skills of the repository to the agent. A maintainer turns them off on their own machine in
+`.claude/settings.local.json`, which Git ignores, so it never reaches a user:
+
+```json
+{ "permissions": { "deny": ["Skill"] } }
+```
+
 ## A piece of work, from its issue to its merge
 
 1. **Start.** Bring `main` up to date, look at the state of the branch, the open issues and pull requests, the branches
@@ -110,7 +132,9 @@ important lives only in an agent's memory: it belongs in the repository or in th
    statement about the state, ask Git and GitHub again; never answer from memory.
 2. **Issue.** Every piece of work is an issue, never only a note, and every issue carries at least one matching label
    (if none is set, a maintainer or agent adds it). What a release holds is planned in the issue of the release (label
-   `release`, [maintaining/release.md](maintaining/release.md#1-the-scope)), never in a milestone on GitHub. Before the
+   `release`, [maintaining/release.md](maintaining/release.md#1-the-scope)), never in a milestone on GitHub; its level
+   follows from its changes by a [fixed table](maintaining/release.md#the-version), and only the owner makes an
+   exception. Before the
    work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes or postpones
    parts there, and every decision stays in the issue or pull request that led to it, with who made it.
    An issue keeps its full scope: a part goes only with a note in the issue. Before asking, search the issues, the

@@ -10,8 +10,9 @@
 # The user's values for compose.yaml on this machine (.env.example), never committed
 /.env
 
-# Personal, machine-local agent notes
+# Personal, machine-local agent notes and settings
 CLAUDE.local.md
+.claude/settings.local.json
 
 # Built from reference/seed and the reference migrations, never committed (DAT-09)
 /reference/reference.sqlite*

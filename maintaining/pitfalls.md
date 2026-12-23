@@ -94,7 +94,8 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 - **`typos`** with an explicit file path ignores the exceptions of its configuration: never pass files written in
   German one by one.
 - **`standards_release.py check`** checks against `HEAD`: before the commit, only in a throwaway clone with a trial
-  commit (the working tree as `git diff --binary` plus the new files).
+  commit (the working tree as `git diff --binary` plus the new files) that carries the message of the release commit,
+  where the check looks for an exception from the release level.
 - **Versions and tags.** Whoever changes versions or tags checks what reads the tags (`scripts/api_stability.py`
   compares with the last stable tag).
 
