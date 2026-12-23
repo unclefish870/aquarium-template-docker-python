@@ -9,7 +9,7 @@ follows. The details are read when a task needs them:
 
 | File | When |
 | --- | --- |
-| [maintaining/release.md](maintaining/release.md) | a release: the preparation branch, the release pull request, the tag, the release page |
+| [maintaining/release.md](maintaining/release.md) | a release: its scope, the package check, the release pull request, the tag, the release page |
 | [maintaining/packages.md](maintaining/packages.md) | a package or tool changes, a security fix, a package Aquarium provides itself |
 | [maintaining/rules.md](maintaining/rules.md) | a rule, skill, document or the README changes |
 | [maintaining/pitfalls.md](maintaining/pitfalls.md) | before tests, a large change or a run that turned red: the lessons from earlier bugs and failures |
@@ -75,28 +75,44 @@ An agent works for one maintainer, inside a piece of work whose scope that maint
 - **Answers to other people** in issues and pull requests: the agent drafts, the maintainer confirms each one. One
   exception: the reply to a fixed issue (below, step 9) the agent posts itself.
 
+Runs on GitHub and further agents cost the maintainer's account, so the agent deals with them sparingly:
+
+- **CI runs:** it never cancels a running run without the maintainer's consent, and never starts a second one beside a
+  run that is going. A push to a branch whose pull request is being checked cancels that run, since the new one replaces
+  it: wait for its end first.
+- **Before every step that starts a run** the agent says which run starts and how long it takes
+  ([the three stages](#a-piece-of-work-from-its-issue-to-its-merge)): opening a pull request, a push to a branch with
+  an open one, a merge (the run on `main`) and a run started by hand.
+- **What belongs together before a release goes into one pull request with one run;** splitting it needs the
+  maintainer's consent.
+- **Further agents** (a reviewer in a fresh context, a helper): before starting any, the agent asks the maintainer and
+  names their kind, number and reason; as few as possible.
+
 The agent decides small things of content itself and names them in the pull request, with its name ("decided by the
 agent"). It asks before anything that cannot be undone, touches security, a license or a publication, changes the scope,
 chooses between fundamentally different ways or contradicts an earlier decision. How work is cut into commits, branches
 and pull requests, and what appears on GitHub, follows these rules; what they do not cover, the agent proposes and the
 maintainer decides. A maintainer may make an exception to any rule; the exception is recorded in the pull request.
 
-At the start the agent names the state (branch, open issues and pull requests) and waits for the maintainer's go;
-nothing starts only because it is the next thing in an issue. A go that comes with a condition is no go yet. Before a
-long run the agent names how long it takes. When the permission check of its tool blocks an action, the agent stops
-and explains it to the maintainer; it never works around the block and never leaves the step out quietly.
+At the start the agent names the state (branch, open issues and pull requests, unfinished work with the last comment of
+its issue, [Handing over](#handing-over-unfinished-work)) and waits for the maintainer's go; nothing starts only because
+it is the next thing in an issue. A go that comes with a condition is no go yet. Before a long run the agent names how
+long it takes. When the permission check of its tool blocks an action, the agent stops and explains it to the
+maintainer; it never works around the block and never leaves the step out quietly.
 
 Several agents may work at once, never two on the same branch; every piece of work has its own branch. Nothing
 important lives only in an agent's memory: it belongs in the repository or in the issue.
 
 ## A piece of work, from its issue to its merge
 
-1. **Start.** Bring `main` up to date, look at the state of the branch, the open issues and pull requests, and check
-   that `gh` is signed in. Before every statement about the state, ask Git and GitHub again; never answer from memory.
-2. **Issue.** Every piece of work is an issue, never only a note; planned work carries a milestone on GitHub, and every
-   issue carries at least one matching label (if none is set, a maintainer or agent adds it). Before
-   the work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes or
-   postpones parts there, and every decision stays in the issue or pull request that led to it, with who made it.
+1. **Start.** Bring `main` up to date, look at the state of the branch, the open issues and pull requests, the branches
+   on GitHub with [unfinished work](#handing-over-unfinished-work), and check that `gh` is signed in. Before every
+   statement about the state, ask Git and GitHub again; never answer from memory.
+2. **Issue.** Every piece of work is an issue, never only a note, and every issue carries at least one matching label
+   (if none is set, a maintainer or agent adds it). What a release holds is planned in the issue of the release (label
+   `release`, [maintaining/release.md](maintaining/release.md#1-the-scope)), never in a milestone on GitHub. Before the
+   work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes or postpones
+   parts there, and every decision stays in the issue or pull request that led to it, with who made it.
    An issue keeps its full scope: a part goes only with a note in the issue. Before asking, search the issues, the
    pull requests, the documents and the rules.
 3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
@@ -106,14 +122,15 @@ important lives only in an agent's memory: it belongs in the repository or in th
 4. **Work.** Tests first: a bug is shown by a test that fails without the fix. Documentation, rules and their
    generated files change in the same pull request as the code. Run the tests a change touches while working, once;
    the large runs belong to the release branch ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
-5. **Commit.** One commit per piece of work, unless the maintainer sets otherwise (a fix found on an open branch
-   adds its own clean commit there). The message is English, in the form of every project (GIT-08: Conventional
-   Commits, a subject of at most 72 characters that starts in lowercase and does not end with a period), then a blank
-   line and a body of lines of at most 72 characters: what and why, then the main parts as a list; one or two
-   sentences for a small commit. Never a line that credits an AI tool. The `commit-msg` hook runs
-   `python3 scripts/maintain/check_commit.py`; run it on the message before the commit. After any change to
-   `config/build/targets.toml`, run `scripts/update_toolchain check-released` before pushing so a needed SemVer
-   pre-release (`vX.Y.Z-rc.N`) is caught immediately ([maintaining/packages.md](maintaining/packages.md)).
+5. **Commit.** One commit per piece of work, unless the maintainer sets otherwise (a fix found on an open branch adds
+   its own clean commit there, and so does [unfinished work](#handing-over-unfinished-work) at the end of a session).
+   The message is English, in the form of every project (GIT-08: Conventional Commits, a subject of at most 72
+   characters that starts in lowercase and does not end with a period), then a blank line and a body of lines of at most
+   72 characters: what and why, then the main parts as a list; one or two sentences for a small commit. Never a line
+   that credits an AI tool. The `commit-msg` hook runs `python3 scripts/maintain/check_commit.py`; run it on the message
+   before the commit. After any change to `config/build/targets.toml`, run `scripts/update_toolchain check-released`
+   before pushing so a needed SemVer pre-release (`vX.Y.Z-rc.N`) is caught immediately
+   ([maintaining/packages.md](maintaining/packages.md)).
 6. **Pull request.** The title has the form of a commit subject (GIT-08) — under squash and merge, GitHub uses the
    pull request title plus `(#<n>)` as the commit subject on `main` and places the branch's commit details in the
    commit body. The description has the sections `## What and why` (with `Closes #<n>`), `## Changes` and `## Checks`
@@ -139,7 +156,7 @@ important lives only in an agent's memory: it belongs in the repository or in th
    a failed job then opens a terminal for 15 minutes (`docs/development.md`). Every run on GitHub counts against the
    account: a push is made once the change is green locally.
 7. **Review.** A change to rules or documents gets an independent review before its merge: an agent in a fresh
-   context that sees only the change, or a second person.
+   context that sees only the change, started with the maintainer's consent, or a second person.
 8. **Merge.** Always with "Squash and merge" (`gh pr merge <n> --squash --delete-branch`), never a merge commit or
    rebase: `main` stays linear, every commit carries the clickable `(#<n>)` pull request number in its subject
    ("Pull request title and commit details"), and the individual commits stay in the body and in the linked pull
@@ -152,10 +169,30 @@ important lives only in an agent's memory: it belongs in the repository or in th
    the issue is closed. The pull request names it with `Closes #<n>`, and `after_merge.py` lists every fixed issue
    that still waits for its reply.
 
-One branch, one pull request: no pull request collects several pieces of work, since several agents may work in
-parallel. Tags and releases come only from `main`. Before a release branch is committed, everything else is merged;
+One branch, one pull request. A pull request holds one piece of work, since several agents may work in parallel; only
+issues that belong together before a release, because they change the same places, share one, which closes each of
+them. Tags and releases come only from `main`. Before a release branch is committed, everything else is merged;
 the release branch comes last, with its own commit, pull request and merge
 ([maintaining/release.md](maintaining/release.md)).
+
+## Handing over unfinished work
+
+A session may end in the middle of a piece of work, and the next one may run on another machine or with another AI
+tool. Nothing of it stays on one machine or in an agent's context.
+
+**At the end of a session** with unfinished work, the agent:
+
+1. commits it on its branch, in the form of every commit: the subject says what is there so far, the body what is still
+   missing (`feat(jobs): add the approval state to the job table`, then "Unfinished: the page and its tests are
+   missing."). `check_commit.py` accepts that form; a hook that turns red is fixed, never skipped. The squash merge
+   leaves one commit on `main`;
+2. pushes the branch. Without a pull request the push runs no gates; with an open one it starts the run of the pull
+   request (the short check, on a release branch the whole suite), so the agent says so first, as for every push;
+3. writes a short comment in the issue: the branch, what is done, what comes next, which questions are open.
+
+**At the start of a session**, the agent reads the issue and its last comment, fetches the branch, names the state to
+the maintainer and waits for the go. Never two agents work on the same branch at the same time: the one that hands over
+stops after its comment.
 
 ## Language and form
 
