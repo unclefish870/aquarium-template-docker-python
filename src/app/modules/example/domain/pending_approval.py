@@ -28,7 +28,7 @@ from enum import StrEnum
 
 from app.kernel.errors import DomainError
 
-ID_BYTES = 16  # 128 bits of randomness, 22 characters
+ID_BYTES = 16  # 128 bits of randomness, 32 characters
 
 
 class ApprovalState(StrEnum):
@@ -95,7 +95,8 @@ class PendingApproval:
         """Makes a waiting request with a new ID."""
         if valid_for <= timedelta(0):
             raise ValueError(f"valid_for must be positive: {valid_for!r}")
-        return cls(secrets.token_urlsafe(ID_BYTES), subject, now, now + valid_for)
+        # Hexadecimal: a person types it into a command, where a leading `-` would be an option.
+        return cls(secrets.token_hex(ID_BYTES), subject, now, now + valid_for)
 
     def approve(self, now: datetime, to: ApprovalState | None) -> PendingApproval:
         """Moves the request where `approve` leads from its state (`sending`): its caller sends.

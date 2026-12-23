@@ -5,6 +5,7 @@ the items in the job process.
 """
 
 import json
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -764,6 +765,16 @@ def test_an_approval_puts_the_job_back_into_the_queue(events: pytest.LogCaptureF
     assert (entry["job"], entry["decision"]) == (job, "approved")
     assert "s3cr3t" not in events.text
     assert "s3cr3t" not in repr(Approval("anna", "s3cr3t"))
+
+
+def test_the_id_of_a_question_never_reads_as_an_option_of_the_command() -> None:
+    """The person types it into `approve job <id> --request <id>`; a leading `-` would break it."""
+    asked = [
+        ApprovalRequest.ask("q", {}, needs_input=False, now=MOMENT, valid_for=APPROVAL_VALID).id
+        for _ in range(500)
+    ]
+    assert len(set(asked)) == len(asked)
+    assert all(re.fullmatch(r"[0-9a-f]{32}", request) for request in asked)
 
 
 def test_a_rejected_job_is_stopped_and_can_ask_again(events: pytest.LogCaptureFixture) -> None:

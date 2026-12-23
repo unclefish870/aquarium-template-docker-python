@@ -149,7 +149,7 @@ class EndedRun:
     counts: Counts
 
 
-_REQUEST_BYTES = 16  # 128 bits of randomness, 22 characters
+_REQUEST_BYTES = 16  # 128 bits of randomness, 32 characters
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,7 +185,8 @@ class ApprovalRequest:
         valid_for: timedelta,
     ) -> ApprovalRequest:
         """Makes a question with a new ID that waits for `valid_for`."""
-        request = secrets.token_urlsafe(_REQUEST_BYTES)
+        # Hexadecimal: a person types it into a command, where a leading `-` would be an option.
+        request = secrets.token_hex(_REQUEST_BYTES)
         return cls(request, question, dict(params), needs_input, now + valid_for)
 
     def check(self, job: int, request: str, given: str | None, now: datetime) -> None:

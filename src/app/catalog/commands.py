@@ -590,8 +590,8 @@ APPROVE_JOB = Command(
         Argument("input", Kind.TEXT, masked=True),
     ),
     examples=(
-        "approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw",
-        "approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw --input report.pdf",
+        "approve job 3 --request 9f2c41d07be8a3365c1e0b7d48fa2696",
+        "approve job 3 --request 9f2c41d07be8a3365c1e0b7d48fa2696 --input report.pdf",
     ),
     result=JobSummary,
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
