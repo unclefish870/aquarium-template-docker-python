@@ -29,9 +29,10 @@ Levels: `debug` for details, `info` for runs, phases and changes, `warning` for 
 operations, `critical` when the program aborts. Granian, the web server, writes a few lines of its own in its own form
 (`[INFO]`, `[WARNING]`); its warnings that are only noise stay out of the log. Its warning "Killing worker-1 after it
 refused to gracefully stop" appears only when a web worker really ran on past its time to end, for example with an
-answer that still flowed, which the Steward continues on another worker. Commands show warnings and above on stderr,
-`-v` adds `info`, `-vv` adds `debug`, `-q` shows errors only. `serve` logs at `log.level`. Secret values never appear in
-the log.
+answer that still flowed, which the Steward continues on another worker. One exception: when Granian replaces a worker
+at its memory limit, the warning can also name a worker that ended on its own; it is harmless there. Commands show
+warnings and above on stderr, `-v` adds `info`, `-vv` adds `debug`, `-q` shows errors only. `serve` logs at `log.level`.
+Secret values never appear in the log.
 
 ## Error IDs
 
