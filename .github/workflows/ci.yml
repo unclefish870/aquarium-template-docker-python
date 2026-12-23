@@ -263,7 +263,7 @@ jobs:
         run: python3 scripts/workflow.py terminal
 
   full:
-    name: ${{ needs.plan.outputs.mode == 'verify' && 'Verify gates' || 'Full gates' }}
+    name: Verify or full gates
     needs: [plan, prepare]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.mode != 'check'
     runs-on: ${{ matrix.runner }}

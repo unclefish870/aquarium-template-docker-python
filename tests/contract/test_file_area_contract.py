@@ -65,6 +65,9 @@ class Storage:
             as missing and such a folder as empty, and no area can know better.
         keeps_on_rename: Whether a rename that must not replace never does, also between two
             writers at the same moment.
+        hides_links: Whether the server shows a link as missing and still lets a folder be made in
+            its place, as rclone does; what is written there lands behind the link, and no area can
+            know better.
     """
 
     make: Callable[..., FileArea]
@@ -75,6 +78,7 @@ class Storage:
     folder: Path
     tells_refusals: bool = True
     keeps_on_rename: bool = True
+    hides_links: bool = False
 
 
 def _local(tmp_path: Path, form: str) -> Storage:
@@ -168,6 +172,7 @@ def _served(server: str) -> Storage:
         local.folder,
         tells_refusals=kind.tells_refusals,
         keeps_on_rename=kind.keeps_on_rename,
+        hides_links=True,
     )
 
 
@@ -777,12 +782,15 @@ def test_nothing_is_reached_through_a_linked_folder(storage: Storage, area: File
     for reach in reads:
         with pytest.raises(FileMissingError):
             reach()
-    with pytest.raises((AdapterError, FileMissingError)):  # a server may hide the link
-        area.write("linked/sub/a.txt", b"other")
-    with pytest.raises((AdapterError, FileMissingError)):
-        area.make_folder("linked/new")
-    with pytest.raises((AdapterError, FileMissingError)):
-        area.move("real/sub/a.txt", "linked/sub/b.txt")
+    if not storage.hides_links:
+        writes: list[Callable[[], object]] = [
+            lambda: area.write("linked/sub/a.txt", b"other"),
+            lambda: area.make_folder("linked/new"),
+            lambda: area.move("real/sub/a.txt", "linked/sub/b.txt"),
+        ]
+        for write in writes:
+            with pytest.raises(AdapterError):
+                write()
     with suppress(AdapterError):  # nothing there or refused, both are right
         area.delete("linked/sub/a.txt")
     assert _walked(area) == ["real/sub/a.txt"]

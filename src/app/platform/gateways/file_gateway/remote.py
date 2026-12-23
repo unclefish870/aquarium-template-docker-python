@@ -12,7 +12,9 @@ remote area guarantees, whatever the protocol:
   part file is removed; one that a killed write left behind goes after a day (`remove_parts`).
 - A symbolic link is never followed: the backends leave links out of every listing and describe a
   link itself (SFTP `lstat`; WebDAV has none), and every folder on the way to an entry is looked up
-  first where the server has links, since it would follow one there by itself (`_unlinked`).
+  first where the server has links, since it would follow one there by itself (`_unlinked`). A
+  server that hides a link and still lets a folder be made in its place, as rclone's SFTP server
+  does, cannot be told apart: a write below it lands behind the link.
 - New names are checked for every file system (`names.py`); existing ones are read as they are.
 - A large write leaves the reserve free where the server tells its free space
   (`StorageCapabilities.free_space`).
