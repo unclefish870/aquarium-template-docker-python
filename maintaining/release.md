@@ -15,16 +15,30 @@ its tag and before it is published ([MAINTAINING.md](../MAINTAINING.md#what-an-a
 
 ## The version
 
-SemVer, as for every project (REL-08):
+SemVer, as for every project (REL-08). The level follows from the changes since the last release, by this table; the
+highest level found wins:
 
-- **major** (`X.0.0`): existing projects need a code migration, for example the move from Bootstrap 5.3 to
-  Bootstrap 6 once Bootstrap 6, BootstrapVueNext and Tabler all carry it;
-- **minor** (`X.Y.0`): new rules, options or building blocks;
-- **patch** (`X.Y.Z`): clarifications and fixes; a release that brings only package updates is one too.
+| Level | When the changes hold one of these |
+| --- | --- |
+| **major** (`X.0.0`) | a code migration in existing projects (`### Migration` in the changelog entry), for example the move from Bootstrap 5.3 to Bootstrap 6 once Bootstrap 6, BootstrapVueNext and Tabler all carry it; a breaking change of the HTTP API; a removed or renamed command of the Aquarium CLI (its verb or its object), setting or building block; a commit marked breaking (`!` or `BREAKING CHANGE:`) |
+| **minor** (`X.Y.0`) | a new rule ID, building block, option, setting, command or endpoint; any `feat` commit |
+| **patch** (`X.Y.Z`) | nothing of the above: fixes, clarifications, documents and package updates, security fixes included |
+
+`python3 scripts/standards_release.py level` reads the changes since the last release tag, proposes the level and names
+every reason. It takes the breaking changes of the API from `scripts/api_exceptions.toml`: the gates let no other one
+pass (`scripts/api_stability.py`), so it speaks for commits whose gates are green. A removed option raises the level
+only through its commit: whoever takes one away that scripts of the users may call marks the commit breaking. `check
+--version` fails when the version is lower than the proposal; a higher one is the owner's choice.
+
+The owner may make an exception. It stands on one line of its own, of at most 72 characters, in the message of the
+release commit, where `check` reads it, and again under "What and why" in the release pull request:
+
+```text
+Release-Level-Exception: <reason>
+```
 
 When a number rises, the numbers behind it go back to 0 (after 1.2.4, new rules make 1.3.0). Pre-releases order
-`-alpha.N` before `-beta.N` before `-rc.N` before the release. The owner may make an exception; it is named in the
-release pull request.
+`-alpha.N` before `-beta.N` before `-rc.N` before the release.
 
 ## The CI of the template
 
@@ -71,8 +85,9 @@ A release starts when the owner asks for one. Before anything else, the agent sh
 still open:
 
 1. `python3 scripts/maintain/release_scope.py` prints the pull requests merged on `main` since the last release tag, by
-   their type, whether the code of Aquarium Core changed, and every open issue with its labels. The agent shows the
-   whole list.
+   their type, whether the code of Aquarium Core changed, and every open issue with its labels. On the newest `main`,
+   `python3 scripts/standards_release.py level` proposes the level of the release ([the version](#the-version)). The
+   agent shows both whole.
 2. The agent asks which open issues are done before the release; the others stay open.
 3. The release gets one issue of its own with the label `release`. It lists the scope: the chosen issues, the issue of
    the package check and the release branch. The release is planned there, never in a milestone on GitHub, and the pull
@@ -139,8 +154,9 @@ test and the stages that never ran are repeated, nothing from the start.
    and `### Migration` for a major release.
 4. **The checks before the release:**
    - `python3 scripts/standards_release.py check --version X.Y.Z`: the versions, the rules summary, `SHA256SUMS`, the
-     changelog sections. It checks against `HEAD`; before the commit, run it in a throwaway clone with a trial commit
-     of the working tree;
+     changelog sections, and that the version is no lower than its changes ask for ([the version](#the-version)). It
+     checks against `HEAD`; before the commit, run it in a throwaway clone with a trial commit of the working tree and
+     the message of the release commit;
    - `scripts/update_toolchain check-released`: confirms that every `from = "release"` file across all architectures is
      already present in a published release or SemVer pre-release (exit 0; if exit 1, publish a SemVer pre-release
      `vX.Y.Z-rc.N` with the owner's confirmation first);

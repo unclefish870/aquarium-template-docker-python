@@ -308,6 +308,257 @@ _LOG_110 = (
 )
 
 
+_OUTLINE = "scripts/maintain/rule_outline.toml"
+_BLOCKS = "config/build/blocks.toml"
+_SETTINGS = "config/settings/settings.xml"
+_CONFIG = "config/backend/app_config.yaml"
+_CLI = "docs/cli.md"
+_API = "docs/openapi.json"
+_LISTS = {
+    _OUTLINE: "[rules]\nARC = 2\nREV = [1, 3]\n",
+    _BLOCKS: "[core]\nfiles = []\n[block.panes]\nfiles = []\n",
+    _SETTINGS: '<setting key="ui.theme" type="enum"/>\n',
+    _CONFIG: "areas: {}\nbackup:\n  keep: 5  # kept\n  # aquarium\n  deep:\n    a: 1\n",
+    _CLI: "| `-q` | errors only |\n\n### `dir job`\n\n| `--all` | every job |\n",
+    _API: '{"paths": {"/jobs": {"get": {}, "parameters": []}}}',
+    "scripts/setup.py": 'parser.add_argument(\n    "--name", default=None)\n',
+    "scripts/api_exceptions.toml": '["v0.9.0"]\nchanges = ["GET /old removed"]\n',
+}
+
+
+def _changed_tree(root: Path, changed: dict[str, str], message: str = "fix: a") -> Path:
+    """The lists a project relies on, released as v1.0.0, and one commit that changes them."""
+    for path, text in _LISTS.items():
+        _write(root, path, text)
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "feat: first version")
+    _git(root, "tag", "v1.0.0")
+    for path, text in changed.items():
+        _write(root, path, text)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "--allow-empty", "-m", message)
+    return root
+
+
+@pytest.mark.parametrize(
+    ("changed", "message", "level", "reason"),
+    [
+        ({}, "chore(deps): update packages", "patch", None),
+        ({}, "fix(security): close a hole", "patch", None),
+        ({}, "feat(jobs): add a pause", "minor", "new feature: "),
+        ({}, "fix!: drop the old form", "major", "commit marked breaking: "),
+        ({}, "fix: a\n\nBREAKING CHANGE: b is gone", "major", "commit marked breaking: "),
+        ({_OUTLINE: "[rules]\nARC = 3\nREV = [1, 3]\n"}, "docs: a", "minor", "rule ID: ARC-03"),
+        ({_OUTLINE: "[rules]\nARC = 2\nREV = [3]\n"}, "docs: a", "patch", None),
+        ({_BLOCKS: "[block.panes]\n[block.new]\n"}, "fix: a", "minor", "building block: new"),
+        ({_BLOCKS: "[block.tiles]\n"}, "fix: a", "major", "renamed building block: panes"),
+        ({_SETTINGS: '<setting key="ui.look"/>'}, "fix: a", "major", "renamed setting: ui.theme"),
+        ({_CLI: "### `dir task`\n"}, "fix: a", "major", "renamed command: dir job"),
+        (
+            {_CLI: _LISTS[_CLI] + "| `--open`, `-o` | open ones |\n"},
+            "fix: a",
+            "minor",
+            "new option: dir job --open",
+        ),
+        (
+            {_SETTINGS: _LISTS[_SETTINGS] + '<setting type="int" key="a.b"/>'},
+            "fix: a",
+            "minor",
+            "new setting: a.b",
+        ),
+        ({_SETTINGS: _LISTS[_SETTINGS] + '<!-- <setting key="a.b"/> -->'}, "fix: a", "patch", None),
+        (
+            {_CONFIG: "areas: {}\nbackup:\n  many: 5\n  deep:\n"},
+            "fix: a",
+            "major",
+            "setting: backup.keep",
+        ),
+        (
+            {_CONFIG: _LISTS[_CONFIG] + "    b: 1\n  new: 1\n"},
+            "fix: a",
+            "minor",
+            "setting: backup.new",
+        ),
+        ({_CLI: _LISTS[_CLI] + "\n### `del job`\n"}, "fix: a", "minor", "new command: del job"),
+        ({_CLI: "| `-q` | errors only |\n\n### `dir job`\n"}, "fix: a", "patch", None),
+        ({_CLI: "| `-v` | more |\n" + _LISTS[_CLI]}, "fix: a", "minor", "new option: aquarium -v"),
+        (
+            {"scripts/setup.py": _LISTS["scripts/setup.py"] + 'add_argument("-f", "--force")'},
+            "fix: a",
+            "minor",
+            "new option: scripts/setup --force",
+        ),
+        (
+            {"scripts/setup.py": 'add_argument("--name")\nadd_argument("--year")\n'},
+            "fix: a",
+            "minor",
+            "new option: scripts/setup --year",
+        ),
+        (
+            {_API: '{"paths": {"/jobs": {"get": {}, "post": {}}}}'},
+            "fix: a",
+            "minor",
+            "new endpoint: POST /jobs",
+        ),
+        ({_API: '{"paths": {}}'}, "fix: a", "major", "renamed endpoint: GET /jobs"),
+        (
+            {"scripts/api_exceptions.toml": '["v1.0.0"]\nchanges = ["GET /jobs changed"]\n'},
+            "fix: a",
+            "major",
+            "breaking changes of the API: 1 in scripts/api_exceptions.toml",
+        ),
+    ],
+)
+def test_the_level_follows_from_the_changes_since_the_last_release(
+    tmp_path: Path, changed: dict[str, str], message: str, level: str, reason: str | None
+) -> None:
+    proposal = rel.propose_level(
+        _changed_tree(tmp_path, changed, message), std.parse_version("1.0.0"), "HEAD"
+    )
+    assert proposal is not None
+    assert proposal.level == level
+    assert str(proposal.lowest) == {"patch": "1.0.1", "minor": "1.1.0", "major": "2.0.0"}[level]
+    if reason is None:
+        assert proposal.reasons == ()
+    else:
+        assert reason in proposal.reasons[0][1]  # the highest level comes first
+
+
+def test_a_removed_list_loses_every_name_and_a_new_one_compares_nothing(tmp_path: Path) -> None:
+    tree = _changed_tree(tmp_path, {})
+    (tree / _BLOCKS).unlink()
+    _git(tree, "commit", "-q", "-am", "fix: drop the list")
+    since = std.parse_version("1.0.0")
+    proposal = rel.propose_level(tree, since, "HEAD")
+    assert proposal is not None
+    assert proposal.reasons == (("major", "removed or renamed building block: panes"),)
+    _git(tree, "tag", "v2.0.0")
+    _write(tree, _BLOCKS, _LISTS[_BLOCKS])
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "fix: list the blocks")
+    again = rel.propose_level(tree, std.parse_version("2.0.0"), "HEAD")
+    assert again is not None
+    assert again.reasons == ()
+
+
+def test_the_check_refuses_a_version_below_its_changes(tmp_path: Path) -> None:
+    tree = _changed_tree(tmp_path, {}, "feat: add a pause")
+    (problem,) = rel.check_level(tree, "1.0.1")
+    assert "1.0.1 is lower than its changes ask for: minor since v1.0.0, at least 1.1.0" in problem
+    assert "feat: add a pause" in problem
+    assert rel.check_level(tree, "1.0.1-rc.1") != []
+    assert rel.check_level(tree, "1.1.0") == rel.check_level(tree, "1.1.0-rc.1") == []
+    assert rel.check_level(tree, "2.0.0") == []  # a higher one is the owner's choice
+    migration = "# Changelog\n\n## [1.1.0]\n\n### Migration\n\n- Rename `a`.\n"
+    log = _write(tree, "CHANGELOG.md", migration)
+    assert "### Migration" in rel.check_level(tree, "1.1.0", changelog_path=log)[0]
+    _write(tree, "CHANGELOG.md", migration.replace("### Migration", "### Data\n\n#### Migrations"))
+    assert rel.check_level(tree, "1.1.0", changelog_path=log) == []
+
+
+def test_the_check_compares_with_the_last_stable_release_only(tmp_path: Path) -> None:
+    tree = _changed_tree(tmp_path, {}, "feat: add a pause")
+    _git(tree, "tag", "v1.1.0-rc.1")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "fix: a")
+    for version in ("1.1.0-rc.2", "1.1.0"):
+        assert rel.check_level(tree, version, raw_previous="1.1.0-rc.1") == []
+    assert rel.check_level(tree, "1.0.0", raw_previous="1.0.0") == []  # check_release names it
+    missing = rel.check_level(tree, "1.3.1", raw_previous="1.3.0")
+    assert missing == ["Git does not know the tag v1.3.0: `git fetch --tags`"]
+    # Once the release is tagged, only what its tag holds counts, not what came after it.
+    _git(tree, "tag", "v1.1.0")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "feat!: b")
+    assert rel.check_level(tree, "1.1.0") == []
+
+
+def test_only_the_release_commit_carries_the_owners_exception(tmp_path: Path) -> None:
+    tree = _changed_tree(
+        tmp_path, {}, "feat: add a pause\n\nRelease-Level-Exception: not the release commit"
+    )
+    release = "chore(release): prepare v1.0.1"
+    for message in (release, f"{release}\n\nRelease-Level-Exception: ", "chore(release): x"):
+        _git(tree, "commit", "-q", "--allow-empty", "-m", message)
+    assert rel.check_level(tree, "1.0.1") != []
+    # As the squash merge writes it: the number of the pull request, then the commit's text.
+    text = f"{release} (#9)\n\nVersions.\n\nRelease-Level-Exception: tools of the template only"
+    _git(tree, "commit", "-q", "--allow-empty", "-m", text)
+    assert rel.check_level(tree, "1.0.1") == []
+    assert rel.check_level(tree, "1.0.2") != []  # bound to its own version
+    # Several commits in the pull request: GitHub lists each with its text.
+    text = (
+        "chore(release): prepare v1.0.2 (#10)\n\n* chore(release): prepare v1.0.2\n\n"
+        "Release-Level-Exception: tools of the template only\n\n* fix: a\n\nB."
+    )
+    _git(tree, "commit", "-q", "--allow-empty", "-m", text)
+    assert rel.check_level(tree, "1.0.2") == []
+
+
+def test_the_check_command_passes_with_the_owners_exception(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = "# Changelog\n\n## [1.0.1]\n\n### Fixed\n\n- A.\n"
+    tree = _make_template_tree(tmp_path / "tpl", "1.0.1", changelog=log)
+    _git(tree, "init", "-q", "-b", "main")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "feat: first version")
+    _git(tree, "tag", "v1.0.0")
+    check = ["--root", str(tree), "check", "--version", "1.0.1"]
+    assert rel.main(check) == 0
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "feat: b")
+    assert rel.main(check) == 1
+    assert "Release-Level-Exception" in capsys.readouterr().err
+    text = "chore(release): prepare v1.0.1\n\nRelease-Level-Exception: tools only"
+    _git(tree, "commit", "-q", "--allow-empty", "-m", text)
+    assert rel.main(check) == 0
+
+
+def test_without_an_earlier_release_the_level_is_free(tmp_path: Path) -> None:
+    tree = _make_template_tree(tmp_path, "1.0.0")
+    assert rel.check_level(tree, "1.0.0") == rel.check_level(tree, "1.0.1") == []
+    assert rel.check_level(tree, "1.0.1", raw_previous="1.0.0") == []  # no tag to compare with
+
+
+def test_the_commands_name_the_level_and_its_reasons(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree = _changed_tree(tmp_path, {_BLOCKS: "[block.tiles]\n"})
+    for tag in ("v1.1.0-rc.1", "v1.0.0.1", "v0.9.0", "vnext"):  # none is the last release
+        _git(tree, "tag", tag)
+    assert rel.main(["--root", str(tree), "level"]) == 0
+    assert capsys.readouterr().out == (
+        "Since v1.0.0: major, at least 2.0.0\n"
+        "  major\n    removed or renamed building block: panes\n"
+        "  minor\n    new building block: tiles\n"
+    )
+    assert rel.main(["--root", str(tree), "check", "--version", "1.0.1"]) == 1
+    assert "1.0.1 is lower than its changes ask for" in capsys.readouterr().err
+    _git(tree, "tag", "v2.0.0")
+    assert rel.main(["--root", str(tree), "level"]) == 0
+    assert "Since v2.0.0: patch, at least 2.0.1\n  nothing asks" in capsys.readouterr().out
+    assert rel.main(["--root", str(tmp_path / "none"), "level"]) == 1
+
+
+def test_every_list_of_the_template_is_read() -> None:
+    """A list whose form changed would read as empty, and the level would miss its changes."""
+    for names in rel._NAMES:
+        found = names.read((ROOT / names.path).read_text(encoding="utf-8"))
+        assert len(found) > 5, names.path
+    commands = (ROOT / _CLI).read_text(encoding="utf-8")
+    assert {"set --reset", "aquarium --json", "aquarium -q"} <= rel._command_options(commands)
+    assert "serve" in rel._commands(commands)
+    config = yaml.safe_load((ROOT / _CONFIG).read_text(encoding="utf-8"))
+    assert rel._config_keys((ROOT / _CONFIG).read_text(encoding="utf-8")) == {
+        name
+        for section, value in config.items()
+        for name in (
+            [f"{section}.{key}" for key in value]
+            if value and isinstance(value, dict)
+            else [section]
+        )
+    }
+
+
 # A pull request for every commit of `_released_tree` that the page lists.
 _PULLS = {
     "feat(jobs): add a pause button": 6,

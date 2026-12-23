@@ -208,3 +208,9 @@ def test_every_start_hook_runs_the_check_and_the_setup_step_knows_it() -> None:
         assert re.search(rf'session_start\.py\\?"? {tools[entry["file"]]}\b', command), entry[
             "file"
         ]
+
+
+def test_the_local_settings_that_turn_the_skills_off_never_reach_a_user() -> None:
+    """MAINTAINING.md has maintainers turn the skills off there; committed, it would hit users."""
+    ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".claude/settings.local.json" in ignored

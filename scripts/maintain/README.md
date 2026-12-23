@@ -6,8 +6,8 @@ every program built from it (SET-04). Each tool says how to call it at its top; 
 [MAINTAINING.md](../../MAINTAINING.md) and the files of [maintaining/](../../maintaining/).
 
 Where they run: the tools marked "host" need what only the host has (Docker, `gh` signed in, the network) and take the
-host's `python3`, 3.9 or newer (3.11 for `release_scope.py` and `tabler_reference.py`, 3.13 for `probe_project.py transfer`, which uses
-`scripts/prune.py`); the others run in the dev container, `scripts/dev python scripts/maintain/<tool>`.
+host's `python3`, 3.9 or newer (3.11 for `release_scope.py` and `tabler_reference.py`, 3.13 for
+`probe_project.py transfer` and `scripts/standards_release.py`, which use `scripts/prune.py`); the others run in the dev container, `scripts/dev python scripts/maintain/<tool>`.
 
 ## The rule set and what is generated from it
 
@@ -30,6 +30,7 @@ After a change to a skill, in this order: the index first, since it is one of th
 | `check_pr.py` | a pull request: title, branch, the sections of its description, no trace | host |
 | `check_release_notes.py` | the notes of a release: every change names its account and pull request, no trace | host |
 | `release_scope.py` | the first step of a release: the pull requests merged since the last release tag by type, whether the code of Aquarium Core changed, every open issue with its labels; changes nothing | host |
+| `scripts/standards_release.py` | `level` proposes major, minor or patch from the changes since the last release tag and names every reason; `check --version` checks a release and holds its version to that level ([the table](../../maintaining/release.md#the-version)); `notes` writes its page | host |
 | `after_merge.py` | after a merge (`--pr <n>` or `[BRANCH]`): checks it was a squash merge matching any remaining local branch tip, brings `main` up to date, deletes the local branch if still present, names the fixed issues of others that wait for their reply | host |
 | `session_start.py` | the start hook of Claude Code, Gemini CLI and Antigravity: tells the agent whether it develops Aquarium or builds a program with it, and which rules apply, from `origin` and the account's rights on GitHub | host |
 | `traces.py` | what does not belong in the repository: decision and session numbers, how the template came about, a line crediting an AI tool, German in English text; `--file` checks files, where German counts only as prose | host |

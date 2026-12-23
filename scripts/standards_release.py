@@ -13,7 +13,12 @@ Commands:
   version `X.0.0` from `2.0.0` on), such as a Bootstrap 6 upgrade, requires a `Migration`
   section in the changelog entry. The highlights stay within the kind of the release: a patch
   at most two sentences and no picture, a minor two pictures, a major and the first release
-  three.
+  three. The version is no lower than the level `level` proposes, unless the message of the
+  release commit names the owner's exception (`Release-Level-Exception: <reason>`, also in the
+  pull request; `check` reads the commit, which the squash merge keeps on `main`).
+- `level`: proposes major, minor or patch from the changes since the last release tag, by the
+  table of `maintaining/release.md`, and names every reason. It reads committed changes whose
+  gates ran: `scripts/api_stability.py` finds the breaking changes of the API.
 - `notes --version <ver> [--previous <ver>] [--changelog <path>] [--output <path>]
   [--without-github]`:
   writes the release page: banner, kind, highlights, the changes, new contributors, the full
@@ -38,6 +43,7 @@ Commands:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import re
@@ -45,6 +51,7 @@ import secrets
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -348,6 +355,253 @@ def _only_the_version(
         for line in removed
     ]
     return bool(removed) and renamed == added and renamed != removed
+
+
+# How far a release raises the version, from low to high; the highest level found wins.
+_LEVELS = ("patch", "minor", "major")
+_API_DOCUMENT = "docs/openapi.json"
+_API_EXCEPTIONS = "scripts/api_exceptions.toml"
+_API_METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch", "trace"})
+_COMMAND = re.compile(r"^### `([^`]+)`$")
+_OPTION_ROW = re.compile(r"^\| `(-[^`]*)`")
+_LONG_OPTION = re.compile(r"--[a-z][\w-]*")
+_SETUP_OPTION = re.compile(r"add_argument\(\s*(?:\"-\w\",\s*)?\"(--[a-z][\w-]*)\"")
+_XML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_SETTING = re.compile(r"<setting\b[^>]*?\skey=\"([^\"]+)\"")
+_YAML_KEY = re.compile(r"^(?P<indent> {2})?(?P<key>[a-z_]\w*):(?P<value>[^#]*)")
+_RELEASE_TAG = re.compile(r"^v\d+\.\d+\.\d+$")
+_EXCEPTION = re.compile(r"^Release-Level-Exception: +(\S.*)$", re.MULTILINE)
+
+
+def _rule_ids(text: str) -> set[str]:
+    """The rule IDs of `rule_outline.toml`: a number stands for 01 to N, a list names them."""
+    rules = tomllib.loads(text).get("rules", {})
+    return {
+        f"{prefix}-{number:02}"
+        for prefix, numbers in rules.items()
+        for number in (range(1, numbers + 1) if isinstance(numbers, int) else numbers)
+    }
+
+
+def _building_blocks(text: str) -> set[str]:
+    return set(tomllib.loads(text).get("block", {}))
+
+
+def _settings(text: str) -> set[str]:
+    """The settings people change, from settings.xml."""
+    return set(_SETTING.findall(_XML_COMMENT.sub("", text)))
+
+
+def _config_keys(text: str) -> set[str]:
+    """The keys of app_config.yaml, `<section>.<key>`; a section of its own value by its name.
+
+    What lies deeper is a value of its key. The workflow has no YAML package to read it with.
+    """
+    keys, section = set(), ""
+    for line in text.splitlines():
+        found = _YAML_KEY.match(line)
+        if found is None:
+            continue
+        if found["indent"]:
+            keys.add(f"{section}.{found['key']}")
+            continue
+        section = found["key"]
+        if found["value"].strip():
+            keys.add(section)
+    return keys
+
+
+def _commands(text: str) -> set[str]:
+    """The commands of docs/cli.md, each a verb with its object."""
+    return {found.group(1) for line in text.splitlines() if (found := _COMMAND.match(line))}
+
+
+def _command_options(text: str) -> set[str]:
+    """The options of docs/cli.md, each with its command; the global ones with `aquarium`."""
+    options, command = set(), "aquarium"
+    for line in text.splitlines():
+        if heading := _COMMAND.match(line):
+            command = heading.group(1)
+        elif line.startswith("## "):
+            command = "aquarium"
+        elif row := _OPTION_ROW.match(line):
+            long = _LONG_OPTION.search(row.group(1))
+            options.add(f"{command} {long.group() if long else row.group(1)}")
+    return options
+
+
+def _setup_options(text: str) -> set[str]:
+    return {f"scripts/setup {name}" for name in _SETUP_OPTION.findall(text)}
+
+
+def _endpoints(text: str) -> set[str]:
+    return {
+        f"{method.upper()} {path}"
+        for path, operations in json.loads(text).get("paths", {}).items()
+        for method in operations
+        if method in _API_METHODS
+    }
+
+
+@dataclass(frozen=True)
+class _Names:
+    """Names a project relies on: the file that lists them, and whether losing one breaks it."""
+
+    what: str
+    path: str
+    read: Callable[[str], set[str]]
+    breaking: bool = True
+
+
+_NAMES = (
+    _Names("rule ID", "scripts/maintain/rule_outline.toml", _rule_ids, breaking=False),
+    _Names("building block", str(prune.MANIFEST_PATH), _building_blocks),
+    _Names("setting", "config/settings/settings.xml", _settings),
+    _Names("setting", "config/backend/app_config.yaml", _config_keys),
+    _Names("command", "docs/cli.md", _commands),
+    _Names("option", "docs/cli.md", _command_options, breaking=False),
+    _Names("option", "scripts/setup.py", _setup_options, breaking=False),
+    _Names("endpoint", _API_DOCUMENT, _endpoints),
+)
+
+
+@dataclass(frozen=True)
+class Proposal:
+    """The level of a release and why: `(level, reason)`, the reasons of the highest first."""
+
+    since: std.SemVer
+    reasons: tuple[tuple[str, str], ...]
+
+    @property
+    def level(self) -> str:
+        """The highest level a reason asks for; `patch` when nothing raises it."""
+        return max((level for level, _ in self.reasons), key=_LEVELS.index, default="patch")
+
+    @property
+    def lowest(self) -> std.SemVer:
+        """The lowest version of this level after the last release."""
+        since = self.since
+        if self.level == "major":
+            return std.SemVer(since.major + 1, 0, 0)
+        if self.level == "minor":
+            return std.SemVer(since.major, since.minor + 1, 0)
+        return std.SemVer(since.major, since.minor, since.patch + 1)
+
+
+def _name_reasons(root: Path, start: str, end: str) -> list[tuple[str, str]]:
+    """What the names a project relies on say: a new one is minor, a lost one major."""
+    reasons = []
+    for names in _NAMES:
+        old, new = (_git(root, "show", f"{ref}:{names.path}") for ref in (start, end))
+        if old is None:  # the last release did not list these names: nothing to compare
+            continue
+        before, after = names.read(old), names.read(new) if new is not None else set()
+        if names.breaking and (lost := sorted(before - after)):
+            reasons.append(("major", f"removed or renamed {names.what}: {', '.join(lost)}"))
+        if added := sorted(after - before):
+            reasons.append(("minor", f"new {names.what}: {', '.join(added)}"))
+    return reasons
+
+
+def propose_level(root: Path, since: std.SemVer, end: str, section: str = "") -> Proposal | None:
+    """The level of a release from its changes since the release `since` (maintaining/release.md).
+
+    The breaking changes of the API come from `scripts/api_exceptions.toml`: the gates compare
+    the API with the last release (`scripts/api_stability.py`), and every breaking change that is
+    not listed there fails them.
+
+    Args:
+        root: The template repository.
+        since: The last release; its tag is where the changes start.
+        end: The Git ref the release is made from.
+        section: The changelog entry of the release, where there is one.
+
+    Returns:
+        The proposal, or `None` when Git does not know the tag of `since`.
+    """
+    commits = release_commits(root, since.tag, end)
+    if commits is None:
+        return None
+    reasons = []
+    if any(part.splitlines()[0].strip() == "### Migration" for part in _sections(section)):
+        reasons.append(("major", "existing projects need a migration (`### Migration`)"))
+    listed = tomllib.loads(_git(root, "show", f"{end}:{_API_EXCEPTIONS}") or "")
+    if changes := listed.get(since.tag, {}).get("changes", []):
+        reasons.append(
+            ("major", f"breaking changes of the API: {len(changes)} in {_API_EXCEPTIONS}")
+        )
+    reasons += _name_reasons(root, since.tag, end)
+    for commit in commits:
+        change = f"{commit.sha[:7]} {commit.subject}"
+        if commit.breaking:
+            reasons.append(("major", f"commit marked breaking: {change}"))
+        elif _group(commit.subject) == "Added":
+            reasons.append(("minor", f"new feature: {change}"))
+    reasons.sort(key=lambda reason: -_LEVELS.index(reason[0]))
+    return Proposal(since, tuple(reasons))
+
+
+def _owner_exception(root: Path, target: std.SemVer, start: str, end: str) -> str:
+    """The reason of the owner's exception in the release commit of `target`, or ""."""
+    log = _git(root, "log", "--format=%s%x1f%b%x1e", f"{start}..{end}") or ""
+    title = re.compile(rf"^chore\(release\): prepare {re.escape(target.tag)}(?: \(#\d+\))?$")
+    for record in log.split("\x1e"):
+        subject, _, body = record.strip().partition("\x1f")
+        if title.match(subject) and (found := _EXCEPTION.search(body)):
+            return found.group(1).strip()
+    return ""
+
+
+def check_level(
+    root: Path,
+    raw_version: str,
+    *,
+    raw_previous: str | None = None,
+    changelog_path: Path | None = None,
+) -> list[str]:
+    """The version is no lower than its changes ask for, or the owner made an exception."""
+    target = std.parse_version(raw_version)
+    # A pre-release counts by the release it leads to, always against the last stable one.
+    release = std.SemVer(target.major, target.minor, target.patch)
+    since = std.parse_version(raw_previous) if raw_previous else None
+    if since is None or since.prerelease:
+        since = _previous_tag_version(root, release)
+    if since is None or release <= since:  # nothing to compare; check_release names a downgrade
+        return []
+    changelog = changelog_path if changelog_path is not None else root / std.CHANGELOG_PATH
+    end = _end_ref(root, target.tag)
+    proposal = propose_level(root, since, end, extract_version_section(changelog, target))
+    if proposal is None:
+        known = (root / ".git").exists()
+        return [f"Git does not know the tag {since.tag}: `git fetch --tags`"] if known else []
+    if release >= proposal.lowest:
+        return []
+    if _owner_exception(root, target, since.tag, end):
+        return []
+    why = "; ".join(reason for level, reason in proposal.reasons if level == proposal.level)
+    return [
+        f"{target} is lower than its changes ask for: {proposal.level} since {since.tag}, at "
+        f"least {proposal.lowest} ({why}). An exception of the owner is a line "
+        "`Release-Level-Exception: <reason>` in the message of the release commit, and the same "
+        "line in the pull request"
+    ]
+
+
+def print_level(root: Path) -> int:
+    """Prints the proposed level of the next release and its reasons."""
+    tags = (_git(root, "tag", "--list", "v*", "--merged", "HEAD") or "").splitlines()
+    releases = [std.parse_version(tag) for tag in tags if _RELEASE_TAG.match(tag)]
+    proposal = propose_level(root, max(releases), "HEAD") if releases else None
+    if proposal is None:
+        sys.stderr.write("standards_release: no release tag vX.Y.Z before this commit\n")
+        return 1
+    lines = [f"Since {proposal.since.tag}: {proposal.level}, at least {proposal.lowest}"]
+    for level, reasons in itertools.groupby(proposal.reasons, key=lambda reason: reason[0]):
+        lines += [f"  {level}", *(f"    {reason}" for _, reason in reasons)]
+    if not proposal.reasons:
+        lines.append("  nothing asks for more than a patch")
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
 
 
 # The attachments of every release and what each holds (REL-01, REL-04).
@@ -1076,6 +1330,7 @@ def _parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="name the author and short hash where GitHub names no account or pull request",
             )
+    sub.add_parser("level", help="propose the level from the changes since the last release")
     sub.add_parser("version", help="the release's version from the tag or the dry run's input")
     sub.add_parser("pr-green", help="the tag's release pull request ran the whole suite green")
     return parser
@@ -1087,13 +1342,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in {"version", "pr-green"}:
         return _workflow_step(args.command)
     try:
+        if args.command == "level":
+            return print_level(args.root)
         if args.command == "check":
-            problems = check_release(
-                args.root,
-                args.version,
-                raw_previous=args.previous,
-                changelog_path=args.changelog,
-            )
+            problems = [
+                problem
+                for check in (check_release, check_level)
+                for problem in check(
+                    args.root,
+                    args.version,
+                    raw_previous=args.previous,
+                    changelog_path=args.changelog,
+                )
+            ]
             if problems:
                 sys.stderr.writelines(f"standards_release: {item}\n" for item in problems)
                 return 1
