@@ -1,7 +1,8 @@
 # Build targets: versions, checksums and sources of what the build uses besides the lock files (PRI-13).
 # Python packages are in pyproject.toml and uv.lock, npm packages in frontend/package.json and package-lock.json.
 # Written by scripts/update_toolchain; read by the Dockerfile, the gates and the structural tests. Never written at
-# runtime (FMT-04). Every file is used exactly as its vendor delivers it (REL-01).
+# runtime (FMT-04). Every file is used exactly as its vendor delivers it (REL-01), except a
+# self-provided package with a recorded change (REL-03).
 
 [standards]
 # Aquarium version this project is built with (REL-12, REL-13), and the template itself, which the page "About" and

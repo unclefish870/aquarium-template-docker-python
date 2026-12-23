@@ -107,13 +107,13 @@ grounds, and only with the user's approval (REL-03):
 5. the registry's wheel links a library in statically whose license the program cannot meet in that form (an LGPL
    library a user must be able to replace).
 
-It is archived unchanged as a wheel (or built from the unchanged upstream source in a disposable container when no
-wheel exists) with its license files; `[tool.uv.sources]` points only at the local file, with no fallback to the
-registry; `targets.toml` has its `[[file]]` entry with SHA-256 and reason; `docs/build.md` lists it with its exit
-condition; a structural test keeps the three in agreement. Fixes stay in the glue code; a change inside the package
-only as the controlled exception of STK-08 (one patch file, a local version label, an ADR). Every
-update reviews whether it can return to its registry. The template's two examples are `adaptive-concurrency` (ground
-2) and `tinydb-smartcache` (ground 3).
+It is archived unchanged as a wheel (or built from the unchanged upstream source in a disposable container when no wheel
+exists) with its license files; `[tool.uv.sources]` points only at the local file, with no fallback to the registry;
+`targets.toml` has its `[[file]]` entry with SHA-256 and reason; `docs/build.md` lists it with its exit condition; a
+structural test keeps the three in agreement. Fixes go into the glue code first. A package that STK-08 has changed
+inside needs none of the five grounds; it is built from the unchanged source plus one patch file, with a local version
+label and an ADR. Every update reviews whether it can return to its registry. The template's two examples are
+`adaptive-concurrency` (ground 2) and `tinydb-smartcache` (ground 3).
 
 **Built from the source archive (ground 5).** In a disposable container from the base image, without network once the
 inputs are there: the unchanged source archive from PyPI and its build backend, both checked by SHA-256, Python from

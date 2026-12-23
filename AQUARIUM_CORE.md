@@ -72,10 +72,11 @@ for SQLite. Each transaction works on a snapshot of its own. If two of them touc
 later fails and simply runs again as a whole.
 
 The extension itself is used as its authors publish it. Where it had a limit or a problem for this kind of program, I
-solved that with code of my own around it and tested the result: a database backend that runs a whole transaction
-again after a conflict, a version check on every startup, and the Steward and the Watcher around it. I have
-done the same for the other packages. A package stays as it is, and where it falls short, Aquarium's own code closes
-the gap, with tests. That is what the label Aquarium Edition in the tech stack stands for.
+solved that with code of my own around it and tested the result: a database backend that runs a whole transaction again
+after a conflict, a version check on every startup, and the Steward and the Watcher around it. I have done the same for
+the other packages. Where a package falls short, Aquarium's own code around it closes the gap, with tests. That is what
+the label Aquarium Edition in the tech stack stands for. Only where that is not enough do I change the package itself,
+if its license allows it.
 
 SQLite with several writers in continuous operation is a fair thing to doubt, so the verify and full gates run a load
 test against the finished image: 16 users on two web workers, with reads, writes and backups mixed, for 10 seconds with

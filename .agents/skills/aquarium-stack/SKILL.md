@@ -70,7 +70,8 @@ table "Purpose table" of `docs/architecture.md`, each with its ADR.
    distributions); weigh at least two candidates by the selection rules (native first, license, maintenance, both
    architectures and the image's Python, CSP, offline, size, accessibility, overlap, data). The best one is taken and
    made to fit with a wrapper, glue and translation, even at considerable effort; a weakness is closed around it
-   first, a change inside it only as a controlled exception (isolated patch, licensed, recorded, offered upstream). A
+   first; where that does not work, costs far more or is impossible, the package itself is changed, if its license
+   allows it (isolated patch, provided through the program's own release, recorded, offered upstream). A
    detour that keeps a package beats a shortcut with custom code, and a tie goes to the package. Custom code only where
    a limit is proven: none exists; unsuitable (misses the core even with a change inside); out of proportion (the glue
    does the core and leaves an empty shell, fragile private internals, or an extreme dependency weight); harm elsewhere
@@ -191,7 +192,7 @@ The procedure with the checks before and after, TypeScript and Python updates, D
 | STK-05 | No alternative to a package tool, not even on request; the rule cannot be loosened |
 | STK-06 | Extending beyond the package: base first, search, nothing twice, one wrapper, an ADR; the selection rules |
 | STK-07 | The blocked tools in `config/build/blocked.toml`, checked by a structural test |
-| STK-08 | Packages before custom code: made to fit even at effort, a tie goes to the package; custom code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a change inside a package as a controlled exception; existing custom code left alone unless an occasion comes |
+| STK-08 | Packages before custom code: made to fit even at effort, a tie goes to the package; custom code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a package is changed inside, if its license allows it, where a fix around it does not work, costs far more or is impossible; existing custom code left alone unless an occasion comes |
 | LIC-01 | The program's license is the user's choice; the Aquarium notice stays visible |
 | LIC-02 | The class matrix decides what may be imported, linked or called |
 | LIC-03 | Calling a program is aggregation; its license does not reach the program's code |
@@ -236,7 +237,7 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
   the purpose table.
 - Custom code for a general task without a proven limit of STK-08 and its ADR; "fewer lines", "fewer dependencies" or
   "custom code would be just as good" as the reason.
-- A change inside a package outside the controlled exception of STK-08: edits in an installed package, a copy of its
+- A change inside a package without the reasons and conditions of STK-08: edits in an installed package, a copy of its
   code in the program, a patch without its ADR.
 - Replacing an Aquarium part (base, building block, Aquarium Core) with another package (STK-05).
 - `pip`, a hand-edited lock file, a range instead of an exact pin, a package younger than 5 days without a recorded

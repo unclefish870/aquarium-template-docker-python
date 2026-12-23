@@ -1,6 +1,7 @@
 # ADR 0011: Packages before custom code, and the Aquarium Edition
 
-Status: accepted · Decided by: owner · Related: STK-02, STK-07, STK-08, ARC-15
+Status: accepted, in part superseded by [ADR 0018](0018-change-a-package-when-a-fix-around-it-is-not-enough.md) (when a
+package itself is changed) · Decided by: owner · Related: STK-02, STK-07, STK-08, ARC-15
 
 ## Context
 

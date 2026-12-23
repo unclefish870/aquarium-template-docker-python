@@ -1460,7 +1460,8 @@ is cheaper than jumping several versions later. Missing wheels are the one legit
 **Rejected alternatives.** "Stay on an older version for stability": security support ends, and the eventual jump is
 larger. "Build missing wheels ourselves": the image would contain files nobody else verified; uv builds no package
 (`no-build`, FMT-14). The one exception is a self-provided package (REL-03): built once, outside the build, from the
-unmodified upstream source, archived with its checksum, and only with the user's approval.
+upstream source, unmodified or with the one recorded patch of STK-08, archived with its checksum, and only with the
+user's approval.
 
 **Applies when.** Always; on every update of `targets.toml` and before every release.
 
@@ -6597,7 +6598,8 @@ table "Purpose table" of `docs/architecture.md`, each with its ADR.
    distributions); weigh at least two candidates by the selection rules (native first, license, maintenance, both
    architectures and the image's Python, CSP, offline, size, accessibility, overlap, data). The best one is taken and
    made to fit with a wrapper, glue and translation, even at considerable effort; a weakness is closed around it
-   first, a change inside it only as a controlled exception (isolated patch, licensed, recorded, offered upstream). A
+   first; where that does not work, costs far more or is impossible, the package itself is changed, if its license
+   allows it (isolated patch, provided through the program's own release, recorded, offered upstream). A
    detour that keeps a package beats a shortcut with custom code, and a tie goes to the package. Custom code only where
    a limit is proven: none exists; unsuitable (misses the core even with a change inside); out of proportion (the glue
    does the core and leaves an empty shell, fragile private internals, or an extreme dependency weight); harm elsewhere
@@ -6718,7 +6720,7 @@ The procedure with the checks before and after, TypeScript and Python updates, D
 | STK-05 | No alternative to a package tool, not even on request; the rule cannot be loosened |
 | STK-06 | Extending beyond the package: base first, search, nothing twice, one wrapper, an ADR; the selection rules |
 | STK-07 | The blocked tools in `config/build/blocked.toml`, checked by a structural test |
-| STK-08 | Packages before custom code: made to fit even at effort, a tie goes to the package; custom code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a change inside a package as a controlled exception; existing custom code left alone unless an occasion comes |
+| STK-08 | Packages before custom code: made to fit even at effort, a tie goes to the package; custom code only under a proven limit (none exists, unsuitable, out of proportion by three criteria, harm elsewhere, excluded); a package is changed inside, if its license allows it, where a fix around it does not work, costs far more or is impossible; existing custom code left alone unless an occasion comes |
 | LIC-01 | The program's license is the user's choice; the Aquarium notice stays visible |
 | LIC-02 | The class matrix decides what may be imported, linked or called |
 | LIC-03 | Calling a program is aggregation; its license does not reach the program's code |
@@ -6763,7 +6765,7 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
   the purpose table.
 - Custom code for a general task without a proven limit of STK-08 and its ADR; "fewer lines", "fewer dependencies" or
   "custom code would be just as good" as the reason.
-- A change inside a package outside the controlled exception of STK-08: edits in an installed package, a copy of its
+- A change inside a package without the reasons and conditions of STK-08: edits in an installed package, a copy of its
   code in the program, a patch without its ADR.
 - Replacing an Aquarium part (base, building block, Aquarium Core) with another package (STK-05).
 - `pip`, a hand-edited lock file, a range instead of an exact pin, a package younger than 5 days without a recorded
@@ -7188,11 +7190,11 @@ Five things hold for every addition:
 1. **The base first.** Whatever the base can do is built with it (tokens, texts, components, the generated client,
    jobs, charts, `transfer`, the workbench), never beside it and never a second time. The agent checks the purpose
    table (STK-02): is the purpose covered, possibly by a pruned building block (then it is restored, BLK-05)?
-2. **Packages before custom code (STK-08).** Before writing code of its own the agent searches widely for finished
-   tools and packages and weighs several candidates by the selection rules below. Custom code is written only where a
-   limit of STK-08 is proven and recorded. A finished package that does the task with a
-   weakness is still taken, and the weakness is closed with code around it rather than written again: the program's
-   own `Disk` for diskcache (SEC-04), a lock around cachetools. It is built around; a change inside a package only as the controlled exception of STK-08 (ARC-14).
+2. **Packages before custom code (STK-08).** Before writing code of its own the agent searches widely for finished tools
+   and packages and weighs several candidates by the selection rules below. Custom code is written only where a limit of
+   STK-08 is proven and recorded. A finished package that does the task with a weakness is still taken, and the weakness
+   is closed with code around it rather than written again: the program's own `Disk` for diskcache (SEC-04), a lock
+   around cachetools. The package itself is changed where STK-08 calls for it.
 3. **Nothing twice.** An addition brings no second tool for a purpose of the package, not through its dependencies
    either (a second library for motion, dates, charts or HTTP). Such a candidate is dropped, or bound in so that it
    uses what is there. A blocked tool is never chosen (STK-07).
@@ -7320,15 +7322,15 @@ The order, always:
    (GitHub, GitLab, Codeberg, SourceForge), the packages of the Linux distributions and the authors' own pages. At least
    two candidates are weighed by the selection rules of STK-06. The best one is taken and **made to fit**: a wrapper,
    glue code, a translation of names and values, an adapter behind a port, configuration, also when that costs
-   considerably more code and time than writing the function would. A weakness is closed around the package first;
-   a change inside it only as the controlled exception below. A package that is only on a code host enters as an
-   archive with its checksum (REL-03).
+   considerably more code and time than writing the function would. A weakness is closed around the package first; where
+   that does not work, costs far more, or is impossible, the package itself is changed (below). A package that is only
+   on a code host enters as an archive with its checksum (REL-03).
 4. **Custom code,** only when one of these limits is proven:
 
 | Limit | When it holds | Evidence in the ADR |
 | --- | --- | --- |
 | **None exists** | the wide search of step 3 finds no package or program for the task | where and with which terms it was searched, what was found and why it is not for this task |
-| **Unsuitable** | every candidate misses the core of the task, and neither a wrapper, glue or adaptation around it nor a controlled change inside it can add the missing part | per candidate: what it does, what the task needs, why the gap cannot be closed (documentation, a test, a playground experiment, PLN-20) |
+| **Unsuitable** | every candidate misses the core of the task, and neither a wrapper, glue or adaptation around it nor a change inside it can add the missing part | per candidate: what it does, what the task needs, why the gap cannot be closed (documentation, a test, a playground experiment, PLN-20) |
 | **Out of proportion** | at least one of the three criteria below is proven | the criterion, with sizes, the list of internals touched, or the dependency tree and its measurements |
 | **Harm elsewhere** | the package would break something that matters more: a security finding, a second tool for a purpose of the package (STK-05), a blocked tool (STK-07), the CSP, the architecture or a data world (ARC-14), no wheels for both architectures or for the image's Python (QUA-01), memory or start time of its own beyond the limits of the processes, a vulnerability nobody fixes | the problem, where it shows, and the measurement or source that proves it |
 | **Excluded** by license or rule | its license class is not allowed or not chosen by the user (LIC-02, PRI-08), or a fixed rule excludes it | the license or the rule |
@@ -7356,23 +7358,29 @@ finished package that still does its task is finished, not dead).
 around an awkward interface, a format converted before and after) and a shortcut with custom code, the detour is taken.
 The glue stays in the wrapper; the rest of the program sees the program's own interface (ARC-06).
 
-**A change inside a package: the controlled exception.** The standard is to close a weakness around the package
-(wrapper, adapter, configuration, translation layer). A targeted patch, a fork or a wheel built for the program is allowed only
-when all of these hold:
+**A change inside a package.** A weakness or a bug is closed around the package first (wrapper, adapter,
+configuration, translation layer). The package itself is changed when one of these holds:
 
-1. A wrapper or adapter cannot technically solve the problem.
-2. The package's license clearly allows changing and redistributing it (LIC-02).
-3. The change is minimal and isolated in one place: one patch file in `config/build/patches/<package>-<version>.patch`
+- the fix around it does not solve the problem, or not reliably;
+- the fix around it would take far more effort or code than the change inside, or hang on private internals;
+- the problem can only be solved inside the package.
+
+The change, a targeted patch or a fork, meets all of these conditions:
+
+1. The package's license clearly allows changing and redistributing it (LIC-02). Otherwise the package stays
+   unchanged, and another way is taken.
+2. The change is minimal and isolated in one place: one patch file in `config/build/patches/<package>-<version>.patch`
    (or one fork with the change as its only commits), applied to the unchanged upstream source in a disposable
-   container; the result is archived as a self-provided package with its checksum, its license and a note of the
-   change (REL-03), with a local version label (`1.4.2+patched.1`). Never edits spread through an installed package,
-   never a copy of the package's code inside the program.
-4. An ADR records the problem, why no wrapper suffices, the change, and the condition to return to the unchanged
-   package; `docs/build.md` lists it.
-5. If the upstream project is still maintained, the agent checks whether the change can be offered upstream as a pull
+   container; the result is archived as a self-provided package with its checksum, its license and a note of the change
+   and comes only from the toolchain of the program's own release (REL-03), with a local version label
+   (`1.4.2+patched.1`). A test fails without the change. Never edits spread through an installed package, never a copy
+   of the package's code inside the program.
+3. An ADR records the problem, which of the three reasons holds and why, the change, and the condition to return to the
+   unchanged package; `docs/build.md` lists it.
+4. If the upstream project is still maintained, the agent checks whether the change can be offered upstream as a pull
    request; the user sends it (GIT-10). Once upstream has it, the program returns to the unchanged package.
 
-Before custom code is chosen because a gap could only be closed inside the package, such a controlled change is weighed
+Before custom code is chosen because a gap could only be closed inside the package, such a change is weighed
 against the custom code; the change inside wins unless it fails a condition above.
 
 **Existing custom code.** Custom code that was written because no package existed is not examined again at routine
@@ -7401,10 +7409,11 @@ package that handles the edge cases is never looked at again. "The standard libr
 for large tasks": that is how programs grow their own date parsers, retry loops and CSV dialects. "Packages always,
 whatever it costs": a package that breaks security, the architecture or a license is worse than custom code, so the
 limits "harm elsewhere" and "excluded" are fixed. "Never change a package inside": a bug in one place of an otherwise
-good package would force a whole rebuild. "Patch packages freely": scattered edits break silently at the next update, so
-a change inside is isolated, licensed, recorded and offered upstream. "Examine custom code at every update": it
-unsettles stable code for no gain. "Let the agent judge without evidence": "unsuitable" and "out of proportion" are then
-just preferences; the criteria and the ADR make them checkable.
+good package would force a whole rebuild. "Change a package only when no wrapper can technically solve it": a large,
+fragile workaround then has to be built and kept, although a few changed lines would do. "Patch packages freely":
+scattered edits break silently at the next update, so a change inside is isolated, licensed, recorded and offered
+upstream. "Examine custom code at every update": it unsettles stable code for no gain. "Let the agent judge without
+evidence": "unsuitable" and "out of proportion" are then just preferences; the criteria and the ADR make them checkable.
 
 **Applies when.** Planning and the build, before writing any code for a general task or changing a package; when
 existing custom code is extended, causes problems or a major upgrade is planned.
@@ -7479,13 +7488,13 @@ series type), and the standard library. Take at least two candidates into the we
 | Data | where it keeps anything follows DAT-01 and the data map; nothing in `localStorage` or IndexedDB that is program data |
 
 **Packages before custom code** (STK-08). The best candidate is taken and made to fit: a wrapper, glue code, a
-translation of names and values, configuration, also when that costs more code and time than writing the function
-would. A finished package with a weakness is taken, and the weakness closed with code around it first: the program's
-own `Disk` for diskcache, a lock around cachetools. A change inside
-the package only as the controlled exception of STK-08: no wrapper can solve it, the license allows it, one patch file
-in `config/build/patches/` built into a self-provided package (REL-03), an ADR, and a pull request upstream if the
-project is maintained; never a copy of the package's code in the program. A detour that keeps a package beats a
-shortcut with custom code, and a tie goes to the package.
+translation of names and values, configuration, also when that costs more code and time than writing the function would.
+A finished package with a weakness is taken, and the weakness closed with code around it first: the program's own `Disk`
+for diskcache, a lock around cachetools. Where that does not work, costs far more than a change inside, or is
+impossible, the package itself is changed (STK-08): if its license allows it, with one patch file in
+`config/build/patches/` built into a self-provided package (REL-03), an ADR, and a pull request upstream if the project
+is maintained; never a copy of the package's code in the program. A detour that keeps a package beats a shortcut with
+custom code, and a tie goes to the package.
 
 **Custom code** only under a proven limit, each with its evidence in the ADR:
 
@@ -7823,13 +7832,13 @@ grounds, and only with the user's approval (REL-03):
 5. the registry's wheel links a library in statically whose license the program cannot meet in that form (an LGPL
    library a user must be able to replace).
 
-It is archived unchanged as a wheel (or built from the unchanged upstream source in a disposable container when no
-wheel exists) with its license files; `[tool.uv.sources]` points only at the local file, with no fallback to the
-registry; `targets.toml` has its `[[file]]` entry with SHA-256 and reason; `docs/build.md` lists it with its exit
-condition; a structural test keeps the three in agreement. Fixes stay in the glue code; a change inside the package
-only as the controlled exception of STK-08 (one patch file, a local version label, an ADR). Every
-update reviews whether it can return to its registry. The template's two examples are `adaptive-concurrency` (ground
-2) and `tinydb-smartcache` (ground 3).
+It is archived unchanged as a wheel (or built from the unchanged upstream source in a disposable container when no wheel
+exists) with its license files; `[tool.uv.sources]` points only at the local file, with no fallback to the registry;
+`targets.toml` has its `[[file]]` entry with SHA-256 and reason; `docs/build.md` lists it with its exit condition; a
+structural test keeps the three in agreement. Fixes go into the glue code first. A package that STK-08 has changed
+inside needs none of the five grounds; it is built from the unchanged source plus one patch file, with a local version
+label and an ADR. Every update reviews whether it can return to its registry. The template's two examples are
+`adaptive-concurrency` (ground 2) and `tinydb-smartcache` (ground 3).
 
 **Built from the source archive (ground 5).** In a disposable container from the base image, without network once the
 inputs are there: the unchanged source archive from PyPI and its build backend, both checked by SHA-256, Python from
@@ -9735,15 +9744,16 @@ current versions meets one of five grounds — **age alone is never a reason**:
 Every self-provided package requires the user's approval and a license that permits redistribution (LIC-02, REL-04). It
 is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
 unmodified upstream source in a disposable container when no wheel exists or for ground 5, there against the shared
-library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE`
-(and `NOTICE`, if any) beside it. Fixes stay in the program's own glue code. The one exception is the controlled change inside a package of STK-08:
-the unchanged upstream source plus one patch file from `config/build/patches/`, built in a disposable container, with a
-local version label (`1.4.2+patched.1`), a note of the change beside the license and an ADR. Its `[[file]]` entry in `targets.toml` records
-the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`) points exclusively to the local
-toolchain path with no fallback to the registry, `docs/build.md` lists every self-provided package with its fixed
-fields including an exit condition, and a structural test keeps `targets.toml`, `pyproject.toml` and `docs/build.md`
-in agreement. Security audits (`pip-audit`, `npm audit`) still check the package by name and version, and every package
-update reviews whether an exception can return to its registry.
+library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE` (and
+`NOTICE`, if any) beside it. Fixes go into the program's own glue code first. Where STK-08 calls for a change inside the
+package, that change is the reason to provide it, without one of the five grounds: the unchanged upstream source plus
+one patch file from `config/build/patches/`, built in a disposable container, with a local version label
+(`1.4.2+patched.1`), a note of the change beside the license, a test that fails without it and an ADR. Its `[[file]]`
+entry in `targets.toml` records the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`)
+points exclusively to the local toolchain path with no fallback to the registry, `docs/build.md` lists every
+self-provided package with its fixed fields including an exit condition, and a structural test keeps `targets.toml`,
+`pyproject.toml` and `docs/build.md` in agreement. Security audits (`pip-audit`, `npm audit`) still check the package by
+name and version, and every package update reviews whether an exception can return to its registry.
 
 **Why.** A dependable source already keeps every version; archiving it again costs storage and a release for every
 update. A source that may vanish needs an archive, and the zones keep that archive within the limits of Git and GitHub.

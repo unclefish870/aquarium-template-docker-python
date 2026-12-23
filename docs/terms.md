@@ -15,7 +15,7 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 | **Cove** | the planned light size, for small programs that need less than this stack |
 | **Atoll** | the planned large size, with several containers and room for more load and for a GPU |
 | **program** | what a user builds with Aquarium, in a repository made with "Use this template"; it carries its own name everywhere |
-| **Aquarium Edition** | a package used exactly as its authors publish it, with Aquarium's own code around it that closes a gap for this kind of program, tested together |
+| **Aquarium Edition** | a package with Aquarium's own code around it that closes a gap for this kind of program, tested together; the package is as its authors publish it, unless [build.md](build.md#self-provided-packages) lists a change |
 
 ## Aquarium Core and its parts
 

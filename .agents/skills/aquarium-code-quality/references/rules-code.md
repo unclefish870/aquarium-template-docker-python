@@ -20,7 +20,8 @@ is cheaper than jumping several versions later. Missing wheels are the one legit
 **Rejected alternatives.** "Stay on an older version for stability": security support ends, and the eventual jump is
 larger. "Build missing wheels ourselves": the image would contain files nobody else verified; uv builds no package
 (`no-build`, FMT-14). The one exception is a self-provided package (REL-03): built once, outside the build, from the
-unmodified upstream source, archived with its checksum, and only with the user's approval.
+upstream source, unmodified or with the one recorded patch of STK-08, archived with its checksum, and only with the
+user's approval.
 
 **Applies when.** Always; on every update of `targets.toml` and before every release.
 

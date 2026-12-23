@@ -163,15 +163,16 @@ current versions meets one of five grounds — **age alone is never a reason**:
 Every self-provided package requires the user's approval and a license that permits redistribution (LIC-02, REL-04). It
 is archived unmodified as a finished installable artifact (a wheel or binary per architecture, or built from the
 unmodified upstream source in a disposable container when no wheel exists or for ground 5, there against the shared
-library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE`
-(and `NOTICE`, if any) beside it. Fixes stay in the program's own glue code. The one exception is the controlled change inside a package of STK-08:
-the unchanged upstream source plus one patch file from `config/build/patches/`, built in a disposable container, with a
-local version label (`1.4.2+patched.1`), a note of the change beside the license and an ADR. Its `[[file]]` entry in `targets.toml` records
-the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`) points exclusively to the local
-toolchain path with no fallback to the registry, `docs/build.md` lists every self-provided package with its fixed
-fields including an exit condition, and a structural test keeps `targets.toml`, `pyproject.toml` and `docs/build.md`
-in agreement. Security audits (`pip-audit`, `npm audit`) still check the package by name and version, and every package
-update reviews whether an exception can return to its registry.
+library of the Debian snapshot, which then goes into the group `runtime` of `[debian_packages]`) with its `LICENSE` (and
+`NOTICE`, if any) beside it. Fixes go into the program's own glue code first. Where STK-08 calls for a change inside the
+package, that change is the reason to provide it, without one of the five grounds: the unchanged upstream source plus
+one patch file from `config/build/patches/`, built in a disposable container, with a local version label
+(`1.4.2+patched.1`), a note of the change beside the license, a test that fails without it and an ADR. Its `[[file]]`
+entry in `targets.toml` records the SHA-256 and `reason`, `[tool.uv.sources]` (with a comment in `pyproject.toml`)
+points exclusively to the local toolchain path with no fallback to the registry, `docs/build.md` lists every
+self-provided package with its fixed fields including an exit condition, and a structural test keeps `targets.toml`,
+`pyproject.toml` and `docs/build.md` in agreement. Security audits (`pip-audit`, `npm audit`) still check the package by
+name and version, and every package update reviews whether an exception can return to its registry.
 
 **Why.** A dependable source already keeps every version; archiving it again costs storage and a release for every
 update. A source that may vanish needs an archive, and the zones keep that archive within the limits of Git and GitHub.

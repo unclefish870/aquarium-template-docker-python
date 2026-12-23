@@ -667,10 +667,10 @@ SQLAlchemy, an area behind the port `FileArea`. There is never a direct path, a 
 beside a gateway, neither for speed nor to save work. Local storage (`/data` and mounted shares) is the file gateway's
 own adapter (fsspec to list, boltons to write atomically, a walk that never follows a link); every remote target is an
 fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). An external program gets
-the files of any area, and gives its results back, only through the gateway's port `ToolFiles` (SEC-02). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
-wrappers are fine; a private
-part of a package only with its version pinned exactly and a test that turns red with another version; code is copied
-only from a small helper package that has no wheel, never from the tool of a data world.
+the files of any area, and gives its results back, only through the gateway's port `ToolFiles` (SEC-02). A tool is built
+around first; it is changed inside only by STK-08. Subclasses and wrappers are fine; a private part of a package only
+with its version pinned exactly and a test that turns red with another version; code is copied only from a small helper
+package that has no wheel, never from the tool of a data world.
 
 Modules reach the gateways only through ports: `FileArea` (`app.kernel.files`) for files, their own ports for the
 database (ARC-06); `domain/` and `application/` never see a path or a driver. The guarantees are the ports', not the
