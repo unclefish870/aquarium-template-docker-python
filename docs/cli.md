@@ -916,8 +916,8 @@ aquarium approve job <job> --request <text> [--input <text>]
 Examples:
 
 ```text
-aquarium approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw
-aquarium approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw --input report.pdf
+aquarium approve job 3 --request 9f2c41d07be8a3365c1e0b7d48fa2696
+aquarium approve job 3 --request 9f2c41d07be8a3365c1e0b7d48fa2696 --input report.pdf
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `operate`.

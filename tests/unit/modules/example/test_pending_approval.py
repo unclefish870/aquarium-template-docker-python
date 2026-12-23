@@ -3,6 +3,7 @@
 Where a move leads comes from the rows of `approval_move`, here from its seed through the fake.
 """
 
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -55,7 +56,8 @@ def test_a_new_request_waits_with_a_random_id_and_a_time_limit() -> None:
     request = _waiting()
     assert request.state is ApprovalState.WAITING
     assert (request.created, request.expires) == (NOW, LATE)
-    assert len(request.id) >= 22  # at least 128 bits, no counter
+    # 128 bits, no counter; never a leading `-`, which a command would read as an option.
+    assert re.fullmatch(r"[0-9a-f]{32}", request.id)
     assert len({_waiting().id for _ in range(200)}) == 200
     for bad in (timedelta(0), timedelta(seconds=-1)):
         with pytest.raises(ValueError, match="valid_for"):
