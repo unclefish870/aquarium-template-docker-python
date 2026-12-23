@@ -5,6 +5,7 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
+from app.kernel.files import LocalFile
 from app.modules.example.domain.file_entry import FileEntry, SavedFile
 
 
@@ -69,11 +70,31 @@ class FileStore(Protocol):
         """
         ...
 
+    def move(self, path: Path, to: Path) -> None:
+        """Moves a file within its area; an existing file is never replaced.
+
+        Raises:
+            PathNotAllowedError: A path lies outside the writable roots, or in another area.
+            FileMissingError: The file does not exist or is a folder.
+            FileExistsAlreadyError: A file exists at the new path.
+        """
+        ...
+
     def reading(self, path: Path, start: int) -> AbstractContextManager[BinaryIO]:
         """Opens a file for reading, positioned at `start`.
 
         Raises:
             PathNotAllowedError: The path lies outside the allowed roots.
             FileMissingError: It does not exist or is a folder.
+        """
+        ...
+
+    def for_tool(self, path: Path) -> AbstractContextManager[LocalFile]:
+        """A file as an external program can open it, only to read, for the `with` (SEC-02).
+
+        Raises:
+            PathNotAllowedError: The path lies outside the allowed roots.
+            FileMissingError: It does not exist or is a folder.
+            AdapterError: No place has room for the local copy of a remote file.
         """
         ...

@@ -7,10 +7,13 @@ the items in the job process.
 import json
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+from app.kernel.approval import APPROVAL_VALID, Approval, ApprovalNeededError
 from app.kernel.errors import (
     AdapterError,
     DomainError,
@@ -22,16 +25,21 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.requester import TERMINAL, Requester
 from app.modules.jobs import (
+    ApprovalRefusedError,
+    ApprovalRequest,
+    ApproveJob,
     ContJob,
     EndedRun,
     JobNotFoundError,
     JobNotRunningError,
+    JobNotWaitingError,
     JobReport,
     JobRunner,
     JobRunningError,
     JobState,
     ListJobs,
     ReadOutput,
+    RejectJob,
     RunItems,
     RunJob,
     ShowJob,
@@ -43,6 +51,7 @@ from app.modules.jobs.application.use_cases.submit_job import ON_A_JOB
 from app.modules.jobs.domain.job import ItemResult
 from conftest import logged
 from fakes.jobs import (
+    MOMENT,
     FakeInterruption,
     FakeTask,
     InMemoryJobOutput,
@@ -717,3 +726,148 @@ def test_a_job_whose_process_still_holds_it_shows_running_everywhere() -> None:
     assert free.job.state is JobState.FINISHED
     assert free.job.ended is not None
     assert free.result == {"schema_version": 1, "done": 3}
+
+
+# A person's answer to a job that waits (DAT-10).
+
+ANNA = Requester("anna", "operate", frozenset({"backup", "approve_job", "reject_job"}))
+
+
+def _asks(store: InMemoryJobStore, *, needs_input: bool = False) -> tuple[int, str]:
+    """A job of anna that asked its question and waits; its number and the question's ID."""
+    job = store.enqueue(
+        "backup", {"path": "/data/a"}, task=None, actor="anna", way="mcp", time_limit=None
+    ).job
+    assert store.take(job) is not None
+    request = ApprovalRequest.ask(
+        "backup", {}, needs_input=needs_input, now=store.now, valid_for=timedelta(hours=1)
+    )
+    assert store.wait(job, request)
+    store.release(job)
+    return job, request.id
+
+
+def _approve(store: InMemoryJobStore) -> ApproveJob:
+    return ApproveJob(store, store, lambda: store.now)
+
+
+def test_an_approval_puts_the_job_back_into_the_queue(events: pytest.LogCaptureFixture) -> None:
+    store = InMemoryJobStore()
+    job, request = _asks(store, needs_input=True)
+    approve = _approve(store)
+    shown = approve(job, request=request, input="a", requester=ANNA, dry_run=True)
+    assert shown.approval is not None  # nothing happened yet
+    done = approve(job, request=request, input="s3cr3t", requester=ANNA)
+    assert (done.state, done.approval) == (JobState.QUEUED, None)
+    assert store.take_approval(job) == Approval("anna", "s3cr3t")
+    entry = logged(events, Event.JOB_DECIDED)
+    assert (entry["job"], entry["decision"]) == (job, "approved")
+    assert "s3cr3t" not in events.text
+    assert "s3cr3t" not in repr(Approval("anna", "s3cr3t"))
+
+
+def test_a_rejected_job_is_stopped_and_can_ask_again(events: pytest.LogCaptureFixture) -> None:
+    store = InMemoryJobStore()
+    job, _ = _asks(store)
+    reject = RejectJob(store, store)
+    assert reject(job, requester=ANNA, dry_run=True).approval is not None
+    assert reject(job, requester=ANNA).state is JobState.STOPPED
+    entry = logged(events, Event.JOB_DECIDED)
+    assert (entry["job"], entry["decision"]) == (job, "rejected")
+    with pytest.raises(JobNotWaitingError):
+        reject(job, requester=ANNA)
+
+
+@pytest.mark.parametrize(
+    "requester",
+    [
+        replace(ANNA, account="ben"),  # another account's job
+        replace(ANNA, commands=frozenset({"approve_job"})),  # may not run the command itself
+        replace(ANNA, access="phone"),  # an access from outside, which may have asked for it
+        replace(ANNA, agent=True),  # an AI agent never approves its own work
+        replace(TERMINAL, access="phone"),
+    ],
+)
+def test_only_a_person_who_may_run_the_command_decides(requester: Requester) -> None:
+    store = InMemoryJobStore()
+    job, request = _asks(store)
+    with pytest.raises(NotAllowedError):
+        _approve(store)(job, request=request, requester=requester)
+    with pytest.raises(NotAllowedError):
+        RejectJob(store, store)(job, requester=requester)
+    assert store.summary(job).approval is not None  # type: ignore[union-attr]  # the test made it, so it is there
+
+
+def test_an_administrator_and_the_terminal_decide_every_job() -> None:
+    store = InMemoryJobStore()
+    for requester in (TERMINAL, Requester("eva", "admin")):
+        job, request = _asks(store)
+        assert _approve(store)(job, request=request, requester=requester).approval is None
+
+
+def test_an_approval_that_does_not_fit_is_refused() -> None:
+    store = InMemoryJobStore()
+    job, request = _asks(store, needs_input=True)
+    approve = _approve(store)
+    with pytest.raises(JobNotFoundError):
+        approve(99, request=request, requester=ANNA)
+    for given, key in (("another", "job_request_changed"), (request, "job_input_missing")):
+        with pytest.raises(ApprovalRefusedError) as refused:
+            approve(job, request=given, requester=ANNA)
+        assert refused.value.message_key == key
+    store.now += timedelta(hours=1)
+    with pytest.raises(ApprovalRefusedError) as late:
+        approve(job, request=request, input="a", requester=ANNA)
+    assert late.value.message_key == "job_approval_late"
+    store.expire()
+    with pytest.raises(JobNotWaitingError):
+        approve(job, request=request, input="a", requester=ANNA)
+
+
+def test_an_approval_that_lost_against_another_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = InMemoryJobStore()
+    job, request = _asks(store)
+    win = store.approve
+
+    def slower(number: int, question: str, _approval: Approval) -> bool:
+        assert win(number, question, Approval("ben"))  # another call came first
+        return win(number, question, _approval)
+
+    monkeypatch.setattr(store, "approve", slower)
+    with pytest.raises(JobNotWaitingError):
+        _approve(store)(job, request=request, requester=ANNA)
+    assert store.take_approval(job) == Approval("ben")
+    other, _ = _asks(store)
+    monkeypatch.setattr(store, "reject", lambda _job: False)
+    with pytest.raises(JobNotWaitingError):
+        RejectJob(store, store)(other, requester=ANNA)
+
+
+def test_a_waiting_job_is_listed_by_its_state_stopped_and_not_continued() -> None:
+    store = InMemoryJobStore()
+    job, _ = _asks(store)
+    assert [found.id for found in ListJobs(store)("waiting").jobs] == [job]
+    assert ListJobs(store)("queued").jobs == ()
+    submit = SubmitJob(store, store, {})
+    with pytest.raises(JobRunningError) as raised:
+        submit("cont_job", {"job": job}, actor=None, way="cli", time_limit=None, requester=TERMINAL)
+    assert raised.value.message_key == "job_waiting"
+    assert StopJob(store, store)(job, requester=ANNA).shown_state == "waiting"
+    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]  # the test made it, so it is there
+
+
+def test_a_question_has_a_long_random_id_and_waits_for_a_while() -> None:
+    ids = {
+        ApprovalRequest.ask("q", {}, needs_input=False, now=MOMENT, valid_for=APPROVAL_VALID).id
+        for _ in range(100)
+    }
+    assert len(ids) == 100
+    assert min(map(len, ids)) >= 22
+    asked = ApprovalNeededError("backup", file="a.txt")
+    assert (asked.valid_for, asked.values, asked.needs_input) == (
+        APPROVAL_VALID,
+        {"file": "a.txt"},
+        False,
+    )
+    with pytest.raises(ValueError, match="valid_for"):
+        ApprovalNeededError("backup", valid_for=timedelta(0))

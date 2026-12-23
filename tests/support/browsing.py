@@ -75,6 +75,7 @@ APP_PATHS = (
     "/app/admin/connections",
     "/app/account",
     "/app/account/accesses",  # aquarium:block external-access
+    "/app/account/access-data",  # aquarium:block user-secrets
     "/app/about",
     *PROJECT_PAGES,  # the program's own pages, from tests/support/project_pages.py
 )

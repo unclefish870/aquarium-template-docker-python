@@ -113,6 +113,7 @@ CLI-04 and CLI-10.
 | `versioned` | several people may change the record | `version` in the use case, `If-Match`, 412 (UI-18) |
 | `long` | no job, but a command line call may take more than ten seconds | the request watch gives the command line 600 seconds; the web and the API keep their ten |
 | `queued`, `time_limit`, `repeatable`, `retries`, `exclusive` | it can run longer than a request, or transfers more than 10 MiB | a job (§7, DAT-10) |
+| `approval` | a person must confirm the job's work or enter a code for it | `approval` in the use case, the job waits, `approve job` and `reject job` (§7, DAT-10) |
 | `schedulable` | a schedule may run it | never with a secret argument or for the one who asks (DAT-16) |
 | `calls_per_minute` | it is expensive to answer | 429 with `Retry-After` per account |
 | `reauthenticate` | the password must be confirmed first in the web and the API | never through an access from outside (SEC-09) |
@@ -183,7 +184,7 @@ words ("Invalid input"), never a traceback, never a secret. Guide: [guide-comman
 | must answer at once but may take more than ten seconds on the command line (an administrator's migration, a test call that waits for a service) | `long=True`; in the web and the API it still has ten seconds, so a heavy read is made cheap (an index, a page, a value a job computed) or becomes a job |
 | can run longer than a request, or moves more than 10 MiB to or from a service | `queued=True`: a job; the CLI waits, the API answers `202` with the job, a dry run answers at once |
 | many items of the same kind (files, rows) | a **task**: `run <task>`, items listed one at a time, each atomic and idempotent, failed items retried with `retry job` |
-| must wait for a person (a TAN, an approval) | **program data** with `submit` and `approve`/`reject`; only the approval queues the job |
+| must wait for a person (a TAN, an approval) | a `queued` command marked `approval`: the job waits without a process until `approve job` or `reject job`; **program data** with `submit` and `approve`/`reject` when the request itself is something the program works with |
 | repeats at times | a `schedulable` command; the user makes the schedule (`new schedule`), never the code |
 
 Every job is a child process of the worker process, with a fair slot, its output kept, a time limit and a clean stop
@@ -199,7 +200,8 @@ Every job is a child process of the worker process, with a fair slot, its output
 - **Calls to another service** (UI-20): the need in `connections.needs` of `app_config.yaml`
   with its text `status.connection_name.<need>`; `wiring.py` hands the adapter
   `lambda: caller_of(parts.connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
-  sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. A `POST` that must not be sent
+  sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. When it signs in as the user it
+  runs for, the secret is theirs, from the block `user-secrets` (SEC-05). A `POST` that must not be sent
   twice carries an `Idempotency-Key`; a transfer above 10 MiB is a job (UI-20).
 - **A companion service** (UI-20), a container of another vendor beside the program such as Gotenberg, is such a call:
   `compose.<service>.yaml` from the template `compose.companion.yaml` of `aquarium-main`, its image pinned in
@@ -268,7 +270,7 @@ All in the dev container through `scripts/dev`:
 | UI-18 | The HTTP API generated from the catalog; versions, pages, jobs, the access from outside |
 | UI-19 | Every upload and download through `transfer` and its purposes |
 | UI-20 | Calls to other services only through `outgoing`, set up in the app |
-| DAT-10 | One queue, jobs in child processes, tasks with items, waiting approvals as data |
+| DAT-10 | One queue, jobs in child processes, tasks with items, a job that waits for approval |
 | DAT-16 | Schedules as data, cron strings, only `schedulable` commands |
 
 All in [rules-cli.md](references/rules-cli.md), [rules-server.md](references/rules-server.md) and

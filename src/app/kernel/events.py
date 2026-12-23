@@ -63,6 +63,8 @@ class Event(StrEnum):
     JOB_ITEM_FAILED = "job_item_failed"
     JOB_END_NOT_RECORDED = "job_end_not_recorded"
     JOB_STOP_REQUESTED = "job_stop_requested"
+    JOB_WAITING = "job_waiting"  # a job asks for a person's approval (DAT-10)
+    JOB_DECIDED = "job_decided"  # approved, rejected, or nobody answered in time
     JOB_TIME_LIMIT = "job_time_limit"
     JOB_RETRY = "job_retry"
     SCHEDULE_CHANGED = "schedule_changed"
@@ -152,6 +154,10 @@ class Event(StrEnum):
     TWO_FACTOR_DISABLED = "two_factor_disabled"  # aquarium:block two-factor
     TWO_FACTOR_UNREADABLE = "two_factor_unreadable"  # aquarium:block two-factor
     RECOVERY_CODE_USED = "recovery_code_used"  # aquarium:block two-factor
+    # aquarium:begin block user-secrets
+    VAULT_ENTRY_CHANGED = "vault_entry_changed"
+    VAULT_ENTRY_UNREADABLE = "vault_entry_unreadable"
+    # aquarium:end block user-secrets
     ACCESS_CREATED = "access_created"  # aquarium:block external-access
     ACCESS_FIRST_USED = "access_first_used"  # aquarium:block external-access
     ACCESS_REFUSED = "access_refused"  # aquarium:block external-access

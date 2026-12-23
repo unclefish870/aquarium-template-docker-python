@@ -7,6 +7,7 @@ clean-up of part files, which entries become areas, and the SFTP adapter's own r
 that answers like a server.
 """
 
+import copy
 import io
 import os
 import stat
@@ -908,3 +909,38 @@ def test_a_webdav_server_without_ranges_is_read_from_its_start(
     with area.read("a.bin", start=5_000_000, end=5_000_004) as file:
         assert file.read() == content[5_000_000:5_000_004]
     assert all("range" not in r.headers for r in server.seen if r.method == "GET")
+
+
+# A task of a job whose workers are processes of their own gets a copy (`jobs.executor`, DAT-11);
+# tests/e2e/storage runs one against real servers.
+
+
+def test_a_copy_for_a_worker_process_keeps_the_values_of_its_moment(tmp_path: Path) -> None:
+    (tmp_path / "a").write_bytes(b"content")
+    values, built = [str(tmp_path)], []
+
+    def build(root: str) -> RemoteStore:
+        built.append(root)
+        return FolderStore(Path(root))
+
+    backend = Backend(lambda: values[0], build)
+    backend()
+    handed = copy.copy(backend)  # by the same two methods as the way to a process
+    values[0] = "/gone"
+    with RemoteArea("external:scans", handed, SFTP_LIKE, writable=True).read("a") as file:
+        assert file.read() == b"content"
+    assert built == [str(tmp_path)] * 2  # a store of its own
+    assert str(tmp_path) not in repr(backend.__getstate__())  # the values may hold a secret
+
+
+def test_a_copy_for_a_worker_process_keeps_the_refusal_of_a_connection_not_set_up() -> None:
+    def values() -> str:
+        raise DomainError("connection_not_ready", connection="scans")
+
+    handed = copy.copy(Backend(values, lambda _value: FolderStore(Path("/"))))
+    with pytest.raises(DomainError) as refused:
+        handed()
+    assert (refused.value.message_key, refused.value.params) == (
+        "connection_not_ready",
+        {"connection": "scans"},
+    )

@@ -17,6 +17,7 @@ import WorkbenchAccesses from "../outside/WorkbenchAccesses.vue"; // aquarium:bl
 import WorkbenchPanes from "../panes/WorkbenchPanes.vue"; // aquarium:block panes
 import WorkbenchSortable from "../sortable/WorkbenchSortable.vue"; // aquarium:block sortable
 import WorkbenchQrCode from "../two-factor/WorkbenchQrCode.vue"; // aquarium:block two-factor
+import WorkbenchUserSecrets from "../user-secrets/WorkbenchUserSecrets.vue"; // aquarium:block user-secrets
 import AlertsExample from "./sections/AlertsExample.vue";
 import AutoAnimateExample from "./sections/AutoAnimateExample.vue";
 import AvatarsExample from "./sections/AvatarsExample.vue";
@@ -507,6 +508,17 @@ export const SECTIONS: readonly Section[] = [
     example: WorkbenchAccesses,
   },
   // aquarium:end block external-access
+  // aquarium:begin block user-secrets
+  {
+    id: "user_secrets",
+    purpose: "Access data of users",
+    group: "blocks",
+    tool: "UserSecretTable, UserSecretForm",
+    schemes: false,
+    block: "user-secrets",
+    example: WorkbenchUserSecrets,
+  },
+  // aquarium:end block user-secrets
 ];
 
 /**

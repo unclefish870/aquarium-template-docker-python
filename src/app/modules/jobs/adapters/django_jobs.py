@@ -15,10 +15,13 @@ from itertools import batched, islice
 from pathlib import Path
 from typing import Any, cast
 
+from app.kernel.approval import Approval
 from app.kernel.errors import BlockedError
 from app.modules.jobs.application.ports.queue_store import Enqueued, Taken
 from app.modules.jobs.application.slots import Demand, Head, learned
 from app.modules.jobs.domain.job import (
+    WAITING,
+    ApprovalRequest,
     ArgumentValue,
     CommandRuns,
     Counts,
@@ -33,6 +36,7 @@ from app.modules.jobs.domain.job import (
     JobSummary,
     QueuedJob,
     QueueFigures,
+    ShownState,
     Usage,
     average_cpu,
     share_of,
@@ -41,12 +45,15 @@ from app.modules.jobs.domain.job import (
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.orm import json_value, retried, retrying, stored_datetime, translated
+from app.platform.sealed import Sealer
 
 # Django is imported inside the methods, once it is set up in this process.
 # ruff: noqa: PLC0415
 
 # Jobs whose items one query counts, and jobs one statement removes.
 _COUNTED = 500
+# The purpose the inputs of approvals are sealed for (`Sealer`).
+INPUT_PURPOSE = "job-input"
 # How often a job that looks interrupted is read: once more confirms it (`_consistent`).
 _CONSISTENT_READS = 2
 # The share a row counts against (domain.job.share_of), as SQL.
@@ -80,8 +87,9 @@ FROM ended GROUP BY hour ORDER BY hour
 # The recent runs of a command from which its demand is learned.
 _RUNS_LEARNED = 5
 # The stored status each state comes from; locks and failed items decide between two of them.
-_STATUS = {
+_STATUS: Mapping[ShownState, str] = {
     JobState.QUEUED: "queued",
+    WAITING: "waiting",
     JobState.RUNNING: "running",
     JobState.INTERRUPTED: "running",
     JobState.STOPPED: "stopped",
@@ -91,6 +99,16 @@ _STATUS = {
 _ENDED = ("finished", "stopped")
 # A failure's columns left empty.
 _NO_ERROR = {"error": None, "params": None, "error_id": None}
+# The columns of a question that was answered or is over, and of an approval that was used.
+_NO_QUESTION = {
+    "request": None,
+    "question": None,
+    "question_params": None,
+    "needs_input": False,
+    "expires": None,
+}
+_NO_APPROVAL = {"approved": False, "approved_by": None, "sealed_input": None}
+_NOTHING_ASKED = {**_NO_QUESTION, **_NO_APPROVAL}
 
 
 class DjangoJobStore:
@@ -100,12 +118,23 @@ class DjangoJobStore:
         locks: The writer of the folder of lock files (platform/config_files.py); a running
             job's process holds `job-<id>.lock`.
         now: The current time, with time zone.
+        sealer: Encrypts what a person entered with an approval until the job's run takes it, for
+            the purpose `INPUT_PURPOSE` (SEC-05).
+        register: Registers what a person entered for the log's mask, once a run takes it (LOG-11).
     """
 
-    def __init__(self, locks: ConfigFiles, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self,
+        locks: ConfigFiles,
+        now: Callable[[], datetime],
+        sealer: Sealer,
+        register: Callable[[str], None],
+    ) -> None:
         self._files = locks
         self._locks = locks.root
         self._now = now
+        self._sealer = sealer
+        self._register = register
 
     @contextmanager
     def hold(self, job: int) -> Iterator[bool]:
@@ -255,7 +284,7 @@ class DjangoJobStore:
 
     def jobs(  # noqa: PLR0913 - the options of `dir job`
         self,
-        state: JobState | None,
+        state: ShownState | None,
         limit: int | None,
         *,
         after: int | None = None,
@@ -285,10 +314,10 @@ class DjangoJobStore:
         if before is not None:
             rows = rows.filter(at__lt=_second(before))
         rows = rows.order_by("id" if oldest_first else "-id")
-        exact = state is None or state in {JobState.QUEUED, JobState.STOPPED}
+        exact = state is None or state in {JobState.QUEUED, WAITING, JobState.STOPPED}
         if exact and limit is not None:
             rows = rows[:limit]
-        found = (job for job in self._summaries(rows) if state is None or job.state is state)
+        found = (job for job in self._summaries(rows) if state is None or job.shown_state == state)
         return tuple(islice(found, limit))
 
     def running(self) -> tuple[int, ...]:
@@ -682,11 +711,14 @@ class DjangoJobStore:
             status = _jobs().filter(id=job).values_list("status", flat=True).first()
             if status is None:
                 raise JobNotFoundError("job_not_found", job=job)
-            if status == "queued" or (status == "running" and locks.is_held(self._lock(job))):
+            if status in {"queued", "waiting"} or (
+                status == "running" and locks.is_held(self._lock(job))
+            ):
                 raise JobRunningError(f"job_{status}", job=job)
             reset = _reset_failed(job) if retry else 0
             _jobs().filter(id=job).update(
                 status="queued",
+                **_NO_APPROVAL,
                 stop_requested=False,
                 exit_code=None,
                 result=None,
@@ -725,16 +757,105 @@ class DjangoJobStore:
 
     def cancel(self, job: int) -> bool:
         """Marks a waiting job stopped; `False` if its process took it meanwhile."""
+        return self._ended_unrun(_jobs().filter(id=job, status__in=("queued", "waiting")), None)
+
+    def _ended_unrun(self, rows: Any, error: JobFailure | None) -> bool:  # Any (QUA-02): a QuerySet
+        """Stops the job of these rows, which no process runs, in one conditional `UPDATE`."""
         now = self._timestamp()
+        with translated():
+            changed = rows.update(
+                status="stopped",
+                stop_requested=False,
+                exit_code=130,
+                **_error(error),
+                **_NOTHING_ASKED,
+                ended=now,
+                updated=now,
+            )
+        return bool(changed == 1)
+
+    def wait(self, job: int, approval: ApprovalRequest) -> bool:
+        """Lets the job wait for a person's approval, unless a stop was asked."""
+        now = self._timestamp()
+        asked = {
+            "status": "waiting",
+            "request": approval.id,
+            "question": approval.question,
+            "question_params": json_value(dict(approval.params)),
+            "needs_input": approval.needs_input,
+            "expires": _second(approval.expires),
+            **_NO_APPROVAL,
+        }
         with translated():
             changed = (
                 _jobs()
-                .filter(id=job, status="queued")
+                .filter(id=job, status="running", stop_requested=False)
+                .update(**asked, updated=now)
+            )
+        if not changed:
+            self.stopped(job)
+        return bool(changed == 1)
+
+    def approve(self, job: int, request: str, approval: Approval) -> bool:
+        """Puts the job back into the queue with the approval; one conditional `UPDATE`."""
+        now = self._timestamp()
+        given = approval.input
+        sealed = None if given is None else self._sealer.seal(given, _owner(job))
+        with translated():
+            changed = (
+                _jobs()
+                .filter(
+                    id=job,
+                    status="waiting",
+                    request=request,
+                    expires__gt=now,
+                    stop_requested=False,
+                )
                 .update(
-                    status="stopped", stop_requested=False, exit_code=130, ended=now, updated=now
+                    status="queued",
+                    due=None,
+                    **_NO_QUESTION,
+                    approved=True,
+                    approved_by=approval.by,
+                    sealed_input=sealed,
+                    updated=now,
                 )
             )
         return bool(changed == 1)
+
+    def reject(self, job: int) -> bool:
+        """Stops a job that waits for an approval; `False` if it no longer waits."""
+        rows = _jobs().filter(id=job, status="waiting")
+        return self._ended_unrun(rows, JobFailure("job_rejected", {}, 130))
+
+    def take_approval(self, job: int) -> Approval | None:
+        """Returns the approval the job goes on with and forgets it: it counts for one run."""
+
+        def take() -> Approval | None:  # one transaction, run again after a conflict
+            row = _jobs().filter(id=job, approved=True).first()
+            if row is None:
+                return None
+            _jobs().filter(id=job).update(**_NO_APPROVAL)
+            if row.sealed_input is None:
+                return Approval(row.approved_by)
+            given = self._sealer.open(bytes(row.sealed_input), _owner(job))
+            if given is None:
+                return None
+            self._register(given)
+            return Approval(row.approved_by, given)
+
+        with translated():
+            return retried(take)
+
+    def expire(self) -> tuple[int, ...]:
+        """Stops the jobs whose question nobody answered in time; returns them."""
+        over = {"status": "waiting", "expires__lte": self._timestamp()}
+        with translated():
+            late = list(_jobs().filter(**over).order_by("id").values_list("id", flat=True))
+        error = JobFailure("job_approval_expired", {}, 130)
+        return tuple(
+            int(job) for job in late if self._ended_unrun(_jobs().filter(id=job, **over), error)
+        )
 
     def stopped(self, job: int, error: JobFailure | None = None) -> None:
         """Marks a job the executor stopped, unless its process finished it first.
@@ -755,6 +876,7 @@ class DjangoJobStore:
                 stop_requested=False,
                 exit_code=code if error is None else error.exit_code,
                 **(stored if error is None else _error(error)),
+                **_NOTHING_ASKED,
                 ended=now,
                 updated=now,
             )
@@ -782,9 +904,13 @@ class DjangoJobStore:
         )
 
     def interrupt(self, job: int) -> None:
-        """Marks a job interrupted by a shutdown, unless its process finished it first."""
+        """Marks a job interrupted by a shutdown, unless its process finished it first.
+
+        One it put back into the queue, or that waits for an approval since, stays there.
+        """
+        over = ("finished", "queued", "waiting")
         with translated():
-            _jobs().filter(id=job).exclude(status="finished").update(
+            _jobs().filter(id=job).exclude(status__in=over).update(
                 status="running", stop_requested=False, updated=self._timestamp()
             )
 
@@ -798,22 +924,31 @@ class DjangoJobStore:
             if not locks.is_held(self._lock(int(row.id)))
         )
 
+    def stop_restored(self) -> None:
+        """Stops every job a restored backup has as unended, so that none runs by itself."""
+        with translated():
+            retried(self._stop_unended)
+
+    def _stop_unended(self) -> None:
+        now = self._timestamp()
+        _jobs().filter(status__in=("queued", "waiting", "running")).update(
+            status="stopped",
+            **_NOTHING_ASKED,
+            stop_requested=False,
+            exit_code=130,
+            error="job_restored",
+            params={},
+            error_id=None,
+            ended=now,
+            updated=now,
+        )
+
     def restored(self, job: QueuedJob, *, exit_code: int, result: str) -> int:
         """Enters a job again after it replaced the data with a backup."""
         now = self._timestamp()
-        error = JobFailure("job_restored", {}, 130)
 
         def restore() -> int:  # one transaction, run again after a conflict
-            _jobs().filter(status__in=("queued", "running")).update(
-                status="stopped",
-                stop_requested=False,
-                exit_code=130,
-                error=error.key,
-                params={},
-                error_id=None,
-                ended=now,
-                updated=now,
-            )
+            self._stop_unended()
             taken = _jobs().filter(id=job.id).exists()
             row = _jobs().create(
                 id=None if taken else job.id,
@@ -872,6 +1007,7 @@ class DjangoJobStore:
                 memory=job.max_rss if ended else job.rss,
                 started=job.started,
                 ended=job.ended,
+                approval=_asked(job),
             )
 
     def _update(self, job: int, **values: object) -> None:
@@ -954,6 +1090,20 @@ def _error(error: JobFailure | None) -> dict[str, object]:
     }
 
 
+def _owner(job: int) -> str:
+    """Whom the input of an approval is sealed for: its job alone."""
+    return f"job:{job}"
+
+
+def _asked(row: Any) -> ApprovalRequest | None:  # Any (QUA-02): Django's model
+    """The question of a job that waits for an approval, from its row."""
+    if row.status != "waiting":
+        return None
+    return ApprovalRequest(
+        row.request, row.question, dict(row.question_params or {}), row.needs_input, row.expires
+    )
+
+
 def _queued(row: Any, state: JobState) -> QueuedJob:  # Any (QUA-02): Django's model
     """A job from its row, in the state the caller worked out."""
     failure = None
@@ -982,4 +1132,5 @@ def _queued(row: Any, state: JobState) -> QueuedJob:  # Any (QUA-02): Django's m
         started=row.started,
         ended_at=row.ended,
         access=row.access,
+        approval=_asked(row),
     )

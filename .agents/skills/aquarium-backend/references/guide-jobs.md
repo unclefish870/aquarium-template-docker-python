@@ -4,8 +4,8 @@ How work that outlasts a request is built: a queued command, a task with items, 
 and what it records at its end, work that waits for a person, and commands a schedule may run. Not binding by itself;
 the rules are DAT-10 and DAT-16 in `rules-jobs.md`. The queue, the job processes, the slots, the fair order, the
 output and the stop are built; a module only says what its work is. References in the template: `check file`
-(a queued command), `run checksum` (a task), `PendingApproval` and `DecideApproval` (a waiting approval), all in the
-module `example`.
+(a queued command), `archive file` (a job that waits for an approval), `run checksum` (a task), `PendingApproval` and
+`DecideApproval` (a request that waits as data), all in the module `example`.
 
 ## 1. Which kind of work
 
@@ -14,7 +14,8 @@ module `example`.
 | Can it take longer than a request (ten seconds), or move more than 10 MiB to or from a service? | `queued=True`, otherwise a plain command; `long=True` gives only a command line call up to ten minutes; in the web and the API every request has ten seconds, so a heavy read there is made cheap or a job |
 | Is it the same step over many things (files, rows, records of a service)? | a **task** with items: `run <task>` |
 | Is it one piece of work on one object (send this invoice, check this file)? | a **queued command** on that object: `send invoice 2026-114` |
-| Must a person decide before it runs? | **program data** with `submit` and `approve`/`reject`; the approval queues the job (§5) |
+| Must a person confirm this one piece of work, or enter a code for it? | a queued command marked `approval`; the job waits (§5) |
+| Is the waiting request itself something the program works with (several approvers, a list, weeks)? | **program data** with `submit` and `approve`/`reject`; the approval queues the job (§5) |
 | Should it run at times? | mark it `schedulable`; the user makes the schedule (§6) |
 
 The CLI waits for a job and shows its result as if it ran at once, with the same exit code; Ctrl+C stops it. The API
@@ -133,8 +134,40 @@ noun (`checksum`, `reminder`, `import`), checked like any object type (CLI-10).
 
 ## 5. Work that waits for a person
 
-A job ends; it never waits for an approval, a TAN or a release. Work that needs a decision first is data of the
-module with two commands of the verbs of CLI-04:
+**One job asks one question** (DAT-10). The catalog entry is a queued command with `approval=True` and
+`ExitCode.BLOCKED` among its exit codes; the use case gets the approval as an argument:
+
+```python
+class PayInvoice:
+    """`pay invoice`: sends the payment once a person entered the code of the bank."""
+
+    def __call__(
+        self, number: str, *, approval: Approval | None = None, dry_run: bool = False
+    ) -> InvoicePaid:
+        invoice = self._store.get(number)               # checked in every run, also the approved one
+        report = InvoicePaid(invoice.number, invoice.total)
+        if dry_run:
+            return report                               # a dry run asks nobody
+        order = self._bank.prepare(invoice, key=f"invoice-{number}")   # the same key: the same order
+        if approval is None or not self._bank.confirm(order, approval.input):
+            raise ApprovalNeededError(
+                "pay_invoice", needs_input=True, valid_for=timedelta(minutes=10), number=number
+            )
+        return replace(report, paid=True)
+```
+
+- The question is the text `approval.pay_invoice` in every language, with the values as placeholders. It says what
+  happens on approval and, with `needs_input`, what to enter. Whoever may see the jobs sees it, as
+  the job's arguments; never put a secret in it.
+- The approved run starts from the beginning, in a new process. Whatever the first run did outside is found again by a
+  key or a record, as with every repeated job; nothing in memory survives.
+- A wrong input raises `ApprovalNeededError` again: the job asks once more, with a new ID.
+- `approve job`, `reject job`, the expiry, the page and the notification are built; the module adds nothing.
+- Only `ApprovalNeededError` of a command marked `approval` lets a job wait; from another command or an item of a task it
+  is a failure.
+
+**The request is data of its own**: several people decide, it is listed, searched or changed while it waits, it waits
+for weeks, or no job belongs to it yet. Then the module has two commands of the verbs of CLI-04:
 
 1. **`submit <object>`** writes a request in the module's own database with a long random ID (never a counter), an
    expiry and the state `waiting`, which no argument can set; it answers with the ID.
@@ -194,7 +227,7 @@ audit log. Never Celery, Huey, RQ, a thread, `asyncio.run` in a job, or a loop t
 
 | Level | What |
 | --- | --- |
-| unit | `items` for a few inputs (also an empty one and one the arguments refuse); `process` for each outcome, the dry run, the second call on the same item; the state machine of an approval with every allowed and refused move |
+| unit | `items` for a few inputs (also an empty one and one the arguments refuse); `process` for each outcome, the dry run, the second call on the same item; the state machine of a request with every allowed and refused move; a command that asks: without approval nothing changed, with it the work is done, a wrong input asks again, the dry run asks nobody |
 | contract | the store's conditional change: of two decisions at once, exactly one wins |
 | integration | `run <task>` through `cli(...)` with a small input: the exit code, the counts, `retry job` after a failed item, `--dry-run` changes nothing |
 | automatic | the catalog's flags (a queued command without secret, a schedulable one acting for no one), the job runner's own tests |

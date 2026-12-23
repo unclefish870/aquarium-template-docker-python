@@ -86,6 +86,7 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | a forgotten password | – | `docker exec -it <container> aquarium edit password <name>` |
 | a lost device with the second factor | – | `docker exec <container> aquarium del two-factor <name> --yes`, then set it up again | <!-- aquarium:block two-factor -->
 | `two_factor_unreadable`, the second factors are off | a restore without the key that signs the logins (`web.backup_key` off) on a new computer | the users set their second factor up again | <!-- aquarium:block two-factor -->
+| `vault_entry_unreadable`, "Store it again" on the page "My access data" | a restore without the key that signs the logins (`web.backup_key` off) on a new computer | each user stores their access data again | <!-- aquarium:block user-secrets -->
 | the app says "No connection to the program – reconnecting …" | the program cannot be reached, for example during a restart | nothing while it restarts; the app loads its data again by itself. If it stays, look at the container's state and log |
 
 ## While it runs
@@ -101,7 +102,8 @@ or on the screen, so that a search on this page finds it. Every event with its f
 | `cache_failed` | the rack cache failed while the program ran; the request or command failed | the event names the cause; restart the container, which empties the cache |
 | a job does not start: a tool is `missing` or `unfit` | an external program the job needs is not there or of another version | `status` names it; the start that found it logged `tool_unusable` |
 | `config_volume_full` | too little room on `/config` for a backup or an upload | free space, or give the volume more; `status` shows what `/config` holds |
-| `scratch_full` | a command's large intermediate data finds no place with room for its estimate: `/tmp` keeps three quarters of its 128 MiB free, `/config` and `/data` keep 1 GiB or 10% of their disk free ([data.md](data.md#what-config-holds)) | free space on `/config` or `/data`, or give the volume more; the message names the room needed and the most a place has |
+| `scratch_full` | a command's large intermediate data, or the local copy of a remote file for an external program, finds no place with room for its estimate: `/tmp` keeps three quarters of its 128 MiB free, `/config` and `/data` keep 1 GiB or 10% of their disk free ([data.md](data.md#what-config-holds)) | free space on `/config` or `/data`, or give the volume more; the message names the room needed and the most a place has |
+| `tool_result_missing` | an external program ended without an error but wrote no file | the log names the program and what it was given; report it, nothing changed in the folder |
 | `scratch_ran_full` | the intermediate data grew past the room of its place, while it was filled (in at most two places with room) or while the command read it; a sort needs up to as much room again | free space on the volume the message names; if another place has more room, the command's estimate is too low: report it |
 | any other error with an ID such as `E-3F9A` | an unexpected failure | search the ID in the container's log or `/config/logs/error.log`, or `type error <ID>`, and report it with that record ([operations.md](operations.md#error-ids)) |
 

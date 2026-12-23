@@ -50,7 +50,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | a connection to another service, a webhook | inside | `core.sqlite` (UI-20) | how the program reaches out |
 | a schedule, a job, its status, duration and exit code | inside | `core.sqlite` | the program's own work |
 | a job's result file, a generated report | outside | `/data/<folder>/` | made for the user |
-| a request that waits for an approval | inside | `program.sqlite` | the program's own work in progress (DAT-10) |
+| a request that waits for an approval and is data of its own (one job's question is kept with the job) | inside | `program.sqlite` | the program's own work in progress (DAT-10) |
 | the audit log, events, metrics | inside | `core.sqlite` | the program's records about itself |
 | a search index over the module's own records (its rules, its bookkeeping) | inside | FTS5 table in `program.sqlite` | derived from program data |
 | a note, an invoice, a customer, a booking the user writes | outside | external database (block `external-db`), or files under `/data` | the user's content |

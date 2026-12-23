@@ -21,6 +21,7 @@ import {
   type SettingsView,
   type StatusReport,
   type Texts,
+  type UserSecretList, // aquarium:block user-secrets
 } from "../src/api/generated";
 import { keyOf } from "../src/app/rights";
 
@@ -235,6 +236,21 @@ export function job(changes: Partial<JobList["jobs"][number]> = {}): JobList["jo
     memory: 412_300_000,
     started: "2026-10-29T11:50:05+00:00",
     ended: null,
+    approval: null,
+    ...changes,
+  };
+}
+
+/** The question of a job that waits for a person's approval (DAT-10). */
+export function question(
+  changes: Partial<NonNullable<JobList["jobs"][number]["approval"]>> = {},
+): NonNullable<JobList["jobs"][number]["approval"]> {
+  return {
+    id: "5vJ0cWcTgA0mQb2nZ8xKlw",
+    question: "export",
+    params: { file: "a.txt" },
+    needs_input: true,
+    expires: "2026-10-30T11:55:00+00:00",
     ...changes,
   };
 }
@@ -513,6 +529,13 @@ export const answers = {
   // aquarium:begin block dashboard
   layouts: (report: LayoutReport = LAYOUTS) => http.get("/api/v1/type/layout", json(report)),
   // aquarium:end block dashboard
+  // aquarium:begin block user-secrets
+  userSecrets: (secrets: UserSecretList["secrets"] = []) =>
+    http.get(
+      "/api/v1/dir/user-secret",
+      json({ schema_version: 1, user: "ada", secrets, next: null } satisfies UserSecretList),
+    ),
+  // aquarium:end block user-secrets
 };
 
 export const server = setupServer(
@@ -531,4 +554,5 @@ export const server = setupServer(
   answers.accounts(),
   answers.roles(),
   answers.layouts(), // aquarium:block dashboard
+  answers.userSecrets(), // aquarium:block user-secrets
 );

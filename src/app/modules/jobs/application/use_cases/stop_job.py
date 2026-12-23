@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 class StopJob:
     """Stops a running job, takes a waiting one out of the queue, marks an interrupted one stopped.
 
+    A job that waits for an approval ends the same way as one in the queue.
+
     A running job's executor sends SIGTERM to its process group: an item job finishes its
     current items and saves its state, any other job ends at once (DAT-10).
 

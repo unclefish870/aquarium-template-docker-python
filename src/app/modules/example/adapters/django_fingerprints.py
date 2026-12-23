@@ -73,6 +73,14 @@ class DjangoFingerprintStore:
                     update_fields=["sha256", "size", "recorded"],
                 )
 
+    def move(self, path: str, to: str) -> None:
+        """Lets a record follow its file to a new path, replacing a record there."""
+        for attempt in retrying(PROGRAM):
+            with translated(PROGRAM), attempt:
+                if _rows().filter(path=path).exists():
+                    _rows().filter(path=to).delete()
+                    _rows().filter(path=path).update(path=to)
+
 
 def _rows() -> Any:  # Any (QUA-02): Django's manager, known once Django is set up
     from app.modules.example.adapters.models import RecordedFile

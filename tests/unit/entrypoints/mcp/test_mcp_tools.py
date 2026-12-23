@@ -48,7 +48,13 @@ def test_every_command_is_a_tool_or_has_a_reason_not_to_be_one() -> None:
 
 @pytest.mark.parametrize(
     "key",
-    ["serve", "shell", "manage", "mcp", "edit_password", "new_user", "new_access", "dir_access"],
+    [
+        *("serve", "shell", "manage", "mcp", "edit_password", "new_user", "new_access"),
+        *("dir_access", "approve_job", "reject_job"),
+        # aquarium:begin block user-secrets
+        *("dir_user-secret", "export_user-secret", "edit_user-secret", "del_user-secret"),
+        # aquarium:end block user-secrets
+    ],
 )
 def test_sessions_passwords_and_accesses_are_never_tools(key: str) -> None:
     assert not is_tool(BY_KEY[key])

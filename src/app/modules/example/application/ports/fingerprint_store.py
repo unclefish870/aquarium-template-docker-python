@@ -21,6 +21,13 @@ class FingerprintStore(Protocol):
         """
         ...
 
+    def move(self, path: str, to: str) -> None:
+        """Lets a record follow its file to a new path, replacing a record there.
+
+        Without a record of the path it does nothing.
+        """
+        ...
+
     def recorded(self) -> Iterator[FileFingerprint]:
         """Every recorded file, sorted by path and a few at a time (DAT-08).
 

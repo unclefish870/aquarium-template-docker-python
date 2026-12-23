@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from types import FrameType
 from typing import IO, Protocol, runtime_checkable
 
-from app.catalog.commands import COMMANDS, HEALTH
+from app.catalog.commands import APPROVE_JOB, COMMANDS, HEALTH, TYPE_JOB
 from app.catalog.model import (
     ERROR_SCHEMA_VERSION,
     Command,
@@ -29,6 +29,7 @@ from app.entrypoints.application import (
     Application,
     StartOptions,
     Terminal,
+    call_command,
     perform,
     shown_argument,
 )
@@ -55,12 +56,13 @@ from app.entrypoints.cli.parser import (
     unknown_switch,
 )
 from app.entrypoints.cli.render import FOOTERS, RENDERERS, WARNINGS
+from app.entrypoints.cli.render_jobs import question_text, render_approval
 from app.entrypoints.jobs import JobQueue
 from app.kernel.errors import AppError, InvocationError, UpdateFailedError, new_error_id
 from app.kernel.events import Event, ItemCounts
 from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.kernel.requester import TERMINAL
-from app.modules.jobs import CONTINUING, JobState, QueuedJob
+from app.modules.jobs import CONTINUING, JobDetails, JobState, JobSummary, QueuedJob
 from app.modules.system import CheckResult, HealthReport, PreferencesExport
 from app.modules.transfer import ExportReport
 from app.platform import request_ids, restore_handover
@@ -68,7 +70,7 @@ from app.platform.audit import Way
 from app.platform.database import is_busy
 from app.platform.files import parse_json
 from app.platform.i18n import Translator
-from app.platform.log import as_fields, console_level
+from app.platform.log import MASK, as_fields, console_level
 from app.platform.once_run import LostCommit, Shape, run_once
 from app.platform.routers import CORE, PROGRAM
 
@@ -357,7 +359,9 @@ def _run_fields(
     arguments = {}
     if command is not None and namespace is not None:
         arguments = {
-            f"arg_{a.parameter}": shown_argument(a.parameter, getattr(namespace, a.parameter))
+            f"arg_{a.parameter}": MASK
+            if a.masked and getattr(namespace, a.parameter) is not None
+            else shown_argument(a.parameter, getattr(namespace, a.parameter))
             for a in command.arguments
             if a.kind not in {Kind.SECRET, Kind.REST}
         }
@@ -441,6 +445,8 @@ def _call(  # noqa: PLR0913 - what the call needs
     outcome = _once(app, command, key, performed) if once else performed()
     if dry_run:
         output.message("cli.dry_run")
+    else:
+        outcome = _approved(app, outcome, output, level, key) if command == APPROVE_JOB else outcome
     _written(command, outcome, output, as_json=options.json, hand_over=hand_over)
     return _code_of(outcome), outcome
 
@@ -762,6 +768,24 @@ def _queued(  # noqa: PLR0913 - what the wait needs of the call
     return _job_outcome(app, command, job, ended, output, as_json=as_json, hand_over=hand_over)
 
 
+def _approved(app: Application, job: object, output: Output, level: int, key: int | None) -> object:
+    """Runs a job approved in the terminal here when no worker process of `serve` would (DAT-10).
+
+    Returns:
+        The job as it is now: in the queue of the worker process, or as it ended here.
+    """
+    queue = app.queue
+    if queue is None or queue.worker_runs() or not isinstance(job, JobSummary):
+        return job
+    _working(app, key, None)  # the job has its own time limit
+    label = output.translator.text("cli.progress_label", job=job.id)
+    with output.progress(label) as bar, queue.interruption.watch() as interrupted:
+        watch = interrupted if bar is None else _watching(queue, job.id, bar, interrupted)
+        queue.executor(level).run_one(job.id, watch)
+    details = call_command(app, TYPE_JOB.key, (job.id,), {"requester": TERMINAL}, way=Way.CLI)
+    return details.job if isinstance(details, JobDetails) else job
+
+
 def _watching(
     queue: JobQueue, job: int, bar: Callable[[int, int], None], interrupted: Callable[[], bool]
 ) -> Callable[[], bool]:
@@ -833,6 +857,12 @@ def _job_outcome(  # noqa: PLR0913 - what showing the job needs
     if ended is None:
         output.error(t.text("error.job_not_found", job=job))
         return ExitCode.UNEXPECTED, None
+    if ended.approval is not None:  # a person has to approve it first (DAT-10)
+        question = question_text(ended.approval, t)
+        text = t.text("cli.job_asks", job=job, question=question)
+        _report(output, text, ExitCode.BLOCKED, None, as_json=as_json)
+        output.notes(render_approval(job, ended.approval, t))
+        return ExitCode.BLOCKED, None
     outcome: object = None
     if ended.result is not None and command.result is not None:
         outcome = from_json(command.result, parse_json(ended.result))

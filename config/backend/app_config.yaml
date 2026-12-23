@@ -64,6 +64,7 @@ notifications:
   events:                  # log events that notify; the services are the Apprise URLs in the Docker secret
     - unexpected_error     #   notification_urls, one per line (UI-16)
     - job_finished
+    - job_waiting
     - backup_failed
     - backup_other_key
     - update_rolled_back
@@ -92,6 +93,16 @@ connections:
     - memory_stage
   deliveries_keep_days: 7  # how long ended deliveries of webhooks stay (DAT-17)
 
+# aquarium:begin block user-secrets
+vault:
+  # What each user stores for themselves to sign in at another service (SEC-05), written when the program is built;
+  # the texts user_secrets.name.<need> and user_secrets.purpose.<need> tell the user what it is. login: true when a
+  # login name goes with the secret. For example:
+  #   webmail: {login: true}
+  #   photo_service: {}
+  needs: {}
+
+# aquarium:end block user-secrets
 web:
   password_setup: code     # how the first administrator account is set (PLN-05): code = in
                            #   the browser with the one-time code from the container log; terminal = only in a terminal

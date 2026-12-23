@@ -132,7 +132,7 @@ class SubmitJob:
     def _continue(self, summary: JobSummary, *, retry: bool) -> int:
         job = summary.id
         if summary.state in {JobState.RUNNING, JobState.QUEUED}:
-            raise JobRunningError(f"job_{summary.state.value}", job=job)
+            raise JobRunningError(f"job_{summary.shown_state}", job=job)
         names = {task.name for task in self._tasks.values()}
         if summary.task is not None and summary.task not in names:
             raise DomainError("job_task_unknown", job=job, task=summary.task)

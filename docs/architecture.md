@@ -88,6 +88,7 @@ entry points (DAT-14), and each tool of a gateway in that gateway (ARC-14).
 | `connections` | the services the program calls, with their addresses and secrets, and the webhooks with their deliveries (UI-20) | base |
 | `example` | the reference for a business module: domain, use case, port, adapter, fake, contract test, a job, a tool, its own tables | reference, removed in the setup step | <!-- aquarium:block example -->
 | `dashboard` | where each account put the tiles of the dashboards, kept with the documents and with the account's preferences | building block | <!-- aquarium:block dashboard -->
+| `vault` | what each user signs in with at other services, sealed for this user alone | building block | <!-- aquarium:block user-secrets -->
 
 A program adds its own business modules beside these, each with its own domain, use cases and data (ARC-03). Until
 they are built, the modules the plan names are listed here as "planned, not built yet" (PLN).
@@ -109,6 +110,13 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 | `protection` | undo log, originals | Django models, copies below `/data/originals` |
 | `example` | file store, checksummer, exclusion store, fingerprint store, run history, foreign catalog, change guard | the file gateway, `sha256sum` through the tool runner, Django models, SQLAlchemy models | <!-- aquarium:block example -->
 | `dashboard` | layout store | TinyDB, one document per account (`documents/dashboard.tinydb`) | <!-- aquarium:block dashboard -->
+| `vault` | user secret store | Django models in the core database, the secrets sealed | <!-- aquarium:block user-secrets -->
+
+An external program opens only local paths, and a file on a WebDAV or SFTP server has none. So a program's file reaches
+a tool, and a tool's result reaches its area, only through the file gateway's port `ToolFiles`
+(`src/app/platform/gateways/file_gateway/tool_files.py`): a local file is given as it lies there, a remote one as a
+private copy in a place of large intermediate data (DAT-08), gone after the call; a result enters its area as one atomic
+write once the tool ended well (SEC-02). The use case is the same for every area.
 
 ## The Glass Wall
 
@@ -343,6 +351,7 @@ all of that (SET-03), and a structural test assigns every file of the repository
 | `sortable` | by need | a list the user reorders by dragging or with the keyboard | <!-- aquarium:block sortable -->
 | `dashboard` | by need | a view whose tiles the user arranges and resizes | <!-- aquarium:block dashboard -->
 | `panes` | by need | two resizable panes side by side, such as a list and its details | <!-- aquarium:block panes -->
+| `user-secrets` | by need | each user stores what they sign in with at another service, and the program uses it only for them | <!-- aquarium:block user-secrets -->
 | `example`, `example-db` | reference | the reference business module and its table in the external database; no choice, removed in the setup step | <!-- aquarium:block example -->
 
 ## Calls to other services

@@ -242,6 +242,64 @@ def _wait_for(page: Page, job: int) -> None:
         page.wait_for_timeout(100)
 
 
+# aquarium:begin block example
+def _asks(page: Page, server: Running, name: str) -> tuple[int, Path]:
+    """A job that waits for an approval to move the file `name`; its number and the file."""
+    file = server.data / "files" / name
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b"report")
+    job = _call(page, "/api/v1/archive/file", {"path": str(file)})["job"]
+    deadline = time.monotonic() + _JOB_TIME
+    while page.request.get(f"/api/v1/jobs/{job}").json()["job"]["approval"] is None:
+        assert time.monotonic() < deadline, f"job {job} did not ask"
+        page.wait_for_timeout(100)
+    return job, file
+
+
+@pytest.mark.parametrize(("scheme", "viewport"), DARK_LOOKS, ids=["desktop", "phone"])
+def test_the_status_page_asks_for_the_approval_a_job_waits_for(
+    browser: Browser, server: Running, signed_in: Any, scheme: str, viewport: ViewportSize
+) -> None:
+    """DAT-10: the question on the status page, a wrong answer asks again, the right one runs it."""
+    pages = _looking(browser, server, signed_in, scheme, viewport)
+    page = next(pages)
+    job, file = _asks(page, server, f"report-{viewport['width']}.pdf")
+    page.goto("/app/")
+    entry = page.get_by_role("listitem").filter(has_text=f"Job {job}: archive file")
+    entry = entry.filter(has=page.get_by_role("textbox", name="Input"))
+    expect(entry).to_contain_text(f"Move {file.name} into the archive?")
+    approve = entry.get_by_role("button", name="Approve")
+    expect(approve).to_be_disabled()
+    assert page.evaluate(_FITS)
+    entry.get_by_role("textbox", name="Input").fill("another.pdf")
+    approve.click()
+    expect(page.locator(".toast", has_text=f"Job {job} is approved")).to_be_visible()
+    # The job asks again: the field is empty once more, and nothing moved.
+    expect(entry.get_by_role("textbox", name="Input")).to_have_value("", timeout=30_000)
+    assert file.exists()
+    entry.get_by_role("textbox", name="Input").fill(file.name)
+    entry.get_by_role("textbox", name="Input").press("Enter")
+    _wait_for(page, job)
+    assert not file.exists()
+    assert (file.parent / "archive" / file.name).read_bytes() == b"report"
+    expect(entry).to_have_count(0, timeout=30_000)
+    next(pages, None)
+
+
+def test_the_page_of_a_waiting_job_takes_its_rejection(page: Page, server: Running) -> None:
+    """DAT-10: rejected on the job's page, the job is stopped and nothing of it ran."""
+    job, file = _asks(page, server, "kept.pdf")
+    page.goto(f"/app/jobs/{job}")
+    card = _card(page, "Waits for approval")
+    expect(card).to_contain_text("Move kept.pdf into the archive?")
+    expect(page.locator(".badge", has_text="waiting for approval")).to_be_visible()
+    card.get_by_role("button", name="Reject").click()
+    expect(card).to_have_count(0)
+    expect(page.get_by_text("A person rejected the job; nothing of it ran.")).to_be_visible()
+    assert file.exists()
+
+
+# aquarium:end block example
 def test_the_timeline_and_the_week_hold_many_jobs_and_schedules(
     page: Page, server: Running
 ) -> None:

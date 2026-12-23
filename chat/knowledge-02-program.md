@@ -155,7 +155,8 @@ The template code is the reference, and new code copies it (ARC-08). Before writ
 | a tool adapter | `modules/example/adapters/sha256sum.py` with `platform/tools.py` |
 | a table in the external database; a foreign database | `modules/example/adapters/sql_run_history.py`; `sql_foreign_catalog.py` |
 | a job with items | `modules/example/application/use_cases/checksum_files.py` |
-| a waiting approval | `modules/example/domain/pending_approval.py` |
+| a job that waits for a person's approval | `modules/example/application/use_cases/archive_file.py` |
+| a request that waits as data of the program | `modules/example/domain/pending_approval.py` |
 | a module's settings | `modules/example/application/settings.py` |
 | a call to another service | `modules/connections/adapters/http_outside.py` with `platform/outgoing.py` |
 | a catalog command, its rendering, its texts | `catalog/commands.py`, `entrypoints/cli/render*.py`, `config/frontend/i18n/en.json` |
@@ -665,7 +666,8 @@ database or another kind of storage, comes only as an adapter behind its gateway
 SQLAlchemy, an area behind the port `FileArea`. There is never a direct path, a fast path, a special case or a fallback
 beside a gateway, neither for speed nor to save work. Local storage (`/data` and mounted shares) is the file gateway's
 own adapter (fsspec to list, boltons to write atomically, a walk that never follows a link); every remote target is an
-fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
+fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). An external program gets
+the files of any area, and gives its results back, only through the gateway's port `ToolFiles` (SEC-02). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
 wrappers are fine; a private
 part of a package only with its version pinned exactly and a test that turns red with another version; code is copied
 only from a small helper package that has no wheel, never from the tool of a data world.
@@ -817,6 +819,7 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 | `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | by need | the interface has a list whose order the user decides |
 | `dashboard` | `DashboardGrid`: an arrangeable dashboard with GridStack in one wrapper component, by pointer and by keyboard, every step announced; the layout per account as a document of the module `dashboard` (`type`, `edit`, `del layout`, DAT-07) | by need | the interface has a view whose tiles the user arranges |
 | `panes` | `PaneSplit`: resizable panes with splitpanes, the splitters named and moved by keyboard, the sizes kept in the browser, stacked on a narrow screen | by need | the interface has screens with list and detail or log and controls side by side |
+| `user-secrets` | the module `vault`: what a user signs in with at another service, per user and sealed for this user in the core database; the catalog commands `dir`, `edit` and `del user-secret`, the page "My access data" in the signed-in user's profile, and `ProjectParts.vault`, with which a module of the program opens the entry of the user it runs for (SEC-05) | by need | a function signs in at another service as the user it runs for, not as the program |
 
 `example-db` is no choice: the example's own table in the external database (`dir checksum-run`) and a reader of a
 foreign database by reflection are the reference for both (ARC-08); it goes with `example` in the setup step, or with
@@ -828,7 +831,8 @@ manifest; they are kept or removed by SET-05.
 **Why.** Larger programs share most of their needs, but not all of them. Shipping every block ready-made and removing
 the unused ones is faster and more consistent than building each from scratch. The two kinds put each decision where
 it can be made: whether sign-in needs a second factor or the program is installed as an app is the user's wish,
-whatever the program does; whether a view needs a dashboard follows from the functions, which the plan knows.
+whatever the program does; whether a view needs a dashboard or a function needs a user's own access data follows from
+the functions, which the plan knows.
 
 **Rejected alternatives.** "Generate blocks on demand": generated code differs from session to session; shipped blocks
 are tested in the template CI. "Tiers instead of blocks": tiers bundle needs that do not belong together. "Ask for
@@ -927,6 +931,7 @@ else is the base, always there (BLK-01).
 | `sortable` | by need | a list the user reorders |
 | `dashboard` | by need | a view whose tiles the user arranges |
 | `panes` | by need | list and detail side by side, resizable |
+| `user-secrets` | by need | a function signs in elsewhere with the access data of the user it runs for |
 | `example`, `example-db` | reference | never: they show the patterns and go in the setup step |
 
 Each block's files, packages, texts, contracts and the one sentence it is explained with are in
@@ -1224,8 +1229,8 @@ fall into two groups that share no data and no words is two modules. Three to ei
 larger program; a small one may have one.
 
 **What the base already has.** `system`, `accounts`, `jobs`, `schedules`, `backup`, `transfer`, `protection` and
-`connections` are base modules, and the building block `dashboard` brings `dashboard`. A program never writes a second one of
-these: it builds on them (ARC-15 "Build on what is there"). Batch work is a task of the module that owns the work, run
+`connections` are base modules, and the building blocks `dashboard` and `user-secrets` bring `dashboard` and `vault`. A
+program never writes a second one of these: it builds on them (ARC-15 "Build on what is there"). Batch work is a task of the module that owns the work, run
 by `jobs`; a timed run is a `schedulable` command, kept by `schedules`; an upload is a purpose of `transfer`.
 
 **Who owns a piece of data.** Each table and each document group belongs to exactly one module, the one whose use
@@ -1646,6 +1651,7 @@ CLI-04 and CLI-10.
 | `versioned` | several people may change the record | `version` in the use case, `If-Match`, 412 (UI-18) |
 | `long` | no job, but a command line call may take more than ten seconds | the request watch gives the command line 600 seconds; the web and the API keep their ten |
 | `queued`, `time_limit`, `repeatable`, `retries`, `exclusive` | it can run longer than a request, or transfers more than 10 MiB | a job (§7, DAT-10) |
+| `approval` | a person must confirm the job's work or enter a code for it | `approval` in the use case, the job waits, `approve job` and `reject job` (§7, DAT-10) |
 | `schedulable` | a schedule may run it | never with a secret argument or for the one who asks (DAT-16) |
 | `calls_per_minute` | it is expensive to answer | 429 with `Retry-After` per account |
 | `reauthenticate` | the password must be confirmed first in the web and the API | never through an access from outside (SEC-09) |
@@ -1716,7 +1722,7 @@ words ("Invalid input"), never a traceback, never a secret. Guide: [guide-comman
 | must answer at once but may take more than ten seconds on the command line (an administrator's migration, a test call that waits for a service) | `long=True`; in the web and the API it still has ten seconds, so a heavy read is made cheap (an index, a page, a value a job computed) or becomes a job |
 | can run longer than a request, or moves more than 10 MiB to or from a service | `queued=True`: a job; the CLI waits, the API answers `202` with the job, a dry run answers at once |
 | many items of the same kind (files, rows) | a **task**: `run <task>`, items listed one at a time, each atomic and idempotent, failed items retried with `retry job` |
-| must wait for a person (a TAN, an approval) | **program data** with `submit` and `approve`/`reject`; only the approval queues the job |
+| must wait for a person (a TAN, an approval) | a `queued` command marked `approval`: the job waits without a process until `approve job` or `reject job`; **program data** with `submit` and `approve`/`reject` when the request itself is something the program works with |
 | repeats at times | a `schedulable` command; the user makes the schedule (`new schedule`), never the code |
 
 Every job is a child process of the worker process, with a fair slot, its output kept, a time limit and a clean stop
@@ -1732,7 +1738,8 @@ Every job is a child process of the worker process, with a fair slot, its output
 - **Calls to another service** (UI-20): the need in `connections.needs` of `app_config.yaml`
   with its text `status.connection_name.<need>`; `wiring.py` hands the adapter
   `lambda: caller_of(parts.connections.reach("<need>", need="<need>"))`, and the adapter builds the other API's request and
-  sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. A `POST` that must not be sent
+  sends it with that `Outgoing` (`call`, `stream`, `relay`), never with its own client. When it signs in as the user it
+  runs for, the secret is theirs, from the block `user-secrets` (SEC-05). A `POST` that must not be sent
   twice carries an `Idempotency-Key`; a transfer above 10 MiB is a job (UI-20).
 - **A companion service** (UI-20), a container of another vendor beside the program such as Gotenberg, is such a call:
   `compose.<service>.yaml` from the template `compose.companion.yaml` of `aquarium-main`, its image pinned in
@@ -1801,7 +1808,7 @@ All in the dev container through `scripts/dev`:
 | UI-18 | The HTTP API generated from the catalog; versions, pages, jobs, the access from outside |
 | UI-19 | Every upload and download through `transfer` and its purposes |
 | UI-20 | Calls to other services only through `outgoing`, set up in the app |
-| DAT-10 | One queue, jobs in child processes, tasks with items, waiting approvals as data |
+| DAT-10 | One queue, jobs in child processes, tasks with items, a job that waits for approval |
 | DAT-16 | Schedules as data, cron strings, only `schedulable` commands |
 
 All in [rules-cli.md](references/rules-cli.md), [rules-server.md](references/rules-server.md) and
@@ -2535,10 +2542,29 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   in either direction (UI-20), is a job (UI-18): web and MCP workers refuse streaming outgoing transfers with
   `outgoing_stream_in_request`.
 - In the memory emergency mode new jobs start one at a time (from stage 1) or not at all (stage 3, CTR-16).
-- **Work that waits for approval:** a job ends; it has no state "waiting for a person". Work that needs a decision
-  before it runs (such as a payment waiting for a TAN, or a release someone approves) is modeled as data of the
-  program in two commands, using the verbs of CLI-04 (for example `submit <object>` and `approve <object> <id>` /
-  `reject <object> <id>`):
+- **One job that waits for approval:** a queued command marked `approval` in the catalog asks a person before it does
+  its work, and Aquarium Core keeps the question. Never a job that sleeps until somebody answers:
+  - The use case takes the argument `approval`. Without one it checks and prepares, changes nothing, and raises
+    `ApprovalNeededError` with the question (a text below `approval.`), whether the person must enter something
+    (`needs_input`), and how long it waits (`valid_for`, 24 hours by default). The job is then `waiting`: its process
+    has ended, it holds no slot, and it survives restarts and updates.
+  - `approve job <id> --request <question>` puts it back into the queue in one conditional `UPDATE`, so that of two
+    approvals exactly one counts; `--input` hands over what was asked for, stored sealed and never shown or logged.
+    `reject job <id>` stops the job. An approval for an earlier question, or after its time, is refused; a question
+    nobody answered in time stops the job. The ID of a question is long and random, and every question has a new one.
+  - Approved, the use case runs again **from its start** and checks everything again. The approval counts for one run:
+    after a crash, a retry or `cont job`, or when the input was wrong, the job asks again. What the first run started
+    outside is found again by its record or a key, never kept in the process.
+  - The job's own account decides, administrators and the terminal every job, and only who may run the command itself;
+    never a call through an access from outside or an AI agent, which may have asked for the work.
+  - The status page and the job's page show the question. The event `job_waiting` notifies by default (UI-16). In the
+    API a waiting job keeps the state `queued` and has `approval` filled.
+  - A task with items cannot ask, since its items run side by side: ask in a command of its own before it.
+  - Reference in the example module: `archive_file.py` (`archive file`).
+- **A request that waits as data of the program:** when the waiting thing is itself something the program works with
+  (several people decide, it is listed, searched or changed while it waits, it waits for weeks, or it exists without a
+  job), it is modeled as data of the program in two commands, using the verbs of CLI-04 (for example
+  `submit <object>` and `approve <object> <id>` / `reject <object> <id>`):
   - `submit` writes a row in the module's own database (`program.sqlite` or the program's external database, DAT-03,
     DAT-13) with a long random unique ID (never a counter), an expiry time and an internal state (`waiting`) that no
     command argument can set; it answers with the ID.
@@ -2557,7 +2583,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
     library, the job keeps that session open and asks the service in short steps until it answers or `time_limit`
     ends. Nothing of the session is stored, pickled or handed to another process; a stop, the time limit or a
     restart ends it, the command is never `repeatable`, and the person starts again. A decision made in the program
-    itself stays `submit` and `approve`.
+    itself is one of the two ways above.
 
 **Why.** Containers are stopped and restarted by updates, NAS reboots and users. One queue makes every way of starting
 work behave the same; child processes keep a crashed or runaway job from taking the web interface with it.
@@ -2567,8 +2593,11 @@ such as Celery or Huey": a second system next to the jobs and the database (STK-
 server": one stuck job slows every request. "A fixed number of jobs, and a limit per account": a fixed number is
 wrong for every host but one, and a limit per account leaves slots empty or makes others wait until one account is
 done. "The database backend of `django-tasks-db`": a second queue in the ORM and a worker without process groups.
-"A job that pauses and waits for human input": a child process would sit idle or block a slot for hours and lose its
-state on a restart; a waiting decision is program data, and only the approval queues the job.
+"A job process that pauses until a person answers": it would sit idle or block a slot for hours and lose its state on
+a restart; a waiting job has no process and runs again from its start. "Every waiting decision as a table of the
+module": each program built the random ID, the expiry, the one conditional `UPDATE` and the page again, for one
+question of one job. "Take the answer as an argument of the first call": the question is often known only once the
+work was prepared, and the answer would be stored in clear with the job's arguments.
 
 ---
 
@@ -3446,8 +3475,8 @@ How work that outlasts a request is built: a queued command, a task with items, 
 and what it records at its end, work that waits for a person, and commands a schedule may run. Not binding by itself;
 the rules are DAT-10 and DAT-16 in `rules-jobs.md`. The queue, the job processes, the slots, the fair order, the
 output and the stop are built; a module only says what its work is. References in the template: `check file`
-(a queued command), `run checksum` (a task), `PendingApproval` and `DecideApproval` (a waiting approval), all in the
-module `example`.
+(a queued command), `archive file` (a job that waits for an approval), `run checksum` (a task), `PendingApproval` and
+`DecideApproval` (a request that waits as data), all in the module `example`.
 
 ## 1. Which kind of work
 
@@ -3456,7 +3485,8 @@ module `example`.
 | Can it take longer than a request (ten seconds), or move more than 10 MiB to or from a service? | `queued=True`, otherwise a plain command; `long=True` gives only a command line call up to ten minutes; in the web and the API every request has ten seconds, so a heavy read there is made cheap or a job |
 | Is it the same step over many things (files, rows, records of a service)? | a **task** with items: `run <task>` |
 | Is it one piece of work on one object (send this invoice, check this file)? | a **queued command** on that object: `send invoice 2026-114` |
-| Must a person decide before it runs? | **program data** with `submit` and `approve`/`reject`; the approval queues the job (§5) |
+| Must a person confirm this one piece of work, or enter a code for it? | a queued command marked `approval`; the job waits (§5) |
+| Is the waiting request itself something the program works with (several approvers, a list, weeks)? | **program data** with `submit` and `approve`/`reject`; the approval queues the job (§5) |
 | Should it run at times? | mark it `schedulable`; the user makes the schedule (§6) |
 
 The CLI waits for a job and shows its result as if it ran at once, with the same exit code; Ctrl+C stops it. The API
@@ -3575,8 +3605,40 @@ noun (`checksum`, `reminder`, `import`), checked like any object type (CLI-10).
 
 ## 5. Work that waits for a person
 
-A job ends; it never waits for an approval, a TAN or a release. Work that needs a decision first is data of the
-module with two commands of the verbs of CLI-04:
+**One job asks one question** (DAT-10). The catalog entry is a queued command with `approval=True` and
+`ExitCode.BLOCKED` among its exit codes; the use case gets the approval as an argument:
+
+```python
+class PayInvoice:
+    """`pay invoice`: sends the payment once a person entered the code of the bank."""
+
+    def __call__(
+        self, number: str, *, approval: Approval | None = None, dry_run: bool = False
+    ) -> InvoicePaid:
+        invoice = self._store.get(number)               # checked in every run, also the approved one
+        report = InvoicePaid(invoice.number, invoice.total)
+        if dry_run:
+            return report                               # a dry run asks nobody
+        order = self._bank.prepare(invoice, key=f"invoice-{number}")   # the same key: the same order
+        if approval is None or not self._bank.confirm(order, approval.input):
+            raise ApprovalNeededError(
+                "pay_invoice", needs_input=True, valid_for=timedelta(minutes=10), number=number
+            )
+        return replace(report, paid=True)
+```
+
+- The question is the text `approval.pay_invoice` in every language, with the values as placeholders. It says what
+  happens on approval and, with `needs_input`, what to enter. Whoever may see the jobs sees it, as
+  the job's arguments; never put a secret in it.
+- The approved run starts from the beginning, in a new process. Whatever the first run did outside is found again by a
+  key or a record, as with every repeated job; nothing in memory survives.
+- A wrong input raises `ApprovalNeededError` again: the job asks once more, with a new ID.
+- `approve job`, `reject job`, the expiry, the page and the notification are built; the module adds nothing.
+- Only `ApprovalNeededError` of a command marked `approval` lets a job wait; from another command or an item of a task it
+  is a failure.
+
+**The request is data of its own**: several people decide, it is listed, searched or changed while it waits, it waits
+for weeks, or no job belongs to it yet. Then the module has two commands of the verbs of CLI-04:
 
 1. **`submit <object>`** writes a request in the module's own database with a long random ID (never a counter), an
    expiry and the state `waiting`, which no argument can set; it answers with the ID.
@@ -3636,7 +3698,7 @@ audit log. Never Celery, Huey, RQ, a thread, `asyncio.run` in a job, or a loop t
 
 | Level | What |
 | --- | --- |
-| unit | `items` for a few inputs (also an empty one and one the arguments refuse); `process` for each outcome, the dry run, the second call on the same item; the state machine of an approval with every allowed and refused move |
+| unit | `items` for a few inputs (also an empty one and one the arguments refuse); `process` for each outcome, the dry run, the second call on the same item; the state machine of a request with every allowed and refused move; a command that asks: without approval nothing changed, with it the work is done, a wrong input asks again, the dry run asks nobody |
 | contract | the store's conditional change: of two decisions at once, exactly one wins |
 | integration | `run <task>` through `cli(...)` with a small input: the exit code, the counts, `retry job` after a failed item, `--dry-run` changes nothing |
 | automatic | the catalog's flags (a queued command without secret, a schedulable one acting for no one), the job runner's own tests |
@@ -3764,7 +3826,9 @@ class ShopOrders:
   `OutgoingError`, both with the status. An error status that is an answer for the module (a 404 for "no such order")
   goes into `accept`. The adapter turns a refusal into the module's error where the module has something to say
   ("The shop refused the order 4711.").
-- **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in.
+- **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in. When each user
+  signs in as themselves, their secret comes from the block `user-secrets`
+  ([guide-secrets.md](../../aquarium-security/references/guide-secrets.md) §9).
 - **Long calls** are jobs: a command whose calls may take longer than a request or move more than 10 MiB is
   `queued` (DAT-10).
 - **A library with a protocol of its own** (a bank, a device, a mail server) sits behind one adapter of one named
@@ -4773,8 +4837,9 @@ atomic rename, server-side copy, range reads, free space, set times), which `sta
 names the key and the path as the caller gave them. A remote area writes through a part file that the server renames
 into place in one step, never follows a link, keeps the reserve free only where the server tells its free space, keeps
 the server's time where it cannot set one, and is never removed as a tree; a server that is away makes the area
-unhealthy, never the program, and the area works again as soon as the server answers. The full gate runs the contract
-against a real WebDAV and a real SFTP server (`tests/e2e/storage`). The port has no `exists` and no `glob`: whether an
+unhealthy, never the program, and the area works again as soon as the server answers. An external program gets the files
+of any area, and gives its results back, only through `ToolFiles` (SEC-02), which copies a remote one to a private place
+first. The full gate runs the contract against a real WebDAV and a real SFTP server (`tests/e2e/storage`). The port has no `exists` and no `glob`: whether an
 entry is there `info` tells with its `FileMissingError`, and a module that looks for names filters `children` or
 `files_below`, so that no check can race the act that follows it.
 
@@ -5709,6 +5774,11 @@ writes there only where it is not `read_only`, and holds no lock there.
 | copy, move, delete | `copy(..., new_only=...)`, `move(...)`, `delete(path)`; `delete_tree` only in the program's own area |
 | space, reachable | `free_bytes()`, `healthy()`, `capabilities` |
 
+An external program gets no path of an area: its adapter in the module asks `parts.tool_files` for the file
+(`source(area, path)`, a local copy when the area is remote) or for a place for the result
+(`result(area, path, size=...)`, written into the area once the tool succeeded), each for a `with` (SEC-02). The
+example's `AreaFileStore.for_tool` is the pattern.
+
 A write goes to a part file and is renamed when complete; a killed write leaves a part file the upkeep removes after a
 day. A full volume stops the one write with `data_volume_full`, before the reserve is touched. A `/data` that is away
 fails only the commands that need it, with exit code 4.
@@ -5931,7 +6001,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | a connection to another service, a webhook | inside | `core.sqlite` (UI-20) | how the program reaches out |
 | a schedule, a job, its status, duration and exit code | inside | `core.sqlite` | the program's own work |
 | a job's result file, a generated report | outside | `/data/<folder>/` | made for the user |
-| a request that waits for an approval | inside | `program.sqlite` | the program's own work in progress (DAT-10) |
+| a request that waits for an approval and is data of its own (one job's question is kept with the job) | inside | `program.sqlite` | the program's own work in progress (DAT-10) |
 | the audit log, events, metrics | inside | `core.sqlite` | the program's records about itself |
 | a search index over the module's own records (its rules, its bookkeeping) | inside | FTS5 table in `program.sqlite` | derived from program data |
 | a note, an invoice, a customer, a booking the user writes | outside | external database (block `external-db`), or files under `/data` | the user's content |

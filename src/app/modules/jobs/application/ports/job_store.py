@@ -9,8 +9,8 @@ from app.modules.jobs.domain.job import (
     ArgumentValue,
     ItemFailure,
     ItemResult,
-    JobState,
     JobSummary,
+    ShownState,
 )
 
 
@@ -98,7 +98,7 @@ class JobStore(Protocol):
 
     def jobs(  # noqa: PLR0913 - the options of `dir job`
         self,
-        state: JobState | None,
+        state: ShownState | None,
         limit: int | None,
         *,
         after: int | None = None,
@@ -109,7 +109,7 @@ class JobStore(Protocol):
         """Returns jobs, newest first, optionally only those in one state.
 
         Args:
-            state: Only jobs in this state.
+            state: Only jobs in this state; `waiting` for those that wait for an approval.
             limit: At most this many.
             after: Only jobs behind this number in the order, for the next page.
             oldest_first: The oldest job first.

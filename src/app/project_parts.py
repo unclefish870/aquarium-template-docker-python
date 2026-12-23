@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from app.kernel.files import ToolFiles
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Settings
 from app.modules.accounts import AccountCleanup
@@ -23,6 +24,7 @@ from app.modules.protection import ProtectChange
 from app.modules.system import AccountDocuments
 from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
 from app.modules.transfer import DownloadPurpose, UploadPurpose
+from app.modules.vault import SecretVault  # aquarium:block user-secrets
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.file_gateway import Area
 from app.platform.gateways.relational_gateway.connection import (  # aquarium:block external-db
@@ -67,10 +69,13 @@ class ProjectParts:
         runner: Runs the items of a job, for `RunJob`.
         directory: The tool directory, for `RequireTools` (DAT-07).
         tools: Runs an external program with the time limit of `tools.timeout_seconds`.
+        tool_files: Gives a wrapper the files of any area as local files, and takes its results
+            into an area (SEC-02).
         protect: Keeps a file a job changes for `undo job` (DAT-12).
         now: The time now, in UTC.
         connections: Other services (UI-20).
         external_db: Its own external database (DAT-13).  # aquarium:block external-db
+        vault: What a user signs in with elsewhere (SEC-05).  # aquarium:block user-secrets
     """
 
     actions: dict[str, Callable[..., object]]
@@ -98,7 +103,9 @@ class ProjectParts:
     runner: JobRunner
     directory: TinyDbToolDirectory
     tools: ToolRunner
+    tool_files: ToolFiles
     protect: ProtectChange
     now: Callable[[], datetime]
     connections: Connections
     external_db: ExternalDatabase  # aquarium:block external-db
+    vault: SecretVault  # aquarium:block user-secrets

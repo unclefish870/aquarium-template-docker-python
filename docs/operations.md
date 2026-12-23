@@ -93,6 +93,8 @@ message explains what to change, without an ID.
 | `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the user sets it up again: `user` | <!-- aquarium:block two-factor --> |
 | `recovery_code_used` | info | a user signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
+| `vault_entry_changed` | info | a user's access data for another service was stored, replaced or removed: `user`, `need` (its name in `vault.needs`), `action` (`stored`, `replaced`, `removed`) and `by` (the user, or `terminal`); never the login name or the secret | <!-- aquarium:block user-secrets --> |
+| `vault_entry_unreadable` | warning | a user's access data cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as not stored and the user stores it again: `user`, `need` | <!-- aquarium:block user-secrets --> |
 | `access_created` | info | an access from outside was created with `new access`, or as an MCP connection on the consent page: `user`, `access`, `kind`, `role` and `by` (the user who created it, or `terminal`); for a connection `reason=consent` and `replaced` (whether it replaced the user's earlier connection with that client); never the token or secret | <!-- aquarium:block external-access --> |
 | `access_first_used` | info | an access from outside made its first call: `user`, `access` | <!-- aquarium:block external-access --> |
 | `access_refused` | warning | a call through an access from outside was refused: `reason` (`unknown` for a missing, wrong or revoked token or client secret, `expired`, `inactive` user, `throttled` address, an `address` an access never reaches, a command outside its `role`, a token for the other door (`resource`: one for `/mcp` at the API or the other way round), an MCP client that tried to register itself while `mcp.open_registration` is off (`registration`) or too often (`throttled`)), with `user` and `access` once the access is known, `client` or `path` or `command`; never the token | <!-- aquarium:block external-access --> |
@@ -129,6 +131,8 @@ message explains what to change, without an ID.
 | `job_item_failed` | warning | an item of a job failed and the job went on: `item`, `error`; unexpected errors at level error with `error_id` | |
 | `job_end_not_recorded` | warning | a finished job's task could not record its end (`task`, `error`), for example its database was away; the job stays finished; unexpected errors at level error with `error_id` | |
 | `job_stop_requested` | info | `stop job` asked a job to stop | |
+| `job_waiting` | warning | a job asked for a person's approval and waits; notifies by default: `job`, `command`, `question` (the text's key, never its values) | |
+| `job_decided` | info, warning when expired | the question of a waiting job is answered: `job`, `decision` (`approved`, `rejected`, or `expired` when nobody answered in time) | |
 | `job_time_limit` | warning | a job ran longer than the time limit of its command and is stopped: `job`, `seconds` | |
 | `job_retry` | warning | a job failed with exit code 4 for a reason a later attempt may pass and is tried again after a pause: `job`, `command`, `attempt`, `seconds`, `error`, `error_id` | |
 | `schedule_changed` | info | a schedule was made, changed, held, unheld or deleted (`new`, `edit`, `hold`, `unhold`, `del`): `schedule`, `change` | |
@@ -239,6 +243,13 @@ every job. The CLI queues the command and waits for its job: it shows the result
 command ran at once, and Ctrl+C stops the job. Without `serve`, the CLI starts the job process itself. Before the core
 database is at the program's version, `backup`, `verify` and `restore` run at once, so that a roll-back after a failed
 update always works. Through the API, a long-running command answers `202` with its job ([api.md](api.md)).
+
+A job whose command needs a person's approval asks its question and waits, without a process and beyond restarts. The
+status page and the job's page show the question with **Approve** and **Reject**; `type job <id>` shows it with the
+command that answers it: `approve job <id> --request <question>`, with `--input <text>` where something must be entered,
+or `reject job <id>`. The job's own user and administrators answer it, never a call from outside. A question nobody
+answers in time (a day, unless the command says otherwise) stops the job, `job_waiting` notifies by default, and
+`dir job --status waiting` lists what waits. After a restore no job waits any more: start it again.
 
 Batch work saves its progress about every two seconds; how many items it works on at a time follows the measured
 throughput. `stop job <id>` lets it finish the items it is working on and save its state, and takes a waiting job out of
@@ -437,7 +448,7 @@ ceilings and reserve nothing:
 | --- | --- | --- |
 | `/run/aquarium` (tmpfs) | `size=33%`, a third of the host's memory, at least 64 MiB | the rack cache, which may hold at most half of it, the sockets, the marks of running requests and the state files of `serve` and the Watcher |
 | `/dev/shm` (`shm_size`) | `1g` | the files the processes of a database share (multiwriter); every process checks at its start that those of three databases fit whole |
-| `/tmp` (tmpfs) | `128m` | the temporary files of the tools, and in `aquarium-work/` the temporary databases of large intermediate data, which leave three quarters of it free (DAT-08) |
+| `/tmp` (tmpfs) | `128m` | the temporary files of the tools, and in `aquarium-work/` the temporary databases of large intermediate data and the local copies of remote files for a tool, which leave three quarters of it free (DAT-08, SEC-02) |
 
 ## Emergency modes
 
@@ -521,14 +532,14 @@ with `terminal`, only a command in the container does it (below); with `first_vi
 The interface answers to `localhost` and to IP addresses. Other host names, for example `nas.local`, go into
 `web.allowed_hosts` (`set web.allowed_hosts nas.local` or `WEB_ALLOWED_HOSTS`, in effect after a restart); a request
 with an unknown name is refused (`request_rejected`). The app's first page, **Status** (`/app/`), shows the system
-(cores, web workers and threads, memory, the stage of the emergency mode, the free space of the volumes), the running,
-waiting and interrupted jobs, the last backup and where it went, and the recent warnings and errors with their error
+(cores, web workers and threads, memory, the stage of the emergency mode, the free space of the volumes), the jobs
+that run, wait for their turn or for an approval, or were interrupted, the last backup and where it went, and the recent warnings and errors with their error
 IDs.
 Below, charts show the last 24 hours: memory with the stages of the emergency mode, jobs and requests, minute by
 minute as the worker process measured them while `serve` ran (gaps where it did not), and the jobs that ended per hour
 by outcome; a bar leads to those jobs. Each chart shows its data as a table on request.
 The pages **Jobs**, **Schedules** and **Backups** (administrators) do what `dir job`, `stop job`, `cont job`, `retry
-job`, the schedule commands, `backup`, `verify` and `restore` do; a restore shows what it would replace first. A job's
+job`, `approve job`, `reject job`, the schedule commands, `backup`, `verify` and `restore` do; a restore shows what it would replace first. A job's
 page shows what its process wrote, while it runs too; only the job's user and administrators see that output, which
 the program keeps for `jobs.output_keep_days`. During a restore every page shows a maintenance
 page, which returns to where it was by itself once the restore is done. An unexpected error shows its error ID with a
@@ -564,6 +575,15 @@ page right after the password, before the first session (QR code, first code, re
 with the key that signs the logins: after a restore without that key (`web.backup_key` off) on a new computer, the
 second factors are off (`two_factor_unreadable`) and the users set them up again.
 <!-- aquarium:end block two-factor -->
+<!-- aquarium:begin block user-secrets -->
+
+What the program signs in with at another service for a user, that user stores on the page "My access data" of their
+profile: the login name and the password, token or key. Everyone sees and changes only their own, administrators too;
+the secret is never shown again. In the terminal, `docker exec -it <container> aquarium edit user-secret <name> --user
+<user>` stores it for a user and `del user-secret` removes it. A deleted user takes theirs along. After a restore on
+another computer without the key that signs the logins (`web.backup_key` off), the page asks to store them again
+(`vault_entry_unreadable`).
+<!-- aquarium:end block user-secrets -->
 
 On the page **Events** (administrators), a filter narrows the recent events by text and level as you type; the counts
 and the table follow at once. The app switches between its views without loading a new page; a link to a view, or a

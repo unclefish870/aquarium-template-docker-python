@@ -52,14 +52,15 @@ it returns for the log's mask.
 
 ## 3. A secret kept in the database
 
-A secret the program must keep (set in the app, or made by it) is sealed with the platform's `Sealer`: AES-256-GCM
-under a key derived from the program's secret key for one purpose, bound to an owner as associated data, so that a
-sealed value copied to another row or purpose does not open.
+What a user signs in with at another service has its place already, the block `user-secrets` (§9). Every other secret the
+program must keep (set in the app, or made by it) is sealed with the platform's `Sealer`: AES-256-GCM under a key
+derived from the program's secret key for one purpose, bound to an owner as associated data, so that a sealed value
+copied to another row or purpose does not open.
 
 1. **One purpose per kind of secret**, wired once in `wiring.py`: `parts.sealer("photo-service")`. The purpose is a
    fixed name, never data.
-2. **The owner is the record it belongs to:** for a user's own credentials at the photo service (one of the kinds
-   SEC-05 names), `f"photo_account:{name}"`. Choose what does not change while the secret
+2. **The owner is the record it belongs to:** for the account the program has at the photo service,
+   `f"photo_account:{name}"`. Choose what does not change while the secret
    lives; a renamed record seals its secret again.
 3. **The column is a `BinaryField`** (`sealed_token`), nullable when the secret is optional. Nothing else of the row is
    secret, so lists and exports read the row without opening it.
@@ -140,3 +141,43 @@ A secret in a commit, a log that left the machine, a screenshot or an issue is b
 3. **Then the history:** if the commit is not pushed, the user may amend or reset it. If it is pushed, rewriting history
    is the user's decision, with what it costs other clones; the agent never force-pushes (AUT-08).
 4. **Record it** in `records/decisions.md` with what was replaced, without the value.
+
+## 9. What a user signs in with elsewhere
+
+With the block `user-secrets` every user stores their own password, token or key for a service; the program uses it only
+in functions that run for this user (SEC-05). Keep the block when a function signs in as the user, for example to fetch
+their own messages; a sign-in all users share is a connection (UI-20).
+
+1. **The need** in `config/backend/app_config.yaml`, `login: true` when a login name goes with the secret:
+
+   ```yaml
+   vault:
+     needs:
+       webmail: {login: true}
+       photo_service: {}
+   ```
+
+2. **Its texts** in every UI language, `user_secrets.name.<need>` (what the user knows it as) and
+   `user_secrets.purpose.<need>` (what the program does with it, in one sentence); the start refuses a need without them.
+3. **Open it where it is used**, in the use case, with the requester; the module declares a port for it and `wiring.py`
+   hands in `parts.vault`:
+
+   ```python
+   def __call__(self, *, requester: Requester) -> MessageList:
+       access = self._vault.open(requester, "webmail")      # the requester's own entry, or an error that says so
+       return self._mailbox.messages(access.login, access.secret)
+   ```
+
+   Without a usable entry `open` raises `user_secret_missing`, and its message leads the user to the page. The terminal
+   has no entry of its own. A job runs for the user who started it. A schedule acts for no user, so a command that opens
+   an entry (`requester=True`) is never `schedulable` (DAT-16).
+4. **A service over HTTP** is still a need of `connections.needs`, with `auth: [none]`: the administrator sets the
+   address, the user the secret. The adapter signs the call in with a copy of the connection's values:
+
+   ```python
+   shared = parts.connections.reach("webmail", need="webmail")
+   caller_of(replace(shared, auth="basic", secret=f"{access.login}:{access.secret}"))
+   ```
+
+5. **Never** keep the opened secret in a field, a cache, a job's input or a result: open it again at the next use, so that
+   a replaced or removed entry applies at once.

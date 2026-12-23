@@ -9,7 +9,8 @@ from app.kernel.paths import AppPaths
 from app.kernel.settings import ExternalPath
 from app.modules.example import FileMissingError
 from app.modules.example.adapters.area_files import AreaFileStore
-from app.platform.gateways.file_gateway import areas
+from app.platform.gateways.file_gateway import StagedToolFiles, areas
+from app.platform.scratch import places
 
 
 @pytest.fixture
@@ -26,7 +27,7 @@ def store(root: Path) -> AreaFileStore:
         "inbox": ExternalPath(root / "inbox", read_only=False, purpose="inbox"),
     }
     paths = AppPaths(Path("/app"), root / "config", root / "data", Path("/run/secrets"), external)
-    return AreaFileStore(areas(paths, reserve_mb=1), paths.data)
+    return AreaFileStore(areas(paths, reserve_mb=1), paths.data, StagedToolFiles(places(paths)))
 
 
 def test_the_config_volume_is_no_working_data(store: AreaFileStore, root: Path) -> None:

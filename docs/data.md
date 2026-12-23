@@ -104,7 +104,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
 | `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
 | `update/` | copies of the databases while an update migrates them, with the list of the databases that were there; removed when it is done, put back when it fails | during an update | no |
-| `work/` | large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, when `/tmp` has no room; 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left | no |
+| `work/` | large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, or the local copy of a remote file for a tool (SEC-02), when `/tmp` has no room; 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left | no |
 | `update.partial/` | the copies while they are made; renamed to `update/` once complete, removed at the next start if a stop cut it off | while copying | no |
 | `update.failed` | the two versions and the backup of a failed update, so that trying it again does not back up again | until an update succeeds | no |
 | `data.id` | the identity of the data volume the config volume belongs to (`/data/.aquarium`); a restore keeps the current one | one file | no |
@@ -141,7 +141,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `files/` | `/data` | the working data: what you enter or upload and what the program produces from it | until you or a command removes it |
 | `exports/` | `/data` | settings documents (JSON) that administrators exported or uploaded to import, delivered from the outbox | until you remove them |
 | `originals/` | `/data` | copies of files before a job changes them, for `undo job` (`protection.originals`) | with their job: `jobs.keep_days` (90) days after it ended |
-| `.work/` | `/data` | large intermediate data of a running command when neither `/tmp` nor `/config` has room, one process at a time; 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left |
+| `.work/` | `/data` | large intermediate data of a running command when neither `/tmp` nor `/config` has room: a temporary database, one process at a time, or the local copy of a remote file for a tool (SEC-02); 1 GiB or 10% of the volume stays free (DAT-08) | while the command runs; the upkeep of the worker removes what an ended process left |
 | `backups/` | `/data` | the backups of `/config` as signed archives; the one fixed folder of the data volume | the newest `backup.keep` (5) |
 | `checksum_run` | `external-db` | the runs of `run checksum`: folder, numbers of files, times and account of each (`dir checksum-run`) | without end: every run stays, the example removes none | <!-- aquarium:block example-db -->
 <!-- end generated -->
@@ -157,6 +157,11 @@ An external folder on a WebDAV or SFTP server ([configuration.md](configuration.
 rules through its connection: the part file lies on the server, next to its target, and the server renames it into
 place in one step (`MOVE`, or SFTP's rename), without replacing a file that must be new. The clean-up removes old part
 files there too while the server answers, and leaves the folder alone while it is away.
+
+An external program cannot open a file on such a server. The program copies it to a private folder first, in
+`/tmp/aquarium-work/`, `/config/work/` or `/data/.work/`, the first of them with room, and removes the copy when the
+program ended, also after an error; what a killed process left, the upkeep of the worker removes. The result of an
+external program is written there too and enters its folder in one step, only when the program succeeded.
 
 ## Databases
 
@@ -184,7 +189,7 @@ for pending migrations.
 
 | Table | Database | Content | Kept |
 | --- | --- | --- | --- |
-| `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, user, way (and the access from outside that queued it) and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change, and at most `jobs.keep_max` (10 000) ended ones; waiting, running and the newest always | |
+| `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, user, way (and the access from outside that queued it) and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), the question of a job that waits for an approval with its random ID and its end, the approval until its run takes it (who gave it, what was entered, sealed), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change, and at most `jobs.keep_max` (10 000) ended ones; waiting, running and the newest always | |
 | `job_attempt` | core | an attempt of a job that failed with exit code 4 and was tried again, with its error and error ID | with its job | |
 | `job_item` | core | an item of a job with its state and, if it failed, its error | with its job | |
 | `job_output` | core | what a job's process wrote to stdout and stderr, line by line with its stream; a job keeps its newest 10 000 lines and counts the older ones in `job.output_dropped` | `jobs.output_keep_days` (14) days after the job ended, then `job.output_removed` says so; no later than its job | |
@@ -209,6 +214,7 @@ for pending migrations.
 | `web_signinthrottle` | core | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |
 | `web_twofactor` | core | a user's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its user | <!-- aquarium:block two-factor --> |
 | `access` | core | an access from outside of a user (UI-18): its name, role, kind (a personal access token or an OAuth client), when it was created, used last (written every five minutes at most) and expires; its token or client is a row of django-oauth-toolkit | with its user, until revoked | <!-- aquarium:block external-access --> |
+| `user_secret` | core | what a user signs in with at another service (SEC-05): its name (a need of `vault.needs`), the login name, the secret (encrypted with a key derived from the program's secret key, for this user and entry alone) and when it was stored | with its user, until `del user-secret` | <!-- aquarium:block user-secrets --> |
 | `connection` | core | where a service the program calls is (UI-20): its unique connection name, the need it belongs to (`connections.needs`), base address, how a call signs in, its header, the secret set in the app (encrypted with a key derived from the program's secret key) and its time limit | until `del connection` |
 | `webhook` | core | a webhook (UI-20): its name, address, events and its secret (encrypted) | until `del webhook` |
 | `webhook_delivery` | core | one event for one webhook: its `webhook-id`, event, body, tries, state, next try and the last HTTP status; never the answer | ended ones `connections.deliveries_keep_days` (7) days; waiting ones until delivered or failed |

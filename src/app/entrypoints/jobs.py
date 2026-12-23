@@ -16,11 +16,13 @@ from pathlib import Path
 from app.catalog.model import Command
 from app.catalog.schema import to_json
 from app.entrypoints.application import Application, perform
+from app.kernel.approval import ApprovalNeededError
 from app.kernel.errors import AdapterError, AppError, new_error_id
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.kernel.requester import Requester
 from app.modules.jobs import (
+    ApprovalRequest,
     Counts,
     Interruption,
     JobExecutor,
@@ -163,9 +165,7 @@ def run_job(app: Application, number: int) -> ExitCode:
     except KeyboardInterrupt:
         return ExitCode.ABORTED
     except AppError as error:
-        store_events()
-        temporary = isinstance(error, AdapterError) and error.temporary
-        _failed_or_retried(queue.store, job, command, _failed(error), temporary=temporary)
+        _refused(queue.store, job, command, error)
         return error.exit_code
     except Exception:
         error_id = new_error_id()
@@ -302,7 +302,38 @@ def _call(
         arguments["dry_run"] = False
     if command.requester:
         arguments["requester"] = queue.requester_of(job.actor, job.access)
+    if command.approval:  # it counts for this run alone (DAT-10)
+        arguments["approval"] = queue.store.take_approval(job.id)
     return lambda: action(**arguments)
+
+
+def _refused(store: QueueStore, job: QueuedJob, command: Command, error: AppError) -> None:
+    """The command ended with an error of the program: it asks a person, tries again or failed."""
+    if command.approval and isinstance(error, ApprovalNeededError):
+        _asks(store, job, error)
+        return
+    store_events()
+    temporary = isinstance(error, AdapterError) and error.temporary
+    _failed_or_retried(store, job, command, _failed(error), temporary=temporary)
+
+
+def _asks(store: QueueStore, job: QueuedJob, asked: ApprovalNeededError) -> None:
+    """Lets the job wait for a person's approval; this process ends (DAT-10).
+
+    The event names the question, never its values, such as the name of a file.
+    """
+    store_events()
+    request = ApprovalRequest.ask(
+        asked.question,
+        asked.values,
+        needs_input=asked.needs_input,
+        now=datetime.now(UTC),
+        valid_for=asked.valid_for,
+    )
+    if store.wait(job.id, request):  # else `stop job` came first
+        fields = {"job": job.id, "command": job.command, "question": asked.question}
+        logger.warning(Event.JOB_WAITING, extra=fields)
+        store_events()
 
 
 def _failed_or_retried(

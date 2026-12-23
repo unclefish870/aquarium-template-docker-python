@@ -7,12 +7,14 @@ import signal
 from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import replace
+from pathlib import Path  # aquarium:block example
 
 import pytest
 
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Application, StartOptions
 from app.entrypoints.jobs import finish_restore, run_job
+from app.kernel.approval import Approval, ApprovalNeededError
 from app.kernel.errors import AdapterError, DomainError, RefusedError, ToolExecutionError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
@@ -351,3 +353,107 @@ def test_a_switch_that_failed_after_the_files_changed_never_ends_another_job(
     assert other_job is not None
     assert other_job.error is not None
     assert other_job.error.key == "job_restored"
+
+
+# aquarium:begin block example
+def _file(app: Application) -> Path:
+    file = app.paths.data / "files" / "report.pdf"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b"report")
+    return file
+
+
+def _run(app: Application, job: int) -> ExitCode:
+    """One process of the job: the executor takes it, and its lock is free afterward."""
+    taken = _queue(app).take(job)
+    assert taken is not None
+    try:
+        return run_job(app, job)
+    finally:
+        os.close(taken.lock)
+
+
+def _archives(app: Application, file: Path) -> int:
+    assert app.queue is not None
+    return app.queue.submit(
+        app.command_by_key("archive_file"), {"path": str(file)}, requester=ANNA, way=Way.API
+    )
+
+
+def test_a_job_asks_waits_and_runs_with_its_approval(
+    app: Application, events: pytest.LogCaptureFixture
+) -> None:
+    """DAT-10: nothing changes before the approval; the approved run does the work."""
+    file = _file(app)
+    job = _archives(app, file)
+    assert _run(app, job) == ExitCode.BLOCKED
+    assert file.is_file()
+    waiting = _queue(app).get(job)
+    assert waiting is not None
+    assert waiting.approval is not None
+    assert (waiting.approval.question, waiting.approval.params) == (
+        "archive_file",
+        {"file": "report.pdf"},
+    )
+    assert waiting.approval.needs_input
+    entry = logged(events, Event.JOB_WAITING)
+    assert (entry["job"], entry["command"], entry["question"]) == (
+        job,
+        "archive_file",
+        "archive_file",
+    )
+    assert "report.pdf" not in str(entry)
+    assert _queue(app).approve(job, waiting.approval.id, Approval("anna", "report.pdf"))
+    assert _run(app, job) == ExitCode.SUCCESS
+    assert not file.exists()
+    assert (file.parent / "archive" / "report.pdf").read_bytes() == b"report"
+    done = _queue(app).get(job)
+    assert done is not None
+    assert (done.state, done.approval) == (JobState.FINISHED, None)
+
+
+def test_a_wrong_input_asks_again_with_a_new_question(app: Application) -> None:
+    file = _file(app)
+    job = _archives(app, file)
+    assert _run(app, job) == ExitCode.BLOCKED
+    first = _queue(app).get(job)
+    assert first is not None
+    assert first.approval is not None
+    assert _queue(app).approve(job, first.approval.id, Approval("anna", "rapport.pdf"))
+    assert _run(app, job) == ExitCode.BLOCKED
+    again = _queue(app).get(job)
+    assert again is not None
+    assert again.approval is not None
+    assert again.approval.id != first.approval.id
+    assert file.is_file()
+
+
+def test_a_stop_while_the_job_asks_ends_it(app: Application) -> None:
+    file = _file(app)
+    job = _taken(app, "archive_file", path=str(file))
+    assert app.queue is not None
+    app.queue.request_stop(job)
+    assert run_job(app, job) == ExitCode.BLOCKED
+    stopped = _queue(app).get(job)
+    assert stopped is not None
+    assert (stopped.state, stopped.approval) == (JobState.STOPPED, None)
+
+
+# aquarium:end block example
+
+
+def test_a_question_of_a_command_that_never_asks_is_an_error(app: Application) -> None:
+    """The catalog says which commands ask; any other one fails, as a visible mistake."""
+
+    def asking(**_arguments: object) -> object:
+        raise ApprovalNeededError("any")
+
+    app = replace(app, actions={**app.actions, "export_job": asking})
+    job = _taken(app, "export_job")
+    assert run_job(app, job) == ExitCode.BLOCKED
+    failed = _queue(app).get(job)
+    assert failed is not None
+    assert (failed.state, failed.approval) == (JobState.FAILED, None)
+    assert failed.error is not None
+    assert failed.error.key == "approval_needed"
+    assert not _queue(app).approve(job, "any", Approval("anna"))

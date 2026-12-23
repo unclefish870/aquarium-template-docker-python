@@ -117,6 +117,38 @@ def test_a_change_that_only_adds_passes(tmp_path: Path, monkeypatch: pytest.Monk
     assert api_stability.main() == 0
 
 
+def _answer(**fields: dict[str, Any]) -> dict[str, Any]:
+    """An operation whose answer has these fields, all required and no other allowed, as ours."""
+    schema = {
+        "type": "object",
+        "properties": fields,
+        "required": list(fields),
+        "additionalProperties": False,
+    }
+    answer = {"description": "done", "content": {"application/json": {"schema": schema}}}
+    return {"get": {"operationId": "dir", "responses": {"200": answer}}}
+
+
+_TEXT, _NUMBER_FIELD = {"type": "string"}, {"type": "integer"}
+
+
+@pytest.mark.parametrize(
+    ("fields", "result"),
+    [
+        ({"name": _TEXT, "note": _TEXT}, 0),  # a new field: the API grows
+        ({"note": _TEXT}, 1),  # a field gone, another new
+        ({"name": _NUMBER_FIELD, "note": _TEXT}, 1),  # another type beside a new field
+    ],
+    ids=["grown", "replaced", "retyped"],
+)
+def test_an_answer_may_get_a_new_field_and_nothing_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fields: dict[str, Any], result: int
+) -> None:
+    document = _project(tmp_path, monkeypatch, _document({"/api/v1/dir": _answer(name=_TEXT)}))
+    document.write_text(json.dumps(_document({"/api/v1/dir": _answer(**fields)})), encoding="utf-8")
+    assert api_stability.main() == result
+
+
 @pytest.mark.parametrize(
     "changed",
     [

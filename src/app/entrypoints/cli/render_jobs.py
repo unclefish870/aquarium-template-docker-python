@@ -3,6 +3,7 @@
 from app.entrypoints.cli.styled import Styled
 from app.entrypoints.cli.units import time_text
 from app.modules.jobs import (
+    ApprovalRequest,
     Counts,
     ItemFailure,
     JobDetails,
@@ -30,7 +31,7 @@ def render_job_list(jobs: JobList, t: Translator) -> list[str]:
     width = max(len(str(job.id)) for job in jobs.jobs)
     return [
         f"{str(job.id).rjust(width)}  {time_text(job.created)}  {_what(job)}  "
-        f"{t.text(f'jobs.state.{job.state}')}"
+        f"{t.text(f'jobs.state.{job.shown_state}')}"
         + (f"  {_counts(job.counts, t)}" if job.task is not None else "")
         for job in jobs.jobs
     ]
@@ -49,13 +50,14 @@ def render_job(details: JobDetails, t: Translator) -> list[str]:
     job = details.job
     lines = [
         t.text("jobs.title", job=job.id, task=_what(job)),
-        t.text("jobs.state_line", state=t.text(f"jobs.state.{job.state}")),
+        t.text("jobs.state_line", state=t.text(f"jobs.state.{job.shown_state}")),
         t.text("jobs.created", time=time_text(job.created)),
         t.text("jobs.updated", time=time_text(job.updated)),
     ]
     if job.task is not None:
         lines.append(_counts(job.counts, t))
     lines += _load(job, t)
+    lines += _question(job, t)
     if details.arguments:
         lines.append(t.text("jobs.arguments"))
         lines += [f"  {name}: {value}" for name, value in sorted(details.arguments.items())]
@@ -101,6 +103,56 @@ def _output_lines(output: JobOutput, t: Translator) -> list[str]:
     return lines + [f"  {line.text}" for line in output.lines]
 
 
+def question_text(approval: ApprovalRequest, t: Translator) -> str:
+    """The question of a job that waits for a person's approval, with its values (DAT-10)."""
+    return t.text(f"approval.{approval.question}", **approval.params)
+
+
+def render_approval(job: int, approval: ApprovalRequest, t: Translator) -> list[str]:
+    """How long the job's question waits, and the commands that answer it.
+
+    Args:
+        job: The job that waits.
+        approval: Its question.
+        t: The texts.
+
+    Returns:
+        The lines below the question.
+    """
+    approve = "jobs.approve_input" if approval.needs_input else "jobs.approve"
+    return [
+        t.text("jobs.waits_until", time=time_text(approval.expires)),
+        "  " + t.text(approve, job=job, request=approval.id),
+        "  " + t.text("jobs.reject", job=job),
+    ]
+
+
+def _question(job: JobSummary, t: Translator) -> list[str]:
+    if job.approval is None:
+        return []
+    return [question_text(job.approval, t), *render_approval(job.id, job.approval, t)]
+
+
+def render_approved(job: JobSummary, t: Translator) -> list[str]:
+    """`approve job`: the job is in the queue again, or ended already when no `serve` runs.
+
+    A dry run shows the question, and so does a job that asked again, for example since the input
+    was wrong.
+    """
+    if job.approval is not None:
+        return _question(job, t)
+    if job.state in {JobState.QUEUED, JobState.RUNNING}:  # the worker process may be quicker
+        return [t.text("jobs.approved", job=job.id)]
+    return [t.text(f"cli.job_{job.state}", job=job.id)]
+
+
+def render_rejected(job: JobSummary, t: Translator) -> list[str]:
+    """`reject job`: the job is stopped; its question in a dry run."""
+    if job.approval is not None:
+        return [question_text(job.approval, t)]
+    return [t.text("jobs.rejected", job=job.id)]
+
+
 def render_stop(job: JobSummary, t: Translator) -> list[str]:
     """`stop job`: what happens next.
 
@@ -111,7 +163,7 @@ def render_stop(job: JobSummary, t: Translator) -> list[str]:
     Returns:
         The lines for stdout.
     """
-    return [t.text(f"jobs.stop.{job.state}", job=job.id)]
+    return [t.text(f"jobs.stop.{job.shown_state}", job=job.id)]
 
 
 def render_job_report(report: JobReport, t: Translator) -> list[str]:

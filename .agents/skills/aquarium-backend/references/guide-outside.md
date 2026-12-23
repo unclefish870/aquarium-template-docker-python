@@ -117,7 +117,9 @@ class ShopOrders:
   `OutgoingError`, both with the status. An error status that is an answer for the module (a 404 for "no such order")
   goes into `accept`. The adapter turns a refusal into the module's error where the module has something to say
   ("The shop refused the order 4711.").
-- **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in.
+- **The secret** is never a parameter, a header the adapter sets or a log value: the connection signs in. When each user
+  signs in as themselves, their secret comes from the block `user-secrets`
+  ([guide-secrets.md](../../aquarium-security/references/guide-secrets.md) §9).
 - **Long calls** are jobs: a command whose calls may take longer than a request or move more than 10 MiB is
   `queued` (DAT-10).
 - **A library with a protocol of its own** (a bank, a device, a mail server) sits behind one adapter of one named

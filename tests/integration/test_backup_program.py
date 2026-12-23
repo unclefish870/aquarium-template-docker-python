@@ -317,6 +317,9 @@ def test_after_a_failed_update_the_older_program_rolls_back(
     """REL-09: the backup before the migration brings the older program back to work."""
     assert _run(program, "status").code == ExitCode.SUCCESS
     _run(program, "set", "ui.theme", "dark")
+    assert _run(program, "export", "job").code == ExitCode.SUCCESS
+    with closing(live(program.core_db)) as connection, connection:
+        connection.execute("UPDATE job SET status = 'queued', exit_code = NULL, ended = NULL")
     later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS  # migrates, after a backup
     later.remove()  # the update is taken back: the older program with the newer database
@@ -325,6 +328,10 @@ def test_after_a_failed_update_the_older_program_rolls_back(
     (before,) = [b["name"] for b in json.loads(listing.stdout)["backups"]]
     run = _run(program, "restore", before, "--yes")
     assert run.code == ExitCode.SUCCESS, run.stderr
+    with closing(live(program.core_db)) as connection:  # no job of the backup runs by itself
+        assert connection.execute("SELECT status, error FROM job").fetchall() == [
+            ("stopped", "job_restored")
+        ]
     status = _run(program, "status")
     assert status.code == ExitCode.SUCCESS
     assert (

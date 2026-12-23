@@ -97,7 +97,8 @@ class ChecksumFiles:
             PathNotAllowedError: The folder is mounted read-only.
         """
         path = Path(item)
-        line = checksum_line(self._checksummer.digest(path), path.name)
+        with self._store.for_tool(path) as file:  # a local copy when the file is remote
+            line = checksum_line(self._checksummer.digest(file), path.name)
         sidecar = sidecar_of(path)
         if self._store.read_text(sidecar) == line:
             return "skipped"

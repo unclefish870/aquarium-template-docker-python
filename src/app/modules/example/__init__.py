@@ -9,9 +9,10 @@ reference for a program's own data: a table in `/config/program.sqlite` (DAT-03)
 kept runs (`dir checksum-run`) are the reference for a table in the external database, its foreign
 catalog for reading a database another system owns (DAT-13, block example-db). Its settings
 `ExampleSettings` (`example.<name>`) are the reference for a module's settings. Its recorded
-checksums and `check file` are the reference for state that fits together with `/data` (BAK-08),
-and `PendingApproval` is the reference for a request that waits for a decision (DAT-10). The
-setup step removes it (SET-03). The names below are its public interface (ARC-04).
+checksums and `check file` are the reference for state that fits together with `/data` (BAK-08).
+`archive file` is the reference for a job a person approves first, `PendingApproval` for a request
+that is data of the program (DAT-10). The setup step removes it (SET-03). The names below are its
+public interface (ARC-04).
 """
 
 from app.modules.example.application.ports.approval_store import ApprovalStore
@@ -23,6 +24,7 @@ from app.modules.example.application.ports.fingerprint_store import FingerprintS
 from app.modules.example.application.ports.foreign_catalog import ForeignCatalog
 from app.modules.example.application.ports.run_history import RunHistory
 from app.modules.example.application.settings import ExampleSettings
+from app.modules.example.application.use_cases.archive_file import MoveFileToArchive
 from app.modules.example.application.use_cases.check_after_restore import CheckAfterRestore
 from app.modules.example.application.use_cases.check_file import CheckFile
 from app.modules.example.application.use_cases.checksum_files import ChecksumFiles
@@ -61,6 +63,7 @@ from app.modules.example.domain.file_check import (
     FilesAgainstRecords,
 )
 from app.modules.example.domain.file_entry import (
+    FileArchived,
     FileEntry,
     FileList,
     FileMissingError,
@@ -104,6 +107,7 @@ __all__ = [
     "ExclusionNotFoundError",
     "ExclusionReport",
     "ExclusionStore",
+    "FileArchived",
     "FileCheck",
     "FileEntry",
     "FileFingerprint",
@@ -120,6 +124,7 @@ __all__ = [
     "ListChecksumRuns",
     "ListExclusions",
     "ListFiles",
+    "MoveFileToArchive",
     "OpenFile",
     "PendingApproval",
     "RecordChecksumRun",

@@ -102,7 +102,7 @@ name = "work/"
 kind = "config-folder"
 where = "/config"
 module = "kernel"
-purpose = "large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, when `/tmp` has no room; 1 GiB or 10% of the volume stays free (DAT-08)"
+purpose = "large intermediate data of a running command, such as a temporary SQLite database to sort or look up in, with its sort files, or the local copy of a remote file for a tool (SEC-02), when `/tmp` has no room; 1 GiB or 10% of the volume stays free (DAT-08)"
 kept = "while the command runs; the upkeep of the worker removes what an ended process left"
 backup = false
 
@@ -239,7 +239,7 @@ name = ".work/"
 kind = "data-folder"
 where = "/data"
 module = "kernel"
-purpose = "large intermediate data of a running command when neither `/tmp` nor `/config` has room, one process at a time; 1 GiB or 10% of the volume stays free (DAT-08)"
+purpose = "large intermediate data of a running command when neither `/tmp` nor `/config` has room: a temporary database, one process at a time, or the local copy of a remote file for a tool (SEC-02); 1 GiB or 10% of the volume stays free (DAT-08)"
 kept = "while the command runs; the upkeep of the worker removes what an ended process left"
 backup = false
 

@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
 
+from app.kernel.approval import Approval
 from app.kernel.errors import DomainError
 from app.modules.jobs import (
+    ApprovalRequest,
     ArgumentValue,
     Counts,
     Demand,
@@ -34,6 +36,7 @@ from app.modules.jobs.domain.job import (
     ItemResult,
     ItemState,
     JobRunningError,
+    ShownState,
     average_cpu,
     share_of,
     state_of,
@@ -79,6 +82,8 @@ class _Job:
     access: str | None = None
     pid: int | None = None
     parent: int | None = None
+    asked: ApprovalRequest | None = None
+    approval: Approval | None = None
 
 
 class InMemoryJobStore:
@@ -195,6 +200,7 @@ class InMemoryJobStore:
         return JobSummary(
             job, found.command, found.task, state, MOMENT, MOMENT, counts, found.exit_code,
             found.actor, found.attempt, found.schedule, cpu, memory, found.started, found.ended,
+            found.asked,
         )  # fmt: skip
 
     def arguments(self, job: int) -> Mapping[str, ArgumentValue]:
@@ -228,7 +234,7 @@ class InMemoryJobStore:
 
     def jobs(  # noqa: PLR0913 - the options of `dir job`
         self,
-        state: JobState | None,
+        state: ShownState | None,
         limit: int | None,
         *,
         after: int | None = None,
@@ -251,7 +257,9 @@ class InMemoryJobStore:
         if after is not None:
             numbers = [n for n in numbers if (n > after if oldest_first else n < after)]
         summaries = [self.summary(job) for job in numbers]
-        found = [s for s in summaries if s is not None and (state is None or s.state is state)]
+        found = [
+            s for s in summaries if s is not None and (state is None or s.shown_state == state)
+        ]
         return tuple(found[:limit])
 
     def running(self) -> tuple[int, ...]:
@@ -368,17 +376,19 @@ class InMemoryJobStore:
             found.id, found.command, found.task, dict(found.arguments), found.actor, found.way,
             state, found.time_limit, found.exit_code, found.result, found.error,
             found.priority, found.attempt, found.created, found.started, access=found.access,
+            approval=found.asked,
         )  # fmt: skip
 
     def requeue(self, job: int, *, retry: bool) -> int:
         found = self._jobs[job]
-        if found.status == "queued" or (found.status == "running" and job in self.alive):
+        waits = found.status in {"queued", "waiting"}
+        if waits or (found.status == "running" and job in self.alive):
             raise JobRunningError(f"job_{found.status}", job=job)
         reset = self._reset_failed(job) if retry else 0
         found.status, found.stop, found.exit_code, found.result, found.error = (
             "queued", False, None, None, None
         )  # fmt: skip
-        found.attempt, found.due = 1, None
+        found.attempt, found.due, found.approval = 1, None, None
         return reset
 
     def complete(
@@ -396,17 +406,55 @@ class InMemoryJobStore:
 
     def cancel(self, job: int) -> bool:
         found = self._jobs[job]
-        if found.status != "queued":
+        if found.status not in {"queued", "waiting"}:
             return False
-        found.status, found.stop, found.exit_code = "stopped", False, 130
-        found.ended = self.now
+        self._ended_unrun(found, None)
         return True
+
+    def _ended_unrun(self, found: _Job, error: JobFailure | None) -> None:
+        found.status, found.stop, found.exit_code = "stopped", False, 130
+        found.ended, found.error, found.asked, found.approval = self.now, error, None, None
+
+    def wait(self, job: int, approval: ApprovalRequest) -> bool:
+        found = self._jobs[job]
+        if found.stop:
+            self.stopped(job)
+            return False
+        found.status, found.asked = "waiting", approval
+        return True
+
+    def approve(self, job: int, request: str, approval: Approval) -> bool:
+        found = self._jobs[job]
+        asked = found.asked
+        if asked is None or asked.id != request or asked.expires <= self.now or found.stop:
+            return False
+        found.status, found.asked, found.approval, found.due = "queued", None, approval, None
+        return True
+
+    def reject(self, job: int) -> bool:
+        found = self._jobs[job]
+        if found.asked is None:
+            return False
+        self._ended_unrun(found, JobFailure("job_rejected", {}, 130))
+        return True
+
+    def take_approval(self, job: int) -> Approval | None:
+        found = self._jobs[job]
+        approval, found.approval = found.approval, None
+        return approval
+
+    def expire(self) -> tuple[int, ...]:
+        late = [j for j in self._jobs.values() if j.asked and j.asked.expires <= self.now]
+        for found in late:
+            self._ended_unrun(found, JobFailure("job_approval_expired", {}, 130))
+        return tuple(sorted(found.id for found in late))
 
     def stopped(self, job: int, error: JobFailure | None = None) -> None:
         found = self._jobs[job]
         if found.status == "finished":
             return
         found.status, found.stop, found.ended = "stopped", False, self.now
+        found.asked, found.approval = None, None
         found.exit_code = error.exit_code if error else (found.exit_code or 130)
         found.error = error or found.error
 
@@ -426,7 +474,7 @@ class InMemoryJobStore:
 
     def interrupt(self, job: int) -> None:
         found = self._jobs[job]
-        if found.status != "finished":
+        if found.status not in {"finished", "queued", "waiting"}:
             found.status, found.stop = "running", False
 
     def interrupted(self) -> tuple[QueuedJob, ...]:
@@ -435,8 +483,8 @@ class InMemoryJobStore:
 
     def restored(self, job: QueuedJob, *, exit_code: int, result: str) -> int:
         for found in self._jobs.values():
-            if found.status in {"queued", "running"}:
-                found.status, found.exit_code = "stopped", 130
+            if found.status in {"queued", "waiting", "running"}:
+                found.status, found.exit_code, found.asked = "stopped", 130, None
                 found.error = JobFailure("job_restored", {}, 130)
         number = job.id if job.id not in self._jobs else max(self._jobs) + 1
         self._jobs[number] = _Job(

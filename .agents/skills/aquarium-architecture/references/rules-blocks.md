@@ -70,6 +70,7 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 | `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | by need | the interface has a list whose order the user decides |
 | `dashboard` | `DashboardGrid`: an arrangeable dashboard with GridStack in one wrapper component, by pointer and by keyboard, every step announced; the layout per account as a document of the module `dashboard` (`type`, `edit`, `del layout`, DAT-07) | by need | the interface has a view whose tiles the user arranges |
 | `panes` | `PaneSplit`: resizable panes with splitpanes, the splitters named and moved by keyboard, the sizes kept in the browser, stacked on a narrow screen | by need | the interface has screens with list and detail or log and controls side by side |
+| `user-secrets` | the module `vault`: what a user signs in with at another service, per user and sealed for this user in the core database; the catalog commands `dir`, `edit` and `del user-secret`, the page "My access data" in the signed-in user's profile, and `ProjectParts.vault`, with which a module of the program opens the entry of the user it runs for (SEC-05) | by need | a function signs in at another service as the user it runs for, not as the program |
 
 `example-db` is no choice: the example's own table in the external database (`dir checksum-run`) and a reader of a
 foreign database by reflection are the reference for both (ARC-08); it goes with `example` in the setup step, or with
@@ -81,7 +82,8 @@ manifest; they are kept or removed by SET-05.
 **Why.** Larger programs share most of their needs, but not all of them. Shipping every block ready-made and removing
 the unused ones is faster and more consistent than building each from scratch. The two kinds put each decision where
 it can be made: whether sign-in needs a second factor or the program is installed as an app is the user's wish,
-whatever the program does; whether a view needs a dashboard follows from the functions, which the plan knows.
+whatever the program does; whether a view needs a dashboard or a function needs a user's own access data follows from
+the functions, which the plan knows.
 
 **Rejected alternatives.** "Generate blocks on demand": generated code differs from session to session; shipped blocks
 are tested in the template CI. "Tiers instead of blocks": tiers bundle needs that do not belong together. "Ask for

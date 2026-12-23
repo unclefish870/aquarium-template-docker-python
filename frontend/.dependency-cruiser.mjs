@@ -2,7 +2,7 @@
 // nor ESLint see, because each import is fine on its own.
 
 // The building blocks with a folder of their own under src/ (BLK-02).
-const BLOCKS = "api-docs|connections|dashboard|feedback|installable-app|outside|panes|sortable|two-factor";
+const BLOCKS = "api-docs|connections|dashboard|feedback|installable-app|outside|panes|sortable|two-factor|user-secrets";
 
 export default {
   forbidden: [

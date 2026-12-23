@@ -42,6 +42,7 @@ from app.entrypoints.web.wsgi import site
 from app.platform import request_ids
 from app.platform.once_run import LostCommit, Shape, run_once
 from app.platform.request_ids import Answer
+from app.platform.secrets import secrets_of_call
 
 # The methods that may change data; any other only reads (RFC 9110, safe methods).
 CHANGING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -59,6 +60,10 @@ class OnceMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         """Runs the request in one transaction, or gives the answer it had."""
+        with secrets_of_call():  # the first middleware: every line of the request is masked
+            return self._answered(request)
+
+    def _answered(self, request: HttpRequest) -> HttpResponseBase:
         if request.method not in CHANGING:
             return self.get_response(request)
         key = request_ids.key_of(request.headers.get(request_ids.HEADER))

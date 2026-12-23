@@ -66,6 +66,20 @@ class Job(models.Model):
     output_removed: models.BooleanField[bool, bool] = models.BooleanField(db_default=False)
     cpu_percent: models.FloatField[float | None, float | None] = models.FloatField(null=True)
     rss: models.BigIntegerField[int | None, int | None] = models.BigIntegerField(null=True)
+    # The question of a job that waits for an approval: its random ID, the message key below
+    # approval., the message's values, whether it needs an input, and until when it waits
+    request: models.TextField[str | None, str | None] = models.TextField(null=True)
+    question: models.TextField[str | None, str | None] = models.TextField(null=True)
+    question_params: models.JSONField[object | None, object | None] = models.JSONField(null=True)
+    needs_input: models.BooleanField[bool, bool] = models.BooleanField(db_default=False)
+    expires: models.DateTimeField[datetime | None, datetime | None] = models.DateTimeField(
+        null=True
+    )
+    # The approval until its run takes it: that there is one, the account (NULL in a terminal),
+    # the input, sealed
+    approved: models.BooleanField[bool, bool] = models.BooleanField(db_default=False)
+    approved_by: models.TextField[str | None, str | None] = models.TextField(null=True)
+    sealed_input = models.BinaryField(null=True)
 
     class Meta:
         """The table, its indexes and limits."""
@@ -86,10 +100,17 @@ class Job(models.Model):
         )
         constraints = (
             one_of("job", "way", WAYS),
-            one_of("job", "status", ("queued", "running", "stopped", "finished")),
+            one_of("job", "status", ("queued", "waiting", "running", "stopped", "finished")),
             one_of("job", "listed", (False, True)),
             one_of("job", "stop_requested", (False, True)),
             one_of("job", "output_removed", (False, True)),
+            one_of("job", "needs_input", (False, True)),
+            one_of("job", "approved", (False, True)),
+            models.CheckConstraint(
+                condition=~models.Q(status="waiting")
+                | models.Q(request__isnull=False, question__isnull=False, expires__isnull=False),
+                name="job_waiting_question",
+            ),
             between("job", "priority", -100, 100),
             between("job", "attempt", 1, None),
             between("job", "pid", 1, None),

@@ -1,10 +1,11 @@
 """Jobs and their items as `run`, `dir job` and `type job` show them (DAT-10)."""
 
+import secrets
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Literal
+from typing import Final, Literal
 
 from app.kernel.errors import BlockedError, DomainError, NotFoundError
 from app.kernel.exit_codes import ExitCode
@@ -17,6 +18,10 @@ class JobState(StrEnum):
     `queued` waits for the worker process (DAT-10); `interrupted` is a job whose process ended
     without finishing or stopping it, for example after `docker kill` or a crash; `failed` is a
     finished job with failed items or an exit code other than 0.
+
+    A job that waits for a person's approval is `queued` here too and carries the `approval` it
+    waits for (`JobSummary.shown_state` says `waiting`): the clients of the API know these six
+    states (UI-18).
     """
 
     QUEUED = "queued"
@@ -25,6 +30,12 @@ class JobState(StrEnum):
     STOPPED = "stopped"
     FAILED = "failed"
     FINISHED = "finished"
+
+
+# The state people see, and filter by, of a job that waits for an approval.
+WAITING: Final = "waiting"
+type ShownState = JobState | Literal["waiting"]
+SHOWN_STATES: tuple[str, ...] = (JobState.QUEUED, WAITING, *tuple(JobState)[1:])
 
 
 class ItemState(StrEnum):
@@ -138,6 +149,66 @@ class EndedRun:
     counts: Counts
 
 
+_REQUEST_BYTES = 16  # 128 bits of randomness, 22 characters
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRequest:
+    """The question a job waits with for a person's answer (DAT-10).
+
+    The job's state moves only through the store's methods: `wait` makes the job ask, `approve`,
+    `reject`, `cancel` and `expire` end the question, each in one conditional change.
+
+    Attributes:
+        id: The question's own ID, long and random, never a counter: an approval names it, so
+            that it never answers another question than the one its person read.
+        question: The key of the question below `approval.`.
+        params: The values of the question.
+        needs_input: The person has to enter something, which the question names.
+        expires: Until when it may be approved; afterward the job is stopped.
+    """
+
+    id: str
+    question: str
+    params: Mapping[str, ArgumentValue] = field(hash=False)
+    needs_input: bool
+    expires: datetime
+
+    @classmethod
+    def ask(
+        cls,
+        question: str,
+        params: Mapping[str, ArgumentValue],
+        *,
+        needs_input: bool,
+        now: datetime,
+        valid_for: timedelta,
+    ) -> ApprovalRequest:
+        """Makes a question with a new ID that waits for `valid_for`."""
+        request = secrets.token_urlsafe(_REQUEST_BYTES)
+        return cls(request, question, dict(params), needs_input, now + valid_for)
+
+    def check(self, job: int, request: str, given: str | None, now: datetime) -> None:
+        """Refuses an approval that does not fit this question.
+
+        Args:
+            job: The job that asks.
+            request: The ID of the question the person read.
+            given: What the person entered.
+            now: The current time.
+
+        Raises:
+            ApprovalRefusedError: It is for another question, comes too late, or the input is
+                missing.
+        """
+        if not secrets.compare_digest(request.encode(), self.id.encode()):
+            raise ApprovalRefusedError("job_request_changed", job=job)
+        if now >= self.expires:
+            raise ApprovalRefusedError("job_approval_late", job=job)
+        if self.needs_input and not given:
+            raise ApprovalRefusedError("job_input_missing", job=job)
+
+
 @dataclass(frozen=True, slots=True)
 class JobSummary:
     """One job in `dir job`.
@@ -159,6 +230,7 @@ class JobSummary:
         memory: Bytes in memory: now while it runs, at the peak once its process ended.
         started: When its process started last; `None` while it never ran.
         ended: When it ended; `None` while it waits or runs.
+        approval: The question it waits with for a person's approval; `None` for every other job.
     """
 
     id: int
@@ -176,6 +248,12 @@ class JobSummary:
     memory: int | None = None
     started: datetime | None = None
     ended: datetime | None = None
+    approval: ApprovalRequest | None = None
+
+    @property
+    def shown_state(self) -> ShownState:
+        """The state as people see it: `waiting` for a job that waits for an approval."""
+        return self.state if self.approval is None else WAITING
 
     def as_running(self) -> JobSummary:
         """The job as it shows while its process still holds it: running, no ending yet (DAT-10).
@@ -390,6 +468,7 @@ class QueuedJob:
         ended_at: When it ended.
         access: The access from outside that queued it (UI-18); it runs with what the access
             grants then, and the audit log names it.
+        approval: The question it waits with for a person's approval.
     """
 
     id: int
@@ -409,6 +488,7 @@ class QueuedJob:
     started: datetime | None = None
     ended_at: datetime | None = None
     access: str | None = None
+    approval: ApprovalRequest | None = None
 
     @property
     def share(self) -> str:
@@ -421,7 +501,9 @@ class QueuedJob:
         return self.state not in {JobState.QUEUED, JobState.RUNNING}
 
     def settled(self, running: Collection[int]) -> bool:
-        """Whether the job ended and its process let go of it (DAT-10).
+        """Whether nothing happens to the job by itself any more, and its process let go (DAT-10).
+
+        It ended, or it waits for a person's approval.
 
         A job process stores how the job ended and then still finishes its work, the lock of
         the job last; until then the job counts as running everywhere it is shown or awaited.
@@ -429,7 +511,7 @@ class QueuedJob:
         Args:
             running: The jobs whose process runs now (`QueueStore.running`).
         """
-        return self.ended and self.id not in running
+        return (self.ended or self.approval is not None) and self.id not in running
 
     def as_running(self) -> QueuedJob:
         """The job as it shows while its process still holds it: running, no ending yet."""
@@ -498,7 +580,8 @@ def state_of(stored: str, *, alive: bool, failed: int, exit_code: int | None = N
     """Returns the state of a job from its stored status and whether its process still runs.
 
     Args:
-        stored: `queued`, `running`, `stopped` or `finished`, as the job table holds it.
+        stored: `queued`, `waiting`, `running`, `stopped` or `finished`, as the job table holds
+            it; `waiting`, for an approval, counts as queued (`JobState`).
         alive: Whether a process holds the job's lock.
         failed: The number of failed items.
         exit_code: The exit code of a job that ended.
@@ -506,7 +589,7 @@ def state_of(stored: str, *, alive: bool, failed: int, exit_code: int | None = N
     Returns:
         The state.
     """
-    if stored == "queued":
+    if stored in {"queued", WAITING}:
         return JobState.QUEUED
     if stored == "running":
         return JobState.RUNNING if alive else JobState.INTERRUPTED
@@ -521,6 +604,14 @@ class JobNotFoundError(NotFoundError):
 
 class JobRunningError(BlockedError):
     """The job runs or waits in the queue; it cannot be continued or retried now."""
+
+
+class JobNotWaitingError(DomainError):
+    """`approve job` or `reject job` for a job that waits for no approval (any more)."""
+
+
+class ApprovalRefusedError(DomainError):
+    """The approval does not fit the job's question: another one, too late, or without input."""
 
 
 class JobNotRunningError(DomainError):
@@ -566,7 +657,8 @@ class QueueFigures:
     """The length of the queue and the run times of the jobs, for `/metrics` (LOG-13).
 
     Attributes:
-        waiting: Jobs in the queue, also those waiting for their next attempt.
+        waiting: Jobs in the queue, also those waiting for their next attempt, not those that wait
+            for an approval.
         running: Jobs that run now.
         runs: The run times per command.
     """

@@ -166,6 +166,7 @@ from app.modules.dashboard.adapters.tinydb_layouts import TinyDbLayouts
 
 # aquarium:end block dashboard
 from app.modules.jobs import (
+    ApproveJob,
     ContJob,
     Counts,
     JobEnding,
@@ -176,6 +177,7 @@ from app.modules.jobs import (
     Policy,
     QueueFigures,
     ReadOutput,
+    RejectJob,
     RunItems,
     ShowJob,
     StopJob,
@@ -185,7 +187,7 @@ from app.modules.jobs import (
 )
 from app.modules.jobs.adapters.child_processes import ChildJobProcesses
 from app.modules.jobs.adapters.container_capacity import ContainerCapacity
-from app.modules.jobs.adapters.django_jobs import DjangoJobStore
+from app.modules.jobs.adapters.django_jobs import INPUT_PURPOSE, DjangoJobStore
 from app.modules.jobs.adapters.django_output import DjangoJobOutput
 from app.modules.jobs.adapters.signals import SignalInterruption
 from app.modules.jobs.application.slots import MAX_JOBS
@@ -285,6 +287,19 @@ from app.modules.transfer.adapters.config_exports import FOLDER as EXPORTS
 from app.modules.transfer.adapters.config_exports import ConfigExports
 from app.modules.transfer.adapters.config_uploads import FOLDER as UPLOADS
 from app.modules.transfer.adapters.config_uploads import ConfigUploads
+
+# aquarium:begin block user-secrets
+from app.modules.vault import (
+    DeleteUserSecret,
+    EditUserSecret,
+    ListUserSecrets,
+    SecretVault,
+    VaultSettings,
+    checked_secret_need,
+)
+from app.modules.vault.adapters.django_user_secrets import DjangoUserSecretStore
+
+# aquarium:end block user-secrets
 from app.platform import (
     cache_store,
     database_owner,
@@ -325,7 +340,7 @@ from app.platform.event_table import (
 )
 from app.platform.file_cache import FileCache
 from app.platform.files import Document, parse_json, read_yaml
-from app.platform.gateways.file_gateway import Area, StaleParts
+from app.platform.gateways.file_gateway import Area, StagedToolFiles, StaleParts
 from app.platform.gateways.file_gateway import areas as file_areas
 from app.platform.gateways.file_gateway.remote import Backend, RemoteStore, remote_areas
 from app.platform.gateways.file_gateway.sftp import CAPABILITIES as SFTP_CAPABILITIES
@@ -715,7 +730,12 @@ class Bootstrap:
         parts.wired.account_documents.append(_wire_dashboard(actions, parts, layouts))
         # aquarium:end block dashboard
         _wire_setting_files(actions, parts, exports, uploads, downloads)
-        jobs = DjangoJobStore(parts.files.below(parts.files.relative(paths.locks)), _now)
+        jobs = DjangoJobStore(
+            parts.files.below(parts.files.relative(paths.locks)),
+            _now,
+            parts.sealer(INPUT_PURPOSE),
+            parts.registry.add_for_call,
+        )
         output = DjangoJobOutput()
         activity = DjangoActivity()
         server = _server(paths, parts.settings)
@@ -754,6 +774,8 @@ class Bootstrap:
             "stop_job": StopJob(jobs, jobs),
             "cont_job": ContJob(tasks, jobs),
             "retry_job": ContJob(tasks, jobs),
+            "approve_job": ApproveJob(jobs, jobs, _now),
+            "reject_job": RejectJob(jobs, jobs),
         }
         undo_log = django_undo_log.DjangoUndoLog(_now)
         originals = local_originals.LocalOriginals(parts.areas, settings.protection.originals)
@@ -785,10 +807,12 @@ class Bootstrap:
             runner=runner,
             directory=directory,
             tools=ToolRunner(settings.tools.timeout_seconds, self._environ),
+            tool_files=StagedToolFiles(scratch.places(paths)),
             protect=ProtectChange(undo_log, originals),
             now=_now,
             connections=services,
             external_db=external_db,  # aquarium:block external-db
+            vault=_wire_vault(actions, parts),  # aquarium:block user-secrets
         )
         for wire in wiring.WIRINGS:  # the program's own modules (src/app/wiring.py)
             wire(project)
@@ -866,6 +890,7 @@ class Bootstrap:
         )
         after_restore: list[Callable[[], object]] = [
             lambda: django_setup.migrate_restored(database.migration_lock),
+            jobs.stop_restored,
             # What the processes keep in memory belonged to the data before (DAT-18).
             versions.jump,
             # The restored data is migrated to this version now: no update at the next start.
@@ -1250,6 +1275,7 @@ EXPORT_PAGE = 1000
 # in app_config.yaml and its group in settings.xml have that name, its keys are `<module>.<name>`.
 MODULE_SETTINGS: Mapping[str, type] = {
     "connections": ConnectionsSettings,
+    "vault": VaultSettings,  # aquarium:block user-secrets
     **wiring.SETTINGS,
 }
 # The model files of the modules' tables in the external database (DAT-13); a new revision
@@ -1271,6 +1297,7 @@ DJANGO_APPS: tuple[str, ...] = (
     "app.modules.schedules.adapters.apps.SchedulesConfig",
     "app.modules.system.adapters.apps.SystemConfig",
     "app.modules.protection.adapters.apps.ProtectionConfig",
+    "app.modules.vault.adapters.apps.VaultConfig",  # aquarium:block user-secrets
     *wiring.DJANGO_APPS,
     "app.platform.reference.apps.ReferenceConfig",
     "app.entrypoints.web.apps.WebConfig",
@@ -2076,6 +2103,46 @@ _PROBE_WAIT = 5.0
 _PROBE_THREADS = 8
 
 
+def _django_ready(parts: _Parts) -> Callable[[], None]:
+    """Sets Django up for the stores that need it, once a command of the program runs."""
+
+    def ready() -> None:
+        app = parts.wired.app
+        if app is not None:  # always, once a command runs
+            DjangoInterface.ready(app)
+
+    return ready
+
+
+# aquarium:begin block user-secrets
+def _wire_vault(actions: dict[str, Callable[..., object]], parts: _Parts) -> SecretVault:
+    """Adds the users' own secrets (SEC-05); returns the vault the program's modules open.
+
+    Raises:
+        ConfigError: A name in `vault.needs` is not valid, or lacks the texts that tell a user
+            what it is (`user_secrets.name.<need>`, `user_secrets.purpose.<need>`).
+    """
+    needs = {}
+    for name, need in parts.settings.modules.of(VaultSettings).needs.items():
+        try:
+            needs[name] = checked_secret_need(name, login=need.login)
+        except AppError:
+            raise _invalid(f"vault.needs.{name}", "name") from None
+        for text in (f"user_secrets.name.{name}", f"user_secrets.purpose.{name}"):
+            if not parts.translator.has(text):
+                raise _invalid(f"vault.needs.{name}", f"no text {text}")
+    store = DjangoUserSecretStore(
+        _django_ready(parts), parts.sealer("user-secrets"), parts.registry.add_for_call
+    )
+    actions |= {
+        "dir_user-secret": ListUserSecrets(needs, store),
+        "edit_user-secret": EditUserSecret(needs, store, _now),
+        "del_user-secret": DeleteUserSecret(needs, store),
+    }
+    return SecretVault(needs, store)
+
+
+# aquarium:end block user-secrets
 def _wire_connections(
     actions: dict[str, Callable[..., object]],
     parts: _Parts,
@@ -2092,12 +2159,7 @@ def _wire_connections(
     settings = parts.settings.modules.of(ConnectionsSettings)
     needs = _needs(settings, parts.translator)
     secrets, files = parts.secrets, parts.files
-
-    def ready() -> None:
-        app = parts.wired.app
-        if app is not None:  # always, once a command runs
-            DjangoInterface.ready(app)
-
+    ready = _django_ready(parts)
     sealer = parts.sealer("connections")
     outside = HttpOutside()
     connections = Connections(
@@ -2164,18 +2226,19 @@ def _remote_store(
             f"external_paths.{name}.connection",
             f"names no file server of connections.needs: {external.connection}",
         )
-    folder = external.folder
 
     def values() -> Reach:
         return connections.reach(need.name, need=need.name)
 
-    def build(reach: Reach) -> RemoteStore:
-        if need.kind == "webdav":
-            return WebdavStore(caller_of(reach), reach.base_url, folder)
-        return SftpStore(sftp_target(reach), folder)
-
     capabilities = WEBDAV_CAPABILITIES if need.kind == "webdav" else SFTP_CAPABILITIES
-    return capabilities, Backend(values, build)
+    return capabilities, Backend(values, functools.partial(_file_server, external.folder))
+
+
+def _file_server(folder: str, reach: Reach) -> RemoteStore:
+    """The store of a folder on a file server, for the values of its connection."""
+    if reach.kind == "webdav":
+        return WebdavStore(caller_of(reach), reach.base_url, folder)
+    return SftpStore(sftp_target(reach), folder)
 
 
 def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, Need]:

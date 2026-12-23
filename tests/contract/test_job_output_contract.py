@@ -14,7 +14,7 @@ from app.modules.jobs.adapters.django_output import DjangoJobOutput
 from app.platform.config_files import ConfigFiles
 from app.platform.database import Database
 from app.platform.orm import stored_datetime
-from databases import core_database, live
+from databases import REGISTER, SEALER, core_database, live
 from fakes.jobs import InMemoryJobOutput, InMemoryJobStore
 
 NOW = datetime(2026, 10, 29, 12, tzinfo=UTC)
@@ -37,9 +37,9 @@ def make(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[[int], Stor
             store = InMemoryJobStore()
             return store, InMemoryJobOutput(store, kept)
         _database(tmp_path)
-        return DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: NOW), DjangoJobOutput(
-            kept
-        )
+        return DjangoJobStore(
+            ConfigFiles(tmp_path).below("locks"), lambda: NOW, SEALER, REGISTER
+        ), DjangoJobOutput(kept)
 
     return made
 
@@ -90,7 +90,7 @@ def test_lines_of_a_job_that_is_gone_are_dropped(make: Callable[[int], Stores]) 
 
 def test_the_output_of_jobs_that_ended_long_ago_goes_and_says_so(tmp_path: Path) -> None:
     database = _database(tmp_path)
-    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: NOW)
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: NOW, SEALER, REGISTER)
     output = DjangoJobOutput()
     old, recent, running = _job(store), _job(store), _job(store)
     for job in (old, recent, running):

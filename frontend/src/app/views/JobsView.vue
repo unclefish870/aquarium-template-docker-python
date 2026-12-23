@@ -15,7 +15,7 @@ import StatusBadge from "../../components/StatusBadge.vue";
 import ExportButton from "../../transfer/ExportButton.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
-import { BADGE, type JobState, progress, continuable, retryable, STATES, stoppable, useJobList, what } from "../jobs";
+import { BADGE, type ShownState, progress, continuable, retryable, shownState, STATES, stoppable, useJobList, what } from "../jobs";
 import { useJobActions } from "../job-actions";
 import { sessionQuery, useTexts } from "../session";
 import { vScrollable } from "../../components/scrolling";
@@ -40,7 +40,7 @@ const text = (name: string) => {
 };
 const state = computed(() => {
   const given = text("state");
-  return STATES.includes(given as JobState) ? (given as JobState) : undefined;
+  return STATES.includes(given as ShownState) ? (given as ShownState) : undefined;
 });
 const hour = computed(() => {
   const after = text("ended_after");
@@ -143,8 +143,8 @@ function forgetHour(): void {
             </td>
             <td>
               <StatusBadge
-                :tone="BADGE[job.state]"
-                :label="t(`jobs.state.${job.state}`)"
+                :tone="BADGE[shownState(job)]"
+                :label="t(`jobs.state.${shownState(job)}`)"
                 dot
                 :pulse="job.state === 'running'"
               />

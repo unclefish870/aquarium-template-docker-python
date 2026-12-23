@@ -29,10 +29,10 @@ import threading
 import time
 from collections.abc import Buffer, Callable, Collection, Generator, Hashable, Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import BinaryIO, Protocol
+from typing import Any, BinaryIO, Protocol
 
 from app.kernel.errors import AdapterError, AppError, PathNotAllowedError
 from app.kernel.files import (
@@ -133,9 +133,13 @@ class RemoteStore(Protocol):
 class Backend[Values: Hashable]:
     """The store of an area for the connection's values now, built again when they change.
 
+    A task handed to a worker process of the pool is pickled (`jobs.executor` as `process`); the
+    backend takes the values of that moment along, or the refusal of a connection that is not set
+    up, and the worker process builds a store of its own.
+
     Args:
         values: The connection's values now; read at each use.
-        build: Builds the store for those values.
+        build: Builds the store for those values; a function of a module, for the pickling.
     """
 
     def __init__(
@@ -155,6 +159,32 @@ class Backend[Values: Hashable]:
                 self._store = self._build(key)
                 self._key = key
             return self._store
+
+    def __getstate__(self) -> dict[str, Any]:
+        """What a worker process gets: the values of this moment, never the store or the lock."""
+        try:
+            fixed = _Fixed(self._values())
+        except AppError as error:
+            fixed = _Fixed(refusal=(type(error), error.message_key, error.params))
+        return {"values": fixed, "build": self._build}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        """Rebuilt in a worker process, with the values it was handed."""
+        self.__init__(state["values"], state["build"])  # type: ignore[misc]  # a new one of its own
+
+
+@dataclass(frozen=True, slots=True)
+class _Fixed[Values: Hashable]:
+    """The connection's values as a worker process got them, or why there were none."""
+
+    values: Values | None = field(default=None, repr=False)
+    refusal: tuple[type[AppError], str, dict[str, object]] | None = None
+
+    def __call__(self) -> Values:
+        if self.refusal is not None:
+            kind, key, params = self.refusal
+            raise kind(key, **params)
+        return self.values  # type: ignore[return-value]  # set without a refusal
 
 
 # For an entry of `external_paths` by its name: what its protocol can do, and its store. The wiring

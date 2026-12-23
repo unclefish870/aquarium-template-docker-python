@@ -1,4 +1,4 @@
-// Stop, continue and repeat a job (DAT-10): the call, its message through notify() (UI-07), busy while it runs, and
+// Stop, continue, repeat, approve and reject a job (DAT-10): the call, its message through notify() (UI-07), busy while it runs, and
 // the lists and the job read again afterward, also when the call failed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useJobActions } from "../../src/app/job-actions";
@@ -10,6 +10,8 @@ const mocked = vi.hoisted(() => ({
   stopJob: vi.fn(),
   contJob: vi.fn(),
   retryJob: vi.fn(),
+  approveJob: vi.fn(),
+  rejectJob: vi.fn(),
 }));
 
 vi.mock("@pinia/colada", () => ({ useQueryCache: () => mocked.cache }));
@@ -17,6 +19,8 @@ vi.mock("../../src/api/generated", () => ({
   stopJob: mocked.stopJob,
   contJob: mocked.contJob,
   retryJob: mocked.retryJob,
+  approveJob: mocked.approveJob,
+  rejectJob: mocked.rejectJob,
 }));
 vi.mock("../../src/app/feedback", () => ({
   useFeedback: () => ({ notify: mocked.notify }),
@@ -40,10 +44,33 @@ beforeEach(() => {
 
 describe("job actions", () => {
   it("stop a job and say the state it reached", async () => {
-    mocked.stopJob.mockResolvedValue({ state: "stopping" });
+    mocked.stopJob.mockResolvedValue({ state: "running", approval: null });
     await useJobActions().stop(7);
     expect(mocked.stopJob).toHaveBeenCalledWith({ job: 7 });
-    expect(mocked.notify).toHaveBeenCalledWith('jobs.stop.stopping {"job":7}');
+    expect(mocked.notify).toHaveBeenCalledWith('jobs.stop.running {"job":7}');
+  });
+
+  it("say of a job that waited for an approval that it no longer does", async () => {
+    mocked.stopJob.mockResolvedValue({ state: "queued", approval: { id: "q" } });
+    await useJobActions().stop(7);
+    expect(mocked.notify).toHaveBeenCalledWith('jobs.stop.waiting {"job":7}');
+  });
+
+  it("approve the question that was read, with an input only where it asks for one", async () => {
+    mocked.approveJob.mockResolvedValue(undefined);
+    const actions = useJobActions();
+    await actions.approve(5, "q1");
+    expect(mocked.approveJob).toHaveBeenLastCalledWith({ job: 5, request: "q1" });
+    await actions.approve(5, "q2", "a.txt");
+    expect(mocked.approveJob).toHaveBeenLastCalledWith({ job: 5, request: "q2", input: "a.txt" });
+    expect(mocked.notify).toHaveBeenLastCalledWith('jobs.approved {"job":5}');
+  });
+
+  it("reject a job and say so", async () => {
+    mocked.rejectJob.mockResolvedValue(undefined);
+    await useJobActions().reject(6);
+    expect(mocked.rejectJob).toHaveBeenCalledWith({ job: 6 });
+    expect(mocked.notify).toHaveBeenCalledWith('jobs.rejected {"job":6}');
   });
 
   it("continue a job and say so", async () => {

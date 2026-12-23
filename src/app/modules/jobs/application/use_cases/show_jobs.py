@@ -12,11 +12,13 @@ from app.modules.jobs.application.ports.output_store import OutputStore
 from app.modules.jobs.application.ports.queue_store import QueueStore
 from app.modules.jobs.domain.job import (
     FAILURES_SHOWN,
+    WAITING,
     JobDetails,
     JobList,
     JobNotFoundError,
     JobOutput,
     JobState,
+    ShownState,
 )
 
 
@@ -44,7 +46,7 @@ class ListJobs:
         """Runs `dir job`.
 
         Args:
-            status: Only jobs in this state.
+            status: Only jobs in this state; `waiting` for those that wait for an approval.
             schedule: Only the runs of this schedule, its history.
             reverse: Oldest first.
             limit: At most this many jobs.
@@ -59,7 +61,9 @@ class ListJobs:
         Raises:
             InvocationError: The cursor or a time is not valid.
         """
-        state = JobState(status) if status else None
+        state: ShownState | None = None
+        if status:
+            state = WAITING if status == WAITING else JobState(status)
         start = position(after, int)
         jobs = self._store.jobs(
             state,

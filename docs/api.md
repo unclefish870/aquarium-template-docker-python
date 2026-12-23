@@ -217,7 +217,8 @@ through an access from outside or MCP: these commands answer `403` to a bearer t
 The API only grows: a new endpoint, a new optional argument, a new field in an answer. Removing or renaming something,
 making an argument required or narrowing what it takes waits for `/api/v2/`. The fast gate holds this:
 `scripts/api_stability.py` compares `docs/openapi.json` with the one of the last stable version (the newest tag
-`vX.Y.Z` from `v1.0.0` on) with oasdiff, and a change oasdiff rates breaking fails; in 0.x there is nothing to compare
+`vX.Y.Z` from `v1.0.0` on) with oasdiff, and a change oasdiff rates breaking fails, except a new field in an answer: a
+client ignores the fields it does not know. In 0.x there is nothing to compare
 yet.
 
 <!-- aquarium:end block external-access -->
@@ -330,6 +331,12 @@ process measured them once a minute: memory, the stage of the emergency mode, jo
 `GET /api/v1/jobs/7` tells the job's state (`queued`, `running`, then `finished`, `failed`, `stopped` or `interrupted`)
 and, once it ended, the command's `result` as `--json` writes it, or its `error`; poll it with `If-None-Match`. A dry
 run answers at once with `200`. `POST /api/v1/stop/job` stops a job.
+
+A job that asked for a person's approval keeps the state `queued` and has `approval` filled: the ID of the question, its
+text's key and values, whether it `needs_input`, and when it `expires`. `POST /api/v1/approve/job` with `job`, `request`
+(that ID) and `input` where it is needed lets it go on; `POST /api/v1/reject/job` stops it. An approval for another
+question or after its time answers `422`. Both need a signed-in person: an access from outside sees that a job waits and
+never answers it.
 
 `GET /api/v1/jobs/7/output` returns what the job's process wrote, line by line with its stream (`stdout`, `stderr`),
 oldest first, and `last`; pass `last` as `after` while the job runs. `dropped` counts older lines that are no longer

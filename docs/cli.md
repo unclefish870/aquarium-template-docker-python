@@ -53,8 +53,11 @@ The verbs the commands of this program use, from the fixed verbs of the CLI and 
 | `stop` | cancel a running job |
 | `cont` | continue a job |
 | `retry` | retry the failed items of a job |
+| `approve` | approve what waits for a decision |
+| `reject` | reject what waits for a decision |
 | `undo` | reverse the changes of a job |
 | `check` | check objects against their rules without changing them |
+| `archive` | take an object out of everyday use |
 | `run` | start a defined task as a job |
 | `new` | create an object |
 | `ren` | rename an object |
@@ -728,7 +731,7 @@ List the jobs.
 Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; cont job continues it.
 
 ```text
-aquarium dir job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--limit <integer>] [--after <text>] [--ended-after <text>] [--ended-before <text>]
+aquarium dir job [--status queued|waiting|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--limit <integer>] [--after <text>] [--ended-after <text>] [--ended-before <text>]
 ```
 
 | Argument | Meaning |
@@ -746,6 +749,7 @@ Examples:
 ```text
 aquarium dir job
 aquarium dir job --status failed
+aquarium dir job --status waiting
 aquarium dir job --status failed --ended-after 2026-10-29T13:00 --ended-before 2026-10-29T14:00
 aquarium dir job --limit 5 --json
 aquarium dir job --limit 5 --after aQAAAAI0Mg
@@ -763,7 +767,7 @@ Export the jobs as CSV.
 Writes every row of dir job, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
-aquarium export job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--ended-after <text>] [--ended-before <text>]
+aquarium export job [--status queued|waiting|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--ended-after <text>] [--ended-before <text>]
 ```
 
 | Argument | Meaning |
@@ -892,6 +896,61 @@ Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `130`. Permission level: `op
 Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium retry job --help --json` shows the schema.
+
+### `approve job`
+
+Approve a job that waits.
+
+Approves the question a job waits with and puts the job back into the queue, where its command runs again with the approval. type job shows the question and its ID. An approval counts for one run; one for another question or after its time is refused. Who may run the job's command approves their own jobs, administrators and the terminal every job, never an access from outside or an AI agent.
+
+```text
+aquarium approve job <job> --request <text> [--input <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<job>` | the job number |
+| `--request` | the ID of the question, as type job shows it |
+| `--input` | what the question asks to enter; it is not shown or kept, but stays in the shell history |
+
+Examples:
+
+```text
+aquarium approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw
+aquarium approve job 3 --request 5vJ0cWcTgA0mQb2nZ8xKlw --input report.pdf
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium approve job --help --json` shows the schema.
+
+### `reject job`
+
+Reject a job that waits.
+
+Rejects the question a job waits with: the job is stopped, and nothing of it runs. cont job asks again. The same people may reject a job who may approve it.
+
+```text
+aquarium reject job <job>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<job>` | the job number |
+
+Examples:
+
+```text
+aquarium reject job 3
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium reject job --help --json` shows the schema.
 
 ### `undo job`
 
@@ -1027,6 +1086,33 @@ aquarium check file /data/files/report.pdf --json
 Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium check file --help --json` shows the schema.
+
+### `archive file`
+
+Move a file into the archive, once approved.
+
+Moves a file of /data/files into /data/files/archive. The job waits until a person approves it with approve job and types the file's name. An existing file is never replaced. Example command of the template, for work a person approves first.
+
+```text
+aquarium archive file <path>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<path>` | the file |
+
+Examples:
+
+```text
+aquarium archive file /data/files/report.pdf
+aquarium archive file /data/files/a.jpg --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium archive file --help --json` shows the schema.
 
 ### `run checksum`
 
@@ -1743,6 +1829,117 @@ Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium del access --help --json` shows the schema.
+
+### `dir user-secret`
+
+List what you stored to sign in elsewhere.
+
+Lists what you may store to sign in at other services (vault.needs in app_config.yaml), each with whether it is stored, its login name and when it was stored last, never the secret; an entry the program no longer asks for stays listed until you remove it. Every user sees only their own, administrators too; the terminal is no user and names one with --user. Never through an access from outside or MCP.
+
+```text
+aquarium dir user-secret [--user <text>] [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--user` | the user whose entries to list, only for the terminal |
+| `--limit` | show only this many entries |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir user-secret --user anna
+aquarium dir user-secret --user anna --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Output with `--json`: schema version 1; `aquarium dir user-secret --help --json` shows the schema.
+
+### `export user-secret`
+
+Export the list of your access data as CSV.
+
+Writes every row of dir user-secret, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> user-secrets.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export user-secret [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--user` | the user whose entries to list, only for the terminal |
+
+Examples:
+
+```text
+aquarium export user-secret --user anna
+aquarium export user-secret --user anna --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export user-secret --help --json` shows the schema.
+
+### `edit user-secret`
+
+Store or replace your access data for a service.
+
+Stores the password, token or key with which the program signs in at another service for you, and the login name if one goes with it; an entry that is there is replaced. The CLI asks for the secret without echo, or reads one line from standard input; it is kept encrypted with a key derived from the program's secret key, never shown again, and used only by functions that run for you. After a restore on another computer without web.backup_key it cannot be decrypted, and you store it again. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.
+
+```text
+aquarium edit user-secret <name> [--login <text>] [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | which entry, as dir user-secret lists it |
+| `--login` | the login name at the service; without it the stored one stays |
+| `(secret)` | the password, token or key, asked, never on the command line |
+| `--user` | the user it is for, only for the terminal |
+
+Examples:
+
+```text
+aquarium edit user-secret webmail --login anna@example.org --user anna
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit user-secret --help --json` shows the schema.
+
+### `del user-secret`
+
+Remove your access data for a service.
+
+Forgets the login name and the secret; functions that sign in at this service for you stop working until you store them again. It changes nothing at the service itself. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.
+
+```text
+aquarium del user-secret <name> [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | which entry, as dir user-secret lists it |
+| `--user` | the user whose entry to remove, only for the terminal |
+
+Examples:
+
+```text
+aquarium del user-secret webmail --user anna --dry-run
+aquarium del user-secret webmail --user anna --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del user-secret --help --json` shows the schema.
 
 ### `dir connection`
 

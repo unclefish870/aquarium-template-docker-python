@@ -1,9 +1,11 @@
 """scripts/migrations.py: an app's next Django migration, made in the dev container (DAT-04)."""
 
+from pathlib import Path
+
 import pytest
 
 import migrations as script
-from databases import set_up
+from databases import core_database
 
 
 def test_the_name_is_the_words_of_the_message() -> None:
@@ -24,6 +26,7 @@ def test_the_message_replaces_djangos_first_line_as_the_docstring() -> None:
     )
 
 
-def test_models_that_agree_with_their_migrations_make_none() -> None:
-    set_up()
+def test_models_that_agree_with_their_migrations_make_none(tmp_path: Path) -> None:
+    # `makemigrations` reads which migrations ran: never from what the test before left behind.
+    core_database(tmp_path / "core.sqlite")
     assert script.new("jobs", "Nothing changed") == []  # an app of the core, in every project

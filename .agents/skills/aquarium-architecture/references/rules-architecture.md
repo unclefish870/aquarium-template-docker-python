@@ -365,7 +365,8 @@ database or another kind of storage, comes only as an adapter behind its gateway
 SQLAlchemy, an area behind the port `FileArea`. There is never a direct path, a fast path, a special case or a fallback
 beside a gateway, neither for speed nor to save work. Local storage (`/data` and mounted shares) is the file gateway's
 own adapter (fsspec to list, boltons to write atomically, a walk that never follows a link); every remote target is an
-fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
+fsspec backend behind the same port (WebDAV and SFTP in `remote.py`, `webdav.py`, `sftp.py`). An external program gets
+the files of any area, and gives its results back, only through the gateway's port `ToolFiles` (SEC-02). A tool is built around, not into (a change inside only as the controlled exception of STK-08): subclasses and
 wrappers are fine; a private
 part of a package only with its version pinned exactly and a test that turns red with another version; code is copied
 only from a small helper package that has no wheel, never from the tool of a data world.

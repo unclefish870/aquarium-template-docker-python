@@ -350,6 +350,14 @@ export type ExternalMigrationReport = {
   applied: boolean;
 };
 
+export type FileArchived = {
+  schema_version: number;
+  path: string;
+  archived: string;
+  size: number;
+  changed: boolean;
+};
+
 export type FileCheck = {
   schema_version: number;
   path: string;
@@ -416,6 +424,13 @@ export type JobDetails = {
     memory: number | null;
     started: string | null;
     ended: string | null;
+    approval: {
+      id: string;
+      question: string;
+      params: Record<string, string | number | boolean | null>;
+      needs_input: boolean;
+      expires: string;
+    } | null;
   };
   arguments: Record<string, string | number | boolean | null>;
   failures: {
@@ -476,6 +491,13 @@ export type JobList = {
     memory: number | null;
     started: string | null;
     ended: string | null;
+    approval: {
+      id: string;
+      question: string;
+      params: Record<string, string | number | boolean | null>;
+      needs_input: boolean;
+      expires: string;
+    } | null;
   }[];
   next: string | null;
 };
@@ -543,6 +565,13 @@ export type JobStatus = {
     memory: number | null;
     started: string | null;
     ended: string | null;
+    approval: {
+      id: string;
+      question: string;
+      params: Record<string, string | number | boolean | null>;
+      needs_input: boolean;
+      expires: string;
+    } | null;
   };
   result: unknown;
   error: {
@@ -575,6 +604,13 @@ export type JobSummary = {
   memory: number | null;
   started: string | null;
   ended: string | null;
+  approval: {
+    id: string;
+    question: string;
+    params: Record<string, string | number | boolean | null>;
+    needs_input: boolean;
+    expires: string;
+  } | null;
 };
 
 export type LayoutReport = {
@@ -1069,6 +1105,32 @@ export type UploadInfo = {
   result: Record<string, string> | null;
 };
 
+export type UserSecretList = {
+  schema_version: number;
+  user: string;
+  secrets: {
+    name: string;
+    state: "missing" | "stored" | "unreadable" | "unused";
+    with_login: boolean;
+    login: string | null;
+    changed: string | null;
+  }[];
+  next: string | null;
+};
+
+export type UserSecretReport = {
+  schema_version: number;
+  user: string;
+  secret: {
+    name: string;
+    state: "missing" | "stored" | "unreadable" | "unused";
+    with_login: boolean;
+    login: string | null;
+    changed: string | null;
+  };
+  changed: boolean;
+};
+
 export type VerifyReport = {
   schema_version: number;
   name: string;
@@ -1162,6 +1224,20 @@ export const activityInput = z.object({
 });
 export type ActivityInput = z.infer<typeof activityInput>;
 
+export const approveJobInput = z.object({
+  job: z.number().int().min(0),
+  request: z.string(),
+  input: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ApproveJobInput = z.infer<typeof approveJobInput>;
+
+export const archiveFileInput = z.object({
+  path: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type ArchiveFileInput = z.infer<typeof archiveFileInput>;
+
 export const backupInput = z.object({
   dry_run: z.boolean().optional(),
 });
@@ -1240,6 +1316,14 @@ export const delUserInput = z.object({
 });
 export type DelUserInput = z.infer<typeof delUserInput>;
 
+export const delUserSecretInput = z.object({
+  name: z.string(),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type DelUserSecretInput = z.infer<typeof delUserSecretInput>;
+
 export const delWebhookInput = z.object({
   name: z.string(),
   dry_run: z.boolean().optional(),
@@ -1311,7 +1395,7 @@ export const dirFileInput = z.object({
 export type DirFileInput = z.infer<typeof dirFileInput>;
 
 export const dirJobInput = z.object({
-  status: z.enum(["queued", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
+  status: z.enum(["queued", "waiting", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
   schedule: z.string().optional(),
   reverse: z.boolean().optional(),
   limit: z.number().int().min(0).max(1000).optional(),
@@ -1345,6 +1429,13 @@ export const dirUserInput = z.object({
   after: z.string().optional(),
 });
 export type DirUserInput = z.infer<typeof dirUserInput>;
+
+export const dirUserSecretInput = z.object({
+  user: z.string().optional(),
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirUserSecretInput = z.infer<typeof dirUserSecretInput>;
 
 export const dirWebhookInput = z.object({
   limit: z.number().int().min(0).max(1000).optional(),
@@ -1415,6 +1506,15 @@ export const editUserInput = z.object({
 });
 export type EditUserInput = z.infer<typeof editUserInput>;
 
+export const editUserSecretInput = z.object({
+  name: z.string(),
+  login: z.string().optional(),
+  secret: z.string().min(1),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type EditUserSecretInput = z.infer<typeof editUserSecretInput>;
+
 export const errorsInput = z.object({
   errors: z.array(z.object({ kind: z.enum(["vue", "error", "rejection"]), message: z.string(), stack: z.string(), page: z.string() }).strict()).max(5),
 });
@@ -1482,7 +1582,7 @@ export const exportFileInput = z.object({
 export type ExportFileInput = z.infer<typeof exportFileInput>;
 
 export const exportJobInput = z.object({
-  status: z.enum(["queued", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
+  status: z.enum(["queued", "waiting", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
   schedule: z.string().optional(),
   reverse: z.boolean().optional(),
   ended_after: z.string().optional(),
@@ -1524,6 +1624,12 @@ export const exportUserInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type ExportUserInput = z.infer<typeof exportUserInput>;
+
+export const exportUserSecretInput = z.object({
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportUserSecretInput = z.infer<typeof exportUserSecretInput>;
 
 export const exportWebhookInput = z.object({
   dry_run: z.boolean().optional(),
@@ -1634,6 +1740,12 @@ export const newWebhookInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type NewWebhookInput = z.infer<typeof newWebhookInput>;
+
+export const rejectJobInput = z.object({
+  job: z.number().int().min(0),
+  dry_run: z.boolean().optional(),
+});
+export type RejectJobInput = z.infer<typeof rejectJobInput>;
 
 export const renRoleInput = z.object({
   name: z.string(),
@@ -1844,6 +1956,22 @@ export function activity(
   return api.call("GET", "/api/v1/activity", input, options);
 }
 
+/** approve a job that waits (`approve job`) */
+export function approveJob(
+  input: ApproveJobInput,
+  options?: CallOptions,
+): Promise<JobSummary> {
+  return api.call("POST", "/api/v1/approve/job", input, options);
+}
+
+/** move a file into the archive, once approved (`archive file`) */
+export function archiveFile(
+  input: ArchiveFileInput,
+  options?: CallOptions,
+): Promise<FileArchived | JobQueued> {
+  return api.call("POST", "/api/v1/archive/file", input, options);
+}
+
 /** back up the program's data (`backup`) */
 export function backup(
   input: BackupInput = {},
@@ -1938,6 +2066,14 @@ export function delUser(
   options?: CallOptions,
 ): Promise<AccountReport> {
   return api.call("DELETE", "/api/v1/del/user", input, options);
+}
+
+/** remove your access data for a service (`del user-secret`) */
+export function delUserSecret(
+  input: DelUserSecretInput,
+  options?: CallOptions,
+): Promise<UserSecretReport> {
+  return api.call("DELETE", "/api/v1/del/user-secret", input, options);
 }
 
 /** delete a webhook (`del webhook`) */
@@ -2052,6 +2188,14 @@ export function dirUser(
   return api.call("GET", "/api/v1/dir/user", input, options);
 }
 
+/** list what you stored to sign in elsewhere (`dir user-secret`) */
+export function dirUserSecret(
+  input: DirUserSecretInput = {},
+  options?: CallOptions,
+): Promise<UserSecretList> {
+  return api.call("GET", "/api/v1/dir/user-secret", input, options);
+}
+
 /** list the webhooks (`dir webhook`) */
 export function dirWebhook(
   input: DirWebhookInput = {},
@@ -2122,6 +2266,14 @@ export function editUser(
   options?: CallOptions,
 ): Promise<AccountReport> {
   return api.call("POST", "/api/v1/edit/user", input, options);
+}
+
+/** store or replace your access data for a service (`edit user-secret`) */
+export function editUserSecret(
+  input: EditUserSecretInput,
+  options?: CallOptions,
+): Promise<UserSecretReport> {
+  return api.call("POST", "/api/v1/edit/user-secret", input, options);
 }
 
 /** report errors of the interface (`errors`) */
@@ -2260,6 +2412,14 @@ export function exportUser(
   return api.call("POST", "/api/v1/export/user", input, options);
 }
 
+/** export the list of your access data as CSV (`export user-secret`) */
+export function exportUserSecret(
+  input: ExportUserSecretInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/user-secret", input, options);
+}
+
 /** export the webhooks as CSV (`export webhook`) */
 export function exportWebhook(
   input: ExportWebhookInput = {},
@@ -2385,6 +2545,14 @@ export function newWebhook(
   options?: CallOptions,
 ): Promise<WebhookReport> {
   return api.call("POST", "/api/v1/new/webhook", input, options);
+}
+
+/** reject a job that waits (`reject job`) */
+export function rejectJob(
+  input: RejectJobInput,
+  options?: CallOptions,
+): Promise<JobSummary> {
+  return api.call("POST", "/api/v1/reject/job", input, options);
 }
 
 /** rename a custom role (`ren role`) */
@@ -2696,6 +2864,8 @@ export const keys = {
     ["api", "dir_schedule", input] as const,
   dirUser: (input: DirUserInput = {}) =>
     ["api", "dir_user", input] as const,
+  dirUserSecret: (input: DirUserSecretInput = {}) =>
+    ["api", "dir_user-secret", input] as const,
   dirWebhook: (input: DirWebhookInput = {}) =>
     ["api", "dir_webhook", input] as const,
   events: (input: EventsInput = {}) =>
@@ -2757,6 +2927,28 @@ export interface CommandInfo {
 }
 
 export const commands = {
+  approveJob: {
+    command: "approve job",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--request", choices: [] }, { name: "--input", choices: [] }],
+  },
+  archiveFile: {
+    command: "archive file",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
   backup: {
     command: "backup",
     level: "admin",
@@ -2878,6 +3070,17 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  delUserSecret: {
+    command: "del user-secret",
+    level: "read",
+    grant: "own",
+    confirm: true,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
+  },
   delWebhook: {
     command: "del webhook",
     level: "admin",
@@ -2986,7 +3189,7 @@ export const commands = {
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--status", choices: ["queued", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
+    options: [{ name: "--status", choices: ["queued", "waiting", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
   },
   dirMetric: {
     command: "dir metric",
@@ -3031,6 +3234,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
+  dirUserSecret: {
+    command: "dir user-secret",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirWebhook: {
     command: "dir webhook",
@@ -3131,6 +3345,17 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--role", choices: [] }],
   },
+  editUserSecret: {
+    command: "edit user-secret",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--login", choices: [] }, { name: "--user", choices: [] }],
+  },
   exportAccess: {
     command: "export access",
     level: "read",
@@ -3228,7 +3453,7 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: false,
-    options: [{ name: "--status", choices: ["queued", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
+    options: [{ name: "--status", choices: ["queued", "waiting", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
   },
   exportMetric: {
     command: "export metric",
@@ -3295,6 +3520,17 @@ export const commands = {
     queued: true,
     schedulable: false,
     options: [],
+  },
+  exportUserSecret: {
+    command: "export user-secret",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
   },
   exportWebhook: {
     command: "export webhook",
@@ -3449,6 +3685,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--url", choices: [] }, { name: "--events", choices: [] }],
+  },
+  rejectJob: {
+    command: "reject job",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
   },
   renRole: {
     command: "ren role",

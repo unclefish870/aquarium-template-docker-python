@@ -16,9 +16,14 @@ from app.bootstrap import django_core
 from app.platform import django_setup, reference
 from app.platform.database import Database, reading
 from app.platform.meter import Meter
+from app.platform.sealed import Sealer
 from conftest import ROOT
 
 _TEMPLATE: list[Path] = []
+# Seals what a person enters with an approval, as the program's job table does.
+SEALER = Sealer(lambda: b"k" * 50, "job-input")
+# What the job table hands to the log's mask, for the tests that do not look at it.
+REGISTER = list[str]().append
 
 
 def live(path: Path) -> sqlite3.Connection:

@@ -178,11 +178,12 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `transfer.unfinished_hours` | whole number, at least 1 | `24` | hours an upload may get no piece before the clean-up removes it with its bytes | |
 | `protection.originals` | absolute path | `/data/originals` | copies of files before a job changes them, for `undo job` | |
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | |
-| `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused`, `audit_failed`, `audit_lost`, `account_cleanup_failed` | the events that send a notification | |
+| `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused`, `job_waiting`, `audit_failed`, `audit_lost`, `account_cleanup_failed` | the events that send a notification | |
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | seconds per service, and how long the program waits for them at its end | |
 | `connections.needs` | services by name | none | the services the program calls, written when it is built: what it does with each, the ways it may sign in, and the path that tells whether it answers (Connections, below) |
 | `connections.webhook_events` | list of log events | `job_finished`, `backup_created`, `backup_failed`, `schedule_failed`, `process_failed`, `memory_stage` | the only events a webhook may get; nothing else ever leaves through one |
 | `connections.deliveries_keep_days` | whole number, at least 1 | `7` | days ended deliveries of webhooks stay, for `type webhook` |
+| `vault.needs` | entries by name | none | what each user may store to sign in at another service (SEC-05), written when the program is built; `login: true` when a login name goes with the secret; the start requires the texts `user_secrets.name.<name>` and `user_secrets.purpose.<name>` | <!-- aquarium:block user-secrets --> |
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
 | `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow ([installation.md](installation.md#external-database)) | <!-- aquarium:block external-db --> |
 | `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container ([operations.md](operations.md)), or by the first visitor | |
@@ -295,7 +296,8 @@ external_paths:
 ```
 
 A server tells its free space only over SFTP; on WebDAV a large write is not checked against a reserve, and a file
-keeps the time the server gave it. A program never removes a whole folder there. An SFTP server must not replace a
+keeps the time the server gave it. A program never removes a whole folder there. A command that hands such a file to an
+external program needs room for a local copy of it ([data.md](data.md#what-config-holds)). An SFTP server must not replace a
 file on a plain rename, as the protocol asks and OpenSSH does. On one that does (`rclone serve sftp`, for example), of
 two writers that create the same new file at the same moment the later one wins. Some servers show a folder they may
 not read as empty instead of refusing it.

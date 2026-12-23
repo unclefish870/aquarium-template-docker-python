@@ -25,6 +25,7 @@
     "secret_again": "{name} (again):",
     "next_page": "More on the next page: --after {after}",
     "job_waiting": "Job {job} waits in the queue for other jobs; Ctrl+C takes it out.",
+    "job_asks": "Job {job} waits for an approval: {question}",
     "job_retry": "Job {job} failed and is tried again shortly (attempt {attempt}); Ctrl+C takes it out.",
     "restarted": "The command was interrupted and starts again (request ID {request_id}); a change it made already is not made twice.",
     "job_stopped": "Job {job} was stopped.",
@@ -177,6 +178,13 @@
         "path": "the file"
       }
     },
+    "archive_file": {
+      "summary": "move a file into the archive, once approved",
+      "description": "Moves a file of /data/files into /data/files/archive. The job waits until a person approves it with approve job and types the file's name. An existing file is never replaced. Example command of the template, for work a person approves first.",
+      "arguments": {
+        "path": "the file"
+      }
+    },
     "migrate_external": {
       "summary": "migrate the external database",
       "description": "Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. PostgreSQL and SQLite take a failed run back as a whole; MariaDB and MySQL keep what was done before the failure. The start does this itself on PostgreSQL and SQLite unless external_db.migrate is command."
@@ -223,6 +231,22 @@
     "retry_job": {
       "summary": "repeat the failed items of a job",
       "description": "Sets the failed items of a job back to pending and processes them again, together with any pending items.",
+      "arguments": {
+        "job": "the job number"
+      }
+    },
+    "approve_job": {
+      "summary": "approve a job that waits",
+      "description": "Approves the question a job waits with and puts the job back into the queue, where its command runs again with the approval. type job shows the question and its ID. An approval counts for one run; one for another question or after its time is refused. Who may run the job's command approves their own jobs, administrators and the terminal every job, never an access from outside or an AI agent.",
+      "arguments": {
+        "job": "the job number",
+        "request": "the ID of the question, as type job shows it",
+        "input": "what the question asks to enter; it is not shown or kept, but stays in the shell history"
+      }
+    },
+    "reject_job": {
+      "summary": "reject a job that waits",
+      "description": "Rejects the question a job waits with: the job is stopped, and nothing of it runs. cont job asks again. The same people may reject a job who may approve it.",
       "arguments": {
         "job": "the job number"
       }
@@ -453,6 +477,19 @@
       "summary": "export the accesses as CSV",
       "description": "Writes every row of dir access, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > accesses.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
+    "dir_user-secret": {
+      "summary": "list what you stored to sign in elsewhere",
+      "description": "Lists what you may store to sign in at other services (vault.needs in app_config.yaml), each with whether it is stored, its login name and when it was stored last, never the secret; an entry the program no longer asks for stays listed until you remove it. Every user sees only their own, administrators too; the terminal is no user and names one with --user. Never through an access from outside or MCP.",
+      "arguments": {
+        "user": "the user whose entries to list, only for the terminal",
+        "limit": "show only this many entries",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "export_user-secret": {
+      "summary": "export the list of your access data as CSV",
+      "description": "Writes every row of dir user-secret, with the same filters, as a CSV file: with commas, or with semicolons in a language that writes a decimal comma, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > user-secrets.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
     "dir_connection": {
       "summary": "list the services the program calls",
       "description": "Lists every service the program calls (connections.needs in app_config.yaml) and every named connection created for a multiple need, each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_<name>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.",
@@ -503,6 +540,24 @@
       "arguments": {
         "name": "the connection's name, as dir connection lists it",
         "secret": "the secret, asked, never on the command line"
+      }
+    },
+    "edit_user-secret": {
+      "summary": "store or replace your access data for a service",
+      "description": "Stores the password, token or key with which the program signs in at another service for you, and the login name if one goes with it; an entry that is there is replaced. The CLI asks for the secret without echo, or reads one line from standard input; it is kept encrypted with a key derived from the program's secret key, never shown again, and used only by functions that run for you. After a restore on another computer without web.backup_key it cannot be decrypted, and you store it again. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.",
+      "arguments": {
+        "name": "which entry, as dir user-secret lists it",
+        "login": "the login name at the service; without it the stored one stays",
+        "secret": "the password, token or key, asked, never on the command line",
+        "user": "the user it is for, only for the terminal"
+      }
+    },
+    "del_user-secret": {
+      "summary": "remove your access data for a service",
+      "description": "Forgets the login name and the secret; functions that sign in at this service for you stop working until you store them again. It changes nothing at the service itself. In the web interface you confirm your own password first. The terminal is no user and names one with --user. Never through an access from outside or MCP.",
+      "arguments": {
+        "name": "which entry, as dir user-secret lists it",
+        "user": "the user whose entry to remove, only for the terminal"
       }
     },
     "del_connection": {
@@ -973,6 +1028,8 @@
       "recorded": "Recorded: {sha256} ({time})",
       "found": "Now:      {sha256}"
     },
+    "archived": "{path} is now {archived}.",
+    "would_archived": "{path} would move to {archived}, once approved.",
     "exclusion": {
       "none": "There are no exclusions.",
       "made": "made by {owner} at {time}",
@@ -1003,6 +1060,7 @@
     "none": "There are no jobs.",
     "state": {
       "queued": "waiting",
+      "waiting": "waiting for approval",
       "running": "running",
       "interrupted": "interrupted",
       "stopped": "stopped",
@@ -1020,6 +1078,12 @@
     "failures": "Failed items:",
     "failure": "{item}: {message}",
     "error": "Error: {message}",
+    "waits_until": "Waits for an answer until {time}.",
+    "approve": "approve job {job} --request {request} approves it.",
+    "approve_input": "approve job {job} --request {request} --input \"…\" approves it.",
+    "reject": "reject job {job} rejects it.",
+    "approved": "Job {job} is approved and back in the queue.",
+    "rejected": "Job {job} is rejected and stopped.",
     "attempts": "Failed attempts before:",
     "attempt": "Attempt {attempt}, {time}: {message}",
     "output": "Output:",
@@ -1035,9 +1099,13 @@
     "stop": {
       "running": "Job {job} stops after the items it is working on.",
       "interrupted": "Job {job} is marked as stopped.",
-      "queued": "Job {job} is taken out of the queue."
+      "queued": "Job {job} is taken out of the queue.",
+      "waiting": "Job {job} is stopped; it no longer waits for an approval."
     },
     "hint_undo": "undo job {job} takes the changes back."
+  },
+  "approval": {
+    "archive_file": "Move {file} into the archive? Type the name of the file to approve it."
   },
   "undo": {
     "nothing": "Job {job} has no changes to undo.",
@@ -1087,6 +1155,7 @@
     "title": "{program}: {event}",
     "event": "{event}: {details}",
     "job_finished": "Job {job} ({task}) is {state}: {done} done, {skipped} skipped, {failed} failed, {pending} pending.",
+    "job_waiting": "Job {job} ({command}) waits for an approval.",
     "backup_failed": "The backup {backup} failed: {error}",
     "backup_created": "The backup {backup} was created: {files, plural, one {# file} other {# files}}.",
     "backup_restored": "The backup {backup} was restored; the state before is in {safety_backup}.",
@@ -1100,6 +1169,7 @@
     "name": {
       "unexpected_error": "unexpected error",
       "job_finished": "job ended",
+      "job_waiting": "job waits for approval",
       "backup_failed": "backup failed",
       "backup_created": "backup created",
       "backup_restored": "backup restored",
@@ -1221,6 +1291,13 @@
     "error_unknown": "No error has the ID {given}, or the event table no longer keeps it (log.events_keep_days).",
     "job_not_running": "Job {job} is not running; it is {state}.",
     "job_queued": "Job {job} waits in the queue already.",
+    "job_waiting": "Job {job} waits for an approval; approve job {job} or reject job {job} answers it.",
+    "job_not_waiting": "Job {job} waits for no approval; it was answered already, ended or never asked.",
+    "job_request_changed": "Job {job} asks another question by now; type job {job} shows it.",
+    "job_approval_late": "The time to approve job {job} is over.",
+    "job_input_missing": "Job {job} needs an input with its approval; the question says which.",
+    "job_rejected": "A person rejected the job; nothing of it ran.",
+    "job_approval_expired": "Nobody approved the job in time; nothing of it ran.",
     "job_restored": "Stopped by a restore: the job came back with the data of the backup and does not run by itself.",
     "job_running": "Job {job} is running. Stop it with stop job {job}, or wait until it ends.",
     "job_task_unknown": "Job {job} belongs to the task {task}, which this program version does not have.",
@@ -1266,6 +1343,7 @@
     "tool_failed": "The program {tool} failed (exit code {returncode}).",
     "tool_not_found": "The program {tool} is missing from the image.",
     "tool_output_invalid": "The program {tool} wrote output that this program does not understand.",
+    "tool_result_missing": "The program behind {path} ended without writing its result.",
     "tool_timeout": "The program {tool} did not finish within {seconds, plural, one {# second} other {# seconds}} and was stopped.",
     "tool_unusable": "The program {tool} is in the image but did not answer as expected when this program started; the log of the start names the reason.",
     "tool_unfit": "The program {tool} {version} in the image does not fit this program.",
@@ -1342,6 +1420,15 @@
     "access_expiry_twice": "Give either --days or --never, not both.",
     "access_days_invalid": "An access expires after 1 to {most, plural, one {# day} other {# days}}, not {days}; for longer, --never.",
     "access_for_other": "Every user creates their own accesses; nobody creates one for another user, administrators neither.",
+    "user_secret_need_invalid": "The name {name} in vault.needs is not valid: a lowercase letter, then lowercase letters, digits and _, at most 40.",
+    "user_secret_unknown": "The program asks for no access data named {name}.",
+    "user_secret_not_stored": "{user} stored no access data named {name}.",
+    "user_secret_for_other": "Every user stores and sees only their own access data, administrators too.",
+    "user_secret_needs_user": "This needs the access data {name} of a user, and the terminal is no user. Start it signed in, in the web interface.",
+    "user_secret_missing": "You have no usable access data for {name}. Store it in your profile on the page My access data, then try again.",
+    "user_secret_invalid": "This is no password, token or key: one line, not empty, at most {most} characters.",
+    "user_secret_login_invalid": "{name} needs a login name: one line, at most {most} characters.",
+    "user_secret_login_unused": "{name} has no login name, only a secret.",
     "schedule_not_granted": "The role of the schedule's owner does not allow {command}.",
     "role_unknown": "There is no role {role}.",
     "role_exists": "A role {role} exists already.",
@@ -1405,7 +1492,8 @@
     "document_only_preference": "Only import preference takes this over.",
     "approval_not_found": "No request has the ID {approval}.",
     "connection_host_key_invalid": "The host key of {connection} is not valid: --host-key only for an SFTP server, one line as ssh-keyscan shows it, for example ssh-ed25519 AAAA….",
-    "connection_secret_docker_only": "The private key of {connection} is a file: give it as the Docker secret connection_{connection}, never in the app."
+    "connection_secret_docker_only": "The private key of {connection} is a file: give it as the Docker secret connection_{connection}, never in the app.",
+    "approval_needed": "This has to be approved first."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -1426,6 +1514,8 @@
     "stop": "cancel a running job",
     "cont": "continue a job",
     "retry": "retry the failed items of a job",
+    "approve": "approve what waits for a decision",
+    "reject": "reject what waits for a decision",
     "hold": "hold back a schedule",
     "unhold": "let a held schedule run again",
     "undo": "reverse the changes of a job",
@@ -1438,7 +1528,8 @@
     "shell": "start the interactive shell",
     "mcp": "start the MCP server",
     "manage": "Django administration",
-    "check": "check objects against their rules without changing them"
+    "check": "check objects against their rules without changing them",
+    "archive": "take an object out of everyday use"
   },
   "web": {
     "skip": "Skip to the content",
@@ -1851,6 +1942,7 @@
       "no_jobs": "No job runs or waits.",
       "interrupted": "Interrupted jobs",
       "interrupted_hint": "These jobs ended without finishing, for example because the container stopped.",
+      "waiting": "Waiting for approval",
       "all_jobs": "All jobs",
       "backup": "Last backup",
       "last_backup": "{name}, made {time}, in {folder}",
@@ -1916,6 +2008,11 @@
       "stop": "Stop",
       "cont": "Continue",
       "retry": "Repeat the failed items",
+      "approve": "Approve",
+      "reject": "Reject",
+      "input": "Input",
+      "until": "Waits for an answer until {time}.",
+      "asks": "Waits for approval",
       "continued": "Job {job} is back in the queue.",
       "retried": "The failed items of job {job} run again.",
       "more": "Show older jobs",
@@ -2294,6 +2391,35 @@
       "selected": "Selected: copy it with the keyboard; the browser copies only over HTTPS.",
       "kind_connection": "MCP connection"
     },
+    "user_secrets": {
+      "title": "My access data",
+      "about": "What the program signs in with at other services for you. Only you see that an entry is there; the password, token or key is kept encrypted, is never shown again, not even to you or an administrator, and is used only for what you start yourself.",
+      "card": "The passwords, tokens and keys with which the program signs in at other services for you.",
+      "manage": "Manage access data",
+      "login": "Login name",
+      "secret": "Password, token or key",
+      "secret_help": "Never shown again after you store it.",
+      "changed": "Stored {time}",
+      "add": "Add",
+      "add_one": "Add {name}",
+      "replace": "Replace",
+      "replace_one": "Replace {name}",
+      "remove": "Remove",
+      "remove_one": "Remove {name}",
+      "save": "Store",
+      "save_question": "Store this for {name}? The program signs in with it for you from now on.",
+      "remove_title": "Remove the access data",
+      "remove_question": "Remove the access data for {name}? What signs in there for you stops working until you store it again.",
+      "failed": "Your access data could not be loaded.",
+      "state": {
+        "missing": "Not stored",
+        "stored": "Stored",
+        "unreadable": "Store it again",
+        "unused": "No longer used"
+      },
+      "unreadable_help": "It can no longer be read, for example after a restore on another computer.",
+      "unused_help": "The program no longer asks for it; you can remove it."
+    },
     "connections": {
       "title": "Connections",
       "about": "The services this program calls, as it was built, and the webhooks that tell other services when something happened. Every call goes only to the host of its address and never into the container itself; an address without TLS works, but its secret travels readable.",
@@ -2579,6 +2705,10 @@
         "accesses": {
           "title": "Accesses",
           "rule": "The list, the form of a new access with what stays closed from outside, and what the dialog shows once: each value to copy, closed only after the box that says it was kept."
+        },
+        "user_secrets": {
+          "title": "Access data of a user",
+          "rule": "What a user stores to sign in elsewhere: each entry with its purpose and state, the form to add or replace it, and removing it after a confirmation. A stored secret is never shown, only that it is there."
         },
         "connections": {
           "title": "Connections",
@@ -2877,6 +3007,21 @@
     "connection": "MCP connection",
     "origin": "from {origin}"
   },
+  "user_secrets": {
+    "none": "The program asks its users for no access data.",
+    "login": "as {login}",
+    "changed": "stored {time}",
+    "state": {
+      "missing": "not stored",
+      "stored": "stored",
+      "unreadable": "no longer readable, store it again",
+      "unused": "no longer used"
+    },
+    "stored": "The access data {name} of {user} was stored.",
+    "would_stored": "The access data {name} of {user} would be stored.",
+    "removed": "The access data {name} of {user} was removed.",
+    "would_removed": "The access data {name} of {user} would be removed."
+  },
   "connections": {
     "none": "The program calls no services outside it.",
     "none_set_up": "No connections are set up yet.",
@@ -3005,6 +3150,7 @@
   "mcp": {
     "queued": "Job {job} is queued. Ask type_job {job} in about {seconds, plural, one {# second} other {# seconds}}; it shows the result once the job ended.",
     "job_running": "The job has not ended yet; ask again in about {seconds, plural, one {# second} other {# seconds}}.",
+    "job_waiting": "The job waits for a person's approval; you cannot give it. Tell the user the question: they answer it in the web interface or with approve job in the terminal. Ask type_job again afterward.",
     "preview": "Nothing has changed yet: this is what would happen. Show it to the user, and call the tool again with yes: true to carry it out.",
     "export_too_large": "The file {file} has {size, plural, one {# byte} other {# bytes}}, more than the {maximum} an answer carries. Narrow the export with its options, or read the list page by page with its dir tool; the file waits a few minutes for the web interface or the CLI.",
     "export_gone": "The file {file} was handed over already or is removed; export again to get it.",

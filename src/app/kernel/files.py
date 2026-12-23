@@ -16,16 +16,20 @@ implementation to all of this.
 
 from collections.abc import Generator, Iterable
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from pathlib import PurePosixPath
-from typing import Annotated, BinaryIO, Protocol
+from pathlib import Path, PurePosixPath
+from typing import Annotated, BinaryIO, NewType, Protocol
 
 from app.kernel.errors import DomainError, NotFoundError
 from app.kernel.json_value import GROWS
 
 type FilePath = str | PurePosixPath
+
+# A file an external program can open: only the file gateway makes one (`ToolFiles`), so that a
+# wrapper, whose methods take nothing else, never gets the path of a file on a remote area (SEC-02).
+LocalFile = NewType("LocalFile", Path)
 
 
 class Reach(StrEnum):
@@ -248,4 +252,53 @@ class FileArea(Protocol):
 
     def healthy(self) -> bool:
         """Whether the area can be reached now; for the status and `/health`; never raises."""
+        ...
+
+
+@dataclass(slots=True)
+class ToolResultFile:
+    """Where a tool writes its result, and what became of it.
+
+    Attributes:
+        path: The local path the tool writes to; nothing is there yet.
+        written: What the area got; `None` until the `with` ended.
+    """
+
+    path: LocalFile
+    written: Written | None = field(default=None)
+
+
+class ToolFiles(Protocol):
+    """Files of the areas for external programs, which open only local paths (SEC-02).
+
+    The caller of a wrapper uses it the same way for every area: a file of a remote area is copied
+    to a private place and removed after the `with`, also after an error or a timeout.
+    """
+
+    def source(self, area: FileArea, path: FilePath) -> AbstractContextManager[LocalFile]:
+        """A file of an area as a local path, only to read and only inside the `with`.
+
+        Raises:
+            FileMissingError: The file does not exist, is a folder or a symbolic link.
+            AdapterError: `scratch_full`, no place has room for the copy.
+        """
+        ...
+
+    def result(
+        self, area: FileArea, path: FilePath, *, size: int, new_only: bool = False
+    ) -> AbstractContextManager[ToolResultFile]:
+        """A local path a tool writes to; its file enters the area when the `with` ends well.
+
+        Args:
+            area: The area the result belongs to.
+            path: The file there; an existing one is replaced in one step.
+            size: About how large the result gets at most, for the choice of the place.
+            new_only: Never replace an existing file.
+
+        Raises:
+            PathNotAllowedError: The area is read-only, or the name is not valid for a new file.
+            FileExistsAlreadyError: `new_only` and the file exists.
+            AdapterError: `scratch_full`, no place has room for `size`; `tool_result_missing`, the
+                tool left no regular file; `data_volume_full`, it does not fit into the area.
+        """
         ...

@@ -5,8 +5,17 @@ from datetime import timedelta
 
 import pytest
 
+from app.kernel.approval import Approval
 from app.kernel.events import Event
-from app.modules.jobs import JobExecutor, JobFailure, JobState, Policy, Supply, Usage
+from app.modules.jobs import (
+    ApprovalRequest,
+    JobExecutor,
+    JobFailure,
+    JobState,
+    Policy,
+    Supply,
+    Usage,
+)
 from app.modules.jobs.application import executor as executor_module
 from conftest import logged
 from fakes.jobs import Clock, FakeCapacity, FakeProcess, FakeProcesses, InMemoryJobStore
@@ -617,3 +626,65 @@ def test_run_one_yields_when_another_process_takes_an_interrupted_job() -> None:
 
     store.requeue = taken_meanwhile  # type: ignore[method-assign]  # the test replaces the method
     assert not executor.run_one(job_id, lambda: False, restarted=True)
+
+
+def _ask(store: InMemoryJobStore, processes: FakeProcesses, job: int) -> str:
+    """The job's process asks for an approval and ends (DAT-10)."""
+    request = ApprovalRequest.ask(
+        "backup", {}, needs_input=False, now=store.now, valid_for=timedelta(hours=1)
+    )
+    assert store.wait(job, request)
+    processes.started[job].used = (0.1, 1_000_000)
+    processes.started[job].end(6)
+    return request.id
+
+
+def test_a_job_that_asks_leaves_its_slot_and_teaches_nothing() -> None:
+    store, processes, _, executor = _setup()
+    asking, other = _backup(store, n=1), _backup(store, n=2)
+    executor.round()
+    assert executor.running == (asking,)
+    request = _ask(store, processes, asking)
+    executor.round()
+    assert executor.running == (other,)  # the waiting job holds no slot
+    assert store.demands(["backup"]) == {}  # asking says nothing about what the work needs
+    processes.started[other].end(0)
+    store.complete(other, status="finished", exit_code=0)
+    assert store.approve(asking, request, Approval("anna"))
+    executor.round()
+    assert executor.running == (asking,)
+
+
+def test_a_question_nobody_answered_ends_the_job(events: pytest.LogCaptureFixture) -> None:
+    store, processes, clock, executor = _setup()
+    job = _backup(store)
+    executor.round()
+    _ask(store, processes, job)
+    executor.round()
+    store.now += timedelta(hours=2)
+    executor.round()
+    assert store.summary(job).approval is not None  # type: ignore[union-attr]  # looked for once a minute
+    clock.now += executor_module.EXPIRE_SECONDS
+    executor.round()
+    expired = store.get(job)
+    assert expired is not None
+    assert (expired.state, expired.error) == (
+        JobState.STOPPED,
+        JobFailure("job_approval_expired", {}, 130),
+    )
+    entry = logged(events, Event.JOB_DECIDED)
+    assert (entry["job"], entry["decision"]) == (job, "expired")
+
+
+def test_a_command_line_without_serve_does_not_wait_for_an_approval() -> None:
+    store, processes, clock, executor = _setup()
+    job = _backup(store)
+
+    def ask(_seconds: float) -> None:
+        if job in processes.started and processes.started[job].code is None:
+            _ask(store, processes, job)
+
+    executor._sleep = ask
+    assert executor.run_one(job, lambda: False) == job
+    assert store.summary(job).approval is not None  # type: ignore[union-attr]  # the test made it, so it is there
+    assert clock.now == 0

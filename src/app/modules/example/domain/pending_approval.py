@@ -1,10 +1,11 @@
-"""A request waiting for a decision: the state machine for "a job waits for approval" (DAT-10).
+"""A request waiting for a decision, as data of the program with a state machine (DAT-10).
 
-A job ends; it has no state "waiting for a person". Work that needs a decision first (an order the
-supplier confirms with a code, a mail someone releases) is modeled as data of the program in two
-commands: `submit <object>` stores a `PendingApproval` and answers with its ID, `approve <object>
-<id>` (or `reject`) decides it, and only the approval queues the work as a job. This file is the
-reference for the rules of such a request, pure and without storage:
+One job that needs a person's approval asks through the platform (`archive_file.py`). A request that
+is itself something the program works with (several people decide, it is listed or changed while it
+waits, it waits for weeks) is modeled as data of the program in two commands: `submit <object>`
+stores a `PendingApproval` and answers with its ID, `approve <object> <id>` (or `reject`) decides
+it, and only the approval queues the work as a job. This file is the reference for the rules of such
+a request, pure and without storage:
 
 - the state moves only through the methods below, never from an argument: no command can set it;
 - which move leads from which state to which is data, not code (DAT-15): the rows of the table

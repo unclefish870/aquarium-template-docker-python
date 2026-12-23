@@ -41,6 +41,8 @@ STOP_POLL_SECONDS = 1.0
 KILL_WAIT_SECONDS = 5.0
 # How often what a running job uses now is measured and stored, for the job and status pages.
 LOAD_SECONDS = 5.0
+# How often the executor looks for questions nobody answered in time.
+EXPIRE_SECONDS = 60.0
 
 
 @dataclass(slots=True)
@@ -116,6 +118,7 @@ class JobExecutor:
         self._sleep = sleep
         self._running: list[_Running] = []
         self._demands: dict[str, Demand] = {}
+        self._expired: float | None = None
         self.waiting: tuple[int, str] | None = None
         """The job next in line and why it waits, `None` when nothing waits for room."""
 
@@ -182,6 +185,7 @@ class JobExecutor:
         self._watch()
         if self._paused():
             return
+        self._expire()
         while True:
             now = self._now()
             heads = self._queue.heads(now)
@@ -202,6 +206,15 @@ class JobExecutor:
                 return
             self.waiting = None
             self._start(taken)
+
+    def _expire(self) -> None:
+        """Stops the jobs that waited for an approval until their time was over (DAT-10)."""
+        now = self._clock()
+        if self._expired is not None and now - self._expired < EXPIRE_SECONDS:
+            return
+        self._expired = now
+        for job in self._queue.expire():
+            logger.warning(Event.JOB_DECIDED, extra={"job": job, "decision": "expired"})
 
     def run_one(
         self,
@@ -244,8 +257,9 @@ class JobExecutor:
                 ):
                     requeued = True
                     continue
-                if ran is None or waiting is None or waiting.state is not JobState.QUEUED:
-                    return _number(ran)
+                queued = waiting is not None and waiting.state is JobState.QUEUED
+                if ran is None or waiting is None or not queued or waiting.approval is not None:
+                    return _number(ran)  # it ended, or a person has to approve it first
                 if stop():
                     self._queue.cancel(job)
                     return _number(ran)
@@ -376,6 +390,8 @@ class JobExecutor:
         stored = self._queue.get(entry.job.id)
         if stored is None or stored.command != entry.job.command:
             return  # a restore put the backup's jobs in place; this number is another job now
+        if stored.approval is not None:
+            return  # it only asked for an approval: the work itself needs more
         cpu_seconds, max_rss = used
         seconds = max(0.0, self._clock() - entry.started)
         self._queue.record_usage(entry.job.id, Usage(cpu_seconds, max_rss, seconds))

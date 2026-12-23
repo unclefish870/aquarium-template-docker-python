@@ -27,16 +27,20 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 import file_servers
-from app.kernel.errors import AdapterError, PathNotAllowedError
+from app.kernel.errors import AdapterError, PathNotAllowedError, ToolExecutionError
 from app.kernel.files import (
     FileArea,
     FileExistsAlreadyError,
     FileMissingError,
     Reach,
     StorageCapabilities,
+    ToolFiles,
+    Written,
 )
-from app.platform.gateways.file_gateway import LocalArea
+from app.platform.gateways.file_gateway import LocalArea, StagedToolFiles
 from app.platform.gateways.file_gateway.remote import HEALTH_KEPT, RemoteArea, remote_capabilities
+from app.platform.scratch import Place
+from app.platform.tools import ToolRunner
 from fakes.folder_store import FolderStore
 
 MOMENT = datetime(2026, 11, 26, 9, 30, 15, tzinfo=UTC)
@@ -746,3 +750,121 @@ def test_the_capabilities_hold(storage: Storage, area: FileArea) -> None:
         assert _read(area, "target.bin") == b"0123456789"
         with pytest.raises(FileMissingError):
             area.info("a.bin")
+
+
+# Files for external programs (`ToolFiles`, SEC-02)
+
+CAT = Path("/bin/cat")
+SH = Path("/bin/sh")
+
+
+@pytest.fixture
+def staging(tmp_path: Path) -> Path:
+    """The private place of the local copies, empty before and after each test."""
+    return tmp_path / "staging"
+
+
+@pytest.fixture
+def tool_files(staging: Path) -> Iterator[ToolFiles]:
+    yield StagedToolFiles([Place(staging, keep_bytes=0, keep_share=0.0)])
+    assert not staging.exists() or list(staging.iterdir()) == []
+
+
+def test_a_tool_reads_a_file_of_any_area(
+    storage: Storage, area: FileArea, tool_files: ToolFiles, staging: Path
+) -> None:
+    area.write("in/Grüße 1.txt", b"content", modified=MOMENT)
+    with tool_files.source(area, "in/Grüße 1.txt") as file:
+        assert file.name == "Grüße 1.txt"
+        assert ToolRunner(10).run(CAT, ["--", file]).stdout == "content"
+        assert file.is_relative_to(staging) == (storage.reach is Reach.REMOTE)
+        if storage.reach is Reach.REMOTE:
+            assert stat.S_IMODE(file.parent.stat().st_mode) == 0o700
+            assert file.stat().st_mtime == area.info("in/Grüße 1.txt").modified.timestamp()
+    assert _read(area, "in/Grüße 1.txt") == b"content"
+
+
+def test_what_is_no_file_never_reaches_a_tool(area: FileArea, tool_files: ToolFiles) -> None:
+    area.make_folder("folder")
+    for path in ("missing.txt", "folder"):
+        with pytest.raises(FileMissingError), tool_files.source(area, path):
+            pytest.fail("a tool got it")
+    with pytest.raises(PathNotAllowedError), tool_files.source(area, "../outside"):
+        pytest.fail("a tool got it")
+
+
+def test_a_tool_s_result_enters_the_area_whole(area: FileArea, tool_files: ToolFiles) -> None:
+    area.write("out/a.txt", b"old")
+    with tool_files.result(area, "out/a.txt", size=100) as made:
+        ToolRunner(10).run(SH, ["-c", 'printf new > "$1"', "sh", made.path])
+        assert _read(area, "out/a.txt") == b"old"  # nothing of it before the end
+        before = made.written
+    assert before is None
+    assert made.written == Written(3, hashlib.sha256(b"new").hexdigest())
+    assert _read(area, "out/a.txt") == b"new"
+    assert _names(area, "out") == ["out/a.txt"]
+
+
+@pytest.mark.parametrize("script", ['printf half > "$1"; exit 3', 'printf half > "$1"; sleep 9'])
+def test_a_tool_that_fails_or_is_stopped_changes_nothing(
+    area: FileArea, tool_files: ToolFiles, script: str
+) -> None:
+    area.write("a.txt", b"old")
+    with (
+        pytest.raises(ToolExecutionError),
+        tool_files.source(area, "a.txt") as file,
+        tool_files.result(area, "a.txt", size=100) as made,
+    ):
+        ToolRunner(0.5).run(SH, ["-c", script, "sh", made.path, file])
+    assert _read(area, "a.txt") == b"old"
+    assert _names(area) == ["a.txt"]
+
+
+@pytest.mark.parametrize("script", ["true", 'mkdir "$1"', 'ln -s /etc/passwd "$1"'])
+def test_a_tool_that_leaves_no_file_is_an_error(
+    area: FileArea, tool_files: ToolFiles, script: str
+) -> None:
+    with (
+        pytest.raises(AdapterError) as raised,
+        tool_files.result(area, "a.txt", size=100) as made,
+    ):
+        ToolRunner(10).run(SH, ["-c", script, "sh", made.path])
+    assert (raised.value.message_key, raised.value.params) == (
+        "tool_result_missing",
+        {"path": "a.txt"},
+    )
+    assert _names(area) == []
+
+
+def test_a_result_the_area_would_refuse_is_refused_before_the_tool_runs(
+    storage: Storage, area: FileArea, tool_files: ToolFiles
+) -> None:
+    area.write("a.txt", b"old")
+    with (
+        pytest.raises(FileExistsAlreadyError),
+        tool_files.result(area, "a.txt", size=1, new_only=True),
+    ):
+        pytest.fail("the tool ran")
+    area.make_folder("folder")
+    for refusing, name in (
+        (area, "con.txt"),
+        (area, "new/con/a.txt"),
+        (area, "folder"),
+        (storage.make(writable=False), "b.txt"),
+    ):
+        with pytest.raises(PathNotAllowedError), tool_files.result(refusing, name, size=1):
+            pytest.fail("the tool ran")
+
+
+def test_a_result_that_would_eat_into_the_area_s_reserve_is_refused(
+    storage: Storage, area: FileArea, tool_files: ToolFiles
+) -> None:
+    if not area.capabilities.free_space:
+        return
+    with (
+        pytest.raises(AdapterError) as raised,
+        tool_files.result(storage.make(reserve=1 << 62), "a.bin", size=MEGABYTE) as made,
+    ):
+        made.path.write_bytes(b"x" * MEGABYTE)
+    assert raised.value.message_key == "data_volume_full"
+    assert _names(area) == []
