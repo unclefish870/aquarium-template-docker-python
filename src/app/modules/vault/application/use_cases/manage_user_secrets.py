@@ -225,4 +225,4 @@ def _owner(store: UserSecretStore, user: str | None, requester: Requester, comma
 
 def _fields(owner: str, name: str, requester: Requester) -> dict[str, object]:
     """The event's fields: whose entry, which, and who acted; never a login or secret (LOG-06)."""
-    return {"user": owner, "user_secret": name, "by": requester.account or "terminal"}
+    return {"user": owner, "need": name, "by": requester.account or "terminal"}

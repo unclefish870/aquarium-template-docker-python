@@ -27,7 +27,7 @@ from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.orm import stored_datetime
 from app.platform.sealed import Sealer
-from databases import SEALER, core_database, live, on_its_database, written
+from databases import REGISTER, SEALER, core_database, live, on_its_database, written
 from fakes.jobs import InMemoryJobStore
 
 
@@ -46,7 +46,10 @@ def make_store(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[[], S
         folder = tmp_path / f"store-{next(made)}"
         database = core_database(folder / "core.sqlite", folder)
         store = DjangoJobStore(
-            ConfigFiles(tmp_path).below("locks"), lambda: datetime(2026, 10, 22, tzinfo=UTC), SEALER
+            ConfigFiles(tmp_path).below("locks"),
+            lambda: datetime(2026, 10, 22, tzinfo=UTC),
+            SEALER,
+            REGISTER,
         )
         return on_its_database(store, database.path)
 
@@ -421,7 +424,10 @@ def test_a_held_job_cannot_be_held_twice(store: Store) -> None:
 def test_two_executors_never_take_the_same_job(tmp_path: Path) -> None:
     core_database(tmp_path / "core.sqlite", tmp_path)
     store = DjangoJobStore(
-        ConfigFiles(tmp_path).below("locks"), lambda: datetime(2026, 10, 22, tzinfo=UTC), SEALER
+        ConfigFiles(tmp_path).below("locks"),
+        lambda: datetime(2026, 10, 22, tzinfo=UTC),
+        SEALER,
+        REGISTER,
     )
     jobs = {store.enqueue("backup", {"n": n}, task=None, actor=None, way="cli", time_limit=None).job
             for n in range(40)}  # fmt: skip
@@ -560,7 +566,7 @@ def test_jobs_interrupted_long_ago_go_like_ended_ones(tmp_path: Path) -> None:
     a job whose process holds its lock runs and stays, however old its last change is."""
     now = datetime(2026, 10, 29, tzinfo=UTC)
     database = core_database(tmp_path / "core.sqlite", tmp_path)
-    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER)
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER, REGISTER)
     interrupted, running, recent, newest = (_new(store, None) for _ in range(4))
     old = stored_datetime(now - timedelta(days=100))
     with written(database) as connection:
@@ -586,7 +592,7 @@ def _store_with_ended_jobs(tmp_path: Path, number: int) -> tuple[DjangoJobStore,
     """A job store with a waiting job first and then `number` ended ones, the last the newest."""
     now = datetime(2026, 10, 29, tzinfo=UTC)
     database = core_database(tmp_path / "core.sqlite", tmp_path)
-    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER)
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER, REGISTER)
     waiting, *ended = (_new(store, None) for _ in range(number + 1))
     with written(database) as connection:
         connection.execute(
@@ -737,6 +743,14 @@ def test_an_approval_names_the_question_it_answers(waiting_store: Store) -> None
     assert store.approve(job, again.id, Approval("anna"))
 
 
+def test_an_approval_never_takes_back_a_stop(waiting_store: Store) -> None:
+    """`stop job` marks the job first and takes it out of the queue then (DAT-10)."""
+    job, request = _asked(waiting_store)
+    waiting_store.request_stop(job)
+    assert not waiting_store.approve(job, request, Approval("anna"))
+    assert waiting_store.cancel(job)
+
+
 def test_a_late_approval_is_refused_and_the_job_expires(waiting_store: Store) -> None:
     store = waiting_store
     short, request = _asked(store, hours=1)
@@ -817,16 +831,28 @@ def test_a_restore_stops_the_jobs_that_waited(waiting_store: Store) -> None:
     assert not store.approve(job, request, Approval("anna"))
 
 
+def test_the_log_masks_the_input_once_the_run_takes_it(tmp_path: Path) -> None:
+    core_database(tmp_path / "core.sqlite", tmp_path)
+    now = datetime(2026, 10, 22, tzinfo=UTC)
+    masked: list[str] = []
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER, masked.append)
+    job, request = _asked(store)
+    assert store.approve(job, request, Approval("anna", "a code"))
+    assert masked == []  # not in the process that serves every user
+    assert store.take_approval(job) == Approval("anna", "a code")
+    assert masked == ["a code"]
+
+
 def test_the_input_is_sealed_until_the_run_takes_it(tmp_path: Path) -> None:
     """SEC-05: a code a person enters stands in no database, and so in no backup, as plain text."""
     database = core_database(tmp_path / "core.sqlite", tmp_path)
     now = datetime(2026, 10, 22, tzinfo=UTC)
-    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER)
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, SEALER, REGISTER)
     job, request = _asked(store)
     assert store.approve(job, request, Approval("anna", "s3cr3t-code"))
     with closing(live(database.path)) as connection:
         (row,) = connection.execute("SELECT * FROM job WHERE id = ?", [job]).fetchall()
     assert b"s3cr3t-code" not in repr(tuple(row)).encode()
     other = Sealer(lambda: b"x" * 50, "job-input")  # a restore without the key
-    lost = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, other)
+    lost = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now, other, REGISTER)
     assert lost.take_approval(job) is None  # the command asks again

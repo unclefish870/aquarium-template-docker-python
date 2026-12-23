@@ -198,7 +198,7 @@ def test_a_user_stores_and_replaces_their_entry(
     edit("webmail", secret="second-secret", requester=ADA)
     assert store.open("ada", "webmail") == OpenedSecret("ada", "second-secret")
     logged = [vars(r) for r in events.records if r.msg == Event.USER_SECRET_CHANGED]
-    assert [(r["user"], r["user_secret"], r["by"], r["action"]) for r in logged] == [
+    assert [(r["user"], r["need"], r["by"], r["action"]) for r in logged] == [
         ("ada", "webmail", "ada", "stored"),
         ("ada", "webmail", "ada", "replaced"),
     ]

@@ -1,7 +1,8 @@
 """Adapter: the users' secrets in the core database (SEC-05, DAT-03, block `user-secrets`).
 
 Each secret is encrypted for its entry and its user, so that a row copied to another user does not
-open. A secret read here is registered for the log's mask first (LOG-11).
+open. A secret stored or opened here is registered for the log's mask first (LOG-11), only for the
+call that runs now: what one user stored must not mask the lines of another.
 """
 
 import logging
@@ -29,7 +30,7 @@ class DjangoUserSecretStore:
     Args:
         ready: Sets Django up, once per process.
         sealer: Encrypts and decrypts the secrets for the purpose `user-secrets` (SEC-05).
-        register: Registers a secret for the log's mask.
+        register: Registers a secret for the log's mask while the call runs.
     """
 
     def __init__(
@@ -92,9 +93,7 @@ class DjangoUserSecretStore:
     def _open(self, row: Any, user: str) -> str | None:  # Any (QUA-02): a row of the model
         secret = self._sealer.open(bytes(row.sealed_secret), _bound_to(user, row.name))
         if secret is None:
-            logger.warning(
-                Event.USER_SECRET_UNREADABLE, extra={"user": user, "user_secret": row.name}
-            )
+            logger.warning(Event.USER_SECRET_UNREADABLE, extra={"user": user, "need": row.name})
             return None
         self._register(secret)
         return secret

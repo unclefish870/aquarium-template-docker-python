@@ -47,7 +47,8 @@ from app.modules.transfer import ExportReport
 from app.platform.audit import Way
 from app.platform.database import DatabaseBusyError
 from app.platform.i18n import Translator
-from app.platform.log import as_fields
+from app.platform.log import MASK, as_fields
+from app.platform.secrets import secrets_of_call
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,10 @@ class Caller:
             name: The tool, a command key.
             values: Its arguments as the agent sent them.
         """
+        with secrets_of_call():
+            return self._answered(name, values)
+
+    def _answered(self, name: str, values: Mapping[str, object]) -> Answer:
         started = time.monotonic()
         try:
             command = self._tool(name)
@@ -150,7 +155,12 @@ class Caller:
             answer = self._failed(error)
         except Exception:  # every error becomes an answer, as in the CLI (ARC-10)
             answer = self._unexpected()
-        arguments = {f"arg_{key}": value for key, value in values.items()}
+        masked = {
+            a.parameter for c in self.app.commands if c.key == name for a in c.arguments if a.masked
+        }  # also of a command that is no tool: the agent sent it all the same
+        arguments = {
+            f"arg_{key}": MASK if key in masked else value for key, value in values.items()
+        }
         logger.info(
             Event.MCP_CALL,
             extra={

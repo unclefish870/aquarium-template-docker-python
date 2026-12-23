@@ -67,6 +67,8 @@ class StagedToolFiles:
             yield LocalFile(area.local_path(path))
             return
         info = area.info(path)
+        if info.folder:
+            raise FileMissingError("file_missing", path=str(path))
         for place in self._with_room(info.size):
             with scratch.held_folder(place) as folder:
                 try:
@@ -132,18 +134,33 @@ def _refuse_early(area: FileArea, path: FilePath, *, new_only: bool) -> None:
     """Refuses a result the area would not take, before the tool works for it.
 
     Raises:
-        PathNotAllowedError: The area is read-only, or the name is not valid for a new file.
+        PathNotAllowedError: The area is read-only, the path is a folder, or a name in it is not
+            valid for a new file or folder.
         FileExistsAlreadyError: `new_only` and the file exists.
     """
     if not area.writable:
         raise PathNotAllowedError("path_not_allowed", path=str(path))
     try:
-        area.info(path)
+        there = area.info(path)
     except FileMissingError:
-        new_name(PurePosixPath(path).name)
+        _refuse_new_names(area, PurePosixPath(path))
         return
+    if there.folder:
+        raise PathNotAllowedError("path_not_allowed", path=str(path))
     if new_only:
         raise FileExistsAlreadyError("file_exists", path=str(path))
+
+
+def _refuse_new_names(area: FileArea, path: PurePosixPath) -> None:
+    """Checks the names of a missing file and of the missing folders above it."""
+    new_name(path.name)
+    for folder in path.parents[:-1]:  # the last one is the area itself
+        try:
+            area.info(folder)
+        except FileMissingError:
+            new_name(folder.name)
+        else:
+            return
 
 
 def _staged_name(path: FilePath) -> str:

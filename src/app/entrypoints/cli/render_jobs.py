@@ -141,7 +141,7 @@ def render_approved(job: JobSummary, t: Translator) -> list[str]:
     """
     if job.approval is not None:
         return _question(job, t)
-    if job.state is JobState.QUEUED:
+    if job.state in {JobState.QUEUED, JobState.RUNNING}:  # the worker process may be quicker
         return [t.text("jobs.approved", job=job.id)]
     return [t.text(f"cli.job_{job.state}", job=job.id)]
 

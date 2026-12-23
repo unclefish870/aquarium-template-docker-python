@@ -426,7 +426,7 @@ class InMemoryJobStore:
     def approve(self, job: int, request: str, approval: Approval) -> bool:
         found = self._jobs[job]
         asked = found.asked
-        if asked is None or asked.id != request or asked.expires <= self.now:
+        if asked is None or asked.id != request or asked.expires <= self.now or found.stop:
             return False
         found.status, found.asked, found.approval, found.due = "queued", None, approval, None
         return True

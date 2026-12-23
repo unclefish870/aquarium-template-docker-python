@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from app.entrypoints.cli import run as cli_run
+from app.entrypoints.cli.calls import CALL_SECONDS
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
@@ -179,6 +181,25 @@ def test_a_job_waits_for_its_approval_and_then_does_its_work(
         assert "rapport.pdf" not in "\n".join(connection.iterdump())
         rows = connection.execute("SELECT arguments FROM audit WHERE command = 'approve_job'")
         assert {json.loads(row[0])["input"] for row in rows if "input" in row[0]} <= {"***", None}
+
+
+def test_what_is_entered_with_an_approval_is_in_no_log_file(
+    cli: Cli, paths: AppPaths, photos: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cli("set", "log.files", "true")
+    limits: list[float | None] = []
+    monkeypatch.setattr(cli_run, "_working", lambda _app, _key, limit: limits.append(limit))
+    file = photos.parent / "report.pdf"
+    file.write_bytes(b"report")
+    assert cli("archive", "file", str(file)).code == ExitCode.BLOCKED
+    question = json.loads(cli("type", "job", "1", "--json").stdout)["job"]["approval"]["id"]
+    limits.clear()
+    given = cli("approve", "job", "1", "--request", question, "--input", "rapport.pdf", "-v")
+    assert given.code == ExitCode.SUCCESS, given.stderr
+    assert limits == [CALL_SECONDS, None]  # the job runs here, as long as its own limit lets it
+    log = "\n".join(path.read_text(encoding="utf-8") for path in paths.logs.glob("*.log"))
+    assert "arg_input=***" in log
+    assert "rapport.pdf" not in log + given.stderr
 
 
 def test_a_rejected_job_changes_nothing(cli: Cli, photos: Path) -> None:

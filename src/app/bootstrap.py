@@ -734,6 +734,7 @@ class Bootstrap:
             parts.files.below(parts.files.relative(paths.locks)),
             _now,
             parts.sealer(INPUT_PURPOSE),
+            parts.registry.add_for_call,
         )
         output = DjangoJobOutput()
         activity = DjangoActivity()
@@ -889,6 +890,7 @@ class Bootstrap:
         )
         after_restore: list[Callable[[], object]] = [
             lambda: django_setup.migrate_restored(database.migration_lock),
+            jobs.stop_restored,
             # What the processes keep in memory belonged to the data before (DAT-18).
             versions.jump,
             # The restored data is migrated to this version now: no update at the next start.
@@ -2130,7 +2132,7 @@ def _wire_vault(actions: dict[str, Callable[..., object]], parts: _Parts) -> Sec
             if not parts.translator.has(text):
                 raise _invalid(f"vault.needs.{name}", f"no text {text}")
     store = DjangoUserSecretStore(
-        _django_ready(parts), parts.sealer("user-secrets"), parts.registry.add
+        _django_ready(parts), parts.sealer("user-secrets"), parts.registry.add_for_call
     )
     actions |= {
         "dir_user-secret": ListUserSecrets(needs, store),

@@ -12,6 +12,7 @@ from app.entrypoints.application import Application, Terminal
 from app.entrypoints.cli import render
 from app.entrypoints.cli.render_accounts import render_account
 from app.entrypoints.cli.render_backup import render_restore
+from app.entrypoints.cli.render_jobs import render_approved
 from app.entrypoints.cli.render_records import render_audit_list, render_metric_list
 from app.entrypoints.shell.shell import run_shell
 from app.kernel.changes import Change
@@ -23,6 +24,7 @@ from app.kernel.program import ProgramInfo
 from app.kernel.settings import LogSettings, Source
 from app.modules.accounts import AccountReport
 from app.modules.backup import RestoreReport
+from app.modules.jobs import Counts, JobState, JobSummary
 from app.modules.system import (
     AuditList,
     AuditRecord,
@@ -128,6 +130,13 @@ def test_the_audit_log_names_who_did_what_and_every_change(
         "2026-11-03 18:05  terminal  cli  del user name=ben  failed with 5 account_unknown",
     ]
     assert render_audit_list(AuditList(()), T) == ["The audit log is empty."]
+
+
+def test_an_approved_job_the_worker_took_at_once_reads_as_approved() -> None:
+    at = datetime(2026, 11, 3, 18, 5, tzinfo=UTC)
+    for state in (JobState.QUEUED, JobState.RUNNING):
+        job = JobSummary(3, "backup", None, state, at, at, Counts())
+        assert render_approved(job, T) == [T.text("jobs.approved", job=3)]
 
 
 def test_the_metrics_show_milliseconds_and_the_layout_shift_score() -> None:

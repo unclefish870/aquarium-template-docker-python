@@ -3341,7 +3341,8 @@ their own messages; a sign-in all users share is a connection (UI-20).
    ```
 
    Without a usable entry `open` raises `user_secret_missing`, and its message leads the user to the page. The terminal
-   has no entry of its own. A job runs for the user who started it; a schedule for the one it belongs to.
+   has no entry of its own. A job runs for the user who started it. A schedule acts for no user, so a command that opens
+   an entry (`requester=True`) is never `schedulable` (DAT-16).
 4. **A service over HTTP** is still a need of `connections.needs`, with `auth: [none]`: the administrator sets the
    address, the user the secret. The adapter signs the call in with a copy of the connection's values:
 
@@ -5527,6 +5528,8 @@ test. Mandatory events:
   another machine without HTTPS, once per process and access, with `via` `direct` or `proxy`; SEC-07), each with the
   user and the access's name, never the token (UI-18, SEC-09); `mcp_client_registered` (MCP-05) with the client's
   address and its own name,
+- `job_waiting` (the job, its command and the text of its question, never the values) and `job_decided` (`approved`,
+  `rejected` or `expired`; never what the person entered; DAT-10),
 - with the block `user-secrets`: `user_secret_changed` and `user_secret_unreadable`, each with the user and the entry's
   name, never the login name or the secret (SEC-05).
 

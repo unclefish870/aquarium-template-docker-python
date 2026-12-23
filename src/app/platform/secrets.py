@@ -1,13 +1,33 @@
 """The secrets reader (SEC-05): Docker secret files; an environment variable only as fallback."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from app.kernel.errors import ConfigError
 from app.kernel.events import Event
 
 logger = logging.getLogger(__name__)
+
+# The secrets of the request or tool call that runs now; `None` in a process with one task.
+_OF_CALL: ContextVar[set[str] | None] = ContextVar("secrets_of_call", default=None)
+
+
+@contextmanager
+def secrets_of_call() -> Iterator[None]:
+    """Keeps what `SecretRegistry.add_for_call` registers only while the block runs.
+
+    A process that serves many users opens one per request. A user's secret masked in the lines of
+    another user's request would tell whoever reads the log that a guessed text is that secret, and
+    a short one would make every line unreadable.
+    """
+    token = _OF_CALL.set(set())
+    try:
+        yield
+    finally:
+        _OF_CALL.reset(token)
 
 
 class SecretRegistry:
@@ -21,9 +41,20 @@ class SecretRegistry:
         if value:
             self._values.add(value)
 
+    def add_for_call(self, value: str) -> None:
+        """Registers what one user entered: for the call that runs now (`secrets_of_call`).
+
+        Outside such a call, in the process of a command or a job, it counts until the end.
+        """
+        of_call = _OF_CALL.get()
+        if of_call is None:
+            self.add(value)
+        elif value:
+            of_call.add(value)
+
     def values(self) -> frozenset[str]:
-        """Returns the registered values."""
-        return frozenset(self._values)
+        """Returns the registered values, with those of the call that runs now."""
+        return frozenset(self._values | (_OF_CALL.get() or set()))
 
 
 class SecretsReader:

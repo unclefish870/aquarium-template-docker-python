@@ -70,7 +70,7 @@ from app.platform.audit import Way
 from app.platform.database import is_busy
 from app.platform.files import parse_json
 from app.platform.i18n import Translator
-from app.platform.log import as_fields, console_level
+from app.platform.log import MASK, as_fields, console_level
 from app.platform.once_run import LostCommit, Shape, run_once
 from app.platform.routers import CORE, PROGRAM
 
@@ -359,7 +359,9 @@ def _run_fields(
     arguments = {}
     if command is not None and namespace is not None:
         arguments = {
-            f"arg_{a.parameter}": shown_argument(a.parameter, getattr(namespace, a.parameter))
+            f"arg_{a.parameter}": MASK
+            if a.masked and getattr(namespace, a.parameter) is not None
+            else shown_argument(a.parameter, getattr(namespace, a.parameter))
             for a in command.arguments
             if a.kind not in {Kind.SECRET, Kind.REST}
         }
@@ -444,7 +446,7 @@ def _call(  # noqa: PLR0913 - what the call needs
     if dry_run:
         output.message("cli.dry_run")
     else:
-        outcome = _approved(app, outcome, output, level) if command == APPROVE_JOB else outcome
+        outcome = _approved(app, outcome, output, level, key) if command == APPROVE_JOB else outcome
     _written(command, outcome, output, as_json=options.json, hand_over=hand_over)
     return _code_of(outcome), outcome
 
@@ -766,7 +768,7 @@ def _queued(  # noqa: PLR0913 - what the wait needs of the call
     return _job_outcome(app, command, job, ended, output, as_json=as_json, hand_over=hand_over)
 
 
-def _approved(app: Application, job: object, output: Output, level: int) -> object:
+def _approved(app: Application, job: object, output: Output, level: int, key: int | None) -> object:
     """Runs a job approved in the terminal here when no worker process of `serve` would (DAT-10).
 
     Returns:
@@ -775,6 +777,7 @@ def _approved(app: Application, job: object, output: Output, level: int) -> obje
     queue = app.queue
     if queue is None or queue.worker_runs() or not isinstance(job, JobSummary):
         return job
+    _working(app, key, None)  # the job has its own time limit
     label = output.translator.text("cli.progress_label", job=job.id)
     with output.progress(label) as bar, queue.interruption.watch() as interrupted:
         watch = interrupted if bar is None else _watching(queue, job.id, bar, interrupted)

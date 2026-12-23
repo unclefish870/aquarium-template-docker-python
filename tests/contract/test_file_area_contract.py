@@ -845,7 +845,13 @@ def test_a_result_the_area_would_refuse_is_refused_before_the_tool_runs(
         tool_files.result(area, "a.txt", size=1, new_only=True),
     ):
         pytest.fail("the tool ran")
-    for refusing, name in ((area, "con.txt"), (storage.make(writable=False), "b.txt")):
+    area.make_folder("folder")
+    for refusing, name in (
+        (area, "con.txt"),
+        (area, "new/con/a.txt"),
+        (area, "folder"),
+        (storage.make(writable=False), "b.txt"),
+    ):
         with pytest.raises(PathNotAllowedError), tool_files.result(refusing, name, size=1):
             pytest.fail("the tool ran")
 

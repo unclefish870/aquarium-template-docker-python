@@ -148,10 +148,22 @@ def test_an_entry_that_no_longer_decrypts_asks_to_be_stored_again(
     assert "no longer readable, store it again" in listed
     assert logged(events, Event.USER_SECRET_UNREADABLE) == {
         "user": "ada",
-        "user_secret": "webmail",
+        "need": "webmail",
     }
     _store(cli, "ada", "another-secret")
     assert "  stored  as ada" in cli("dir", "user-secret", "--user", "ada").stdout
+
+
+def test_the_log_file_names_the_entry_but_no_login_and_no_secret(cli: Cli, paths: AppPaths) -> None:
+    cli("set", "log.files", "true")
+    assert cli("new", "user", "ada", stdin=PHRASE).code == ExitCode.SUCCESS
+    _store(cli, "ada")
+    log = "\n".join(path.read_text(encoding="utf-8") for path in paths.logs.glob("*.log"))
+    assert "event=user_secret_changed" in log
+    assert "need=webmail" in log
+    assert "arg_login=***" in log
+    assert "ada@example.org" not in log
+    assert SECRET not in log
 
 
 def test_a_need_without_its_texts_or_with_a_wrong_name_stops_the_start(tmp_path: Path) -> None:
@@ -208,6 +220,12 @@ def test_a_signed_in_user_stores_their_own_after_their_password(web: WebFactory)
     assert anna.client.get("/api/v1/dir/user-secret").json()["user"] == "anna"
     other = anna.client.get("/api/v1/dir/user-secret?user=ben")
     assert (other.status_code, "ben@example.org" in other.content.decode()) == (403, False)
+    export = anna.call("/api/v1/export/user-secret", {"user": "ben"}).json()["job"]
+    anna.wait()
+    refused = anna.client.get(f"/api/v1/type/job?job={export}").json()
+    assert (refused["result"], refused["error"] is None) == (None, False), refused
+    # What ben entered masks no line of her requests, which would confirm a guess (LOG-11).
+    assert SECRET not in anna.site.parts.registry.values()
     stolen = anna.call("/api/v1/edit/user-secret", {**body, "user": "ben"})
     assert stolen.status_code == 403, stolen.content
     assert _delete(anna, name="webmail", user="ben").status_code == 403

@@ -130,7 +130,7 @@ def test_without_its_key_an_entry_is_listed_as_unreadable_and_logged(
     assert other.secrets("ada") == (StoredSecret("ada", "webmail", "a", NOW, readable=False),)
     logged = [r for r in events.records if r.msg == Event.USER_SECRET_UNREADABLE]
     assert logged
-    assert (vars(logged[0])["user"], vars(logged[0])["user_secret"]) == ("ada", "webmail")
+    assert (vars(logged[0])["user"], vars(logged[0])["need"]) == ("ada", "webmail")
 
 
 @pytest.mark.usefixtures("core")

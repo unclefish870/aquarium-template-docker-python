@@ -16,7 +16,7 @@ from app.kernel.errors import ConfigError
 from app.kernel.events import Event
 from app.kernel.settings import LogSettings
 from app.platform import log
-from app.platform.secrets import SecretRegistry
+from app.platform.secrets import SecretRegistry, secrets_of_call
 
 ROOT = Path(__file__).resolve().parents[3]
 LOGGING = yaml.safe_load((ROOT / "config" / "backend" / "logging.yaml").read_text(encoding="utf-8"))
@@ -130,9 +130,26 @@ def test_a_library_message_with_wrong_arguments_is_kept() -> None:
     assert record.msg == "%d items"
 
 
+def test_what_one_user_entered_is_masked_only_while_their_call_runs() -> None:
+    """LOG-11: in the lines of another call, a mask would confirm a guess of the secret."""
+    registry = SecretRegistry()
+    registry.add("hunter2")
+    with secrets_of_call():
+        registry.add_for_call("hers")
+        assert registry.values() == {"hunter2", "hers"}
+    with secrets_of_call():
+        assert registry.values() == {"hunter2"}
+    registry.add_for_call("a command's")  # its process ends with it
+    assert registry.values() == {"hunter2", "a command's"}
+
+
 def test_the_empty_secret_is_never_registered() -> None:
     registry = SecretRegistry()
     registry.add("")
+    registry.add_for_call("")
+    with secrets_of_call():
+        registry.add_for_call("")
+        assert registry.values() == frozenset()
     assert registry.values() == frozenset()
 
 

@@ -120,13 +120,21 @@ class DjangoJobStore:
         now: The current time, with time zone.
         sealer: Encrypts what a person entered with an approval until the job's run takes it, for
             the purpose `INPUT_PURPOSE` (SEC-05).
+        register: Registers what a person entered for the log's mask, once a run takes it (LOG-11).
     """
 
-    def __init__(self, locks: ConfigFiles, now: Callable[[], datetime], sealer: Sealer) -> None:
+    def __init__(
+        self,
+        locks: ConfigFiles,
+        now: Callable[[], datetime],
+        sealer: Sealer,
+        register: Callable[[str], None],
+    ) -> None:
         self._files = locks
         self._locks = locks.root
         self._now = now
         self._sealer = sealer
+        self._register = register
 
     @contextmanager
     def hold(self, job: int) -> Iterator[bool]:
@@ -796,10 +804,15 @@ class DjangoJobStore:
         with translated():
             changed = (
                 _jobs()
-                .filter(id=job, status="waiting", request=request, expires__gt=now)
+                .filter(
+                    id=job,
+                    status="waiting",
+                    request=request,
+                    expires__gt=now,
+                    stop_requested=False,
+                )
                 .update(
                     status="queued",
-                    stop_requested=False,
                     due=None,
                     **_NO_QUESTION,
                     approved=True,
@@ -826,25 +839,22 @@ class DjangoJobStore:
             if row.sealed_input is None:
                 return Approval(row.approved_by)
             given = self._sealer.open(bytes(row.sealed_input), _owner(job))
-            return None if given is None else Approval(row.approved_by, given)
+            if given is None:
+                return None
+            self._register(given)
+            return Approval(row.approved_by, given)
 
         with translated():
             return retried(take)
 
     def expire(self) -> tuple[int, ...]:
         """Stops the jobs whose question nobody answered in time; returns them."""
+        over = {"status": "waiting", "expires__lte": self._timestamp()}
         with translated():
-            late = list(
-                _jobs()
-                .filter(status="waiting", expires__lte=self._timestamp())
-                .order_by("id")
-                .values_list("id", flat=True)
-            )
+            late = list(_jobs().filter(**over).order_by("id").values_list("id", flat=True))
         error = JobFailure("job_approval_expired", {}, 130)
         return tuple(
-            int(job)
-            for job in late
-            if self._ended_unrun(_jobs().filter(id=job, status="waiting"), error)
+            int(job) for job in late if self._ended_unrun(_jobs().filter(id=job, **over), error)
         )
 
     def stopped(self, job: int, error: JobFailure | None = None) -> None:
@@ -914,23 +924,31 @@ class DjangoJobStore:
             if not locks.is_held(self._lock(int(row.id)))
         )
 
+    def stop_restored(self) -> None:
+        """Stops every job a restored backup has as unended, so that none runs by itself."""
+        with translated():
+            retried(self._stop_unended)
+
+    def _stop_unended(self) -> None:
+        now = self._timestamp()
+        _jobs().filter(status__in=("queued", "waiting", "running")).update(
+            status="stopped",
+            **_NOTHING_ASKED,
+            stop_requested=False,
+            exit_code=130,
+            error="job_restored",
+            params={},
+            error_id=None,
+            ended=now,
+            updated=now,
+        )
+
     def restored(self, job: QueuedJob, *, exit_code: int, result: str) -> int:
         """Enters a job again after it replaced the data with a backup."""
         now = self._timestamp()
-        error = JobFailure("job_restored", {}, 130)
 
         def restore() -> int:  # one transaction, run again after a conflict
-            _jobs().filter(status__in=("queued", "waiting", "running")).update(
-                status="stopped",
-                **_NOTHING_ASKED,
-                stop_requested=False,
-                exit_code=130,
-                error=error.key,
-                params={},
-                error_id=None,
-                ended=now,
-                updated=now,
-            )
+            self._stop_unended()
             taken = _jobs().filter(id=job.id).exists()
             row = _jobs().create(
                 id=None if taken else job.id,

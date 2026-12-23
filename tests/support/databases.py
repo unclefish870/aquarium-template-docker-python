@@ -22,6 +22,8 @@ from conftest import ROOT
 _TEMPLATE: list[Path] = []
 # Seals what a person enters with an approval, as the program's job table does.
 SEALER = Sealer(lambda: b"k" * 50, "job-input")
+# What the job table hands to the log's mask, for the tests that do not look at it.
+REGISTER = list[str]().append
 
 
 def live(path: Path) -> sqlite3.Connection:

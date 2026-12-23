@@ -169,7 +169,8 @@ their own messages; a sign-in all users share is a connection (UI-20).
    ```
 
    Without a usable entry `open` raises `user_secret_missing`, and its message leads the user to the page. The terminal
-   has no entry of its own. A job runs for the user who started it; a schedule for the one it belongs to.
+   has no entry of its own. A job runs for the user who started it. A schedule acts for no user, so a command that opens
+   an entry (`requester=True`) is never `schedulable` (DAT-16).
 4. **A service over HTTP** is still a need of `connections.needs`, with `auth: [none]`: the administrator sets the
    address, the user the secret. The adapter signs the call in with a copy of the connection's values:
 

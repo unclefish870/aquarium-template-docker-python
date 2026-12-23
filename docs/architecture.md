@@ -88,6 +88,7 @@ entry points (DAT-14), and each tool of a gateway in that gateway (ARC-14).
 | `connections` | the services the program calls, with their addresses and secrets, and the webhooks with their deliveries (UI-20) | base |
 | `example` | the reference for a business module: domain, use case, port, adapter, fake, contract test, a job, a tool, its own tables | reference, removed in the setup step | <!-- aquarium:block example -->
 | `dashboard` | where each account put the tiles of the dashboards, kept with the documents and with the account's preferences | building block | <!-- aquarium:block dashboard -->
+| `vault` | what each user signs in with at other services, sealed for this user alone | building block | <!-- aquarium:block user-secrets -->
 
 A program adds its own business modules beside these, each with its own domain, use cases and data (ARC-03). Until
 they are built, the modules the plan names are listed here as "planned, not built yet" (PLN).
@@ -109,6 +110,7 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 | `protection` | undo log, originals | Django models, copies below `/data/originals` |
 | `example` | file store, checksummer, exclusion store, fingerprint store, run history, foreign catalog, change guard | the file gateway, `sha256sum` through the tool runner, Django models, SQLAlchemy models | <!-- aquarium:block example -->
 | `dashboard` | layout store | TinyDB, one document per account (`documents/dashboard.tinydb`) | <!-- aquarium:block dashboard -->
+| `vault` | user secret store | Django models in the core database, the secrets sealed | <!-- aquarium:block user-secrets -->
 
 An external program opens only local paths, and a file on a WebDAV or SFTP server has none. So a program's file reaches
 a tool, and a tool's result reaches its area, only through the file gateway's port `ToolFiles`
