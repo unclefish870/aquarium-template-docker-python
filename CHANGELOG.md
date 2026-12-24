@@ -76,6 +76,8 @@ packages decides how much the gates of a project test, and the new level `verify
   A test of the external database no longer expects exactly one revision: it failed in a project without a table of its
   own there, and in one with a second revision.
 - **The steady-load test** counts the log segments of the database against their own bound.
+- **`scripts/update_toolchain release`** loads every file a computer lacks: it stopped after the first SBOM, and the
+  bundle was refused as incomplete.
 
 ### Code changes
 

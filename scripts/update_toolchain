@@ -419,7 +419,9 @@ from_bundle_tag() {  # $1 = tag, $2 = name, $3 = kind, $4 = architecture, $5 = t
   archive=$(bundle_archive "$1" "$3" "$4")
   ensure_bundle "$1" "$archive" || return 1
   if [[ $archive == *.zst ]]; then  # the host needs no zstd: the dev container's Python reads it
-    scripts/dev --no-build python3 -c "$UNZST" "toolchain/.release/$1/$archive" "$(folder "$3")/$2" >"$5" 2>/dev/null
+    # Without its own input, the container would swallow the list of the files that `fetch` still has to load.
+    scripts/dev --no-build python3 -c "$UNZST" "toolchain/.release/$1/$archive" "$(folder "$3")/$2" \
+      </dev/null >"$5" 2>/dev/null
   else
     tar -xOf "toolchain/.release/$1/$archive" "$(folder "$3")/$2" >"$5" 2>/dev/null
   fi
