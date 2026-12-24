@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/base/prose.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/base/prose.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** The class `markdown` sets flowing text: help, license texts.
 
@@ -48,7 +48,7 @@ Wrap a short note in `.callout` to make it stand out from the surrounding text, 
 
 ## Inline HTML elements
 
-HTML provides a long list of inline tags. These are commonly used inside `.prose`.
+HTML has a long list of inline tags. These are commonly used inside `.prose`.
 
 - **Bold text** uses `<strong>`.
 - *Italic text* uses `<em>`.
@@ -144,8 +144,8 @@ Use ordered lists for steps and unordered lists for related points.
 
 ## Accessibility
 
-- `prose` styles content you do not control, so the headings inside it have to keep a sensible order - do not jump from `h2` to `h4`.
+- `prose` styles content you don't control, so the headings inside it have to keep a sensible order. Don't jump from `h2` to `h4`.
 - Images in prose need `alt` text. Use `alt=""` only when the caption already says the same thing.
 - Links should make sense on their own. "Read more" repeated ten times gives a screen reader user a list of identical entries.
 - Tables in prose need a `th` row. Prose styles them, but only the markup makes them readable.
-- Do not rely on the prose colors for meaning. Keep the emphasis in `strong` and `em`.
+- Don't rely on the prose colors for meaning. Keep the emphasis in `strong` and `em`.

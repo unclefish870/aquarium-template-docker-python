@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/list-group.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/list-group.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -43,7 +43,7 @@ An item can hold more than one line of text. Put a `list-group-item-content` ele
 - `list-group-item-meta` - a time, a count or a badge after the content,
 - `list-group-item-actions` - buttons and other controls at the end.
 
-Only the content slot is required. The title and the description are cut with an ellipsis when they do not fit.
+Only the content slot is required. The title and the description are cut with an ellipsis when they don't fit.
 
 ```html
 <div class="list-group">
@@ -190,7 +190,7 @@ Add `list-group-item-action` to items that the user can click. It adds a hover a
 
 ### Active and disabled
 
-Mark the current item with `active`. Tabler shows it with a thicker border on the start side. Use `disabled` for an item the user cannot pick.
+Mark the current item with `active`. Tabler shows it with a thicker border on the start side. Use `disabled` for an item the user can't pick.
 
 ```html
 <div class="list-group">
@@ -348,7 +348,7 @@ Add `list-group-transparent` to drop the background and the borders. Icons insid
 
 ### Numbered
 
-Use an `ol` element with `list-group-numbered` to number the items. The numbers come from CSS, so you do not write them in the markup.
+Use an `ol` element with `list-group-numbered` to number the items. The numbers come from CSS, so you don't write them in the markup.
 
 ```html
 <ol class="list-group list-group-numbered">
@@ -469,7 +469,7 @@ This pattern joins several variants: a flush list inside a card, hoverable rows,
 
 ## Inline list
 
-`list-inline` is a separate, simpler pattern for a row of items - for example a footer or a page header with a few links. It is not a `list-group`: items have no border or background, only spacing between them.
+`list-inline` is a separate, simpler pattern for a row of items, for example a footer or a page header with a few links. It isn't a `list-group`. Items have no border or background, only spacing between them.
 
 Use `list-inline` on a `ul` and `list-inline-item` on each `li`.
 
@@ -493,7 +493,7 @@ Add `list-inline-dots` to separate items with a centered dot instead of relying 
 
 ## Separated list
 
-`list-separated` stacks its children with a gap between them instead of a border. Use it when each item is a block of its own - a card, a media object, a row of details - rather than a row in a bordered list.
+`list-separated` stacks its children with a gap between them instead of a border. Use it when each item is a block of its own, such as a card, a media object or a row of details, rather than a row in a bordered list.
 
 ```html
 <ul class="list-separated">
@@ -517,6 +517,6 @@ Add `list-inline-dots` to separate items with a centered dot instead of relying 
 ## Accessibility
 
 - Pick the right element. Use `ul` or `ol` with `li` for a list of items, `nav` with `a` for navigation, and `button` for actions on the page.
-- Mark the current item with `aria-current="true"` next to the `active` class. The color alone is not enough.
-- A `disabled` class does not block clicks on a link. Remove the `href`, add `aria-disabled="true"`, and set `tabindex="-1"`.
-- Actions in `list-group-item-actions` appear on hover only. They stay in the tab order, but they are invisible while focused, so do not put the only way to do something there. Add the `show` class when an action must always be visible.
+- Mark the current item with `aria-current="true"` next to the `active` class. The color alone isn't enough.
+- A `disabled` class doesn't block clicks on a link. Remove the `href`, add `aria-disabled="true"`, and set `tabindex="-1"`.
+- Actions in `list-group-item-actions` appear on hover only. They stay in the tab order, but they are invisible while focused, so don't put the only way to do something there. Add the `show` class when an action must always be visible.

@@ -3,7 +3,7 @@
 // once a moment after the last change (`edit layout`), at the version the view showed; again after a change of another
 // dashboard, never over a change of this one in another window.
 import { flushPromises } from "@vue/test-utils";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
@@ -333,7 +333,7 @@ describe("the layout of a dashboard", () => {
 describe("any layout", () => {
   const id = fc.stringMatching(/^[a-z]{1,4}$/);
 
-  it("gives every tile one place inside the grid, whatever was stored", () => {
+  it("gives every tile one place inside the grid, whatever was stored", async () => {
     const tile = fc.record({
       id,
       title: fc.constant("tile"),
@@ -348,7 +348,7 @@ describe("any layout", () => {
       w: fc.integer({ min: 1, max: COLUMNS }),
       h: fc.integer({ min: 1, max: 6 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.uniqueArray(tile, { selector: (one) => one.id }),
         fc.array(stored),

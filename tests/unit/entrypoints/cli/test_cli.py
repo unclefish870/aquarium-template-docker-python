@@ -510,7 +510,7 @@ def test_a_program_error_gets_an_error_id(
     assert "docker logs" in outcome.err
     record = next(r for r in events.records if r.msg is Event.COMMAND_FAILED)
     assert (record.levelno, vars(record)["error_id"]) == (logging.ERROR, error_id.group(1))
-    assert record.exc_info is not None
+    assert record.exc_info
     assert record.exc_info[1] is error
 
 

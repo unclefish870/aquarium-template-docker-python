@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/datagrid.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/datagrid.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `KeyValueGrid`.
 
@@ -16,7 +16,7 @@ Source: https://docs.tabler.io/ui/components/datagrid
 
 Use the `.datagrid` class to lay out label and value pairs. Each pair is a `.datagrid-item` with a `.datagrid-title` for the label and a `.datagrid-content` for the value.
 
-The datagrid is a CSS grid that fits as many columns as the available width allows, so it reflows on its own - there is nothing to set per breakpoint.
+The datagrid is a CSS grid that fits as many columns as the available width allows, so it reflows on its own. There's nothing to set per breakpoint.
 
 ```html
 <div class="datagrid">
@@ -430,8 +430,8 @@ Add a [clipboard](/ui/plugins/clipboard) button next to a value that users copy,
 The pairs are only visually connected, so tell assistive tech how they belong together.
 
 - A screen reader reads a `div` based datagrid as loose lines of text. When the pairs matter, use a description list instead: `dl.datagrid`, then `div.datagrid-item` wrapping a `dt.datagrid-title` and a `dd.datagrid-content`. The styles are class based, so nothing changes visually.
-- Keep the label short and meaningful on its own. "Expiration date" works out of context, "Date" does not.
-- When a value is empty, write it out - a dash or "Not set" - instead of leaving the cell blank.
+- Keep the label short and meaningful on its own. "Expiration date" works out of context, "Date" doesn't.
+- When a value is empty, write it out as a dash or "Not set" instead of leaving the cell blank.
 - A value that is a form control still needs its own label. Use the `.datagrid-title` as that label by pairing `for` and `id`, or add an `aria-label` to the control.
 
 ```html

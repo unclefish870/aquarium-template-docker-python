@@ -1,5 +1,5 @@
 // The colors of a tool's output become classes, never HTML or inline styles (SEC-08).
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { createReader, nearest } from "../../src/logview/ansi";
 
@@ -62,13 +62,13 @@ describe("the output's colors", () => {
 });
 
 describe("any line of output", () => {
-  it("becomes text with classes of the stylesheet only, and without colors the line itself", () => {
+  it("becomes text with classes of the stylesheet only, and without colors the line itself", async () => {
     const color = fc.constantFrom("0", "1", "31", "92", "38;5;21", "48;2;250;10;10", "7", "4");
     const piece = fc.oneof(
       fc.string(),
       color.map((code) => `${ESC}[${code}m`),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(piece), (parts) => {
         const line = parts.join("");
         const pieces = createReader()(line);

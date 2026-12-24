@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/forms/elements.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/forms/elements.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Fields come from BootstrapVueNext's form components inside `useForm` (UI-08); these classes style them.
 
@@ -393,8 +393,9 @@ The track and the thumb read `--tblr-range-*` custom properties on `.form-range`
   <div class="form-range mb-2 text-green" id="range-color"></div>
 </div>
 <script is:inline="true">
-  document.addEventListener("DOMContentLoaded", function() {
-    window.noUiSlider && noUiSlider.create(document.getElementById("range-color"), {
+  document.addEventListener( & quot; DOMContentLoaded & quot;, function() {
+    window.noUiSlider & amp; & amp;
+    noUiSlider.create(document.getElementById( & quot; range - color & quot;), {
       start: 40,
       connect: [true, false],
       step: 10,
@@ -589,10 +590,10 @@ Wrap the buttons that close a form in `form-footer`. It only adds the top margin
 
 ## Accessibility
 
-- Every field needs a `label` with a `for` that matches the field id. A placeholder is not a label - it disappears as soon as the user types.
+- Every field needs a `label` with a `for` that matches the field id. A placeholder isn't a label. It disappears as soon as the user types.
 - When the design has no room for a visible label, keep the `label` and hide it with `visually-hidden` rather than dropping it.
 - Tie help text and errors to the field with `aria-describedby`, so they are read together with it. See [form helpers](/ui/forms/helpers) and [validation states](/ui/forms/validation).
 - Mark a required field with the `required` attribute, not only with an asterisk in the label.
 - Group related checkboxes or radios in a `fieldset` with a `legend`. The legend is the only thing that names the group. See [fieldsets](/ui/forms/fieldset).
-- Keep `input` types honest - `email`, `tel`, `url` and `number` change the on-screen keyboard on phones and let the browser validate for you.
-- Do not disable a field to make it read-only. `disabled` removes it from the tab order and from the submitted data; `readonly` keeps both.
+- Keep `input` types honest. `email`, `tel`, `url` and `number` change the on-screen keyboard on phones and let the browser validate for you.
+- Don't disable a field to make it read-only. `disabled` removes it from the tab order and from the submitted data, but `readonly` keeps both.

@@ -1,10 +1,10 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/empty.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/empty.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `EmptyState`, in every list or view without content.
 
 # Empty state
 
-> An empty state is the placeholder shown when there is no content yet, on first use, after a search with no results or on an error screen.
+> An empty state is the placeholder shown when there's no content yet, on first use, after a search with no results or on an error screen.
 
 Empty states for first use, no results and error screens, with an image, text and an action.
 
@@ -158,7 +158,7 @@ You can also leave out the icon or illustration and show only the text:
 ## Accessibility
 
 - The empty state title is the first thing users read, so make it a real heading at the right level for the page, not a styled `div`.
-- Say what happened and what to do next. "No results" alone leaves users stuck; "No results for `tabler`. Try a shorter search." does not.
+- Say what happened and what to do next. "No results" alone leaves users stuck, but "No results for `tabler`. Try a shorter search." doesn't.
 - The illustration is decoration. Give it `alt=""`, or `aria-hidden="true"` when it is an inline SVG.
 - The action in `empty-action` should be a real `button` or link, so it can be reached with the keyboard.
-- When the empty state replaces content after a search, announce it from a live region - otherwise a screen reader user gets no signal that the list changed.
+- When the empty state replaces content after a search, announce it from a live region. Otherwise a screen reader user gets no signal that the list changed.

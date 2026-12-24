@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/progress.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/progress.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -73,7 +73,7 @@ If you want to display the numeric value inside the bar, place the percentage te
 
 ## Indeterminate progress
 
-You can create a progress bar which shows indeterminate progress by adding `.progress-bar-indeterminate` to the `.progress-bar` element. Leave `aria-valuenow` off - a `progressbar` with no value is what tells a screen reader the amount is unknown, rather than zero.
+You can create a progress bar which shows indeterminate progress by adding `.progress-bar-indeterminate` to the `.progress-bar` element. Leave `aria-valuenow` off. A `progressbar` with no value is what tells a screen reader the amount is unknown, rather than zero.
 
 ```html
 <div class="progress progress-sm" role="progressbar" aria-label="Loading">
@@ -290,4 +290,4 @@ You can combine progress background with contextual light colors to better separ
 - On a stacked bar the width sits on each `.progress` segment, so the role and the value belong there, not on the inner `.progress-bar`.
 - An indeterminate bar keeps the role but has no `aria-valuenow`. A missing value is what says "unknown", while `aria-valuenow="0"` says "nothing done yet".
 - Repeat the number in text next to the bar, or in a `visually-hidden` span inside it. Not every screen reader announces a progress value on its own.
-- Do not update the value on every frame. Screen readers announce each change, so round to whole percentages and update only when the whole number changes.
+- Don't update the value on every frame. Screen readers announce each change, so round to whole percentages and update only when the whole number changes.

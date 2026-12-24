@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/switch-icon.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/switch-icon.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Only the theme switch of the frame uses it.
 
@@ -6,7 +6,7 @@
 
 > A switch icon swaps between two icons with an animation when it's toggled. Any icon works, in the outline or the filled version.
 
-Animate a smooth transition between two icons with the switch icon component - useful for likes, toggles, and favorite buttons.
+Animate a smooth transition between two icons with the switch icon component. It's useful for likes, toggles, and favorite buttons.
 
 Source: https://docs.tabler.io/ui/components/switch-icon
 
@@ -164,7 +164,7 @@ Add an animation class, such as `.switch-icon-fade`, `.switch-icon-scale` or `.s
 
 ## In an action button
 
-A switch icon can sit inside a button, for example a `btn-action` in a table row or a card header. Put `data-bs-toggle="switch-icon"` and `aria-pressed` on the button and the `switch-icon` inside it: Tabler toggles the icon and keeps the state on the button, which also provides the hover, focus and target size.
+A switch icon can sit inside a button, for example a `btn-action` in a table row or a card header. Put `data-bs-toggle="switch-icon"` and `aria-pressed` on the button and the `switch-icon` inside it. Tabler toggles the icon and keeps the state on the button, which also provides the hover, focus and target size.
 
 ```html
 <div class="btn-actions">
@@ -256,7 +256,7 @@ Add `switch-icon-loading` to show a spinner in place of the icons, for example w
 
 ## Wait for a request
 
-Every toggle fires `toggle.bs.switch-icon` on the button before the state changes. `event.active` is the state the button is about to switch to. Pass a promise to `event.wait()` and the button shows the loading state until it settles: it switches when the promise resolves and stays as it was when it rejects. Call `event.preventDefault()` to cancel the toggle.
+Every toggle fires `toggle.bs.switch-icon` on the button before the state changes. `event.active` is the state the button is about to switch to. Pass a promise to `event.wait()` and the button shows the loading state until it settles. It switches when the promise resolves and stays as it was when it rejects. Call `event.preventDefault()` to cancel the toggle.
 
 ```html
 <button type="button" class="switch-icon" data-bs-toggle="switch-icon" data-id="42" aria-pressed="false" aria-label="Star">
@@ -277,7 +277,7 @@ The event bubbles, so one listener on a list can serve all of its buttons.
 
 ## JavaScript
 
-Tabler wraps the button in a `SwitchIcon` component that works like the Bootstrap components: it is created once per element and stored on it. On page load Tabler creates one for every element with `data-bs-toggle="switch-icon"`, and a click toggles the `active` class and `aria-pressed`. This is the code that runs:
+Tabler wraps the button in a `SwitchIcon` component that works like the Bootstrap components. It's created once per element and stored on it. On page load Tabler creates one for every element with `data-bs-toggle="switch-icon"`, and a click toggles the `active` class and `aria-pressed`. This is the code that runs:
 
 ```ts
 registerPlugin(SwitchIcon, { selector: SELECTOR_DATA_TOGGLE })
@@ -314,10 +314,10 @@ document.getElementById('favorite').addEventListener('change.bs.switch-icon', (e
 
 - A switch icon is a toggle button. Give it `type="button"`, an `aria-label` saying what it toggles, and `aria-pressed` for the state. Tabler keeps `aria-pressed` in sync, and fills it in from the `active` class when the markup leaves it out.
 - The two icons are decoration. The state lives in `aria-pressed`, not in which icon is visible.
-- Colour alone should not carry the state. A filled red heart and an outlined gray one differ in shape too, which is what makes them readable.
+- Colour alone shouldn't carry the state. A filled red heart and an outlined gray one differ in shape too, which is what makes them readable.
 - The button box is at least 24×24px (`$switch-icon-min-size`) with the icon centered inside, to meet the WCAG target size. Set `--tblr-switch-icon-min-size` to change it.
 - To disable a switch icon use the `disabled` attribute, or `aria-disabled="true"` when it has to stay focusable. Tabler ignores clicks on both, and on the `disabled` class, which alone would still let Enter and Space toggle it.
-- While a request is pending, the button carries `aria-busy="true"` and ignores clicks, so a double click cannot send the request twice.
+- While a request is pending, the button carries `aria-busy="true"` and ignores clicks, so a double click can't send the request twice.
 - The spinner slows down under `prefers-reduced-motion`, and the icon transitions are switched off there.
 
 ## Variables

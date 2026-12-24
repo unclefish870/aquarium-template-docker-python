@@ -1,10 +1,10 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/placeholder.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/placeholder.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `SkeletonLines` for the loading state of page content.
 
 # Placeholder
 
-> Placeholder is used to reserve space for content that will soon appear in a layout.
+> A placeholder reserves space for content that will soon appear in a layout.
 
 Reserve space for loading content with placeholders. Use lines, headings, and image blocks to build skeleton screens.
 
@@ -258,7 +258,7 @@ See in the following examples how else you can use the placeholder component.
 
 ## Accessibility
 
-- A placeholder is a picture of content that is not there yet. Hide it from screen readers with `aria-hidden="true"` and mark the container `aria-busy="true"`, so the reader waits for the real thing.
+- A placeholder is a picture of content that isn't there yet. Hide it from screen readers with `aria-hidden="true"` and mark the container `aria-busy="true"`, so the reader waits for the real thing.
 - Announce the load from one live region, not from the placeholder itself. Otherwise every skeleton block is announced separately.
 - `placeholder-pulse` and `placeholder-wave` animate continuously. Turn them off under `prefers-reduced-motion`.
 - Keep the layout of the placeholder close to the real content, so nothing jumps when it arrives.

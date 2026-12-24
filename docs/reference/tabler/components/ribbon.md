@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/ribbon.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/ribbon.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `TileCard`.
 
@@ -95,7 +95,7 @@ Add `.ribbon-bookmark` to give the ribbon a bookmark shape.
 
 ## Accessibility
 
-- A ribbon is a short label placed over a card. Keep the text in the markup rather than in a background image, or it is lost to a screen reader.
-- A screen reader reads the ribbon where it is in the markup, not where it appears on screen. Put it near the card title so it is announced with it.
+- A ribbon is a short label placed over a card. Keep the text in the markup rather than in a background image, or it's lost to a screen reader.
+- A screen reader reads the ribbon where it is in the markup, not where it appears on screen. Put it near the card title so it's announced with it.
 - An icon-only ribbon needs an `aria-label`, or a `visually-hidden` word next to the icon.
-- The ribbon sits on top of the card, so check the contrast against whatever is behind it - a photo needs an overlay.
+- The ribbon sits on top of the card, so check the contrast against whatever is behind it. A photo needs an overlay.

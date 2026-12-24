@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/step.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/step.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `StepsBar`.
 
@@ -126,5 +126,5 @@ Numbered steps in another color:
 
 - Use an ordered list for the steps. The numbering is meaning, not decoration, so let the markup carry it.
 - Mark the current step with `aria-current="step"`. The `active` class only changes the colors.
-- A completed step and a pending one must differ in more than color - a checkmark, a label, or the word "done".
-- If a step is a link, keep it a real link; if it cannot be reached yet, use `aria-disabled="true"` and take it out of the tab order.
+- A completed step and a pending one must differ in more than color: a checkmark, a label, or the word "done".
+- If a step is a link, keep it a real link. If it can't be reached yet, use `aria-disabled="true"` and take it out of the tab order.

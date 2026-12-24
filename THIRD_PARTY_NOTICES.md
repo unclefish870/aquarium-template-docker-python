@@ -23,7 +23,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | mpdecimal | 4.0.0 | native | BSD-2-Clause | library compiled into CPython (_decimal) | https://astral-sh.github.io/mirror/files/mpdecimal-4.0.0.tar.gz | unchanged |
 | ncurses | 6.5 | native | X11 | library compiled into CPython (_curses, _curses_panel, readline) | https://astral-sh.github.io/mirror/files/ncurses-6.5.tar.gz | unchanged |
 | openssl | 3.5.10 | native | Apache-2.0 | library compiled into CPython (_hashlib, _ssl) | https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz | unchanged |
-| openssl | 4.0.3 | native | Apache-2.0 | library compiled into cryptography | https://github.com/openssl/openssl/releases/tag/openssl-4.0.3 | unchanged |
+| openssl | 4.1.1 | native | Apache-2.0 | library compiled into cryptography | https://github.com/openssl/openssl/releases/tag/openssl-4.1.1 | unchanged |
 | sqlite | 3540100 | native | LicenseRef-public-domain | library compiled into CPython (_sqlite3) | https://www.sqlite.org/2026/sqlite-autoconf-3540100.tar.gz | unchanged |
 | uuid | 1.0.3 | native | BSD-3-Clause | library compiled into CPython (_uuid) | https://sourceforge.net/projects/libuuid/files/libuuid-1.0.3.tar.gz | unchanged |
 | xz | 5.8.4 | native | 0BSD | library compiled into CPython (_lzma) | https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz | unchanged |
@@ -36,8 +36,8 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | annotated-types | 0.8.0 | python | MIT | Python runtime package | https://github.com/annotated-types/annotated-types | unchanged |
 | anyio | 4.16.0 | python | MIT | Python runtime package | https://anyio.readthedocs.io/en/latest/ | unchanged |
 | apprise | 2.4.0 | python | BSD-2-Clause | Python runtime package | https://github.com/caronc/apprise | unchanged |
-| asgiref | 3.13.0 | python | BSD-3-Clause | Python runtime package | https://github.com/django/asgiref/ | unchanged |
-| asyncssh | 2.24.2 | python | EPL-2.0 OR GPL-2.0-or-later | Python runtime package | https://github.com/ronf/asyncssh | unchanged |
+| asgiref | 3.14.0 | python | BSD-3-Clause | Python runtime package | https://github.com/django/asgiref/ | unchanged |
+| asyncssh | 2.25.0 | python | EPL-2.0 OR GPL-2.0-or-later | Python runtime package | https://github.com/ronf/asyncssh | unchanged |
 | attrs | 26.1.0 | python | MIT | Python runtime package | https://www.attrs.org/ | unchanged |
 | boltons | 26.2.0 | python | BSD-3-Clause | Python runtime package | https://github.com/mahmoud/boltons | unchanged |
 | brotli | 1.2.1 | python | MIT | Python runtime package | https://github.com/google/brotli | unchanged |
@@ -46,10 +46,10 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | cffi | 2.1.1 | python | MIT-0 | Python runtime package | https://cffi.readthedocs.io/ | unchanged |
 | charset-normalizer | 3.5.3 | python | MIT | Python runtime package | https://github.com/jawah/charset_normalizer | unchanged |
 | click | 8.5.1 | python | BSD-3-Clause | Python runtime package | https://github.com/pallets/click/ | unchanged |
-| croniter | 7.0.0 | python | MIT | Python runtime package | https://github.com/pallets-eco/croniter | unchanged |
-| cryptography | 50.0.2 | python | Apache-2.0 OR BSD-3-Clause | Python runtime package | https://github.com/pyca/cryptography/ | unchanged |
+| croniter | 8.0.0 | python | MIT | Python runtime package | https://github.com/pallets-eco/croniter | unchanged |
+| cryptography | 51.0.1 | python | Apache-2.0 OR BSD-3-Clause | Python runtime package | https://github.com/pyca/cryptography/ | unchanged |
 | defusedxml | 0.7.1 | python | PSF-2.0 | Python runtime package | https://github.com/tiran/defusedxml | unchanged |
-| diskcache | 5.6.3 | python | Apache-2.0 | Python runtime package | https://github.com/grantjenks/python-diskcache | unchanged |
+| diskcache | 5.6.4 | python | Apache-2.0 | Python runtime package | https://github.com/grantjenks/python-diskcache | unchanged |
 | django | 6.1.4 | python | BSD-3-Clause | Python runtime package | https://github.com/django/django | unchanged |
 | django-oauth-toolkit | 3.4.2 | python | BSD-2-Clause | Python runtime package | https://github.com/django-oauth/django-oauth-toolkit | unchanged |
 | elementpath | 5.1.4 | python | MIT | Python runtime package | https://github.com/sissaschool/elementpath | unchanged |
@@ -63,16 +63,16 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | idna | 3.22 | python | BSD-3-Clause | Python runtime package | https://github.com/kjd/idna | unchanged |
 | jsonschema | 4.26.0 | python | MIT | Python runtime package | https://github.com/python-jsonschema/jsonschema | unchanged |
 | jsonschema-specifications | 2025.9.1 | python | MIT | Python runtime package | https://github.com/python-jsonschema/jsonschema-specifications | unchanged |
-| jwcrypto | 1.6.3 | python | LGPL-3.0-or-later | Python runtime package | https://github.com/latchset/jwcrypto | unchanged |
+| jwcrypto | 1.6.4 | python | LGPL-3.0-or-later | Python runtime package | https://github.com/latchset/jwcrypto | unchanged |
 | mako | 1.4.3 | python | MIT | Python runtime package | https://www.makotemplates.org/ | unchanged |
 | markdown | 3.11.4 | python | BSD-3-Clause | Python runtime package | https://github.com/Python-Markdown/markdown | unchanged |
-| markdown-it-py | 4.3.0 | python | MIT | Python runtime package | https://github.com/executablebooks/markdown-it-py | unchanged |
+| markdown-it-py | 4.4.0 | python | MIT | Python runtime package | https://github.com/executablebooks/markdown-it-py | unchanged |
 | markupsafe | 3.0.4 | python | BSD-3-Clause | Python runtime package | https://github.com/pallets/markupsafe/ | unchanged |
-| mcp | 2.3.0 | python | MIT | Python runtime package | https://github.com/modelcontextprotocol/python-sdk | unchanged |
-| mcp-types | 2.3.0 | python | MIT | Python runtime package | https://github.com/modelcontextprotocol/python-sdk | unchanged |
+| mcp | 2.4.0 | python | MIT | Python runtime package | https://github.com/modelcontextprotocol/python-sdk | unchanged |
+| mcp-types | 2.4.0 | python | MIT | Python runtime package | https://github.com/modelcontextprotocol/python-sdk | unchanged |
 | mdurl | 0.1.2 | python | MIT | Python runtime package | https://github.com/executablebooks/mdurl | unchanged |
 | oauthlib | 4.0.1 | python | BSD-3-Clause | Python runtime package | https://github.com/oauthlib/oauthlib | unchanged |
-| opentelemetry-api | 1.46.1 | python | Apache-2.0 | Python runtime package | https://github.com/open-telemetry/opentelemetry-python | unchanged |
+| opentelemetry-api | 1.46.2 | python | Apache-2.0 | Python runtime package | https://github.com/open-telemetry/opentelemetry-python | unchanged |
 | pathvalidate | 3.3.1 | python | MIT | Python runtime package | https://github.com/thombashi/pathvalidate | unchanged |
 | prompt-toolkit | 3.0.53 | python | BSD-3-Clause | Python runtime package | https://github.com/prompt-toolkit/python-prompt-toolkit | unchanged |
 | psutil | 7.2.2 | python | BSD-3-Clause | Python runtime package | https://github.com/giampaolo/psutil | unchanged |
@@ -84,8 +84,8 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | pyjwt | 2.15.1 | python | MIT | Python runtime package | https://github.com/jpadilla/pyjwt | unchanged |
 | pymysql | 1.2.4 | python | MIT | Python runtime package | https://github.com/PyMySQL/PyMySQL | unchanged |
 | python-dateutil | 4.0.0 | python | BSD-3-Clause | Python runtime package | https://github.com/dateutil/dateutil | unchanged |
-| python-multipart | 0.0.34 | python | Apache-2.0 | Python runtime package | https://github.com/Kludex/python-multipart | unchanged |
-| pyyaml | 6.0.4 | python | MIT | Python runtime package | https://pyyaml.org/ | unchanged |
+| python-multipart | 0.0.37 | python | Apache-2.0 | Python runtime package | https://github.com/Kludex/python-multipart | unchanged |
+| pyyaml | 6.0.5 | python | MIT | Python runtime package | https://pyyaml.org/ | unchanged |
 | referencing | 0.37.0 | python | MIT | Python runtime package | https://github.com/python-jsonschema/referencing | unchanged |
 | requests | 2.34.2 | python | Apache-2.0 | Python runtime package | https://github.com/psf/requests | unchanged |
 | requests-oauthlib | 2.0.0 | python | ISC | Python runtime package | https://github.com/requests/requests-oauthlib | unchanged |
@@ -95,10 +95,10 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | sortedcontainers | 2.4.0 | python | Apache-2.0 | Python runtime package | http://www.grantjenks.com/docs/sortedcontainers/ | unchanged |
 | sqlalchemy | 2.1.10 | python | MIT | Python runtime package | https://www.sqlalchemy.org | unchanged |
 | sqlparse | 0.6.1 | python | BSD-3-Clause | Python runtime package | https://github.com/andialbrecht/sqlparse | unchanged |
-| sse-starlette | 3.8.0 | python | BSD-3-Clause | Python runtime package | https://github.com/sysid/sse-starlette | unchanged |
+| sse-starlette | 4.0.1 | python | BSD-3-Clause | Python runtime package | https://github.com/sysid/sse-starlette | unchanged |
 | sshfs | 2026.11.1 | python | Apache-2.0 | Python runtime package | https://github.com/fsspec/sshfs | unchanged |
 | stamina | 26.2.0 | python | MIT | Python runtime package | https://stamina.hynek.me/ | unchanged |
-| starlette | 1.10.0 | python | BSD-3-Clause | Python runtime package | https://github.com/Kludex/starlette | unchanged |
+| starlette | 1.11.1 | python | BSD-3-Clause | Python runtime package | https://github.com/Kludex/starlette | unchanged |
 | tenacity | 9.2.1 | python | Apache-2.0 | Python runtime package | https://github.com/jd/tenacity | unchanged |
 | tinydb | 4.9.0 | python | MIT | Python runtime package | https://github.com/msiemens/tinydb | unchanged |
 | tinydb-smartcache | 2.0.0 | python | MIT | Python runtime package (self-provided wheel) | https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl | unchanged |
@@ -106,7 +106,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | typing-extensions | 4.16.0 | python | PSF-2.0 | Python runtime package | https://github.com/python/typing_extensions | unchanged |
 | typing-inspection | 0.4.5 | python | MIT | Python runtime package | https://github.com/pydantic/typing-inspection | unchanged |
 | tzdata | 2026.6 | python | Apache-2.0 | Python runtime package | https://github.com/python/tzdata | unchanged |
-| urllib3 | 2.8.0 | python | MIT | Python runtime package | https://github.com/urllib3/urllib3 | unchanged |
+| urllib3 | 2.8.1 | python | MIT | Python runtime package | https://github.com/urllib3/urllib3 | unchanged |
 | wcwidth | 0.9.6 | python | MIT | Python runtime package | https://github.com/jquast/wcwidth | unchanged |
 | webdav4 | 0.11.0 | python | MIT | Python runtime package | https://github.com/skshetry/webdav4/issues | unchanged |
 | whitenoise | 6.12.0 | python | MIT | Python runtime package | https://github.com/evansd/whitenoise | unchanged |
@@ -120,14 +120,13 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | arc-swap | 1.9.5 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/arc-swap/1.9.5 | unchanged |
 | archery | 1.2.3 | cargo | MIT | Rust crate compiled into rpds-py | https://crates.io/crates/archery/1.2.3 | unchanged |
 | arrayvec | 0.7.8 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/arrayvec/0.7.8 | unchanged |
-| asn1 | 0.24.1 | cargo | BSD-3-Clause | Rust crate compiled into cryptography | https://crates.io/crates/asn1/0.24.1 | unchanged |
-| asn1_derive | 0.24.1 | cargo | BSD-3-Clause | Rust crate compiled into cryptography | https://crates.io/crates/asn1_derive/0.24.1 | unchanged |
+| asn1 | 0.25.1 | cargo | BSD-3-Clause | Rust crate compiled into cryptography | https://crates.io/crates/asn1/0.25.1 | unchanged |
+| asn1_derive | 0.25.1 | cargo | BSD-3-Clause | Rust crate compiled into cryptography | https://crates.io/crates/asn1_derive/0.25.1 | unchanged |
 | atomic-waker | 1.1.2 | cargo | Apache-2.0 OR MIT | Rust crate compiled into granian | https://crates.io/crates/atomic-waker/1.1.2 | unchanged |
 | base64 | 0.22.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/base64/0.22.1 | unchanged |
-| base64 | 0.23.0 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/base64/0.23.0 | unchanged |
-| base64 | 0.23.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/base64/0.23.1 | unchanged |
+| base64 | 0.23.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, pydantic-core | https://crates.io/crates/base64/0.23.1 | unchanged |
 | base64ct | 1.8.3 | cargo | Apache-2.0 OR MIT | Rust crate compiled into granian | https://crates.io/crates/base64ct/1.8.3 | unchanged |
-| bitflags | 2.13.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/bitflags/2.13.1 | unchanged |
+| bitflags | 2.13.2 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/bitflags/2.13.2 | unchanged |
 | bitflags | 2.9.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/bitflags/2.9.1 | unchanged |
 | bitvec | 1.0.1 | cargo | MIT | Rust crate compiled into pydantic-core | https://crates.io/crates/bitvec/1.0.1 | unchanged |
 | block-buffer | 0.12.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/block-buffer/0.12.1 | unchanged |
@@ -136,8 +135,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | bytes | 1.12.2 | cargo | MIT | Rust crate compiled into granian | https://crates.io/crates/bytes/1.12.2 | unchanged |
 | cbc | 0.2.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/cbc/0.2.1 | unchanged |
 | cfg-if | 1.0.0 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/cfg-if/1.0.0 | unchanged |
-| cfg-if | 1.0.4 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/cfg-if/1.0.4 | unchanged |
-| cfg-if | 1.0.5 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/cfg-if/1.0.5 | unchanged |
+| cfg-if | 1.0.5 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian | https://crates.io/crates/cfg-if/1.0.5 | unchanged |
 | chacha20 | 0.10.2 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/chacha20/0.10.2 | unchanged |
 | ciborium | 0.2.2 | cargo | Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/ciborium/0.2.2 | unchanged |
 | ciborium-io | 0.2.2 | cargo | Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/ciborium-io/0.2.2 | unchanged |
@@ -151,13 +149,13 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | crossbeam-channel | 0.5.17 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/crossbeam-channel/0.5.17 | unchanged |
 | crossbeam-utils | 0.8.23 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/crossbeam-utils/0.8.23 | unchanged |
 | crypto-common | 0.2.2 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/crypto-common/0.2.2 | unchanged |
-| cryptography-cffi | 0.50.2 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/50.0.2/ (source distribution) | unchanged |
-| cryptography-crypto | 0.50.2 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/50.0.2/ (source distribution) | unchanged |
-| cryptography-keepalive | 0.50.2 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/50.0.2/ (source distribution) | unchanged |
-| cryptography-key-parsing | 0.50.2 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/50.0.2/ (source distribution) | unchanged |
-| cryptography-openssl | 0.50.2 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/50.0.2/ (source distribution) | unchanged |
-| cryptography-x509 | 0.50.2 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/50.0.2/ (source distribution) | unchanged |
-| cryptography-x509-verification | 0.50.2 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/50.0.2/ (source distribution) | unchanged |
+| cryptography-cffi | 0.51.1 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/51.0.1/ (source distribution) | unchanged |
+| cryptography-crypto | 0.51.1 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/51.0.1/ (source distribution) | unchanged |
+| cryptography-keepalive | 0.51.1 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/51.0.1/ (source distribution) | unchanged |
+| cryptography-key-parsing | 0.51.1 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/51.0.1/ (source distribution) | unchanged |
+| cryptography-openssl | 0.51.1 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/51.0.1/ (source distribution) | unchanged |
+| cryptography-x509 | 0.51.1 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/51.0.1/ (source distribution) | unchanged |
+| cryptography-x509-verification | 0.51.1 | cargo | Apache-2.0 OR BSD-3-Clause | Rust crate compiled into cryptography | https://pypi.org/project/cryptography/51.0.1/ (source distribution) | unchanged |
 | ctr | 0.10.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/ctr/0.10.1 | unchanged |
 | ctutils | 0.4.8 | cargo | Apache-2.0 OR MIT | Rust crate compiled into granian | https://crates.io/crates/ctutils/0.4.8 | unchanged |
 | data-encoding | 2.11.1 | cargo | MIT | Rust crate compiled into granian | https://crates.io/crates/data-encoding/2.11.1 | unchanged |
@@ -222,8 +220,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | interprocess | 2.3.0 | cargo | 0BSD | Rust crate compiled into granian | https://github.com/kotauskas/interprocess.git@44351c4fe88c72ead4f3b0b762c4cf45beb90841 | unchanged |
 | itertools | 0.15.0 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/itertools/0.15.0 | unchanged |
 | itoa | 1.0.11 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/itoa/1.0.11 | unchanged |
-| itoa | 1.0.18 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/itoa/1.0.18 | unchanged |
-| itoa | 1.0.19 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/itoa/1.0.19 | unchanged |
+| itoa | 1.0.19 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian | https://crates.io/crates/itoa/1.0.19 | unchanged |
 | jiter | 0.19.0 | cargo | MIT | Rust crate compiled into pydantic-core | https://crates.io/crates/jiter/0.19.0 | unchanged |
 | js-sys | 0.3.77 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/js-sys/0.3.77 | unchanged |
 | lexical-parse-float | 1.0.6 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/lexical-parse-float/1.0.6 | unchanged |
@@ -231,8 +228,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | lexical-util | 1.0.7 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/lexical-util/1.0.7 | unchanged |
 | libc | 0.2.177 | cargo | MIT OR Apache-2.0 | Rust crate compiled into rpds-py | https://crates.io/crates/libc/0.2.177 | unchanged |
 | libc | 0.2.185 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/libc/0.2.185 | unchanged |
-| libc | 0.2.189 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/libc/0.2.189 | unchanged |
-| libc | 0.2.191 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/libc/0.2.191 | unchanged |
+| libc | 0.2.191 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian | https://crates.io/crates/libc/0.2.191 | unchanged |
 | litemap | 0.7.3 | cargo | Unicode-3.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/litemap/0.7.3 | unchanged |
 | lock_api | 0.4.14 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/lock_api/0.4.14 | unchanged |
 | log | 0.4.27 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/log/0.4.27 | unchanged |
@@ -249,9 +245,9 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | num-traits | 0.2.19 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/num-traits/0.2.19 | unchanged |
 | once_cell | 1.21.3 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core, rpds-py | https://crates.io/crates/once_cell/1.21.3 | unchanged |
 | once_cell | 1.21.4 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian | https://crates.io/crates/once_cell/1.21.4 | unchanged |
-| openssl | 0.10.81 | cargo | Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/openssl/0.10.81 | unchanged |
+| openssl | 0.10.82 | cargo | Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/openssl/0.10.82 | unchanged |
 | openssl-macros | 0.1.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/openssl-macros/0.1.1 | unchanged |
-| openssl-sys | 0.9.117 | cargo | MIT | Rust crate compiled into cryptography | https://crates.io/crates/openssl-sys/0.9.117 | unchanged |
+| openssl-sys | 0.9.118 | cargo | MIT | Rust crate compiled into cryptography | https://crates.io/crates/openssl-sys/0.9.118 | unchanged |
 | parking_lot | 0.12.5 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/parking_lot/0.12.5 | unchanged |
 | parking_lot_core | 0.9.12 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/parking_lot_core/0.9.12 | unchanged |
 | pbkdf2 | 0.13.0 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/pbkdf2/0.13.0 | unchanged |
@@ -262,23 +258,19 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | pkcs5 | 0.8.1 | cargo | Apache-2.0 OR MIT | Rust crate compiled into granian | https://crates.io/crates/pkcs5/0.8.1 | unchanged |
 | pkcs8 | 0.11.0 | cargo | Apache-2.0 OR MIT | Rust crate compiled into granian | https://crates.io/crates/pkcs8/0.11.0 | unchanged |
 | polyval | 0.7.3 | cargo | Apache-2.0 OR MIT | Rust crate compiled into granian | https://crates.io/crates/polyval/0.7.3 | unchanged |
-| portable-atomic | 1.14.0 | cargo | Apache-2.0 OR MIT | Rust crate compiled into cryptography | https://crates.io/crates/portable-atomic/1.14.0 | unchanged |
+| portable-atomic | 1.15.0 | cargo | Apache-2.0 OR MIT | Rust crate compiled into cryptography | https://crates.io/crates/portable-atomic/1.15.0 | unchanged |
 | portable-atomic | 1.6.0 | cargo | Apache-2.0 OR MIT | Rust crate compiled into pydantic-core | https://crates.io/crates/portable-atomic/1.6.0 | unchanged |
 | proc-macro2 | 1.0.103 | cargo | MIT OR Apache-2.0 | Rust crate compiled into rpds-py | https://crates.io/crates/proc-macro2/1.0.103 | unchanged |
 | proc-macro2 | 1.0.107 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian, pydantic-core | https://crates.io/crates/proc-macro2/1.0.107 | unchanged |
-| pyo3 | 0.29.2 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/pyo3/0.29.2 | unchanged |
 | pyo3 | 0.29.3 | cargo | MIT OR Apache-2.0 | Rust crate compiled into rpds-py | https://crates.io/crates/pyo3/0.29.3 | unchanged |
-| pyo3 | 0.30.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian, pydantic-core | https://crates.io/crates/pyo3/0.30.1 | unchanged |
-| pyo3-ffi | 0.29.2 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/pyo3-ffi/0.29.2 | unchanged |
+| pyo3 | 0.30.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian, pydantic-core | https://crates.io/crates/pyo3/0.30.1 | unchanged |
 | pyo3-ffi | 0.29.3 | cargo | MIT OR Apache-2.0 | Rust crate compiled into rpds-py | https://crates.io/crates/pyo3-ffi/0.29.3 | unchanged |
-| pyo3-ffi | 0.30.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian, pydantic-core | https://crates.io/crates/pyo3-ffi/0.30.1 | unchanged |
+| pyo3-ffi | 0.30.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian, pydantic-core | https://crates.io/crates/pyo3-ffi/0.30.1 | unchanged |
 | pyo3-log | 0.13.4 | cargo | Apache-2.0 OR MIT | Rust crate compiled into granian | https://github.com/gi0baro/pyo3-log.git@398e91fde35980054b420d405c865e7defe39a63 | unchanged |
-| pyo3-macros | 0.29.2 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/pyo3-macros/0.29.2 | unchanged |
 | pyo3-macros | 0.29.3 | cargo | MIT OR Apache-2.0 | Rust crate compiled into rpds-py | https://crates.io/crates/pyo3-macros/0.29.3 | unchanged |
-| pyo3-macros | 0.30.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian, pydantic-core | https://crates.io/crates/pyo3-macros/0.30.1 | unchanged |
-| pyo3-macros-backend | 0.29.2 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography | https://crates.io/crates/pyo3-macros-backend/0.29.2 | unchanged |
+| pyo3-macros | 0.30.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian, pydantic-core | https://crates.io/crates/pyo3-macros/0.30.1 | unchanged |
 | pyo3-macros-backend | 0.29.3 | cargo | MIT OR Apache-2.0 | Rust crate compiled into rpds-py | https://crates.io/crates/pyo3-macros-backend/0.29.3 | unchanged |
-| pyo3-macros-backend | 0.30.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian, pydantic-core | https://crates.io/crates/pyo3-macros-backend/0.30.1 | unchanged |
+| pyo3-macros-backend | 0.30.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian, pydantic-core | https://crates.io/crates/pyo3-macros-backend/0.30.1 | unchanged |
 | quote | 1.0.42 | cargo | MIT OR Apache-2.0 | Rust crate compiled into rpds-py | https://crates.io/crates/quote/1.0.42 | unchanged |
 | quote | 1.0.44 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/quote/1.0.44 | unchanged |
 | quote | 1.0.47 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian | https://crates.io/crates/quote/1.0.47 | unchanged |
@@ -322,7 +314,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | syn | 2.0.111 | cargo | MIT OR Apache-2.0 | Rust crate compiled into rpds-py | https://crates.io/crates/syn/2.0.111 | unchanged |
 | syn | 2.0.119 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian | https://crates.io/crates/syn/2.0.119 | unchanged |
 | syn | 2.0.82 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/syn/2.0.82 | unchanged |
-| syn | 3.0.10 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/syn/3.0.10 | unchanged |
+| syn | 3.0.10 | cargo | MIT OR Apache-2.0 | Rust crate compiled into cryptography, granian | https://crates.io/crates/syn/3.0.10 | unchanged |
 | syn | 3.0.6 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/syn/3.0.6 | unchanged |
 | synstructure | 0.13.1 | cargo | MIT | Rust crate compiled into pydantic-core | https://crates.io/crates/synstructure/0.13.1 | unchanged |
 | sysinfo | 0.40.5 | cargo | MIT | Rust crate compiled into granian | https://crates.io/crates/sysinfo/0.40.5 | unchanged |
@@ -347,8 +339,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | unicase | 2.10.0 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/unicase/2.10.0 | unchanged |
 | unicode-ident | 1.0.12 | cargo | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | Rust crate compiled into pydantic-core | https://crates.io/crates/unicode-ident/1.0.12 | unchanged |
 | unicode-ident | 1.0.22 | cargo | (MIT OR Apache-2.0) AND Unicode-3.0 | Rust crate compiled into rpds-py | https://crates.io/crates/unicode-ident/1.0.22 | unchanged |
-| unicode-ident | 1.0.24 | cargo | (MIT OR Apache-2.0) AND Unicode-3.0 | Rust crate compiled into cryptography | https://crates.io/crates/unicode-ident/1.0.24 | unchanged |
-| unicode-ident | 1.0.27 | cargo | (MIT OR Apache-2.0) AND Unicode-3.0 | Rust crate compiled into granian | https://crates.io/crates/unicode-ident/1.0.27 | unchanged |
+| unicode-ident | 1.0.27 | cargo | (MIT OR Apache-2.0) AND Unicode-3.0 | Rust crate compiled into cryptography, granian | https://crates.io/crates/unicode-ident/1.0.27 | unchanged |
 | universal-hash | 0.6.1 | cargo | MIT OR Apache-2.0 | Rust crate compiled into granian | https://crates.io/crates/universal-hash/0.6.1 | unchanged |
 | untrusted | 0.9.0 | cargo | ISC | Rust crate compiled into granian | https://crates.io/crates/untrusted/0.9.0 | unchanged |
 | url | 2.5.8 | cargo | MIT OR Apache-2.0 | Rust crate compiled into pydantic-core | https://crates.io/crates/url/2.5.8 | unchanged |
@@ -394,7 +385,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | @codemirror/lang-markdown | 6.5.3 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@codemirror/lang-markdown/-/lang-markdown-6.5.3.tgz | unchanged |
 | @codemirror/lang-python | 6.2.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@codemirror/lang-python/-/lang-python-6.2.1.tgz | unchanged |
 | @codemirror/lang-sql | 6.10.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@codemirror/lang-sql/-/lang-sql-6.10.0.tgz | unchanged |
-| @codemirror/lang-yaml | 6.1.3 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@codemirror/lang-yaml/-/lang-yaml-6.1.3.tgz | unchanged |
+| @codemirror/lang-yaml | 6.1.4 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@codemirror/lang-yaml/-/lang-yaml-6.1.4.tgz | unchanged |
 | @codemirror/language | 6.13.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@codemirror/language/-/language-6.13.1.tgz | unchanged |
 | @codemirror/legacy-modes | 6.5.5 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@codemirror/legacy-modes/-/legacy-modes-6.5.5.tgz | unchanged |
 | @codemirror/lint | 6.9.8 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@codemirror/lint/-/lint-6.9.8.tgz | unchanged |
@@ -426,8 +417,8 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | @lezer/lr | 1.4.11 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@lezer/lr/-/lr-1.4.11.tgz | unchanged |
 | @lezer/markdown | 1.8.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@lezer/markdown/-/markdown-1.8.1.tgz | unchanged |
 | @lezer/python | 1.1.19 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@lezer/python/-/python-1.1.19.tgz | unchanged |
-| @lezer/yaml | 1.0.4 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@lezer/yaml/-/yaml-1.0.4.tgz | unchanged |
-| @lucide/vue | 1.91.0 | npm | ISC | bundled frontend package | https://registry.npmjs.org/@lucide/vue/-/vue-1.91.0.tgz | unchanged |
+| @lezer/yaml | 1.1.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@lezer/yaml/-/yaml-1.1.0.tgz | unchanged |
+| @lucide/vue | 1.94.0 | npm | ISC | bundled frontend package | https://registry.npmjs.org/@lucide/vue/-/vue-1.94.0.tgz | unchanged |
 | @marijn/find-cluster-break | 1.0.4 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz | unchanged |
 | @number-flow/vue | 0.5.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@number-flow/vue/-/vue-0.5.2.tgz | unchanged |
 | @pinia/colada | 2.0.3 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@pinia/colada/-/colada-2.0.3.tgz | unchanged |
@@ -435,28 +426,28 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | @rolldown/pluginutils | 1.1.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.1.2.tgz | unchanged |
 | @scarf/scarf | 1.4.0 | npm | Apache-2.0 | bundled frontend package | https://registry.npmjs.org/@scarf/scarf/-/scarf-1.4.0.tgz | unchanged |
 | @swc/helpers | 0.5.23 | npm | Apache-2.0 | bundled frontend package | https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.23.tgz | unchanged |
-| @tabler/core | 1.8.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tabler/core/-/core-1.8.2.tgz | unchanged |
+| @tabler/core | 1.8.4 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tabler/core/-/core-1.8.4.tgz | unchanged |
 | @tanstack/store | 0.11.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tanstack/store/-/store-0.11.2.tgz | unchanged |
 | @tanstack/table-core | 9.3.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tanstack/table-core/-/table-core-9.3.1.tgz | unchanged |
-| @tanstack/virtual-core | 3.20.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.20.0.tgz | unchanged |
+| @tanstack/virtual-core | 3.22.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.22.2.tgz | unchanged |
 | @tanstack/vue-table | 9.3.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tanstack/vue-table/-/vue-table-9.3.1.tgz | unchanged |
-| @tanstack/vue-virtual | 3.13.60 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tanstack/vue-virtual/-/vue-virtual-3.13.60.tgz | unchanged |
+| @tanstack/vue-virtual | 3.14.4 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@tanstack/vue-virtual/-/vue-virtual-3.14.4.tgz | unchanged |
 | @types/estree | 1.0.9 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@types/estree/-/estree-1.0.9.tgz | unchanged |
 | @types/trusted-types | 2.0.7 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@types/trusted-types/-/trusted-types-2.0.7.tgz | unchanged |
 | @types/web-bluetooth | 0.0.21 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@types/web-bluetooth/-/web-bluetooth-0.0.21.tgz | unchanged |
 | @vue-macros/common | 3.1.4 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue-macros/common/-/common-3.1.4.tgz | unchanged |
-| @vue/compiler-core | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/compiler-core/-/compiler-core-3.5.47.tgz | unchanged |
-| @vue/compiler-dom | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/compiler-dom/-/compiler-dom-3.5.47.tgz | unchanged |
-| @vue/compiler-sfc | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/compiler-sfc/-/compiler-sfc-3.5.47.tgz | unchanged |
-| @vue/compiler-ssr | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/compiler-ssr/-/compiler-ssr-3.5.47.tgz | unchanged |
+| @vue/compiler-core | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/compiler-core/-/compiler-core-3.5.48.tgz | unchanged |
+| @vue/compiler-dom | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/compiler-dom/-/compiler-dom-3.5.48.tgz | unchanged |
+| @vue/compiler-sfc | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/compiler-sfc/-/compiler-sfc-3.5.48.tgz | unchanged |
+| @vue/compiler-ssr | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/compiler-ssr/-/compiler-ssr-3.5.48.tgz | unchanged |
 | @vue/devtools-api | 8.2.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/devtools-api/-/devtools-api-8.2.1.tgz | unchanged |
 | @vue/devtools-kit | 8.2.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/devtools-kit/-/devtools-kit-8.2.1.tgz | unchanged |
 | @vue/devtools-shared | 8.2.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/devtools-shared/-/devtools-shared-8.2.1.tgz | unchanged |
-| @vue/reactivity | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/reactivity/-/reactivity-3.5.47.tgz | unchanged |
-| @vue/runtime-core | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/runtime-core/-/runtime-core-3.5.47.tgz | unchanged |
-| @vue/runtime-dom | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/runtime-dom/-/runtime-dom-3.5.47.tgz | unchanged |
-| @vue/server-renderer | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/server-renderer/-/server-renderer-3.5.47.tgz | unchanged |
-| @vue/shared | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/shared/-/shared-3.5.47.tgz | unchanged |
+| @vue/reactivity | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/reactivity/-/reactivity-3.5.48.tgz | unchanged |
+| @vue/runtime-core | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/runtime-core/-/runtime-core-3.5.48.tgz | unchanged |
+| @vue/runtime-dom | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/runtime-dom/-/runtime-dom-3.5.48.tgz | unchanged |
+| @vue/server-renderer | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/server-renderer/-/server-renderer-3.5.48.tgz | unchanged |
+| @vue/shared | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vue/shared/-/shared-3.5.48.tgz | unchanged |
 | @vueuse/core | 14.2.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vueuse/core/-/core-14.2.1.tgz | unchanged |
 | @vueuse/core | 14.4.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vueuse/core/-/core-14.4.0.tgz | unchanged |
 | @vueuse/integrations | 14.4.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/@vueuse/integrations/-/integrations-14.4.0.tgz | unchanged |
@@ -520,7 +511,6 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | motion-dom | 15.0.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/motion-dom/-/motion-dom-15.0.2.tgz | unchanged |
 | motion-utils | 15.0.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/motion-utils/-/motion-utils-15.0.0.tgz | unchanged |
 | motion-v | 2.14.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/motion-v/-/motion-v-2.14.1.tgz | unchanged |
-| muggle-string | 1.0.6 | npm | MIT | bundled frontend package | https://registry.npmjs.org/muggle-string/-/muggle-string-1.0.6.tgz | unchanged |
 | nanoid | 3.3.20 | npm | MIT | bundled frontend package | https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz | unchanged |
 | nostics | 1.4.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/nostics/-/nostics-1.4.0.tgz | unchanged |
 | number-flow | 0.6.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/number-flow/-/number-flow-0.6.2.tgz | unchanged |
@@ -529,7 +519,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | perfect-debounce | 2.1.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/perfect-debounce/-/perfect-debounce-2.1.0.tgz | unchanged |
 | picocolors | 1.1.1 | npm | ISC | bundled frontend package | https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz | unchanged |
 | picomatch | 4.0.7 | npm | MIT | bundled frontend package | https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz | unchanged |
-| pinia | 4.1.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/pinia/-/pinia-4.1.0.tgz | unchanged |
+| pinia | 4.1.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/pinia/-/pinia-4.1.1.tgz | unchanged |
 | pkg-types | 1.3.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/pkg-types/-/pkg-types-1.3.1.tgz | unchanged |
 | pkg-types | 2.3.3 | npm | MIT | bundled frontend package | https://registry.npmjs.org/pkg-types/-/pkg-types-2.3.3.tgz | unchanged |
 | postcss | 8.5.35 | npm | MIT | bundled frontend package | https://registry.npmjs.org/postcss/-/postcss-8.5.35.tgz | unchanged |
@@ -557,9 +547,9 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | unplugin | 3.7.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/unplugin/-/unplugin-3.7.0.tgz | unchanged |
 | unplugin-utils | 0.3.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/unplugin-utils/-/unplugin-utils-0.3.2.tgz | unchanged |
 | url-parse | 1.5.10 | npm | MIT | bundled frontend package | https://registry.npmjs.org/url-parse/-/url-parse-1.5.10.tgz | unchanged |
-| vue | 3.5.47 | npm | MIT | bundled frontend package | https://registry.npmjs.org/vue/-/vue-3.5.47.tgz | unchanged |
+| vue | 3.5.48 | npm | MIT | bundled frontend package | https://registry.npmjs.org/vue/-/vue-3.5.48.tgz | unchanged |
 | vue-echarts | 8.4.0 | npm | MIT | bundled frontend package | https://registry.npmjs.org/vue-echarts/-/vue-echarts-8.4.0.tgz | unchanged |
-| vue-router | 5.7.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/vue-router/-/vue-router-5.7.1.tgz | unchanged |
+| vue-router | 5.7.6 | npm | MIT | bundled frontend package | https://registry.npmjs.org/vue-router/-/vue-router-5.7.6.tgz | unchanged |
 | w3c-keyname | 2.2.8 | npm | MIT | bundled frontend package | https://registry.npmjs.org/w3c-keyname/-/w3c-keyname-2.2.8.tgz | unchanged |
 | web-vitals | 6.2.3 | npm | Apache-2.0 | bundled frontend package | https://registry.npmjs.org/web-vitals/-/web-vitals-6.2.3.tgz | unchanged |
 | webpack-virtual-modules | 0.6.2 | npm | MIT | bundled frontend package | https://registry.npmjs.org/webpack-virtual-modules/-/webpack-virtual-modules-0.6.2.tgz | unchanged |
@@ -567,96 +557,96 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | workbox-window | 7.4.1 | npm | MIT | bundled frontend package | https://registry.npmjs.org/workbox-window/-/workbox-window-7.4.1.tgz | unchanged |
 | zod | 4.6.7 | npm | MIT | bundled frontend package | https://registry.npmjs.org/zod/-/zod-4.6.7.tgz | unchanged |
 | zrender | 6.1.0 | npm | BSD-3-Clause | bundled frontend package | https://registry.npmjs.org/zrender/-/zrender-6.1.0.tgz | unchanged |
-| apt | 3.0.4 | debian | BSD-3-Clause AND curl AND GPL-2.0-only AND GPL-2.0-or-later AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| base-files | 13.8+deb13u8 | debian | GPL-2.0-or-later AND LicenseRef-verbatim | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| base-passwd | 3.6.7 | debian | GPL-2.0-only AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| bash | 5.2.37-2+b10 | debian | BSD-4-Clause-UC AND GFDL-1.3-no-invariants-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND Latex2e AND LicenseRef-MIT-like AND LicenseRef-permissive | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| bsdutils | 1:2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| ca-certificates | 20250419+deb13u1 | debian | GPL-2.0-or-later AND MPL-2.0 | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| coreutils | 9.7-3 | debian | BSD-4-Clause-UC AND FSFULLR AND GFDL-1.3-no-invariants-only AND GPL-3.0-or-later AND ISC | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| dash | 0.5.12-12 | debian | BSD-3-Clause AND GPL-2.0-or-later AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| debconf | 1.5.91 | debian | BSD-2-Clause | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| debian-archive-keyring | 2025.1 | debian | LicenseRef-see-usr-share-doc-debian-archive-keyring-copyright | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| debianutils | 5.23.2 | debian | GPL-2.0-or-later AND LicenseRef-public-domain AND LicenseRef-SMAIL-GPL | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| diffutils | 1:3.10-4 | debian | FSFAP AND FSFULLR AND GFDL-1.3-no-invariants-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-public-domain AND X11 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| dpkg | 1.22.22 | debian | GPL-2.0-or-later AND LicenseRef-public-domain-s-s-d | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| findutils | 4.10.0-3 | debian | BSD-3-Clause AND FSFAP AND FSFULLR AND GFDL-1.3-no-invariants-or-later AND GPL-1.0-or-later AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain AND X11 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| gcc-14-base | 14.2.0-19 | debian | LicenseRef-see-usr-share-doc-gcc-14-base-copyright | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| grep | 3.11-4 (x86-64), 3.11-4+b1 (ARM64) | debian | GPL-3.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| gzip | 1.13-1+deb13u1 | debian | GFDL-1.3-no-invariants-or-later AND GPL-3.0-or-later AND LicenseRef-FSF-manpages | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| hostname | 3.25 | debian | GPL-2.0-only | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| init-system-helpers | 1.69~deb13u1 | debian | BSD-3-Clause AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libacl1 | 2.3.2-2+b1 | debian | GPL-2.0-or-later AND LGPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libapt-pkg7.0 | 3.0.4 | debian | BSD-3-Clause AND curl AND GPL-2.0-only AND GPL-2.0-or-later AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libattr1 | 1:2.5.2-3 | debian | GPL-2.0-or-later AND LGPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libaudit-common | 1:4.0.2-2+deb13u1 | debian | GPL-2.0-only AND LGPL-2.1-only | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libaudit1 | 1:4.0.2-2+deb13u1 | debian | GPL-2.0-only AND LGPL-2.1-only | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libblkid1 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libbsd0 | 0.12.2-2 | debian | Beerware AND BSD-2-Clause AND BSD-2-Clause-NetBSD AND BSD-3-Clause AND ISC AND LicenseRef-BSD-2-clause-author AND LicenseRef-BSD-2-clause-verbatim AND LicenseRef-BSD-3-clause-author AND LicenseRef-BSD-3-clause-John-Birrell AND LicenseRef-BSD-3-clause-Regents AND LicenseRef-BSD-5-clause-Peter-Wemm AND LicenseRef-ISC-Original AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libbz2-1.0 | 1.0.8-6 | debian | GPL-2.0-only AND LicenseRef-BSD-variant | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libc-bin | 2.41-12+deb13u5 | debian | BSD-2-Clause AND BSL-1.0 AND FSFAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSD-3-clause-Berkeley AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-Oracle AND LicenseRef-BSD-3-clause-WIDE AND LicenseRef-BSD-like-Spencer AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-IBM AND LicenseRef-Inner-Net AND LicenseRef-MIT-like-Lord AND LicenseRef-PCRE AND LicenseRef-public-domain AND LicenseRef-Univ-Coimbra AND SunPro AND Unicode-DFS-2016 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libc6 | 2.41-12+deb13u5 | debian | BSD-2-Clause AND BSL-1.0 AND FSFAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSD-3-clause-Berkeley AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-Oracle AND LicenseRef-BSD-3-clause-WIDE AND LicenseRef-BSD-like-Spencer AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-IBM AND LicenseRef-Inner-Net AND LicenseRef-MIT-like-Lord AND LicenseRef-PCRE AND LicenseRef-public-domain AND LicenseRef-Univ-Coimbra AND SunPro AND Unicode-DFS-2016 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libcap-ng0 | 0.8.5-4+b1 | debian | GPL-2.0-or-later AND GPL-3.0-only AND LGPL-2.1-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libcap2 | 1:2.75-10+deb13u1+b3 | debian | BSD-3-Clause AND GPL-2.0-only AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libcom-err2 | 1.47.2-3+b12 | debian | 0BSD AND Apache-2.0 AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND ISC AND Kazlib AND Latex2e AND LGPL-2.0-only AND LicenseRef-BSD-3-Clause-Variant AND LicenseRef-BSD-4-Clause-CMU AND LicenseRef-MIT-US-export AND MIT | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libcrypt1 | 1:4.4.38-1 | debian | LicenseRef-see-usr-share-doc-libcrypt1-copyright | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libdb5.3t64 | 5.3.28+dfsg2-9 | debian | Artistic-1.0-Perl AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-3.0-only AND LicenseRef-BSD-3-clause-fjord AND LicenseRef-MIT-old AND LicenseRef-TCL-like AND Ms-PL AND Sleepycat AND X11 AND Zlib | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libdebconfclient0 | 0.280 | debian | BSD-2-Clause AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libgcc-s1 | 14.2.0-19 | debian | LicenseRef-see-usr-share-doc-libgcc-s1-copyright | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libgmp10 | 2:6.3.0+dfsg-3 | debian | GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-3.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libgssapi-krb5-2 | 1.21.3-5+deb13u2 | debian | LicenseRef-see-usr-share-doc-libgssapi-krb5-2-copyright | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libhogweed6t64 | 3.10.1-1 | debian | GAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LGPL-3.0-or-later AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libk5crypto3 | 1.21.3-5+deb13u2 | debian | LicenseRef-see-usr-share-doc-libk5crypto3-copyright | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libkeyutils1 | 1.6.3-6 | debian | GPL-2.0-or-later AND LGPL-2.0-or-later | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libkrb5-3 | 1.21.3-5+deb13u2 | debian | LicenseRef-see-usr-share-doc-libkrb5-3-copyright | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libkrb5support0 | 1.21.3-5+deb13u2 | debian | LicenseRef-see-usr-share-doc-libkrb5support0-copyright | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| liblastlog2-2 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libldap2 | 2.6.10+dfsg-1 | debian | Beerware AND BSD-3-Clause AND GPL-2.0-or-later AND GPL-3.0-or-later AND LicenseRef-BSD-3-clause-California AND LicenseRef-BSD-3-clause-variant AND LicenseRef-BSD-4-clause-California AND LicenseRef-Expat-ISC AND LicenseRef-Expat-UNM AND LicenseRef-F5 AND LicenseRef-FSF-unlimited AND LicenseRef-JCG AND LicenseRef-MIT-XC AND LicenseRef-NeoSoft-permissive AND LicenseRef-public-domain AND LicenseRef-UMich AND MIT AND OpenLDAP-2.8 | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| liblz4-1 | 1.10.0-4 | debian | BSD-2-Clause AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| liblzma5 | 5.8.1-1+deb13u2 | debian | 0BSD AND FSFUL AND FSFULLR AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later AND LicenseRef-noderivs AND LicenseRef-none AND LicenseRef-PD AND LicenseRef-PD-debian AND LicenseRef-permissive-nowarranty | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libmd0 | 1.1.0-2+b1 | debian | Beerware AND BSD-2-Clause AND BSD-2-Clause-NetBSD AND BSD-3-Clause AND ISC AND LicenseRef-BSD-3-clause-Aaron-D-Gifford AND LicenseRef-public-domain-md4 AND LicenseRef-public-domain-md5 AND LicenseRef-public-domain-sha1 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libmount1 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libnettle8t64 | 3.10.1-1 | debian | GAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LGPL-3.0-or-later AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libpam-modules | 1.7.0-5 | debian | Beerware AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LicenseRef-BSD-tcp-wrappers AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libpam-modules-bin | 1.7.0-5 | debian | Beerware AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LicenseRef-BSD-tcp-wrappers AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libpam-runtime | 1.7.0-5 | debian | Beerware AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LicenseRef-BSD-tcp-wrappers AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libpam0g | 1.7.0-5 | debian | Beerware AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LicenseRef-BSD-tcp-wrappers AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libpcre2-8-0 | 10.46-1~deb13u3 | debian | BSD-2-Clause AND BSD-3-Clause AND LicenseRef-BSD-3-clause-Cambridge AND LicenseRef-public-domain AND X11 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libpq5 | 17.12-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND LicenseRef-Custom-pg-dump AND LicenseRef-Custom-regex AND LicenseRef-Custom-Unicode AND LicenseRef-double-metaphone AND LicenseRef-nagaysau-ishii AND PostgreSQL AND TCL | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libsasl2-2 | 2.1.28+dfsg1-9 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause-UC AND FSFULLR AND GPL-3.0-only AND GPL-3.0-or-later AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-IBM-as-is AND LicenseRef-MIT-Export AND LicenseRef-MIT-OpenVision AND LicenseRef-OpenLDAP AND LicenseRef-RSA-MD AND MIT-CMU | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libsasl2-modules-db | 2.1.28+dfsg1-9 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause-UC AND FSFULLR AND GPL-3.0-only AND GPL-3.0-or-later AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-IBM-as-is AND LicenseRef-MIT-Export AND LicenseRef-MIT-OpenVision AND LicenseRef-OpenLDAP AND LicenseRef-RSA-MD AND MIT-CMU | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libseccomp2 | 2.6.0-2 | debian | LGPL-2.1-only | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libselinux1 | 3.8.1-1 | debian | GPL-2.0-only AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libsemanage-common | 3.8.1-1 | debian | GPL-2.0-only AND LGPL-2.1-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libsemanage2 | 3.8.1-1 | debian | GPL-2.0-only AND LGPL-2.1-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libsepol2 | 3.8.1-1 | debian | GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND Zlib | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libsmartcols1 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libsqlite3-0 | 3.46.1-7+deb13u2 | debian | GPL-2.0-or-later AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libssl3t64 | 3.5.10-1~deb13u1 | debian | Apache-2.0 AND Artistic-1.0-Perl AND GPL-1.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libstdc++6 | 14.2.0-19 | debian | LicenseRef-see-usr-share-doc-libstdc++6-copyright | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libsystemd0 | 257.13-1~deb13u1 | debian | CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libtinfo6 | 6.5+20250216-2 | debian | BSD-3-Clause AND X11 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libudev1 | 257.13-1~deb13u1 | debian | CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libuuid1 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libxxhash0 | 0.8.3-2 | debian | BSD-2-Clause AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| libzstd1 | 1.5.7+dfsg-1 | debian | BSD-3-Clause AND GPL-2.0-only AND MIT AND Zlib | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| login | 1:4.16.0-2+really2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| login.defs | 1:4.17.4-2 | debian | BSD-3-Clause AND GPL-1.0-only AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| mawk | 1.3.4.20250131-1 | debian | CC-BY-3.0 AND GPL-2.0-only AND X11 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| mount | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| ncurses-base | 6.5+20250216-2 | debian | BSD-3-Clause AND X11 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| ncurses-bin | 6.5+20250216-2 | debian | BSD-3-Clause AND X11 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| openssl | 3.5.10-1~deb13u1 | debian | Apache-2.0 AND Artistic-1.0-Perl AND GPL-1.0-or-later | Debian runtime package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| openssl-provider-legacy | 3.5.10-1~deb13u1 | debian | Apache-2.0 AND Artistic-1.0-Perl AND GPL-1.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| passwd | 1:4.17.4-2 | debian | BSD-3-Clause AND GPL-1.0-only AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| perl-base | 5.40.1-6+deb13u1 | debian | Artistic-1.0-Perl AND Artistic-2.0 AND BSD-3-Clause AND CC0-1.0 AND FSFAP AND GPL-1.0-or-later AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-only AND LicenseRef-Artistic-dist AND LicenseRef-BSD-3-clause-GENERIC AND LicenseRef-BSD-4-clause-POWERDOG AND LicenseRef-BZIP AND LicenseRef-DONT-CHANGE-THE-GPL AND LicenseRef-REGCOMP AND LicenseRef-SDBM-PUBLIC-DOMAIN AND LicenseRef-TEXT-TABS AND LicenseRef-Unicode AND MIT AND Zlib | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| sed | 4.9-2+deb13u1 | debian | BSD-4-Clause-UC AND BSL-1.0 AND GFDL-1.3-no-invariants-or-later AND GPL-3.0-or-later AND ISC AND LicenseRef-pcre AND X11 | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| sqv | 1.3.0-3+b2 | debian | LGPL-2.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| sysvinit-utils | 3.14-4 | debian | GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND LGPL-2.1-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| tar | 1.35+dfsg-3.1 | debian | GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| tzdata | 2026f-0+deb13u1 | debian | LicenseRef-public-domain | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| util-linux | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
-| zlib1g | 1:1.3.dfsg+really1.3.1-1+deb13u1 | debian | Zlib | Debian base image package | Debian snapshot 20261214T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| apt | 3.0.4 | debian | BSD-3-Clause AND curl AND GPL-2.0-only AND GPL-2.0-or-later AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| base-files | 13.8+deb13u8 | debian | GPL-2.0-or-later AND LicenseRef-verbatim | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| base-passwd | 3.6.7 | debian | GPL-2.0-only AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| bash | 5.2.37-2+b10 | debian | BSD-4-Clause-UC AND GFDL-1.3-no-invariants-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND Latex2e AND LicenseRef-MIT-like AND LicenseRef-permissive | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| bsdutils | 1:2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| ca-certificates | 20250419+deb13u1 | debian | GPL-2.0-or-later AND MPL-2.0 | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| coreutils | 9.7-3 | debian | BSD-4-Clause-UC AND FSFULLR AND GFDL-1.3-no-invariants-only AND GPL-3.0-or-later AND ISC | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| dash | 0.5.12-12 | debian | BSD-3-Clause AND GPL-2.0-or-later AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| debconf | 1.5.91 | debian | BSD-2-Clause | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| debian-archive-keyring | 2025.1 | debian | LicenseRef-see-usr-share-doc-debian-archive-keyring-copyright | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| debianutils | 5.23.2 | debian | GPL-2.0-or-later AND LicenseRef-public-domain AND LicenseRef-SMAIL-GPL | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| diffutils | 1:3.10-4 | debian | FSFAP AND FSFULLR AND GFDL-1.3-no-invariants-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-public-domain AND X11 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| dpkg | 1.22.22 | debian | GPL-2.0-or-later AND LicenseRef-public-domain-s-s-d | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| findutils | 4.10.0-3 | debian | BSD-3-Clause AND FSFAP AND FSFULLR AND GFDL-1.3-no-invariants-or-later AND GPL-1.0-or-later AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LicenseRef-public-domain AND X11 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| gcc-14-base | 14.2.0-19 | debian | LicenseRef-see-usr-share-doc-gcc-14-base-copyright | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| grep | 3.11-4 (x86-64), 3.11-4+b1 (ARM64) | debian | GPL-3.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| gzip | 1.13-1+deb13u1 | debian | GFDL-1.3-no-invariants-or-later AND GPL-3.0-or-later AND LicenseRef-FSF-manpages | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| hostname | 3.25 | debian | GPL-2.0-only | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| init-system-helpers | 1.69~deb13u1 | debian | BSD-3-Clause AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libacl1 | 2.3.2-2+b1 | debian | GPL-2.0-or-later AND LGPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libapt-pkg7.0 | 3.0.4 | debian | BSD-3-Clause AND curl AND GPL-2.0-only AND GPL-2.0-or-later AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libattr1 | 1:2.5.2-3 | debian | GPL-2.0-or-later AND LGPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libaudit-common | 1:4.0.2-2+deb13u1 | debian | GPL-2.0-only AND LGPL-2.1-only | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libaudit1 | 1:4.0.2-2+deb13u1 | debian | GPL-2.0-only AND LGPL-2.1-only | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libblkid1 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libbsd0 | 0.12.2-2 | debian | Beerware AND BSD-2-Clause AND BSD-2-Clause-NetBSD AND BSD-3-Clause AND ISC AND LicenseRef-BSD-2-clause-author AND LicenseRef-BSD-2-clause-verbatim AND LicenseRef-BSD-3-clause-author AND LicenseRef-BSD-3-clause-John-Birrell AND LicenseRef-BSD-3-clause-Regents AND LicenseRef-BSD-5-clause-Peter-Wemm AND LicenseRef-ISC-Original AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libbz2-1.0 | 1.0.8-6 | debian | GPL-2.0-only AND LicenseRef-BSD-variant | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libc-bin | 2.41-12+deb13u5 | debian | BSD-2-Clause AND BSL-1.0 AND FSFAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSD-3-clause-Berkeley AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-Oracle AND LicenseRef-BSD-3-clause-WIDE AND LicenseRef-BSD-like-Spencer AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-IBM AND LicenseRef-Inner-Net AND LicenseRef-MIT-like-Lord AND LicenseRef-PCRE AND LicenseRef-public-domain AND LicenseRef-Univ-Coimbra AND SunPro AND Unicode-DFS-2016 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libc6 | 2.41-12+deb13u5 | debian | BSD-2-Clause AND BSL-1.0 AND FSFAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSD-3-clause-Berkeley AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-Oracle AND LicenseRef-BSD-3-clause-WIDE AND LicenseRef-BSD-like-Spencer AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-IBM AND LicenseRef-Inner-Net AND LicenseRef-MIT-like-Lord AND LicenseRef-PCRE AND LicenseRef-public-domain AND LicenseRef-Univ-Coimbra AND SunPro AND Unicode-DFS-2016 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libcap-ng0 | 0.8.5-4+b1 | debian | GPL-2.0-or-later AND GPL-3.0-only AND LGPL-2.1-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libcap2 | 1:2.75-10+deb13u1+b3 | debian | BSD-3-Clause AND GPL-2.0-only AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libcom-err2 | 1.47.2-3+b12 | debian | 0BSD AND Apache-2.0 AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND ISC AND Kazlib AND Latex2e AND LGPL-2.0-only AND LicenseRef-BSD-3-Clause-Variant AND LicenseRef-BSD-4-Clause-CMU AND LicenseRef-MIT-US-export AND MIT | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libcrypt1 | 1:4.4.38-1 | debian | LicenseRef-see-usr-share-doc-libcrypt1-copyright | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libdb5.3t64 | 5.3.28+dfsg2-9 | debian | Artistic-1.0-Perl AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-3.0-only AND LicenseRef-BSD-3-clause-fjord AND LicenseRef-MIT-old AND LicenseRef-TCL-like AND Ms-PL AND Sleepycat AND X11 AND Zlib | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libdebconfclient0 | 0.280 | debian | BSD-2-Clause AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libgcc-s1 | 14.2.0-19 | debian | LicenseRef-see-usr-share-doc-libgcc-s1-copyright | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libgmp10 | 2:6.3.0+dfsg-3 | debian | GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-3.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libgssapi-krb5-2 | 1.21.3-5+deb13u2 | debian | LicenseRef-see-usr-share-doc-libgssapi-krb5-2-copyright | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libhogweed6t64 | 3.10.1-1 | debian | GAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LGPL-3.0-or-later AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libk5crypto3 | 1.21.3-5+deb13u2 | debian | LicenseRef-see-usr-share-doc-libk5crypto3-copyright | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libkeyutils1 | 1.6.3-6 | debian | GPL-2.0-or-later AND LGPL-2.0-or-later | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libkrb5-3 | 1.21.3-5+deb13u2 | debian | LicenseRef-see-usr-share-doc-libkrb5-3-copyright | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libkrb5support0 | 1.21.3-5+deb13u2 | debian | LicenseRef-see-usr-share-doc-libkrb5support0-copyright | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| liblastlog2-2 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libldap2 | 2.6.10+dfsg-1 | debian | Beerware AND BSD-3-Clause AND GPL-2.0-or-later AND GPL-3.0-or-later AND LicenseRef-BSD-3-clause-California AND LicenseRef-BSD-3-clause-variant AND LicenseRef-BSD-4-clause-California AND LicenseRef-Expat-ISC AND LicenseRef-Expat-UNM AND LicenseRef-F5 AND LicenseRef-FSF-unlimited AND LicenseRef-JCG AND LicenseRef-MIT-XC AND LicenseRef-NeoSoft-permissive AND LicenseRef-public-domain AND LicenseRef-UMich AND MIT AND OpenLDAP-2.8 | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| liblz4-1 | 1.10.0-4 | debian | BSD-2-Clause AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| liblzma5 | 5.8.1-1+deb13u2 | debian | 0BSD AND FSFUL AND FSFULLR AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later AND LicenseRef-noderivs AND LicenseRef-none AND LicenseRef-PD AND LicenseRef-PD-debian AND LicenseRef-permissive-nowarranty | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libmd0 | 1.1.0-2+b1 | debian | Beerware AND BSD-2-Clause AND BSD-2-Clause-NetBSD AND BSD-3-Clause AND ISC AND LicenseRef-BSD-3-clause-Aaron-D-Gifford AND LicenseRef-public-domain-md4 AND LicenseRef-public-domain-md5 AND LicenseRef-public-domain-sha1 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libmount1 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libnettle8t64 | 3.10.1-1 | debian | GAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LGPL-3.0-or-later AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libpam-modules | 1.7.0-5 | debian | Beerware AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LicenseRef-BSD-tcp-wrappers AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libpam-modules-bin | 1.7.0-5 | debian | Beerware AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LicenseRef-BSD-tcp-wrappers AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libpam-runtime | 1.7.0-5 | debian | Beerware AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LicenseRef-BSD-tcp-wrappers AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libpam0g | 1.7.0-5 | debian | Beerware AND BSD-3-Clause AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-or-later AND LicenseRef-BSD-tcp-wrappers AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libpcre2-8-0 | 10.46-1~deb13u3 | debian | BSD-2-Clause AND BSD-3-Clause AND LicenseRef-BSD-3-clause-Cambridge AND LicenseRef-public-domain AND X11 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libpq5 | 17.12-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND LicenseRef-Custom-pg-dump AND LicenseRef-Custom-regex AND LicenseRef-Custom-Unicode AND LicenseRef-double-metaphone AND LicenseRef-nagaysau-ishii AND PostgreSQL AND TCL | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libsasl2-2 | 2.1.28+dfsg1-9 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause-UC AND FSFULLR AND GPL-3.0-only AND GPL-3.0-or-later AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-IBM-as-is AND LicenseRef-MIT-Export AND LicenseRef-MIT-OpenVision AND LicenseRef-OpenLDAP AND LicenseRef-RSA-MD AND MIT-CMU | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libsasl2-modules-db | 2.1.28+dfsg1-9 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause-UC AND FSFULLR AND GPL-3.0-only AND GPL-3.0-or-later AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-IBM-as-is AND LicenseRef-MIT-Export AND LicenseRef-MIT-OpenVision AND LicenseRef-OpenLDAP AND LicenseRef-RSA-MD AND MIT-CMU | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libseccomp2 | 2.6.0-2 | debian | LGPL-2.1-only | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libselinux1 | 3.8.1-1 | debian | GPL-2.0-only AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libsemanage-common | 3.8.1-1 | debian | GPL-2.0-only AND LGPL-2.1-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libsemanage2 | 3.8.1-1 | debian | GPL-2.0-only AND LGPL-2.1-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libsepol2 | 3.8.1-1 | debian | GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND Zlib | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libsmartcols1 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libsqlite3-0 | 3.46.1-7+deb13u2 | debian | GPL-2.0-or-later AND LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libssl3t64 | 3.5.10-1~deb13u1 | debian | Apache-2.0 AND Artistic-1.0-Perl AND GPL-1.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libstdc++6 | 14.2.0-19 | debian | LicenseRef-see-usr-share-doc-libstdc++6-copyright | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libsystemd0 | 257.13-1~deb13u1 | debian | CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libtinfo6 | 6.5+20250216-2 | debian | BSD-3-Clause AND X11 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libudev1 | 257.13-1~deb13u1 | debian | CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libuuid1 | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libxxhash0 | 0.8.3-2 | debian | BSD-2-Clause AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| libzstd1 | 1.5.7+dfsg-1 | debian | BSD-3-Clause AND GPL-2.0-only AND MIT AND Zlib | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| login | 1:4.16.0-2+really2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| login.defs | 1:4.17.4-2 | debian | BSD-3-Clause AND GPL-1.0-only AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| mawk | 1.3.4.20250131-1 | debian | CC-BY-3.0 AND GPL-2.0-only AND X11 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| mount | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| ncurses-base | 6.5+20250216-2 | debian | BSD-3-Clause AND X11 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| ncurses-bin | 6.5+20250216-2 | debian | BSD-3-Clause AND X11 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| openssl | 3.5.10-1~deb13u1 | debian | Apache-2.0 AND Artistic-1.0-Perl AND GPL-1.0-or-later | Debian runtime package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| openssl-provider-legacy | 3.5.10-1~deb13u1 | debian | Apache-2.0 AND Artistic-1.0-Perl AND GPL-1.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| passwd | 1:4.17.4-2 | debian | BSD-3-Clause AND GPL-1.0-only AND GPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| perl-base | 5.40.1-6+deb13u1 | debian | Artistic-1.0-Perl AND Artistic-2.0 AND BSD-3-Clause AND CC0-1.0 AND FSFAP AND GPL-1.0-or-later AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-only AND LicenseRef-Artistic-dist AND LicenseRef-BSD-3-clause-GENERIC AND LicenseRef-BSD-4-clause-POWERDOG AND LicenseRef-BZIP AND LicenseRef-DONT-CHANGE-THE-GPL AND LicenseRef-REGCOMP AND LicenseRef-SDBM-PUBLIC-DOMAIN AND LicenseRef-TEXT-TABS AND LicenseRef-Unicode AND MIT AND Zlib | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| sed | 4.9-2+deb13u1 | debian | BSD-4-Clause-UC AND BSL-1.0 AND GFDL-1.3-no-invariants-or-later AND GPL-3.0-or-later AND ISC AND LicenseRef-pcre AND X11 | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| sqv | 1.3.0-3+b2 | debian | LGPL-2.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| sysvinit-utils | 3.14-4 | debian | GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND LGPL-2.1-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| tar | 1.35+dfsg-3.1 | debian | GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| tzdata | 2026f-0+deb13u1 | debian | LicenseRef-public-domain | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| util-linux | 2.41.5-0+deb13u1 | debian | BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND LicenseRef-BSLA AND LicenseRef-public-domain AND MIT | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
+| zlib1g | 1:1.3.dfsg+really1.3.1-1+deb13u1 | debian | Zlib | Debian base image package | Debian snapshot 20261219T000000Z (source packages in each release's sources, REL-04) | unchanged |
 
 ## Notices and attribution
 
@@ -1485,7 +1475,7 @@ Requests
 Copyright 2019 Kenneth Reitz
 ```
 
-### @tabler/core 1.8.2 (MIT)
+### @tabler/core 1.8.4 (MIT)
 
 ```text
 This MIT notice also covers the offline Tabler component reference in docs/reference/tabler/ (LIC-05).
@@ -1857,7 +1847,7 @@ authorization.
 
 ### Text be6b16de6a2fd56c (LICENSE.openssl-3.txt, LICENSE.txt)
 
-Shipped by: openssl 3.5.10, openssl 4.0.3
+Shipped by: openssl 3.5.10, openssl 4.1.1
 
 ```text
 Apache License
@@ -2522,7 +2512,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text 954f335b8baf5e1a (LICENSE-APACHE)
 
-Shipped by: ahash 0.8.12, arc-swap 1.9.5, arrayvec 0.7.8, atomic-waker 1.1.2, base64 0.22.1, base64 0.23.0, base64 0.23.1, bitflags 2.13.1, bitflags 2.9.1, bumpalo 3.19.0, cfg-if 1.0.0, cfg-if 1.0.4, cfg-if 1.0.5, core_detect 1.0.0, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, displaydoc 0.2.5, either 1.19.0, equivalent 1.0.3, errno 0.3.15, fnv 1.0.7, form_urlencoded 1.2.2, hashbrown 0.17.1, hashbrown 0.17.2, heck 0.5.0, httparse 1.10.1, idna 1.1.0, idna_adapter 1.2.0, indexmap 2.14.0, indexmap 2.14.2, itertools 0.15.0, js-sys 0.3.77, lock_api 0.4.14, log 0.4.27, log 0.4.35, mime 0.3.18, num-bigint 0.4.6, num-integer 0.1.46, num-traits 0.2.19, once_cell 1.21.3, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, pyo3-log 0.13.4, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, rustls 0.23.47, rustls-pemfile 2.2.0, scopeguard 1.2.0, signal-hook-registry 1.4.8, smallvec 1.15.1, smallvec 1.16.2, smallvec 1.16.6, socket2 0.6.5, stable_deref_trait 1.2.0, tikv-jemalloc-sys 0.7.1+5.3.1-0-g81034ce1f1373e37dc865038e1bc8eeecf559ce8, tikv-jemallocator 0.7.0, tungstenite 0.30.0, unicase 2.10.0, url 2.5.8, uuid 1.23.4, wasi 0.14.2+wasi-0.2.4, wasm-bindgen 0.2.100, wasm-bindgen-backend 0.2.100, wasm-bindgen-macro 0.2.100, wasm-bindgen-macro-support 0.2.100, wasm-bindgen-shared 0.2.100, wit-bindgen-rt 0.39.0
+Shipped by: ahash 0.8.12, arc-swap 1.9.5, arrayvec 0.7.8, atomic-waker 1.1.2, base64 0.22.1, base64 0.23.1, bitflags 2.13.2, bitflags 2.9.1, bumpalo 3.19.0, cfg-if 1.0.0, cfg-if 1.0.5, core_detect 1.0.0, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, displaydoc 0.2.5, either 1.19.0, equivalent 1.0.3, errno 0.3.15, fnv 1.0.7, form_urlencoded 1.2.2, hashbrown 0.17.1, hashbrown 0.17.2, heck 0.5.0, httparse 1.10.1, idna 1.1.0, idna_adapter 1.2.0, indexmap 2.14.0, indexmap 2.14.2, itertools 0.15.0, js-sys 0.3.77, lock_api 0.4.14, log 0.4.27, log 0.4.35, mime 0.3.18, num-bigint 0.4.6, num-integer 0.1.46, num-traits 0.2.19, once_cell 1.21.3, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, pyo3-log 0.13.4, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, rustls 0.23.47, rustls-pemfile 2.2.0, scopeguard 1.2.0, signal-hook-registry 1.4.8, smallvec 1.15.1, smallvec 1.16.2, smallvec 1.16.6, socket2 0.6.5, stable_deref_trait 1.2.0, tikv-jemalloc-sys 0.7.1+5.3.1-0-g81034ce1f1373e37dc865038e1bc8eeecf559ce8, tikv-jemallocator 0.7.0, tungstenite 0.30.0, unicase 2.10.0, url 2.5.8, uuid 1.23.4, wasi 0.14.2+wasi-0.2.4, wasm-bindgen 0.2.100, wasm-bindgen-backend 0.2.100, wasm-bindgen-macro 0.2.100, wasm-bindgen-macro-support 0.2.100, wasm-bindgen-shared 0.2.100, wit-bindgen-rt 0.39.0
 
 ```text
 Apache License
@@ -2800,7 +2790,7 @@ THE SOFTWARE.
 
 ### Text 85ad950cce8752f7 (LICENSE-APACHE)
 
-Shipped by: anyhow 1.0.105, itoa 1.0.11, itoa 1.0.18, itoa 1.0.19, libc 0.2.177, libc 0.2.185, libc 0.2.189, libc 0.2.191, proc-macro2 1.0.103, proc-macro2 1.0.107, quote 1.0.42, quote 1.0.44, quote 1.0.47, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.151, syn 2.0.111, syn 2.0.119, syn 2.0.82, syn 3.0.10, syn 3.0.6, thiserror 2.0.21, thiserror-impl 2.0.21, unicode-ident 1.0.12, unicode-ident 1.0.22, unicode-ident 1.0.24, unicode-ident 1.0.27
+Shipped by: anyhow 1.0.105, itoa 1.0.11, itoa 1.0.19, libc 0.2.177, libc 0.2.185, libc 0.2.191, proc-macro2 1.0.103, proc-macro2 1.0.107, quote 1.0.42, quote 1.0.44, quote 1.0.47, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.151, syn 2.0.111, syn 2.0.119, syn 2.0.82, syn 3.0.10, syn 3.0.6, thiserror 2.0.21, thiserror-impl 2.0.21, unicode-ident 1.0.12, unicode-ident 1.0.22, unicode-ident 1.0.27
 
 ```text
 Apache License
@@ -2983,7 +2973,7 @@ END OF TERMS AND CONDITIONS
 
 ### Text 30fefc3a7d6a0041 (LICENSE-MIT)
 
-Shipped by: anyhow 1.0.105, atomic-waker 1.1.2, displaydoc 0.2.5, itoa 1.0.11, itoa 1.0.18, itoa 1.0.19, lexical-parse-float 1.0.6, lexical-parse-integer 1.0.6, lexical-util 1.0.7, once_cell 1.21.3, once_cell 1.21.4, pin-project-lite 0.2.19, portable-atomic 1.14.0, portable-atomic 1.6.0, proc-macro2 1.0.103, proc-macro2 1.0.107, quote 1.0.42, quote 1.0.44, quote 1.0.47, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.151, syn 2.0.111, syn 2.0.119, syn 2.0.82, syn 3.0.10, syn 3.0.6, thiserror 2.0.21, thiserror-impl 2.0.21, unicode-ident 1.0.12, unicode-ident 1.0.22, unicode-ident 1.0.24, unicode-ident 1.0.27, wasi 0.14.2+wasi-0.2.4, wit-bindgen-rt 0.39.0, zmij 1.0.6
+Shipped by: anyhow 1.0.105, atomic-waker 1.1.2, displaydoc 0.2.5, itoa 1.0.11, itoa 1.0.19, lexical-parse-float 1.0.6, lexical-parse-integer 1.0.6, lexical-util 1.0.7, once_cell 1.21.3, once_cell 1.21.4, pin-project-lite 0.2.19, portable-atomic 1.15.0, portable-atomic 1.6.0, proc-macro2 1.0.103, proc-macro2 1.0.107, quote 1.0.42, quote 1.0.44, quote 1.0.47, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.151, syn 2.0.111, syn 2.0.119, syn 2.0.82, syn 3.0.10, syn 3.0.6, thiserror 2.0.21, thiserror-impl 2.0.21, unicode-ident 1.0.12, unicode-ident 1.0.22, unicode-ident 1.0.27, wasi 0.14.2+wasi-0.2.4, wit-bindgen-rt 0.39.0, zmij 1.0.6
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -3105,7 +3095,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text ff467b2a4422cd1f (LICENSE)
 
-Shipped by: asn1 0.24.1, asn1_derive 0.24.1
+Shipped by: asn1 0.25.1, asn1_derive 0.25.1
 
 ```text
 Copyright (c) Alex Gaynor and individual contributors.
@@ -3219,7 +3209,7 @@ THE SOFTWARE.
 
 ### Text 2ff8d973431258f8 (LICENSE-MIT)
 
-Shipped by: base64 0.23.0, base64 0.23.1
+Shipped by: base64 0.23.1
 
 ```text
 The MIT License (MIT)
@@ -3280,7 +3270,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text 14435fbcd271e278 (LICENSE-MIT)
 
-Shipped by: bitflags 2.13.1, bitflags 2.9.1, log 0.4.27, log 0.4.35, num-bigint 0.4.6, num-integer 0.1.46, num-traits 0.2.19, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11
+Shipped by: bitflags 2.13.2, bitflags 2.9.1, log 0.4.27, log 0.4.35, num-bigint 0.4.6, num-integer 0.1.46, num-traits 0.2.19, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11
 
 ```text
 Copyright (c) 2014 The Rust Project Developers
@@ -3469,7 +3459,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text 84e1bbfebd74e419 (LICENSE-MIT)
 
-Shipped by: cfg-if 1.0.0, cfg-if 1.0.4, cfg-if 1.0.5, js-sys 0.3.77, openssl-sys 0.9.117, socket2 0.6.5, tikv-jemalloc-sys 0.7.1+5.3.1-0-g81034ce1f1373e37dc865038e1bc8eeecf559ce8, tikv-jemallocator 0.7.0, wasm-bindgen 0.2.100, wasm-bindgen-backend 0.2.100, wasm-bindgen-macro 0.2.100, wasm-bindgen-macro-support 0.2.100, wasm-bindgen-shared 0.2.100
+Shipped by: cfg-if 1.0.0, cfg-if 1.0.5, js-sys 0.3.77, openssl-sys 0.9.118, socket2 0.6.5, tikv-jemalloc-sys 0.7.1+5.3.1-0-g81034ce1f1373e37dc865038e1bc8eeecf559ce8, tikv-jemallocator 0.7.0, wasm-bindgen 0.2.100, wasm-bindgen-backend 0.2.100, wasm-bindgen-macro 0.2.100, wasm-bindgen-macro-support 0.2.100, wasm-bindgen-shared 0.2.100
 
 ```text
 Copyright (c) 2014 Alex Crichton
@@ -4535,7 +4525,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text d25f2af9b444c7da (LICENSE)
 
-Shipped by: cryptography-cffi 0.50.2, cryptography-crypto 0.50.2, cryptography-keepalive 0.50.2, cryptography-key-parsing 0.50.2, cryptography-openssl 0.50.2, cryptography-x509 0.50.2, cryptography-x509-verification 0.50.2
+Shipped by: cryptography-cffi 0.51.1, cryptography-crypto 0.51.1, cryptography-keepalive 0.51.1, cryptography-key-parsing 0.51.1, cryptography-openssl 0.51.1, cryptography-x509 0.51.1, cryptography-x509-verification 0.51.1
 
 ```text
 This software is made available under the terms of *either* of the licenses
@@ -4545,7 +4535,7 @@ under the terms of *both* these licenses.
 
 ### Text 771e6c9f11721b09 (LICENSE.APACHE)
 
-Shipped by: cryptography-cffi 0.50.2, cryptography-crypto 0.50.2, cryptography-keepalive 0.50.2, cryptography-key-parsing 0.50.2, cryptography-openssl 0.50.2, cryptography-x509 0.50.2, cryptography-x509-verification 0.50.2
+Shipped by: cryptography-cffi 0.51.1, cryptography-crypto 0.51.1, cryptography-keepalive 0.51.1, cryptography-key-parsing 0.51.1, cryptography-openssl 0.51.1, cryptography-x509 0.51.1, cryptography-x509-verification 0.51.1
 
 ```text
 Apache License
@@ -4753,7 +4743,7 @@ Apache License
 
 ### Text 0131a9b49fad291f (LICENSE.BSD)
 
-Shipped by: cryptography-cffi 0.50.2, cryptography-crypto 0.50.2, cryptography-keepalive 0.50.2, cryptography-key-parsing 0.50.2, cryptography-openssl 0.50.2, cryptography-x509 0.50.2, cryptography-x509-verification 0.50.2
+Shipped by: cryptography-cffi 0.51.1, cryptography-crypto 0.51.1, cryptography-keepalive 0.51.1, cryptography-key-parsing 0.51.1, cryptography-openssl 0.51.1, cryptography-x509 0.51.1, cryptography-x509-verification 0.51.1
 
 ```text
 Copyright (c) Individual contributors.
@@ -5149,7 +5139,7 @@ the following restrictions:
 
 ### Text 6dc0e068dcf3a5bc (LICENSE-APACHE)
 
-Shipped by: foreign-types 0.3.2, foreign-types-shared 0.1.1, hex 0.4.3, openssl 0.10.81, openssl-macros 0.1.1
+Shipped by: foreign-types 0.3.2, foreign-types-shared 0.1.1, hex 0.4.3, openssl 0.10.82, openssl-macros 0.1.1
 
 ```text
 Apache License
@@ -6024,7 +6014,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text 4bf96504d6e83ce5 (LICENSE-APACHE, LICENSE-Apache)
 
-Shipped by: half 2.7.1, pin-project-lite 0.2.19, portable-atomic 1.14.0, portable-atomic 1.6.0, simdutf8 0.1.5
+Shipped by: half 2.7.1, pin-project-lite 0.2.19, portable-atomic 1.15.0, portable-atomic 1.6.0, simdutf8 0.1.5
 
 ```text
 Apache License
@@ -7755,7 +7745,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text c96302294382bf16 (LICENSE-MIT)
 
-Shipped by: libc 0.2.185, libc 0.2.189, libc 0.2.191
+Shipped by: libc 0.2.185, libc 0.2.191
 
 ```text
 Copyright (c) The Rust Project Developers
@@ -7927,7 +7917,7 @@ THE SOFTWARE.
 
 ### Text ea7995081a3b9c02 (LICENSE)
 
-Shipped by: openssl 0.10.81
+Shipped by: openssl 0.10.82
 
 ```text
 Copyright 2011-2017 Google Inc.
@@ -8068,7 +8058,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text f46077639918cbc5 (LICENSE-APACHE)
 
-Shipped by: pyo3 0.29.2, pyo3 0.29.3, pyo3 0.30.1, pyo3-ffi 0.29.2, pyo3-ffi 0.29.3, pyo3-ffi 0.30.1, pyo3-macros 0.29.2, pyo3-macros 0.29.3, pyo3-macros 0.30.1, pyo3-macros-backend 0.29.2, pyo3-macros-backend 0.29.3, pyo3-macros-backend 0.30.1
+Shipped by: pyo3 0.29.3, pyo3 0.30.1, pyo3-ffi 0.29.3, pyo3-ffi 0.30.1, pyo3-macros 0.29.3, pyo3-macros 0.30.1, pyo3-macros-backend 0.29.3, pyo3-macros-backend 0.30.1
 
 ```text
 Copyright (c) 2017-present PyO3 Project and Contributors.  https://github.com/PyO3
@@ -8253,7 +8243,7 @@ END OF TERMS AND CONDITIONS
 
 ### Text cff53bcf0a6c4dc1 (LICENSE-MIT)
 
-Shipped by: pyo3 0.29.2, pyo3 0.29.3, pyo3 0.30.1, pyo3-ffi 0.29.2, pyo3-ffi 0.29.3, pyo3-ffi 0.30.1, pyo3-macros 0.29.2, pyo3-macros 0.29.3, pyo3-macros 0.30.1, pyo3-macros-backend 0.29.2, pyo3-macros-backend 0.29.3, pyo3-macros-backend 0.30.1
+Shipped by: pyo3 0.29.3, pyo3 0.30.1, pyo3-ffi 0.29.3, pyo3-ffi 0.30.1, pyo3-macros 0.29.3, pyo3-macros 0.30.1, pyo3-macros-backend 0.29.3, pyo3-macros-backend 0.30.1
 
 ```text
 Copyright (c) 2023-present PyO3 Project and Contributors.  https://github.com/PyO3
@@ -11143,7 +11133,7 @@ written authorization of the copyright holder.
 
 ### Text 361d7912957842f2 (LICENSE-UNICODE)
 
-Shipped by: unicode-ident 1.0.22, unicode-ident 1.0.24, unicode-ident 1.0.27
+Shipped by: unicode-ident 1.0.22, unicode-ident 1.0.27
 
 ```text
 UNICODE LICENSE V3
@@ -11829,7 +11819,7 @@ one at http://mozilla.org/MPL/2.0/.
 @(#) $RCSfile: certdata.txt,v $ $Revision: 1.80 $ $Date: 2011/11/03 15:11:58 $
 ```
 
-### jwcrypto 1.6.3 (LGPL-3.0-or-later)
+### jwcrypto 1.6.4 (LGPL-3.0-or-later)
 
 Source: https://github.com/latchset/jwcrypto
 

@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/utilities/margins.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/utilities/margins.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Spacing utilities stay in the stylesheet, as do alignment and the grid.
 
@@ -261,7 +261,7 @@ Add `n` before the size to get a negative margin, for example `.mt-n2` or `.mx-n
 
 ## Accessibility
 
-- Spacing carries grouping. Items that belong together should sit closer than items that do not, and that grouping has to exist in the markup too - a list, a `fieldset`, a section.
-- Do not replace a heading with a large margin. Whitespace is invisible to a screen reader.
+- Spacing carries grouping. Items that belong together should sit closer than items that don't, and that grouping has to exist in the markup too: a list, a `fieldset`, a section.
+- Don't replace a heading with a large margin. Whitespace is invisible to a screen reader.
 - Space between interactive controls keeps them apart for anyone with a shaky hand. Keep touch targets at least 24 by 24 pixels with a gap between them.
 - The margin utilities are direction aware. `ms-*` and `me-*` follow the text direction, so the same markup works in RTL.

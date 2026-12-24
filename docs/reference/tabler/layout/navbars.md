@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/layout/navbars.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/layout/navbars.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** The frame's `AppHeader` and `AppNav` are the navbars; a view never writes one.
 
@@ -124,7 +124,7 @@ To float the navigation of the whole page without touching the markup, set [`dat
 
 ## Language selector
 
-Add a language selector to the navbar as a dropdown. The toggle shows the current language code and the menu lists the languages with a `data-lang` attribute, so a script can switch the locale. Give the toggle an `aria-label`, because the code alone does not say what the control does.
+Add a language selector to the navbar as a dropdown. The toggle shows the current language code and the menu lists the languages with a `data-lang` attribute, so a script can switch the locale. Give the toggle an `aria-label`, because the code alone doesn't say what the control does.
 
 ```html
 <div class="nav-item dropdown">
@@ -146,4 +146,4 @@ The preview navbar renders it from `shared/data/languages.json` with the `showLa
 - The toggler needs `aria-controls` pointing at the collapsing element and a label such as "Toggle navigation". Bootstrap manages `aria-expanded`.
 - Mark the current page with `aria-current="page"`.
 - The brand link should say where it goes. A logo alone needs an `aria-label` or `visually-hidden` text.
-- A dropdown in the navbar follows the [dropdown](/ui/components/dropdown) rules - the trigger is a `button` or a link with an `href`.
+- A dropdown in the navbar follows the [dropdown](/ui/components/dropdown) rules. The trigger is a `button` or a link with an `href`.

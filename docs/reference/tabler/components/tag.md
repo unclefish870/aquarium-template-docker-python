@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/tag.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/tag.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Chips of a choice are `ComboBox`; a list of tags stands in a `tag-list`.
 
@@ -102,4 +102,4 @@ Use `.tag-list` for groups of tags. It applies consistent spacing and wrapping b
 - Keep tag labels short and meaningful.
 - Add `aria-label` to every close button action.
 - Keep selectable tags keyboard reachable when using `.tag-check`.
-- Ensure icon or media tags still include readable text.
+- Make sure icon or media tags still include readable text.

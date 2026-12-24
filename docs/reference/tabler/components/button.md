@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/button.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/button.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. Several buttons stand in a `btn-list`.
 
@@ -55,7 +55,7 @@ Pick the class that matches what the button does, for example `.btn-primary` for
 
 A disabled button shows that an action isn't available yet, for example until the required fields of a form are filled in.
 
-On a `button` element use the `disabled` attribute. On a link the `disabled` class only changes how it looks, so add `aria-disabled="true"` and `tabindex="-1"` as well - otherwise the link still takes focus and still follows on Enter.
+On a `button` element use the `disabled` attribute. On a link the `disabled` class only changes how it looks, so add `aria-disabled="true"` and `tabindex="-1"` as well. Otherwise the link still takes focus and still follows on Enter.
 
 ```html
 <div class="btn-list">
@@ -436,7 +436,7 @@ You can also drop the name and keep only the icon, which fits more buttons into 
 
 ## Icon buttons
 
-Add the `.btn-icon` class for a button that holds only an icon. It removes the horizontal padding so the button is square. Give it an `aria-label`, because there is no text to read.
+Add the `.btn-icon` class for a button that holds only an icon. It removes the horizontal padding so the button is square. Give it an `aria-label`, because there's no text to read.
 
 ```html
 <div class="btn-list">
@@ -601,7 +601,7 @@ Put several buttons in a `.btn-list` container to lay them out in a row with a c
 </div>
 ```
 
-If the list is long, it will be wrapped and some buttons will be moved to the next line, keeping them all evenly spaced.
+If the list is long, it will be wrapped and some buttons will be moved to the next line. They all stay evenly spaced.
 
 ```html
 <div class="btn-list">
@@ -895,8 +895,8 @@ Add `btn-floating` to pin a button to the bottom corner of the viewport. It stay
 ## Accessibility
 
 - Use `button` for an action and `a` for navigation. A link styled as a button still navigates, and a `button` inside a form still submits unless you set `type="button"`.
-- An icon-only button has no text, so give it an `aria-label` that says what it does. `btn-icon` only removes the horizontal padding; it does not add a name.
+- An icon-only button has no text, so give it an `aria-label` that says what it does. `btn-icon` only removes the horizontal padding. It doesn't add a name.
 - Mark a disabled link with `aria-disabled="true"` and `tabindex="-1"`. The `disabled` class is styling only.
 - Pair `btn-loading` with `aria-busy="true"` and a disabled state. The class blanks the label with `color: transparent`, so the old text is still what a screen reader reads.
-- A button that toggles something needs `aria-pressed`; one that opens a panel needs `aria-expanded`. A `data-bs-toggle="button"` button gets `aria-pressed` on load (from `.active`) if you left it out, and the attribute stays in sync on click. Writing `aria-pressed="false"` in the markup is still the clearest. Bootstrap sets `aria-expanded` for you on dropdown and collapse triggers.
-- Color alone should not carry the meaning. `btn-danger` looks alarming, but the label has to say what happens.
+- A button that toggles something needs `aria-pressed`, and one that opens a panel needs `aria-expanded`. A `data-bs-toggle="button"` button gets `aria-pressed` on load (from `.active`) if you left it out, and the attribute stays in sync on click. Writing `aria-pressed="false"` in the markup is still the clearest. Bootstrap sets `aria-expanded` for you on dropdown and collapse triggers.
+- Color alone shouldn't carry the meaning. `btn-danger` looks alarming, but the label has to say what happens.

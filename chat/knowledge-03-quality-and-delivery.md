@@ -804,7 +804,10 @@ The template's own example is `frontend/tests/app/polling.test.ts`.
 
 A function that reads or formats text it did not write itself (placeholders, a tool's colors, a stored layout) has a
 `fast-check` property in Aquarium Core, and in the project's own code when the user chose property-based tests
-(QUA-12): `fc.assert(fc.property(fc.string(), (text) => ...))`, as in `frontend/tests/texts.test.ts`.
+(QUA-12): `await fc.assert(fc.property(fc.string(), (text) => ...))` in an `async` test, as in
+`frontend/tests/texts.test.ts`. Up to fast-check 4, `fc.assert` was synchronous and `fc` the default import; since 5 it
+returns a promise, without `await` the test ends before its examples ran, and the import is
+`import * as fc from "fast-check"`.
 
 ## 3. A view
 

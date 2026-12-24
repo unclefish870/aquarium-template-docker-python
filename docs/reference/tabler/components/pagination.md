@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/pagination.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/pagination.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -329,7 +329,7 @@ The `.pagination-circle` class makes each item round. It combines with `.paginat
 
 ## Pager with page names
 
-For prose - documentation, a blog, a wizard - name the pages instead of numbering them. Put `page-item-subtitle` above the title for the direction, and `page-item-title` for the name of the target page.
+For prose, such as documentation, a blog or a wizard, name the pages instead of numbering them. Put `page-item-subtitle` above the title for the direction, and `page-item-title` for the name of the target page.
 
 ```html
 <nav aria-label="Pagination">
@@ -355,5 +355,5 @@ For prose - documentation, a blog, a wizard - name the pages instead of numberin
 - Wrap the list in `<nav aria-label="Pagination">`. A page can have more than one pager, so the label is what tells them apart.
 - Mark the current page with `aria-current="page"` on its link, not with the `active` class alone.
 - Previous and next arrows need text. Keep a `visually-hidden` label, or set `aria-label="Previous"` on the link.
-- A disabled step is still a link. Add `aria-disabled="true"` and `tabindex="-1"` so it is skipped, since the `disabled` class only changes how it looks.
-- The page numbers alone do not say what they page through. Say it in the `nav` label, for example `aria-label="Search results pages"`.
+- A disabled step is still a link. Add `aria-disabled="true"` and `tabindex="-1"` so it's skipped, since the `disabled` class only changes how it looks.
+- The page numbers alone don't say what they page through. Say it in the `nav` label, for example `aria-label="Search results pages"`.
