@@ -64,7 +64,8 @@ packages decides how much the gates of a project test, and the new level `verify
   the affected part; the entry for `glob` is gone.
 - **Rules for maintainers:** a release starts with its scope, the package check has its own pull request, and a fixed
   table says which level a release has. The tech stack is not simply changed: only when it is really necessary, and only
-  after the owner has agreed.
+  after the owner has agreed. Runs on GitHub are used sparingly: nothing is pushed before every local check is green, and
+  what belongs together goes out in one push.
 
 ### Fixed
 

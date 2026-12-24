@@ -204,7 +204,9 @@ test and the stages that never ran are repeated, nothing from the start.
 3. **The changelog:** the entry for `X.Y.Z` in `CHANGELOG.md`, with `### Code changes` whenever Aquarium Core changed
    and `### Migration` for a major release. It holds everything since the last release. The entry of a candidate becomes
    the entry of the next candidate or of the release: its heading gets the new version, and what came since is added.
-4. **The checks before the release:**
+4. **The checks before the release.** All that run locally have ended green before the branch is pushed for the first
+   time, since its pull request starts the long run
+   ([runs on GitHub](../MAINTAINING.md#what-an-agent-may-do-for-a-maintainer)):
    - `python3 scripts/standards_release.py check --version X.Y.Z`: the versions, the rules summary, `SHA256SUMS`, the
      changelog sections, [the version](#the-version) with its level, the candidate it needs and the form of
      [the page](#the-page-of-a-release). It checks against `HEAD`; before the commit, run it in a throwaway clone with a
@@ -222,7 +224,8 @@ test and the stages that never ran are repeated, nothing from the start.
    - a probe project: `python3 scripts/maintain/probe_project.py build <name> --encryption --external-db`, with a
      table of its own in the external database (model, revision, entry in the data map) and backup encryption on,
      and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
-     of the template left in tests, parts the setup step should have removed.
+     of the template left in tests, parts the setup step should have removed;
+   - the attachments: `scripts/update_toolchain release vX.Y.Z` without `--confirm` bundles all six and uploads nothing.
 
 ## 4. Publishing
 
