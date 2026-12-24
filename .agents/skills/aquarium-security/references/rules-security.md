@@ -114,8 +114,8 @@ the installed diskcache, so that an update which unpickles somewhere else stops 
 `Disk`, `JSONDisk`, `FanoutCache` and every use of diskcache outside the rack cache's own files.
 
 **Why.** Each of these is a direct path from input to code execution or data manipulation. Whoever can write a row
-into a cache's files would run code in the program through a cache that unpickles (CVE-2025-69872 in diskcache, with
-no fixed version).
+into a cache's files would run code in the program through a cache that unpickles, as diskcache's own does
+(CVE-2025-69872 names its versions up to 5.6.3, later ones unpickle too).
 
 **Rejected alternatives.** "pickle for internal caches": caches are files, and files can be replaced. "diskcache's
 `JSONDisk`": its `get` and `fetch` hand any other row to the `Disk` they extend, which unpickles it.
@@ -432,8 +432,7 @@ pip-audit checks every package of `uv.lock` (`scripts/python_audit.py`). An advi
 as a `[[python_exception]]` in the same file: no fixed version exists, the program never takes the affected path, and
 a test of this repository proves it (`guard`), with the advisory's ID or an alias, the package, its reason and a review
 date, and as a row in `docs/security.md`. The audit fails on every other advisory, after the review date, when the test
-is missing or the package differs, and on an entry pip-audit no longer reports. The template's one entry is diskcache's
-CVE-2025-69872, guarded by the tests of `SafeJSONDisk` (SEC-04).
+is missing or the package differs, and on an entry pip-audit no longer reports.
 
 **Why.** Tools find known patterns; walking the threat model finds the gaps between them. Evidence with code locations
 makes the result checkable.

@@ -166,8 +166,9 @@ and a pull request of its own. A candidate has none: it tries what is on `main`.
 2. **Every open Dependabot alert** of the repository (Security → Dependabot): read, fix, and after the merge check
    that GitHub closed it; otherwise close it with a link to the pull request.
 3. Then `scripts/update_toolchain update`, `scripts/update_toolchain check-released`, `scripts/licenses generate`,
-   and the checks of every branch: `scripts/gates fast`, before the commit `scripts/gates check`. The full gates and
-   mutation testing run in the CI of the release pull request.
+   and the checks of every branch: `scripts/gates fast`, before the commit `scripts/gates check` and `scripts/gates full
+   --part checks` with the audits of the packages and licenses, which neither the CI of this pull request nor the one
+   after its merge runs. The full gates and mutation testing run in the CI of the release pull request.
    **New archived files (mandatory):** the CI never downloads a `from = "release"` file from its original source.
    `scripts/update_toolchain check-released` checks that it can load each of them, for all architectures: from a
    published release or candidate, or from the staged files. When it exits 1 (after a new browser of Playwright, a new

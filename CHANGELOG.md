@@ -61,7 +61,7 @@ packages decides how much the gates of a project test, and the new level `verify
 - **The check of the API** counts a new field in an answer as growth, as the rule on API versions says
   (`scripts/api_stability.py`).
 - **Accepted advisories:** CVE-2026-137940 in Pillow until 2027-01-31, since no fixed version exists and no code uses
-  the affected part; the entry for `glob` is gone.
+  the affected part. The entries for `glob` and `diskcache` are gone; the rack cache still never unpickles (SEC-04).
 - **Rules for maintainers:** a release starts with its scope, the package check has its own pull request, and a fixed
   table says which level a release has. The tech stack is not simply changed: only when it is really necessary, and only
   after the owner has agreed. Runs on GitHub are used sparingly: nothing is pushed before every local check is green, and
@@ -114,8 +114,8 @@ code changes of Aquarium 1.4.0`).
    that kept the block `example` takes over the lines with `MoveFileToArchive`, `parts.tool_files` and `archive_file`.
 4. **The shared files, by hand, keeping the project's own entries:**
    - `config/build/blocks.toml` with the section `[block.user-secrets]`, `config/build/data_map.toml` (the places
-     `work/` and `.work/`), `config/build/audit_exceptions.toml` and `config/build/gates.toml` with the package from
-     step 2;
+     `work/` and `.work/`), `config/build/audit_exceptions.toml` (without the entries `v1.4.0` no longer has, or the
+     audit stops) and `config/build/gates.toml` with the package from step 2;
    - `config/backend/app_config.yaml`: `job_waiting` in the list of `notifications.events`, and the section `vault`;
    - `config/frontend/i18n/en.json` and every other language the project has (`config/frontend/i18n/de.json` when it
      kept German): the new keys;
