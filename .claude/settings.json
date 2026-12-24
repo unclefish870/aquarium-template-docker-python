@@ -11,6 +11,18 @@
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/scripts/maintain/guard_command.py\" ] || exit 0; python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"Aquarium'\\''s lock needs python3, 3.9 or newer, on this computer.\"}}'; exit 0; }; exec python3 \"$CLAUDE_PROJECT_DIR/scripts/maintain/guard_command.py\" claude",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",

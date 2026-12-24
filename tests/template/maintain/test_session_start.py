@@ -193,9 +193,16 @@ def test_the_command_line_prints_one_line_of_json(
 
 
 def test_every_start_hook_runs_the_check_and_the_setup_step_knows_it() -> None:
-    """SET-04: the keys `settings` of `[template_only]` names are the start hooks, and only they."""
+    """SET-04: `settings` of `[template_only]` names every start hook.
+
+    The other keys there are the lock before a command (test_guard_command.py).
+    """
     blocks = tomllib.loads((ROOT / "config/build/blocks.toml").read_text(encoding="utf-8"))
-    entries = blocks["template_only"]["settings"]
+    entries = [
+        entry
+        for entry in blocks["template_only"]["settings"]
+        if entry["key"][-1] not in {"PreToolUse", "BeforeTool"}
+    ]
     tools = {".claude/settings.json": "claude", ".gemini/settings.json": "gemini"}
     tools[".agents/hooks.json"] = "antigravity"
     assert {entry["file"] for entry in entries} == set(tools)

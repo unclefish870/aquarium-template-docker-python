@@ -97,6 +97,10 @@ Compose refuses without an extra permission, so `scripts/dev --prepare` builds i
 - **Start hook.** In Aquarium's own repository and its forks, `scripts/maintain/session_start.py` tells the agent at <!-- aquarium:template -->
   the start of a session whether it develops Aquarium or builds a program with it, and which rules apply (section 0 <!-- aquarium:template -->
   of `AGENTS.md`); the setup step removes it with its hooks. <!-- aquarium:template -->
+- **Locks.** In Aquarium's own repository, a push, a new pull request and a run by hand go through only when their <!-- aquarium:template -->
+  state is green here (`scripts/maintain/check_push.py`, run by the `pre-push` hook), and the commands of an agent that <!-- aquarium:template -->
+  go past the checks are refused (`scripts/maintain/guard_command.py`): `MAINTAINING.md`, "Locks". The setup step <!-- aquarium:template -->
+  removes them too. <!-- aquarium:template -->
 - **Permissions and standards updates.** `.claude/settings.json` denies reading or editing `.env` and `.secrets/**` with
   Claude's file tools (while keeping `.env.example` readable); a shell command is not covered by these rules, so Claude
   asks before any command beyond the three it allows: `scripts/doctor`, `scripts/gates fast` and `scripts/gates check`.
@@ -233,10 +237,10 @@ While its hooks run, pre-commit sets the changes that are not staged aside as a 
 and puts them back after; a run that was stopped hard leaves the patch there, and `git apply <patch>` brings the
 changes back (the hook names the file). After the pre-commit hook, the `commit-msg` hook checks the form of the
 message (GIT-08, `scripts/commit_message.py`): with the host's `python3` when it is 3.9 or newer, else in the dev
-container. Both hooks are in `scripts/hooks/`, which `scripts/dev` activates, together with a `pre-push` hook that
-only hands over. Since `core.hooksPath` points there, Git leaves `.git/hooks` alone: a hook of your own there with the
-same name (`commit-msg`, `pre-commit`, `pre-push`), executable, runs after the project's hook, `pre-commit` only after
-green gates. It can add a check, never skip one.
+container. Both hooks are in `scripts/hooks/`, which `scripts/dev` activates, together with a `pre-push` hook, which
+checks nothing itself in a project. Since `core.hooksPath` points there, Git leaves `.git/hooks` alone: a hook of your
+own there with the same name (`commit-msg`, `pre-commit`, `pre-push`), executable, runs after the project's hook,
+`pre-commit` only after green gates. It can add a check, never skip one.
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check`, `verify` or
 `full` can break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git
@@ -268,7 +272,8 @@ interface without each of its blocks and the program without German.
 closing milestone, run the fast gates and then, in this order, the stages below. The image gates, from the image build
 on, always run in `full`; in `verify` they run when the change since the last green `verify` or `full` (a Git tree in
 `.git/aquarium/verify-green`) reaches the image, and without such a state. A `verify` with nothing changed since then
-ends at once. `check` runs the image gates without the load test.
+ends at once. A green `full` also keeps its state in `.git/aquarium/full-green`. `check` runs the image gates without
+the load test.
 
 | Stage | What it checks |
 | --- | --- |

@@ -58,93 +58,21 @@ def test_shard_globs_partition_every_mutated_file_and_balance_size(tmp_path: Pat
     }
 
 
-def test_shard_globs_weights_kernel_modules_heavier_than_module_files(tmp_path: Path) -> None:
-    """QUA-11: kernel modules run tests from every module, so they are spread across shards."""
+def test_shard_globs_count_a_measured_module_by_its_minutes_not_its_size(tmp_path: Path) -> None:
+    """QUA-11: a small module whose mutants take long gets a part with little else."""
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.mutmut]\nonly_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*"]\n',
-        encoding="utf-8",
-    )
-    files = {
-        "src/app/kernel/k1.py": 500,
-        "src/app/kernel/k2.py": 500,
-        "src/app/modules/demo/domain/d1.py": 600,
-        "src/app/modules/demo/domain/d2.py": 600,
-    }
-    for rel, size in files.items():
-        path = tmp_path / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# " + "x" * size + "\n", encoding="utf-8")
-
-    s1 = set(python_mutation.shard_globs(tmp_path, 1, 2))
-    assert ("app.kernel.k1.*" in s1) != ("app.kernel.k2.*" in s1)
-
-
-def test_background_and_paths_partitions_cover_every_mutant_exactly_once(tmp_path: Path) -> None:
-    """QUA-11: method/kind globs split background.py and paths.py exhaustively and disjointly."""
-    import fnmatch  # noqa: PLC0415 - test-only check
-
-    from mutmut.mutation.file_mutation import mutate_file_contents  # noqa: PLC0415
-
-    # Synthetic clean modules so the test also works when pytest runs inside mutmut's `mutants/`
-    # directory where real `src/app/kernel/*.py` files are already rewritten with trampolines.
-    bg_sample = (
-        "def nudge(x: int) -> int:\n"
-        "    return x + 1\n\n"
-        "class Batches:\n"
-        "    def __init__(self, n: int) -> None:\n"
-        "        self.n = n + 1\n"
-        "    def _run(self) -> int:\n"
-        "        return self.n * 2\n"
-        "    def _ready(self) -> bool:\n"
-        "        return self.n > 0\n"
-        "    def add(self, v: int) -> int:\n"
-        "        return self.n + v\n"
-        "    def stop(self) -> int:\n"
-        "        return self.n - 1\n\n"
-        "class Periodic:\n"
-        "    def __init__(self, n: int) -> None:\n"
-        "        self.n = n + 2\n"
-        "    def start(self) -> int:\n"
-        "        return 1 + 2\n"
-    )
-    paths_sample = (
-        "def rack_cache_for(x: int) -> int:\n"
-        "    return x + 1\n\n"
-        "class AppPaths:\n"
-        "    def container(self, n: int) -> int:\n"
-        "        return n * 2\n"
-    )
-    (tmp_path / "pyproject.toml").write_text(
-        '[tool.mutmut]\nonly_mutate = ["src/app/kernel/*"]\n',
-        encoding="utf-8",
+        '[tool.mutmut]\nonly_mutate = ["src/app/kernel/*"]\n', encoding="utf-8"
     )
     kernel = tmp_path / "src" / "app" / "kernel"
     kernel.mkdir(parents=True)
-    (kernel / "background.py").write_text(bg_sample, encoding="utf-8")
-    (kernel / "paths.py").write_text(paths_sample, encoding="utf-8")
-
-    shards = [python_mutation.shard_globs(tmp_path, i, 8) for i in range(1, 9)]
-    for rel, mod, sample in (
-        ("app/kernel/background.py", "app.kernel.background", bg_sample),
-        ("app/kernel/paths.py", "app.kernel.paths", paths_sample),
-    ):
-        result = mutate_file_contents(rel, sample)
-        assert result.mutant_names
-        for name in result.mutant_names:
-            full = f"{mod}.{name}"
-            mangled = full.rsplit("__mutmut_", 1)[0]
-            full_hits = [
-                idx
-                for idx, globs in enumerate(shards)
-                if any(fnmatch.fnmatch(full, g) for g in globs)
-            ]
-            mangled_hits = [
-                idx
-                for idx, globs in enumerate(shards)
-                if any(fnmatch.fnmatch(mangled, g) for g in globs)
-            ]
-            assert len(full_hits) == 1, f"{full} matched shards {full_hits}"
-            assert full_hits == mangled_hits, f"{full}: full={full_hits} vs mangled={mangled_hits}"
+    (kernel / "background.py").write_text("x" * 100, encoding="utf-8")
+    for name in ("a", "b", "c"):
+        (kernel / f"{name}.py").write_text("x" * 5000, encoding="utf-8")
+    shards = [python_mutation.shard_globs(tmp_path, i, 2) for i in (1, 2)]
+    assert shards == [
+        ["app.kernel.background.*"],
+        ["app.kernel.a.*", "app.kernel.b.*", "app.kernel.c.*"],
+    ]
 
 
 def test_summarize_writes_shard_report_and_records_suspicious_codes(

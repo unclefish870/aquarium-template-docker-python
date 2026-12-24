@@ -539,15 +539,16 @@ def test_a_green_verify_or_full_records_its_state_for_the_next_run(
         f"{_function('image_due')}\n{_function('whole_run')}\nwhole_run {level} tree"
     )
     env = GIT_ENV | {"FAILED": "0", "PART": "", "PACKAGE": "standard", "IMAGE": ""}
-    env |= {"GREEN": "green", "VERIFY_GREEN": "verify-green"}
+    env |= {"GREEN": "green", "VERIFY_GREEN": "verify-green", "FULL_GREEN": "full-green"}
     lines = _bash(script, cwd=tmp_path, env=env).splitlines()
     assert lines[0] == "dev scripts/gates full-code --package standard tree"
     assert ("image" in lines) is image
-    assert lines[-5:] == [
+    assert lines[lines.index("record green tree") :] == [
         "record green tree",
         "record verify-green tree",
         "record green.package standard",
         "record verify-green.package standard",
+        *(["record full-green tree"] if level == "full" else []),
         "core",
     ]
 

@@ -212,18 +212,45 @@ def parse_shard(spec: str) -> tuple[int, int]:
     return index, total
 
 
+# Minutes the mutants of a file take on a CI runner, from the long run of 1.4.0. For each mutant
+# Stryker loads the test files that reach it, about 1.2 seconds each, until one of them fails: the
+# number of test files decides, not the size. Every other file counts by its size. A part that
+# takes much longer than the others in a long run calls for new numbers: the sum over the mutants
+# in its `mutation-frontend-*` report, each with the test files it loaded.
+_MINUTES = {
+    "src/app/router.ts": 30,
+    "src/api/http.ts": 15,
+    "src/app/signals.ts": 12,
+    "src/charts/tokens.ts": 12,
+    "src/texts.ts": 10,
+    "src/app/palette.ts": 7,
+    "src/charts/activity.ts": 6,
+    "src/app/tabs.ts": 5,
+    "src/app/connection.ts": 4,
+    "src/feedback/cues.ts": 4,
+    "src/app/form.ts": 3,
+    "src/app/theme.ts": 3,
+}
+_MINUTES_PER_KIB = 0.4
+
+
+def _minutes(frontend: Path, rel: str) -> float:
+    """The estimated minutes of the mutants of one file."""
+    return _MINUTES.get(rel, (frontend / rel).stat().st_size / 1024 * _MINUTES_PER_KIB)
+
+
 def shard_files(frontend: Path, index: int, total: int) -> list[str]:
-    """Deterministic size-balanced slice `index` (1-based) of `total` mutated frontend files."""
-    sized = sorted(
-        ((rel, (frontend / rel).stat().st_size) for rel in _configured_files(frontend)),
+    """Deterministic slice `index` (1-based) of `total`, balanced by the files' minutes."""
+    costs = sorted(
+        ((rel, _minutes(frontend, rel)) for rel in _configured_files(frontend)),
         key=lambda item: (-item[1], item[0]),
     )
     buckets: list[list[str]] = [[] for _ in range(total)]
-    loads = [0] * total
-    for rel, size in sized:
+    loads = [0.0] * total
+    for rel, minutes in costs:
         lightest = min(range(total), key=lambda i: (loads[i], i))
         buckets[lightest].append(rel)
-        loads[lightest] += size
+        loads[lightest] += minutes
     return sorted(buckets[index - 1])
 
 

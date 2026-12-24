@@ -513,7 +513,9 @@ def _assert_the_documents_speak_about_the_project(repo: Path) -> None:
     assert "\nbelong to the project.\n\n## 1. About this project\n" in agents
     for settings, key in (
         (".claude/settings.json", ("hooks", "SessionStart")),
+        (".claude/settings.json", ("hooks", "PreToolUse")),
         (".gemini/settings.json", ("hooks", "SessionStart")),
+        (".gemini/settings.json", ("hooks", "BeforeTool")),
         (".agents/hooks.json", ("aquarium-development",)),
     ):
         if (repo / settings).is_file():

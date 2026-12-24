@@ -7,7 +7,7 @@ every program built from it (SET-04). Each tool says how to call it at its top; 
 
 Where they run: the tools marked "host" need what only the host has (Docker, `gh` signed in, the network) and take the
 host's `python3`, 3.9 or newer (3.11 for `release_scope.py` and `tabler_reference.py`, 3.13 for
-`probe_project.py transfer` and `scripts/standards_release.py`, which use `scripts/prune.py`); the others run in the dev container, `scripts/dev python scripts/maintain/<tool>`.
+`release_proof.py`, `probe_project.py transfer` and `scripts/standards_release.py`, which use `scripts/prune.py`); the others run in the dev container, `scripts/dev python scripts/maintain/<tool>`.
 
 ## The rule set and what is generated from it
 
@@ -28,6 +28,9 @@ After a change to a skill, in this order: the index first, since it is one of th
 | --- | --- | --- |
 | `check_commit.py` | a commit message: its form (GIT-08), a body and no trace; the `commit-msg` hook runs it here | host |
 | `check_pr.py` | a pull request: title, branch, the sections of its description, no trace | host |
+| `check_push.py` | the lock before a push, a new pull request and a run by hand ([MAINTAINING.md](../../MAINTAINING.md#locks)): the state was green here, `main` takes none, a tag is a release on a green `main`, no other run is going; the `pre-push` hook runs it | host |
+| `guard_command.py` | the lock before a command of an agent: refuses what goes past the checks, asks before what the maintainer decides; the hooks before a tool call of Claude Code, Antigravity and Gemini CLI run it | host |
+| `release_proof.py` | the proof a release branch needs before its push: two test projects and the attachments, checked, and the checks of the branch, which it runs; writes `.git/aquarium/release-green` | host |
 | `check_release_notes.py` | the page of a release: the same parts and headings in the same order on every page, nothing that tells what Aquarium is, every change with its account and pull request, no trace | host |
 | `release_scope.py` | the first step of a release: the pull requests merged since the last release tag by type, whether the code of Aquarium Core changed, every open issue with its labels; changes nothing | host |
 | `scripts/standards_release.py` | `level` proposes major, minor or patch from the changes since the last release tag, names every reason and says whether a release candidate has to come first; `check --version` checks a release: no version skipped, none too low ([the table](../../maintaining/release.md#the-version)), the form of its page; `notes` writes the page; `publish <tag>` checks the draft whole and, with `--confirm`, is the only way it goes online; `ci-green` and `version` are steps of the release workflow | host |
