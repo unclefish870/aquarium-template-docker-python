@@ -58,11 +58,11 @@ flowchart TB
 | **The Watcher** | notices within seconds when a process ends or hangs, writes its stack traces to the log and ends it, and `serve` starts it again | Linux `pidfd`, a heartbeat, a watch on every request | [`test_watcher.py`](tests/unit/entrypoints/test_watcher.py), the end-to-end run of `serve` |
 | **The Regulator** | fits web workers, jobs and caches to the cores and the memory the container currently has | the container's own cgroup | [`test_regulator.py`](tests/unit/platform/test_regulator.py), [`test_memory_regulator.py`](tests/unit/platform/test_memory_regulator.py) |
 | **The Scribe** | the sole writer of the program's documents; bundles the changes of all processes into one safe write per file | TinyDB | [`test_scribe.py`](tests/unit/platform/test_scribe.py) |
-| **Aquarium Halo** | two cache levels that are never the only copy: Halo 1 in each process, Halo 2 for the whole container; version counters in the database keep every copy current | cachetools, diskcache on a tmpfs | [`test_cache.py`](tests/structure/test_cache.py) |
+| **Aquarium Halo** | two cache levels that are never the only copy: Halo 1 in each process, Halo 2 for the whole container; version counters in the database keep every copy current; nothing is ever pickled | cachetools, diskcache on a tmpfs with a `Disk` class of its own | [`test_cache.py`](tests/structure/test_cache.py), [`test_cache_disk.py`](tests/unit/platform/test_cache_disk.py) |
 | **The Glass Wall** | internal data (what the program needs to run) stays inside; external data (what the program works on) passes only through the Aquarium Gateways. The line follows what the data is for, not whose it is | Django's ORM inside, SQLAlchemy and fsspec outside | [`test_data_worlds.py`](tests/structure/test_data_worlds.py), the contract tests of each gateway |
 | **Bounds and cleanup** | keeps every internal table and folder within a stated bound of days or entries; external data is never touched | scheduled cleanup every ten minutes | [`test_internal_stores.py`](tests/structure/test_internal_stores.py), [`test_housekeeping.py`](tests/unit/platform/test_housekeeping.py) |
 
-## Four things worth a closer look
+## Five things worth a closer look
 
 ### Many writers, one SQLite file
 
@@ -102,6 +102,17 @@ already made, the caller gets the stored response and nothing runs twice. The ca
 
 The command line works the same way: a command that is killed halfway is started again by its parent process with the
 same ID and shows the result it already stored.
+
+### The cache never uses pickle
+
+Many Python caches store their entries with pickle, and diskcache does so for everything that is not plain text, bytes
+or a number. Reading a pickle can run code, so whoever can write into the cache's files could run code in the program.
+
+Aquarium uses diskcache without that part. Halo 2 stores through a class of its own, `SafeJSONDisk`, which replaces all
+four methods in which diskcache pickles and unpickles: entries are JSON or raw numbers, nothing else. An entry of any
+other kind is refused before anything in it is loaded, then removed and counted. Halo 1 inside each process keeps bytes
+and does without pickle too. Tests read the installed diskcache itself, so an update that unpickles in a new place
+stops the gates, and no other code may use diskcache past this class.
 
 ### It fits itself to your machine
 

@@ -2,7 +2,8 @@
 
 diskcache's own `Disk` unpickles in four places: `put` and `get` for keys that are not str,
 bytes, int or float, `store` and `fetch` for values that are not. Whoever can write a row into
-the cache's files would run code in the program (CVE-2025-69872, without a fixed version).
+the cache's files would run code in the program. CVE-2025-69872 names the versions up to 5.6.3, but
+later ones unpickle in the same places.
 diskcache's `JSONDisk` does not close that: its `get` and `fetch` hand any other row to the
 `Disk` they extend, which unpickles it. `SafeJSONDisk` implements all four itself and never
 calls the class it extends for them:

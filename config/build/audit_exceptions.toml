@@ -81,16 +81,6 @@ review = 2027-02-12
 # docs/security.md.
 
 [[python_exception]]
-id = "CVE-2025-69872"
-package = "diskcache"
-reason = """Its default Disk unpickles what it reads, so whoever can write the cache folder can run code in the
-program; no fixed version exists. The program never unpickles: its own Disk stores keys and values as JSON or raw
-numbers and refuses a pickled row without loading it, the cache lies on a tmpfs only the program's user and group can
-write, and nothing else constructs a diskcache Disk."""
-guard = "tests/unit/platform/test_cache_disk.py"
-review = 2027-05-16
-
-[[python_exception]]
 id = "CVE-2026-137940"
 package = "pillow"
 reason = """A crafted image can crash a program that divides with ImageMath; no fixed version exists. No code uses

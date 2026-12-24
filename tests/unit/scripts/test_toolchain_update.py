@@ -1263,6 +1263,59 @@ def _run_ut(
     )
 
 
+def test_a_file_read_in_the_dev_container_does_not_end_the_loading(tmp_path: Path) -> None:
+    """REL-04: the container that reads a .zst archive leaves the list of the files alone."""
+    documents = {f"sbom-{arch}.json": arch.encode() for arch in ("aarch64", "x86_64")}
+    plain = io.BytesIO()
+    with tarfile.open(fileobj=plain, mode="w") as tar:
+        for name, content in documents.items():
+            info = tarfile.TarInfo(name=f"sources/{name}")
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
+    archive = zstd.compress(plain.getvalue())
+    attached = "aquarium-v1.2.1-sbom.tar.zst"
+    project, tools, _ = _setup_shell_project(
+        tmp_path,
+        project_version="1.3.0",
+        entries=[
+            {
+                "name": name,
+                "kind": "sbom",
+                "arch": name.removeprefix("sbom-").removesuffix(".json"),
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "size": len(content),
+                "source": "syft",
+                "from": "sources",
+            }
+            for name, content in documents.items()
+        ],
+        releases={
+            "v1.2.1": {
+                "isLatest": True,
+                "assets": {
+                    attached: archive,
+                    "SHA256SUMS": f"{hashlib.sha256(archive).hexdigest()}  {attached}\n".encode(),
+                },
+            }
+        },
+    )
+    # The dev container takes whatever stands on its standard input, as `docker compose run` does;
+    # with --no-build it reads one file, without it bundles.
+    dev = project / "scripts" / "dev"
+    dev.write_text(
+        "#!/bin/sh\ncat >/dev/null\n"
+        f'[ "$1" = --no-build ] || exit 0\nshift 2\nexec {sys.executable} "$@"\n',
+        encoding="utf-8",
+    )
+    dev.chmod(0o755)
+
+    done = _run_ut(project, tools, "release", "v1.3.0")
+
+    assert "2 loaded, 0 already there, 0 failed" in done.stderr
+    sources = project / "toolchain" / "sources"
+    assert {path.name: path.read_bytes() for path in sources.iterdir()} == documents
+
+
 def test_fetch_falls_back_to_latest_release_when_version_is_not_published_yet(
     tmp_path: Path,
 ) -> None:

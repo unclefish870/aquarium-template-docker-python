@@ -77,8 +77,19 @@ An agent works for one maintainer, inside a piece of work whose scope that maint
 - **Answers to other people** in issues and pull requests: the agent drafts, the maintainer confirms each one. One
   exception: the reply to a fixed issue (below, step 9) the agent posts itself.
 
-Runs on GitHub and further agents cost the maintainer's account, so the agent deals with them sparingly:
+Runs on GitHub and further agents cost the maintainer's account, and too many runs can get it blocked. So the agent
+deals with them sparingly:
 
+- **Pushed is only what is green locally.** Every check that a computer can run for the change has ended green before
+  the push: the gates, the tests of what changed, and before a release the test projects and the rehearsal of the
+  attachments too. A check that is still running is not green. Haste is no reason, and a confirmation for the whole way
+  is no exception. Only what these rules leave to the CI waits for GitHub: ARM64, and on the pull request of a release
+  `scripts/gates full` with the whole mutation suite.
+- **Bundle before every push:** what else is ready or known to be missing goes along, so that one run checks it all.
+  Several commits are pushed at once, never one by one. When a run is red, everything it found is fixed and green
+  locally before the one push that follows.
+- **Sparing never means less.** No check is dropped, and the work does not stop: while the local checks run, the agent
+  goes on with whatever needs no run.
 - **CI runs:** it never cancels a running run without the maintainer's consent, and never starts a second one beside a
   run that is going. A push to a branch whose pull request is being checked cancels that run, since the new one replaces
   it: wait for its end first.
@@ -180,7 +191,8 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    a test keeps it so. Run the failed part locally with `scripts/gates`, read the job's artifact `logs-*` (containers,
    the runner, the failed tests), and only for a failure on GitHub's runner alone start the CI by hand with `debug`:
    a failed job then opens a terminal for 15 minutes (`docs/development.md`). Every run on GitHub counts against the
-   account: a push is made once the change is green locally.
+   account: a push is made once every local check is green, with everything that belongs to it
+   ([runs on GitHub](#what-an-agent-may-do-for-a-maintainer)).
 7. **Review.** A change to rules or documents gets an independent review before its merge: an agent in a fresh
    context that sees only the change, started with the maintainer's consent, or a second person.
 8. **Merge.** Always with "Squash and merge" (`gh pr merge <n> --squash --delete-branch`), never a merge commit or

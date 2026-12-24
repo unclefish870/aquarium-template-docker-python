@@ -233,7 +233,8 @@ browser on the same computer.
 
 ### Cursor
 
-In `.cursor/mcp.json` of the project, or `~/.cursor/mcp.json` for every project. Locally:
+Its maker has called it Grok Build since November 2026; the files keep their names. In `.cursor/mcp.json` of the
+project, or `~/.cursor/mcp.json` for every project. Locally:
 
 ```json
 {
@@ -264,7 +265,7 @@ As of this release, Cursor leaves `${env:NAME}` unresolved when the name ends in
 any case, and sends the text as it stands, which the program answers with 401: for Cursor, keep the token in a variable
 whose name ends otherwise, such as `AQUARIUM_MCP_BEARER`, and name that one in `headers`.
 
-Over the network with the sign-in: leave out `headers`; Cursor offers the sign-in in its MCP settings.
+Over the network with the sign-in: leave out `headers`; Cursor offers the sign-in on its page Customize.
 
 ### VS Code with GitHub Copilot
 

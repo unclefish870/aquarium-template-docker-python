@@ -166,8 +166,9 @@ and a pull request of its own. A candidate has none: it tries what is on `main`.
 2. **Every open Dependabot alert** of the repository (Security → Dependabot): read, fix, and after the merge check
    that GitHub closed it; otherwise close it with a link to the pull request.
 3. Then `scripts/update_toolchain update`, `scripts/update_toolchain check-released`, `scripts/licenses generate`,
-   and the checks of every branch: `scripts/gates fast`, before the commit `scripts/gates check`. The full gates and
-   mutation testing run in the CI of the release pull request.
+   and the checks of every branch: `scripts/gates fast`, before the commit `scripts/gates check` and `scripts/gates full
+   --part checks` with the audits of the packages and licenses, which neither the CI of this pull request nor the one
+   after its merge runs. The full gates and mutation testing run in the CI of the release pull request.
    **New archived files (mandatory):** the CI never downloads a `from = "release"` file from its original source.
    `scripts/update_toolchain check-released` checks that it can load each of them, for all architectures: from a
    published release or candidate, or from the staged files. When it exits 1 (after a new browser of Playwright, a new
@@ -204,7 +205,9 @@ test and the stages that never ran are repeated, nothing from the start.
 3. **The changelog:** the entry for `X.Y.Z` in `CHANGELOG.md`, with `### Code changes` whenever Aquarium Core changed
    and `### Migration` for a major release. It holds everything since the last release. The entry of a candidate becomes
    the entry of the next candidate or of the release: its heading gets the new version, and what came since is added.
-4. **The checks before the release:**
+4. **The checks before the release.** All that run locally have ended green before the branch is pushed for the first
+   time, since its pull request starts the long run
+   ([runs on GitHub](../MAINTAINING.md#what-an-agent-may-do-for-a-maintainer)):
    - `python3 scripts/standards_release.py check --version X.Y.Z`: the versions, the rules summary, `SHA256SUMS`, the
      changelog sections, [the version](#the-version) with its level, the candidate it needs and the form of
      [the page](#the-page-of-a-release). It checks against `HEAD`; before the commit, run it in a throwaway clone with a
@@ -222,7 +225,8 @@ test and the stages that never ran are repeated, nothing from the start.
    - a probe project: `python3 scripts/maintain/probe_project.py build <name> --encryption --external-db`, with a
      table of its own in the external database (model, revision, entry in the data map) and backup encryption on,
      and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
-     of the template left in tests, parts the setup step should have removed.
+     of the template left in tests, parts the setup step should have removed;
+   - the attachments: `scripts/update_toolchain release vX.Y.Z` without `--confirm` bundles all six and uploads nothing.
 
 ## 4. Publishing
 
