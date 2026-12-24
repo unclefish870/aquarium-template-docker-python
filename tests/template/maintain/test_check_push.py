@@ -101,10 +101,18 @@ class Clone:
         tree = self.git("rev-parse", "HEAD^{tree}")
         (folder / name).write_text(f"{tree}\n", encoding="utf-8")
 
-    def github(self, *, pull_request: bool = False, going: bool = False, main: str = "") -> None:
+    def github(
+        self,
+        *,
+        pull_request: bool = False,
+        going: bool = False,
+        main: str = "",
+        event: str = "pull_request",
+        branch: str = "other",
+    ) -> None:
         """What GitHub answers."""
         status = "in_progress" if going else "completed"
-        run = {"status": status, "workflowName": "CI", "headBranch": "other", "event": "push"}
+        run = {"status": status, "workflowName": "CI", "headBranch": branch, "event": event}
         own = {**run, "status": "in_progress", "event": "dynamic"}
         after = [{"event": "push", "conclusion": main}] if main else []
         answers = {
@@ -264,6 +272,24 @@ def test_a_run_needs_the_same_state_here_and_on_github(
     assert "push it first" in clone.run()
     on_github.pop("work")  # `gh pr create` pushes it itself
     assert clone.run() == ""
+
+
+@pytest.mark.parametrize(
+    ("event", "branch", "waits"),
+    [
+        ("pull_request", "other", True),
+        ("workflow_dispatch", "other", True),
+        ("push", "main", True),
+        ("push", "v1.5.0", True),
+        ("push", "other", False),  # it only plans, and the pull request comes right after it
+    ],
+)
+def test_only_a_run_that_tests_something_is_waited_for(
+    clone: Clone, event: str, branch: str, waits: bool
+) -> None:
+    clone.green()
+    clone.github(pull_request=True, going=True, event=event, branch=branch)
+    assert ("a run is going" in clone.push()) is waits
 
 
 def test_a_run_is_refused_when_git_does_not_say_where_it_would_start(clone: Clone) -> None:

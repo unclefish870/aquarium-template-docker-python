@@ -94,15 +94,25 @@ def is_template(address: str) -> bool:
     return bool(own) and (named[: -len(".git")] if named.endswith(".git") else named) == own
 
 
+def _tests(event: str, branch: str) -> bool:
+    """Whether a run tests something, by what started it.
+
+    A push to a branch only plans in the template and ends after seconds; the tests come with its
+    pull request. `dynamic` are GitHub's own runs (CodeQL, Dependabot).
+    """
+    if event == "push":
+        return branch == "main" or bool(TAG.fullmatch(branch))
+    return event != "dynamic"
+
+
 def no_run_going(repository: str) -> None:
     """Refuses while tests run on GitHub: a second run beside them costs the account."""
     fields = "status,workflowName,headBranch,event"
     listed = output("gh", "run", "list", "-R", repository, "--limit", "100", "--json", fields)
-    # `dynamic` are GitHub's own (CodeQL, Dependabot): nobody here starts or waits for them.
     going = [
         f"{run['workflowName']} on {run['headBranch']}"
         for run in json.loads(listed)
-        if run["status"] in GOING and run["event"] != "dynamic"
+        if run["status"] in GOING and _tests(run["event"], run["headBranch"])
     ]
     if going:
         raise RefusedError(
